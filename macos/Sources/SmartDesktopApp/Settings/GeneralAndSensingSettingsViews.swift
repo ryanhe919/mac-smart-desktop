@@ -7,12 +7,13 @@ struct GeneralSettingsView: View {
     let viewModel: SettingsViewModel
     @State private var isHotKeyPopoverPresented: Bool = false
 
-    /// 纵向排布通用分页三大 Apple System Settings 分组卡片。
+    /// 纵向排布通用分页全部 Apple System Settings 分组卡片。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             heroBrandCard
             workspaceSection
             efficiencySection
+            GeneralDisplayAndPrivacySection(viewModel: viewModel)
         }
     }
 

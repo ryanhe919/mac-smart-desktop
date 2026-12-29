@@ -13,8 +13,11 @@ import {
   BRIDGE_CONSTANTS,
   BRIDGE_ENVELOPE_KINDS,
   BRIDGE_ERROR_CODES,
+  BRIDGE_EVENT_ENVELOPE_KEYS,
   BRIDGE_EVENT_TOPICS,
   BRIDGE_METHODS,
+  CANVAS_COMMAND_NAMES,
+  CANVAS_COMMAND_PAYLOAD_KEYS,
 } from "./constants";
 import {
   isGridConfig,
@@ -42,6 +45,8 @@ import type {
   BridgeMethodMap,
   BridgeMethodName,
   BridgeResponse,
+  CanvasCommandName,
+  CanvasCommandPayload,
   EmptyObject,
   KnownBridgeEvent,
   PlannerStatusPayload,
@@ -110,54 +115,80 @@ export function isBridgeResponse(value: unknown): value is BridgeResponse<Record
   return false;
 }
 
+/** 校验普通对象的自有属性键集合与白名单完全一致且不含多余未知字段。 */
+function hasExactKeys(record: Record<string, unknown>, allowedKeys: readonly string[]): boolean {
+  const keys = Object.keys(record);
+  if (keys.length !== allowedKeys.length) {
+    return false;
+  }
+  return allowedKeys.every((key) => Object.prototype.hasOwnProperty.call(record, key));
+}
+
+/** 校验字符串值是否匹配规范的画布命令名称闭合白名单。 */
+export function isCanvasCommandName(value: unknown): value is CanvasCommandName {
+  return isOneOf(value, CANVAS_COMMAND_NAMES);
+}
+
+/** 校验任意值是否为不含缺省或多余字段的合法 canvas.command 事件载荷。 */
+export function isCanvasCommandPayload(value: unknown): value is CanvasCommandPayload {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, CANVAS_COMMAND_PAYLOAD_KEYS) &&
+    isCanvasCommandName(value.command)
+  );
+}
+
+/** 根据已校验事件主题校验对应载荷并构造强类型事件封包。 */
+function parseBridgeEventByTopic(
+  topic: unknown,
+  payload: unknown,
+  ts: number,
+): KnownBridgeEvent | null {
+  switch (topic) {
+    case BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT:
+      return isStateSnapshot(payload)
+        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT, payload, ts }
+        : null;
+    case BRIDGE_EVENT_TOPICS.SIGNAL_UPDATED:
+      return isSignalUpdatedPayload(payload)
+        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.SIGNAL_UPDATED, payload, ts }
+        : null;
+    case BRIDGE_EVENT_TOPICS.PLANNER_STATUS:
+      return isPlannerStatusPayload(payload)
+        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.PLANNER_STATUS, payload, ts }
+        : null;
+    case BRIDGE_EVENT_TOPICS.WINDOW_MODE_CHANGED:
+      return isWindowModeChangedPayload(payload)
+        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.WINDOW_MODE_CHANGED, payload, ts }
+        : null;
+    case BRIDGE_EVENT_TOPICS.THEME_UPDATED:
+      return isThemeState(payload)
+        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.THEME_UPDATED, payload, ts }
+        : null;
+    case BRIDGE_EVENT_TOPICS.ASSISTANT_PROGRESS:
+      return isAssistantProgressPayload(payload)
+        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.ASSISTANT_PROGRESS, payload, ts }
+        : null;
+    case BRIDGE_EVENT_TOPICS.CANVAS_COMMAND:
+      return isCanvasCommandPayload(payload)
+        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.CANVAS_COMMAND, payload, ts }
+        : null;
+    default:
+      return null;
+  }
+}
+
 /** 在入站边界解析并校验原生推送的强类型事件封包。 */
 export function parseBridgeEvent(value: unknown): KnownBridgeEvent | null {
   if (
     !isRecord(value) ||
+    !hasExactKeys(value, BRIDGE_EVENT_ENVELOPE_KEYS) ||
     value.kind !== BRIDGE_ENVELOPE_KINDS.EVENT ||
     !isNonNegativeInt(value.ts)
   ) {
     return null;
   }
-  const ts = value.ts;
-  switch (value.topic) {
-    case BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT:
-      return isStateSnapshot(value.payload)
-        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT, payload: value.payload, ts }
-        : null;
-    case BRIDGE_EVENT_TOPICS.SIGNAL_UPDATED:
-      return isSignalUpdatedPayload(value.payload)
-        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.SIGNAL_UPDATED, payload: value.payload, ts }
-        : null;
-    case BRIDGE_EVENT_TOPICS.PLANNER_STATUS:
-      return isPlannerStatusPayload(value.payload)
-        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.PLANNER_STATUS, payload: value.payload, ts }
-        : null;
-    case BRIDGE_EVENT_TOPICS.WINDOW_MODE_CHANGED:
-      return isWindowModeChangedPayload(value.payload)
-        ? {
-            kind: "event",
-            topic: BRIDGE_EVENT_TOPICS.WINDOW_MODE_CHANGED,
-            payload: value.payload,
-            ts,
-          }
-        : null;
-    case BRIDGE_EVENT_TOPICS.THEME_UPDATED:
-      return isThemeState(value.payload)
-        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.THEME_UPDATED, payload: value.payload, ts }
-        : null;
-    case BRIDGE_EVENT_TOPICS.ASSISTANT_PROGRESS:
-      return isAssistantProgressPayload(value.payload)
-        ? {
-            kind: "event",
-            topic: BRIDGE_EVENT_TOPICS.ASSISTANT_PROGRESS,
-            payload: value.payload,
-            ts,
-          }
-        : null;
-    default:
-      return null;
-  }
+  return parseBridgeEventByTopic(value.topic, value.payload, value.ts);
 }
 
 /** 校验空结果对象结构。 */

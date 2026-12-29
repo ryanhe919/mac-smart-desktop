@@ -10,8 +10,16 @@ export const E2E_CONSTANTS = {
   PROJECT_WIDGET_ARIA: "活跃项目", // 活跃项目舱无障碍区域名称
   PRIMARY_PROJECT_ID: "proj-smartdesktop", // 首条活跃项目行数据标识
   PRIMARY_PROJECT_PATH: "/Users/developer/Projects/SmartDesktop", // 首条活跃项目本地绝对路径
+  PRIMARY_PROJECT_EDITOR_ID: "com.microsoft.VSCode", // 首条活跃项目偏好编辑器包标识
+  PRIMARY_EDITOR_BTN_ARIA: "在编辑器中打开 SmartDesktop", // 首条项目行右侧编辑器快捷按钮无障碍标签
   PRIMARY_FOLDER_BTN_ARIA: "打开项目文件夹 SmartDesktop", // 首条项目行左侧蓝色文件夹按钮无障碍标签
   PRIMARY_ITERM_BTN_ARIA: "iTerm2 SmartDesktop", // 首条项目行右侧 iTerm2 按钮无障碍标签
+  SECOND_PROJECT_ID: "proj-telemetry-api", // 次条活跃项目行数据标识
+  SECOND_PROJECT_PATH: "/Users/developer/Projects/telemetry-api", // 次条活跃项目本地绝对路径
+  OPEN_EDITOR_MENU_LABEL: "在编辑器中打开", // 右键菜单在编辑器中打开项目文案
+  OPEN_LINKED_WEB_MENU_LABEL: "打开关联网页", // 右键菜单在浏览器中打开关联网页文案
+  CANVAS_CMD_OPEN_DRAWER: "open_drawer", // 菜单栏下发打开历史收纳抽屉的画布指令枚举值
+  CANVAS_CMD_ENTER_EDIT_MODE: "enter_edit_mode", // 菜单栏下发进入桌面编辑模式的画布指令枚举值
   PROJECT_PODS_TINT_HEX: "#0A84FF", // 常用项目模块预期上报的蓝宝石微染色值
   HOVERED_CARD_CLASS: "sd-widget-hovered", // 桌面常态悬浮小组件卡片挂载的缩放微光类名
   IDLE_CORNER_X: 2, // 将鼠标移离全部小组件的画布安全左上角横坐标

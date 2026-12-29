@@ -26,6 +26,7 @@ import type {
   BridgeEventTopic,
   BridgeMethodMap,
   BridgeMethodName,
+  CanvasCommandName,
   CanvasUpdateHitRegionsParams,
   MockBridgeControls,
   MockExecutedAction,
@@ -85,6 +86,7 @@ function createMockListenersMap(): MockListenersMap {
     "window.modeChanged": new Set(),
     "theme.updated": new Set(),
     "assistant.progress": new Set(),
+    "canvas.command": new Set(),
   };
 }
 
@@ -233,6 +235,9 @@ function createMockControls(
       snapshot.windowMode = mode;
       emit(BRIDGE_EVENT_TOPICS.WINDOW_MODE_CHANGED, { mode });
       return mode;
+    },
+    emitCanvasCommand: (command: CanvasCommandName): void => {
+      emit(BRIDGE_EVENT_TOPICS.CANVAS_COMMAND, { command });
     },
     getLastHitRegions: (): CanvasUpdateHitRegionsParams => structuredClone(readHitRegions()),
     getLastAction: (): MockExecutedAction | null => {

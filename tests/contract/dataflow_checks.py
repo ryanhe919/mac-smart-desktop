@@ -10,6 +10,101 @@ import constants
 from schema_validator import SchemaRegistry, validate_instance
 
 
+# 校验 canvas.command 全部合法枚举命令的正向事件封包完全通过契约 Schema 验证。
+def validate_canvas_command_positive_cases(registry: SchemaRegistry, repo_root: Path) -> list[str]:
+    errors: list[str] = []
+    events_path = repo_root / constants.EVENTS_SCHEMA
+    events_doc = registry.load(events_path)
+    command_event_schema = events_doc[constants.DEFS_KEY][constants.DEF_CANVAS_COMMAND_EVENT]
+    for command_name in sorted(constants.EXPECTED_CANVAS_COMMANDS):
+        envelope = {
+            "kind": "event",
+            "topic": constants.CANVAS_COMMAND_TOPIC,
+            "payload": {"command": command_name},
+            "ts": constants.CANVAS_COMMAND_SAMPLE_TS_MS,
+        }
+        errors.extend(
+            validate_instance(
+                registry,
+                command_event_schema,
+                events_path,
+                envelope,
+                f"CanvasCommandEvent({command_name})",
+            )
+        )
+        errors.extend(
+            validate_instance(
+                registry,
+                events_doc,
+                events_path,
+                envelope,
+                f"BridgeEvents({command_name})",
+            )
+        )
+    return errors
+
+
+# 构造 canvas.command 契约的四组安全负例校验清单。
+def build_canvas_command_negative_cases(
+    registry: SchemaRegistry,
+    repo_root: Path,
+) -> list[tuple[str, dict[str, Any], Path, dict[str, Any]]]:
+    events_path = repo_root / constants.EVENTS_SCHEMA
+    events_defs = registry.load(events_path)[constants.DEFS_KEY]
+    event_schema = events_defs[constants.DEF_CANVAS_COMMAND_EVENT]
+    valid_command = sorted(constants.EXPECTED_CANVAS_COMMANDS)[0]
+    return [
+        (
+            "CanvasCommandEvent 携带非法命令枚举",
+            event_schema,
+            events_path,
+            {
+                "kind": "event",
+                "topic": constants.CANVAS_COMMAND_TOPIC,
+                "payload": {"command": constants.NEGATIVE_INVALID_CANVAS_COMMAND},
+                "ts": constants.CANVAS_COMMAND_SAMPLE_TS_MS,
+            },
+        ),
+        (
+            "CanvasCommandEvent 缺失必填 command 字段",
+            event_schema,
+            events_path,
+            {
+                "kind": "event",
+                "topic": constants.CANVAS_COMMAND_TOPIC,
+                "payload": {},
+                "ts": constants.CANVAS_COMMAND_SAMPLE_TS_MS,
+            },
+        ),
+        (
+            "CanvasCommandPayload 携带未声明额外字段",
+            event_schema,
+            events_path,
+            {
+                "kind": "event",
+                "topic": constants.CANVAS_COMMAND_TOPIC,
+                "payload": {
+                    "command": valid_command,
+                    constants.NEGATIVE_EXTRA_FIELD_KEY: True,
+                },
+                "ts": constants.CANVAS_COMMAND_SAMPLE_TS_MS,
+            },
+        ),
+        (
+            "CanvasCommandEvent 顶层携带未声明额外字段",
+            event_schema,
+            events_path,
+            {
+                "kind": "event",
+                "topic": constants.CANVAS_COMMAND_TOPIC,
+                "payload": {"command": valid_command},
+                "ts": constants.CANVAS_COMMAND_SAMPLE_TS_MS,
+                constants.NEGATIVE_EXTRA_FIELD_KEY: True,
+            },
+        ),
+    ]
+
+
 # 构造对话助手契约的六组安全负例校验清单。
 def build_assistant_negative_cases(
     registry: SchemaRegistry,
@@ -125,6 +220,7 @@ def validate_negative_contracts(registry: SchemaRegistry, repo_root: Path) -> li
         ("ThemeState 使用非法强调色", theme_schema, theme_path, bad_theme),
     ]
     cases.extend(build_assistant_negative_cases(registry, repo_root, fixture))
+    cases.extend(build_canvas_command_negative_cases(registry, repo_root))
     for label, schema, base_path, payload in cases:
         if not validate_instance(registry, schema, base_path, payload, label):
             errors.append(f"负例校验失效（本应拒绝却通过）: {label}")
@@ -138,6 +234,7 @@ def validate_dataflow_closure(registry: SchemaRegistry, repo_root: Path) -> list
     errors.extend(check_theme_ref_closure(registry, repo_root))
     errors.extend(check_action_allowlist_closure(registry, repo_root))
     errors.extend(check_rpc_and_event_closure(registry, repo_root))
+    errors.extend(check_canvas_command_e2e_closure(registry, repo_root))
     return errors
 
 
@@ -256,4 +353,76 @@ def check_method_ref_links(methods_defs: dict[str, Any], events_defs: dict[str, 
         if actual != expected:
             errors.append(f"{label} 引用断链: 期望 {expected}，实际 {actual}")
     errors.extend(check_assistant_contract_refs(methods_defs, events_defs))
+    return errors
+
+
+# 校验 canvas.command 在 Schema、Swift 生产者与 Canvas 消费者之间零断链与零死枚举。
+def check_canvas_command_e2e_closure(registry: SchemaRegistry, repo_root: Path) -> list[str]:
+    events_defs = registry.load(repo_root / constants.EVENTS_SCHEMA)[constants.DEFS_KEY]
+    errors = check_canvas_command_schema_structure(events_defs)
+    errors.extend(check_swift_canvas_command_producer(repo_root))
+    errors.extend(check_canvas_command_consumer(repo_root))
+    return errors
+
+
+# 校验 events.schema.json 中 CanvasCommandName、Payload 与 Event 契约闭合性。
+def check_canvas_command_schema_structure(events_defs: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    raw_enum = events_defs[constants.DEF_CANVAS_COMMAND_NAME]["enum"]
+    enum_set = set(raw_enum)
+    if len(raw_enum) != len(enum_set) or enum_set != constants.EXPECTED_CANVAS_COMMANDS:
+        errors.append(f"CanvasCommandName 枚举与预期不一致: {enum_set ^ constants.EXPECTED_CANVAS_COMMANDS}")
+    payload_def = events_defs[constants.DEF_CANVAS_COMMAND_PAYLOAD]
+    event_def = events_defs[constants.DEF_CANVAS_COMMAND_EVENT]
+    if payload_def["properties"]["command"].get(constants.REF_KEY) != constants.EXPECTED_CANVAS_COMMAND_NAME_REF:
+        errors.append("CanvasCommandPayload.command 未引用 #/$defs/CanvasCommandName")
+    if event_def["properties"]["payload"].get(constants.REF_KEY) != constants.EXPECTED_CANVAS_COMMAND_PAYLOAD_REF:
+        errors.append("CanvasCommandEvent.payload 未引用 #/$defs/CanvasCommandPayload")
+    if payload_def.get("additionalProperties") is not False or event_def.get("additionalProperties") is not False:
+        errors.append("CanvasCommandEvent 与 CanvasCommandPayload 必须声明 additionalProperties: false")
+    return errors
+
+
+# 校验 Swift 原生侧 BridgeEventTopic、CanvasCommandName 与 BridgeRouter.pushCanvasCommand 生产闭环。
+def check_swift_canvas_command_producer(repo_root: Path) -> list[str]:
+    errors: list[str] = []
+    models_src = (repo_root / constants.SWIFT_BRIDGE_RPC_MODELS_PATH).read_text(encoding="utf-8")
+    router_src = (repo_root / constants.SWIFT_BRIDGE_ROUTER_PATH).read_text(encoding="utf-8")
+    if re.search(constants.SWIFT_CANVAS_COMMAND_TOPIC_PATTERN, models_src) is None:
+        errors.append("Swift BridgeEventTopic 缺失 canvasCommand = 'canvas.command'")
+    enum_match = re.search(constants.SWIFT_CANVAS_COMMAND_ENUM_PATTERN, models_src, re.DOTALL)
+    if enum_match is None:
+        errors.append("Swift BridgeRPCModels 缺失 CanvasCommandName 枚举定义")
+    else:
+        swift_values = set(re.findall(constants.SWIFT_ENUM_CASE_VALUE_PATTERN, enum_match.group(1)))
+        if swift_values != constants.EXPECTED_CANVAS_COMMANDS:
+            errors.append(f"Swift CanvasCommandName 与契约不一致: {swift_values ^ constants.EXPECTED_CANVAS_COMMANDS}")
+    if re.search(constants.SWIFT_PUSH_CANVAS_COMMAND_PATTERN, router_src, re.DOTALL) is None:
+        errors.append("Swift BridgeRouter 缺失 pushCanvasCommand -> .canvasCommand 生产实现")
+    return errors
+
+
+# 校验 Canvas 前端常量、唯一入站校验边界与 useDesktopState.ts 全量消费分支闭合。
+def check_canvas_command_consumer(repo_root: Path) -> list[str]:
+    errors: list[str] = []
+    const_src = (repo_root / constants.CANVAS_BRIDGE_CONSTANTS_PATH).read_text(encoding="utf-8")
+    val_src = (repo_root / constants.CANVAS_VALIDATORS_PATH).read_text(encoding="utf-8")
+    state_src = (repo_root / constants.CANVAS_DESKTOP_STATE_PATH).read_text(encoding="utf-8")
+    if re.search(constants.TS_CANVAS_COMMAND_TOPIC_PATTERN, const_src) is None:
+        errors.append("Canvas BRIDGE_EVENT_TOPICS 缺失 CANVAS_COMMAND: 'canvas.command'")
+    block_match = re.search(constants.TS_CANVAS_COMMANDS_BLOCK_PATTERN, const_src, re.DOTALL)
+    if block_match is None:
+        errors.append("Canvas bridge/constants.ts 缺失 CANVAS_COMMANDS 定义")
+    else:
+        entries = re.findall(constants.TS_OBJECT_STRING_ENTRY_PATTERN, block_match.group(1))
+        ts_values = {value for _, value in entries}
+        if ts_values != constants.EXPECTED_CANVAS_COMMANDS:
+            errors.append(f"Canvas CANVAS_COMMANDS 与契约不一致: {ts_values ^ constants.EXPECTED_CANVAS_COMMANDS}")
+        for key_name, _ in entries:
+            if f"{constants.TS_STATE_CASE_PREFIX}{key_name}:" not in state_src:
+                errors.append(f"Canvas useDesktopState.ts 未消费 CANVAS_COMMANDS.{key_name}（存在死枚举）")
+    if re.search(constants.TS_VALIDATOR_DISPATCH_PATTERN, val_src, re.DOTALL) is None:
+        errors.append("Canvas validators.ts 未在 parseBridgeEventByTopic 校验分发 canvas.command")
+    if re.search(constants.TS_STATE_SUBSCRIBE_PATTERN, state_src, re.DOTALL) is None:
+        errors.append("Canvas useDesktopState.ts 未订阅 BRIDGE_EVENT_TOPICS.CANVAS_COMMAND")
     return errors

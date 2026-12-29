@@ -22,16 +22,32 @@ export const SCHEMA_WIDGET_CONSTANTS = {
   BRIEF_SOURCE_AI: "AI 聚焦", // 上下文简报为大模型生成时的来源胶囊文案
   INBOX_COUNT_UNIT: "项", // 最近文件顶标右侧数量微胶囊单位文案
   MENU_OPEN_FINDER: "在 Finder 中打开", // 项目舱与上下文简报右键菜单打开目录文案
-  MENU_OPEN_EDITOR: "在编辑器中打开", // 项目舱右键菜单启动默认代码编辑器文案
-  MENU_OPEN_LINKED_WEB: "打开关联网页", // 项目舱右键菜单在 Chrome 中打开主项目外部关联链接文案
-  MENU_OPEN_ITERM: "在 iTerm2 中打开", // 端口雷达右键菜单进入服务工作目录终端文案
+  MENU_OPEN_EDITOR: "在编辑器中打开", // 项目舱与上下文简报右键菜单启动默认代码编辑器文案
+  MENU_OPEN_LINKED_WEB: "打开关联网页", // 项目舱右键菜单在 Chrome 中打开目标项目外部关联链接文案
+  MENU_OPEN_ITERM: "在 iTerm2 中打开", // 项目舱与端口雷达右键菜单在 iTerm2 中打开目录文案
+  MENU_QUICK_LOOK: "快速预览", // 收件浮岛右键菜单快速预览目标文件文案
   MENU_REVEAL_FINDER: "在 Finder 中显示", // 收件浮岛右键菜单定位文件文案
   MENU_OPEN_BROWSER: "在浏览器中打开", // 端口雷达右键菜单打开地址文案
   MENU_COPY_URL: "复制服务地址", // 端口雷达右键菜单复制地址文案
   MENU_COPY_PATH: "复制文件路径", // 收件浮岛右键菜单复制路径文案
   MENU_COPY_NOTE: "复制便签内容", // 便签右键菜单复制正文文案
   MENU_REFRESH_BRIEF: "刷新摘要", // 上下文简报右键菜单刷新信号文案
+  MENU_ID_PROJECT_OPEN_EDITOR: "project-open-editor", // 项目舱右键菜单在编辑器中打开项标识
+  MENU_ID_PROJECT_OPEN_ITERM: "project-open-iterm", // 项目舱右键菜单在 iTerm2 中打开项标识
+  MENU_ID_PROJECT_OPEN_FINDER: "project-open-finder", // 项目舱右键菜单在 Finder 中打开项标识
+  MENU_ID_PROJECT_OPEN_LINKED_URL: "project-open-linked-url", // 项目舱右键菜单打开关联网页项标识
+  MENU_ID_PORTS_OPEN_BROWSER: "dev-ports-open-browser", // 端口雷达右键菜单在浏览器中打开项标识
+  MENU_ID_PORTS_COPY_URL: "dev-ports-copy-url", // 端口雷达右键菜单复制服务地址项标识
+  MENU_ID_PORTS_OPEN_ITERM: "dev-ports-open-iterm", // 端口雷达右键菜单在 iTerm2 中打开项标识
+  MENU_ID_INBOX_QUICK_LOOK: "inbox-quick-look", // 收件浮岛右键菜单快速预览项标识
+  MENU_ID_INBOX_REVEAL_FINDER: "inbox-reveal-finder", // 收件浮岛右键菜单在 Finder 中显示项标识
+  MENU_ID_INBOX_COPY_PATH: "inbox-copy-path", // 收件浮岛右键菜单复制文件路径项标识
+  MENU_ID_BRIEF_OPEN_EDITOR: "context-brief-open-editor", // 上下文简报右键菜单在编辑器中打开项标识
+  MENU_ID_BRIEF_OPEN_FINDER: "context-brief-open-finder", // 上下文简报右键菜单在 Finder 中打开项标识
+  MENU_ID_BRIEF_REFRESH: "context-brief-refresh", // 上下文简报右键菜单刷新摘要项标识
   ACTION_FINDER_LABEL: "Finder", // 项目行快捷打开 Finder 按钮文案与提示
+  ACTION_EDITOR_LABEL: "在编辑器中打开", // 项目行右侧快捷在编辑器中打开按钮提示文案
+  ACTION_EDITOR_ARIA: "在编辑器中打开", // 项目行右侧快捷在编辑器中打开按钮无障碍标签
   ACTION_ITERM_LABEL: "iTerm2", // 项目行快捷打开终端按钮文案与提示
   ACTION_OPEN_FOLDER_ARIA: "打开项目文件夹", // 项目行左侧彩色文件夹按钮无障碍标签
   ACTION_OPEN_PORT_ARIA: "在浏览器打开端口", // 项目行活跃端口微标单击打开浏览器无障碍标签
@@ -73,6 +89,7 @@ export const SCHEMA_WIDGET_CONSTANTS = {
   BENTO_GRID_TWO_ITEMS: 2, // 水平声明式积木栈自动切换双列等宽 Bento 网格的子项数
   BENTO_GRID_THREE_ITEMS: 3, // 水平声明式积木栈自动切换三列等宽 Bento 网格的子项数
   DEFAULT_FRAMEWORK_BADGE_MODIFIER: "default", // 未命中已知框架关键词时使用的翡翠绿默认徽章样式后缀
+  WORKSTREAM_INDEX_PATTERN: /^\d+$/, // 校验上下文简报右键行项索引为非负整数字符串的正则
 } as const;
 
 /** 六类内置 Apple Tinted Liquid Glass 模块的官方六位十六进制微染主色板。 */

@@ -259,12 +259,14 @@ export function ActiveWidgetContextMenu(props: ActiveWidgetContextMenuProps) {
     widget.renderMode === "schema"
       ? defaultWidgetRegistry.resolve(widget.spec.template)
       : undefined;
+  const { targetItemId } = menuState.anchor;
   const extraItems =
     template === undefined
       ? []
       : template.getExtraMenuItems({
           widget,
           signals: snapshot.signals,
+          ...(targetItemId === undefined ? {} : { targetItemId }),
           invokeAction: (action) => props.onInvokeAction(widget.id, action),
           updateState: (statePatch) => props.onUpdateState(widget.id, statePatch),
           refreshSignals: props.onRefreshSignals,

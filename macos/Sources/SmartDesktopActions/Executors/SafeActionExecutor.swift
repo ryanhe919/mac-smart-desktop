@@ -1,4 +1,4 @@
-// 执行已通过安全边界校验的六类 macOS 原生受控白名单动作。
+// 执行已通过安全边界校验的六类 macOS 原生受控白名单动作，并支持标签页复用与原生预览。
 import AppKit
 import Foundation
 import OSLog
@@ -11,21 +11,46 @@ public protocol SafeActionExecuting: AnyObject {
     func execute(_ action: ValidatedSafeAction) throws
 }
 
-/// 面向 macOS 原生工作区、终端、浏览器、Finder 与剪贴板的安全动作执行器。
+/// 面向 macOS 原生工作区、终端、浏览器、Finder、Quick Look 与剪贴板的安全动作执行器。
 @MainActor
 public final class SafeActionExecutor: SafeActionExecuting {
     public var defaultPreferredEditorId: String?
+    public var reuseITerm2Tabs: Bool
+    public var reuseChromeTabs: Bool
 
     private let actionGuard: ActionPathGuard
+    private let tabReuseCoordinator: SmartTabReuseCoordinator
+    private let quickLookPresenter: any QuickLookPresenting
+    private let isAppRunningProvider: @Sendable (String) -> Bool
+    private let workspaceOpener: (@MainActor (URL, URL?) -> Bool)?
     private let logger = AppLogger.logger(for: .actions)
 
-    /// 使用可选路径守卫与默认代码编辑器偏好初始化原生安全动作执行器。
+    /// 使用路径守卫、默认编辑器与外部 I/O 依赖初始化原生安全动作执行器。
     public init(
         actionGuard: ActionPathGuard = ActionPathGuard(),
-        defaultPreferredEditorId: String? = nil
+        defaultPreferredEditorId: String? = nil,
+        processRunner: any ProcessRunnerProtocol = LocalProcessRunner(),
+        quickLookPresenter: any QuickLookPresenting = NativeQuickLookPresenter(),
+        isAppRunningProvider: @escaping @Sendable (String) -> Bool = SafeActionExecutor.isAppCurrentlyRunning,
+        workspaceOpener: (@MainActor (URL, URL?) -> Bool)? = nil,
+        reuseITerm2Tabs: Bool = false,
+        reuseChromeTabs: Bool = false
     ) {
         self.actionGuard = actionGuard
         self.defaultPreferredEditorId = defaultPreferredEditorId
+        tabReuseCoordinator = SmartTabReuseCoordinator(processRunner: processRunner)
+        self.quickLookPresenter = quickLookPresenter
+        self.isAppRunningProvider = isAppRunningProvider
+        self.workspaceOpener = workspaceOpener
+        self.reuseITerm2Tabs = reuseITerm2Tabs
+        self.reuseChromeTabs = reuseChromeTabs
+    }
+
+    /// 检测指定 Bundle Identifier 的 macOS 应用当前是否处于活跃运行状态。
+    public nonisolated static func isAppCurrentlyRunning(_ bundleId: String) -> Bool {
+        NSWorkspace.shared.runningApplications.contains {
+            $0.bundleIdentifier == bundleId && !$0.isTerminated
+        }
     }
 
     /// 优先选用动作显式指定的编辑器标识，缺省时回退用户偏好默认编辑器标识。
@@ -37,6 +62,11 @@ public final class SafeActionExecutor: SafeActionExecuting {
             return preferredEditorId
         }
         return nil
+    }
+
+    /// 等待当前全部异步 AppleScript 标签页复用与回退任务执行完毕。
+    public func waitForPendingAutomation() async {
+        await tabReuseCoordinator.waitForPendingTasks()
     }
 
     /// 一次性校验组件能力与安全边界后执行原始受控动作。
@@ -70,18 +100,43 @@ public final class SafeActionExecutor: SafeActionExecuting {
             preferredEditorId: defaultPreferredEditorId
         )
         if let appURL = resolveEditorAppURL(preferredId: effectiveId) {
-            let configuration = NSWorkspace.OpenConfiguration()
-            NSWorkspace.shared.open([directoryURL], withApplicationAt: appURL, configuration: configuration)
+            guard openWithWorkspace(targetURL: directoryURL, applicationURL: appURL) else {
+                throw SmartDesktopError.actionFailed("Failed to open project in editor")
+            }
             logger.info("Opened project in editor: \(appURL.lastPathComponent, privacy: .public)")
             return
         }
-        guard NSWorkspace.shared.open(directoryURL) else {
+        guard openWithWorkspace(targetURL: directoryURL, applicationURL: nil) else {
             throw SmartDesktopError.actionFailed("Failed to open project directory")
         }
     }
 
-    /// 在 iTerm2 中直接打开目标工作目录，未安装时回退系统终端。
+    /// 在开启复用且 iTerm2 运行时优先聚焦匹配目录会话，否则回退工作区打开终端目录。
     private func openInITerm2(at directoryURL: URL) throws {
+        if reuseITerm2Tabs, isAppRunningProvider(ActionsConstants.iTerm2BundleId) {
+            tabReuseCoordinator.focusTabOrFallback(
+                script: ActionsConstants.iTerm2FocusTabAppleScript,
+                argument: directoryURL.path,
+                appLabel: ActionsConstants.iTerm2LogLabel
+            ) { [weak self] in
+                self?.runITerm2FallbackLoggingErrors(at: directoryURL)
+            }
+            return
+        }
+        try openInITerm2ViaWorkspace(at: directoryURL)
+    }
+
+    /// 在异步复用未命中后于主线程执行 iTerm2 工作区回退打开并记录潜在错误。
+    private func runITerm2FallbackLoggingErrors(at directoryURL: URL) {
+        do {
+            try openInITerm2ViaWorkspace(at: directoryURL)
+        } catch {
+            logger.error("Fallback opening iTerm2 failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// 通过系统工作区在 iTerm2 中打开目标目录，未安装时回退 macOS 自带终端。
+    private func openInITerm2ViaWorkspace(at directoryURL: URL) throws {
         let workspace = NSWorkspace.shared
         guard let iTerm2URL = workspace.urlForApplication(
             withBundleIdentifier: ActionsConstants.iTerm2BundleId
@@ -89,7 +144,9 @@ public final class SafeActionExecutor: SafeActionExecuting {
             try openInFallbackTerminal(at: directoryURL)
             return
         }
-        workspace.open([directoryURL], withApplicationAt: iTerm2URL, configuration: NSWorkspace.OpenConfiguration())
+        guard openWithWorkspace(targetURL: directoryURL, applicationURL: iTerm2URL) else {
+            throw SmartDesktopError.actionFailed("Failed opening directory in iTerm2")
+        }
         logger.info("Opened directory in iTerm2")
     }
 
@@ -101,27 +158,51 @@ public final class SafeActionExecutor: SafeActionExecuting {
         ) else {
             throw SmartDesktopError.actionFailed("No supported terminal application installed")
         }
-        workspace.open([directoryURL], withApplicationAt: terminalURL, configuration: NSWorkspace.OpenConfiguration())
+        guard openWithWorkspace(targetURL: directoryURL, applicationURL: terminalURL) else {
+            throw SmartDesktopError.actionFailed("Failed opening directory in Terminal fallback")
+        }
         logger.info("Opened directory in Terminal fallback")
     }
 
-    /// 使用 Google Chrome 或系统默认浏览器打开已校验的 HTTP/HTTPS 网址。
+    /// 在开启复用且 Chrome 运行时优先聚焦已有匹配标签页，否则通过工作区打开目标链接。
     private func openInChrome(_ url: URL) throws {
-        let workspace = NSWorkspace.shared
-        if let chromeURL = workspace.urlForApplication(withBundleIdentifier: ActionsConstants.chromeBundleId) {
-            workspace.open([url], withApplicationAt: chromeURL, configuration: NSWorkspace.OpenConfiguration())
-            logger.info("Opened URL in Google Chrome")
+        if reuseChromeTabs, isAppRunningProvider(ActionsConstants.chromeBundleId) {
+            tabReuseCoordinator.focusTabOrFallback(
+                script: ActionsConstants.chromeFocusTabAppleScript,
+                argument: url.absoluteString,
+                appLabel: ActionsConstants.chromeLogLabel
+            ) { [weak self] in
+                self?.runChromeFallbackLoggingErrors(url)
+            }
             return
         }
-        guard workspace.open(url) else {
+        try openInChromeViaWorkspace(url)
+    }
+
+    /// 在异步复用未命中后于主线程执行 Chrome 工作区回退打开并记录潜在错误。
+    private func runChromeFallbackLoggingErrors(_ url: URL) {
+        do {
+            try openInChromeViaWorkspace(url)
+        } catch {
+            logger.error("Fallback opening Chrome failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// 使用 Google Chrome 或系统默认浏览器打开已校验的 HTTP/HTTPS 网址。
+    private func openInChromeViaWorkspace(_ url: URL) throws {
+        let chromeURL = NSWorkspace.shared.urlForApplication(
+            withBundleIdentifier: ActionsConstants.chromeBundleId
+        )
+        guard openWithWorkspace(targetURL: url, applicationURL: chromeURL) else {
             throw SmartDesktopError.actionFailed("Failed opening URL in browser")
         }
+        logger.info("Opened URL in browser")
     }
 
     /// 目录直接用 Finder 打开进入，常规文件在 Finder 中高亮选中定位。
     private func revealInFinder(at targetURL: URL, isDirectory: Bool) throws {
         if isDirectory {
-            guard NSWorkspace.shared.open(targetURL) else {
+            guard openWithWorkspace(targetURL: targetURL, applicationURL: nil) else {
                 throw SmartDesktopError.actionFailed("Failed opening directory in Finder")
             }
             logger.info("Opened directory in Finder")
@@ -131,12 +212,10 @@ public final class SafeActionExecutor: SafeActionExecuting {
         logger.info("Revealed file in Finder")
     }
 
-    /// 使用系统默认只读预览打开目标本地文件。
+    /// 委托原生 Quick Look 预览器即时悬浮预览目标本地文件。
     private func quickLookFile(at fileURL: URL) throws {
-        guard NSWorkspace.shared.open(fileURL) else {
-            throw SmartDesktopError.actionFailed("Failed previewing file")
-        }
-        logger.info("Opened file for preview")
+        try quickLookPresenter.previewFile(at: fileURL)
+        logger.info("Triggered Quick Look file preview")
     }
 
     /// 将已校验文本写入 macOS 系统通用剪贴板。
@@ -147,6 +226,22 @@ public final class SafeActionExecutor: SafeActionExecuting {
             throw SmartDesktopError.actionFailed("Failed writing text to clipboard")
         }
         logger.info("Copied text to clipboard")
+    }
+
+    /// 通过可注入工作区打开闭包或系统 NSWorkspace 打开目标文件或网址。
+    private func openWithWorkspace(targetURL: URL, applicationURL: URL?) -> Bool {
+        if let workspaceOpener {
+            return workspaceOpener(targetURL, applicationURL)
+        }
+        if let applicationURL {
+            NSWorkspace.shared.open(
+                [targetURL],
+                withApplicationAt: applicationURL,
+                configuration: NSWorkspace.OpenConfiguration()
+            )
+            return true
+        }
+        return NSWorkspace.shared.open(targetURL)
     }
 
     /// 按显式配置键、Bundle ID 与本机安装探测顺序解析编辑器应用路径。

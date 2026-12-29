@@ -26,6 +26,7 @@ export interface WidgetMenuItem {
 export interface WidgetActionContext {
   widget: WidgetInstance;
   signals: SignalsMap;
+  targetItemId?: string;
   invokeAction: (action: SafeAction) => Promise<void>;
   updateState: (statePatch: Record<string, unknown>) => Promise<void>;
   refreshSignals: () => Promise<void>;

@@ -29,10 +29,11 @@ import type { WidgetRegistry } from "./WidgetRegistry";
 import { WIDGET_CORE_CONSTANTS } from "./constants";
 import { type DragPixelOffset, type ResizePixelSize, useWidgetGestures } from "./useWidgetGestures";
 
-/** 右键菜单展开锚点视口坐标。 */
+/** 右键菜单展开锚点视口坐标与可选命中的行级条目标识。 */
 export interface ContextMenuAnchor {
   x: number;
   y: number;
+  targetItemId?: string;
 }
 
 /** 通用小组件宿主组件属性契约。 */
@@ -234,6 +235,15 @@ function useDesktopHoverState(
   return { isDesktopHovered, handleMouseEnter, handleMouseLeave };
 }
 
+/** 从右键事件目标节点向上查找最近标注了行级菜单标识的祖先元素属性值。 */
+function resolveContextMenuItemId(target: EventTarget | null): string | undefined {
+  const startElement =
+    target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+  const itemElement = startElement?.closest(WIDGET_CORE_CONSTANTS.MENU_ITEM_ID_SELECTOR);
+  const itemId = itemElement?.getAttribute(WIDGET_CORE_CONSTANTS.MENU_ITEM_ID_ATTR);
+  return itemId !== null && itemId !== undefined && itemId.length > 0 ? itemId : undefined;
+}
+
 /** 构造绑定当前小组件标识的模板动作与持久化回调上下文。 */
 function useWidgetActionContext(props: WidgetHostProps): WidgetActionContext {
   const { widget, signals, onInvokeAction, onUpdateState, onRefreshSignals } = props;
@@ -329,9 +339,11 @@ export function WidgetHost(props: WidgetHostProps) {
         onContextMenu={(event) => {
           event.preventDefault();
           event.stopPropagation();
+          const targetItemId = resolveContextMenuItemId(event.target);
           props.onOpenContextMenu(widget.id, {
             x: event.clientX,
             y: event.clientY,
+            ...(targetItemId === undefined ? {} : { targetItemId }),
           });
         }}
         onDoubleClick={() => {

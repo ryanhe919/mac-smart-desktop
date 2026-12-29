@@ -6,7 +6,7 @@ import CoreGraphics
 @MainActor
 public final class DesktopCanvasWindow: NSWindow {
     public var allowsKeyFocus: Bool = false
-    public var onEscapePressed: (() -> Void)?
+    public var onEscapePressed: (() -> Bool)?
 
     /// 返回稳固位于桌面图标层之上且低于普通应用窗口的窗口层级。
     public static var desktopLayerLevel: NSWindow.Level {
@@ -40,15 +40,17 @@ public final class DesktopCanvasWindow: NSWindow {
         true
     }
 
-    /// 拦截系统取消操作以通知控制器退出 HUD 浮现态。
+    /// 仅在控制器确认需要原生消费取消操作（如 HUD 态）时拦截，其余交由默认响应链透传。
     override public func cancelOperation(_ sender: Any?) {
-        onEscapePressed?()
+        if onEscapePressed?() == true {
+            return
+        }
+        super.cancelOperation(sender)
     }
 
-    /// 拦截 Escape 按键退出 HUD，其余按键交由默认响应链处理。
+    /// 仅在 Escape 按键由原生消费（如 HUD 态）时拦截，桌面编辑态交由默认响应链透传。
     override public func keyDown(with event: NSEvent) {
-        if event.keyCode == AppConstants.escapeKeyCode {
-            onEscapePressed?()
+        if event.keyCode == AppConstants.escapeKeyCode, onEscapePressed?() == true {
             return
         }
         super.keyDown(with: event)

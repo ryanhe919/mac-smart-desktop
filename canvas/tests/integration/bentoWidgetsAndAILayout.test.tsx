@@ -118,8 +118,9 @@ describe("Apple WidgetKit Bento rich widgets integration", () => {
     expect(container.querySelectorAll(".sd-brief-chip")).toHaveLength(2);
     fireEvent.click(screen.getByText(BENTO_AI_TEST_CONSTANTS.FIRST_WORKSTREAM_TITLE));
     expect(onInvokeAction).toHaveBeenCalledWith(brief.id, {
-      type: "reveal_in_finder",
-      filePath: BRIDGE_INTEGRATION_CONSTANTS.PRIMARY_PROJECT_ROOT_PATH,
+      type: "open_project_editor",
+      projectPath: BRIDGE_INTEGRATION_CONSTANTS.PRIMARY_PROJECT_ROOT_PATH,
+      editorId: BRIDGE_INTEGRATION_CONSTANTS.PRIMARY_PROJECT_PREFERRED_IDE,
     });
     cleanup();
 

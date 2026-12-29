@@ -26,7 +26,13 @@ export function resetBridgeClient(): void {
   }
 }
 
-export { BRIDGE_CONSTANTS, BRIDGE_EVENT_TOPICS, BRIDGE_METHODS } from "./constants";
+export {
+  BRIDGE_CONSTANTS,
+  BRIDGE_EVENT_TOPICS,
+  BRIDGE_METHODS,
+  CANVAS_COMMANDS,
+  CANVAS_COMMAND_NAMES,
+} from "./constants";
 export { canvasLogger, createCanvasLogger } from "./logger";
 export { createMockBridge } from "./mockBridge";
 export { BridgeRpcError, createNativeBridge, hasNativeWebKitBridge } from "./nativeBridge";
@@ -39,6 +45,8 @@ export {
   isAssistantToolCallSummary,
   isAssistantToolName,
   isBridgeResponse,
+  isCanvasCommandName,
+  isCanvasCommandPayload,
   isHexColor,
   isHitRegion,
   isSafeAction,

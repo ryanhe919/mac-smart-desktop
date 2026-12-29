@@ -1,13 +1,16 @@
-// 管理 macOS 系统菜单栏常驻状态图标与桌面画布快捷控制菜单。
+// 管理 macOS 系统菜单栏常驻状态图标、隐身图标优先级与桌面画布快捷控制菜单。
 import AppKit
 import SmartDesktopCore
 
-/// 控制系统菜单栏状态图标、菜单文案更新及交互事件派发。
+/// 控制系统菜单栏状态图标、快捷热键文案同步及历史抽屉与编辑模式派发。
 @MainActor
 public final class StatusBarController: NSObject {
     public private(set) var isSensingPaused: Bool = false
+    public private(set) var isCanvasVisible: Bool = true
     public var onToggleHUD: (() -> Void)?
     public var onToggleVisibility: (() -> Void)?
+    public var onOpenDrawer: (() -> Void)?
+    public var onEnterEditMode: (() -> Void)?
     public var onToggleSensingPaused: ((Bool) -> Void)?
     public var onOpenSettings: (() -> Void)?
     public var onQuit: (() -> Void)?
@@ -15,9 +18,12 @@ public final class StatusBarController: NSObject {
     private let statusItem: NSStatusItem
     private let hudMenuItem: NSMenuItem
     private let visibilityMenuItem: NSMenuItem
+    private let drawerMenuItem: NSMenuItem
+    private let editModeMenuItem: NSMenuItem
     private let sensingMenuItem: NSMenuItem
     private var currentWindowMode: WindowMode = .desktop
     private var currentHotKeyDisplay: String = CoreConstants.defaultHotKeyDisplay
+    private var currentStealthHotKeyPreset: StealthHotKeyPreset = .optionShiftH
 
     /// 初始化系统菜单栏状态项并组装全部控制菜单条目。
     override public init() {
@@ -28,8 +34,18 @@ public final class StatusBarController: NSObject {
             keyEquivalent: ""
         )
         visibilityMenuItem = NSMenuItem(
-            title: AppConstants.menuTitleHideCanvas,
+            title: AppConstants.menuTitleStealthHide,
             action: #selector(handleToggleVisibility),
+            keyEquivalent: ""
+        )
+        drawerMenuItem = NSMenuItem(
+            title: AppConstants.menuTitleOpenDrawer,
+            action: #selector(handleOpenDrawer),
+            keyEquivalent: ""
+        )
+        editModeMenuItem = NSMenuItem(
+            title: AppConstants.menuTitleEnterEditMode,
+            action: #selector(handleEnterEditMode),
             keyEquivalent: ""
         )
         sensingMenuItem = NSMenuItem(
@@ -38,8 +54,34 @@ public final class StatusBarController: NSObject {
             keyEquivalent: ""
         )
         super.init()
+        visibilityMenuItem.title = visibilityMenuTitle
         configureStatusButton()
         configureMenu()
+    }
+
+    /// 返回按隐身优先于暂停再回退正常态计算的当前状态栏 SF Symbol 名称。
+    public var currentStatusSymbolName: String {
+        if !isCanvasVisible {
+            return AppConstants.statusBarSymbolHidden
+        }
+        return isSensingPaused
+            ? AppConstants.statusBarSymbolPaused
+            : AppConstants.statusBarSymbolActive
+    }
+
+    /// 返回结合当前可见状态与隐身快捷键预设的菜单项展示文案。
+    public var visibilityMenuTitle: String {
+        let baseTitle = isCanvasVisible
+            ? AppConstants.menuTitleStealthHide
+            : AppConstants.menuTitleStealthShow
+        guard currentStealthHotKeyPreset != .disabled else {
+            return baseTitle
+        }
+        return String(
+            format: AppConstants.menuTitleWithShortcutFormat,
+            baseTitle,
+            currentStealthHotKeyPreset.displayName
+        )
     }
 
     /// 同步窗口双态模式并刷新菜单栏呼出或关闭 HUD 条目文案。
@@ -56,11 +98,17 @@ public final class StatusBarController: NSObject {
         updateWindowMode(currentWindowMode)
     }
 
-    /// 同步桌面画布可见性并刷新菜单栏显示或隐藏条目文案。
+    /// 同步当前一键隐身快捷键预设并刷新菜单栏隐身或恢复条目展示文本。
+    public func updateStealthHotKeyPreset(_ preset: StealthHotKeyPreset) {
+        currentStealthHotKeyPreset = preset
+        visibilityMenuItem.title = visibilityMenuTitle
+    }
+
+    /// 同步桌面画布可见性并实时更新状态栏隐身图标与菜单文案。
     public func updateCanvasVisibility(_ isVisible: Bool) {
-        visibilityMenuItem.title = isVisible
-            ? AppConstants.menuTitleHideCanvas
-            : AppConstants.menuTitleShowCanvas
+        isCanvasVisible = isVisible
+        visibilityMenuItem.title = visibilityMenuTitle
+        configureStatusButton()
     }
 
     /// 同步自动感知暂停状态并更新状态栏图标与菜单文案。
@@ -77,11 +125,8 @@ public final class StatusBarController: NSObject {
         guard let button = statusItem.button else {
             return
         }
-        let symbolName = isSensingPaused
-            ? AppConstants.statusBarSymbolPaused
-            : AppConstants.statusBarSymbolActive
         let image = NSImage(
-            systemSymbolName: symbolName,
+            systemSymbolName: currentStatusSymbolName,
             accessibilityDescription: AppConstants.statusBarAccessibilityTitle
         )
         image?.isTemplate = true
@@ -94,6 +139,8 @@ public final class StatusBarController: NSObject {
         let menu = NSMenu()
         hudMenuItem.target = self
         visibilityMenuItem.target = self
+        drawerMenuItem.target = self
+        editModeMenuItem.target = self
         sensingMenuItem.target = self
 
         let settingsItem = NSMenuItem(
@@ -112,8 +159,11 @@ public final class StatusBarController: NSObject {
 
         menu.addItem(hudMenuItem)
         menu.addItem(visibilityMenuItem)
-        menu.addItem(sensingMenuItem)
         menu.addItem(.separator())
+        menu.addItem(drawerMenuItem)
+        menu.addItem(editModeMenuItem)
+        menu.addItem(.separator())
+        menu.addItem(sensingMenuItem)
         menu.addItem(settingsItem)
         menu.addItem(.separator())
         menu.addItem(quitItem)
@@ -125,9 +175,19 @@ public final class StatusBarController: NSObject {
         onToggleHUD?()
     }
 
-    /// 响应菜单栏显示或隐藏桌面画布点击事件。
+    /// 响应菜单栏一键隐身或恢复显示桌面点击事件。
     @objc private func handleToggleVisibility() {
         onToggleVisibility?()
+    }
+
+    /// 响应菜单栏打开历史收纳抽屉点击事件。
+    @objc private func handleOpenDrawer() {
+        onOpenDrawer?()
+    }
+
+    /// 响应菜单栏进入桌面布局编辑模式点击事件。
+    @objc private func handleEnterEditMode() {
+        onEnterEditMode?()
     }
 
     /// 响应菜单栏暂停或恢复本地感知点击事件。

@@ -128,6 +128,10 @@ public final class SettingsViewModel {
     public var isRefreshingPermissions: Bool = false
     public var requestingPermissionId: SystemPermissionID?
     public var permissionGuideNotice: String?
+    public var isLaunchAtLoginEnabled: Bool = false
+    public var isLaunchAtLoginApprovalRequired: Bool = false
+    public var launchAtLoginNotice: String?
+    public var availableDisplays: [(id: UInt32, name: String)] = []
 
     public var onCommitPreferences: ((UserPreferences) -> Void)?
     public var onPickWorkspaceDirectories: (() -> Void)?
@@ -143,11 +147,12 @@ public final class SettingsViewModel {
     public var onRefreshAppearance: (() -> Void)?
 
     let permissionService: any SystemPermissionProviding
+    let launchAtLoginService: any LaunchAtLoginManaging
     let homeDirectoryPath: String
     var probedFolderStates: [SystemPermissionID: SystemPermissionState] = [:]
     var copyResetTask: Task<Void, Never>?
 
-    /// 使用初始主题、窗口模式、感知状态、偏好、密钥状态及可注入权限服务创建设置视图模型。
+    /// 使用初始主题、窗口模式、感知状态、偏好、密钥状态及可注入权限与登录项服务创建设置视图模型。
     public init(
         theme: ThemeState,
         windowMode: WindowMode,
@@ -155,7 +160,9 @@ public final class SettingsViewModel {
         preferences: UserPreferences = .defaultPreferences(),
         hasGeminiAPIKey: Bool = false,
         permissionService: any SystemPermissionProviding = SystemPermissionService(),
-        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path
+        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path,
+        launchAtLoginService: any LaunchAtLoginManaging = SystemLaunchAtLoginService(),
+        availableDisplays: [(id: UInt32, name: String)] = []
     ) {
         self.theme = theme
         self.windowMode = windowMode
@@ -163,7 +170,10 @@ public final class SettingsViewModel {
         self.preferences = preferences
         self.hasGeminiAPIKey = hasGeminiAPIKey
         self.permissionService = permissionService
+        self.launchAtLoginService = launchAtLoginService
         self.homeDirectoryPath = homeDirectoryPath
+        self.availableDisplays = availableDisplays
+        applyLaunchAtLoginStatus(launchAtLoginService.status)
         refreshDetectedCLIPaths()
         refreshPermissions()
     }
@@ -228,5 +238,16 @@ public final class SettingsViewModel {
         }
         let targetIndex = max(0, min(all.count - 1, currentIndex + offset))
         selectedTab = all[targetIndex]
+    }
+
+    /// 根据系统登录项真实状态同步开关值、待批准标记与审批引导提示文案。
+    func applyLaunchAtLoginStatus(_ status: LaunchAtLoginStatus) {
+        isLaunchAtLoginEnabled = status == .enabled
+        isLaunchAtLoginApprovalRequired = status == .requiresApproval
+        if status == .requiresApproval {
+            launchAtLoginNotice = AppConstants.launchAtLoginRequiresApprovalMessage
+        } else if launchAtLoginNotice == AppConstants.launchAtLoginRequiresApprovalMessage {
+            launchAtLoginNotice = nil
+        }
     }
 }

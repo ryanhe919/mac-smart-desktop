@@ -20,9 +20,12 @@ export interface MockActionRecord {
   widgetId: string;
   action: {
     type: string;
+    projectPath?: string;
+    editorId?: string;
     filePath?: string;
     directoryPath?: string;
     url?: string;
+    text?: string;
   };
 }
 
@@ -32,6 +35,7 @@ export interface BrowserMockBridge {
   getLastHitRegions: () => { regions: MockHitRegion[]; isDragging: boolean };
   setTheme: (patch: Record<string, unknown>) => void;
   setWindowMode: (mode: "desktop" | "hud") => "desktop" | "hud";
+  emitCanvasCommand: (command: "open_drawer" | "enter_edit_mode") => void;
 }
 
 /** 边界框平面矩形结构。 */
@@ -138,6 +142,18 @@ export async function setMockWindowMode(page: Page, mode: "desktop" | "hud"): Pr
     controls?.setWindowMode(nextMode);
   }, mode);
   await expect(page.locator(`[data-window-mode="${mode}"]`)).toBeVisible();
+}
+
+/** 向浏览器 Mock Bridge 推送原生菜单栏触发的 canvas.command 控制指令。 */
+export async function emitMockCanvasCommand(
+  page: Page,
+  command: "open_drawer" | "enter_edit_mode",
+): Promise<void> {
+  await page.evaluate((nextCommand) => {
+    const controls = (window as unknown as { __SD_MOCK_BRIDGE__?: BrowserMockBridge })
+      .__SD_MOCK_BRIDGE__;
+    controls?.emitCanvasCommand(nextCommand);
+  }, command);
 }
 
 /** 在当前可见的 Smart Prompt Bar 中输入自然语言需求并点击提交。 */

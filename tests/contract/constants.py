@@ -75,7 +75,13 @@ EXPECTED_EVENT_TOPICS: frozenset[str] = frozenset({
     "window.modeChanged",
     "theme.updated",
     "assistant.progress",
-})  # Native 到 Web 契约必须闭合的全部 6 个事件主题名称集合
+    "canvas.command",
+})  # Native 到 Web 契约必须闭合的全部 7 个事件主题名称集合
+
+EXPECTED_CANVAS_COMMANDS: frozenset[str] = frozenset({
+    "open_drawer",
+    "enter_edit_mode",
+})  # Native 菜单栏下发至画布必须闭合的全部 2 个受控 UI 指令枚举集合
 
 EXPECTED_ASSISTANT_TOOLS: frozenset[str] = frozenset({
     "list_widgets",
@@ -133,6 +139,30 @@ DEF_ASSISTANT_SEND_MESSAGE_PARAMS: str = "AssistantSendMessageParams"  # 对话�
 DEF_ASSISTANT_SEND_MESSAGE_RESULT: str = "AssistantSendMessageResult"  # 对话助手发送消息响应结果定义名称
 DEF_ASSISTANT_UNDO_TURN_RESULT: str = "AssistantUndoTurnResult"  # 对话助手整轮撤销响应结果定义名称
 DEF_ASSISTANT_RESET_SESSION_RESULT: str = "AssistantResetSessionResult"  # 对话助手重置会话响应结果定义名称
+DEF_CANVAS_COMMAND_NAME: str = "CanvasCommandName"  # 原生画布界面指令白名单枚举定义名称
+DEF_CANVAS_COMMAND_PAYLOAD: str = "CanvasCommandPayload"  # 原生画布界面指令事件载荷定义名称
+DEF_CANVAS_COMMAND_EVENT: str = "CanvasCommandEvent"  # 原生画布界面指令完整事件封包定义名称
+EXPECTED_CANVAS_COMMAND_NAME_REF: str = "#/$defs/CanvasCommandName"  # CanvasCommandPayload 引用指令枚举的本地指针
+EXPECTED_CANVAS_COMMAND_PAYLOAD_REF: str = "#/$defs/CanvasCommandPayload"  # CanvasCommandEvent 引用载荷的本地指针
+CANVAS_COMMAND_TOPIC: str = "canvas.command"  # 原生向画布下发 UI 指令的事件主题名称
+CANVAS_COMMAND_SAMPLE_TS_MS: int = 1_798_516_900_000  # 校验 canvas.command 正负例使用的固定毫秒时间戳
+NEGATIVE_INVALID_CANVAS_COMMAND: str = "toggle_stealth"  # 应被 CanvasCommandName 拒绝的非法画布指令枚举负例
+NEGATIVE_EXTRA_FIELD_KEY: str = "unexpectedField"  # 用于验证 additionalProperties:false 的非法额外字段键名
+SWIFT_BRIDGE_RPC_MODELS_PATH: str = "macos/Sources/SmartDesktopCore/Domain/BridgeRPCModels.swift"  # Swift 桥接事件与画布指令枚举定义文件路径
+SWIFT_BRIDGE_ROUTER_PATH: str = "macos/Sources/SmartDesktopApp/Bridge/BridgeRouter.swift"  # Swift 桥接事件生产者路由文件路径
+CANVAS_BRIDGE_CONSTANTS_PATH: str = "canvas/src/bridge/constants.ts"  # 画布桥接事件与指令常量定义文件路径
+CANVAS_VALIDATORS_PATH: str = "canvas/src/bridge/validators.ts"  # 画布唯一入站信任边界校验文件路径
+CANVAS_DESKTOP_STATE_PATH: str = "canvas/src/store/useDesktopState.ts"  # 画布状态订阅与命令分发消费者文件路径
+SWIFT_CANVAS_COMMAND_TOPIC_PATTERN: str = r'case\s+canvasCommand\s*=\s*"canvas\.command"'  # 匹配 Swift BridgeEventTopic 声明 canvas.command 的正则
+SWIFT_CANVAS_COMMAND_ENUM_PATTERN: str = r"enum\s+CanvasCommandName\b[^{]*\{([^}]*)\}"  # 提取 Swift CanvasCommandName 枚举体源码的正则
+SWIFT_ENUM_CASE_VALUE_PATTERN: str = r'case\s+\w+\s*=\s*"([^"]+)"'  # 提取 Swift 字符串枚举分支原始值的正则
+SWIFT_PUSH_CANVAS_COMMAND_PATTERN: str = r"func\s+pushCanvasCommand\s*\([^)]*CanvasCommandName\)[^{]*\{[^}]*\.canvasCommand[^}]*CanvasCommandPayload\s*\(\s*command\s*:"  # 校验 Swift BridgeRouter.pushCanvasCommand 生产者闭环的正则
+TS_CANVAS_COMMAND_TOPIC_PATTERN: str = r'CANVAS_COMMAND\s*:\s*"canvas\.command"'  # 校验画布常量声明 canvas.command 主题的正则
+TS_CANVAS_COMMANDS_BLOCK_PATTERN: str = r"export\s+const\s+CANVAS_COMMANDS\s*=\s*\{([^}]*)\}"  # 提取画布 CANVAS_COMMANDS 常量体源码的正则
+TS_OBJECT_STRING_ENTRY_PATTERN: str = r'([A-Z0-9_]+)\s*:\s*"([^"]+)"'  # 提取画布常量对象键名与字符串值的正则
+TS_VALIDATOR_DISPATCH_PATTERN: str = r"case\s+BRIDGE_EVENT_TOPICS\.CANVAS_COMMAND\s*:\s*return\s+isCanvasCommandPayload\s*\("  # 校验画布入站边界拦截分发 canvas.command 的正则
+TS_STATE_SUBSCRIBE_PATTERN: str = r"subscribe\s*\(\s*BRIDGE_EVENT_TOPICS\.CANVAS_COMMAND\s*,"  # 校验画布状态层订阅 canvas.command 事件的正则
+TS_STATE_CASE_PREFIX: str = "case CANVAS_COMMANDS."  # 画布状态层 switch 消费 CANVAS_COMMANDS 分支的标准前缀
 
 NEGATIVE_ASSISTANT_SESSION_ID: str = "sess-neg-01"  # 构造对话助手契约安全负例使用的会话标识
 NEGATIVE_ASSISTANT_TURN_ID: str = "turn-neg-01"  # 构造对话助手契约安全负例使用的轮次标识

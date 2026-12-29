@@ -28,6 +28,7 @@ public enum BridgeEventTopic: String, Codable, Sendable, CaseIterable, Equatable
     case windowModeChanged = "window.modeChanged"
     case themeUpdated = "theme.updated"
     case assistantProgress = "assistant.progress"
+    case canvasCommand = "canvas.command"
 }
 
 /// 表示成功与失败严格互斥的 Bridge RPC 响应封包。
@@ -158,5 +159,21 @@ public struct CanvasUpdateHitRegionsParams: Codable, Sendable, Equatable {
     public init(regions: [HitRegion], isDragging: Bool) {
         self.regions = regions
         self.isDragging = isDragging
+    }
+}
+
+/// 枚举原生菜单栏向 Web 画布推送的闭合 UI 控制指令白名单。
+public enum CanvasCommandName: String, Codable, Sendable, CaseIterable, Equatable {
+    case openDrawer = "open_drawer"
+    case enterEditMode = "enter_edit_mode"
+}
+
+/// 封装 canvas.command 事件向画布推送的强类型 UI 指令负载。
+public struct CanvasCommandPayload: Codable, Sendable, Equatable {
+    public let command: CanvasCommandName
+
+    /// 使用目标画布指令枚举值初始化事件负载。
+    public init(command: CanvasCommandName) {
+        self.command = command
     }
 }

@@ -111,6 +111,11 @@ extension AppDelegate {
         router.messageSink = host
         let controller = DesktopWindowController(contentView: host.webView)
         controller.updateThemeState(initialTheme)
+        controller.applyDisplayPreferences(
+            preferredDisplayId: preferences.preferredDisplayId,
+            hudFollowsMouseScreen: preferences.hudFollowsMouseScreen,
+            autoHideOnMirroring: preferences.autoHideOnMirroring
+        )
         diagnosticsRecorder = diagnostics
         autoPlanner = AutoPlanner(diagnosticsRecorder: diagnostics)
         storeCoreModules(service: service, executor: executor, aiRuntime: aiRuntime)
@@ -191,6 +196,7 @@ extension AppDelegate {
         coordinator.updateKnownProjects(service.currentSnapshot().signals.projectsRecent.items)
         let statusBar = StatusBarController()
         statusBar.updateHotKeyDisplay(preferences.hudHotKeyPreset.displayName)
+        statusBar.updateStealthHotKeyPreset(preferences.stealthHotKeyPreset)
         collectorCoordinator = coordinator
         hotKeyController = GlobalHotKeyController()
         statusBarController = statusBar
@@ -198,7 +204,8 @@ extension AppDelegate {
             theme: initialTheme,
             windowMode: .desktop,
             preferences: preferences,
-            hasGeminiAPIKey: hasGeminiAPIKey
+            hasGeminiAPIKey: hasGeminiAPIKey,
+            availableDisplays: windowController?.availableDisplayItems() ?? []
         )
         onboardingWindowController = OnboardingWindowController(preferences: preferences)
     }

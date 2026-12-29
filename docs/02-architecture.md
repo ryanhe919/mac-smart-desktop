@@ -92,7 +92,7 @@ flowchart LR
 ## 2. macOS 原生外壳核心机制（Swift / AppKit）
 
 ### 2.1 双态窗口架构（`DesktopWindowController`）
-应用启动后创建一个覆盖主显示器工作区（或按配置覆盖多屏）的无边框透明 `DesktopCanvasWindow: NSWindow`：
+应用启动后创建一个覆盖目标显示器可用工作区的无边框透明 `DesktopCanvasWindow: NSWindow`：
 
 - **通用窗口属性**：
   - `styleMask = [.borderless, .fullSizeContentView]`
@@ -105,6 +105,12 @@ flowchart LR
   - 通过全局热键触发（使用 Carbon `RegisterEventHotKey` 或轻量库 `KeyboardShortcuts`）。
   - 记录切换前的 `previousActiveApp` → 将窗口 `level` 提升至 `.floating` → `ignoresMouseEvents = false` → Web 画布展现轻度毛玻璃背板与 Smart Prompt Bar → 激活输入焦点。
   - 按 `Esc`、再次触发热键或点击空白遮罩时，恢复 Desktop Mode 并把焦点交还 `previousActiveApp`。
+- **多显示器策略**：
+  - 桌面层按配置固定在主显示器或用户指定的已连接显示器（指定外接屏断开时自动回退至主显示器）；
+  - HUD 呼出时支持自动跟随当前鼠标所在显示器展示并重算安全区域，退出 HUD 后自动还原至桌面目标显示器。
+- **全局一键隐身与外接镜像投屏自动隐身**：
+  - 支持全局一键隐身快捷键与菜单栏切换，即时隐藏桌面层与 HUD（后台仍维持低频状态感知），再次触发即可恢复；
+  - 监听系统屏幕拓扑变更，检测到外接显示器处于镜像投屏（Display Mirroring）时自动隐身，避免演示与投屏遮挡；断开镜像后，若非用户手动保持隐藏，则自动恢复可见。
 
 ### 2.2 空白区点击穿透机制（Hit-Test Click-Through）
 桌面层应用最核心的原生体验细节在于「点小组件能交互，点空白处能正常操作底层桌面」：
@@ -115,8 +121,8 @@ flowchart LR
 3. 结果：极低 CPU 占用，鼠标移到任意小组件上即可悬浮、滚动、点击、拖拽，移出组件边缘即刻还原为原生桌面穿透手感。
 
 ### 2.3 菜单栏与原生设置面板
-- `StatusBarController`（`NSStatusItem`）：提供一键呼出 HUD、切换「桌面可见/隐身」、暂停/恢复自动感知、打开历史抽屉、打开设置窗口。
-- `SettingsWindow`（SwiftUI）：采用 macOS 原生 Liquid Glass 材质样式，管理工作区目录授权、Google AI Studio API Key（直存 Keychain）、本地模型地址与连通性测试、AI 路由模式、全局快捷键、隐私开关（Chrome/iTerm2/Downloads）与默认代码编辑器。
+- `StatusBarController`（`NSStatusItem`）：提供一键呼出 HUD、一键隐身/恢复桌面（菜单项展示当前隐身热键，隐身态下菜单栏图标切换为 `eye.slash`）、直达历史收纳抽屉与进入桌面布局编辑模式（经 Bridge 推送 `canvas.command` 事件驱动画布响应）、暂停/恢复自动感知以及打开设置窗口。
+- `SettingsWindow`（SwiftUI）：采用 macOS 原生 Liquid Glass 材质样式，管理开机自启（基于 `SMAppService.mainApp`）、多显示器目标屏与 HUD 跟随策略、全局快捷键（HUD 呼出与一键隐身）、工作区目录授权、AI Provider 与路由模式（含 Keychain 凭据隔离及本地模型连通性测试）、隐私开关（Chrome/iTerm2/Downloads）与默认代码编辑器。
 
 ### 2.4 Apple Liquid Glass 原生与 Web 融合渲染机制
 为使透明 `WKWebView` 画布与 macOS 桌面壁纸及原生系统风格无缝融合，采用 **「原生感知 + 原生 `NSGlassEffectView` 同步底座 + Web 镜面高光与交互层」** 方案：
@@ -192,6 +198,7 @@ type BridgeEvent = {
 | Native → Web | `window.modeChanged` | 通知画布当前处于 `desktop` 还是 `hud` 模式 |
 | Native → Web | `theme.updated` | 推送系统深/浅外观、强调色、壁纸色调与亮度及降低透明度/减弱动效无障碍状态（`ThemeState`） |
 | Native → Web | `assistant.progress` | 推送对话式 Agent 步级/工具级实时进度（`thinking` / `tool_running` / `tool_done` / `tool_skipped` / `tool_error` / `ready` / `error`，携带 `sessionId`、`turnId`、`stepIndex`、12 工具枚举 `AssistantToolName`、`callId` 与错误码） |
+| Native → Web | `canvas.command` | 推送原生菜单栏触发的画布 UI 指令（`payload.command` 为闭合枚举 `open_drawer` / `enter_edit_mode`，分别打开历史收纳抽屉与进入桌面布局编辑模式） |
 
 ---
 
@@ -485,10 +492,10 @@ Step 4 [防抖动保位 + 空位填充]
 | Action Type | 行为说明 | 安全边界 |
 | :--- | :--- | :--- |
 | `open_project_editor` | 使用默认/指定 IDE 打开项目目录 | 仅限已授权工作区下的合法目录 |
-| `open_in_iterm2` | AppleScript 查找 iTerm2 中已位于该路径的 Tab 并激活；若不存在则新建 Tab 并 `cd` 进入 | 路径经安全转义，不拼接用户/AI 提供的任意额外命令 |
-| `open_in_chrome` | 查找 Chrome 中是否已打开同 URL（或同 localhost 端口）的 Tab 并激活，否则新建打开 | 仅允许 `http://` 与 `https://` 协议，禁止 `file://` / `javascript:` |
+| `open_in_iterm2` | 当用户已启用 iTerm2 自动化联动且目标应用运行中时，经静态 AppleScript + `osascript` `argv` 参数优先聚焦已匹配目录的 Tab/会话；未命中或未启用时无缝回退 `NSWorkspace` 打开目录 | 静态脚本与运行时目录经 `osascript` `argv` 传参实现零注入，禁止拼接用户/AI 提供的任意额外命令 |
+| `open_in_chrome` | 当用户已启用 Chrome 自动化联动且目标应用运行中时，经静态 AppleScript + `osascript` `argv` 参数优先聚焦已打开同 URL（或同 localhost 端口）的 Tab；未命中或未启用时无缝回退 `NSWorkspace` 打开 | 仅允许 `http://` 与 `https://` 协议（禁止 `file://` / `javascript:`）；URL 经 `osascript` `argv` 传参实现零注入 |
 | `reveal_in_finder` | 调用 `NSWorkspace.shared.activateFileViewerSelecting(...)` 定位文件 | 仅限授权目录内存在的文件 |
-| `quick_look_file` | 唤起系统 Quick Look 预览下载/截图文件 | 只读预览，无修改权限 |
+| `quick_look_file` | 采用 macOS 原生 `QLPreviewPanel` 即时预览下载/截图文件 | 仅限授权目录内存在的文件，纯只读预览，无修改或执行权限 |
 | `copy_text` | 将内容（如 URL、文件路径、命令文本）写入系统剪贴板 | 纯写入剪贴板，不自动执行 |
 
 > **红线**：V1 严禁暴露任意 `run_shell` 动作给 AI 生成的小组件。即便用户要做一个“常用命令快捷卡”，默认点击行为也是「复制到剪贴板」或「粘贴到 iTerm2 输入框但不自动回车（或经用户显式勾选确认）」，彻底杜绝 Prompt 注入风险。

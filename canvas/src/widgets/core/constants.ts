@@ -26,6 +26,8 @@ export const WIDGET_CORE_CONSTANTS = {
   DRAG_SCALE: 1.02, // 拖拽移动过程中小组件轻微浮起放大倍率
   SANDBOX_GLASS_TINT_HEX: "#5AC8FA", // 隔离沙箱微组件默认天蓝液态玻璃微染色
   WIDGET_BODY_ATTR_VALUE: "true", // 供原生离屏视觉体检定位小组件主体容器的属性值
+  MENU_ITEM_ID_ATTR: "data-menu-item-id", // 列表行或芯片元素标注右键上下文定位标识的数据属性名
+  MENU_ITEM_ID_SELECTOR: "[data-menu-item-id]", // 向上查找最近右键命中行项标识的 CSS 属性选择器
 } as const;
 
 /** 小、中、大三档语义尺寸对应的标准桌面网格宽高映射表。 */

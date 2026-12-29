@@ -47,7 +47,58 @@ public enum HUDHotKeyPreset: String, Codable, Sendable, CaseIterable, Equatable,
     }
 }
 
-/// 封装持久化在 user_preferences 表中的工作区、编辑器、采集器开关、热键、引导与 AI 通道配置。
+/// 标识原生设置面板支持切换的一键隐身全局快捷键预设及关闭态。
+public enum StealthHotKeyPreset: String, Codable, Sendable, CaseIterable, Equatable, Identifiable {
+    case optionShiftH = "option_shift_h"
+    case controlOptionH = "control_option_h"
+    case commandShiftH = "command_shift_h"
+    case disabled
+
+    /// 返回用于列表与选择器绑定的稳定唯一标识。
+    public var id: String {
+        rawValue
+    }
+
+    /// 返回面向菜单栏与原生设置面板展示的一键隐身快捷键符号文本。
+    public var displayName: String {
+        switch self {
+        case .optionShiftH:
+            CoreConstants.hotKeyDisplayOptionShiftH
+        case .controlOptionH:
+            CoreConstants.hotKeyDisplayControlOptionH
+        case .commandShiftH:
+            CoreConstants.hotKeyDisplayCommandShiftH
+        case .disabled:
+            CoreConstants.hotKeyDisplayDisabled
+        }
+    }
+
+    /// 返回对应 Carbon 全局热键注册使用的虚拟键码，关闭时返回空值。
+    public var carbonKeyCode: UInt32? {
+        switch self {
+        case .optionShiftH, .controlOptionH, .commandShiftH:
+            CoreConstants.hotKeyHKeyCode
+        case .disabled:
+            nil
+        }
+    }
+
+    /// 返回对应 Carbon 全局热键注册使用的修饰键标志位，关闭时返回空值。
+    public var carbonModifiers: UInt32? {
+        switch self {
+        case .optionShiftH:
+            CoreConstants.hotKeyOptionShiftModifier
+        case .controlOptionH:
+            CoreConstants.hotKeyControlOptionModifier
+        case .commandShiftH:
+            CoreConstants.hotKeyCommandShiftModifier
+        case .disabled:
+            nil
+        }
+    }
+}
+
+/// 封装持久化在 user_preferences 表中的工作区、编辑器、采集器开关、热键、多屏、隐私与 AI 配置。
 public struct UserPreferences: Codable, Sendable, Equatable {
     public var workspaceRoots: [String]
     public var preferredEditorId: String?
@@ -60,6 +111,10 @@ public struct UserPreferences: Codable, Sendable, Equatable {
     public var ai: AIProviderPreferences
     public var enableChrome: Bool
     public var hasCompletedOnboarding: Bool
+    public var stealthHotKeyPreset: StealthHotKeyPreset
+    public var autoHideOnMirroring: Bool
+    public var hudFollowsMouseScreen: Bool
+    public var preferredDisplayId: UInt32?
 
     /// 使用全部偏好字段初始化强类型用户偏好配置模型。
     public init(
@@ -73,7 +128,11 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         hudHotKeyPreset: HUDHotKeyPreset = .optionSpace,
         ai: AIProviderPreferences = .defaultPreferences,
         enableChrome: Bool = false,
-        hasCompletedOnboarding: Bool = false
+        hasCompletedOnboarding: Bool = false,
+        stealthHotKeyPreset: StealthHotKeyPreset = .optionShiftH,
+        autoHideOnMirroring: Bool = true,
+        hudFollowsMouseScreen: Bool = true,
+        preferredDisplayId: UInt32? = nil
     ) {
         self.workspaceRoots = workspaceRoots
         self.preferredEditorId = preferredEditorId
@@ -86,9 +145,13 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         self.ai = ai
         self.enableChrome = enableChrome
         self.hasCompletedOnboarding = hasCompletedOnboarding
+        self.stealthHotKeyPreset = stealthHotKeyPreset
+        self.autoHideOnMirroring = autoHideOnMirroring
+        self.hudFollowsMouseScreen = hudFollowsMouseScreen
+        self.preferredDisplayId = preferredDisplayId
     }
 
-    /// 兼容不含 ai、Chrome 与引导标记的旧版持久化 JSON 并在缺失时回退安全默认值。
+    /// 兼容不含新增隐私、多屏、ai、Chrome 与引导标记的旧版持久化 JSON 并在缺失时回退安全默认值。
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         workspaceRoots = try container.decode([String].self, forKey: .workspaceRoots)
@@ -102,6 +165,13 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         ai = try container.decodeIfPresent(AIProviderPreferences.self, forKey: .ai) ?? .defaultPreferences
         enableChrome = try container.decodeIfPresent(Bool.self, forKey: .enableChrome) ?? false
         hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? false
+        stealthHotKeyPreset = try container.decodeIfPresent(
+            StealthHotKeyPreset.self,
+            forKey: .stealthHotKeyPreset
+        ) ?? .optionShiftH
+        autoHideOnMirroring = try container.decodeIfPresent(Bool.self, forKey: .autoHideOnMirroring) ?? true
+        hudFollowsMouseScreen = try container.decodeIfPresent(Bool.self, forKey: .hudFollowsMouseScreen) ?? true
+        preferredDisplayId = try container.decodeIfPresent(UInt32.self, forKey: .preferredDisplayId)
     }
 
     /// 构造默认关闭 iTerm2 与 Chrome 自动化权限且按需包含默认工作区的初始偏好配置。
@@ -127,7 +197,11 @@ public struct UserPreferences: Codable, Sendable, Equatable {
             hudHotKeyPreset: .optionSpace,
             ai: .defaultPreferences,
             enableChrome: false,
-            hasCompletedOnboarding: false
+            hasCompletedOnboarding: false,
+            stealthHotKeyPreset: .optionShiftH,
+            autoHideOnMirroring: true,
+            hudFollowsMouseScreen: true,
+            preferredDisplayId: nil
         )
     }
 }

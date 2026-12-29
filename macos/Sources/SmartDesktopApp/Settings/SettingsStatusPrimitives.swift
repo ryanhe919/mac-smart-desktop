@@ -122,14 +122,47 @@ struct SettingsMicroTag: View {
     }
 }
 
-/// 渲染拆分为独立物理微凸键帽的全局 HUD 快捷键展示控件。
+/// 渲染拆分为独立物理微凸键帽的全局快捷键展示控件，支持 HUD 与隐身预设。
 struct HotKeyKeycapView: View {
-    let preset: HUDHotKeyPreset
+    let tokens: [String]
+    let accessibilityText: String
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
-    /// 横向排布各修饰符与空格键物理微凸键帽，不使用加号连接符。
+    /// 使用 HUD 快捷键预设初始化物理微凸键帽视图。
+    init(preset: HUDHotKeyPreset) {
+        let labels = SettingsText.keycaps
+        switch preset {
+        case .optionSpace:
+            tokens = [labels.opt, labels.space]
+        case .controlSpace:
+            tokens = [labels.ctrl, labels.space]
+        case .optionShiftSpace:
+            tokens = [labels.opt, labels.shift, labels.space]
+        case .commandShiftSpace:
+            tokens = [labels.cmd, labels.shift, labels.space]
+        }
+        accessibilityText = preset.displayName
+    }
+
+    /// 使用一键隐身快捷键预设初始化物理微凸键帽视图。
+    init(stealthPreset: StealthHotKeyPreset) {
+        let labels = SettingsText.keycaps
+        switch stealthPreset {
+        case .optionShiftH:
+            tokens = [labels.opt, labels.shift, AppConstants.keycapLetterH]
+        case .controlOptionH:
+            tokens = [labels.ctrl, labels.opt, AppConstants.keycapLetterH]
+        case .commandShiftH:
+            tokens = [labels.cmd, labels.shift, AppConstants.keycapLetterH]
+        case .disabled:
+            tokens = [stealthPreset.displayName]
+        }
+        accessibilityText = stealthPreset.displayName
+    }
+
+    /// 横向排布各修饰符与主键物理微凸键帽，不使用加号连接符。
     var body: some View {
         HStack(spacing: SettingsMetrics.keycap.gap) {
             ForEach(tokens, id: \.self) { token in
@@ -137,31 +170,16 @@ struct HotKeyKeycapView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(preset.displayName)
-    }
-
-    /// 按快捷键预设拆解为有序物理键帽字符数组。
-    private var tokens: [String] {
-        let labels = SettingsText.keycaps
-        switch preset {
-        case .optionSpace:
-            return [labels.opt, labels.space]
-        case .controlSpace:
-            return [labels.ctrl, labels.space]
-        case .optionShiftSpace:
-            return [labels.opt, labels.shift, labels.space]
-        case .commandShiftSpace:
-            return [labels.cmd, labels.shift, labels.space]
-        }
+        .accessibilityLabel(accessibilityText)
     }
 
     /// 渲染单枚带物理底影与顶内高光的圆角键帽。
     private func keycapItem(_ label: String) -> some View {
         let shape = RoundedRectangle(cornerRadius: SettingsMetrics.keycap.r, style: .continuous)
-        let isSpace = label == SettingsText.keycaps.space
-        let minWidth = isSpace ? SettingsMetrics.keycap.spaceW : SettingsMetrics.keycap.minW
+        let isWideLabel = label == SettingsText.keycaps.space || label == CoreConstants.hotKeyDisplayDisabled
+        let minWidth = isWideLabel ? SettingsMetrics.keycap.spaceW : SettingsMetrics.keycap.minW
         return Text(label)
-            .font(.system(size: 12, weight: .medium, design: isSpace ? .default : .monospaced))
+            .font(.system(size: 12, weight: .medium, design: isWideLabel ? .default : .monospaced))
             .foregroundStyle(keycapTextColor)
             .padding(.horizontal, SettingsMetrics.keycap.hPad)
             .frame(minWidth: minWidth, minHeight: SettingsMetrics.keycap.h, maxHeight: SettingsMetrics.keycap.h)
