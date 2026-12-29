@@ -68,7 +68,28 @@ public struct VisualCritiqueDefect: Codable, Sendable, Equatable {
     }
 }
 
-/// 封装双层可视化审校闭环产出的综合得分、分项分数、缺陷明细与通道来源报告。
+/// 封装多模态可视化审校对当前桌面壁纸与液态玻璃小组件视觉搭配度的结构化评估结果。
+public struct WallpaperHarmonyAssessment: Codable, Sendable, Equatable {
+    public let score: Int
+    public let mismatch: Bool
+    public let reason: String?
+    public let recommendedPrompt: String?
+
+    /// 使用搭配得分、不搭配标记及可选中文原因与生图推荐提示词初始化壁纸搭配评估模型。
+    public init(
+        score: Int,
+        mismatch: Bool,
+        reason: String? = nil,
+        recommendedPrompt: String? = nil
+    ) {
+        self.score = score
+        self.mismatch = mismatch
+        self.reason = reason
+        self.recommendedPrompt = recommendedPrompt
+    }
+}
+
+/// 封装双层可视化审校闭环产出的综合得分、分项分数、缺陷明细、通道来源与壁纸搭配报告。
 public struct VisualCritiqueReport: Codable, Sendable, Equatable {
     public let overallScore: Int
     public let geometryScore: Int
@@ -78,8 +99,9 @@ public struct VisualCritiqueReport: Codable, Sendable, Equatable {
     public let defects: [VisualCritiqueDefect]
     public let rounds: Int
     public let providerUsed: String
+    public let wallpaperHarmony: WallpaperHarmonyAssessment?
 
-    /// 使用综合得分、几何分、可选视觉分、通过状态、摘要、缺陷列表、轮次与通道标识初始化报告。
+    /// 使用综合得分、几何分、可选视觉分、通过状态、摘要、缺陷、轮次、通道与壁纸搭配评估初始化报告。
     public init(
         overallScore: Int,
         geometryScore: Int,
@@ -88,7 +110,8 @@ public struct VisualCritiqueReport: Codable, Sendable, Equatable {
         summary: String,
         defects: [VisualCritiqueDefect],
         rounds: Int,
-        providerUsed: String
+        providerUsed: String,
+        wallpaperHarmony: WallpaperHarmonyAssessment? = nil
     ) {
         self.overallScore = overallScore
         self.geometryScore = geometryScore
@@ -98,6 +121,7 @@ public struct VisualCritiqueReport: Codable, Sendable, Equatable {
         self.defects = defects
         self.rounds = rounds
         self.providerUsed = providerUsed
+        self.wallpaperHarmony = wallpaperHarmony
     }
 }
 

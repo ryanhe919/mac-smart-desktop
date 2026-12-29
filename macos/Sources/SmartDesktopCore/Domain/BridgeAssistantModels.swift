@@ -1,7 +1,7 @@
-// 定义对话式桌面助手的十二个原子工具枚举、进度负载、锁定确认、检查点与领域协议。
+// 定义对话式桌面助手的十三个原子工具枚举、进度负载、锁定确认、检查点与领域协议。
 import Foundation
 
-/// 枚举对话式桌面 Agent 可调用的十二个正交原子工具唯一标识。
+/// 枚举对话式桌面 Agent 可调用的十三个正交原子工具唯一标识。
 public enum AssistantToolName: String, Codable, Sendable, CaseIterable, Equatable {
     case listWidgets = "list_widgets"
     case getWidgetDetail = "get_widget_detail"
@@ -15,6 +15,7 @@ public enum AssistantToolName: String, Codable, Sendable, CaseIterable, Equatabl
     case arrangeDesktopLayout = "arrange_desktop_layout"
     case designWidget = "design_widget"
     case beautifyOrEditWidget = "beautify_or_edit_widget"
+    case generateAndApplyWallpaper = "generate_and_apply_wallpaper"
 }
 
 /// 标识对话式桌面助手在单轮推理与工具执行过程中推送的七个实时阶段。
@@ -134,21 +135,24 @@ public struct AssistantLockedConfirmation: Codable, Sendable, Equatable {
     }
 }
 
-/// 封装单轮对话写操作前捕获的桌面活跃组件与历史抽屉完整可回滚检查点。
+/// 封装单轮对话写操作前捕获的桌面活跃组件、历史抽屉与原壁纸路径完整可回滚检查点。
 public struct DesktopCheckpoint: Sendable, Equatable {
     public let activeWidgets: [WidgetInstance]
     public let archivedWidgets: [WidgetInstance]
     public let capturedAtMs: Int64
+    public let previousWallpaperPath: String?
 
-    /// 使用变更前的活跃组件数组、历史抽屉数组与捕获毫秒时间戳初始化检查点。
+    /// 使用变更前的活跃组件数组、历史抽屉数组、捕获毫秒时间戳与可选原壁纸路径初始化检查点。
     public init(
         activeWidgets: [WidgetInstance],
         archivedWidgets: [WidgetInstance],
-        capturedAtMs: Int64
+        capturedAtMs: Int64,
+        previousWallpaperPath: String? = nil
     ) {
         self.activeWidgets = activeWidgets
         self.archivedWidgets = archivedWidgets
         self.capturedAtMs = capturedAtMs
+        self.previousWallpaperPath = previousWallpaperPath
     }
 }
 

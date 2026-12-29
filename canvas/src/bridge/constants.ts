@@ -61,6 +61,7 @@ export const BRIDGE_CONSTANTS = {
   MOCK_ASSISTANT_CREATE_SCORE: 92, // Mock 对话助手新建小组件并通过视觉自检的确定性评分
   MOCK_ASSISTANT_EDIT_SCORE: 93, // Mock 对话助手原地美化或微调小组件的确定性评分
   MOCK_ASSISTANT_LAYOUT_SCORE: 94, // Mock 对话助手整桌 4-4-4 Bento 美化后的确定性评分
+  MOCK_ASSISTANT_WALLPAPER_SCORE: 95, // Mock 对话助手生成并替换适配壁纸后的确定性美学评分
   MOCK_ASSISTANT_INSPECT_PASS_SCORE: 91, // Mock 对话助手检查健康覆盖率桌面时的确定性美学评分
   MOCK_ASSISTANT_INSPECT_WARN_SCORE: 78, // Mock 对话助手检查超覆盖率桌面时的确定性美学评分
   MOCK_ASSISTANT_RESIZE_MIN_SPAN: 2, // Mock 助手缩放单个小组件时允许的最小网格跨度
@@ -143,7 +144,7 @@ export const PLANNER_STATES = ["idle", "thinking", "generating", "ready", "error
 /** 合法原生玻璃背板风格枚举值列表。 */
 export const HIT_REGION_GLASS_STYLES = ["clear", "regular", "none"] as const; // 与 methods.schema.json 对齐的热区原生玻璃样式集合
 
-/** 对话式桌面助手可调用的 12 个正交原子工具名称白名单列表。 */
+/** 对话式桌面助手可调用的 13 个正交原子工具名称白名单列表。 */
 export const ASSISTANT_TOOL_NAMES = [
   "list_widgets",
   "get_widget_detail",
@@ -157,7 +158,8 @@ export const ASSISTANT_TOOL_NAMES = [
   "arrange_desktop_layout",
   "design_widget",
   "beautify_or_edit_widget",
-] as const; // 与 events.schema.json 对齐的 12 项桌面助手原子工具集合
+  "generate_and_apply_wallpaper",
+] as const; // 与 events.schema.json 对齐的 13 项桌面助手原子工具集合
 
 /** 对话式桌面助手实时进度事件执行阶段白名单列表。 */
 export const ASSISTANT_PROGRESS_PHASES = [
@@ -212,6 +214,8 @@ export const MOCK_ASSISTANT_MESSAGES = {
   MOVING_WIDGET: "正在调整目标小组件的网格位置与尺寸…", // 移动或缩放单个小组件时的实时进度文案
   LOCKING_WIDGET: "正在更新目标小组件的锁定状态…", // 切换目标小组件锁定状态时的实时进度文案
   RESTORING_WIDGET: "正在从历史抽屉恢复小组件…", // 恢复已归档小组件时的实时进度文案
+  GENERATING_WALLPAPER: "正在调用生图模型生成适配壁纸并替换背景…", // 调用 generate_and_apply_wallpaper 时的实时进度文案
+  WALLPAPER_CAPTURE_SUMMARY: "已检视壁纸与玻璃对比度", // 壁纸替换场景完成离屏截图后的工具摘要文案
   UNDO_REPLY: "已撤销上一轮桌面调整，恢复至变更前状态。", // 成功执行 assistant.undoTurn 后返回的提示文案
   KEEP_ONLY_CLOCK_SUMMARY: "已保留现有时钟组件，未重复新建。", // 桌面已存在时钟时去重提示片段
   LOCKED_CONFIRM_ARCHIVE_PREFIX: "以下已锁定组件默认受保护未自动收纳：", // 涉锁收纳二次确认卡提示前缀
@@ -375,11 +379,37 @@ export const MOCK_BENTO_TEMPLATE_SLOTS = {
   quick_note: { x: 10, y: 2, w: 2, h: 2 }, // 右轨右半双联方砖快捷便签黄金坐标
 } as const;
 
+/** Mock 对话助手识别生成或替换适配桌面壁纸意图的关键词集合。 */
+export const MOCK_ASSISTANT_WALLPAPER_KEYWORDS = [
+  "壁纸",
+  "桌面背景",
+  "背景图",
+  "换背景",
+  "更换背景",
+  "背景不搭",
+  "wallpaper",
+] as const; // 命中壁纸或桌面背景替换关键词时路由至 generate_and_apply_wallpaper 场景
+
+/** Mock 壁纸生成识别深色或暗色视觉偏好的关键词集合。 */
+export const MOCK_WALLPAPER_DARK_KEYWORDS = ["暗色", "深色", "深邃", "夜景", "dark"] as const; // 命中暗色关键词时生成深色低反光玻璃适配壁纸
+
+/** Mock 壁纸生成识别浅色或明亮视觉偏好的关键词集合。 */
+export const MOCK_WALLPAPER_LIGHT_KEYWORDS = ["浅色", "亮色", "明亮", "暖浅", "light"] as const; // 命中浅色关键词时生成柔和浅色玻璃适配壁纸
+
+/** Mock 壁纸色调标识对应的中文展示标签映射表。 */
+export const MOCK_WALLPAPER_TONE_LABELS: Readonly<Record<"dark" | "light" | "vibrant", string>> = {
+  dark: "深色低噪玻璃", // 深色壁纸色调中文描述
+  light: "柔和浅色玻璃", // 浅色壁纸色调中文描述
+  vibrant: "低饱和渐变玻璃", // 高彩渐变壁纸色调中文描述
+} as const;
+
 /** Mock 预览切换外观与壁纸色调时的确定性基准参数。 */
 export const MOCK_THEME_DEFAULTS = {
   DARK_ACCENT_COLOR: "#409CFF", // Mock 切换暗色外观时的默认系统强调色
   LIGHT_ACCENT_COLOR: "#0062CC", // Mock 切换亮色外观时的默认系统强调色
   LUMINANCE_DARK: 0.22, // Mock 切换深色壁纸时的默认相对亮度
+  LUMINANCE_DARK_GENERATED: 0.16, // Mock 自动生成深色适配壁纸时的低反光相对亮度
   LUMINANCE_LIGHT: 0.82, // Mock 切换浅色壁纸时的默认相对亮度
+  LUMINANCE_LIGHT_GENERATED: 0.78, // Mock 自动生成浅色适配壁纸时的柔和相对亮度
   LUMINANCE_VIBRANT: 0.48, // Mock 切换高彩壁纸时的默认相对亮度
 } as const;

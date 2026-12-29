@@ -10,6 +10,7 @@ import WebKit
 public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigationDelegate {
     let schemeHandler: SmartDesktopSchemeHandler
     let clock: any ClockProtocol
+    let wallpaperImageDataProvider: (@MainActor () -> Data?)?
     let logger = AppLogger.logger(for: .bridge)
     let encoder = JSONEncoder()
     let decoder = JSONDecoder()
@@ -22,13 +23,15 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
     var pendingCancelHandlers: [UUID: @MainActor () -> Void] = [:]
     var latestSnapshot: StateSnapshot?
 
-    /// 使用自定义资源协议处理器与时钟初始化原生离屏可视化验证器。
+    /// 使用自定义资源协议处理器、时钟与可选壁纸图像提供器初始化原生离屏可视化验证器。
     public init(
         schemeHandler: SmartDesktopSchemeHandler = SmartDesktopSchemeHandler(),
-        clock: any ClockProtocol = SystemClock()
+        clock: any ClockProtocol = SystemClock(),
+        wallpaperImageDataProvider: (@MainActor () -> Data?)? = nil
     ) {
         self.schemeHandler = schemeHandler
         self.clock = clock
+        self.wallpaperImageDataProvider = wallpaperImageDataProvider
         super.init()
     }
 
@@ -123,7 +126,8 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
             }
             return
         }
-        if request.method == BridgeMethod.canvasUpdateHitRegions.rawValue, let response = try? BridgeResponse.success(id: request.id, payload: EmptyObject()) {
+        if request.method == BridgeMethod.canvasUpdateHitRegions.rawValue,
+           let response = try? BridgeResponse.success(id: request.id, payload: EmptyObject()) {
             dispatchEncodable(response, to: activeWebView)
         }
     }

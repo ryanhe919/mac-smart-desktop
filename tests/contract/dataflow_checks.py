@@ -227,7 +227,7 @@ def check_assistant_contract_refs(methods_defs: dict[str, Any], events_defs: dic
     raw_tools = events_defs[constants.DEF_ASSISTANT_TOOL_NAME]["enum"]
     tool_set = set(raw_tools)
     if len(raw_tools) != len(tool_set) or tool_set != constants.EXPECTED_ASSISTANT_TOOLS:
-        errors.append(f"AssistantToolName 枚举集合与预期 12 工具不一致: {tool_set ^ constants.EXPECTED_ASSISTANT_TOOLS}")
+        errors.append(f"AssistantToolName 枚举集合与预期 13 工具不一致: {tool_set ^ constants.EXPECTED_ASSISTANT_TOOLS}")
     if tool_set & constants.FORBIDDEN_SHELL_ACTIONS:
         errors.append(f"AssistantToolName 违规包含 Shell 动作: {tool_set & constants.FORBIDDEN_SHELL_ACTIONS}")
     ref_checks = [

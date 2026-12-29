@@ -128,6 +128,9 @@ public final class SettingsViewModel {
     public var isRefreshingPermissions: Bool = false
     public var requestingPermissionId: SystemPermissionID?
     public var permissionGuideNotice: String?
+    public var canRestorePreviousWallpaper: Bool = false
+    public var isRestoringWallpaper: Bool = false
+    public var wallpaperNotice: String?
 
     public var onCommitPreferences: ((UserPreferences) -> Void)?
     public var onPickWorkspaceDirectories: (() -> Void)?
@@ -141,6 +144,8 @@ public final class SettingsViewModel {
     public var onReopenOnboarding: (() -> Void)?
     public var onRefreshSignals: (() -> Void)?
     public var onRefreshAppearance: (() -> Void)?
+    public var onRestorePreviousWallpaper: (() async throws -> Bool)?
+    public var onCheckPreviousWallpaper: (() async -> Bool)?
 
     let permissionService: any SystemPermissionProviding
     let homeDirectoryPath: String

@@ -4,10 +4,9 @@ import SmartDesktopCore
 import Testing
 
 /// 覆盖对话助手 Bridge 模型编解码契约、枚举完整性与双存储检查点原子回滚的测试套件。
-@Suite
 @MainActor
 struct AssistantBridgeAndCheckpointTests {
-    /// 验证十五个 RPC 方法、六个事件主题与十二个对话工具及枚举总数与契约完全一致。
+    /// 验证十五个 RPC 方法、六个事件主题与十三个对话工具及枚举总数与契约完全一致。
     @Test
     func assistantProtocolEnumsMatchSharedContractCounts() {
         #expect(BridgeMethod.allCases.count == CoreTestConstants.expectedRPCMethodCount)

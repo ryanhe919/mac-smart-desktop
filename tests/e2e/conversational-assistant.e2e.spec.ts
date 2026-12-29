@@ -93,4 +93,40 @@ test.describe("Conversational Desktop Assistant E2E", () => {
     await expect(thread).toHaveCount(0);
     await expect(chips).toHaveCount(E2E_CONSTANTS.ASSISTANT_CHIP_LABELS.length);
   });
+
+  test("generates and applies matching wallpaper via assistant and restores previous tone on undo", async ({
+    page,
+  }) => {
+    await openLightWarmDesktop(page);
+    const root = page.locator("html");
+    await expect(root).toHaveAttribute(
+      "data-wallpaper-tone",
+      E2E_CONSTANTS.ASSISTANT_WALLPAPER_INITIAL_TONE,
+    );
+
+    await setMockWindowMode(page, "hud");
+    await submitPromptInBar(page, E2E_CONSTANTS.ASSISTANT_WALLPAPER_PROMPT);
+
+    const thread = page.getByLabel(E2E_CONSTANTS.ASSISTANT_THREAD_ARIA, { exact: true });
+    await expect(thread).toBeVisible();
+    await expect(thread.locator(E2E_CONSTANTS.ASSISTANT_CAPTURE_DESKTOP_CHIP_SELECTOR)).toHaveCount(
+      1,
+    );
+    const wallpaperChip = thread.locator(E2E_CONSTANTS.ASSISTANT_WALLPAPER_CHIP_SELECTOR);
+    await expect(wallpaperChip).toHaveCount(1);
+    await expect(wallpaperChip).toContainText(E2E_CONSTANTS.ASSISTANT_WALLPAPER_CHIP_LABEL);
+    await expect(root).toHaveAttribute(
+      "data-wallpaper-tone",
+      E2E_CONSTANTS.ASSISTANT_WALLPAPER_REPLACED_TONE,
+    );
+
+    const undoBtn = thread.getByRole("button", { name: E2E_CONSTANTS.ASSISTANT_UNDO_ARIA }).last();
+    await expect(undoBtn).toBeEnabled();
+    await undoBtn.click();
+    await expect(root).toHaveAttribute(
+      "data-wallpaper-tone",
+      E2E_CONSTANTS.ASSISTANT_WALLPAPER_INITIAL_TONE,
+    );
+    await expect(thread).toContainText(E2E_CONSTANTS.ASSISTANT_UNDONE_LABEL);
+  });
 });

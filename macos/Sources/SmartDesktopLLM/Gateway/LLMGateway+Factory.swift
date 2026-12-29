@@ -41,6 +41,7 @@ extension LLMGateway {
                 credentialStore: credentialStore,
                 fastModel: preferences.geminiFastModel,
                 proModel: preferences.geminiProModel,
+                imageModel: preferences.geminiImageModel,
                 transport: httpTransport,
                 clock: clock
             )

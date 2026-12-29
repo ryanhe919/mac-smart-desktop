@@ -435,9 +435,10 @@
         "move_resize_widgets",
         "arrange_desktop_layout",
         "design_widget",
-        "beautify_or_edit_widget"
+        "beautify_or_edit_widget",
+        "generate_and_apply_wallpaper"
       ],
-      "description": "Single source of truth for the 12 orthogonal atomic tools callable by DesktopAgentService."
+      "description": "Single source of truth for the 13 orthogonal atomic tools callable by DesktopAgentService."
     },
     "AssistantProgressPhase": {
       "type": "string",

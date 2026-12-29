@@ -15,6 +15,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public internal(set) var credentialStore: KeychainCredentialStore?
     public internal(set) var llmGateway: LLMGateway?
     public internal(set) var visualVerifier: OffscreenVisualVerifier?
+    public internal(set) var wallpaperManager: (any WallpaperManaging)?
     public internal(set) var widgetGenerationService: WidgetGenerationService?
     public internal(set) var desktopAgentService: DesktopAgentService?
     public internal(set) var contextBriefService: ContextBriefService?

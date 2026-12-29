@@ -65,14 +65,21 @@ public final class AppearanceMonitor {
         }
     }
 
-    /// 采集当前 macOS 外观、强调色、壁纸明暗度与无障碍状态。
-    public func sampleCurrentTheme(screen: NSScreen? = NSScreen.main) -> ThemeState {
+    /// 采集当前 macOS 外观、强调色、壁纸明暗度与无障碍状态，支持指定壁纸磁盘地址规避系统读取滞后。
+    public func sampleCurrentTheme(
+        screen: NSScreen? = NSScreen.main,
+        overrideWallpaperURL: URL? = nil
+    ) -> ThemeState {
         let appearance = currentAppearanceMode()
         let fallbackAccent = appearance == .dark
             ? CoreConstants.defaultDarkAccentHex
             : CoreConstants.defaultLightAccentHex
         let accentHex = Self.hexString(from: NSColor.controlAccentColor, fallback: fallbackAccent)
-        let wallpaper = sampleWallpaperForScreen(screen, fallbackAppearance: appearance)
+        let wallpaper = sampleWallpaperForScreen(
+            screen,
+            fallbackAppearance: appearance,
+            overrideWallpaperURL: overrideWallpaperURL
+        )
         let workspace = NSWorkspace.shared
         return ThemeState(
             appearance: appearance,
@@ -84,9 +91,9 @@ public final class AppearanceMonitor {
         )
     }
 
-    /// 重新采样主题并在结果发生变化时回调订阅方。
-    public func refreshAndEmitIfNeeded() {
-        let updated = sampleCurrentTheme()
+    /// 重新采样主题并在结果发生变化时回调订阅方，可传入刚应用的壁纸磁盘地址即时采样。
+    public func refreshAndEmitIfNeeded(overrideWallpaperURL: URL? = nil) {
+        let updated = sampleCurrentTheme(overrideWallpaperURL: overrideWallpaperURL)
         guard updated != currentTheme else {
             return
         }
@@ -159,13 +166,20 @@ public final class AppearanceMonitor {
         return match == .darkAqua ? .dark : .light
     }
 
-    /// 读取目标屏幕单帧或多帧动态壁纸并在无法读取时按外观回退默认值。
+    /// 优先按指定壁纸地址或目标屏幕壁纸采样单帧与多帧动态壁纸，读取失败时按外观回退默认值。
     private func sampleWallpaperForScreen(
         _ screen: NSScreen?,
-        fallbackAppearance: AppearanceMode
+        fallbackAppearance: AppearanceMode,
+        overrideWallpaperURL: URL?
     ) -> WallpaperSample {
-        if let targetScreen = screen ?? NSScreen.screens.first,
-           let wallpaperURL = NSWorkspace.shared.desktopImageURL(for: targetScreen),
+        let wallpaperURL: URL? = if let overrideWallpaperURL {
+            overrideWallpaperURL
+        } else if let targetScreen = screen ?? NSScreen.screens.first {
+            NSWorkspace.shared.desktopImageURL(for: targetScreen)
+        } else {
+            nil
+        }
+        if let wallpaperURL,
            let source = CGImageSourceCreateWithURL(wallpaperURL as CFURL, nil),
            let sample = Self.sampleWallpaper(from: source, appearance: fallbackAppearance) {
             return sample

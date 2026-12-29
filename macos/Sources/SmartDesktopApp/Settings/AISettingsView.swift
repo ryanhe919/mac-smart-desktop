@@ -307,6 +307,11 @@ struct AISettingsView: View {
                         placeholder: CoreConstants.aiDefaultGeminiProModel,
                         text: requiredAIBinding(\.geminiProModel)
                     )
+                    AILabeledTextField(
+                        label: WallpaperSettingsText.geminiImageModelLabel,
+                        placeholder: CoreConstants.aiDefaultGeminiImageModel,
+                        text: requiredAIBinding(\.geminiImageModel)
+                    )
                 }
                 .padding(.vertical, SettingsMetrics.cardPad.compactV)
                 .padding(.horizontal, SettingsMetrics.cardPad.compactH)

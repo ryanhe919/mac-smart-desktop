@@ -2,7 +2,7 @@
 import Foundation
 import SmartDesktopCore
 
-/// 标识交由大模型网关路由执行的六类业务推理任务类型。
+/// 标识交由大模型网关路由执行的七类业务推理与生图任务类型。
 public enum LLMTaskKind: String, Codable, Sendable, CaseIterable, Equatable {
     case contextSummarize = "context_summarize"
     case layoutPlan = "layout_plan"
@@ -10,6 +10,7 @@ public enum LLMTaskKind: String, Codable, Sendable, CaseIterable, Equatable {
     case widgetSandboxCodeGen = "widget_sandbox_code_gen"
     case visualReview = "visual_review"
     case agentStep = "agent_step"
+    case wallpaperImageGen = "wallpaper_image_gen"
 }
 
 /// 封装随多模态大模型请求一同传递的脱敏图像字节、媒体类型与文件名。
@@ -252,6 +253,17 @@ enum LLMProviderSupport {
             lines.removeLast()
         }
         return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 剥离可选 Markdown 代码围栏并提取最外层 JSON 对象片段。
+    static func extractJSONObject(from raw: String) -> String {
+        let cleaned = stripCodeFences(from: raw)
+        if let start = cleaned.firstIndex(of: "{"),
+           let end = cleaned.lastIndex(of: "}"),
+           start <= end {
+            return String(cleaned[start ... end])
+        }
+        return cleaned
     }
 
     /// 计算起始时间与结束时间之间的非负毫秒耗时整数。

@@ -11,6 +11,7 @@ import {
   MOCK_ASSISTANT_MESSAGES,
   MOCK_ASSISTANT_MOVE_RESIZE_KEYWORDS,
   MOCK_ASSISTANT_RESTORE_KEYWORDS,
+  MOCK_ASSISTANT_WALLPAPER_KEYWORDS,
 } from "./constants";
 import {
   type MockAssistantOutcome,
@@ -25,6 +26,7 @@ import {
   executeMockLayoutIntent,
   executeMockRestoreIntent,
   executeMockSingleWidgetIntent,
+  executeMockWallpaperIntent,
 } from "./mockAssistantScenarios";
 import { isMockLayoutBeautifyPrompt } from "./mockLayoutOps";
 import { BridgeRpcError } from "./nativeBridge";
@@ -42,6 +44,7 @@ import type {
   BridgeEventMap,
   BridgeEventTopic,
   StateSnapshot,
+  ThemeState,
   WidgetInstance,
 } from "./types";
 
@@ -129,6 +132,18 @@ function resolveTargetWidget(
   );
 }
 
+/** 比较两份主题状态是否在外观、强调色、壁纸参数或无障碍设置上发生变化。 */
+function hasThemeChanged(prev: ThemeState, next: ThemeState): boolean {
+  return (
+    prev.appearance !== next.appearance ||
+    prev.accentColor !== next.accentColor ||
+    prev.wallpaperTone !== next.wallpaperTone ||
+    prev.wallpaperLuminance !== next.wallpaperLuminance ||
+    prev.reducedTransparency !== next.reducedTransparency ||
+    prev.reducedMotion !== next.reducedMotion
+  );
+}
+
 /** 将源快照字段整体回写至共享活跃快照实例并刷新生成时间戳。 */
 function replaceSnapshotInPlace(target: StateSnapshot, source: StateSnapshot): void {
   const cloned = structuredClone(source);
@@ -200,6 +215,9 @@ function dispatchAssistantIntent(
       session.pendingConfirmation,
       session.pendingConfirmation.widgetIds,
     );
+  }
+  if (matchesAny(trimmedMessage, MOCK_ASSISTANT_WALLPAPER_KEYWORDS)) {
+    return executeMockWallpaperIntent(ctx, trimmedMessage);
   }
   if (matchesAny(trimmedMessage, MOCK_ASSISTANT_CLEANUP_KEYWORDS)) {
     return executeMockCleanupIntent(ctx, trimmedMessage, params.focusedWidgetId);
@@ -282,6 +300,9 @@ function createTurnExecutionContext(
         session.checkpoints.shift();
       }
     },
+    pushTheme: () => {
+      emit(BRIDGE_EVENT_TOPICS.THEME_UPDATED, snapshot.theme);
+    },
     pushSnapshot: () => {
       emit(BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT, snapshot);
     },
@@ -362,7 +383,11 @@ export function createMockAssistantController(
     }
     session.checkpoints.splice(targetIndex);
     session.pendingConfirmation = null;
+    const themeChanged = hasThemeChanged(snapshot.theme, checkpoint.snapshot.theme);
     replaceSnapshotInPlace(snapshot, checkpoint.snapshot);
+    if (themeChanged) {
+      emit(BRIDGE_EVENT_TOPICS.THEME_UPDATED, snapshot.theme);
+    }
     emit(BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT, snapshot);
     return {
       sessionId: params.sessionId,

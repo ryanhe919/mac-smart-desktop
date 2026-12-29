@@ -60,6 +60,7 @@ public struct UserPreferences: Codable, Sendable, Equatable {
     public var ai: AIProviderPreferences
     public var enableChrome: Bool
     public var hasCompletedOnboarding: Bool
+    public var autoReplaceWallpaperOnBeautify: Bool
 
     /// 使用全部偏好字段初始化强类型用户偏好配置模型。
     public init(
@@ -73,7 +74,8 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         hudHotKeyPreset: HUDHotKeyPreset = .optionSpace,
         ai: AIProviderPreferences = .defaultPreferences,
         enableChrome: Bool = false,
-        hasCompletedOnboarding: Bool = false
+        hasCompletedOnboarding: Bool = false,
+        autoReplaceWallpaperOnBeautify: Bool = true
     ) {
         self.workspaceRoots = workspaceRoots
         self.preferredEditorId = preferredEditorId
@@ -86,9 +88,10 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         self.ai = ai
         self.enableChrome = enableChrome
         self.hasCompletedOnboarding = hasCompletedOnboarding
+        self.autoReplaceWallpaperOnBeautify = autoReplaceWallpaperOnBeautify
     }
 
-    /// 兼容不含 ai、Chrome 与引导标记的旧版持久化 JSON 并在缺失时回退安全默认值。
+    /// 兼容不含 ai、Chrome、引导与壁纸标记的旧版持久化 JSON 并在缺失时回退安全默认值。
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         workspaceRoots = try container.decode([String].self, forKey: .workspaceRoots)
@@ -102,6 +105,10 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         ai = try container.decodeIfPresent(AIProviderPreferences.self, forKey: .ai) ?? .defaultPreferences
         enableChrome = try container.decodeIfPresent(Bool.self, forKey: .enableChrome) ?? false
         hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? false
+        autoReplaceWallpaperOnBeautify = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .autoReplaceWallpaperOnBeautify
+        ) ?? true
     }
 
     /// 构造默认关闭 iTerm2 与 Chrome 自动化权限且按需包含默认工作区的初始偏好配置。
@@ -127,7 +134,8 @@ public struct UserPreferences: Codable, Sendable, Equatable {
             hudHotKeyPreset: .optionSpace,
             ai: .defaultPreferences,
             enableChrome: false,
-            hasCompletedOnboarding: false
+            hasCompletedOnboarding: false,
+            autoReplaceWallpaperOnBeautify: true
         )
     }
 }

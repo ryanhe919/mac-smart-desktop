@@ -1,4 +1,4 @@
-// 在单一信任边界解析并校验模型返回的单步 Agent JSON 决策与十二工具强类型参数。
+// 在单一信任边界解析并校验模型返回的单步 Agent JSON 决策与十三工具强类型参数。
 import Foundation
 import SmartDesktopCore
 
@@ -9,7 +9,7 @@ public struct AgentStepCodec: Sendable {
 
     /// 剥离可选代码围栏、解码 JSON 决策并一次性校验全部工具名称与必填参数。
     public func decodeDecision(from rawOutput: String) throws -> AgentStepDecision {
-        let jsonText = Self.extractJSONObject(from: rawOutput)
+        let jsonText = LLMProviderSupport.extractJSONObject(from: rawOutput)
         let raw: RawAgentStepDecision
         do {
             raw = try JSONDecoder().decode(RawAgentStepDecision.self, from: Data(jsonText.utf8))
@@ -31,7 +31,7 @@ public struct AgentStepCodec: Sendable {
         )
     }
 
-    /// 逐条校验工具名属于十二个标准原子工具并解码对应强类型参数枚举。
+    /// 逐条校验工具名属于十三个标准原子工具并解码对应强类型参数枚举。
     private func decodeToolCalls(_ rawCalls: [RawAgentToolCall]) throws -> [AgentPlannedToolCall] {
         var result: [AgentPlannedToolCall] = []
         for (index, item) in rawCalls.enumerated() {
@@ -90,7 +90,7 @@ public struct AgentStepCodec: Sendable {
         }
     }
 
-    /// 校验并构造空间排布与组件设计美化类工具的强类型参数。
+    /// 校验并构造空间排布、组件设计美化与桌面壁纸生图类工具的强类型参数。
     private func decodeLayoutOrDesignArguments(
         for tool: AssistantToolName,
         raw: RawToolArguments
@@ -109,6 +109,16 @@ public struct AgentStepCodec: Sendable {
             let prompt = try Self.requiredPrompt(from: raw, tool: tool)
             let grid = raw.targetGrid?.asGridRect() ?? raw.preferredGrid?.asGridRect()
             return .beautifyOrEditWidget(widgetId: widgetId, prompt: prompt, targetGrid: grid)
+        case .generateAndApplyWallpaper:
+            let rawPrompt = try Self.requiredPrompt(from: raw, tool: tool)
+            let boundedPrompt = String(rawPrompt.prefix(CoreConstants.wallpaperMaxPromptLength))
+            let styleHint = Self.optionalNonEmptyText(raw.styleHint)
+            let aspectRatio = Self.sanitizedAspectRatio(raw.aspectRatio)
+            return .generateAndApplyWallpaper(
+                prompt: boundedPrompt,
+                styleHint: styleHint,
+                aspectRatio: aspectRatio
+            )
         default:
             throw SmartDesktopError.llmInvalidOutput("Unhandled tool '\(tool.rawValue)'")
         }
@@ -202,15 +212,14 @@ public struct AgentStepCodec: Sendable {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// 剥离可选 Markdown 围栏并截取最外层 JSON 对象文本。
-    private static func extractJSONObject(from rawOutput: String) -> String {
-        let cleaned = LLMProviderSupport.stripCodeFences(from: rawOutput)
-        if let start = cleaned.firstIndex(of: "{"),
-           let end = cleaned.lastIndex(of: "}"),
-           start <= end {
-            return String(cleaned[start ... end])
+    /// 校验可选壁纸宽高比是否属于允许白名单，非法或缺失时返回 nil 交由默认 16:9 回退。
+    private static func sanitizedAspectRatio(_ raw: String?) -> String? {
+        guard let text = optionalNonEmptyText(raw),
+              CoreConstants.wallpaperAllowedAspectRatios.contains(text)
+        else {
+            return nil
         }
-        return cleaned
+        return text
     }
 }
 
@@ -229,7 +238,7 @@ private struct RawAgentToolCall: Decodable {
     let arguments: JSONValue?
 }
 
-/// 映射十二类原子工具参数并集的宽容解码载体。
+/// 映射十三类原子工具参数并集的宽容解码载体。
 private struct RawToolArguments: Decodable {
     let widgetId: String?
     let widgetIds: [String]?
@@ -241,6 +250,8 @@ private struct RawToolArguments: Decodable {
     let placements: [RawPlacementItem]?
     let preferredGrid: RawGridRect?
     let targetGrid: RawGridRect?
+    let styleHint: String?
+    let aspectRatio: String?
 
     /// 初始化全部字段为空的默认原始工具参数结构。
     init() {
@@ -254,6 +265,8 @@ private struct RawToolArguments: Decodable {
         placements = nil
         preferredGrid = nil
         targetGrid = nil
+        styleHint = nil
+        aspectRatio = nil
     }
 }
 

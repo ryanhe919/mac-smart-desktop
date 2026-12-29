@@ -92,17 +92,9 @@ extension OffscreenVisualVerifier {
         )
     }
 
-    /// 按当前主题与壁纸明暗向离屏画布设置模拟渐变壁纸并开启清玻璃表面渲染。
+    /// 按当前真实壁纸缩略图或回退模拟渐变向离屏画布设置底图并开启清玻璃表面渲染。
     func applyOffscreenWallpaper(theme: ThemeState, to webView: WKWebView, startMs: Int64) async -> Bool {
-        let gradient = wallpaperGradient(for: theme)
-        let script = """
-        (function(){
-          \(AppConstants.offscreenForceMockSurfaceScript)
-          document.documentElement.style.background='\(gradient)';
-          document.body.style.background='\(gradient)';
-          return true;
-        })()
-        """
+        let script = await buildOffscreenWallpaperStyleScript(for: theme)
         return await evaluateBoolScript(
             script,
             on: webView,
@@ -311,7 +303,7 @@ extension OffscreenVisualVerifier {
     }
 
     /// 根据当前主题外观与壁纸色调选取对应离屏模拟渐变壁纸。
-    private func wallpaperGradient(for theme: ThemeState) -> String {
+    func wallpaperGradient(for theme: ThemeState) -> String {
         if theme.wallpaperTone == .vibrant {
             return AppConstants.offscreenWallpaperVibrantGradient
         }

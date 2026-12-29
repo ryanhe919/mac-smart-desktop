@@ -79,4 +79,25 @@ describe("Prompt RPC timeout budget and SmartPromptBar error banner tooltip", ()
       PROMPT_RELIABILITY_TEST_CONSTANTS.PLANNER_ERROR_MESSAGE,
     );
   });
+
+  it("keeps PromptStatusPill at stage 3 with scaleX(0.82) during wallpaper generation", () => {
+    render(
+      <SmartPromptBar
+        {...createPromptBarProps({
+          plannerStatus: PROMPT_RELIABILITY_TEST_CONSTANTS.WALLPAPER_GENERATING_PLANNER_STATUS,
+        })}
+      />,
+    );
+    const statusPill = screen.getByRole("status");
+    expect(statusPill.getAttribute("data-review-stage")).toBe(
+      PROMPT_RELIABILITY_TEST_CONSTANTS.EXPECTED_WALLPAPER_REVIEW_STAGE,
+    );
+    const progressFill = statusPill.querySelector<HTMLElement>(
+      PROMPT_RELIABILITY_TEST_CONSTANTS.REVIEW_BAR_FILL_SELECTOR,
+    );
+    expect(progressFill).not.toBeNull();
+    expect(progressFill?.style.transform).toBe(
+      PROMPT_RELIABILITY_TEST_CONSTANTS.EXPECTED_WALLPAPER_PROGRESS_TRANSFORM,
+    );
+  });
 });

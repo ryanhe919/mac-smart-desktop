@@ -1,8 +1,12 @@
-// 实现 Mock 对话助手的只读排版检查、整桌整理、新建组件、单组件调整与历史恢复场景执行器。
+// 实现 Mock 对话助手的只读检查、整桌整理、壁纸替换、新建组件、单组件调整与历史恢复场景执行器。
 import {
   BRIDGE_CONSTANTS,
   MOCK_ASSISTANT_CLOCK_KEYWORDS,
   MOCK_ASSISTANT_MESSAGES,
+  MOCK_THEME_DEFAULTS,
+  MOCK_WALLPAPER_DARK_KEYWORDS,
+  MOCK_WALLPAPER_LIGHT_KEYWORDS,
+  MOCK_WALLPAPER_TONE_LABELS,
 } from "./constants";
 import {
   type MockAssistantOutcome,
@@ -21,7 +25,7 @@ import {
   resolveNewPromptSizeHint,
 } from "./mockPromptOps";
 import { restoreMockWidget } from "./mockWidgetOps";
-import type { WidgetInstance } from "./types";
+import type { ThemeState, WidgetInstance } from "./types";
 
 /** 执行只读桌面检查与排版美学诊断，严格零改动桌面与零撤销记录。 */
 export function executeMockInspectIntent(ctx: MockAssistantTurnContext): MockAssistantOutcome {
@@ -310,6 +314,78 @@ export function executeMockRestoreIntent(
     reply: `已从历史抽屉恢复「${target.title}」至桌面空位。`,
     canUndo: true,
     visualScore: null,
+    pendingConfirmation: null,
+  };
+}
+
+/** 根据用户壁纸偏好与当前主题确定性推导替换后的壁纸色调与相对亮度。 */
+function resolveNextWallpaperTheme(current: ThemeState, message: string): ThemeState {
+  const lowered = message.toLowerCase();
+  const wantsDark = MOCK_WALLPAPER_DARK_KEYWORDS.some((kw) => lowered.includes(kw));
+  const wantsLight = MOCK_WALLPAPER_LIGHT_KEYWORDS.some((kw) => lowered.includes(kw));
+  if (wantsDark && !wantsLight) {
+    const luminance =
+      current.wallpaperTone === "dark" &&
+      current.wallpaperLuminance === MOCK_THEME_DEFAULTS.LUMINANCE_DARK_GENERATED
+        ? MOCK_THEME_DEFAULTS.LUMINANCE_DARK
+        : MOCK_THEME_DEFAULTS.LUMINANCE_DARK_GENERATED;
+    return { ...current, wallpaperTone: "dark", wallpaperLuminance: luminance };
+  }
+  if (wantsLight && !wantsDark) {
+    const luminance =
+      current.wallpaperTone === "light" &&
+      current.wallpaperLuminance === MOCK_THEME_DEFAULTS.LUMINANCE_LIGHT_GENERATED
+        ? MOCK_THEME_DEFAULTS.LUMINANCE_LIGHT
+        : MOCK_THEME_DEFAULTS.LUMINANCE_LIGHT_GENERATED;
+    return { ...current, wallpaperTone: "light", wallpaperLuminance: luminance };
+  }
+  if (current.wallpaperTone === "vibrant") {
+    const targetTone = current.appearance === "light" ? "light" : "dark";
+    const luminance =
+      targetTone === "light"
+        ? MOCK_THEME_DEFAULTS.LUMINANCE_LIGHT_GENERATED
+        : MOCK_THEME_DEFAULTS.LUMINANCE_DARK_GENERATED;
+    return { ...current, wallpaperTone: targetTone, wallpaperLuminance: luminance };
+  }
+  return {
+    ...current,
+    wallpaperTone: "vibrant",
+    wallpaperLuminance: MOCK_THEME_DEFAULTS.LUMINANCE_VIBRANT,
+  };
+}
+
+/** 执行离屏视觉对比度评估并生成替换适配壁纸，同步推送主题更新与可撤销检查点。 */
+export function executeMockWallpaperIntent(
+  ctx: MockAssistantTurnContext,
+  message: string,
+): MockAssistantOutcome {
+  ctx.saveCheckpoint();
+  const capId = ctx.beginTool(
+    "capture_desktop_snapshot",
+    MOCK_ASSISTANT_MESSAGES.CAPTURING_DESKTOP,
+  );
+  ctx.finishTool(
+    capId,
+    "capture_desktop_snapshot",
+    "completed",
+    MOCK_ASSISTANT_MESSAGES.WALLPAPER_CAPTURE_SUMMARY,
+    [],
+  );
+  const wallId = ctx.beginTool(
+    "generate_and_apply_wallpaper",
+    MOCK_ASSISTANT_MESSAGES.GENERATING_WALLPAPER,
+  );
+  const nextTheme = resolveNextWallpaperTheme(ctx.snapshot.theme, message);
+  ctx.snapshot.theme = nextTheme;
+  ctx.snapshot.generatedAt = ctx.now;
+  ctx.pushTheme();
+  ctx.pushSnapshot();
+  const toneLabel = MOCK_WALLPAPER_TONE_LABELS[nextTheme.wallpaperTone];
+  ctx.finishTool(wallId, "generate_and_apply_wallpaper", "completed", `已切换${toneLabel}壁纸`, []);
+  return {
+    reply: `已完成桌面视觉对比度评估，并生成替换了适配当前液态玻璃组件的${toneLabel}壁纸（亮度 ${nextTheme.wallpaperLuminance}），画布玻璃参数已同步刷新，可随时一键撤销恢复原壁纸。`,
+    canUndo: true,
+    visualScore: BRIDGE_CONSTANTS.MOCK_ASSISTANT_WALLPAPER_SCORE,
     pendingConfirmation: null,
   };
 }

@@ -36,6 +36,7 @@ export interface MockAssistantTurnContext {
   now: TimestampMs;
   nextWidgetSeq: () => number;
   saveCheckpoint: () => void;
+  pushTheme: () => void;
   pushSnapshot: () => void;
   beginTool: (tool: AssistantToolName, runningMessage: string) => string;
   finishTool: (

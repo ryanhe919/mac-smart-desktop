@@ -18,6 +18,8 @@ public final class SettingsWindowController {
     public var onReopenOnboarding: (() -> Void)?
     public var onRefreshSignals: (() -> Void)?
     public var onRefreshAppearance: (() -> Void)?
+    public var onRestorePreviousWallpaper: (() async throws -> Bool)?
+    public var onCheckPreviousWallpaper: (() async -> Bool)?
 
     private var window: NSWindow?
     private var hasPositionedWindow: Bool = false
@@ -65,6 +67,7 @@ public final class SettingsWindowController {
         viewModel.refreshDetectedCLIPaths()
         viewModel.refreshDiagnostics()
         viewModel.refreshPermissions()
+        viewModel.refreshWallpaperRestoreState()
         let targetWindow = ensureWindow()
         NSApplication.shared.activate()
         if !hasPositionedWindow {
@@ -168,6 +171,12 @@ public final class SettingsWindowController {
         }
         viewModel.onRefreshAppearance = { [weak self] in
             self?.onRefreshAppearance?()
+        }
+        viewModel.onRestorePreviousWallpaper = { [weak self] in
+            try await self?.onRestorePreviousWallpaper?() ?? false
+        }
+        viewModel.onCheckPreviousWallpaper = { [weak self] in
+            await self?.onCheckPreviousWallpaper?() ?? false
         }
     }
 

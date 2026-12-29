@@ -90,7 +90,8 @@ EXPECTED_ASSISTANT_TOOLS: frozenset[str] = frozenset({
     "arrange_desktop_layout",
     "design_widget",
     "beautify_or_edit_widget",
-})  # 对话式桌面 Agent 必须闭合的全部 12 个正交原子工具枚举集合
+    "generate_and_apply_wallpaper",
+})  # 对话式桌面 Agent 必须闭合的全部 13 个正交原子工具枚举集合
 
 TEMPLATE_ACTION_SPEC_DEFS: tuple[str, ...] = (
     "ProjectPodsSpec",
@@ -126,7 +127,7 @@ DEF_WIDGET_UPDATE_STATE_RESULT: str = "WidgetUpdateStateResult"  # 更新组件�
 DEF_SIGNAL_REFRESH_PARAMS: str = "SignalRefreshParams"  # 手动刷新信号请求参数定义名称
 DEF_SIGNAL_REFRESH_RESULT: str = "SignalRefreshResult"  # 手动刷新信号响应定义名称
 DEF_ACTION_INVOKE_PARAMS: str = "ActionInvokeParams"  # 触发安全动作请求参数定义名称
-DEF_ASSISTANT_TOOL_NAME: str = "AssistantToolName"  # 对话助手十二原子工具单一真源枚举定义名称
+DEF_ASSISTANT_TOOL_NAME: str = "AssistantToolName"  # 对话助手十三个原子工具单一真源枚举定义名称
 DEF_ASSISTANT_TOOL_CALL_SUMMARY: str = "AssistantToolCallSummary"  # 对话助手工具调用摘要定义名称
 DEF_ASSISTANT_PROGRESS_PAYLOAD: str = "AssistantProgressPayload"  # 对话助手实时进度事件载荷定义名称
 DEF_ASSISTANT_SEND_MESSAGE_PARAMS: str = "AssistantSendMessageParams"  # 对话助手发送消息请求参数定义名称

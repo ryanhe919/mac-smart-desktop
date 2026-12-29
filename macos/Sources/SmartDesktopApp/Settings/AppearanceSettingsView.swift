@@ -8,10 +8,11 @@ struct AppearanceSettingsView: View {
 
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
-    /// 纵向排布 168pt 实时迷你壁纸预览 Hero 卡与实时系统联动状态分组卡片。
+    /// 纵向排布 168pt 实时迷你壁纸预览 Hero 卡、智能壁纸搭配卡与实时系统联动状态分组卡片。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             miniDesktopPreviewCard
+            AppearanceWallpaperCard(viewModel: viewModel)
             systemLinkageSection
         }
     }
@@ -48,14 +49,13 @@ struct AppearanceSettingsView: View {
     /// 根据实时壁纸色调与系统外观绘制多段渐变微缩桌面壁纸底图。
     private func wallpaperGradient(for theme: ThemeState) -> LinearGradient {
         let bg = SettingsColors.wallpaperBg
-        let colors: [Color]
-        switch theme.wallpaperTone {
+        let colors: [Color] = switch theme.wallpaperTone {
         case .vibrant:
-            colors = [Color(rgbHex: bg.vibA), Color(rgbHex: bg.vibB), Color(rgbHex: bg.vibC)]
+            [Color(rgbHex: bg.vibA), Color(rgbHex: bg.vibB), Color(rgbHex: bg.vibC)]
         case .light:
-            colors = [Color(rgbHex: bg.lightA), Color(rgbHex: bg.lightB)]
+            [Color(rgbHex: bg.lightA), Color(rgbHex: bg.lightB)]
         case .dark:
-            colors = [Color(rgbHex: bg.darkA), Color(rgbHex: bg.darkB)]
+            [Color(rgbHex: bg.darkA), Color(rgbHex: bg.darkB)]
         }
         return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }

@@ -19,7 +19,7 @@ extension AppDelegate {
             self?.presentOnboardingWindow()
         }
         settingsWindowController?.onRefreshSignals = { [weak self] in
-            guard let self, let coordinator = collectorCoordinator else {
+            guard let self, let coordinator = self.collectorCoordinator else {
                 return
             }
             Task { [weak self] in
@@ -30,12 +30,14 @@ extension AppDelegate {
             }
         }
         settingsWindowController?.onRefreshAppearance = { [weak self] in
-            guard let self, let monitor = appearanceMonitor else {
+            guard let self, let monitor = self.appearanceMonitor else {
                 return
             }
             monitor.refreshAndEmitIfNeeded()
-            settingsWindowController?.updateTheme(monitor.currentTheme)
+            self.settingsWindowController?.updateTheme(monitor.currentTheme)
+            self.settingsWindowController?.viewModel.refreshWallpaperRestoreState()
         }
+        bindWallpaperCallbacks()
         onboardingWindowController?.onCompleteOnboarding = { [weak self] finalized in
             self?.handlePreferencesChanged(finalized)
         }
@@ -44,6 +46,33 @@ extension AppDelegate {
                 return []
             }
             return await gateway.healthCheckAll()
+        }
+    }
+
+    /// 绑定壁纸替换后的即时主题重采样联动及设置窗口的恢复上一张壁纸回调。
+    func bindWallpaperCallbacks() {
+        if let desktopManager = wallpaperManager as? DesktopWallpaperManager {
+            Task { [weak self] in
+                await desktopManager.setOnWallpaperChanged { [weak self] appliedURL in
+                    guard let self else {
+                        return
+                    }
+                    self.appearanceMonitor?.refreshAndEmitIfNeeded(overrideWallpaperURL: appliedURL)
+                    if let theme = self.appearanceMonitor?.currentTheme {
+                        self.settingsWindowController?.updateTheme(theme)
+                    }
+                    self.settingsWindowController?.viewModel.refreshWallpaperRestoreState()
+                }
+            }
+        }
+        settingsWindowController?.onRestorePreviousWallpaper = { [weak self] in
+            guard let manager = self?.wallpaperManager else {
+                return false
+            }
+            return try await manager.restorePreviousWallpaper() != nil
+        }
+        settingsWindowController?.onCheckPreviousWallpaper = { [weak self] in
+            await self?.wallpaperManager?.hasPreviousWallpaper() ?? false
         }
     }
 

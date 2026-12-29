@@ -148,7 +148,7 @@ export interface ActionInvokeParams {
   action: SafeAction;
 }
 
-/** 对话式桌面助手可调用的 12 个正交原子工具名称联合类型。 */
+/** 对话式桌面助手可调用的 13 个正交原子工具名称联合类型。 */
 export type AssistantToolName =
   | "list_widgets"
   | "get_widget_detail"
@@ -161,7 +161,8 @@ export type AssistantToolName =
   | "move_resize_widgets"
   | "arrange_desktop_layout"
   | "design_widget"
-  | "beautify_or_edit_widget";
+  | "beautify_or_edit_widget"
+  | "generate_and_apply_wallpaper";
 
 /** 对话式桌面助手实时进度事件执行阶段 7 态联合类型。 */
 export type AssistantProgressPhase =
