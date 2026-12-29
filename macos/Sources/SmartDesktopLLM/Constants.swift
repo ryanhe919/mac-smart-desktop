@@ -1,14 +1,303 @@
-// 定义 SmartDesktopLLM 双模型网关模块的基础端点与超时重试常量。
+// 定义 SmartDesktopLLM 网关、四通道提供者、脱敏脱密、提示词与沙箱安全审计常量。
 import Foundation
 
-/// 双模型网关模块使用的统一常量集合。
+/// 统一收口大模型网关与生成式组件管线的端点、参数、正则与文案常量集合。
 public enum LLMConstants {
     public static let geminiBaseURL: String = "https://generativelanguage.googleapis.com/v1beta/models" // Gemini 接口根地址
     public static let defaultGeminiFastModel: String = "gemini-2.5-flash" // 默认轻量规划与摘要云端模型
     public static let defaultGeminiProModel: String = "gemini-2.5-pro" // 默认高质量生成式组件云端模型
     public static let defaultOllamaBaseURL: String = "http://127.0.0.1:11434" // 默认本机 Ollama 服务根地址
     public static let keychainServiceName: String = "com.smartdesktop.app.llm" // 存储模型凭据的 Keychain 服务名
-    public static let defaultRequestTimeoutSeconds: TimeInterval = 30.0 // 单次模型推理请求超时秒数
-    public static let maxSchemaRetryCount: Int = 1 // Schema 结构化解析失败后的最大重试次数
+    public static let geminiAPIKeyAccount: String = "google_ai_studio_api_key" // Google AI Studio API Key 的 Keychain 账户名
+    public static let defaultRequestTimeoutSeconds: TimeInterval = 45.0 // 单次模型推理默认超时秒数
+    public static let cliProcessGraceSeconds: TimeInterval = 10.0 // CLI 子进程相对打印超时的额外宽限秒数
+    public static let healthCheckTimeoutSeconds: TimeInterval = 5.0 // 通道连通性健康检查超时秒数
+    public static let minPrintTimeoutSeconds: Int = 5 // Antigravity CLI 打印超时允许的最小整数秒数
+    public static let maxSchemaRetryCount: Int = 1 // Schema 结构化解析失败后的最大自修正次数
     public static let maxSandboxAuditRetryCount: Int = 2 // 沙箱静态安全审计未通过时的最大自修正轮次
+    public static let maxWidgetTitleLength: Int = 80 // 生成小组件标题最大允许字符长度
+    public static let maxSandboxHTMLBytes: Int = 65_536 // 沙箱微组件自包含 HTML 最大允许字节数
+    public static let maxContextProjectsInPrompt: Int = 5 // 注入提示词的近期活跃项目数量上限
+    public static let maxContextPortsInPrompt: Int = 6 // 注入提示词的本地监听端口数量上限
+    public static let maxContextInboxInPrompt: Int = 5 // 注入提示词的近期收件文件数量上限
+    public static let generatedWidgetIdHexLength: Int = 12 // 新生成组件标识截取的随机十六进制后缀长度
+
+    public static let providerIdAntigravity: String = "antigravity_cli" // Antigravity CLI 通道唯一标识
+    public static let providerIdCodex: String = "codex_cli" // Codex CLI 通道唯一标识
+    public static let providerIdLocal: String = "local_llm" // 本地离线模型通道唯一标识
+    public static let providerIdGemini: String = "gemini_api" // Google AI Studio 云端 API 通道唯一标识
+    public static let providerNameAntigravity: String = "Antigravity CLI (agy)" // Antigravity 通道展示名称
+    public static let providerNameCodex: String = "Codex CLI (codex)" // Codex 通道展示名称
+    public static let providerNameLocalOllama: String = "本地模型 (Ollama)" // 本地 Ollama 通道展示名称
+    public static let providerNameLocalOpenAI: String = "本地模型 (OpenAI 兼容)" // 本地 OpenAI 兼容通道展示名称
+    public static let providerNameGemini: String = "Google AI Studio (Gemini)" // 云端 Gemini 通道展示名称
+    public static let antigravityBinaryName: String = "agy" // Antigravity 订阅 CLI 可执行文件名
+    public static let codexBinaryName: String = "codex" // Codex 订阅 CLI 可执行文件名
+    public static let antigravityDefaultModelLabel: String = "agy-default" // 未覆盖模型时 Antigravity 响应记录名
+    public static let codexDefaultModelLabel: String = "codex-default" // 未覆盖模型时 Codex 响应记录名
+    public static let cliSearchRelativeLocalBin: String = ".local/bin" // 用户主目录下优先探测的 CLI 相对目录
+    public static let cliSearchAbsoluteDirs: [String] = [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/usr/bin",
+    ] // macOS .app 环境下独立探测 CLI 二进制的标准系统目录列表
+    public static let pathEnvironmentKey: String = "PATH" // 子进程可执行文件搜索路径环境变量键名
+    public static let pathSeparator: String = ":" // POSIX PATH 环境变量分隔符
+    public static let homeTildePrefix: String = "~" // 脱敏与路径展开使用的用户主目录波浪号前缀
+    public static let cliVersionFlag: String = "--version" // CLI 健康检查使用的版本探测参数
+    public static let agyFlagOutputFormat: String = "--output-format" // Antigravity CLI 输出格式参数名
+    public static let agyFormatJSON: String = "json" // Antigravity CLI 结构化 JSON 输出格式值
+    public static let agyFlagJSONSchema: String = "--json-schema" // Antigravity CLI 结构化 Schema 约束参数名
+    public static let agyFlagDisableSlashCommands: String = "--disable-slash-commands" // 禁用斜杠指令副作用参数
+    public static let agyFlagSandbox: String = "--sandbox" // Antigravity CLI 沙箱只读隔离参数
+    public static let agyFlagEffort: String = "--effort" // Antigravity CLI 推理力度参数名
+    public static let agyEffortLow: String = "low" // 轻量摘要与规划任务使用的低推理力度档位
+    public static let agyEffortMedium: String = "medium" // 组件与沙箱代码生成使用的中等推理力度档位
+    public static let agyFlagPrintTimeout: String = "--print-timeout" // Antigravity CLI 打印超时参数名
+    public static let agyFlagModel: String = "--model" // Antigravity CLI 指定模型覆盖参数名
+    public static let agyFlagPrint: String = "--print" // Antigravity CLI 非交互打印模式参数名
+    public static let agySuccessStatus: String = "SUCCESS" // Antigravity CLI 响应封包成功状态值
+    public static let agyTempDirPrefix: String = "sd-agy-" // Antigravity CLI 独立空临时工作目录前缀
+    public static let codexSubcommandExec: String = "exec" // Codex CLI 非交互执行子命令名
+    public static let codexFlagWorkdir: String = "-C" // Codex CLI 独立空工作目录参数名
+    public static let codexFlagEphemeral: String = "--ephemeral" // Codex CLI 禁止写入会话历史参数
+    public static let codexFlagSkipGitCheck: String = "--skip-git-repo-check" // Codex CLI 跳过 Git 仓库检查参数
+    public static let codexFlagSandbox: String = "-s" // Codex CLI 沙箱权限策略参数名
+    public static let codexSandboxReadOnly: String = "read-only" // Codex CLI 严格只读沙箱策略值
+    public static let codexFlagOutputSchema: String = "--output-schema" // Codex CLI 输出 Schema 文件参数名
+    public static let codexFlagOutputFile: String = "-o" // Codex CLI 结构化输出文件路径参数名
+    public static let codexFlagModel: String = "--model" // Codex CLI 指定模型覆盖参数名
+    public static let codexTempDirPrefix: String = "sd-codex-" // Codex CLI 独立空临时工作目录前缀
+    public static let codexSchemaFileName: String = "schema.json" // Codex CLI 临时 Schema 文件名
+    public static let codexOutputFileName: String = "output.json" // Codex CLI 临时结构化结果文件名
+
+    public static let httpMethodGET: String = "GET" // HTTP GET 请求方法
+    public static let httpMethodPOST: String = "POST" // HTTP POST 请求方法
+    public static let headerContentType: String = "Content-Type" // HTTP 内容类型请求头键名
+    public static let contentTypeJSON: String = "application/json" // JSON 内容类型值
+    public static let headerGeminiAPIKey: String = "x-goog-api-key" // Google AI Studio API Key 请求头键名
+    public static let httpSuccessMinStatus: Int = 200 // HTTP 成功状态码闭区间下界
+    public static let httpSuccessMaxStatus: Int = 299 // HTTP 成功状态码闭区间上界
+    public static let httpStatusUnauthorized: Int = 401 // HTTP 未授权状态码
+    public static let httpStatusForbidden: Int = 403 // HTTP 禁止访问状态码
+    public static let httpStatusRateLimited: Int = 429 // HTTP 触发限流状态码
+    public static let ollamaChatPath: String = "/api/chat" // Ollama 原生对话补全接口路径
+    public static let ollamaTagsPath: String = "/api/tags" // Ollama 已安装模型列表接口路径
+    public static let openAIChatPath: String = "/v1/chat/completions" // OpenAI 兼容对话补全接口路径
+    public static let openAIModelsPath: String = "/v1/models" // OpenAI 兼容模型列表接口路径
+    public static let openAIV1Suffix: String = "/v1" // OpenAI 兼容地址尾部的版本路径后缀
+    public static let openAIChatSubpath: String = "/chat/completions" // 已含版本后缀时的对话接口子路径
+    public static let openAIModelsSubpath: String = "/models" // 已含版本后缀时的模型列表子路径
+    public static let geminiGenerateSuffix: String = ":generateContent" // Gemini 生成内容端点动作后缀
+    public static let defaultLLMTemperature: Double = 0.2 // 结构化组件生成使用的低随机性采样温度
+    public static let localRoleSystem: String = "system" // 对话消息系统角色标识
+    public static let localRoleUser: String = "user" // 对话消息用户角色标识
+    public static let ollamaFormatJSON: String = "json" // Ollama 强制输出 JSON 格式标识
+    public static let openAIResponseFormatJSON: String = "json_object" // OpenAI 兼容强制 JSON 响应格式值
+
+    public static let redactedAPIKeyToken: String = "[REDACTED_API_KEY]" // 脱敏后的 API Key 占位符
+    public static let redactedSecretToken: String = "[REDACTED_TOKEN]" // 脱敏后的访问令牌占位符
+    public static let redactedValueToken: String = "[REDACTED]" // 脱敏后的敏感赋值占位符
+    public static let redactedPrivateURLToken: String = "[REDACTED_PRIVATE_URL]" // 脱敏后的隐私黑名单链接占位符
+    public static let redactedDomainToken: String = "[REDACTED_DOMAIN]" // 脱敏后的隐私黑名单域名占位符
+    public static let redactionPatterns: [(pattern: String, replacement: String)] = [
+        (#"AIza[0-9A-Za-z_\-]{20,}"#, redactedAPIKeyToken),
+        (#"\bsk-[A-Za-z0-9_\-]{16,}"#, redactedAPIKeyToken),
+        (#"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}"#, redactedSecretToken),
+        (#"\bgithub_pat_[A-Za-z0-9_]{20,}"#, redactedSecretToken),
+        (#"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{8,}"#, "$1\(redactedSecretToken)"),
+        (
+            #"(?i)\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)"#
+                + #"\s*([:=])\s*['\"]?[^\s'\",;}{]+['\"]?"#,
+            "$1$2\(redactedValueToken)"
+        ),
+    ] // 外发上下文敏感凭据与密钥赋值正则脱敏规则表
+    public static let urlExtractionPattern: String = #"https?://[^\s<>'\"`]+"# // 提取文本中 HTTP 链接以便按黑名单域名脱敏的正则
+    public static let privacyBlockedDomains: [String] = [
+        "1password.com",
+        "bitwarden.com",
+        "lastpass.com",
+        "dashlane.com",
+        "icloud.com",
+        "accounts.google.com",
+        "mail.google.com",
+        "login.microsoftonline.com",
+        "chase.com",
+        "bankofamerica.com",
+        "wellsfargo.com",
+        "citibank.com",
+        "paypal.com",
+        "alipay.com",
+        "icbc.com.cn",
+        "cmbchina.com",
+    ] // 外发提示词默认屏蔽的银行、密码管理器与隐私认证黑名单域名列表
+
+    public static let sandboxForbiddenRules: [(rule: String, pattern: String, message: String)] = [
+        ("external_script", #"(?i)<\s*script\b[^>]*\bsrc\s*="#, "Forbidden external <script src=...> tag"),
+        ("external_link", #"(?i)<\s*link\b[^>]*\bhref\s*="#, "Forbidden external <link href=...> tag"),
+        ("forbidden_iframe", #"(?i)<\s*iframe\b"#, "Forbidden nested <iframe> tag"),
+        ("forbidden_object", #"(?i)<\s*object\b"#, "Forbidden <object> tag"),
+        ("forbidden_embed", #"(?i)<\s*embed\b"#, "Forbidden <embed> tag"),
+        ("forbidden_form", #"(?i)<\s*form\b"#, "Forbidden <form> tag"),
+        ("network_fetch", #"\bfetch\s*\("#, "Forbidden network API fetch()"),
+        ("network_xhr", #"\bXMLHttpRequest\b"#, "Forbidden network API XMLHttpRequest"),
+        ("network_websocket", #"\bWebSocket\b"#, "Forbidden network API WebSocket"),
+        ("network_eventsource", #"\bEventSource\b"#, "Forbidden network API EventSource"),
+        ("network_beacon", #"\bsendBeacon\b"#, "Forbidden network API sendBeacon"),
+        ("dynamic_eval", #"\beval\s*\("#, "Forbidden dynamic code execution eval()"),
+        ("dynamic_function", #"\bnew\s+Function\b"#, "Forbidden dynamic code execution new Function"),
+        ("dynamic_function_call", #"(?<![.\w])Function\s*\("#, "Forbidden dynamic code execution Function()"),
+        ("escape_window_top", #"\bwindow\s*\.\s*top\b"#, "Forbidden host escape window.top"),
+        ("escape_window_parent", #"\bwindow\s*\.\s*parent\b"#, "Forbidden host escape window.parent"),
+        ("escape_window_webkit", #"\bwindow\s*\.\s*webkit\b"#, "Forbidden native bridge access window.webkit"),
+        ("escape_cookie", #"\bdocument\s*\.\s*cookie\b"#, "Forbidden document.cookie access"),
+        ("escape_local_storage", #"\blocalStorage\b"#, "Forbidden localStorage access; use SmartDesktop.storage"),
+        ("escape_session_storage", #"\bsessionStorage\b"#, "Forbidden sessionStorage access; use SmartDesktop.storage"),
+        ("escape_indexed_db", #"\bindexedDB\b"#, "Forbidden indexedDB access; use SmartDesktop.storage"),
+        ("forbidden_run_shell", #"\brun_shell\b"#, "Forbidden arbitrary shell execution action run_shell"),
+    ] // 沙箱微组件静态安全审计拦截的危险标签、外网与越权规则表
+    public static let sandboxActionCallPattern: String =
+        #"SmartDesktop\s*\.\s*action\s*\(\s*['\"]([A-Za-z0-9_]+)['\"]"# // 提取沙箱脚本中通过字符串调用动作名的正则
+    public static let sandboxActionObjectPattern: String =
+        #"SmartDesktop\s*\.\s*action\s*\(\s*\{[^}]*\btype\s*:\s*['\"]([A-Za-z0-9_]+)['\"]"# // 提取沙箱对象参数动作名的正则
+    public static let sandboxSubscribeCallPattern: String =
+        #"SmartDesktop\s*\.\s*subscribe\s*\(\s*['\"]([A-Za-z0-9_.]+)['\"]"# // 提取沙箱订阅只读信号主题名的正则
+
+    public static let sandboxHintKeywords: [String] = [
+        "倒计时",
+        "番茄",
+        "时钟",
+        "计时",
+        "图表",
+        "动画",
+        "可视化",
+        "计算器",
+        "日历",
+        "进度环",
+        "沙箱",
+        "countdown",
+        "pomodoro",
+        "timer",
+        "clock",
+        "chart",
+        "canvas",
+        "svg",
+        "calculator",
+        "calendar",
+        "interactive",
+        "sandbox",
+    ] // 用于将用户自然语言需求归类为沙箱微组件生成任务的意图关键词表
+
+    public static let statusMessageThinking: String = "正在理解需求并规划组件…" // 规划器思考阶段状态提示文案
+    public static let statusMessageGenerating: String = "正在生成并执行安全审计…" // 规划器生成与校验阶段状态提示文案
+    public static let statusMessageReady: String = "桌面小组件已生成就绪" // 规划器完成就绪阶段状态提示文案
+    public static let healthDetailReadyPrefix: String = "就绪" // 通道健康检查就绪状态详情前缀
+    public static let healthDetailBinaryMissing: String = "未检测到可执行文件" // CLI 未安装或路径无效时的健康状态详情
+    public static let healthDetailAPIKeyMissing: String = "未配置 Keychain API Key" // 未保存 Gemini 密钥时的健康状态详情
+    public static let healthDetailAPIKeyInvalid: String = "API Key 无效或无访问权限" // Gemini 认证失败时的健康状态详情
+    public static let healthDetailNoLocalModels: String = "本地服务在线但未安装模型" // 本地服务无可用模型时的健康状态详情
+
+    public static let sha256ByteHexFormat: String = "%02x" // SHA-256 摘要单字节小写两位十六进制格式化模板
+    public static let codeFencePrefix: String = "```" // Markdown 代码围栏起止标记
+    public static let widgetGeneratorSystemPrompt: String = """
+        You are SmartDesktop's native macOS desktop widget architect. Return ONLY one valid JSON object matching
+        GeneratedWidgetDraft: title, renderMode ("schema"|"sandbox"), sizeHint ("S"|"M"|"L"), capabilities
+        ({subscriptions, actions, storage}), spec (schema only), sandboxHtml (sandbox only), rationale.
+        Prefer renderMode="schema" (project_pods, dev_ports, context_brief, inbox_dock, quick_note, or blocks tree)
+        for lists, metrics, dashboards, or notes. Use renderMode="sandbox" ONLY for interactive, timer, visual
+        chart, or bespoke micro-widgets.
+        Subscriptions allowlist: projects.recent, ports.listening, context.brief, inbox.recent, chrome.recent,
+        system.time. Actions allowlist: open_project_editor, open_in_iterm2, open_in_chrome, reveal_in_finder,
+        quick_look_file, copy_text. NEVER use run_shell. Every SmartDesktop.action(...) or schema action MUST appear
+        in capabilities.actions.
+        For sandboxHtml inside isolated iframe (CSP default-src 'none'; connect-src 'none'), reuse injected --sd-*
+        Liquid Glass CSS variables and .sd-glass-inset, .sd-glass-pill, .sd-mono-tabular. Keep html/body transparent;
+        NEVER draw opaque solid card boxes or nested backdrop-filter. Use window.SmartDesktop.subscribe/action/storage.
+        STRICTLY FORBIDDEN: <script src>, <link href>, <iframe>, <object>, <embed>, <form>, fetch, XMLHttpRequest,
+        WebSocket, EventSource, sendBeacon, eval, new Function, window.top, window.parent, window.webkit,
+        document.cookie, localStorage, sessionStorage, indexedDB, run_shell.
+        """ // 生成或微调桌面小组件使用的统一系统提示词模板
+    public static let generatedWidgetDraftJSONSchema: String = """
+        {"type":"object","additionalProperties":false,"required":["title","renderMode","sizeHint","capabilities",\
+        "spec","sandboxHtml","rationale"],"properties":{"title":{"type":"string"},"renderMode":{"type":"string",\
+        "enum":["schema","sandbox"]},"sizeHint":{"type":"string","enum":["S","M","L"]},"capabilities":{"type":\
+        "object","additionalProperties":false,"required":["subscriptions","actions","storage"],"properties":{\
+        "subscriptions":{"type":"array","items":{"type":"string","enum":["projects.recent","ports.listening",\
+        "context.brief","inbox.recent","chrome.recent","system.time"]}},"actions":{"type":"array","items":{\
+        "type":"string","enum":["open_project_editor","open_in_iterm2","open_in_chrome","reveal_in_finder",\
+        "quick_look_file","copy_text"]}},"storage":{"type":"boolean"}}},"spec":{"anyOf":[{"type":"null"},\
+        {"$ref":"#/$defs/ProjectPodsSpec"},{"$ref":"#/$defs/DevPortsSpec"},{"$ref":"#/$defs/ContextBriefSpec"},\
+        {"$ref":"#/$defs/InboxDockSpec"},{"$ref":"#/$defs/QuickNoteSpec"},{"$ref":"#/$defs/BlocksSpec"}]},\
+        "sandboxHtml":{"type":["string","null"]},"rationale":{"type":["string","null"]}},"$defs":{"Tone":{\
+        "type":"string","enum":["neutral","accent","success","warning","danger"]},"ProjectPodsSpec":{"type":\
+        "object","additionalProperties":false,"required":["schemaVersion","template","config"],"properties":{\
+        "schemaVersion":{"type":"integer","enum":[1]},"template":{"type":"string","enum":["project_pods"]},\
+        "config":{"type":"object","additionalProperties":false,"required":["maxItems","showGitDiff","showPorts",\
+        "showITermBadge","actions"],"properties":{"maxItems":{"type":"integer"},"showGitDiff":{"type":"boolean"},\
+        "showPorts":{"type":"boolean"},"showITermBadge":{"type":"boolean"},"actions":{"type":"array","items":{\
+        "type":"string","enum":["open_project_editor","open_in_iterm2","open_in_chrome"]}}}}}},"DevPortsSpec":{\
+        "type":"object","additionalProperties":false,"required":["schemaVersion","template","config"],\
+        "properties":{"schemaVersion":{"type":"integer","enum":[1]},"template":{"type":"string","enum":[\
+        "dev_ports"]},"config":{"type":"object","additionalProperties":false,"required":["maxItems",\
+        "showFramework","showProjectLink","actions"],"properties":{"maxItems":{"type":"integer"},\
+        "showFramework":{"type":"boolean"},"showProjectLink":{"type":"boolean"},"actions":{"type":"array",\
+        "items":{"type":"string","enum":["open_in_chrome","copy_text","open_in_iterm2"]}}}}}},\
+        "ContextBriefSpec":{"type":"object","additionalProperties":false,"required":["schemaVersion","template",\
+        "config"],"properties":{"schemaVersion":{"type":"integer","enum":[1]},"template":{"type":"string",\
+        "enum":["context_brief"]},"config":{"type":"object","additionalProperties":false,"required":[\
+        "maxWorkstreams","showRefreshButton"],"properties":{"maxWorkstreams":{"type":"integer"},\
+        "showRefreshButton":{"type":"boolean"}}}}},"InboxDockSpec":{"type":"object","additionalProperties":false,\
+        "required":["schemaVersion","template","config"],"properties":{"schemaVersion":{"type":"integer",\
+        "enum":[1]},"template":{"type":"string","enum":["inbox_dock"]},"config":{"type":"object",\
+        "additionalProperties":false,"required":["maxItems","kinds","showThumbnails","actions"],"properties":{\
+        "maxItems":{"type":"integer"},"kinds":{"type":"array","items":{"type":"string","enum":["download",\
+        "screenshot"]}},"showThumbnails":{"type":"boolean"},"actions":{"type":"array","items":{"type":"string",\
+        "enum":["quick_look_file","reveal_in_finder","copy_text"]}}}}}},"QuickNoteSpec":{"type":"object",\
+        "additionalProperties":false,"required":["schemaVersion","template","config"],"properties":{\
+        "schemaVersion":{"type":"integer","enum":[1]},"template":{"type":"string","enum":["quick_note"]},\
+        "config":{"type":"object","additionalProperties":false,"required":["placeholder","monospace","copyable"],\
+        "properties":{"placeholder":{"type":"string"},"monospace":{"type":"boolean"},"copyable":{"type":\
+        "boolean"}}}}},"BlocksSpec":{"type":"object","additionalProperties":false,"required":["schemaVersion",\
+        "template","root"],"properties":{"schemaVersion":{"type":"integer","enum":[1]},"template":{"type":\
+        "string","enum":["blocks"]},"root":{"$ref":"#/$defs/BlockNode"}}},"SafeAction":{"anyOf":[{"type":\
+        "object","additionalProperties":false,"required":["type","projectPath","editorId"],"properties":{"type":{\
+        "type":"string","enum":["open_project_editor"]},"projectPath":{"type":"string"},"editorId":{"type":[\
+        "string","null"]}}},{"type":"object","additionalProperties":false,"required":["type","directoryPath"],\
+        "properties":{"type":{"type":"string","enum":["open_in_iterm2"]},"directoryPath":{"type":"string"}}},\
+        {"type":"object","additionalProperties":false,"required":["type","url"],"properties":{"type":{"type":\
+        "string","enum":["open_in_chrome"]},"url":{"type":"string"}}},{"type":"object","additionalProperties":\
+        false,"required":["type","filePath"],"properties":{"type":{"type":"string","enum":["reveal_in_finder"]},\
+        "filePath":{"type":"string"}}},{"type":"object","additionalProperties":false,"required":["type",\
+        "filePath"],"properties":{"type":{"type":"string","enum":["quick_look_file"]},"filePath":{"type":\
+        "string"}}},{"type":"object","additionalProperties":false,"required":["type","text"],"properties":{\
+        "type":{"type":"string","enum":["copy_text"]},"text":{"type":"string"}}}]},"BlockNode":{"anyOf":[{\
+        "type":"object","additionalProperties":false,"required":["type","direction","gap","children"],\
+        "properties":{"type":{"type":"string","enum":["stack"]},"direction":{"type":"string","enum":["vertical",\
+        "horizontal"]},"gap":{"anyOf":[{"type":"null"},{"type":"string","enum":["xs","sm","md"]}]},"children":{\
+        "type":"array","items":{"$ref":"#/$defs/BlockNode"}}}},{"type":"object","additionalProperties":false,\
+        "required":["type","title","subtitle","icon"],"properties":{"type":{"type":"string","enum":["header"]},\
+        "title":{"type":"string"},"subtitle":{"type":["string","null"]},"icon":{"type":["string","null"]}}},\
+        {"type":"object","additionalProperties":false,"required":["type","label","value","unit","tone"],\
+        "properties":{"type":{"type":"string","enum":["metric"]},"label":{"type":"string"},"value":{"type":\
+        "string"},"unit":{"type":["string","null"]},"tone":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/Tone"}]}}},\
+        {"type":"object","additionalProperties":false,"required":["type","emptyText","maxItems","items"],\
+        "properties":{"type":{"type":"string","enum":["list"]},"emptyText":{"type":["string","null"]},\
+        "maxItems":{"type":["integer","null"]},"items":{"type":"array","items":{"type":"object",\
+        "additionalProperties":false,"required":["id","title","subtitle","badge","badgeTone","action"],\
+        "properties":{"id":{"type":"string"},"title":{"type":"string"},"subtitle":{"type":["string","null"]},\
+        "badge":{"type":["string","null"]},"badgeTone":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/Tone"}]},\
+        "action":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/SafeAction"}]}}}}}},{"type":"object",\
+        "additionalProperties":false,"required":["type","text","tone"],"properties":{"type":{"type":"string",\
+        "enum":["badge"]},"text":{"type":"string"},"tone":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/Tone"}]}}},\
+        {"type":"object","additionalProperties":false,"required":["type","label","value","max","tone"],\
+        "properties":{"type":{"type":"string","enum":["progress"]},"label":{"type":["string","null"]},"value":{\
+        "type":"number"},"max":{"type":["number","null"]},"tone":{"anyOf":[{"type":"null"},\
+        {"$ref":"#/$defs/Tone"}]}}},{"type":"object","additionalProperties":false,"required":["type","buttons"],\
+        "properties":{"type":{"type":"string","enum":["button_row"]},"buttons":{"type":"array","items":{\
+        "type":"object","additionalProperties":false,"required":["label","icon","variant","action"],\
+        "properties":{"label":{"type":"string"},"icon":{"type":["string","null"]},"variant":{"anyOf":[{\
+        "type":"null"},{"type":"string","enum":["primary","secondary","ghost"]}]},"action":{"$ref":\
+        "#/$defs/SafeAction"}}}}}},{"type":"object","additionalProperties":false,"required":["type","content"],\
+        "properties":{"type":{"type":"string","enum":["markdown"]},"content":{"type":"string"}}}]}}}
+        """ // 供 agy 与 codex 强约束结构化输出的紧凑 JSON Schema 字符串
 }

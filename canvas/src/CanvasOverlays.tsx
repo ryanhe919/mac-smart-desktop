@@ -8,8 +8,9 @@ import type {
   WidgetInstance,
 } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
-import { ArchiveIcon, CheckIcon, SparklesIcon } from "@design-system/Icons";
+import { ArchiveIcon, CheckIcon } from "@design-system/Icons";
 import { WidgetContextMenu } from "@features/context-menu/WidgetContextMenu";
+import { SmartPromptBar } from "@features/prompt-bar/SmartPromptBar";
 import { computeSizePresetGrid } from "@layout/gridGeometry";
 import { resolveActiveSizeTier } from "@widgets/core/BaseWidgetTemplate";
 import type { ContextMenuAnchor } from "@widgets/core/WidgetHost";
@@ -32,6 +33,7 @@ export interface ActiveWidgetContextMenuProps {
   onSetEditMode: (editing: boolean) => void;
   onToggleLock: (widgetId: string) => void;
   onCommitPlacement: (widgetId: string, grid: GridRect, locked: boolean) => void;
+  onTweakPrompt: (widgetId: string) => void;
   onArchiveWidget: (widgetId: string) => void;
   onOpenDrawer: () => void;
   onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
@@ -102,69 +104,6 @@ export function EditModeOverlay({
   );
 }
 
-/** 渲染 HUD 态底部 Floating Pill Glass 控制条、抽屉按钮与快捷退出按钮。 */
-function HudFloatingBar({
-  visible,
-  archivedCount,
-  isDrawerOpen,
-  onToggleDrawer,
-  onDismiss,
-}: {
-  visible: boolean;
-  archivedCount: number;
-  isDrawerOpen: boolean;
-  onToggleDrawer: () => void;
-  onDismiss: () => void;
-}) {
-  const visibilityClass = visible
-    ? "sd-hud-bar sd-hud-bar--visible"
-    : "sd-hud-bar sd-hud-bar--hidden";
-  return (
-    <GlassPill
-      size="lg"
-      hitRegion={visible}
-      hitId={CANVAS_CONSTANTS.HUD_BAR_HIT_ID}
-      cornerRadius={CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX}
-      glassStyle="regular"
-      ariaLabel={CANVAS_CONSTANTS.HUD_PROMPT_HINT}
-      className={`pointer-events-auto w-full max-w-[560px] justify-between gap-3 ${visibilityClass}`}
-    >
-      <div className="flex min-w-0 items-center gap-2">
-        <SparklesIcon size={16} className="shrink-0 text-[var(--sd-accent)]" />
-        <span className="sd-truncate text-[13px] leading-[18px] sd-text-primary">
-          {CANVAS_CONSTANTS.HUD_PROMPT_HINT}
-        </span>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <GlassPill
-          size="md"
-          tone={isDrawerOpen ? "accent" : "default"}
-          ariaLabel={CANVAS_CONSTANTS.HUD_DRAWER_ARIA_LABEL}
-          ariaPressed={isDrawerOpen}
-          className="min-h-[32px] shrink-0 px-3"
-          onClick={onToggleDrawer}
-        >
-          <ArchiveIcon size={13} />
-          <span>{CANVAS_CONSTANTS.HUD_DRAWER_LABEL}</span>
-          {archivedCount > 0 ? (
-            <span className="sd-mono-tabular text-[11px] opacity-80">({archivedCount})</span>
-          ) : null}
-        </GlassPill>
-        <GlassPill
-          size="md"
-          tone="accent-solid"
-          ariaLabel={CANVAS_CONSTANTS.HUD_DISMISS_LABEL}
-          className="min-h-[32px] shrink-0 px-3.5"
-          onClick={onDismiss}
-        >
-          <span>{CANVAS_CONSTANTS.HUD_DISMISS_LABEL}</span>
-          <span className="sd-mono-tabular text-[11px] opacity-85">Esc</span>
-        </GlassPill>
-      </div>
-    </GlassPill>
-  );
-}
-
 /** 渲染针对指定小组件解析好模板菜单项与尺寸回调的右键上下文菜单。 */
 export function ActiveWidgetContextMenu(props: ActiveWidgetContextMenuProps) {
   const { menuState, snapshot, isEditMode } = props;
@@ -207,6 +146,7 @@ export function ActiveWidgetContextMenu(props: ActiveWidgetContextMenuProps) {
       onToggleEditMode={() => props.onSetEditMode(!isEditMode)}
       onToggleLock={() => props.onToggleLock(widget.id)}
       onSelectSize={handleSelectSize}
+      onTweakPrompt={() => props.onTweakPrompt(widget.id)}
       onArchive={() => props.onArchiveWidget(widget.id)}
       onOpenDrawer={props.onOpenDrawer}
       onClose={props.onClose}
@@ -214,13 +154,18 @@ export function ActiveWidgetContextMenu(props: ActiveWidgetContextMenuProps) {
   );
 }
 
-/** 渲染视口底部居中悬浮的自动锁定轻提示、HUD 控制胶囊与浏览器 Mock 预览条。 */
+/** 渲染视口底部居中悬浮的自动锁定轻提示、Smart Prompt Bar 与浏览器 Mock 预览条。 */
 export function BottomFloatingDock({
   snapshot,
   mockControls,
   hideMockBar,
   toastMessage,
   isDrawerOpen,
+  tweakTargetWidget,
+  isSubmittingPrompt,
+  promptErrorMessage,
+  onSubmitPrompt,
+  onClearPromptTarget,
   onToggleDrawer,
   onDismissHUD,
 }: {
@@ -229,10 +174,16 @@ export function BottomFloatingDock({
   hideMockBar: boolean;
   toastMessage: string | null;
   isDrawerOpen: boolean;
+  tweakTargetWidget: WidgetInstance | null;
+  isSubmittingPrompt: boolean;
+  promptErrorMessage: string | null;
+  onSubmitPrompt: (prompt: string, targetWidgetId?: string) => Promise<boolean>;
+  onClearPromptTarget: () => void;
   onToggleDrawer: () => void;
   onDismissHUD: () => void;
 }) {
   const isHudMode = snapshot.windowMode === "hud";
+  const showPromptBar = isHudMode || tweakTargetWidget !== null;
   return (
     <div
       className="pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center px-6"
@@ -248,13 +199,19 @@ export function BottomFloatingDock({
           </span>
         </GlassPill>
       ) : null}
-      {isHudMode ? (
-        <HudFloatingBar
-          visible={isHudMode}
+      {showPromptBar ? (
+        <SmartPromptBar
+          isHudMode={isHudMode}
+          targetWidget={tweakTargetWidget}
+          plannerStatus={snapshot.plannerStatus}
+          isSubmitting={isSubmittingPrompt}
+          errorMessage={promptErrorMessage}
           archivedCount={snapshot.archivedWidgets.length}
           isDrawerOpen={isDrawerOpen}
+          onSubmitPrompt={onSubmitPrompt}
+          onClearTarget={onClearPromptTarget}
           onToggleDrawer={onToggleDrawer}
-          onDismiss={onDismissHUD}
+          onDismissHUD={onDismissHUD}
         />
       ) : null}
       {!hideMockBar && mockControls !== undefined ? (

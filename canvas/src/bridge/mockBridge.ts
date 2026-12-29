@@ -14,6 +14,7 @@ import {
   mutateMockWidget,
   requireActiveWidget,
   restoreMockWidget,
+  submitMockPrompt,
   updateMockWidgetState,
 } from "./mockWidgetOps";
 import { BridgeRpcError } from "./nativeBridge";
@@ -132,11 +133,6 @@ function refreshAndEmitSignal(
   }
 }
 
-/** 抛出尚未在 Mock 桩实现的标准错误。 */
-function throwUnimplementedMethod(): never {
-  throw new BridgeRpcError("UNKNOWN_METHOD", BRIDGE_ERROR_MESSAGES.METHOD_NOT_IMPLEMENTED);
-}
-
 /** 校验并记录 Mock 模式下执行的安全动作同时派发可观测窗口事件。 */
 function handleMockActionInvoke(
   snapshot: StateSnapshot,
@@ -170,6 +166,7 @@ function handleMockActionInvoke(
 /** 构建 Mock Bridge 支持的强类型 RPC 处理函数表。 */
 function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
   const { snapshot, emit, onUpdateHitRegions, onRecordAction } = deps;
+  let promptSequence = 0;
   return {
     [BRIDGE_METHODS.CANVAS_READY]: () => structuredClone(snapshot),
     [BRIDGE_METHODS.CANVAS_UPDATE_HIT_REGIONS]: (params) => {
@@ -203,7 +200,10 @@ function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
     },
     [BRIDGE_METHODS.ACTION_INVOKE]: (params) =>
       handleMockActionInvoke(snapshot, params, onRecordAction),
-    [BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT]: throwUnimplementedMethod,
+    [BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT]: (params) => {
+      promptSequence += 1;
+      return submitMockPrompt(snapshot, params, emit, promptSequence);
+    },
     [BRIDGE_METHODS.WIDGET_RESTORE]: (params) =>
       restoreMockWidget(snapshot, params.widgetId, params.locked),
     [BRIDGE_METHODS.WIDGET_DELETE]: (params) => deleteMockWidget(snapshot, params.widgetId),

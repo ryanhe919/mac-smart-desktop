@@ -1,104 +1,32 @@
-// 管理原生 SwiftUI 设置窗口生命周期、工作区目录选择弹窗与用户偏好双向同步。
+// 管理单实例原生 SwiftUI 设置窗口生命周期、工作区目录弹窗与 AI 通道配置回调。
 import AppKit
-import Observation
 import SmartDesktopCore
+import SmartDesktopLLM
 import SwiftUI
 
-/// 为原生设置面板提供可观察的实时主题、窗口模式、感知状态与强类型用户偏好模型。
-@MainActor
-@Observable
-public final class SettingsViewModel {
-    public var theme: ThemeState
-    public var windowMode: WindowMode
-    public var isSensingPaused: Bool
-    public var preferences: UserPreferences
-    public var onCommitPreferences: ((UserPreferences) -> Void)?
-    public var onPickWorkspaceDirectories: (() -> Void)?
-
-    /// 使用初始主题、窗口模式、感知状态与用户偏好创建设置视图模型。
-    public init(
-        theme: ThemeState,
-        windowMode: WindowMode,
-        isSensingPaused: Bool = false,
-        preferences: UserPreferences = .defaultPreferences()
-    ) {
-        self.theme = theme
-        self.windowMode = windowMode
-        self.isSensingPaused = isSensingPaused
-        self.preferences = preferences
-    }
-
-    /// 添加不重复的规范化工作区路径并立即提交偏好变更。
-    public func addWorkspacePaths(_ paths: [String]) {
-        var next = preferences
-        var changed = false
-        for rawPath in paths {
-            let normalized = URL(fileURLWithPath: rawPath).standardizedFileURL.path
-            if !normalized.isEmpty && !next.workspaceRoots.contains(normalized) {
-                next.workspaceRoots.append(normalized)
-                changed = true
-            }
-        }
-        if changed {
-            commitPreferences(next)
-        }
-    }
-
-    /// 从工作区列表中移除指定路径并立即提交偏好变更。
-    public func removeWorkspacePath(_ path: String) {
-        var next = preferences
-        next.workspaceRoots.removeAll { $0 == path }
-        commitPreferences(next)
-    }
-
-    /// 更新默认代码编辑器偏好并将空标记映射为自动探测空值。
-    public func setPreferredEditorTag(_ tag: String) {
-        var next = preferences
-        next.preferredEditorId = tag.isEmpty ? nil : tag
-        commitPreferences(next)
-    }
-
-    /// 更新全局 HUD 快捷键预设并立即提交偏好变更。
-    public func setHotKeyPreset(_ preset: HUDHotKeyPreset) {
-        var next = preferences
-        next.hudHotKeyPreset = preset
-        commitPreferences(next)
-    }
-
-    /// 更新单项本地采集器开关并立即提交偏好变更。
-    public func setCollectorFlag(_ keyPath: WritableKeyPath<UserPreferences, Bool>, enabled: Bool) {
-        var next = preferences
-        next[keyPath: keyPath] = enabled
-        commitPreferences(next)
-    }
-
-    /// 应用最新偏好配置到观察状态并通知外部持久化与采集协调回调。
-    private func commitPreferences(_ next: UserPreferences) {
-        guard next != preferences else {
-            return
-        }
-        preferences = next
-        onCommitPreferences?(next)
-    }
-}
-
-/// 管理单实例原生 SwiftUI 设置窗口的展示、目录选择弹窗及配置更新回调。
+/// 管理单实例原生 SwiftUI 设置窗口的展示、目录选择弹窗及配置与 AI 检测回调。
 @MainActor
 public final class SettingsWindowController {
     public let viewModel: SettingsViewModel
     public var onPreferencesChanged: ((UserPreferences) -> Void)?
+    public var onSaveGeminiAPIKey: ((String) throws -> Void)?
+    public var onDeleteGeminiAPIKey: (() throws -> Void)?
+    public var onTestConnections: (() async -> [ProviderHealth])?
+    public var onFetchLocalModels: ((AIProviderPreferences) async throws -> [String])?
     private var window: NSWindow?
 
-    /// 使用初始主题状态、窗口模式与用户偏好初始化原生设置窗口控制器。
+    /// 使用初始主题状态、窗口模式、用户偏好与密钥存在状态初始化设置窗口控制器。
     public init(
         theme: ThemeState = .defaultDark,
         windowMode: WindowMode = .desktop,
-        preferences: UserPreferences = .defaultPreferences()
+        preferences: UserPreferences = .defaultPreferences(),
+        hasGeminiAPIKey: Bool = false
     ) {
         viewModel = SettingsViewModel(
             theme: theme,
             windowMode: windowMode,
-            preferences: preferences
+            preferences: preferences,
+            hasGeminiAPIKey: hasGeminiAPIKey
         )
         viewModel.onCommitPreferences = { [weak self] updated in
             self?.onPreferencesChanged?(updated)
@@ -106,10 +34,23 @@ public final class SettingsWindowController {
         viewModel.onPickWorkspaceDirectories = { [weak self] in
             self?.presentWorkspaceOpenPanel()
         }
+        viewModel.onSaveGeminiAPIKey = { [weak self] key in
+            try self?.onSaveGeminiAPIKey?(key)
+        }
+        viewModel.onDeleteGeminiAPIKey = { [weak self] in
+            try self?.onDeleteGeminiAPIKey?()
+        }
+        viewModel.onTestConnections = { [weak self] in
+            await self?.onTestConnections?() ?? []
+        }
+        viewModel.onFetchLocalModels = { [weak self] prefs in
+            try await self?.onFetchLocalModels?(prefs) ?? []
+        }
     }
 
-    /// 激活并前置展示原生设置窗口。
+    /// 刷新 CLI 探测状态并激活前置展示原生设置窗口。
     public func showWindow() {
+        viewModel.refreshDetectedCLIPaths()
         let targetWindow = ensureWindow()
         NSApplication.shared.activate()
         targetWindow.center()
@@ -131,9 +72,15 @@ public final class SettingsWindowController {
         viewModel.isSensingPaused = paused
     }
 
-    /// 将最新持久化的用户偏好同步到设置窗口展示模型。
+    /// 将最新持久化的用户偏好同步到设置窗口展示模型并刷新 CLI 探测路径。
     public func updatePreferences(_ preferences: UserPreferences) {
         viewModel.preferences = preferences
+        viewModel.refreshDetectedCLIPaths()
+    }
+
+    /// 更新设置窗口展示的 Keychain 云端密钥配置存在状态。
+    public func updateHasGeminiAPIKey(_ hasKey: Bool) {
+        viewModel.hasGeminiAPIKey = hasKey
     }
 
     /// 调起系统原生 NSOpenPanel 选择一个或多个工作区项目目录。

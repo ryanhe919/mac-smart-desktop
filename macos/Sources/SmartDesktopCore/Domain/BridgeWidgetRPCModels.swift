@@ -166,3 +166,37 @@ public struct ActionInvokeResult: Codable, Sendable, Equatable {
         self.executed = executed
     }
 }
+
+/// 封装 widget.submitPrompt 方法携带的一句话需求文本与可选微调目标组件标识。
+public struct WidgetSubmitPromptParams: Codable, Sendable, Equatable {
+    public let prompt: String
+    public let targetWidgetId: String?
+
+    /// 使用自然语言需求文本与可选目标组件标识初始化提示词提交参数。
+    public init(prompt: String, targetWidgetId: String? = nil) {
+        self.prompt = prompt
+        self.targetWidgetId = targetWidgetId
+    }
+}
+
+/// 封装 widget.submitPrompt 异步完成后返回的生成组件标识与最新权威快照。
+public struct WidgetSubmitPromptResult: Codable, Sendable, Equatable {
+    public let widgetId: String
+    public let snapshot: StateSnapshot
+
+    /// 使用生成或更新后的组件标识及最新状态快照初始化提示词提交结果。
+    public init(widgetId: String, snapshot: StateSnapshot) {
+        self.widgetId = widgetId
+        self.snapshot = snapshot
+    }
+}
+
+/// 抽象异步处理一句话新建或微调桌面小组件请求并上报规划状态的领域服务协议。
+public protocol WidgetPromptHandling: Sendable {
+    /// 异步执行组件生成或微调流程、推送实时进度并返回最新桌面快照。
+    func handlePrompt(
+        requestId: String,
+        params: WidgetSubmitPromptParams,
+        onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
+    ) async throws -> WidgetSubmitPromptResult
+}

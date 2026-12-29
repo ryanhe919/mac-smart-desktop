@@ -1,0 +1,160 @@
+// 对 AI 生成的沙箱 HTML/CSS/JS 执行静态安全审计并计算 SHA-256 完整性摘要。
+import CryptoKit
+import Foundation
+import SmartDesktopCore
+
+/// 表示单条沙箱静态安全审计拦截到的违规项规则标识与可读说明。
+public struct SandboxAuditViolation: Sendable, Equatable {
+    public let rule: String
+    public let message: String
+
+    /// 使用规则标识与违规说明初始化单条静态审计违规记录。
+    public init(rule: String, message: String) {
+        self.rule = rule
+        self.message = message
+    }
+}
+
+/// 封装沙箱微组件静态安全审计结果、违规列表与通过后的完整沙箱元数据。
+public struct SandboxAuditResult: Sendable, Equatable {
+    public let passed: Bool
+    public let violations: [SandboxAuditViolation]
+    public let metadata: SandboxMetadata?
+
+    /// 使用通过标志、违规明细列表与可选沙箱元数据初始化审计结果。
+    public init(passed: Bool, violations: [SandboxAuditViolation], metadata: SandboxMetadata?) {
+        self.passed = passed
+        self.violations = violations
+        self.metadata = metadata
+    }
+
+    /// 将全部违规项拼装为可供大模型自修正重试消费的紧凑诊断文本。
+    public var feedbackSummary: String {
+        violations.map { "[\($0.rule)] \($0.message)" }.joined(separator: "\n")
+    }
+}
+
+/// 严格拦截外链、网络、动态执行、宿主逃逸与越权动作并产出 SHA-256 沙箱元数据的审计器。
+public struct SandboxCodeAuditor: Sendable {
+    /// 初始化沙箱微组件静态安全审计器。
+    public init() {}
+
+    /// 对给定沙箱 HTML 与能力白名单执行全量静态审计并在通过时生成 SandboxMetadata。
+    public func audit(
+        html: String,
+        capabilities: WidgetCapabilities,
+        auditedAtMs: Int64
+    ) -> SandboxAuditResult {
+        var violations: [SandboxAuditViolation] = []
+        let trimmed = html.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            violations.append(SandboxAuditViolation(rule: "empty_html", message: "Sandbox HTML must not be empty"))
+        } else if html.utf8.count > LLMConstants.maxSandboxHTMLBytes {
+            violations.append(
+                SandboxAuditViolation(rule: "html_too_large", message: "Sandbox HTML exceeds 65536 bytes")
+            )
+        }
+        violations.append(contentsOf: checkForbiddenPatterns(in: html))
+        violations.append(contentsOf: checkUndeclaredActions(in: html, allowed: Set(capabilities.actions)))
+        violations.append(contentsOf: checkUndeclaredSubscriptions(in: html, allowed: Set(capabilities.subscriptions)))
+
+        guard violations.isEmpty else {
+            return SandboxAuditResult(passed: false, violations: violations, metadata: nil)
+        }
+        let metadata = SandboxMetadata(
+            bundleVersion: CoreConstants.sandboxBundleVersionCurrent,
+            html: html,
+            cspProfile: CoreConstants.sandboxStrictCSPProfile,
+            auditedAt: auditedAtMs,
+            contentHash: Self.sha256Hex(of: html)
+        )
+        return SandboxAuditResult(passed: true, violations: [], metadata: metadata)
+    }
+
+    /// 计算输入 UTF-8 字符串的 64 位小写十六进制 SHA-256 哈希摘要。
+    public static func sha256Hex(of content: String) -> String {
+        let digest = SHA256.hash(data: Data(content.utf8))
+        return digest.map { String(format: LLMConstants.sha256ByteHexFormat, $0) }.joined()
+    }
+
+    /// 扫描全部禁用的外链标签、网络接口、动态求值、宿主逃逸与 shell 动作模式。
+    private func checkForbiddenPatterns(in html: String) -> [SandboxAuditViolation] {
+        var found: [SandboxAuditViolation] = []
+        for entry in LLMConstants.sandboxForbiddenRules {
+            if matches(pattern: entry.pattern, in: html) {
+                found.append(SandboxAuditViolation(rule: entry.rule, message: entry.message))
+            }
+        }
+        return found
+    }
+
+    /// 校验脚本调用的每一项 SmartDesktop.action(...) 均属于合法白名单且已声明在能力列表中。
+    private func checkUndeclaredActions(in html: String, allowed: Set<ActionType>) -> [SandboxAuditViolation] {
+        let directCalls = extractCaptureGroup(pattern: LLMConstants.sandboxActionCallPattern, in: html)
+        let objectCalls = extractCaptureGroup(pattern: LLMConstants.sandboxActionObjectPattern, in: html)
+        let uniqueActions = Set(directCalls + objectCalls).sorted()
+        var found: [SandboxAuditViolation] = []
+        for rawAction in uniqueActions {
+            guard let actionType = ActionType(rawValue: rawAction) else {
+                found.append(
+                    SandboxAuditViolation(
+                        rule: "unknown_action",
+                        message: "Action '\(rawAction)' is not in the 6 allowed safe actions"
+                    )
+                )
+                continue
+            }
+            if !allowed.contains(actionType) {
+                let message = "Action '\(rawAction)' is invoked in sandboxHtml but missing from capabilities.actions"
+                found.append(SandboxAuditViolation(rule: "undeclared_action", message: message))
+            }
+        }
+        return found
+    }
+
+    /// 校验脚本订阅的每一项只读主题均属于合法信号白名单且已声明在能力列表中。
+    private func checkUndeclaredSubscriptions(in html: String, allowed: Set<SignalTopic>) -> [SandboxAuditViolation] {
+        let topics = Set(extractCaptureGroup(pattern: LLMConstants.sandboxSubscribeCallPattern, in: html)).sorted()
+        var found: [SandboxAuditViolation] = []
+        for rawTopic in topics {
+            guard let topic = SignalTopic(rawValue: rawTopic) else {
+                found.append(
+                    SandboxAuditViolation(
+                        rule: "unknown_subscription",
+                        message: "Subscription topic '\(rawTopic)' is not in allowed read-only signal topics"
+                    )
+                )
+                continue
+            }
+            if !allowed.contains(topic) {
+                let message = "Topic '\(rawTopic)' is subscribed in sandboxHtml but missing from capabilities"
+                found.append(SandboxAuditViolation(rule: "undeclared_subscription", message: message))
+            }
+        }
+        return found
+    }
+
+    /// 判断源码是否命中指定正则表达式模式。
+    private func matches(pattern: String, in text: String) -> Bool {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else {
+            return false
+        }
+        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
+        return regex.firstMatch(in: text, range: range) != nil
+    }
+
+    /// 从源码提取指定正则表达式全部匹配项的第一捕获组字符串列表。
+    private func extractCaptureGroup(pattern: String, in text: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else {
+            return []
+        }
+        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
+        return regex.matches(in: text, range: range).compactMap { match in
+            guard match.numberOfRanges > 1,
+                  let swiftRange = Range(match.range(at: 1), in: text) else {
+                return nil
+            }
+            return String(text[swiftRange])
+        }
+    }
+}

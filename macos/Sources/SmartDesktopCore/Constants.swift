@@ -94,6 +94,13 @@ public enum CoreConstants {
     public static let sizeHintMediumHeight: Int = 2 // M 档位语义尺寸默认网格高度
     public static let sizeHintLargeWidth: Int = 4 // L 档位语义尺寸默认网格宽度
     public static let sizeHintLargeHeight: Int = 4 // L 档位语义尺寸默认网格高度
+    public static let aiDefaultOllamaBaseURL: String = "http://127.0.0.1:11434" // 本地模型默认 Ollama 服务根地址
+    public static let aiDefaultLocalModel: String = "qwen2.5-coder:7b" // 本地模型默认代码与组件生成模型名
+    public static let aiDefaultGeminiFastModel: String = "gemini-2.5-flash" // 云端 API 默认轻量规划与 Schema 模型名
+    public static let aiDefaultGeminiProModel: String = "gemini-2.5-pro" // 云端 API 默认高质量沙箱代码生成模型名
+    public static let generatedWidgetIdPrefix: String = "w-gen-" // 一句话生成桌面小组件实例标识前缀
+    public static let generatedWidgetDefaultPriority: Double = 0.92 // 用户提示词生成小组件的默认初始优先级
+    public static let generatedWidgetInitialVersion: Int = 1 // 新生成桌面小组件的初始版本号
 }
 
 /// M1 首次启动自动种入 SQLite 的五个默认核心组件种子常量集合。

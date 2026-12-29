@@ -4,7 +4,8 @@
 export const BRIDGE_CONSTANTS = {
   NATIVE_MESSAGE_HANDLER_NAME: "smartDesktop", // WKWebView 原生脚本消息处理器通道名称
   GLOBAL_BRIDGE_RECEIVER_KEY: "__SD_BRIDGE__", // 原生向 Web 推送封包的全局回调对象键名
-  RPC_TIMEOUT_MS: 8000, // 单次 Native RPC 请求默认超时毫秒数
+  RPC_TIMEOUT_MS: 10_000, // 高频 Native RPC 请求默认快速超时毫秒数
+  PROMPT_RPC_TIMEOUT_MS: 90_000, // AI 生成与微调小组件 RPC 专用长超时毫秒数
   REQUEST_ID_PREFIX: "sd-req-", // RPC 请求关联标识符递增前缀
   LOGGER_MAX_ENTRIES: 200, // 前端结构化日志环形缓冲区最大保留条数
   LOGGER_EVENT_NAME: "smartdesktop:log", // 结构化日志派发至窗口的自定义事件名
@@ -15,7 +16,11 @@ export const BRIDGE_CONSTANTS = {
   LOGGER_SCOPE_VALIDATOR: "bridge.validator", // 入站协议边界校验日志作用域标识
   HEX_COLOR_PATTERN: /^#[0-9A-Fa-f]{6}$/, // 6 位十六进制 sRGB 颜色校验正则
   HTTP_URL_PATTERN: /^https?:\/\/.+/, // 允许在浏览器打开的 HTTP 或 HTTPS 地址校验正则
+  SHA256_HEX_PATTERN: /^[a-f0-9]{64}$/, // 沙箱微组件内容 SHA-256 64 位小写十六进制哈希校验正则
+  SANDBOX_BUNDLE_VERSION: 1, // 沙箱微组件元数据契约版本号
+  SANDBOX_CSP_PROFILE: "strict_no_network", // 沙箱微组件零网络 CSP 配置档案名称
   MAX_ID_LENGTH: 128, // 协议标识符最大字符长度上限
+  MAX_PROMPT_LENGTH: 1000, // 用户提交自然语言小组件需求的最大字符长度上限
   MAX_CORNER_RADIUS_PX: 9999, // 热区圆角值最大允许像素上限
   MAX_URL_LENGTH: 2048, // 安全动作 URL 参数最大字符长度上限
   MAX_COPY_TEXT_LENGTH: 16384, // 剪贴板写入动作文本最大字符长度上限
@@ -26,6 +31,13 @@ export const BRIDGE_CONSTANTS = {
   SIZE_M_GRID_H: 2, // 中尺寸预设对应的网格高度单元数
   SIZE_L_GRID_W: 4, // 大尺寸预设对应的网格宽度单元数
   SIZE_L_GRID_H: 3, // 大尺寸预设对应的网格高度单元数
+  MOCK_PROMPT_WIDGET_ID_PREFIX: "w-prompt-", // Mock 生成用户需求小组件的递增标识符前缀
+  MOCK_PROMPT_REQUEST_ID_PREFIX: "plan-mock-", // Mock 规划状态事件的请求关联标识符前缀
+  MOCK_PROMPT_MAX_TITLE_LENGTH: 18, // Mock 根据自然语言需求推导小组件标题的最大字符数
+  MOCK_PROMPT_DEFAULT_PRIORITY: 0.92, // Mock 新建用户需求小组件的初始高优先级评分
+  MOCK_PROMPT_COUNTDOWN_OFFSET_MS: 604_800_000, // Mock 倒计时沙箱组件默认目标时间偏移（7 天毫秒数）
+  MOCK_PLANNER_THINKING_MSG: "正在理解需求并规划组件…", // Mock 发射 thinking 规划状态时的提示文案
+  MOCK_PLANNER_GENERATING_MSG: "正在生成 Apple Liquid Glass 小组件…", // Mock 发射 generating 规划状态时的提示文案
 } as const;
 
 /** Bridge 通信封包类型常量表。 */
@@ -109,9 +121,27 @@ export const BRIDGE_ERROR_MESSAGES = {
   DISPOSED: "Bridge 客户端已销毁，取消待处理请求", // 客户端释放时中止悬挂请求的说明
   WIDGET_NOT_FOUND: "未找到对应标识的小组件实例", // Mock 模式下目标组件不存在的错误说明
   LAYOUT_NO_SPACE: "当前桌面暂无可用空位，请先整理或收纳部分小组件", // 恢复小组件时桌面网格无非重叠空位的错误说明
-  METHOD_NOT_IMPLEMENTED: "当前 Mock Bridge 尚未实现该 RPC 方法", // M0 阶段未覆盖方法在 Mock 下的提示文案
+  INVALID_PROMPT: "需求描述不能为空且长度不能超过 1000 字符", // 提交空需求或超长需求时的参数校验错误说明
+  METHOD_NOT_IMPLEMENTED: "当前 Mock Bridge 尚未实现该 RPC 方法", // 未覆盖方法在 Mock 下的提示文案
   INVALID_FIXTURE: "桌面初始夹具数据未通过 StateSnapshot 契约校验", // 测试夹具与协议不匹配时的错误说明
 } as const;
+
+/** Mock 决定生成隔离沙箱微组件的中文关键词集合。 */
+export const MOCK_SANDBOX_KEYWORDS = [
+  "倒计时",
+  "计时",
+  "热力图",
+  "自定义",
+  "沙箱",
+  "监控",
+  "图表",
+] as const; // 命中任意关键词时 Mock 确定性生成沙箱微组件
+
+/** Mock 决定生成紧凑小尺寸沙箱组件的计时类关键词集合。 */
+export const MOCK_COMPACT_SANDBOX_KEYWORDS = ["倒计时", "计时"] as const; // 命中计时关键词时分配 S 档 2x2 网格尺寸
+
+/** Mock 决定生成速记便签 Schema 组件的中文关键词集合。 */
+export const MOCK_NOTE_KEYWORDS = ["便签", "便利贴", "备忘", "速记", "笔记"] as const; // 命中任意关键词时 Mock 确定性生成 quick_note 组件
 
 /** Mock 预览切换外观与壁纸色调时的确定性基准参数。 */
 export const MOCK_THEME_DEFAULTS = {

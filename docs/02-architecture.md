@@ -264,16 +264,23 @@ CREATE TABLE context_snapshots (
 
 ---
 
-## 6. 双模型 LLM Gateway 与规划引擎
+## 6. 统一 LLM Gateway 与规划引擎
 
 ### 6.1 统一 Provider 抽象
 
 ```swift
-enum LLMTaskKind {
+enum LLMTaskKind: String, Sendable {
     case contextSummarize     // 活动聚类与简报摘要（高频、偏向隐私与低成本）
     case layoutPlan           // 决定未锁定区域应增删/排序哪些组件
     case widgetSchemaGen      // 生成/修改声明式 Schema 组件
     case widgetSandboxCodeGen // 生成/修改自定义 HTML/CSS/JS 沙箱微组件
+}
+
+enum LLMRouteMode: String, Codable, Sendable {
+    case hybrid     // 默认混合：零费订阅 CLI 与本地模型优先，按需回退云端 API
+    case cliOnly = "cli_only"     // 仅本机订阅 CLI（agy / codex 互备）
+    case localOnly = "local_only" // 仅本地离线模型（数据零出境）
+    case cloudOnly = "cloud_only" // 仅 Google AI Studio 云端 API
 }
 
 protocol LLMProvider: Sendable {
@@ -283,26 +290,34 @@ protocol LLMProvider: Sendable {
 }
 ```
 
-#### 两个原生 Provider 实现（V1）：
-1. **`GeminiProvider`（Google AI Studio）**：
-   - Endpoint：`https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
-   - API Key 从 macOS Keychain 动态读取，通过 `x-goog-api-key` 请求头传递；
-   - 对规划与 Schema 生成任务启用 Structured Outputs（`responseMimeType: "application/json"` + `responseSchema`），大幅降低 JSON 解析失败率；
-   - 支持配置双档模型：快速轻量模型（如 `gemini-2.5-flash` 用于摘要/规划）+ 高质量生成模型（如 `gemini-2.5-pro` 或用户自选模型用于复杂微组件生成）。
-2. **`LocalLLMProvider`（本地模型）**：
+#### 四个统一 Provider 实现（详见 [ADR-0002](./adr/ADR-0002-subscription-cli-and-local-llm-providers.md)）：
+1. **`AntigravityCLIProvider`（本机订阅 Antigravity CLI，零 API 费）**：
+   - 经 `ProcessRunnerProtocol`（零 Shell 拼接）在独立空临时目录中直调 `agy --output-format json --json-schema <schemaJSON> --disable-slash-commands --sandbox --print <prompt>`，从 `stdout` JSON 封包读取 `structured_output`；
+   - 强制开启 `--sandbox` 与 `--disable-slash-commands`，不触碰业务仓库、不污染会话历史；`.app` 独立探测 `~/.local/bin` 与 `/opt/homebrew/bin`。
+2. **`CodexCLIProvider`（本机订阅 Codex CLI，零 API 费）**：
+   - 在独立空临时目录中直调 `codex exec -C <emptyTempDir> --ephemeral --skip-git-repo-check -s read-only --output-schema <file> -o <file> <prompt>`，直接读取 `<outputFile>` 结构化内容，并在 `defer` 中清理临时目录与文件；
+   - 强制 `-s read-only`、`--ephemeral` 与 `--skip-git-repo-check`，只读隔离、不污染业务仓库与会话历史；`.app` 独立探测 `~/.local/bin` 与 `/opt/homebrew/bin`。
+3. **`LocalLLMProvider`（本地模型）**：
    - 支持两种标准协议切换：
      - **Ollama 原生接口**（`POST http://127.0.0.1:11434/api/chat`，支持 `format: json`）
      - **OpenAI 兼容本地端点**（`POST http://127.0.0.1:<port>/v1/chat/completions`，无缝兼容 **LM Studio / MLX-LM Server / llama.cpp**）
    - 自动检测本地服务在线状态与可用模型列表。
+4. **`GeminiAPIProvider`（Google AI Studio，可选云端 API）**：
+   - Endpoint：`https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
+   - API Key 从 macOS Keychain 动态读取，通过 `x-goog-api-key` 请求头传递（绝不落盘明文、绝不进入 WebView）；
+   - 对规划与 Schema 生成任务启用 Structured Outputs（`responseMimeType: "application/json"` + `responseSchema`），大幅降低 JSON 解析失败率；
+   - 支持配置双档模型：快速轻量模型（如 `gemini-2.5-flash` 用于摘要/规划）+ 高质量生成模型（如 `gemini-2.5-pro` 或用户自选模型用于复杂微组件生成）。
 
 ### 6.2 任务路由与降级策略
 
-| 任务类型 | `hybrid`（默认混合） | `local_only` | `cloud_only` | 异常降级策略 |
-| :--- | :--- | :--- | :--- | :--- |
-| `contextSummarize` | Local（优先） | Local | Gemini Flash | Local 不可用时，若允许外发则切 Gemini Flash，否则沿用规则引擎摘要 |
-| `layoutPlan` | Gemini Flash（或 Local） | Local | Gemini Flash | 网络超时/限流时降级为纯本地确定性热度排序规则 |
-| `widgetSchemaGen` | Gemini Flash | Local | Gemini Flash | 解析失败自动重试 1 次（附带 Schema 校验错误提示） |
-| `widgetSandboxCodeGen` | Gemini Pro / Flash | Local | Gemini Pro / Flash | 若静态安全审计不通过，将违规项反馈给模型自修正（最多 2 轮） |
+| 任务类型 | `hybrid`（默认混合） | `cli_only` | `local_only` | `cloud_only` | 异常降级策略 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `contextSummarize` | Local（优先）→ 订阅 CLI（`agy` / `codex`）→ Gemini Flash | `agy` ⇄ `codex` | Local | Gemini Flash | 可用 Provider 均失败时，降级为本地确定性规则引擎简报（`RuleContextBriefBuilder`） |
+| `layoutPlan` | 订阅 CLI（`agy` / `codex`）→ Local → Gemini Flash | `agy` ⇄ `codex` | Local | Gemini Flash | 超时/限流/不可用时降级为纯本地确定性热度排序规则 |
+| `widgetSchemaGen` | 订阅 CLI（`agy` / `codex`）→ Gemini Flash → Local | `agy` ⇄ `codex` | Local | Gemini Flash | 结构化解析失败自动重试 1 次（附带 Schema 校验错误提示）；主选不可用按模式链路顺延 |
+| `widgetSandboxCodeGen` | 订阅 CLI（`agy` / `codex`）→ Gemini Pro / Flash → Local | `agy` ⇄ `codex` | Local | Gemini Pro / Flash | 静态安全审计不通过时将违规项反馈给模型自修正（最多 2 轮）；主选不可用按模式链路顺延 |
+
+> **单一信任边界与安全红线**：`LLMGateway` 自动跳过未安装、未配置凭据或 `healthCheck()` 异常的 Provider；全部外部响应仅在 `SmartDesktopLLM` 入口做一次性 JSON Schema 解码校验与沙箱静态安全审计，合法后以强类型模型向下游流转。
 
 ### 6.3 自动规划触发节律（低打扰、省 Token）
 `AutoPlanner` 绝不高频轮询调用大模型，仅在以下明确节点评估是否需要调整桌面：

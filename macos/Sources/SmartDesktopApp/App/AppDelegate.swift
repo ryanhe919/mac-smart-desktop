@@ -1,26 +1,30 @@
-// 作为应用组合根组装 SQLite 状态服务、实时采集协调器、双态窗口、Bridge 与设置面板。
+// 作为应用组合根组装 SQLite 状态服务、实时采集协调器、AI 网关、双态窗口、Bridge 与设置面板。
 import AppKit
 import OSLog
 import SmartDesktopActions
 import SmartDesktopCollectors
 import SmartDesktopCore
+import SmartDesktopLLM
 
-/// 协调 SmartDesktop macOS 应用启动装配、双向实时信号流连接与退出清理。
+/// 协调 SmartDesktop macOS 应用启动装配、双向实时信号流连接、AI 生成管线与退出清理。
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     public private(set) var stateService: DesktopStateService?
-    public private(set) var collectorCoordinator: CollectorCoordinator?
+    public internal(set) var collectorCoordinator: CollectorCoordinator?
     public private(set) var actionExecutor: SafeActionExecutor?
+    public private(set) var credentialStore: KeychainCredentialStore?
+    public private(set) var llmGateway: LLMGateway?
+    public private(set) var widgetGenerationService: WidgetGenerationService?
     public private(set) var appearanceMonitor: AppearanceMonitor?
     public private(set) var bridgeRouter: BridgeRouter?
     public private(set) var webViewHost: WKWebViewHost?
     public private(set) var windowController: DesktopWindowController?
-    public private(set) var hotKeyController: GlobalHotKeyController?
-    public private(set) var statusBarController: StatusBarController?
-    public private(set) var settingsWindowController: SettingsWindowController?
+    public internal(set) var hotKeyController: GlobalHotKeyController?
+    public internal(set) var statusBarController: StatusBarController?
+    public internal(set) var settingsWindowController: SettingsWindowController?
 
     private var signalConsumerTask: Task<Void, Never>?
-    private let logger = AppLogger.logger(for: .core)
+    let logger = AppLogger.logger(for: .core)
 
     /// 初始化应用生命周期代理。
     override public init() {
@@ -51,7 +55,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         logger.info("SmartDesktop M1 native runtime terminated cleanly")
     }
 
-    /// 按单向依赖顺序实例化 SQLite 状态服务、采集协调器、安全执行器与外壳控制器。
+    /// 将状态服务、双态窗口、AI 网关与菜单栏设置窗核心模块一次性装配完成。
     private func assembleModules() {
         let monitor = AppearanceMonitor()
         let initialTheme = monitor.currentTheme
@@ -65,54 +69,25 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             actionGuard: guardChecker,
             defaultPreferredEditorId: preferences.preferredEditorId
         )
-        let router = BridgeRouter(store: service, actionGuard: guardChecker, actionExecutor: executor)
+        let aiRuntime = buildAIRuntime(service: service, preferences: preferences.ai)
+        let router = BridgeRouter(
+            store: service,
+            actionGuard: guardChecker,
+            actionExecutor: executor,
+            promptHandler: aiRuntime.generationService
+        )
         let host = WKWebViewHost(router: router)
         router.messageSink = host
         let controller = DesktopWindowController(contentView: host.webView)
         controller.updateThemeState(initialTheme)
-        stateService = service
-        actionExecutor = executor
-        appearanceMonitor = monitor
-        bridgeRouter = router
-        webViewHost = host
-        windowController = controller
-        assembleControllers(service: service, preferences: preferences, initialTheme: initialTheme)
-    }
-
-    /// 组装采集协调器、全局热键、菜单栏与原生设置窗口控制器。
-    private func assembleControllers(
-        service: DesktopStateService,
-        preferences: UserPreferences,
-        initialTheme: ThemeState
-    ) {
-        let coordinator = CollectorCoordinator(initialPreferences: preferences)
-        coordinator.updateKnownProjects(service.currentSnapshot().signals.projectsRecent.items)
-        let statusBar = StatusBarController()
-        statusBar.updateHotKeyDisplay(preferences.hudHotKeyPreset.displayName)
-        collectorCoordinator = coordinator
-        hotKeyController = GlobalHotKeyController()
-        statusBarController = statusBar
-        settingsWindowController = SettingsWindowController(
-            theme: initialTheme,
-            windowMode: .desktop,
-            preferences: preferences
+        storeCoreModules(service: service, executor: executor, aiRuntime: aiRuntime)
+        storeShellModules(monitor: monitor, router: router, host: host, controller: controller)
+        assembleControllers(
+            service: service,
+            preferences: preferences,
+            initialTheme: initialTheme,
+            hasGeminiAPIKey: aiRuntime.credentialStore.hasGeminiAPIKey()
         )
-    }
-
-    /// 打开默认磁盘状态库并创建权威桌面状态服务，磁盘不可写时安全回退至内存库。
-    private func buildStateService(initialTheme: ThemeState) -> DesktopStateService? {
-        let dbURL = SQLiteDatabase.defaultDatabaseURL()
-        do {
-            let database = try SQLiteDatabase(url: dbURL)
-            return try DesktopStateService(database: database, initialTheme: initialTheme, initialWindowMode: .desktop)
-        } catch {
-            let reason = error.localizedDescription
-            logger.error("Disk SQLite init failed, falling back to memory DB: \(reason, privacy: .public)")
-            guard let memoryDB = try? SQLiteDatabase.inMemory() else {
-                return nil
-            }
-            return try? DesktopStateService(database: memoryDB, initialTheme: initialTheme, initialWindowMode: .desktop)
-        }
     }
 
     /// 连接窗口双态、热键、外观主题、菜单栏、设置面板、采集器与 Bridge 双向数据流。
@@ -145,6 +120,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindowController?.onPreferencesChanged = { [weak self] updated in
             self?.handlePreferencesChanged(updated)
         }
+        bindAISettingsCallbacks()
         bindStatusBarActions()
     }
 
@@ -259,6 +235,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             hotKeyController?.registerHotKey(preset: persisted.hudHotKeyPreset)
             statusBarController?.updateHotKeyDisplay(persisted.hudHotKeyPreset.displayName)
             settingsWindowController?.updatePreferences(persisted)
+            hotReloadLLMGateway(with: persisted.ai)
             Task { [weak self] in
                 await self?.collectorCoordinator?.applyPreferences(persisted)
             }
@@ -283,11 +260,29 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         bridgeRouter?.pushThemeUpdated(theme)
     }
 
-    /// 基于当前授权工作区目录与收件箱目录列表构建动作路径边界守卫。
-    private func makeActionGuard(for preferences: UserPreferences) -> ActionPathGuard {
-        var roots = preferences.workspaceRoots.map { URL(fileURLWithPath: $0, isDirectory: true) }
-        roots.append(InboxCollector.defaultDownloadsDirectory())
-        roots.append(InboxCollector.defaultScreenshotDirectory())
-        return ActionPathGuard(authorizedRoots: roots)
+    /// 保存已装配的核心状态、安全执行与 AI 运行时模块引用。
+    private func storeCoreModules(
+        service: DesktopStateService,
+        executor: SafeActionExecutor,
+        aiRuntime: AIRuntimeComponents
+    ) {
+        stateService = service
+        actionExecutor = executor
+        credentialStore = aiRuntime.credentialStore
+        llmGateway = aiRuntime.gateway
+        widgetGenerationService = aiRuntime.generationService
+    }
+
+    /// 保存已装配的外观监控、双向 Bridge、WebView 与双态窗口控制器引用。
+    private func storeShellModules(
+        monitor: AppearanceMonitor,
+        router: BridgeRouter,
+        host: WKWebViewHost,
+        controller: DesktopWindowController
+    ) {
+        appearanceMonitor = monitor
+        bridgeRouter = router
+        webViewHost = host
+        windowController = controller
     }
 }

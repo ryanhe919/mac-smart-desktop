@@ -21,6 +21,7 @@ export const CONTEXT_MENU_CONSTANTS = {
   EXIT_EDIT_LABEL: "退出编辑", // 退出桌面编辑模式的菜单项文案
   LOCK_POSITION_LABEL: "锁定位置", // 锁定小组件位置的菜单项文案
   UNLOCK_POSITION_LABEL: "解除锁定", // 解除小组件锁定的菜单项文案
+  TWEAK_PROMPT_LABEL: "微调需求…", // 呼出 Smart Prompt Bar 对当前小组件原位微调的菜单项文案
   ARCHIVE_LABEL: "收纳到历史抽屉", // 收纳小组件至历史抽屉的菜单项文案
   VIEW_DRAWER_LABEL_PREFIX: "查看历史收纳", // 打开历史收纳抽屉的菜单项前缀文案
 } as const;

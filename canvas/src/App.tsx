@@ -34,10 +34,12 @@ export interface AppProps {
 interface CanvasEscapeConfig {
   hasOpenMenu: boolean;
   isDrawerOpen: boolean;
+  isPromptTweakOpen: boolean;
   isEditMode: boolean;
   isHudMode: boolean;
   closeMenu: () => void;
   closeDrawer: () => void;
+  closePromptTweak: () => void;
   exitEditMode: () => void;
   dismissHUD: () => Promise<void>;
 }
@@ -68,6 +70,8 @@ function buildCanvasSyncKey(
   isEditMode: boolean,
   isDrawerOpen: boolean,
   hasOpenMenu: boolean,
+  tweakTargetWidgetId: string | null,
+  hasPromptError: boolean,
 ): string {
   if (snapshot === null) {
     return "empty";
@@ -78,7 +82,7 @@ function buildCanvasSyncKey(
         `${item.id}:${item.grid.x},${item.grid.y},${item.grid.w},${item.grid.h}:${item.locked}`,
     )
     .join("|");
-  return `${snapshot.windowMode}|${isEditMode}|${isDrawerOpen}|${hasOpenMenu}|${snapshot.archivedWidgets.length}|${widgetKey}|${snapshot.theme.reducedTransparency}`;
+  return `${snapshot.windowMode}|${isEditMode}|${isDrawerOpen}|${hasOpenMenu}|${tweakTargetWidgetId ?? ""}|${snapshot.plannerStatus.state}|${hasPromptError}|${snapshot.archivedWidgets.length}|${widgetKey}|${snapshot.theme.reducedTransparency}`;
 }
 
 /** 根据网格配置生成画布主网格布局 CSS 样式对象。 */
@@ -92,11 +96,16 @@ function buildGridStyle(snapshot: StateSnapshot): CSSProperties {
   };
 }
 
-/** 统一监听 Escape 键并按右键菜单、历史抽屉、编辑模式、HUD 顺序依次退出的辅助 Hook。 */
+/** 统一监听 Escape 键并按右键菜单、历史抽屉、微调输入条、编辑模式、HUD 顺序依次退出的辅助 Hook。 */
 function useCanvasEscapeKey(config: CanvasEscapeConfig): void {
   const latestRef = useRef(config);
   latestRef.current = config;
-  const active = config.hasOpenMenu || config.isDrawerOpen || config.isEditMode || config.isHudMode;
+  const active =
+    config.hasOpenMenu ||
+    config.isDrawerOpen ||
+    config.isPromptTweakOpen ||
+    config.isEditMode ||
+    config.isHudMode;
 
   useEffect(() => {
     if (!active) {
@@ -111,6 +120,8 @@ function useCanvasEscapeKey(config: CanvasEscapeConfig): void {
         current.closeMenu();
       } else if (current.isDrawerOpen) {
         current.closeDrawer();
+      } else if (current.isPromptTweakOpen) {
+        current.closePromptTweak();
       } else if (current.isEditMode) {
         current.exitEditMode();
       } else if (current.isHudMode) {
@@ -195,6 +206,7 @@ function WidgetGridLayer(props: DesktopCanvasContentProps) {
           grid={snapshot.grid}
           gridContainerRef={props.gridContainerRef}
           signals={snapshot.signals}
+          theme={snapshot.theme}
           registry={defaultWidgetRegistry}
           isEditing={state.isEditMode}
           isPending={state.pendingWidgetIds.has(widget.id)}
@@ -221,6 +233,10 @@ function WidgetGridLayer(props: DesktopCanvasContentProps) {
 function DesktopCanvasContent(props: DesktopCanvasContentProps) {
   const { snapshot, state, menuState } = props;
   const isHudMode = snapshot.windowMode === "hud";
+  const tweakTargetWidget =
+    state.tweakTargetWidgetId === null
+      ? null
+      : (snapshot.widgets.find((item) => item.id === state.tweakTargetWidgetId) ?? null);
   const dismissHUD = (): void => {
     void state.dismissHUD();
   };
@@ -263,6 +279,7 @@ function DesktopCanvasContent(props: DesktopCanvasContentProps) {
           onCommitPlacement={(widgetId, grid, locked) =>
             void state.updateWidgetPlacement(widgetId, grid, locked)
           }
+          onTweakPrompt={state.openPromptForWidget}
           onArchiveWidget={(widgetId) => void state.archiveWidget(widgetId)}
           onOpenDrawer={() => props.onSetDrawerOpen(true)}
           onInvokeAction={state.invokeAction}
@@ -277,6 +294,11 @@ function DesktopCanvasContent(props: DesktopCanvasContentProps) {
         hideMockBar={props.hideMockBar}
         toastMessage={props.toastMessage}
         isDrawerOpen={state.isDrawerOpen}
+        tweakTargetWidget={tweakTargetWidget}
+        isSubmittingPrompt={state.isSubmittingPrompt}
+        promptErrorMessage={state.promptErrorMessage}
+        onSubmitPrompt={state.submitPrompt}
+        onClearPromptTarget={state.closePromptTweak}
         onToggleDrawer={() => props.onSetDrawerOpen(!state.isDrawerOpen)}
         onDismissHUD={dismissHUD}
       />
@@ -309,8 +331,22 @@ export function App({ bridgeClient }: AppProps) {
 
   const syncKey = useMemo(
     () =>
-      buildCanvasSyncKey(state.snapshot, state.isEditMode, state.isDrawerOpen, menuState !== null),
-    [state.snapshot, state.isEditMode, state.isDrawerOpen, menuState],
+      buildCanvasSyncKey(
+        state.snapshot,
+        state.isEditMode,
+        state.isDrawerOpen,
+        menuState !== null,
+        state.tweakTargetWidgetId,
+        state.promptErrorMessage !== null,
+      ),
+    [
+      state.snapshot,
+      state.isEditMode,
+      state.isDrawerOpen,
+      menuState,
+      state.tweakTargetWidgetId,
+      state.promptErrorMessage,
+    ],
   );
   const hitRegionSync = useHitRegionSync(canvasRef, state.reportHitRegions, syncKey);
 
@@ -337,10 +373,12 @@ export function App({ bridgeClient }: AppProps) {
   useCanvasEscapeKey({
     hasOpenMenu: menuState !== null,
     isDrawerOpen: state.isDrawerOpen,
+    isPromptTweakOpen: state.tweakTargetWidgetId !== null,
     isEditMode: state.isEditMode,
     isHudMode: state.snapshot?.windowMode === "hud",
     closeMenu: () => setMenuState(null),
     closeDrawer: () => handleSetDrawerOpen(false),
+    closePromptTweak: state.closePromptTweak,
     exitEditMode: () => handleSetEditMode(false),
     dismissHUD: state.dismissHUD,
   });

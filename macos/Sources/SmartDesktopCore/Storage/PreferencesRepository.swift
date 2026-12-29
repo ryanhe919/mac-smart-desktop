@@ -47,7 +47,7 @@ public enum HUDHotKeyPreset: String, Codable, Sendable, CaseIterable, Equatable,
     }
 }
 
-/// 封装持久化在 user_preferences 表中的工作区、编辑器、采集器开关与热键配置。
+/// 封装持久化在 user_preferences 表中的工作区、编辑器、采集器开关、热键与 AI 通道配置。
 public struct UserPreferences: Codable, Sendable, Equatable {
     public var workspaceRoots: [String]
     public var preferredEditorId: String?
@@ -57,6 +57,7 @@ public struct UserPreferences: Codable, Sendable, Equatable {
     public var enableActiveApp: Bool
     public var enableITerm2: Bool
     public var hudHotKeyPreset: HUDHotKeyPreset
+    public var ai: AIProviderPreferences
 
     /// 使用全部偏好字段初始化强类型用户偏好配置模型。
     public init(
@@ -67,7 +68,8 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         enableInbox: Bool = true,
         enableActiveApp: Bool = true,
         enableITerm2: Bool = false,
-        hudHotKeyPreset: HUDHotKeyPreset = .optionSpace
+        hudHotKeyPreset: HUDHotKeyPreset = .optionSpace,
+        ai: AIProviderPreferences = .defaultPreferences
     ) {
         self.workspaceRoots = workspaceRoots
         self.preferredEditorId = preferredEditorId
@@ -77,6 +79,21 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         self.enableActiveApp = enableActiveApp
         self.enableITerm2 = enableITerm2
         self.hudHotKeyPreset = hudHotKeyPreset
+        self.ai = ai
+    }
+
+    /// 兼容不含 ai 字段的 M1 持久化 JSON 并在缺失时回退至默认 AI 模型偏好。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        workspaceRoots = try container.decode([String].self, forKey: .workspaceRoots)
+        preferredEditorId = try container.decodeIfPresent(String.self, forKey: .preferredEditorId)
+        enableProjectGit = try container.decode(Bool.self, forKey: .enableProjectGit)
+        enableDevPorts = try container.decode(Bool.self, forKey: .enableDevPorts)
+        enableInbox = try container.decode(Bool.self, forKey: .enableInbox)
+        enableActiveApp = try container.decode(Bool.self, forKey: .enableActiveApp)
+        enableITerm2 = try container.decode(Bool.self, forKey: .enableITerm2)
+        hudHotKeyPreset = try container.decode(HUDHotKeyPreset.self, forKey: .hudHotKeyPreset)
+        ai = try container.decodeIfPresent(AIProviderPreferences.self, forKey: .ai) ?? .defaultPreferences
     }
 
     /// 构造默认关闭 iTerm2 自动化权限且按需包含默认工作区的初始偏好配置。
@@ -99,7 +116,8 @@ public struct UserPreferences: Codable, Sendable, Equatable {
             enableInbox: true,
             enableActiveApp: true,
             enableITerm2: false,
-            hudHotKeyPreset: .optionSpace
+            hudHotKeyPreset: .optionSpace,
+            ai: .defaultPreferences
         )
     }
 }

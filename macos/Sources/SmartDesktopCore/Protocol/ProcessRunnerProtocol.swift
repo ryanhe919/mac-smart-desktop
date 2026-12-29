@@ -26,9 +26,19 @@ public protocol ProcessRunnerProtocol: Sendable {
         currentDirectoryURL: URL?,
         timeoutSeconds: TimeInterval
     ) async throws -> ProcessOutput
+
+    /// 支持独立工作目录、可选标准输入载荷与子进程环境变量的直调执行接口。
+    func run(
+        executablePath: String,
+        arguments: [String],
+        workingDirectory: URL?,
+        stdinData: Data?,
+        environment: [String: String]?,
+        timeoutSeconds: TimeInterval
+    ) async throws -> ProcessOutput
 }
 
-/// 为子进程执行协议提供默认工作目录与默认超时参数的便捷重载。
+/// 为子进程执行协议提供默认参数重载及向后兼容扩展实现。
 public extension ProcessRunnerProtocol {
     /// 使用默认工作目录与默认超时秒数执行指定系统二进制文件。
     func run(
@@ -41,6 +51,41 @@ public extension ProcessRunnerProtocol {
             executablePath: executablePath,
             arguments: arguments,
             currentDirectoryURL: currentDirectoryURL,
+            timeoutSeconds: timeoutSeconds
+        )
+    }
+
+    /// 默认将扩展执行接口转发至基础四参数实现以保持既有测试桩兼容。
+    func run(
+        executablePath: String,
+        arguments: [String],
+        workingDirectory: URL?,
+        stdinData: Data?,
+        environment: [String: String]?,
+        timeoutSeconds: TimeInterval
+    ) async throws -> ProcessOutput {
+        try await run(
+            executablePath: executablePath,
+            arguments: arguments,
+            currentDirectoryURL: workingDirectory,
+            timeoutSeconds: timeoutSeconds
+        )
+    }
+
+    /// 提供省略环境变量与使用默认超时的工作目录及标准输入便捷执行重载。
+    func run(
+        executablePath: String,
+        arguments: [String],
+        workingDirectory: URL?,
+        stdinData: Data? = nil,
+        timeoutSeconds: TimeInterval = CoreConstants.defaultProcessTimeoutSeconds
+    ) async throws -> ProcessOutput {
+        try await run(
+            executablePath: executablePath,
+            arguments: arguments,
+            workingDirectory: workingDirectory,
+            stdinData: stdinData,
+            environment: nil,
             timeoutSeconds: timeoutSeconds
         )
     }
@@ -58,23 +103,46 @@ public struct LocalProcessRunner: ProcessRunnerProtocol {
         currentDirectoryURL: URL?,
         timeoutSeconds: TimeInterval
     ) async throws -> ProcessOutput {
+        try await run(
+            executablePath: executablePath,
+            arguments: arguments,
+            workingDirectory: currentDirectoryURL,
+            stdinData: nil,
+            environment: nil,
+            timeoutSeconds: timeoutSeconds
+        )
+    }
+
+    /// 以独立工作目录、可选标准输入与环境变量异步直调目标系统二进制文件。
+    public func run(
+        executablePath: String,
+        arguments: [String],
+        workingDirectory: URL?,
+        stdinData: Data?,
+        environment: [String: String]?,
+        timeoutSeconds: TimeInterval
+    ) async throws -> ProcessOutput {
+        let stdinPipe = stdinData == nil ? nil : Pipe()
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
         let process = configureProcess(
             executablePath: executablePath,
             arguments: arguments,
-            currentDirectoryURL: currentDirectoryURL
+            workingDirectory: workingDirectory,
+            stdinPipe: stdinPipe,
+            stdoutPipe: stdoutPipe,
+            stderrPipe: stderrPipe,
+            environment: environment
         )
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
         let state = ProcessExecutionState()
-
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 startProcess(
                     process,
                     stdoutPipe: stdoutPipe,
                     stderrPipe: stderrPipe,
+                    stdinPipe: stdinPipe,
+                    stdinData: stdinData,
                     timeoutSeconds: timeoutSeconds,
                     state: state,
                     continuation: continuation
@@ -85,25 +153,36 @@ public struct LocalProcessRunner: ProcessRunnerProtocol {
         }
     }
 
-    /// 配置直接指向目标二进制且关闭标准输入的进程实例。
+    /// 配置直接指向目标二进制、工作目录、环境与标准输入输出管道的进程实例。
     private func configureProcess(
         executablePath: String,
         arguments: [String],
-        currentDirectoryURL: URL?
+        workingDirectory: URL?,
+        stdinPipe: Pipe?,
+        stdoutPipe: Pipe,
+        stderrPipe: Pipe,
+        environment: [String: String]?
     ) -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = arguments
-        process.currentDirectoryURL = currentDirectoryURL
-        process.standardInput = FileHandle.nullDevice
+        process.currentDirectoryURL = workingDirectory
+        if let environment {
+            process.environment = environment
+        }
+        process.standardInput = stdinPipe ?? FileHandle.nullDevice
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
         return process
     }
 
-    /// 启动子进程并并发回收双管道数据与超时定时器，确保续体仅恢复一次。
+    /// 启动子进程并并发回收双管道数据、写入标准输入与超时定时器，确保续体仅恢复一次。
     private func startProcess(
         _ process: Process,
         stdoutPipe: Pipe,
         stderrPipe: Pipe,
+        stdinPipe: Pipe?,
+        stdinData: Data?,
         timeoutSeconds: TimeInterval,
         state: ProcessExecutionState,
         continuation: CheckedContinuation<ProcessOutput, Error>
@@ -117,15 +196,28 @@ public struct LocalProcessRunner: ProcessRunnerProtocol {
             try process.run()
         } catch {
             process.terminationHandler = nil
+            try? stdinPipe?.fileHandleForWriting.close()
             group.leave()
             continuation.resume(throwing: error)
             return
         }
+        scheduleStdinWrite(stdinPipe: stdinPipe, stdinData: stdinData, queue: queue)
         schedulePipeReads(stdoutPipe: stdoutPipe, stderrPipe: stderrPipe, group: group, queue: queue, state: state)
         queue.asyncAfter(deadline: .now() + max(0, timeoutSeconds), execute: timeoutWork)
         group.notify(queue: queue) {
             timeoutWork.cancel()
             continuation.resume(returning: state.buildOutput(exitCode: process.terminationStatus))
+        }
+    }
+
+    /// 在后台安全写入可选标准输入载荷并及时关闭写端防止子进程挂起。
+    private func scheduleStdinWrite(stdinPipe: Pipe?, stdinData: Data?, queue: DispatchQueue) {
+        guard let stdinPipe, let stdinData else {
+            return
+        }
+        queue.async {
+            try? stdinPipe.fileHandleForWriting.write(contentsOf: stdinData)
+            try? stdinPipe.fileHandleForWriting.close()
         }
     }
 

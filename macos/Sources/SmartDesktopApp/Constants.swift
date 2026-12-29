@@ -161,4 +161,51 @@ public enum AppConstants {
     public static let settingsTransparencyNormal: String = "降透=关" // 设置页降低透明度关闭标识
     public static let settingsMotionReduced: String = "减动=开" // 设置页减弱动效开启标识
     public static let settingsMotionNormal: String = "减动=关" // 设置页减弱动效关闭标识
+    public static let settingsTabGeneral: String = "通用与感知" // 原生设置面板通用与本地感知分页标题
+    public static let settingsTabAI: String = "AI 模型" // 原生设置面板 AI 模型与通道配置分页标题
+    public static let settingsAISectionRoute: String = "智能路由模式" // AI 设置页路由策略分区标题
+    public static let settingsAISectionCLI: String = "本机订阅 CLI（零 API 费）" // AI 设置页订阅 CLI 分区标题
+    public static let settingsAISectionLocal: String = "本地离线模型" // AI 设置页本地模型分区标题
+    public static let settingsAISectionCloud: String = "Google AI Studio（Keychain 隔离）" // AI 设置页云端 API 分区标题
+    public static let settingsAISectionHealth: String = "通道连通性状态" // AI 设置页连通性检测分区标题
+    public static let settingsAIRouteModeLabel: String = "路由模式" // AI 路由模式选择器标签
+    public static let settingsAIRouteHybrid: String = "混合智能（推荐）" // 混合路由模式展示名称
+    public static let settingsAIRouteCLIOnly: String = "仅订阅 CLI" // 仅订阅 CLI 模式展示名称
+    public static let settingsAIRouteLocalOnly: String = "仅本地模型" // 仅本地模型模式展示名称
+    public static let settingsAIRouteCloudOnly: String = "仅云端 API" // 仅云端 API 模式展示名称
+    public static let settingsAIPrimaryCLILabel: String = "首选 CLI" // 首选订阅 CLI 选择器标签
+    public static let settingsAICLIAntigravity: String = "Antigravity (agy)" // Antigravity CLI 选项展示名称
+    public static let settingsAICLICodex: String = "Codex (codex)" // Codex CLI 选项展示名称
+    public static let settingsAIDetectedPrefix: String = "已探测：" // CLI 自动探测成功路径前缀文案
+    public static let settingsAIDetectedMissing: String = "未自动检测到（可手动填写绝对路径）" // CLI 未探测到时的提示文案
+    public static let settingsAICustomPathPlaceholder: String = "自定义路径（留空自动探测）" // CLI 自定义绝对路径输入占位文案
+    public static let settingsAIOptionalModelPlaceholder: String = "模型名（留空使用 CLI 默认）" // CLI 可选模型覆盖输入占位文案
+    public static let settingsAILocalProtocolLabel: String = "接口协议" // 本地模型协议选择器标签
+    public static let settingsAILocalOllama: String = "Ollama" // Ollama 协议展示名称
+    public static let settingsAILocalOpenAI: String = "OpenAI 兼容" // OpenAI 兼容协议展示名称
+    public static let settingsAILocalBaseURLLabel: String = "服务地址" // 本地模型基础地址标签
+    public static let settingsAILocalModelLabel: String = "模型名称" // 本地模型名称标签
+    public static let settingsAIFetchModelsButton: String = "拉取模型" // 拉取本地已安装模型列表按钮标题
+    public static let settingsAIFetchingModelsButton: String = "拉取中…" // 正在拉取本地模型列表时的按钮文案
+    public static let settingsAIKeychainStatusSaved: String = "已安全存入 Keychain" // 已配置 Gemini 密钥状态文案
+    public static let settingsAIKeychainStatusEmpty: String = "未配置 API Key" // 未配置 Gemini 密钥状态文案
+    public static let settingsAIAPIKeyPlaceholder: String = "输入新 Google AI Studio API Key" // Keychain 密钥输入占位文案
+    public static let settingsAISaveKeyButton: String = "保存密钥" // 保存密钥至 Keychain 按钮标题
+    public static let settingsAIClearKeyButton: String = "清除" // 清除 Keychain 密钥按钮标题
+    public static let settingsAIGeminiFastLabel: String = "Flash 模型" // Gemini 轻量模型输入标签
+    public static let settingsAIGeminiProLabel: String = "Pro 模型" // Gemini 高质量模型输入标签
+    public static let settingsAITestConnectionsButton: String = "测试连接" // 测试全部 AI 通道连通性按钮标题
+    public static let settingsAITestingConnectionsButton: String = "检测中…" // 正在测试全部 AI 通道时的按钮文案
+    public static let settingsAIHealthHint: String = "点击「测试连接」实时检测本机 CLI、本地服务与云端 API 就绪状态。" // 尚未运行检测时的提示文案
+    public static let settingsAIHealthDotSize: CGFloat = 8 // 通道健康状态指示圆点像素直径
+    public static let settingsAIFieldLabelWidth: CGFloat = 76 // AI 设置表单左侧标签固定对齐宽度
+    public static let settingsAIKeySavedNotice: String = "API Key 已加密存入 macOS Keychain。" // 保存密钥成功反馈文案
+    public static let settingsAIKeyClearedNotice: String = "已从 macOS Keychain 移除 API Key。" // 清除密钥成功反馈文案
+    public static let settingsAILocalModelsLoadedFormat: String = "已发现 %d 个本地模型。" // 成功拉取本地模型列表反馈格式
+    public static let settingsAILocalModelsEmptyNotice: String = "本地服务在线，但未返回已安装模型。" // 本地模型列表为空提示文案
+    public static let settingsAIBadgeCornerRadius: CGFloat = 9999 // AI 设置页胶囊徽标圆角半径
+    public static let settingsAIBadgeHorizontalPadding: CGFloat = 8 // AI 设置页胶囊徽标水平内边距
+    public static let settingsAIBadgeVerticalPadding: CGFloat = 3 // AI 设置页胶囊徽标垂直内边距
+    public static let settingsAISmallSpacing: CGFloat = 6 // AI 设置页紧凑控件横向间距
+    public static let bridgeLLMUnavailableMessage: String = "AI 小组件生成服务尚未就绪，请在设置中配置模型通道。" // 未注入生成服务时的默认错误提示
 }

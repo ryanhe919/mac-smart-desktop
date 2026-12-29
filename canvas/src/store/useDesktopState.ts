@@ -29,6 +29,7 @@ import {
 import { STORE_CONSTANTS } from "./constants";
 import {
   resolveErrorMessage,
+  usePromptSubmissionAction,
   useWidgetInteractionActions,
   useWidgetLayoutMutations,
 } from "./widgetMutations";
@@ -46,6 +47,12 @@ export interface DesktopStateHandle {
   setEditMode(editing: boolean): void;
   isDrawerOpen: boolean;
   setDrawerOpen(open: boolean): void;
+  tweakTargetWidgetId: string | null;
+  isSubmittingPrompt: boolean;
+  promptErrorMessage: string | null;
+  openPromptForWidget(widgetId: string): void;
+  closePromptTweak(): void;
+  submitPrompt(prompt: string, targetWidgetId?: string): Promise<boolean>;
   toggleWidgetLock(widgetId: string): Promise<void>;
   updateWidgetPlacement(widgetId: string, grid: GridRect, locked: boolean): Promise<void>;
   updateWidgetState(widgetId: string, state: Record<string, unknown>): Promise<void>;
@@ -145,21 +152,44 @@ function useBridgeSnapshotLifecycle(
   }, [client, setSnapshot, setErrorMessage, setIsLoading]);
 }
 
+/** 将快照中已确认关闭的规划器错误态归位为空闲态避免下次打开重现旧报错。 */
+function clearStalePlannerError(prev: StateSnapshot | null): StateSnapshot | null {
+  if (prev === null || prev.plannerStatus.state !== "error") {
+    return prev;
+  }
+  return {
+    ...prev,
+    plannerStatus: {
+      state: "idle",
+      requestId: null,
+      targetWidgetId: null,
+      message: null,
+      errorCode: null,
+    },
+  };
+}
+
 /** 构造退出 HUD、刷新信号与上报点击穿透热区三个高频 RPC 动作回调。 */
 function useCanvasRpcActions(
   client: BridgeClient,
+  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
   setIsRefreshingSignals: Dispatch<SetStateAction<boolean>>,
   setIsDrawerOpen: Dispatch<SetStateAction<boolean>>,
+  setTweakTargetWidgetId: Dispatch<SetStateAction<string | null>>,
+  setPromptErrorMessage: Dispatch<SetStateAction<string | null>>,
 ) {
   const dismissHUD = useCallback(async (): Promise<void> => {
     setIsDrawerOpen(false);
+    setTweakTargetWidgetId(null);
+    setPromptErrorMessage(null);
+    setSnapshot(clearStalePlannerError);
     try {
       await client.request(BRIDGE_METHODS.CANVAS_DISMISS_HUD, {});
     } catch (error: unknown) {
       const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
       canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message);
     }
-  }, [client, setIsDrawerOpen]);
+  }, [client, setSnapshot, setIsDrawerOpen, setTweakTargetWidgetId, setPromptErrorMessage]);
 
   const refreshSignals = useCallback(
     async (topics?: SignalTopic[]): Promise<void> => {
@@ -189,11 +219,13 @@ function useCanvasRpcActions(
   return { dismissHUD, refreshSignals, reportHitRegions };
 }
 
-/** 在窗口模式切换进入或退出 HUD 时联动清理编辑态与历史抽屉的辅助 Hook。 */
+/** 在窗口模式切换进入或退出 HUD 时联动清理编辑态、历史抽屉与微调状态。 */
 function useWindowModeTransitions(
   windowMode: WindowMode | undefined,
   setIsEditMode: Dispatch<SetStateAction<boolean>>,
   setIsDrawerOpen: Dispatch<SetStateAction<boolean>>,
+  setTweakTargetWidgetId: Dispatch<SetStateAction<string | null>>,
+  setPromptErrorMessage: Dispatch<SetStateAction<string | null>>,
 ): void {
   const prevWindowModeRef = useRef<WindowMode | undefined>(windowMode);
   useEffect(() => {
@@ -204,8 +236,10 @@ function useWindowModeTransitions(
     }
     if (prev === "hud" && windowMode !== "hud") {
       setIsDrawerOpen(false);
+      setTweakTargetWidgetId(null);
+      setPromptErrorMessage(null);
     }
-  }, [windowMode, setIsEditMode, setIsDrawerOpen]);
+  }, [windowMode, setIsEditMode, setIsDrawerOpen, setTweakTargetWidgetId, setPromptErrorMessage]);
 }
 
 /** 挂载时拉取权威快照并持续响应全部原生 Bridge 增量事件的桌面状态 Hook。 */
@@ -218,6 +252,9 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
   const [isRefreshingSignals, setIsRefreshingSignals] = useState<boolean>(false);
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
+  const [tweakTargetWidgetId, setTweakTargetWidgetId] = useState<string | null>(null);
+  const [isSubmittingPrompt, setIsSubmittingPrompt] = useState<boolean>(false);
+  const [promptErrorMessage, setPromptErrorMessage] = useState<string | null>(null);
 
   useBridgeSnapshotLifecycle(client, setSnapshot, setErrorMessage, setIsLoading);
 
@@ -228,7 +265,13 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     }
   }, [currentTheme, client.mode]);
 
-  useWindowModeTransitions(snapshot?.windowMode, setIsEditMode, setIsDrawerOpen);
+  useWindowModeTransitions(
+    snapshot?.windowMode,
+    setIsEditMode,
+    setIsDrawerOpen,
+    setTweakTargetWidgetId,
+    setPromptErrorMessage,
+  );
 
   const isEditModeRef = useRef<boolean>(isEditMode);
   isEditModeRef.current = isEditMode;
@@ -247,6 +290,18 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     }
   }, []);
 
+  const openPromptForWidget = useCallback((widgetId: string): void => {
+    setTweakTargetWidgetId(widgetId);
+    setPromptErrorMessage(null);
+    setSnapshot(clearStalePlannerError);
+  }, []);
+
+  const closePromptTweak = useCallback((): void => {
+    setTweakTargetWidgetId(null);
+    setPromptErrorMessage(null);
+    setSnapshot(clearStalePlannerError);
+  }, []);
+
   const layoutMutations = useWidgetLayoutMutations({
     client,
     snapshot,
@@ -255,10 +310,20 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     setErrorMessage,
   });
   const interactionActions = useWidgetInteractionActions(client, setSnapshot);
+  const submitPrompt = usePromptSubmissionAction(
+    client,
+    setSnapshot,
+    setTweakTargetWidgetId,
+    setIsSubmittingPrompt,
+    setPromptErrorMessage,
+  );
   const { dismissHUD, refreshSignals, reportHitRegions } = useCanvasRpcActions(
     client,
+    setSnapshot,
     setIsRefreshingSignals,
     setIsDrawerOpen,
+    setTweakTargetWidgetId,
+    setPromptErrorMessage,
   );
 
   const baseHandle: DesktopStateHandle = {
@@ -272,6 +337,12 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     setEditMode,
     isDrawerOpen,
     setDrawerOpen,
+    tweakTargetWidgetId,
+    isSubmittingPrompt,
+    promptErrorMessage,
+    openPromptForWidget,
+    closePromptTweak,
+    submitPrompt,
     ...layoutMutations,
     ...interactionActions,
     dismissHUD,

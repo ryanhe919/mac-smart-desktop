@@ -20,6 +20,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     public var onDismissHUD: (() -> Void)?
     public var onRefreshSignals: (([SignalTopic]?) -> [SignalTopic])?
     public var onActionExecuted: ((String, SafeAction) -> Void)?
+    public var promptHandler: (any WidgetPromptHandling)?
 
     let store: any SnapshotStoring
     var actionGuard: ActionPathGuard
@@ -29,16 +30,18 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
-    /// 使用状态存储、安全动作守卫与执行器以及可注入时钟初始化双向 Bridge 路由器。
+    /// 使用状态存储、安全动作守卫与执行器、可选提示词处理器及可注入时钟初始化双向 Bridge 路由器。
     public init(
         store: any SnapshotStoring,
         actionGuard: ActionPathGuard = ActionPathGuard(),
         actionExecutor: any SafeActionExecuting = SafeActionExecutor(),
+        promptHandler: (any WidgetPromptHandling)? = nil,
         nowProvider: @escaping @Sendable () -> Date = Date.init
     ) {
         self.store = store
         self.actionGuard = actionGuard
         self.actionExecutor = actionExecutor
+        self.promptHandler = promptHandler
         self.nowProvider = nowProvider
         super.init()
     }
@@ -75,6 +78,10 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
                 let errorPayload = SmartDesktopError.invalidParams("Invalid request envelope").bridgeError
                 sendResponse(.failure(id: fallbackId, error: errorPayload))
             }
+            return
+        }
+        if request.method == BridgeMethod.widgetSubmitPrompt.rawValue {
+            handleSubmitPromptAsync(request)
             return
         }
         let response = route(request)
@@ -174,7 +181,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     }
 
     /// 序列化并向消息出口投递单条 Bridge 响应封包。
-    private func sendResponse(_ response: BridgeResponse) {
+    func sendResponse(_ response: BridgeResponse) {
         encodeAndDispatch(response)
     }
 

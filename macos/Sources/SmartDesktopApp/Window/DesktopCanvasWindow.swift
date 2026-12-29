@@ -34,6 +34,12 @@ public final class DesktopCanvasWindow: NSWindow {
         false
     }
 
+    /// 保持桌面画布窗口在非聚焦态下依然维持活跃液态玻璃外观。
+    @objc(_hasActiveAppearanceIgnoringKeyFocus)
+    public var keepsActiveGlassAppearance: Bool {
+        true
+    }
+
     /// 拦截系统取消操作以通知控制器退出 HUD 浮现态。
     override public func cancelOperation(_ sender: Any?) {
         onEscapePressed?()

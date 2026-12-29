@@ -3,7 +3,7 @@ import Foundation
 
 /// 抽象 BridgeRouter 读写桌面权威状态快照与组件生命周期的核心存储接口。
 @MainActor
-public protocol SnapshotStoring: AnyObject {
+public protocol SnapshotStoring: AnyObject, Sendable {
     /// 返回当前权威持有的完整桌面状态快照。
     func currentSnapshot() -> StateSnapshot
 
@@ -31,6 +31,9 @@ public protocol SnapshotStoring: AnyObject {
     /// 从活跃列表或历史抽屉永久删除指定小组件并返回最新全量状态快照。
     func deleteWidget(widgetId: String) throws -> StateSnapshot
 
+    /// 落位新建生成组件或原地微调已有组件内容并持久化返回最新全量状态快照。
+    func upsertGeneratedWidget(_ widget: WidgetInstance, isNew: Bool) throws -> StateSnapshot
+
     /// 更新快照中的主题与无障碍状态并返回生效的主题模型。
     @discardableResult
     func updateTheme(_ theme: ThemeState) -> ThemeState
@@ -38,6 +41,10 @@ public protocol SnapshotStoring: AnyObject {
     /// 更新快照中的窗口双态模式并返回生效的窗口模式。
     @discardableResult
     func updateWindowMode(_ mode: WindowMode) -> WindowMode
+
+    /// 更新快照中的规划器执行进度状态并返回生效状态负载。
+    @discardableResult
+    func updatePlannerStatus(_ status: PlannerStatusPayload) -> PlannerStatusPayload
 
     /// 重新生成并写入最新系统时间信号负载。
     @discardableResult

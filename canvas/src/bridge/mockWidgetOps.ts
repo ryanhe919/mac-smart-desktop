@@ -141,3 +141,5 @@ export function deleteMockWidget(
   }
   throw new BridgeRpcError("WIDGET_NOT_FOUND", BRIDGE_ERROR_MESSAGES.WIDGET_NOT_FOUND);
 }
+
+export { type MockPlannerEmitter, submitMockPrompt } from "./mockPromptOps";

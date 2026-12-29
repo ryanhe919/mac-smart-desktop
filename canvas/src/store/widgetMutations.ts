@@ -194,3 +194,44 @@ export function useWidgetInteractionActions(
 
   return { updateWidgetState, invokeAction };
 }
+
+/** 构造提交自然语言新建或微调小组件需求的异步 RPC 回调与提交状态管理。 */
+export function usePromptSubmissionAction(
+  client: BridgeClient,
+  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
+  setTweakTargetWidgetId: Dispatch<SetStateAction<string | null>>,
+  setIsSubmittingPrompt: Dispatch<SetStateAction<boolean>>,
+  setPromptErrorMessage: Dispatch<SetStateAction<string | null>>,
+) {
+  return useCallback(
+    async (prompt: string, targetWidgetId?: string): Promise<boolean> => {
+      const trimmed = prompt.trim();
+      if (trimmed.length === 0) {
+        return false;
+      }
+      setIsSubmittingPrompt(true);
+      setPromptErrorMessage(null);
+      try {
+        const params =
+          targetWidgetId === undefined ? { prompt: trimmed } : { prompt: trimmed, targetWidgetId };
+        const result = await client.request(BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT, params);
+        setSnapshot(result.snapshot);
+        setTweakTargetWidgetId(null);
+        setPromptErrorMessage(null);
+        return true;
+      } catch (error: unknown) {
+        const message = resolveErrorMessage(error, STORE_CONSTANTS.PROMPT_SUBMIT_FAILED_MESSAGE);
+        canvasLogger.error(
+          STORE_CONSTANTS.LOG_SCOPE,
+          message,
+          targetWidgetId === undefined ? undefined : { targetWidgetId },
+        );
+        setPromptErrorMessage(message);
+        return false;
+      } finally {
+        setIsSubmittingPrompt(false);
+      }
+    },
+    [client, setSnapshot, setTweakTargetWidgetId, setIsSubmittingPrompt, setPromptErrorMessage],
+  );
+}

@@ -160,6 +160,75 @@ public final class M0SnapshotStore: SnapshotStoring {
         throw SmartDesktopError.widgetNotFound("Widget '\(widgetId)' not found")
     }
 
+    /// 新建生成组件时绕开锁定锚点落位，微调已有组件时保持原坐标与锁态并递增版本。
+    public func upsertGeneratedWidget(_ widget: WidgetInstance, isNew: Bool) throws -> StateSnapshot {
+        let timestampMs = Self.timestampMs(from: nowProvider())
+        if isNew {
+            return try insertNewGeneratedWidget(widget, timestampMs: timestampMs)
+        }
+        return try updateExistingGeneratedWidget(widget, timestampMs: timestampMs)
+    }
+
+    /// 为新建生成组件求解绕开锁定锚点的合法空位并写入内存快照。
+    private func insertNewGeneratedWidget(_ widget: WidgetInstance, timestampMs: Int64) throws -> StateSnapshot {
+        let resolution = try LayoutSolver().findPlacement(
+            forSize: widget.sizeHint,
+            grid: snapshot.grid,
+            existingActive: snapshot.widgets
+        )
+        let evictedIds = Set(resolution.evictedWidgetIds)
+        let evicted = snapshot.widgets.filter { evictedIds.contains($0.id) }.map { item -> WidgetInstance in
+            var archived = item
+            archived.status = .archived
+            archived.locked = false
+            archived.updatedAt = timestampMs
+            archived.version += 1
+            return archived
+        }
+        var placed = widget
+        placed.grid = resolution.rect
+        placed.status = .active
+        placed.updatedAt = timestampMs
+        placed.lastInteractedAt = timestampMs
+        placed.version = max(CoreConstants.generatedWidgetInitialVersion, widget.version)
+        snapshot.widgets.removeAll { evictedIds.contains($0.id) }
+        snapshot.widgets.append(placed)
+        for item in evicted {
+            snapshot.archivedWidgets.insert(item, at: 0)
+        }
+        snapshot.generatedAt = timestampMs
+        return snapshot
+    }
+
+    /// 原地更新既有活跃组件内容与能力声明，严格保持原坐标与锁定状态不变。
+    private func updateExistingGeneratedWidget(_ widget: WidgetInstance, timestampMs: Int64) throws -> StateSnapshot {
+        guard let index = snapshot.widgets.firstIndex(where: { $0.id == widget.id }) else {
+            throw SmartDesktopError.widgetNotFound("Widget '\(widget.id)' not found")
+        }
+        let existing = snapshot.widgets[index]
+        let updated = WidgetInstance(
+            id: existing.id,
+            title: widget.title,
+            source: existing.source,
+            status: existing.status,
+            locked: existing.locked,
+            sizeHint: existing.sizeHint,
+            grid: existing.grid,
+            priorityScore: existing.priorityScore,
+            userPrompt: widget.userPrompt ?? existing.userPrompt,
+            capabilities: widget.capabilities,
+            state: existing.state,
+            version: existing.version + 1,
+            createdAt: existing.createdAt,
+            updatedAt: timestampMs,
+            lastInteractedAt: timestampMs,
+            payload: widget.payload
+        )
+        snapshot.widgets[index] = updated
+        snapshot.generatedAt = timestampMs
+        return snapshot
+    }
+
     /// 更新快照中的主题与无障碍状态并返回生效的主题模型。
     @discardableResult
     public func updateTheme(_ theme: ThemeState) -> ThemeState {
@@ -174,6 +243,14 @@ public final class M0SnapshotStore: SnapshotStoring {
         snapshot.windowMode = mode
         snapshot.generatedAt = Self.timestampMs(from: nowProvider())
         return mode
+    }
+
+    /// 更新快照中的规划器执行进度状态并返回生效状态负载。
+    @discardableResult
+    public func updatePlannerStatus(_ status: PlannerStatusPayload) -> PlannerStatusPayload {
+        snapshot.plannerStatus = status
+        snapshot.generatedAt = Self.timestampMs(from: nowProvider())
+        return status
     }
 
     /// 使用当前时钟重新生成并写入系统时间信号负载。

@@ -66,6 +66,13 @@ let package = Package(
             dependencies: ["SmartDesktopCore"]
         ),
         .testTarget(
+            name: "SmartDesktopLLMTests",
+            dependencies: [
+                "SmartDesktopCore",
+                "SmartDesktopLLM",
+            ]
+        ),
+        .testTarget(
             name: "SmartDesktopCollectorsTests",
             dependencies: [
                 "SmartDesktopCore",

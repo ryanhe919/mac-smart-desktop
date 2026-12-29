@@ -1,5 +1,10 @@
 // 封装 macOS WKWebView 原生双向异步 RPC 请求与服务端事件订阅通道。
-import { BRIDGE_CONSTANTS, BRIDGE_ENVELOPE_KINDS, BRIDGE_ERROR_MESSAGES } from "./constants";
+import {
+  BRIDGE_CONSTANTS,
+  BRIDGE_ENVELOPE_KINDS,
+  BRIDGE_ERROR_MESSAGES,
+  BRIDGE_METHODS,
+} from "./constants";
 import { canvasLogger } from "./logger";
 import type {
   BridgeClient,
@@ -157,10 +162,20 @@ function settleValidatedResult<M extends BridgeMethodName>(
   resolve(validated);
 }
 
-/** 创建带超时保护的原生 WKWebView 异步 RPC 发送函数。 */
+/** 按 RPC 方法类型为慢速 AI 生成请求与常规高频请求分级分配超时阈值。 */
+function resolveRpcTimeoutMs(
+  method: BridgeMethodName,
+  defaultTimeoutMs: number,
+  promptTimeoutMs: number,
+): number {
+  return method === BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT ? promptTimeoutMs : defaultTimeoutMs;
+}
+
+/** 创建带分级超时保护的原生 WKWebView 异步 RPC 发送函数。 */
 function createNativeRequestSender(
   pending: Map<string, PendingRpcEntry>,
   timeoutMs: number,
+  promptTimeoutMs: number,
 ): BridgeClient["request"] {
   let sequence = 0;
   return <M extends BridgeMethodName>(
@@ -181,11 +196,12 @@ function createNativeRequestSender(
       method,
       params,
     };
+    const effectiveTimeoutMs = resolveRpcTimeoutMs(method, timeoutMs, promptTimeoutMs);
     return new Promise<BridgeMethodMap[M]["result"]>((resolve, reject) => {
       const timeoutId = window.setTimeout(() => {
         pending.delete(id);
         reject(new BridgeRpcError("INTERNAL_ERROR", BRIDGE_ERROR_MESSAGES.TIMEOUT));
-      }, timeoutMs);
+      }, effectiveTimeoutMs);
       pending.set(id, {
         timeoutId,
         settleSuccess: (rawResult) => settleValidatedResult(method, rawResult, resolve, reject),
@@ -199,6 +215,7 @@ function createNativeRequestSender(
 /** 创建连接真实 WKWebView 的原生 Bridge 客户端实例。 */
 export function createNativeBridge(
   timeoutMs: number = BRIDGE_CONSTANTS.RPC_TIMEOUT_MS,
+  promptTimeoutMs: number = BRIDGE_CONSTANTS.PROMPT_RPC_TIMEOUT_MS,
 ): BridgeClient {
   const pending = new Map<string, PendingRpcEntry>();
   const listeners = createTopicListenersMap();
@@ -219,7 +236,7 @@ export function createNativeBridge(
     window[BRIDGE_CONSTANTS.GLOBAL_BRIDGE_RECEIVER_KEY] = { receive };
   }
 
-  const request = createNativeRequestSender(pending, timeoutMs);
+  const request = createNativeRequestSender(pending, timeoutMs, promptTimeoutMs);
 
   const subscribe: BridgeClient["subscribe"] = (topic, listener) => {
     listeners[topic].add(listener);

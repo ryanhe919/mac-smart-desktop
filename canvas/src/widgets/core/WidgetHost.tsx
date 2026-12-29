@@ -1,7 +1,16 @@
 // 通用小组件宿主容器，结合模板注册表统一承载液态玻璃外壳、右键菜单与编辑态拖拽缩放。
-import type { GridConfig, GridRect, SafeAction, SignalsMap, WidgetInstance } from "@bridge/types";
+import type {
+  GridConfig,
+  GridRect,
+  SafeAction,
+  SignalsMap,
+  ThemeState,
+  WidgetInstance,
+} from "@bridge/types";
 import { GlassSurface } from "@design-system/GlassSurface";
-import { LockIcon, ResizeArcIcon } from "@design-system/Icons";
+import { CubeIcon, LockIcon, ResizeArcIcon } from "@design-system/Icons";
+import { SandboxWidgetHost } from "@widgets/sandbox/SandboxWidgetHost";
+import { DEFAULT_SANDBOX_THEME } from "@widgets/sandbox/constants";
 import {
   type CSSProperties,
   type MouseEventHandler,
@@ -34,6 +43,7 @@ export interface WidgetHostProps {
   grid: GridConfig;
   gridContainerRef: RefObject<HTMLElement | null>;
   signals: SignalsMap;
+  theme?: ThemeState;
   registry: WidgetRegistry;
   isEditing: boolean;
   isPending: boolean;
@@ -122,27 +132,38 @@ function WidgetEyebrow({ label, icon }: { label: string; icon: ReactNode }) {
   );
 }
 
-/** 根据小组件模式与注册模板解析顶标文案和业务主体节点。 */
+/** 根据小组件模式与注册模板解析顶标文案、微标图标和业务主体节点。 */
 function resolveWidgetPresentation(
   widget: WidgetInstance,
   template: BaseWidgetTemplate | undefined,
   actionContext: WidgetActionContext,
+  theme: ThemeState,
   isEditing: boolean,
-): { eyebrowLabel: string | null; bodyNode: ReactNode } {
+  isInteracting: boolean,
+  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>,
+  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>,
+): { eyebrowLabel: string | null; eyebrowIcon: ReactNode; bodyNode: ReactNode } {
   if (widget.renderMode === "sandbox") {
     return {
       eyebrowLabel: widget.title,
+      eyebrowIcon: <CubeIcon size={12} className="shrink-0 sd-text-secondary" />,
       bodyNode: (
-        <div className="flex h-full items-center justify-between text-[12px] leading-[16px] sd-text-secondary">
-          <span>{WIDGET_CORE_CONSTANTS.SANDBOX_FALLBACK_LABEL}</span>
-          <span className="sd-mono-tabular">{widget.sandbox.cspProfile}</span>
-        </div>
+        <SandboxWidgetHost
+          widget={widget}
+          signals={actionContext.signals}
+          theme={theme}
+          isEditing={isEditing}
+          isInteracting={isInteracting}
+          onInvokeAction={onInvokeAction}
+          onUpdateState={onUpdateState}
+        />
       ),
     };
   }
   if (template === undefined) {
     return {
       eyebrowLabel: widget.title,
+      eyebrowIcon: null,
       bodyNode: (
         <div className="text-[12px] leading-[16px] sd-text-secondary">
           {WIDGET_CORE_CONSTANTS.UNKNOWN_TEMPLATE_FALLBACK}
@@ -152,6 +173,7 @@ function resolveWidgetPresentation(
   }
   return {
     eyebrowLabel: template.getEyebrowLabel(widget),
+    eyebrowIcon: template.renderEyebrowIcon(),
     bodyNode: template.renderBody({ ...actionContext, isEditing }),
   };
 }
@@ -334,11 +356,15 @@ export function WidgetHost(props: WidgetHostProps) {
     props.onHoverChange,
     props.onSyncHitRegions,
   );
-  const { eyebrowLabel, bodyNode } = resolveWidgetPresentation(
+  const { eyebrowLabel, eyebrowIcon, bodyNode } = resolveWidgetPresentation(
     widget,
     template,
     actionContext,
+    props.theme ?? DEFAULT_SANDBOX_THEME,
     isEditing,
+    gestures.isInteracting,
+    props.onInvokeAction,
+    props.onUpdateState,
   );
   const glassStyle = gestures.isInteracting
     ? WIDGET_CORE_CONSTANTS.GLASS_STYLE_DRAGGING
@@ -384,9 +410,7 @@ export function WidgetHost(props: WidgetHostProps) {
         }}
         onPointerDown={gestures.handleCardPointerDown}
       >
-        {eyebrowLabel !== null ? (
-          <WidgetEyebrow label={eyebrowLabel} icon={template?.renderEyebrowIcon() ?? null} />
-        ) : null}
+        {eyebrowLabel !== null ? <WidgetEyebrow label={eyebrowLabel} icon={eyebrowIcon} /> : null}
         <div
           className={
             isEditing

@@ -43,6 +43,66 @@ extension BridgeRouter {
         }
     }
 
+    /// 校验入参并在异步任务中执行一句话组件生成或微调，全程不阻塞主线程。
+    func handleSubmitPromptAsync(_ request: BridgeRequest) {
+        let params: WidgetSubmitPromptParams
+        do {
+            params = try decodeAndValidateSubmitPrompt(request.params)
+        } catch let domainError as SmartDesktopError {
+            sendResponse(.failure(id: request.id, error: domainError.bridgeError))
+            return
+        } catch {
+            sendResponse(.failure(id: request.id, error: SmartDesktopError.invalidParams("Invalid params").bridgeError))
+            return
+        }
+        guard let handler = promptHandler else {
+            let unavailable = SmartDesktopError.llmUnavailable(AppConstants.bridgeLLMUnavailableMessage)
+            sendResponse(.failure(id: request.id, error: unavailable.bridgeError))
+            return
+        }
+        dispatchPromptTask(requestId: request.id, params: params, handler: handler)
+    }
+
+    /// 在主线程异步任务中执行组件生成处理器并推送实时进度与最终响应封包。
+    private func dispatchPromptTask(
+        requestId: String,
+        params: WidgetSubmitPromptParams,
+        handler: any WidgetPromptHandling
+    ) {
+        Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+            do {
+                let result = try await handler.handlePrompt(
+                    requestId: requestId,
+                    params: params
+                ) { [weak self] status in
+                    self?.pushPlannerStatus(status)
+                }
+                self.sendResponse(try BridgeResponse.success(id: requestId, payload: result))
+            } catch let domainError as SmartDesktopError {
+                self.sendResponse(.failure(id: requestId, error: domainError.bridgeError))
+            } catch {
+                let fallback = SmartDesktopError.internalError("Widget generation failed")
+                self.sendResponse(.failure(id: requestId, error: fallback.bridgeError))
+            }
+        }
+    }
+
+    /// 在单一信任边界解码并校验 widget.submitPrompt 的文本长度与目标组件标识。
+    private func decodeAndValidateSubmitPrompt(_ rawParams: JSONObject?) throws -> WidgetSubmitPromptParams {
+        let params: WidgetSubmitPromptParams = try decodeRequiredParams(rawParams)
+        let trimmed = params.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= CoreConstants.maxPromptLength else {
+            throw SmartDesktopError.invalidParams("prompt length must be between 1 and 1000 characters")
+        }
+        if let targetId = params.targetWidgetId {
+            try validateWidgetId(targetId)
+        }
+        return WidgetSubmitPromptParams(prompt: trimmed, targetWidgetId: params.targetWidgetId)
+    }
+
     /// 处理 canvas.ready 请求并返回当前权威状态快照。
     private func handleCanvasReady(_ request: BridgeRequest) throws -> BridgeResponse {
         try validateEmptyParams(request.params)

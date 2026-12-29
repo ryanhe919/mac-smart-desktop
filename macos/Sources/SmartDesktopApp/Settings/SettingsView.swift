@@ -19,28 +19,46 @@ struct SettingsGlassCardModifier: ViewModifier {
     }
 }
 
-/// 渲染 SmartDesktop M1 原生设置主界面与全部可交互偏好配置分区。
+/// 渲染 SmartDesktop 原生设置主界面并支持在通用感知与 AI 模型分页间切换。
 struct SettingsRootView: View {
     let viewModel: SettingsViewModel
 
-    /// 构建可滚动的多分区 Apple Liquid Glass 风格原生设置页面。
+    /// 构建带分段导航栏与可滚动 Apple Liquid Glass 分区卡片的原生设置页面。
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AppConstants.settingsSectionSpacing) {
-                headerSection
-                workspaceCard
-                editorAndHotKeyCard
-                collectorsCard
-                statusCard
+        VStack(alignment: .leading, spacing: AppConstants.settingsSectionSpacing) {
+            headerSection
+            Picker("", selection: tabBinding) {
+                ForEach(SettingsTab.allCases) { tab in
+                    Text(tab.displayName).tag(tab)
+                }
             }
-            .padding(AppConstants.settingsContentPadding)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            ScrollView {
+                if viewModel.selectedTab == .general {
+                    generalTabContent
+                } else {
+                    AISettingsView(viewModel: viewModel)
+                }
+            }
         }
+        .padding(AppConstants.settingsContentPadding)
         .frame(
             width: AppConstants.settingsWindowWidth,
             height: AppConstants.settingsWindowHeight,
             alignment: .topLeading
         )
         .background(.ultraThinMaterial)
+    }
+
+    /// 渲染通用与本地感知分页下的工作区、编辑器热键、采集器开关与视觉状态卡片。
+    private var generalTabContent: some View {
+        VStack(alignment: .leading, spacing: AppConstants.settingsSectionSpacing) {
+            workspaceCard
+            editorAndHotKeyCard
+            collectorsCard
+            statusCard
+        }
     }
 
     /// 渲染设置页顶部品牌标题与功能副标题。
@@ -192,6 +210,14 @@ struct SettingsRootView: View {
                 .font(.system(.body, design: .monospaced))
         }
         .font(.callout)
+    }
+
+    /// 创建绑定至当前激活设置分页的分段选择器双向绑定。
+    private var tabBinding: Binding<SettingsTab> {
+        Binding(
+            get: { viewModel.selectedTab },
+            set: { viewModel.selectedTab = $0 }
+        )
     }
 
     /// 创建绑定至用户默认编辑器偏好键的选择器双向绑定。

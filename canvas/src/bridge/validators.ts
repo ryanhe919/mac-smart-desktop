@@ -229,7 +229,15 @@ export function isWidgetInstance(value: unknown): value is WidgetInstance {
     return isRecord(value.spec) && isNonEmptyString(value.spec.template);
   }
   if (value.renderMode === "sandbox") {
-    return isRecord(value.sandbox) && isNonEmptyString(value.sandbox.html);
+    return (
+      isRecord(value.sandbox) &&
+      value.sandbox.bundleVersion === BRIDGE_CONSTANTS.SANDBOX_BUNDLE_VERSION &&
+      isNonEmptyString(value.sandbox.html) &&
+      value.sandbox.cspProfile === BRIDGE_CONSTANTS.SANDBOX_CSP_PROFILE &&
+      isNonNegativeInt(value.sandbox.auditedAt) &&
+      typeof value.sandbox.contentHash === "string" &&
+      BRIDGE_CONSTANTS.SHA256_HEX_PATTERN.test(value.sandbox.contentHash)
+    );
   }
   return false;
 }
@@ -373,7 +381,12 @@ function isSnapshotResult(value: unknown): value is { snapshot: StateSnapshot } 
 function isWidgetIdSnapshotResult(
   value: unknown,
 ): value is { widgetId: string; snapshot: StateSnapshot } {
-  return isRecord(value) && isNonEmptyString(value.widgetId) && isStateSnapshot(value.snapshot);
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.widgetId) &&
+    value.widgetId.length <= BRIDGE_CONSTANTS.MAX_ID_LENGTH &&
+    isStateSnapshot(value.snapshot)
+  );
 }
 
 /** 校验组件状态持久化 RPC 返回结果。 */

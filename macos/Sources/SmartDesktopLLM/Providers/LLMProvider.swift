@@ -1,0 +1,238 @@
+// 定义统一四通道 LLMProvider 协议、请求响应模型、HTTP 传输抽象及 CLI 探测定位器。
+import Foundation
+import SmartDesktopCore
+
+/// 标识交由大模型网关路由执行的四类业务推理任务类型。
+public enum LLMTaskKind: String, Codable, Sendable, CaseIterable, Equatable {
+    case contextSummarize = "context_summarize"
+    case layoutPlan = "layout_plan"
+    case widgetSchemaGen = "widget_schema_gen"
+    case widgetSandboxCodeGen = "widget_sandbox_code_gen"
+}
+
+/// 封装发往任意大模型通道的强类型提示词、结构化 Schema 与超时请求参数。
+public struct LLMRequest: Sendable, Equatable {
+    public let taskKind: LLMTaskKind
+    public let systemPrompt: String
+    public let userPrompt: String
+    public let jsonSchema: String?
+    public let timeoutSeconds: TimeInterval
+    public let preferredModel: String?
+
+    /// 使用任务类型、系统与用户提示词及可选结构化 Schema 初始化推理请求。
+    public init(
+        taskKind: LLMTaskKind,
+        systemPrompt: String,
+        userPrompt: String,
+        jsonSchema: String? = nil,
+        timeoutSeconds: TimeInterval = LLMConstants.defaultRequestTimeoutSeconds,
+        preferredModel: String? = nil
+    ) {
+        self.taskKind = taskKind
+        self.systemPrompt = systemPrompt
+        self.userPrompt = userPrompt
+        self.jsonSchema = jsonSchema
+        self.timeoutSeconds = timeoutSeconds
+        self.preferredModel = preferredModel
+    }
+
+    /// 合并系统约束与用户指令供单提示词 CLI 通道非交互执行使用。
+    public func combinedCLIPrompt() -> String {
+        guard !systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return userPrompt
+        }
+        return "\(systemPrompt)\n\n---\n\n\(userPrompt)"
+    }
+}
+
+/// 封装大模型通道返回的结构化文本内容、通道标识、生效模型名与耗时信息。
+public struct LLMResponse: Sendable, Equatable {
+    public let providerId: String
+    public let modelName: String
+    public let content: String
+    public let latencyMs: Int
+
+    /// 使用通道标识、模型名、输出文本与毫秒耗时初始化模型响应结果。
+    public init(providerId: String, modelName: String, content: String, latencyMs: Int) {
+        self.providerId = providerId
+        self.modelName = modelName
+        self.content = content
+        self.latencyMs = latencyMs
+    }
+}
+
+/// 标识单个大模型通道经连通性探测后的可用状态档位。
+public enum ProviderHealthStatus: String, Codable, Sendable, Equatable {
+    case ready = "ready"
+    case unavailable = "unavailable"
+    case misconfigured = "misconfigured"
+}
+
+/// 封装面向设置面板展示与网关诊断的单通道连通性检查结果。
+public struct ProviderHealth: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let displayName: String
+    public let status: ProviderHealthStatus
+    public let detail: String
+    public let resolvedBinaryPath: String?
+
+    /// 返回当前通道是否处于可接受推理请求的就绪状态。
+    public var isAvailable: Bool {
+        status == .ready
+    }
+
+    /// 使用通道标识、名称、状态、诊断详情及可选探测路径初始化健康检查模型。
+    public init(
+        id: String,
+        displayName: String,
+        status: ProviderHealthStatus,
+        detail: String,
+        resolvedBinaryPath: String? = nil
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.status = status
+        self.detail = detail
+        self.resolvedBinaryPath = resolvedBinaryPath
+    }
+}
+
+/// 统一承载订阅 CLI、本地离线模型与云端 API 四类平级实现的模型提供者协议。
+public protocol LLMProvider: Sendable {
+    var id: String { get }
+    var displayName: String { get }
+
+    /// 执行单次大模型补全请求并返回通道原始结构化输出。
+    func complete(_ request: LLMRequest) async throws -> LLMResponse
+
+    /// 探测当前通道二进制、服务端口或凭据连通性并返回实时健康状态。
+    func healthCheck() async -> ProviderHealth
+}
+
+/// 封装底层 HTTP 传输层返回的状态码与响应体原始字节。
+public struct HTTPResponsePayload: Sendable, Equatable {
+    public let statusCode: Int
+    public let data: Data
+
+    /// 使用状态码与原始响应字节初始化 HTTP 响应负载。
+    public init(statusCode: Int, data: Data) {
+        self.statusCode = statusCode
+        self.data = data
+    }
+}
+
+/// 抽象可供本地与云端模型提供者注入的异步 HTTP 传输外部 I/O 接口。
+public protocol HTTPTransportProtocol: Sendable {
+    /// 发送构造完成的 URLRequest 并异步返回状态码与响应字节。
+    func send(_ request: URLRequest) async throws -> HTTPResponsePayload
+}
+
+/// 基于 Foundation URLSession 实现的默认生产级异步 HTTP 传输器。
+public struct URLSessionHTTPTransport: HTTPTransportProtocol {
+    private let session: URLSession
+
+    /// 使用指定 URLSession 实例初始化生产 HTTP 传输器。
+    public init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    /// 异步执行网络请求并将非 HTTP 响应转换为统一模型不可用错误。
+    public func send(_ request: URLRequest) async throws -> HTTPResponsePayload {
+        let (data, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw SmartDesktopError.llmUnavailable("Received non-HTTP response from model endpoint")
+        }
+        return HTTPResponsePayload(statusCode: httpResponse.statusCode, data: data)
+    }
+}
+
+/// 针对 macOS .app 最小 PATH 独立探测订阅 CLI 二进制路径并构造子进程环境的定位器。
+public struct CLIBinaryLocator: Sendable {
+    private let homeDirectoryPath: String
+    private let isExecutable: @Sendable (String) -> Bool
+
+    /// 使用用户主目录路径与可执行判定闭包初始化 CLI 二进制探测定位器。
+    public init(
+        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path,
+        isExecutable: @escaping @Sendable (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+    ) {
+        self.homeDirectoryPath = homeDirectoryPath
+        self.isExecutable = isExecutable
+    }
+
+    /// 按自定义路径、~/.local/bin、/opt/homebrew/bin 与 /usr/local/bin 顺位查找可执行文件。
+    public func locate(binaryName: String, customPath: String? = nil) -> String? {
+        if let customPath {
+            let expanded = expandTilde(in: customPath.trimmingCharacters(in: .whitespacesAndNewlines))
+            if !expanded.isEmpty, isExecutable(expanded) {
+                return expanded
+            }
+        }
+        let localBin = URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
+            .appendingPathComponent(LLMConstants.cliSearchRelativeLocalBin, isDirectory: true)
+            .appendingPathComponent(binaryName)
+            .path
+        if isExecutable(localBin) {
+            return localBin
+        }
+        for directory in LLMConstants.cliSearchAbsoluteDirs {
+            let candidate = "\(directory)/\(binaryName)"
+            if isExecutable(candidate) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    /// 构造注入 ~/.local/bin、/opt/homebrew/bin 与 /usr/local/bin 的子进程最小运行环境。
+    public func makeChildEnvironment(base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+        var env = base
+        let localBin = URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
+            .appendingPathComponent(LLMConstants.cliSearchRelativeLocalBin, isDirectory: true)
+            .path
+        let requiredDirs = [localBin] + LLMConstants.cliSearchAbsoluteDirs
+        let existingParts = (env[LLMConstants.pathEnvironmentKey] ?? "")
+            .split(separator: Character(LLMConstants.pathSeparator))
+            .map(String.init)
+        var merged: [String] = []
+        for entry in requiredDirs + existingParts where !entry.isEmpty && !merged.contains(entry) {
+            merged.append(entry)
+        }
+        env[LLMConstants.pathEnvironmentKey] = merged.joined(separator: LLMConstants.pathSeparator)
+        return env
+    }
+
+    /// 将以波浪号开头的路径展开为当前用户主目录绝对路径。
+    private func expandTilde(in path: String) -> String {
+        guard path == LLMConstants.homeTildePrefix || path.hasPrefix("\(LLMConstants.homeTildePrefix)/") else {
+            return path
+        }
+        let suffix = String(path.dropFirst())
+        return homeDirectoryPath + suffix
+    }
+}
+
+/// 提供跨通道复用的响应围栏剥离与耗时毫秒换算辅助函数。
+enum LLMProviderSupport {
+    /// 剥离模型可能包裹在 JSON 外的 Markdown 代码围栏并返回修剪后的净文本。
+    static func stripCodeFences(from raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix(LLMConstants.codeFencePrefix) else {
+            return trimmed
+        }
+        var lines = trimmed.components(separatedBy: .newlines)
+        guard !lines.isEmpty else {
+            return trimmed
+        }
+        lines.removeFirst()
+        if let last = lines.last, last.trimmingCharacters(in: .whitespaces).hasPrefix(LLMConstants.codeFencePrefix) {
+            lines.removeLast()
+        }
+        return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 计算起始时间与结束时间之间的非负毫秒耗时整数。
+    static func elapsedMilliseconds(since startMs: Int64, nowMs: Int64) -> Int {
+        Int(max(0, nowMs - startMs))
+    }
+}

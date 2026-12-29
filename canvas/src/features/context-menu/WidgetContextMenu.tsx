@@ -11,6 +11,7 @@ import {
   FinderIcon,
   LockIcon,
   RefreshIcon,
+  SparklesIcon,
   TerminalIcon,
 } from "@design-system/Icons";
 import type { WidgetMenuIconName, WidgetMenuItem } from "@widgets/core/BaseWidgetTemplate";
@@ -30,6 +31,7 @@ export interface WidgetContextMenuProps {
   onToggleEditMode: () => void;
   onToggleLock: () => void;
   onSelectSize: (size: SizeHint) => void;
+  onTweakPrompt?: () => void;
   onArchive: () => void;
   onOpenDrawer?: () => void;
   onClose: () => void;
@@ -65,9 +67,15 @@ function renderMenuIcon(icon?: WidgetMenuIconName): ReactNode {
 }
 
 /** 估算右键菜单初次渲染时的高度以消除首帧边缘跳动。 */
-function estimateMenuHeight(sizeCount: number, extraCount: number, hasDrawerItem: boolean): number {
-  const itemCount = 3 + sizeCount + extraCount + (hasDrawerItem ? 1 : 0);
-  const dividerCount = extraCount > 0 ? 3 : 2;
+function estimateMenuHeight(
+  sizeCount: number,
+  extraCount: number,
+  hasTweakItem: boolean,
+  hasDrawerItem: boolean,
+): number {
+  const actionGroupCount = extraCount + (hasTweakItem ? 1 : 0);
+  const itemCount = 3 + sizeCount + actionGroupCount + (hasDrawerItem ? 1 : 0);
+  const dividerCount = actionGroupCount > 0 ? 3 : 2;
   return (
     CONTEXT_MENU_CONSTANTS.MENU_PADDING_PX * 2 +
     itemCount * CONTEXT_MENU_CONSTANTS.MENU_ITEM_HEIGHT_PX +
@@ -189,20 +197,33 @@ function ContextMenuSizeGroup({
   );
 }
 
-/** 渲染具体小组件子类注入的专属业务动作分组项。 */
+/** 渲染微调需求与具体小组件子类注入的专属业务动作分组项。 */
 function ContextMenuExtraGroup({
   extraItems,
+  onTweakPrompt,
   onExecute,
 }: {
   extraItems: readonly WidgetMenuItem[];
+  onTweakPrompt?: () => void;
   onExecute: (action: () => void) => void;
 }) {
-  if (extraItems.length === 0) {
+  if (extraItems.length === 0 && onTweakPrompt === undefined) {
     return null;
   }
   return (
     <>
       <hr className="sd-context-menu-divider" />
+      {onTweakPrompt !== undefined ? (
+        <button
+          type="button"
+          role="menuitem"
+          className="sd-context-menu-item"
+          onClick={() => onExecute(onTweakPrompt)}
+        >
+          <SparklesIcon size={14} className="shrink-0" />
+          <span className="sd-truncate">{CONTEXT_MENU_CONSTANTS.TWEAK_PROMPT_LABEL}</span>
+        </button>
+      ) : null}
       {extraItems.map((item) => (
         <button
           key={item.id}
@@ -233,10 +254,12 @@ export function WidgetContextMenu(props: WidgetContextMenuProps) {
     onClose,
   } = props;
   const hasDrawerItem = archivedCount > 0 && onOpenDrawer !== undefined;
+  const hasTweakItem = props.onTweakPrompt !== undefined;
   const menuRef = useRef<HTMLDivElement | null>(null);
   const estimatedHeight = estimateMenuHeight(
     supportedSizes.length,
     extraItems.length,
+    hasTweakItem,
     hasDrawerItem,
   );
   const [position, setPosition] = useState<ClampedMenuPosition>(() =>
@@ -298,7 +321,11 @@ export function WidgetContextMenu(props: WidgetContextMenuProps) {
           supportedSizes={supportedSizes}
           onSelectSize={(size) => runAndClose(() => props.onSelectSize(size))}
         />
-        <ContextMenuExtraGroup extraItems={extraItems} onExecute={runAndClose} />
+        <ContextMenuExtraGroup
+          extraItems={extraItems}
+          {...(props.onTweakPrompt === undefined ? {} : { onTweakPrompt: props.onTweakPrompt })}
+          onExecute={runAndClose}
+        />
         <hr className="sd-context-menu-divider" />
         <button
           type="button"
