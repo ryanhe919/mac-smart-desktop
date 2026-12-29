@@ -207,6 +207,71 @@ struct BridgeModelsTests {
         }
     }
 
+    /// 验证 HitRegion 新增可选玻璃属性往返编解码、旧版四字段兼容与越界值拦截。
+    @Test
+    func hitRegionOptionalGlassAttributesCompatibilityAndBounds() throws {
+        let styles: [(HitRegionGlassStyle, Double)] = [
+            (.clear, CoreTestConstants.hitRegionWidgetCornerRadius),
+            (.regular, CoreTestConstants.hitRegionMenuCornerRadius),
+            (.none, CoreTestConstants.hitRegionZeroCornerRadius),
+        ]
+        for (style, radius) in styles {
+            let region = HitRegion(
+                x: CoreTestConstants.primaryRegionX,
+                y: CoreTestConstants.primaryRegionY,
+                width: CoreTestConstants.primaryRegionWidth,
+                height: CoreTestConstants.primaryRegionHeight,
+                id: CoreTestConstants.hitRegionSampleId,
+                cornerRadius: radius,
+                glassStyle: style
+            )
+            let encoded = try JSONEncoder().encode(region)
+            let decoded = try JSONDecoder().decode(HitRegion.self, from: encoded)
+            #expect(decoded == region)
+        }
+
+        let legacyJSON = """
+        {"x":\(CoreTestConstants.primaryRegionX),"y":\(CoreTestConstants.primaryRegionY),\
+        "width":\(CoreTestConstants.primaryRegionWidth),"height":\(CoreTestConstants.primaryRegionHeight)}
+        """
+        let legacyDecoded = try JSONDecoder().decode(HitRegion.self, from: Data(legacyJSON.utf8))
+        #expect(legacyDecoded.id == nil)
+        #expect(legacyDecoded.cornerRadius == nil)
+        #expect(legacyDecoded.glassStyle == nil)
+
+        try verifyRejectedHitRegionOptionalPayloads()
+    }
+
+    /// 校验空标识、超长标识、负圆角、超上限圆角与非法玻璃样式均在解码边界被拒绝。
+    private func verifyRejectedHitRegionOptionalPayloads() throws {
+        let overlongId = String(
+            repeating: CoreTestConstants.overlongIdCharacter,
+            count: CoreTestConstants.hitRegionOverlongIdLength
+        )
+        let invalidPayloads = [
+            """
+            {"x":0,"y":0,"width":10,"height":10,"id":""}
+            """,
+            """
+            {"x":0,"y":0,"width":10,"height":10,"id":"\(overlongId)"}
+            """,
+            """
+            {"x":0,"y":0,"width":10,"height":10,"cornerRadius":\(CoreTestConstants.hitRegionNegativeCornerRadius)}
+            """,
+            """
+            {"x":0,"y":0,"width":10,"height":10,"cornerRadius":\(CoreTestConstants.hitRegionOverMaxCornerRadius)}
+            """,
+            """
+            {"x":0,"y":0,"width":10,"height":10,"glassStyle":"\(CoreTestConstants.hitRegionInvalidGlassStyle)"}
+            """,
+        ]
+        for raw in invalidPayloads {
+            #expect(throws: DecodingError.self) {
+                _ = try JSONDecoder().decode(HitRegion.self, from: Data(raw.utf8))
+            }
+        }
+    }
+
     /// 基于当前测试文件路径相对定位仓库内的共享桌面快照夹具地址。
     private func resolveFixtureURL() -> URL {
         var current = URL(fileURLWithPath: #filePath)

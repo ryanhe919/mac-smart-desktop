@@ -183,4 +183,92 @@ describe("hitRegionSync", () => {
     vi.advanceTimersByTime(HIT_REGION_TEST_CONSTANTS.DEBOUNCE_MS);
     expect(reports).toHaveLength(2);
   });
+
+  it("collects id, cornerRadius, and glassStyle metadata while ignoring out-of-bounds attributes", () => {
+    const container = document.createElement("div");
+    const valid = appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_A,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    valid.setAttribute(LAYOUT_CONSTANTS.HIT_ID_ATTR, HIT_REGION_TEST_CONSTANTS.SAMPLE_HIT_ID);
+    valid.setAttribute(
+      LAYOUT_CONSTANTS.CORNER_RADIUS_ATTR,
+      String(HIT_REGION_TEST_CONSTANTS.WIDGET_CORNER_RADIUS),
+    );
+    valid.setAttribute(LAYOUT_CONSTANTS.GLASS_STYLE_ATTR, "clear");
+
+    const invalidMeta = appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_B,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    invalidMeta.setAttribute(
+      LAYOUT_CONSTANTS.HIT_ID_ATTR,
+      HIT_REGION_TEST_CONSTANTS.OVERLONG_HIT_ID_CHAR.repeat(
+        HIT_REGION_TEST_CONSTANTS.OVERLONG_HIT_ID_LENGTH,
+      ),
+    );
+    invalidMeta.setAttribute(
+      LAYOUT_CONSTANTS.CORNER_RADIUS_ATTR,
+      HIT_REGION_TEST_CONSTANTS.INVALID_RADIUS_OVER_MAX,
+    );
+    invalidMeta.setAttribute(
+      LAYOUT_CONSTANTS.GLASS_STYLE_ATTR,
+      HIT_REGION_TEST_CONSTANTS.INVALID_GLASS_STYLE,
+    );
+
+    const regions = collectHitRegions(container);
+    expect(regions).toEqual([
+      {
+        ...HIT_REGION_TEST_CONSTANTS.RECT_A,
+        id: HIT_REGION_TEST_CONSTANTS.SAMPLE_HIT_ID,
+        cornerRadius: HIT_REGION_TEST_CONSTANTS.WIDGET_CORNER_RADIUS,
+        glassStyle: "clear",
+      },
+      HIT_REGION_TEST_CONSTANTS.RECT_B,
+    ]);
+  });
+
+  it("deduplicates unchanged glass metadata and re-emits when id, cornerRadius, or glassStyle changes", () => {
+    const container = document.createElement("div");
+    const target = appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_A,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    target.setAttribute(LAYOUT_CONSTANTS.HIT_ID_ATTR, HIT_REGION_TEST_CONSTANTS.SAMPLE_HIT_ID);
+    target.setAttribute(
+      LAYOUT_CONSTANTS.CORNER_RADIUS_ATTR,
+      String(HIT_REGION_TEST_CONSTANTS.WIDGET_CORNER_RADIUS),
+    );
+    target.setAttribute(LAYOUT_CONSTANTS.GLASS_STYLE_ATTR, "clear");
+
+    const reports: CanvasUpdateHitRegionsParams[] = [];
+    const reporter = createHitRegionReporter((payload) => {
+      reports.push(payload);
+    });
+
+    reporter.flush(container);
+    reporter.flush(container);
+    expect(reports).toHaveLength(1);
+
+    target.setAttribute(LAYOUT_CONSTANTS.GLASS_STYLE_ATTR, "regular");
+    reporter.flush(container);
+    expect(reports).toHaveLength(2);
+    expect(reports[1]?.regions[0]?.glassStyle).toBe("regular");
+
+    target.setAttribute(
+      LAYOUT_CONSTANTS.CORNER_RADIUS_ATTR,
+      String(HIT_REGION_TEST_CONSTANTS.MENU_CORNER_RADIUS),
+    );
+    reporter.flush(container);
+    expect(reports).toHaveLength(3);
+    expect(reports[2]?.regions[0]?.cornerRadius).toBe(HIT_REGION_TEST_CONSTANTS.MENU_CORNER_RADIUS);
+
+    target.setAttribute(LAYOUT_CONSTANTS.HIT_ID_ATTR, HIT_REGION_TEST_CONSTANTS.ALT_HIT_ID);
+    reporter.flush(container);
+    expect(reports).toHaveLength(4);
+    expect(reports[3]?.regions[0]?.id).toBe(HIT_REGION_TEST_CONSTANTS.ALT_HIT_ID);
+  });
 });

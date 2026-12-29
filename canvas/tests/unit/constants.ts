@@ -113,17 +113,23 @@ export const THEME_TEST_CASES = {
 /** 主题 Token 单元测试使用的预期精确色值、滤镜与强调色常量集合。 */
 export const EXPECTED_TOKEN_VALUES = {
   TOKEN_COUNT: 19, // LiquidGlassTokenMap 必须输出的准确变量个数
-  DARK_SUBTLE_BG: "rgba(20, 22, 26, 0.42)", // 暗色深壁纸 Subtle 预期底色
-  DARK_REGULAR_BG: "rgba(24, 26, 31, 0.56)", // 暗色深壁纸 Regular 预期底色
-  DARK_PILL_BG: "rgba(28, 30, 36, 0.68)", // 暗色深壁纸 Floating Pill 预期底色
-  DARK_VIBRANT_REGULAR_BG: "rgba(24, 26, 31, 0.70)", // 暗色高彩 L=0.55 时 Regular 预期底色
-  DARK_LIGHT_REGULAR_BG: "rgba(24, 26, 31, 0.76)", // 暗色浅壁纸 Regular 预期底色
+  DARK_SUBTLE_BG: "rgba(18, 20, 26, 0.28)", // 暗色深壁纸 Subtle 清玻璃预期底色
+  DARK_REGULAR_BG: "rgba(22, 24, 30, 0.46)", // 暗色深壁纸 Regular 清玻璃预期底色
+  DARK_PILL_BG: "rgba(26, 28, 36, 0.58)", // 暗色深壁纸 Floating Pill 清玻璃预期底色
+  DARK_TEXT_PRIMARY: "rgba(255, 255, 255, 0.95)", // 暗色主文本前景色预期值
+  DARK_TEXT_SECONDARY: "rgba(255, 255, 255, 0.80)", // 暗色次要文本前景色预期值
+  DARK_MID_LUMINANCE_SUBTLE_BG: "rgba(18, 20, 26, 0.32)", // 暗色深壁纸 L=0.38 连续微调后 Subtle 预期底色
+  DARK_VIBRANT_REGULAR_BG: "rgba(22, 24, 30, 0.76)", // 暗色高彩 L=0.55 时 Regular 预期底色
+  DARK_LIGHT_REGULAR_BG: "rgba(22, 24, 30, 0.82)", // 暗色浅壁纸 Regular 预期底色
   DARK_LIGHT_BORDER: "rgba(255, 255, 255, 0.28)", // 暗色浅壁纸加强镜面描边预期色
-  DARK_EXTREME_PILL_BG: "rgba(28, 30, 36, 0.86)", // 暗色高彩 L=1.0 时 Pill 预期底色（extra 封顶 0.06）
-  LIGHT_SUBTLE_BG: "rgba(252, 253, 255, 0.46)", // 亮色浅壁纸 Subtle 预期底色
-  LIGHT_REGULAR_BG: "rgba(252, 253, 255, 0.62)", // 亮色浅壁纸 Regular 预期底色
-  LIGHT_PILL_BG: "rgba(254, 254, 255, 0.74)", // 亮色浅壁纸 Floating Pill 预期底色
-  LIGHT_VIBRANT_REGULAR_BG: "rgba(252, 253, 255, 0.81)", // 亮色高彩 L=0.35 时 Regular 预期底色
+  DARK_EXTREME_PILL_BG: "rgba(26, 28, 36, 0.88)", // 暗色高彩 L=1.0 时 Pill 预期底色（上限封顶 0.88）
+  LIGHT_SUBTLE_BG: "rgba(255, 255, 255, 0.16)", // 亮色浅壁纸去乳白 Subtle 清玻璃预期底色
+  LIGHT_REGULAR_BG: "rgba(252, 253, 255, 0.34)", // 亮色浅壁纸 Regular 清玻璃预期底色
+  LIGHT_PILL_BG: "rgba(254, 254, 255, 0.48)", // 亮色浅壁纸 Floating Pill 清玻璃预期底色
+  LIGHT_TEXT_PRIMARY: "rgba(15, 23, 42, 0.92)", // 亮色主文本前景色预期值
+  LIGHT_TEXT_SECONDARY: "rgba(15, 23, 42, 0.72)", // 亮色次要文本前景色预期值
+  LIGHT_MID_LUMINANCE_SUBTLE_BG: "rgba(255, 255, 255, 0.21)", // 亮色浅壁纸 L=0.55 连续微调后 Subtle 预期底色
+  LIGHT_VIBRANT_REGULAR_BG: "rgba(252, 253, 255, 0.64)", // 亮色高彩 L=0.35 时 Regular 预期底色
   LIGHT_DARK_REGULAR_BG: "rgba(252, 253, 255, 0.88)", // 亮色深壁纸 Regular 预期底色
   REDUCED_BLUR: "0px", // 降低透明度模式下模糊半径预期值
   REDUCED_SATURATE: "100%", // 降低透明度模式下饱和度预期值
@@ -145,12 +151,34 @@ export const EXPECTED_TOKEN_VALUES = {
   ACCENT_INK_WHITE: "#FFFFFF", // 深强调色按钮前景白字预期值
   ACCENT_INK_DARK: "#0F172A", // 亮强调色按钮前景深字预期值
   BACKDROP_NONE: "none", // 降透明态运行时背景滤镜关闭预期值
-  OUTER_RADIUS: "24px", // 外层同心圆角预期值
-  INNER_RADIUS: "14px", // 内嵌同心圆角预期值
+  OUTER_RADIUS: "22px", // 外层同心圆角预期值（对齐原生 NSGlassEffectView）
+  INNER_RADIUS: "14px", // 右键菜单与局部子块同心圆角预期值
   PILL_RADIUS: "9999px", // 胶囊圆角预期值
+  RENDER_SURFACE_NATIVE: "native", // 真机原生玻璃融合通道标记值
+  RENDER_SURFACE_MOCK: "mock", // 浏览器或降级清玻璃通道标记值
 } as const;
 
-/** 点击穿透热区同步单元测试使用的几何矩形与防抖时序常量集合。 */
+/** 验证连续亮度细调公式的暗/亮中间亮度主题测试样本集合。 */
+export const CONTINUOUS_LUMINANCE_CASES = {
+  DARK_MID: {
+    appearance: "dark",
+    accentColor: "#409CFF",
+    wallpaperTone: "dark",
+    wallpaperLuminance: 0.38,
+    reducedTransparency: false,
+    reducedMotion: false,
+  } satisfies ThemeState, // 暗色外观 L=0.38 验证 +0.04 连续不透明度增量的主题样本
+  LIGHT_MID: {
+    appearance: "light",
+    accentColor: "#0062CC",
+    wallpaperTone: "light",
+    wallpaperLuminance: 0.55,
+    reducedTransparency: false,
+    reducedMotion: false,
+  } satisfies ThemeState, // 亮色外观 L=0.55 验证 +0.05 连续不透明度增量的主题样本
+} as const;
+
+/** 点击穿透热区同步单元测试使用的几何矩形、原生玻璃属性与防抖时序常量集合。 */
 export const HIT_REGION_TEST_CONSTANTS = {
   DEBOUNCE_MS: 50, // 标准热区防抖等待毫秒数
   BEFORE_DEBOUNCE_MS: 49, // 防抖触发前 1 毫秒检查点
@@ -162,4 +190,31 @@ export const HIT_REGION_TEST_CONSTANTS = {
   RECT_ZERO_HEIGHT: { x: 10, y: 10, width: 120, height: 0 }, // 零高度待过滤矩形
   RECT_SUBPIXEL_TINY: { x: 10, y: 10, width: 0.5, height: 80 }, // 低于最小尺寸阈值的矩形
   HIT_ATTR_FALSE: "false", // 非活跃热区标记属性值
+  SAMPLE_HIT_ID: "w-project-pods", // 测试热区稳定复用标识
+  ALT_HIT_ID: "sd-context-menu", // 变更后热区稳定复用标识
+  WIDGET_CORNER_RADIUS: 22, // 小组件热区同步圆角像素值
+  MENU_CORNER_RADIUS: 14, // 右键菜单热区同步圆角像素值
+  INVALID_RADIUS_NEGATIVE: "-4", // 应被忽略的负值圆角属性字符串
+  INVALID_RADIUS_OVER_MAX: "12000", // 应被忽略的超上限圆角属性字符串
+  INVALID_GLASS_STYLE: "acrylic", // 应被忽略的非法原生玻璃样式属性字符串
+  OVERLONG_HIT_ID_LENGTH: 130, // 超出 128 字符上限的非法热区标识长度
+  OVERLONG_HIT_ID_CHAR: "z", // 构造超长热区标识使用的填充字符
+} as const;
+
+/** 通用小组件抽象基类与注册表单元测试使用的常量集合。 */
+export const WIDGET_REGISTRY_TEST_CONSTANTS = {
+  EXPECTED_BUILTIN_TEMPLATES: [
+    "project_pods",
+    "dev_ports",
+    "context_brief",
+    "inbox_dock",
+    "quick_note",
+    "blocks",
+  ] as const, // 默认注册表必须包含的全部 6 个内置模板标识列表
+  CUSTOM_EYEBROW_LABEL: "自定义扩展卡", // 自定义子类覆写返回的语义微标文案
+  CUSTOM_BODY_TEXT: "零侵入扩展内容", // 自定义子类渲染的业务正文内容
+  CUSTOM_MENU_ID: "custom-copy-metric", // 自定义子类注入右键菜单的专属项标识
+  CUSTOM_MENU_LABEL: "复制扩展指标", // 自定义子类注入右键菜单的专属项文案
+  CUSTOM_COPY_PAYLOAD: "metric:99%", // 自定义子类触发剪贴板动作传递的测试文本
+  FALLBACK_SIZE_GRID: { x: 0, y: 0, w: 5, h: 4 }, // 非标准宽高用于验证尺寸回退至 sizeHint 的网格矩形
 } as const;

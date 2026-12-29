@@ -95,4 +95,37 @@ enum CoreTestConstants {
     static let outOfBoundsGridH: Int = 3 // 导致纵向越界的网格高度
     static let expectedVersionAfterFirstMutation: Int = 2 // 组件首次变更后的预期版本号
     static let expectedVersionAfterSecondMutation: Int = 3 // 组件二次变更后的预期版本号
+
+    static let hitRegionSampleId: String = "w-project-pods" // 热区扩展字段测试稳定标识
+    static let hitRegionWidgetCornerRadius: Double = 22.0 // 小组件热区同步圆角半径
+    static let hitRegionMenuCornerRadius: Double = 14.0 // 右键菜单热区同步圆角半径
+    static let hitRegionZeroCornerRadius: Double = 0.0 // 透明拦截层零圆角半径
+    static let hitRegionNegativeCornerRadius: Double = -1.0 // 非法负值热区圆角负例
+    static let hitRegionOverMaxCornerRadius: Double = 10_000.0 // 超出 9999 上限的非法热区圆角负例
+    static let hitRegionInvalidGlassStyle: String = "frosted" // 非法热区原生玻璃样式字符串负例
+    static let hitRegionOverlongIdLength: Int = 129 // 超出 128 字符上限的非法热区标识长度
+
+    static let discoveryTempPrefix: String = "smartdesktop-discovery-test-" // 项目目录扫描临时目录前缀
+    static let discoveryMissingDirName: String = "definitely-missing-workspace" // 验证缺失目录回退的不存在子目录名
+    static let discoveryNormalRepoName: String = "alpha-app" // 常规 Git 分支测试项目目录名
+    static let discoveryDetachedRepoName: String = "beta-detached" // 游离 HEAD 测试项目目录名
+    static let discoveryWorktreeRepoName: String = "gamma-worktree" // Git 工作树测试项目目录名
+    static let discoveryPlainDirName: String = "delta-plain" // 非 Git 普通目录测试项目名
+    static let discoveryHiddenDirName: String = ".hidden-cache" // 应被目录扫描忽略的隐藏目录名
+    static let discoveryLooseFileName: String = "README.md" // 应被目录扫描忽略的顶层普通文件名
+    static let discoveryWorktreeMetaDirName: String = ".wt-store" // 存放工作树外部 Git 元数据的隐藏目录名
+    static let discoveryNormalBranch: String = "feat/liquid-glass" // 常规 Git 仓库测试分支名
+    static let discoveryWorktreeBranch: String = "release/v1" // 工作树 Git 仓库测试分支名
+    static let discoveryDetachedFullHash: String = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678" // 游离 HEAD 40 位完整提交哈希
+    static let discoveryDetachedShortHash: String = "a1b2c3d" // 游离 HEAD 截断 7 位短哈希预期值
+    static let discoveryExpectedProjectCount: Int = 4 // 临时工作区扫描预期返回的有效项目总数
+    static let discoveryFallbackTimestampMs: Int64 = 1_798_516_850_000 // 目录回退种子项目测试毫秒时间戳
+    static let discoveryNormalAgeOffsetSeconds: TimeInterval = 300.0 // 常规仓库修改时间相对基准偏移秒数
+    static let discoveryDetachedAgeOffsetSeconds: TimeInterval = 200.0 // 游离仓库修改时间相对基准偏移秒数
+    static let discoveryWorktreeAgeOffsetSeconds: TimeInterval = 100.0 // 工作树仓库修改时间相对基准偏移秒数
+    static let discoveryPlainAgeOffsetSeconds: TimeInterval = 10.0 // 普通目录修改时间相对基准偏移秒数
+    static let discoveryExpectedSecondHeat: Double = 0.88 // 排序第二项目的预期初始活跃热度分
+
+    static let updatedNoteContent: String = "updated liquid glass note" // 私有状态持久化测试写入便签正文
+    static let updatedNoteExtraFlagKey: String = "pinned" // 私有状态持久化测试附加布尔字段键名
 }

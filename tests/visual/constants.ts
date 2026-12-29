@@ -1,0 +1,39 @@
+// 定义 Playwright Apple Liquid Glass 视觉回归测试的视口、像素容差与六张基线截图常量。
+
+/** 可视化回归测试的视口尺寸、容差阈值、预设路由与基线文件名常量集合。 */
+export const VISUAL_CONSTANTS = {
+  VIEWPORT_WIDTH: 1440, // 视觉基线验收标准 macOS 视口宽度像素值
+  VIEWPORT_HEIGHT: 900, // 视觉基线验收标准 macOS 视口高度像素值
+  MAX_DIFF_PIXEL_RATIO: 0.005, // 允许字体亚像素抗锯齿波动的最大像素差异比例阈值
+  EXPECTED_WIDGET_COUNT: 5, // 桌面视觉基线预期完整渲染的小组件卡片数量
+  LIGHT_SUBTLE_MAX_ALPHA: 0.2, // 亮色浅壁纸清玻璃卡片允许的最大底色不透明度上限
+  OUTER_CORNER_RADIUS_CSS: "22px", // 桌面小组件外层玻璃卡片预期同心圆角样式值
+  MENU_WIDTH_PX: 188, // 右键上下文菜单预期固定宽度像素值
+  MENU_CORNER_RADIUS_CSS: "14px", // 右键上下文菜单预期同心圆角样式值
+  MENU_POSITION_CSS: "fixed", // 右键上下文菜单预期视口固定定位样式值
+  MENU_SAFE_MARGIN_PX: 12, // 右键上下文菜单距离视口四边最小安全留白像素值
+  MENU_ANCHOR_OFFSET_X: 200, // 打开右键上下文菜单时相对项目舱卡片左上角的水平偏移像素
+  MENU_ANCHOR_OFFSET_Y: 110, // 打开右键上下文菜单时相对项目舱卡片左上角的垂直偏移像素
+  EDIT_DONE_TOP_PX: 16, // 编辑模式顶部完成胶囊预期距顶像素值
+  EDIT_DONE_HEIGHT_PX: 34, // 编辑模式顶部完成胶囊预期高度像素值
+  EDIT_LOCK_BADGE_SIZE_PX: 24, // 编辑模式左上角锁定圆标视觉直径像素值
+  EDIT_RESIZE_HANDLE_SIZE_PX: 28, // 编辑模式右下角圆弧缩放手柄交互热区边长像素值
+  GEOMETRY_TOLERANCE_PX: 1.5, // 截图前几何尺寸断言允许的浮点像素误差
+  PROJECT_WIDGET_ARIA: "活跃项目", // 右键菜单与编辑模式视觉用例触发的目标项目舱卡片
+  EDIT_DESKTOP_MENU_LABEL: "编辑桌面…", // 右键菜单进入桌面编辑模式项文案
+  EDIT_DONE_ARIA: "完成桌面编辑", // 编辑模式顶部完成胶囊无障碍标签
+  PRESETS: {
+    LIGHT_WARM: "/?visualPreset=light-warm", // 亮色外观配温暖米色波浪壁纸预设路由
+    DARK_WAVE: "/?visualPreset=dark-wave", // 暗色外观配深邃夜色波浪壁纸预设路由
+    LIGHT_REDUCED: "/?visualPreset=light-reduced", // 亮色外观开启降低透明度与减弱动效预设路由
+    DARK_REDUCED: "/?visualPreset=dark-reduced", // 暗色外观开启降低透明度与减弱动效预设路由
+  },
+  BASELINES: {
+    LIGHT_WARM: "desktop-light-warm.png", // 亮色温暖壁纸桌面常态视觉基线文件名
+    DARK_WAVE: "desktop-dark-wave.png", // 暗色深邃壁纸桌面常态视觉基线文件名
+    LIGHT_REDUCED: "desktop-light-reduced.png", // 亮色降低透明度无障碍降级态基线文件名
+    DARK_REDUCED: "desktop-dark-reduced.png", // 暗色降低透明度无障碍降级态基线文件名
+    CONTEXT_MENU: "desktop-context-menu.png", // 亮色壁纸右键上下文菜单展开态基线文件名
+    EDIT_MODE: "desktop-edit-mode.png", // 亮色壁纸桌面编辑模式基线文件名
+  },
+} as const;

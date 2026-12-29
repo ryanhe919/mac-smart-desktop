@@ -9,6 +9,7 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import {
   ALL_LIQUID_GLASS_TOKEN_NAMES,
+  CONTINUOUS_LUMINANCE_CASES,
   EXPECTED_TOKEN_VALUES,
   THEME_TEST_CASES,
   TOKEN_SCHEMA_PATTERNS,
@@ -49,6 +50,7 @@ function resetRootElement(): void {
   document.documentElement.removeAttribute("data-wallpaper-tone");
   document.documentElement.removeAttribute("data-reduced-transparency");
   document.documentElement.removeAttribute("data-reduced-motion");
+  document.documentElement.removeAttribute("data-render-surface");
 }
 
 describe("resolveLiquidGlassTokens", () => {
@@ -62,9 +64,11 @@ describe("resolveLiquidGlassTokens", () => {
       THEME_TEST_CASES.DARK_VIBRANT,
       THEME_TEST_CASES.DARK_LIGHT,
       THEME_TEST_CASES.DARK_EXTREME_VIBRANT,
+      CONTINUOUS_LUMINANCE_CASES.DARK_MID,
       THEME_TEST_CASES.LIGHT_LIGHT,
       THEME_TEST_CASES.LIGHT_VIBRANT,
       THEME_TEST_CASES.LIGHT_DARK,
+      CONTINUOUS_LUMINANCE_CASES.LIGHT_MID,
       THEME_TEST_CASES.DARK_REDUCED,
       THEME_TEST_CASES.LIGHT_REDUCED,
     ];
@@ -73,11 +77,13 @@ describe("resolveLiquidGlassTokens", () => {
     }
   });
 
-  it("produces exact dark and light baseline fills, blur, saturate, and accent tokens", () => {
+  it("produces exact dark and light baseline fills, foreground contrast, blur, and saturate tokens", () => {
     const darkTokens = resolveLiquidGlassTokens(THEME_TEST_CASES.DARK_DARK);
     expect(darkTokens["--sd-glass-bg-subtle"]).toBe(EXPECTED_TOKEN_VALUES.DARK_SUBTLE_BG);
     expect(darkTokens["--sd-glass-bg"]).toBe(EXPECTED_TOKEN_VALUES.DARK_REGULAR_BG);
     expect(darkTokens["--sd-glass-bg-elevated"]).toBe(EXPECTED_TOKEN_VALUES.DARK_PILL_BG);
+    expect(darkTokens["--sd-text-primary"]).toBe(EXPECTED_TOKEN_VALUES.DARK_TEXT_PRIMARY);
+    expect(darkTokens["--sd-text-secondary"]).toBe(EXPECTED_TOKEN_VALUES.DARK_TEXT_SECONDARY);
     expect(darkTokens["--sd-glass-blur"]).toBe(EXPECTED_TOKEN_VALUES.NORMAL_BLUR);
     expect(darkTokens["--sd-glass-saturate"]).toBe(EXPECTED_TOKEN_VALUES.NORMAL_SATURATE);
     expect(darkTokens["--sd-accent"]).toBe(THEME_TEST_CASES.DARK_DARK.accentColor);
@@ -86,12 +92,24 @@ describe("resolveLiquidGlassTokens", () => {
     expect(lightTokens["--sd-glass-bg-subtle"]).toBe(EXPECTED_TOKEN_VALUES.LIGHT_SUBTLE_BG);
     expect(lightTokens["--sd-glass-bg"]).toBe(EXPECTED_TOKEN_VALUES.LIGHT_REGULAR_BG);
     expect(lightTokens["--sd-glass-bg-elevated"]).toBe(EXPECTED_TOKEN_VALUES.LIGHT_PILL_BG);
+    expect(lightTokens["--sd-text-primary"]).toBe(EXPECTED_TOKEN_VALUES.LIGHT_TEXT_PRIMARY);
+    expect(lightTokens["--sd-text-secondary"]).toBe(EXPECTED_TOKEN_VALUES.LIGHT_TEXT_SECONDARY);
     expect(lightTokens["--sd-glass-blur"]).toBe(EXPECTED_TOKEN_VALUES.NORMAL_BLUR);
     expect(lightTokens["--sd-glass-saturate"]).toBe(EXPECTED_TOKEN_VALUES.NORMAL_SATURATE);
     expect(lightTokens["--sd-accent"]).toBe(THEME_TEST_CASES.LIGHT_LIGHT.accentColor);
   });
 
-  it("adapts alpha, saturation caps, and contrast ring for vibrant and opposite wallpapers", () => {
+  it("adapts alpha continuously by wallpaper luminance, saturation caps, and contrast ring", () => {
+    const darkMid = resolveLiquidGlassTokens(CONTINUOUS_LUMINANCE_CASES.DARK_MID);
+    expect(darkMid["--sd-glass-bg-subtle"]).toBe(
+      EXPECTED_TOKEN_VALUES.DARK_MID_LUMINANCE_SUBTLE_BG,
+    );
+
+    const lightMid = resolveLiquidGlassTokens(CONTINUOUS_LUMINANCE_CASES.LIGHT_MID);
+    expect(lightMid["--sd-glass-bg-subtle"]).toBe(
+      EXPECTED_TOKEN_VALUES.LIGHT_MID_LUMINANCE_SUBTLE_BG,
+    );
+
     const darkVibrant = resolveLiquidGlassTokens(THEME_TEST_CASES.DARK_VIBRANT);
     expect(darkVibrant["--sd-glass-bg"]).toBe(EXPECTED_TOKEN_VALUES.DARK_VIBRANT_REGULAR_BG);
     expect(darkVibrant["--sd-glass-saturate"]).toBe(EXPECTED_TOKEN_VALUES.DARK_VIBRANT_SATURATE);
@@ -173,5 +191,12 @@ describe("resolveLiquidGlassTokens", () => {
     );
     expect(root.dataset.reducedTransparency).toBe("true");
     expect(root.dataset.reducedMotion).toBe("true");
+    expect(root.dataset.renderSurface).toBe(EXPECTED_TOKEN_VALUES.RENDER_SURFACE_MOCK);
+
+    applyThemeTokensToRoot(THEME_TEST_CASES.DARK_DARK, root, "native");
+    expect(root.dataset.renderSurface).toBe(EXPECTED_TOKEN_VALUES.RENDER_SURFACE_NATIVE);
+
+    applyThemeTokensToRoot(THEME_TEST_CASES.DARK_REDUCED, root, "native");
+    expect(root.dataset.renderSurface).toBe(EXPECTED_TOKEN_VALUES.RENDER_SURFACE_MOCK);
   });
 });

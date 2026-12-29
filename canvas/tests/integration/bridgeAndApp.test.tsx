@@ -16,8 +16,9 @@ import {
   parseBridgeEvent,
   validateMethodResult,
 } from "@bridge/index";
+import { CONTEXT_MENU_CONSTANTS } from "@features/context-menu/constants";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../src/App";
 import { CANVAS_CONSTANTS } from "../../src/constants";
@@ -119,11 +120,13 @@ function installMockWebKitHandler(): ReturnType<typeof vi.fn<(message: string) =
 function cleanupGlobalBrowserState(): void {
   Reflect.deleteProperty(window, "webkit");
   Reflect.deleteProperty(window, BRIDGE_CONSTANTS.GLOBAL_BRIDGE_RECEIVER_KEY);
+  Reflect.deleteProperty(window, BRIDGE_CONSTANTS.GLOBAL_MOCK_CONTROLS_KEY);
   document.documentElement.removeAttribute("style");
   document.documentElement.removeAttribute("data-appearance");
   document.documentElement.removeAttribute("data-wallpaper-tone");
   document.documentElement.removeAttribute("data-reduced-transparency");
   document.documentElement.removeAttribute("data-reduced-motion");
+  document.documentElement.removeAttribute("data-render-surface");
 }
 
 describe("validators boundary enforcement", () => {
@@ -279,48 +282,52 @@ describe("App end-to-end canvas integration", () => {
     cleanupGlobalBrowserState();
   });
 
-  it("loads fixture cards via canvas.ready, reports HitRegions, and toggles widget lock", async () => {
+  it("loads fixture cards via canvas.ready, reports HitRegions, and toggles widget lock via menu", async () => {
     const restoreRects = mockHitRegionBoundingRects();
     const { client, controls, calls } = createSpiedMockBridge();
     try {
       render(<App bridgeClient={client} />);
-      for (const title of BRIDGE_INTEGRATION_CONSTANTS.EXPECTED_FIXTURE_WIDGET_TITLES) {
-        expect(await screen.findByText(title)).toBeTruthy();
+      for (const eyebrow of BRIDGE_INTEGRATION_CONSTANTS.EXPECTED_FIXTURE_EYEBROWS) {
+        expect(await screen.findByText(eyebrow)).toBeTruthy();
       }
+      expect(
+        screen.getByRole("textbox", {
+          name: BRIDGE_INTEGRATION_CONSTANTS.QUICK_NOTE_ARIA_LABEL,
+        }),
+      ).toBeTruthy();
       expect(calls.some((entry) => entry.method === BRIDGE_METHODS.CANVAS_READY)).toBe(true);
 
       await waitFor(() => {
         const lastReported = controls.getLastHitRegions();
         expect(lastReported.isDragging).toBe(false);
         expect(lastReported.regions.length).toBeGreaterThanOrEqual(
-          BRIDGE_INTEGRATION_CONSTANTS.MIN_REPORTED_HIT_REGIONS,
+          BRIDGE_INTEGRATION_CONSTANTS.EXPECTED_FIXTURE_WIDGET_IDS.length,
         );
       });
 
-      const targetCard = screen.getByLabelText(BRIDGE_INTEGRATION_CONSTANTS.TEST_WIDGET_TITLE);
-      const lockButton = within(targetCard).getByRole("button", {
-        name: CANVAS_CONSTANTS.TOGGLE_LOCK_ARIA_LOCK,
+      const targetCard = screen.getByLabelText(BRIDGE_INTEGRATION_CONSTANTS.TEST_WIDGET_ARIA_LABEL);
+      fireEvent.contextMenu(targetCard, {
+        clientX: BRIDGE_INTEGRATION_CONSTANTS.CONTEXT_MENU_ANCHOR_X,
+        clientY: BRIDGE_INTEGRATION_CONSTANTS.CONTEXT_MENU_ANCHOR_Y,
       });
-      expect(lockButton.getAttribute("aria-pressed")).toBe("false");
-      fireEvent.click(lockButton);
+      const lockItem = await screen.findByRole("menuitem", {
+        name: CONTEXT_MENU_CONSTANTS.LOCK_POSITION_LABEL,
+      });
+      fireEvent.click(lockItem);
 
-      await waitFor(() => {
-        const updatedButton = within(targetCard).getByRole("button", {
-          name: CANVAS_CONSTANTS.TOGGLE_LOCK_ARIA_UNLOCK,
-        });
-        expect(updatedButton.getAttribute("aria-pressed")).toBe("true");
-      });
       const expectedParams = JSON.stringify({
         widgetId: BRIDGE_INTEGRATION_CONSTANTS.TEST_WIDGET_ID,
         locked: true,
       });
-      expect(
-        calls.some(
-          (entry) =>
-            entry.method === BRIDGE_METHODS.WIDGET_SET_LOCKED &&
-            JSON.stringify(entry.params) === expectedParams,
-        ),
-      ).toBe(true);
+      await waitFor(() => {
+        expect(
+          calls.some(
+            (entry) =>
+              entry.method === BRIDGE_METHODS.WIDGET_SET_LOCKED &&
+              JSON.stringify(entry.params) === expectedParams,
+          ),
+        ).toBe(true);
+      });
     } finally {
       restoreRects();
       client.dispose();
@@ -333,7 +340,7 @@ describe("App end-to-end canvas integration", () => {
     const selector = BRIDGE_INTEGRATION_CONSTANTS.HUD_BACKDROP_SELECTOR;
     try {
       const { container } = render(<App bridgeClient={client} />);
-      await screen.findByText(BRIDGE_INTEGRATION_CONSTANTS.TEST_WIDGET_TITLE);
+      await screen.findByLabelText(BRIDGE_INTEGRATION_CONSTANTS.TEST_WIDGET_ARIA_LABEL);
 
       act(() => {
         controls.setWindowMode("hud");
@@ -370,7 +377,7 @@ describe("App end-to-end canvas integration", () => {
     const { client, controls } = createSpiedMockBridge();
     try {
       render(<App bridgeClient={client} />);
-      await screen.findByText(BRIDGE_INTEGRATION_CONSTANTS.TEST_WIDGET_TITLE);
+      await screen.findByLabelText(BRIDGE_INTEGRATION_CONSTANTS.TEST_WIDGET_ARIA_LABEL);
 
       const root = document.documentElement;
       expect(root.style.getPropertyValue("--sd-glass-blur")).toBe(

@@ -19,16 +19,35 @@ export const BRIDGE_INTEGRATION_CONSTANTS = {
   UNKNOWN_ERROR_CODE: "NOT_A_REAL_CODE", // 不在错误码白名单中的非法错误码
   UNKNOWN_TOPIC: "unknown.topic", // 未注册的非法事件主题名
   INVALID_WINDOW_MODE: "fullscreen", // 不在双态枚举中的非法窗口模式
-  TEST_WIDGET_ID: "w-dev-ports", // 集成测试点击锁定按钮的目标未锁定组件标识
-  TEST_WIDGET_TITLE: "本地服务雷达", // 集成测试目标未锁定组件卡片标题
-  EXPECTED_FIXTURE_WIDGET_TITLES: [
-    "活跃项目",
-    "本地服务雷达",
-    "上下文简报",
-    "临时收件浮岛",
-    "调试命令速记",
-  ] as const, // 共享夹具冷启动预期渲染的 5 张活跃组件卡片标题列表
-  MIN_REPORTED_HIT_REGIONS: 6, // 5 张卡片加顶部状态条预期上报的最小热区数量
+  TEST_WIDGET_ID: "w-dev-ports", // 集成测试目标未锁定组件标识
+  TEST_WIDGET_ARIA_LABEL: "本地服务雷达", // 集成测试目标未锁定组件无障碍区域名称
+  PROJECT_WIDGET_ID: "w-project-pods", // 活跃项目舱组件标识
+  PROJECT_WIDGET_ARIA_LABEL: "活跃项目", // 活跃项目舱无障碍区域名称
+  QUICK_NOTE_WIDGET_ID: "w-quick-note", // 速记便签组件标识
+  QUICK_NOTE_ARIA_LABEL: "调试命令速记", // 速记便签文本域无障碍标签
+  PRIMARY_PROJECT_NAME: "SmartDesktop", // 共享夹具首条活跃项目展示名称
+  PRIMARY_PROJECT_ROOT_PATH: "/Users/developer/Projects/SmartDesktop", // 共享夹具首条活跃项目本地路径
+  UPDATED_NOTE_TEXT: "pnpm --dir canvas lint\npnpm --dir canvas test", // 便签内联编辑测试写入文本
+  EXPECTED_FIXTURE_WIDGET_IDS: [
+    "w-project-pods",
+    "w-dev-ports",
+    "w-context-brief",
+    "w-inbox-dock",
+    "w-quick-note",
+  ] as const, // 共享夹具冷启动预期渲染的 5 张活跃组件标识列表
+  EXPECTED_FIXTURE_EYEBROWS: ["常用项目", "本地端口", "上下文简报", "最近文件"] as const, // 桌面常态 4 个带极轻语义微标组件预期渲染的微标文案列表
+  FORBIDDEN_TELEMETRY_SNIPPETS: ["桌面态", "刷新信号", "L 0.", "Mock 预览", "0,0"] as const, // 真机纯净桌面常态严禁出现的调试状态条与坐标文本
+  WIDGET_CORNER_RADIUS: 22, // 小组件卡片同步原生玻璃背板的圆角像素值
+  CONTEXT_MENU_CORNER_RADIUS: 14, // 右键上下文菜单同步原生玻璃背板的圆角像素值
+  CONTEXT_MENU_HIT_ID: "sd-context-menu", // 右键上下文菜单热区稳定标识
+  CONTEXT_MENU_ANCHOR_X: 240, // 右键菜单集成测试点击 X 坐标
+  CONTEXT_MENU_ANCHOR_Y: 180, // 右键菜单集成测试点击 Y 坐标
+  EXPECTED_INITIAL_UNLOCKED_COUNT: 3, // 共享夹具初始未锁定可显示缩放手柄的组件数量
+  EXPECTED_UNLOCKED_AFTER_TOGGLE_COUNT: 4, // 解锁项目舱后可显示缩放手柄的组件数量
+  MEDIUM_SIZE_GRID_W: 4, // 中尺寸预设预期网格宽度
+  MEDIUM_SIZE_GRID_H: 2, // 中尺寸预设预期网格高度
+  SMALL_SIZE_GRID_W: 2, // 小尺寸预设预期网格宽度
+  SMALL_SIZE_GRID_H: 2, // 小尺寸预设预期网格高度
   MOCK_CARD_LEFT_PX: 24, // 集成测试模拟热区元素左偏移像素
   MOCK_CARD_TOP_PX: 24, // 集成测试模拟热区元素顶偏移像素
   MOCK_CARD_WIDTH_PX: 300, // 集成测试模拟热区元素宽度像素

@@ -159,6 +159,92 @@ struct M0SnapshotStoreTests {
         #expect(store.currentSnapshot().generatedAt == CoreTestConstants.advancedClockMs)
     }
 
+    /// 验证 updateState 持久化私有状态并在 storage 为 false 或组件缺失时抛出对应领域错误。
+    @Test
+    func updateStatePersistsStorageEnabledWidgetAndRejectsUnauthorized() throws {
+        let (store, clock) = try makeStore()
+        clock.set(seconds: CoreTestConstants.advancedClockSeconds)
+        let nextState: JSONObject = [
+            M0SeedConstants.quickNoteStateKey: .string(CoreTestConstants.updatedNoteContent),
+            CoreTestConstants.updatedNoteExtraFlagKey: .bool(true),
+        ]
+
+        let result = try store.updateState(widgetId: M0SeedConstants.quickNoteWidgetId, state: nextState)
+        #expect(result.widgetId == M0SeedConstants.quickNoteWidgetId)
+        #expect(result.updatedAt == CoreTestConstants.advancedClockMs)
+
+        let updated = try #require(store.widget(id: M0SeedConstants.quickNoteWidgetId))
+        #expect(updated.state == nextState)
+        #expect(updated.version == CoreTestConstants.expectedVersionAfterFirstMutation)
+        #expect(updated.updatedAt == CoreTestConstants.advancedClockMs)
+        #expect(store.currentSnapshot().generatedAt == CoreTestConstants.advancedClockMs)
+
+        #expect {
+            _ = try store.updateState(widgetId: M0SeedConstants.projectsWidgetId, state: nextState)
+        } throws: { error in
+            (error as? SmartDesktopError)?.code == .capabilityDenied
+        }
+        #expect {
+            _ = try store.updateState(widgetId: CoreTestConstants.unknownWidgetId, state: nextState)
+        } throws: { error in
+            (error as? SmartDesktopError)?.code == .widgetNotFound
+        }
+    }
+
+    /// 验证 archiveWidget、restoreWidget 与 deleteWidget 的全生命周期流转及未知组件拒绝。
+    @Test
+    func archiveRestoreAndDeleteWidgetLifecycle() throws {
+        let (store, clock) = try makeStore()
+        clock.set(seconds: CoreTestConstants.advancedClockSeconds)
+
+        let afterArchive = try store.archiveWidget(widgetId: M0SeedConstants.projectsWidgetId)
+        #expect(afterArchive.widgets.count == 1)
+        #expect(afterArchive.archivedWidgets.count == 1)
+        let archived = try #require(afterArchive.archivedWidgets.first)
+        #expect(archived.id == M0SeedConstants.projectsWidgetId)
+        #expect(archived.status == .archived)
+        #expect(archived.locked == false)
+        #expect(archived.version == CoreTestConstants.expectedVersionAfterFirstMutation)
+
+        let afterRestore = try store.restoreWidget(widgetId: M0SeedConstants.projectsWidgetId, locked: true)
+        #expect(afterRestore.widgets.count == CoreTestConstants.expectedSeedWidgetCount)
+        #expect(afterRestore.archivedWidgets.isEmpty)
+        let restored = try #require(store.widget(id: M0SeedConstants.projectsWidgetId))
+        #expect(restored.status == .active)
+        #expect(restored.locked == true)
+        #expect(restored.version == CoreTestConstants.expectedVersionAfterSecondMutation)
+
+        let afterActiveDelete = try store.deleteWidget(widgetId: M0SeedConstants.quickNoteWidgetId)
+        #expect(afterActiveDelete.widgets.count == 1)
+        #expect(store.widget(id: M0SeedConstants.quickNoteWidgetId) == nil)
+
+        _ = try store.archiveWidget(widgetId: M0SeedConstants.projectsWidgetId)
+        let afterArchivedDelete = try store.deleteWidget(widgetId: M0SeedConstants.projectsWidgetId)
+        #expect(afterArchivedDelete.widgets.isEmpty)
+        #expect(afterArchivedDelete.archivedWidgets.isEmpty)
+
+        verifyLifecycleNotFoundRejections(store: store)
+    }
+
+    /// 核验归档、恢复与删除在目标组件不存在时均抛出 widgetNotFound 错误。
+    private func verifyLifecycleNotFoundRejections(store: M0SnapshotStore) {
+        #expect {
+            _ = try store.archiveWidget(widgetId: CoreTestConstants.unknownWidgetId)
+        } throws: { error in
+            (error as? SmartDesktopError)?.code == .widgetNotFound
+        }
+        #expect {
+            _ = try store.restoreWidget(widgetId: CoreTestConstants.unknownWidgetId, locked: false)
+        } throws: { error in
+            (error as? SmartDesktopError)?.code == .widgetNotFound
+        }
+        #expect {
+            _ = try store.deleteWidget(widgetId: CoreTestConstants.unknownWidgetId)
+        } throws: { error in
+            (error as? SmartDesktopError)?.code == .widgetNotFound
+        }
+    }
+
     /// 构造使用确定性注入时钟与固定时区的 M0 内存状态存储实例。
     private func makeStore() throws -> (M0SnapshotStore, MutableTestClock) {
         let clock = MutableTestClock(initialSeconds: CoreTestConstants.initialClockSeconds)
