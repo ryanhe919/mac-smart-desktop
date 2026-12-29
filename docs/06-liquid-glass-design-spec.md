@@ -1,6 +1,6 @@
 # SmartDesktop Apple Liquid Glass 视觉与交互设计规格书
 
-> **文档状态**：M1 美学升级定稿（双层原生融合 + 浮层 Web 磨砂遮蔽 + 4-4-4 黄金 Bento 网格构图 + 五维 100 分可视化美学评审标尺 + Apple WidgetKit 富质感组件规范 + HUD/编辑态「AI 美化布局」分阶段反馈；前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
+> **文档状态**：M2 对话助手与美学定稿（双层原生融合 + 浮层 Web 磨砂遮蔽 + Liquid Glass 悬浮对话助手面板 + 4-4-4 黄金 Bento 网格构图 + 五维 100 分可视化美学评审标尺 + Apple WidgetKit 富质感组件规范 + HUD/编辑态「AI 美化布局」分阶段反馈；前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
 > **数据契约**：[theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json)（19 项 `--sd-*` 字段名与类型 100% 向后兼容）  
 > **关联文档**：[01-product-design.md](./01-product-design.md) · [02-architecture.md](./02-architecture.md) · [03-code-structure-and-standards.md](./03-code-structure-and-standards.md)
 
@@ -10,12 +10,12 @@
 
 1. **双层原生融合分层原则（底层透明折射 + 浮层 Web 磨砂遮蔽）**：
    - **桌面底层卡片（`.sd-glass-subtle`）**：在真机 macOS 26+（`native` 模式，`reducedTransparency == false`）下因桌面网格互不重叠且下方仅为桌面壁纸，继续严格保持 `background: transparent; backdrop-filter: none; box-shadow: none`，由底层原生 **`NSGlassEffectView(.clear)`** 独立承担真实硬件折射与壁纸模糊，零双重发闷；严禁在桌面底层小组件上叠加「原生玻璃 + CSS 乳白底」。
-   - **叠加于小组件之上的浮层表面（Web Frosted Occlusion Shield）**：由于双层窗口架构中原生 `NSGlassEffectView` 位于 `WKWebView` 底层，仅能折射与模糊窗口背后的桌面壁纸、**无法模糊或遮蔽 `WKWebView` 内部浮层下方的小组件 DOM 与沙箱 `<iframe>` 文本**，因此凡叠加于小组件之上的浮层表面（右键上下文菜单 `.sd-context-menu`、历史收纳抽屉 `.sd-history-drawer`、顶/底顶层悬浮胶囊 `.sd-glass-pill` 及拖拽提升态 `.sd-glass-regular`）在真机 `native` 模式（`reducedTransparency == false`）下，底层继续复用 `NSGlassEffectView(.regular)` 折射壁纸，同时在 Web 层保留**高可读磨砂遮蔽层（Web Frosted Occlusion Shield）**：主动开启 `backdrop-filter: blur(28px) saturate(185%)` 模糊其下方 `WKWebView` 内的小组件 DOM / 沙箱 `<iframe>` 文本，叠加高通透克制的半透明磨砂底衬与轻量悬浮投影（并关闭 `text-shadow` 以保持原生菜单字迹锐利），彻底阻断底层小组件文字透出与混叠。
-   - **浏览器 / Playwright 视觉验收模式（`mock` 模式）及 macOS < 26 降级态**：桌面底层小组件使用**高通透清玻璃 CSS 拟真**，显著压低浅色白雾不透明度让壁纸纹理清晰透出；右键菜单、历史抽屉、拖拽提升卡与顶层悬浮胶囊同步启用高可读磨砂遮蔽层，确保跨模式视觉一致与零文字穿透。
+   - **叠加于小组件之上的浮层表面（Web Frosted Occlusion Shield）**：由于双层窗口架构中原生 `NSGlassEffectView` 位于 `WKWebView` 底层，仅能折射与模糊窗口背后的桌面壁纸、**无法模糊或遮蔽 `WKWebView` 内部浮层下方的小组件 DOM 与沙箱 `<iframe>` 文本**，因此凡叠加于小组件之上的浮层表面（右键上下文菜单 `.sd-context-menu`、历史收纳抽屉 `.sd-history-drawer`、悬浮对话助手面板 `.sd-assistant-thread`、顶/底顶层悬浮胶囊 `.sd-glass-pill` 及拖拽提升态 `.sd-glass-regular`）在真机 `native` 模式（`reducedTransparency == false`）下，底层继续复用 `NSGlassEffectView(.regular)` 折射壁纸，同时在 Web 层保留**高可读磨砂遮蔽层（Web Frosted Occlusion Shield）**：主动开启 `backdrop-filter: blur(28px) saturate(185%)` 模糊其下方 `WKWebView` 内的小组件 DOM / 沙箱 `<iframe>` 文本，叠加高通透克制的半透明磨砂底衬与轻量悬浮投影（并关闭 `text-shadow` 以保持原生菜单与对话正文锐利），彻底阻断底层小组件文字透出与混叠。
+   - **浏览器 / Playwright 视觉验收模式（`mock` 模式）及 macOS < 26 降级态**：桌面底层小组件使用**高通透清玻璃 CSS 拟真**，显著压低浅色白雾不透明度让壁纸纹理清晰透出；右键菜单、历史抽屉、悬浮对话助手面板、拖拽提升卡与顶层悬浮胶囊同步启用高可读磨砂遮蔽层，确保跨模式视觉一致与零文字穿透。
 2. **桌面极度纯净与 Apple WidgetKit 富质感并重原则**：
    - **桌面常态严禁出现任何调试状态条、遥测胶囊或模式指示栏**（如 `桌面态 · 亮色 · L 0.16 · 刷新信号`），所有遥测与运维控制统一收敛至菜单栏设置窗口；
    - **严禁窗口式标题栏、网格坐标文字、常态裸露锁图标与整卡厚重死灰外包框**；同时告别「两行孤字浮在空框里」的单调平面感，通过极轻语义顶栏微标 + 右侧状态微胶囊、Spotlight 英雄卡片内衬、柔和内衬行卡、分类彩色渐变徽标与 Bento 瓷砖微卡建立饱满克制的 Apple WidgetKit 层次质感。
-3. **零硬编码与单层模糊红线**：`canvas/` 所有组件及 AI 沙箱微组件严禁写死纯色网页底框（如 `#ffffff` / `#1c1c1e`）或杂乱阴影，统一消费 `LiquidGlassTokenMap` 的 19 个 `--sd-*` 变量与 `canvas/src/design-system/` 原语；**任何玻璃卡片内部子元素（英雄内衬卡、列表行卡、状态胶囊、框架徽章、Bento 瓷砖、暖金顶带）严禁嵌套 `backdrop-filter`**，仅允许使用半透明内衬底色、0.5px–1px 镜面内描边、彩色微光点缀与层次排版。
+3. **零硬编码与单层模糊红线**：`canvas/` 所有组件及 AI 沙箱微组件严禁写死纯色网页底框（如 `#ffffff` / `#1c1c1e`）或杂乱阴影，统一消费 `LiquidGlassTokenMap` 的 19 个 `--sd-*` 变量与 `canvas/src/design-system/` 原语；**任何玻璃卡片与浮层面板内部子元素（英雄内衬卡、列表行卡、状态胶囊、框架徽章、Bento 瓷砖、暖金顶带，以及对话面板 `.sd-assistant-thread` 内的消息气泡、工具胶囊 `.sd-tool-chip`、锁定确认卡 `.sd-locked-confirm-card` 与轻胶囊按钮）严禁嵌套 `backdrop-filter`**，仅允许使用半透明内衬底色、0.5px–1px 镜面内描边、彩色微光点缀与层次排版。
 4. **4-4-4 黄金 Bento 构图与可视化美学门禁纪律**：所有自动规划与「AI 美化布局」必须遵循 12×8 网格对称 4-4-4 黄金三栏构图（覆屏 ≤ 38% / ≤ 36 格），彻底消灭轨道锯齿错位与 1 格孤岛裂缝，并经五维 100 分可视化美学评审标尺检验（**≥ 82 分且零 P0 高危缺陷**准予呈现，不达标自动精修）。
 5. **无障碍一等公民**：实时响应原生 `theme.updated` 推送的 `reducedTransparency` 与 `reducedMotion`，关闭透明与弹簧缩放时保证高对比清晰可读（常规 ≥ 4.5:1，降级实面 ≥ 6:1）。
 
@@ -31,7 +31,7 @@
 | :--- | :--- | :--- | :--- |
 | **桌面常态小组件**<br>(`Subtle Glass` / `.sd-glass-subtle`) | `NSGlassEffectView(style: .clear)`<br>`cornerRadius = 22px`，按模块可选挂载极低透 `tintColor`（`alpha 0.10(Light) / 0.14(Dark)`，见 §1.7），由系统直接完成硬件折射与壁纸透光；常态悬浮 `isHovered: true` 时同步以 `200ms` 居中放大 `1.02×` | `background: transparent`<br>`backdrop-filter: none`<br>`box-shadow: none`<br>仅保留极轻 1px 高光描边 + 高对比文字/彩色图标 + 极轻光学防淹没 `text-shadow`；常态悬浮围绕中心平滑缩放 `scale(1.02)` | 高通透清玻璃 CSS 拟真（亮色浅壁纸 `alpha = 0.16`，暗色深壁纸 `alpha = 0.28`），按 §1.7 叠加克制 `145deg` 模块语义微染渐变，圆角 `22px` |
 | **右键上下文菜单**<br>(`Regular Liquid Glass` / `.sd-context-menu`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 14px`，跟随菜单弹出坐标同步挂载与销毁（仅折射桌面壁纸） | **高可读菜单磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(246, 247, 251, 0.84)` / Dark：`rgba(30, 32, 40, 0.84)`<br>保留镜面描边、内发光斜角与多层环境投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none` + 强调色菜单项高亮；<br>`reducedTransparency == true` 降级为 100% 不透明实面（Light `#FAFAFC` / Dark `#242428`）且 `backdrop-filter: none` | **与 `native` 双模式统一**采用高可读菜单磨砂遮蔽层（`reducedTransparency == false`）：`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(246, 247, 251, 0.84)` / Dark `rgba(30, 32, 40, 0.84)`，圆角 `14px`，保留镜面描边、内发光与多层环境投影、`text-shadow: none`；`reducedTransparency == true` 降级为 Light `#FAFAFC` / Dark `#242428` 且 `backdrop-filter: none` |
-| **历史收纳抽屉 / 编辑态拖拽提升小组件**<br>(`Regular Liquid Glass` / `.sd-history-drawer` & 拖拽态 `.sd-glass-regular.sd-widget-dragging`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 22px`（历史抽屉展开时同步挂载与销毁；拖拽小组件实时由 `.clear` 切至 `.regular` 并逐帧同步坐标，松手恢复 `.clear`） | **浮层面板磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(246, 247, 251, 0.78)` / Dark：`rgba(28, 30, 38, 0.78)`<br>保留镜面描边、内发光斜角与多层悬浮投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`；<br>拖拽提升态 `.sd-glass-regular` 同步采用该磨砂遮蔽层并叠加编辑态强调微光轮廓（见第 5.3 节），防止拖过其他卡片/沙箱 `<iframe>` 时文字混叠，松手即恢复 `.sd-glass-subtle` 透明融合 | 历史抽屉与 `native` **双模式统一**采用同等浮层面板磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(246, 247, 251, 0.78)` / Dark `rgba(28, 30, 38, 0.78)`，圆角 `22px`，保留内发光与悬浮投影、`text-shadow: none`）；拖拽提升态 `.sd-glass-regular.sd-widget-dragging` 同步升级至该浮层磨砂遮蔽层，松手恢复 `.sd-glass-subtle` 清玻璃；`reducedTransparency == true` 降级为 Light `#FAFAFC` / Dark `#242428` 且 `backdrop-filter: none` |
+| **历史收纳抽屉 / 悬浮对话助手面板 / 编辑态拖拽提升小组件**<br>(`Regular Liquid Glass` / `.sd-history-drawer` · `.sd-assistant-thread` & 拖拽态 `.sd-glass-regular.sd-widget-dragging`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 22px`（历史抽屉与悬浮对话面板展开时按 `data-hit-id` 同步挂载与销毁；拖拽小组件实时由 `.clear` 切至 `.regular` 并逐帧同步坐标，松手恢复 `.clear`） | **浮层面板磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(246, 247, 251, 0.78)` / Dark：`rgba(28, 30, 38, 0.78)`<br>保留镜面描边、内发光斜角与多层悬浮投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`；<br>对话面板内部所有气泡、工具胶囊、确认卡与按钮一律 `backdrop-filter: none; box-shadow: none`（见第 5.5 节）；拖拽提升态 `.sd-glass-regular` 同步采用该磨砂遮蔽层并叠加编辑态强调微光轮廓（见第 5.3 节），防止拖过其他卡片/沙箱 `<iframe>` 时文字混叠，松手即恢复 `.sd-glass-subtle` 透明融合 | 历史抽屉与悬浮对话面板与 `native` **双模式统一**采用同等浮层面板磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(246, 247, 251, 0.78)` / Dark `rgba(28, 30, 38, 0.78)`，圆角 `22px`，保留内发光与悬浮投影、`text-shadow: none`）；拖拽提升态 `.sd-glass-regular.sd-widget-dragging` 同步升级至该浮层磨砂遮蔽层，松手恢复 `.sd-glass-subtle` 清玻璃；`reducedTransparency == true` 降级为 Light `#FAFAFC` / Dark `#242428` 且 `backdrop-filter: none` |
 | **顶层悬浮胶囊（编辑「AI 美化布局」/「完成」胶囊 / Smart Prompt Bar / 状态胶囊 / 轻提示 / 建议芯片）**<br>(`Floating Pill Glass` / 顶层 `.sd-glass-pill`：`.sd-edit-beautify-pill` · `.sd-edit-done-pill` · `.sd-prompt-bar` · `.sd-prompt-status-pill` · `.sd-floating-toast` · `.sd-prompt-suggestion-chip`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = height / 2`（全胶囊圆角） | **顶层胶囊磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(248, 249, 253, 0.76)` / Dark：`rgba(30, 32, 40, 0.76)`<br>保留镜面描边、胶囊内发光与多层悬浮投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`；<br>**严守单层模糊红线**：嵌套在 `.sd-glass-card` 或 `.sd-glass-pill` 内部的次级 `.sd-glass-pill` 强制 `backdrop-filter: none; box-shadow: none` | 叠加于画布/小组件之上的顶层悬浮胶囊**同步采用**高可读胶囊磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(248, 249, 253, 0.76)` / Dark `rgba(30, 32, 40, 0.76)`，圆角 `9999px`，保留胶囊内发光与悬浮投影、`text-shadow: none`）；`reducedTransparency == true` 降级为 Light `#FFFFFF` / Dark `#2C2C32` 且 `backdrop-filter: none`；嵌套次级 `.sd-glass-pill` 同左强制 `backdrop-filter: none; box-shadow: none` |
 | **HUD 全屏轻虚化背板 (`Quick Peek Scrim`)** | 不单独创建 `NSGlassEffectView`，由 Web HUD 背板层统一承载 | 保持轻微半透明虚化背板（表 1.5），聚焦 HUD 浮层 | 同左（表 1.5） |
 
@@ -94,7 +94,7 @@
 
 ### 1.6 Specular Rim、`native` 模式覆写与浮层 Web 磨砂遮蔽参考（Retina 防锯齿规范）
 
-为保证 `22px` / `14px` 圆角与 `9999px` 胶囊的镜面斜角描边无锯齿、不断角，外层玻璃容器通过 `::before` 遮罩层叠加 1px 方向性渐变。在真机 `native` 模式（`reducedTransparency == false`）下，**仅桌面底层小组件（`.sd-glass-subtle`）清空 Web 背景、模糊与投影**以交由底层 `NSGlassEffectView(.clear)` 独立折射；叠加于小组件之上的浮层（`.sd-glass-regular`、`.sd-context-menu`、`.sd-history-drawer` 与顶层 `.sd-glass-pill`）应用 Web 磨砂遮蔽层（`Web Frosted Occlusion Shield`）阻断底层小组件与沙箱 `<iframe>` 文字穿透，并显式确保嵌套次级 `.sd-glass-pill` 严格维持零二次模糊：
+为保证 `22px` / `14px` 圆角与 `9999px` 胶囊的镜面斜角描边无锯齿、不断角，外层玻璃容器通过 `::before` 遮罩层叠加 1px 方向性渐变。在真机 `native` 模式（`reducedTransparency == false`）下，**仅桌面底层小组件（`.sd-glass-subtle`）清空 Web 背景、模糊与投影**以交由底层 `NSGlassEffectView(.clear)` 独立折射；叠加于小组件之上的浮层（`.sd-glass-regular`、`.sd-context-menu`、`.sd-history-drawer`、`.sd-assistant-thread` 与顶层 `.sd-glass-pill`）应用 Web 磨砂遮蔽层（`Web Frosted Occlusion Shield`）阻断底层小组件与沙箱 `<iframe>` 文字穿透，并显式确保嵌套次级 `.sd-glass-pill` 及对话面板内全部气泡、工具胶囊、确认卡与按钮严格维持零二次模糊：
 
 ```css
 .sd-glass-card::before,
@@ -123,6 +123,7 @@
    native 与 mock 双模式统一启用高可读磨砂遮蔽，模糊下方 WKWebView 小组件 DOM / 沙箱 iframe 文本并关闭 text-shadow */
 [data-reduced-transparency="false"] .sd-context-menu,
 [data-reduced-transparency="false"] .sd-history-drawer,
+[data-reduced-transparency="false"] .sd-assistant-thread,
 [data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-regular,
 [data-reduced-transparency="false"] .sd-glass-regular.sd-widget-dragging,
 [data-reduced-transparency="false"] .sd-glass-pill {
@@ -132,13 +133,15 @@
   text-shadow: none;
 }
 
-/* 2a. 历史收纳抽屉与拖拽提升态 .sd-glass-regular 磨砂遮蔽底色（Light / Dark alpha = 0.78） */
+/* 2a. 历史收纳抽屉、悬浮对话助手面板与拖拽提升态 .sd-glass-regular 磨砂遮蔽底色（Light / Dark alpha = 0.78） */
 [data-appearance="light"][data-reduced-transparency="false"] .sd-history-drawer,
+[data-appearance="light"][data-reduced-transparency="false"] .sd-assistant-thread,
 [data-appearance="light"][data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-regular:not(.sd-context-menu),
 [data-appearance="light"][data-reduced-transparency="false"] .sd-glass-regular.sd-widget-dragging {
   background: rgba(246, 247, 251, 0.78);
 }
 [data-appearance="dark"][data-reduced-transparency="false"] .sd-history-drawer,
+[data-appearance="dark"][data-reduced-transparency="false"] .sd-assistant-thread,
 [data-appearance="dark"][data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-regular:not(.sd-context-menu),
 [data-appearance="dark"][data-reduced-transparency="false"] .sd-glass-regular.sd-widget-dragging {
   background: rgba(28, 30, 38, 0.78);
@@ -160,11 +163,13 @@
   background: rgba(30, 32, 40, 0.76);
 }
 
-/* 3. 单层模糊硬红线：嵌套在 .sd-glass-card 或 .sd-glass-pill 内部的次级胶囊无论 native / mock 一律强制零模糊与零外投影 */
+/* 3. 单层模糊硬红线：嵌套在 .sd-glass-card、.sd-assistant-thread 或 .sd-glass-pill 内部的所有次级元素无论 native / mock 一律强制零模糊与零外投影 */
 .sd-glass-card .sd-glass-pill,
 .sd-glass-pill .sd-glass-pill,
+.sd-assistant-thread :is(.sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-locked-confirm-card, button),
 [data-reduced-transparency="false"] .sd-glass-card .sd-glass-pill,
-[data-reduced-transparency="false"] .sd-glass-pill .sd-glass-pill {
+[data-reduced-transparency="false"] .sd-glass-pill .sd-glass-pill,
+[data-reduced-transparency="false"] .sd-assistant-thread :is(.sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-locked-confirm-card, button) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
@@ -247,11 +252,11 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 
 | 几何层级 | 组件对象 | 圆角值 / Token | 外侧容器内边距 `P` | 公式核验 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Level 0（外层卡片）** | 桌面小组件卡片、历史收纳抽屉 | **`22px`**（`--sd-radius-outer`，对齐原生 `NSGlassEffectView`） | 卡片统一紧凑内边距 **`14px`** | macOS 原生小组件标准外圆角 |
+| **Level 0（外层卡片）** | 桌面小组件卡片、历史收纳抽屉、悬浮对话助手面板（`.sd-assistant-thread`） | **`22px`**（`--sd-radius-outer`，对齐原生 `NSGlassEffectView`） | 卡片内边距 **`14px`**；对话流内容区内边距 **`10px 12px`** | macOS 原生小组件标准外圆角 |
 | **Level 1（菜单 / 局部块）** | 右键上下文菜单、局部内嵌容器（`GlassInset`） | **`14px`**（`--sd-radius-inner`，对齐右键菜单原生 `NSGlassEffectView`） | 右键菜单内边距 **`6px`**；局部子块距外卡 `8px` | `22px - 8px = 14px` |
-| **Level 1.5（卡内 Bento 内衬 / 英雄卡）** | Spotlight 英雄卡片内衬、Bento 大数字瓷砖（`.sd-bento-tile`） | **`12px`**（紧凑行卡/微卡芯片 **`10px`**） | 距 `22px` 外卡 `14px`（保持 `>= 8px` 同心柔顺过渡，绝不尖锐折角） | 同心视觉递减 `22 → 12/10 → 8` |
+| **Level 1.5（卡内 Bento 内衬 / 英雄卡 / 对话气泡）** | Spotlight 英雄卡片内衬、Bento 大数字瓷砖（`.sd-bento-tile`）、对话助手用户/助手气泡 | **`12px`**（紧凑行卡 / 微卡芯片 / 锁定二次确认卡 `.sd-locked-confirm-card` **`10px`**） | 距 `22px` 外卡 `12–14px`（保持 `>= 8px` 同心柔顺过渡，绝不尖锐折角） | 同心视觉递减 `22 → 12 → 10 → 8` |
 | **Level 2（交互行 / 菜单项 / 图标徽标）** | 无边框列表行 Hover 底、右键菜单项、分类彩色渐变徽标（`26×26px`）、紧凑输入框 | **`8px`**（英雄 `30×30px` 徽标 `9px`；次级 `24×24px` 按钮 `7px`） | 小组件内容区内 `14px`；右键菜单内 `6px` | `22px - 14px = 8px` 且 `14px - 6px = 8px` |
-| **Level 3（胶囊控件）** | 编辑「完成」/「AI 美化布局」胶囊、HUD Smart Prompt Bar、顶栏状态微胶囊、框架微标签、自动锁定轻提示 | **`9999px`**（`--sd-radius-pill`，原生 `height / 2`） | `xs` 顶栏微标/框架标签 `0 7px`（高 `18px`）；`md` 按钮 `6px 12px`（高 `28px`）；编辑顶部双胶囊 `0 16–18px`（高 `34px`）；`lg` Prompt Bar `10px 16px`（高 `48px`） | 全胶囊几何 |
+| **Level 3（胶囊控件）** | 编辑「完成」/「AI 美化布局」胶囊、HUD Smart Prompt Bar、顶栏状态微胶囊、框架微标签、对话顶栏/撤销/确认轻胶囊、工具步骤胶囊（`.sd-tool-chip`）、自动锁定轻提示 | **`9999px`**（`--sd-radius-pill`，原生 `height / 2`） | `xs` 顶栏微标/框架标签 `0 7px`（高 `18px`）；工具胶囊 `0 8px`（高 `20px`）；对话顶栏与撤销胶囊 `0 9–10px`（高 `24px`）；确认卡按钮 `0 11px`（高 `26px`）；`md` 按钮 `6px 12px`（高 `28px`）；编辑顶部双胶囊 `0 16–18px`（高 `34px`）；`lg` Prompt Bar `10px 16px`（高 `48px`） | 全胶囊几何 |
 
 ### 3.2 画布网格与交互热区间距
 
@@ -452,9 +457,9 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Display Metric** | `--sd-font-sans`（SF Pro Display） | `26px / 30px` | `600` | `-0.025em` | 大号统计数字、倒计时主数字（必开 `tabular-nums`） |
 | **Sheet / Hero Row Title** | `--sd-font-sans` | `14px / 18–20px` | `600` | `-0.012em` | 历史收纳抽屉标题、菜单栏设置分组标题、`ProjectPodsWidget` 首条 Spotlight 英雄项目名（桌面小组件禁用此档做窗口标题栏） |
-| **Body / Row Title** | `--sd-font-sans` | `13px / 18px`（紧凑正文 `12.5px / 18px`） | `500`（行标题） / `400`（正文与菜单项） | `-0.006em` | 次级项目名、简报正文、便签正文、右键菜单项、Smart Prompt Bar 输入文本 |
-| **Body Compact** | `--sd-font-sans` | `12px / 15–16px` | `600`（文件卡标题） / `400`（次要描述） | `0` | Commit 摘要、下载文件名、端口进程描述、审校阶段状态文案 |
-| **Mono Data** | `--sd-font-mono` | 焦点端口 `13.5px / 18px`（`600`）；常规 `12px / 16px`（副行/徽标 `10–11px / 13–14px`） | `600` / `500` | `0` | 本地监听焦点端口 `:5173`、Git 分支、文件扩展名与体积、美学评分 `91/100`、变更数徽章（必开 `tabular-nums`） |
+| **Body / Row Title** | `--sd-font-sans` | `13px / 18px`（对话回复正文 `13px / 19px`；紧凑正文 `12.5px / 18px`） | `500`（行标题） / `400`（正文与菜单项） | `-0.006em` | 次级项目名、简报正文、便签正文、右键菜单项、Smart Prompt Bar 输入文本、对话助手消息正文 |
+| **Body Compact** | `--sd-font-sans` | `12px / 15–16px` | `600`（文件卡标题 / 对话顶栏 `AI 桌面助手` / 确认卡标题） / `400`（次要描述） | `0` | Commit 摘要、下载文件名、端口进程描述、审校阶段状态文案、对话面板顶栏与锁定确认卡 |
+| **Mono Data** | `--sd-font-mono` | 焦点端口 `13.5px / 18px`（`600`）；常规 `12px / 16px`（副行/工具胶囊/徽标 `10–11px / 13–14px`） | `600` / `500` | `0` | 本地监听焦点端口 `:5173`、Git 分支、文件扩展名与体积、美学评分 `91/100`、工具步骤目标/格数参数、变更数徽章（必开 `tabular-nums`） |
 | **Widget Micro-Label** | `--sd-font-sans` | `11px / 14px` | `600`（微标） / `500`（次要元信息） | `+0.02em` | 桌面小组件极轻语义微标、顶栏状态微胶囊、更新时间、尺寸辅助说明 |
 
 ### 4.3 `SF Mono` + `tabular-nums` 与截断规则
@@ -477,7 +482,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 ---
 
-## 5. 交互态、右键上下文菜单、编辑模式与微动效参数
+## 5. 交互态、右键上下文菜单、编辑模式、悬浮对话助手与微动效参数
 
 ### 5.1 核心交互态视觉定义
 
@@ -560,7 +565,126 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 ---
 
-### 5.5 流体弹簧微动效精确参数表
+### 5.5 Liquid Glass 悬浮对话助手面板与多意图 Smart Prompt Bar 交互规范（Conversational Desktop Assistant）
+
+升级版桌面智能交互采用**「底部浮动胶囊输入条（`SmartPromptBar`）+ 上方轻量展开的透明玻璃对话流（`AssistantThreadPanel` / `.sd-assistant-thread`）」**组合形态，在 HUD 呼出态与右键微调态下均保持桌面视口上部通透可见，让用户**边聊边透过半透明界面实时看到桌面组件移动、收纳、重排与换装**。
+
+#### 5.5.1 整体空间形态与展开/收起联动规则
+
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│                       通透可见的桌面小组件画布（≥ 56vh）                  │
+│             用户边对话边实时观看组件移动、归档、新建与 4-4-4 重排           │
+├─────────────────────────────────────────────────────────────────────────┤
+│            ┌───────────────────────────────────────────────┐            │
+│            │ ✨ AI 桌面助手  [🎯 时钟]     [新对话] [收起]  │  ← 38px   │
+│            ├───────────────────────────────────────────────┤            │
+│            │                      ┌────────────────────┐   │  max-height│
+│            │                      │ 仅保留时钟，清理其余│   │  min(44vh, │
+│            │                      └────────────────────┘   │   360px)   │
+│            │ ┌──────────────────────────────────────────┐  │  纵向滚动   │
+│            │ │ [● 整理桌面 4→1] [🔒 跳过已锁定 1 项]     │  │            │
+│            │ │ 已为你收纳 3 个未锁定组件；快捷便签处于锁定│  │            │
+│            │ │ ┌──────────────────────────────────────┐ │  │            │
+│            │ │ │ 🔒 涉及 1 个已锁定组件：快捷便签      │ │  │            │
+│            │ │ │ [确认一并处理]  [保持锁定]            │ │  │            │
+│            │ │ └──────────────────────────────────────┘ │  │            │
+│            │ │ [92/100]  [↩ 撤销此次调整]               │  │            │
+│            │ └──────────────────────────────────────────┘  │            │
+│            └───────────────────────────────────────────────┘            │
+│                                  ↕ 10px                                 │
+│            ╭───────────────────────────────────────────────╮            │
+│            │ ✨ [🎯 时钟 ×] 描述你想做的调整…     [发送]    │  ← 48px   │
+│            ╰───────────────────────────────────────────────╯            │
+└─────────────────────────────────────────────────────────────────────────┘
+             ◄─────────────── max-width: 680px ──────────────►
+```
+
+- **垂直空间预算**：对话浮层面板（`.sd-assistant-thread`）锚定于 `SmartPromptBar` 正上方，间距严格 **`10px`**（复用底部悬浮栈 `gap: 10px`），同宽 **`max-width: 680px; width: 100%;`**，最大高度严格封顶 **`max-height: min(44vh, 360px)`**，确保 `1440×900` 最小基准屏下桌面视口上方留出超过 `56%` 净空视野；
+- **内部滚动与自动滚底**：面板采用 `display: flex; flex-direction: column; overflow: hidden;`，紧凑顶栏固定不滚动，中间消息区（`.sd-assistant-messages`）开启 `flex: 1; min-height: 0; overflow-y: auto;` 并复用 `.sd-widget-scroll` 细隐形滚动条；有新消息、工具步骤更新或确认卡追加时平滑滚至底端（`reducedMotion: true` 切换瞬时定位 `behavior: "auto"`）；
+- **浮层互斥防遮挡秩序**：
+  1. **无历史消息 / 点击「新对话」清空后**：自动收起 `.sd-assistant-thread` 不占高度，底部恢复清爽单行 `SmartPromptBar` + 4 类多意图快捷建议芯片行；
+  2. **存在消息且面板展开时**：自动隐藏底部 4 类建议芯片行，避免双层堆叠遮挡桌面；执行进度直接内联呈现于当前助手气泡的 `.sd-tool-chip`（`running` 态），不再额外堆叠第二枚独立 `PromptStatusPill`；
+  3. **存在消息但用户点击「收起」（或按 `Esc` 收折）时**：隐藏 `.sd-assistant-thread` 并保留当前会话历史，可在输入条上方保留紧凑「展开对话 (N)」轻胶囊（高 `24px`，或直接再次提交新消息时自动重展面板），后台仍有进行中任务时由单行 `PromptStatusPill` 接管状态提示。
+
+#### 5.5.2 对话浮层面板（`.sd-assistant-thread`）材质、原生热区与单层模糊红线
+
+| 规格项 | 精确参数与契约属性 |
+| :--- | :--- |
+| **定位与几何** | 位于 `SmartPromptBar` 正上方 `10px` 水平居中；`width: 100%; max-width: 680px; max-height: min(44vh, 360px);`；外圆角 **`22px`**（`var(--sd-radius-outer)`），`isolation: isolate; overflow: hidden;` |
+| **玻璃材质（Web Frosted Occlusion Shield）** | 严格遵循 §0 / §1.1 / §1.6 Regular Liquid Glass 浮层磨砂遮蔽层（`native` 与 `mock` 双模式在 `reducedTransparency == false` 下统一生效）：<br>· `backdrop-filter: blur(28px) saturate(185%); -webkit-backdrop-filter: blur(28px) saturate(185%);`<br>· **Light 底色**：`rgba(246, 247, 251, 0.78)`<br>· **Dark 底色**：`rgba(28, 30, 38, 0.78)`<br>· 1px Specular Rim 镜面斜角描边（`::before` mask）+ `box-shadow: var(--sd-glass-inner-glow), var(--sd-glass-shadow)` + `text-shadow: none` |
+| **原生背板与点击穿透同步属性** | 面板根节点**必须显式标注**以下 4 项热区属性以同步原生 `NSGlassEffectView(.regular, cornerRadius: 22)` 与点击拦截：<br>· `data-hit-region="true"`<br>· `data-hit-id="sd-assistant-thread"`<br>· `data-corner-radius="22"`<br>· `data-glass-style="regular"`<br>面板收起或卸载时同步移出热区列表、即时销毁原生背板，零残影 |
+| **单层模糊硬红线** | `.sd-assistant-thread` 内部全部子元素——包括用户气泡、助手气泡、工具步骤胶囊（`.sd-tool-chip`）、锁定二次确认卡（`.sd-locked-confirm-card`）、视觉评分徽章、顶栏按钮与「撤销此次调整」胶囊——一律严格强制 **`backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;`** |
+
+#### 5.5.3 紧凑顶栏规格（`.sd-assistant-header`）
+
+| 区域 | 精确视觉参数 |
+| :--- | :--- |
+| **容器骨架** | 高度 **`38px`**，`flex-shrink: 0; padding: 7px 12px;`，`display: flex; align-items: center; justify-content: space-between; gap: 8px;`；底部分割线 `0.5px solid`（Dark `rgba(255,255,255,0.10)` / Light `rgba(15,23,42,0.08)`） |
+| **左侧标识区** | `SparklesIcon`（**`13×13px`**，`color: var(--sd-accent)`）+ 标题 **`AI 桌面助手`**（**`12px / 16px font-semibold --sd-text-primary`**，间距 `6px`）+ **可选焦点组件微标**（仅当当前会话锚定右键微调组件时显示：`🎯 <组件名>`，高 `20px`，`padding: 0 7px`，圆角 `9999px`，`max-width: 140px` 单行省略，`11px / 14px font-medium`，底色 `color-mix(in srgb, var(--sd-accent) 14%, transparent)`，描边 `0.5px solid color-mix(in srgb, var(--sd-accent) 32%, transparent)`，字色 `--sd-text-primary`） |
+| **右侧控制胶囊** | 横向并排两枚轻胶囊按钮（间距 `6px`），高 **`24px`**，`padding: 0 9px`，圆角 **`9999px`**，`11px / 14px font-medium`，`--sd-text-secondary`（Hover 转 `--sd-text-primary`），零 `backdrop-filter` 与零外投影：<br>· **「新对话」**：调用 `assistant.resetSession` 清空会话消息、撤销历史与待确认卡并收起面板；常态底 Dark `rgba(255,255,255,0.06)` / Light `rgba(15,23,42,0.045)`，描边 `0.5px`（Dark `rgba(255,255,255,0.12)` / Light `rgba(15,23,42,0.10)`），Hover 提亮至 Dark `0.12` / Light `0.09`，Active `scale(0.97)`；<br>· **「收起」**：仅折叠对话浮层面板并保留上下文会话，样式同「新对话」，支持点击或 `Esc` 快捷触发 |
+
+#### 5.5.4 消息气泡层次、4 态工具步骤轨迹胶囊与底部操作栏
+
+消息滚动容器（`.sd-assistant-messages`）内边距 `10px 12px`，`display: flex; flex-direction: column; gap: 8px;`。所有气泡严守同心圆角 **`12px`**、无外投影与零 `backdrop-filter`：
+
+| 元素 | 对齐 / 尺寸 / 圆角 | Light 表面与描边 | Dark 表面与描边 | 排版与交互细节 |
+| :--- | :--- | :--- | :--- | :--- |
+| **用户气泡**<br>(`.sd-assistant-msg--user`) | 右对齐（`align-self: flex-end`）；**`max-width: 82%`**；内边距 `7px 11px`；圆角 **`12px`** | 底色 **`rgba(0, 98, 204, 0.12)`**；描边 `0.5px solid rgba(0, 98, 204, 0.28)` | 底色 **`rgba(64, 156, 255, 0.20)`**；描边 `0.5px solid rgba(64, 156, 255, 0.36)` | 正文 `13px / 19px font-normal --sd-text-primary`（极限反色壁纸对比度 Light 7.86:1 / Dark 6.30:1），`user-select: text; white-space: pre-wrap;` |
+| **助手气泡**<br>(`.sd-assistant-msg--assistant`) | 左对齐（`align-self: flex-start`）；**`max-width: 92%`**；内边距 `9px 11px`；圆角 **`12px`**；内部纵向间距 `7px` | 底色 **`rgba(15, 23, 42, 0.045)`**；描边 `0.5px solid rgba(15, 23, 42, 0.09)` | 底色 **`rgba(255, 255, 255, 0.06)`**；描边 `0.5px solid rgba(255, 255, 255, 0.12)` | 内含 4 段可选结构：① 工具步骤轨迹胶囊行；② 自然语言回复正文（**`13px / 19px --sd-text-primary`**，极限对比度 Light 8.30:1 / Dark 6.64:1，`user-select: text`）；③ 锁定组件二次确认卡（有 `pendingConfirmation` 时）；④ 底部操作栏 |
+| **底部操作栏**<br>(`.sd-assistant-msg-footer`) | `display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 2px;` | 同气泡内衬体系 | 同气泡内衬体系 | · **可选视觉评分徽章**（`visualScore !== null`）：直接复用 `.sd-review-score-badge`（高 `18px`，圆角 `9999px`，`10.5px SF Mono font-semibold tabular-nums`：`>= 82` 翡翠绿，`< 82` 中性柔透）；<br>· **「↩ 撤销此次调整」交互胶囊**（仅当 `canUndo == true` 时显示）：高 **`24px`**，`padding: 0 10px`，圆角 **`9999px`**，`11.5px / 15px font-medium --sd-text-primary`；Light 底 `rgba(15,23,42,0.06)` 描边 `0.5px solid rgba(15,23,42,0.14)`（Hover `0.11`）/ Dark 底 `rgba(255,255,255,0.09)` 描边 `0.5px solid rgba(255,255,255,0.18)`（Hover `0.15`）；点击调用 `assistant.undoTurn` 回滚该轮桌面变更并切为禁用微标「已撤销」防重复回滚 |
+
+**工具步骤轨迹胶囊行（`.sd-tool-chip-row` + `.sd-tool-chip`）精确规格**：
+- 容器布局：`display: flex; flex-wrap: wrap; align-items: center; gap: 5px;`；
+- 单枚胶囊尺寸：高 **`20px`**，`padding: 0 8px`，圆角 **`9999px`**，内部 `gap: 5px`，**`11px / 14px`**（动作标签使用 `--sd-font-sans font-medium`，目标 ID / 组件数 / 格数 / 评分等技术数据使用 `--sd-font-mono tabular-nums`），严禁 `backdrop-filter` 与 `box-shadow`；
+- **数据映射与 4 种语义状态精确色板**（执行中实时监听 `assistant.progress` 的 `tool_running` / `tool_done` / `tool_skipped` / `tool_error` 渲染进度，终态收敛为 `assistant.sendMessage` 返回的 `toolCalls[].status`：`completed` / `skipped_locked` / `failed`；全员最坏反色壁纸对比度 ≥ 4.79:1，常规同色壁纸 ≥ 7:1）：
+
+| 工具步骤状态 | 状态指示符 | Light（底色 / `0.5px` 描边 / 文本） | Dark（底色 / `0.5px` 描边 / 文本） | `reducedTransparency: true` 实面（Light 底 / 字 · Dark 底 / 字） |
+| :--- | :--- | :--- | :--- | :--- |
+| **`running`** | `6×6px` 强调色圆点（`--sd-accent`，`1400ms` 脉冲） | `rgba(0,98,204,0.11)` / `rgba(0,98,204,0.26)` / `#003B82` | `rgba(64,156,255,0.18)` / `rgba(64,156,255,0.38)` / `#D4EAFF` | Light `#DCEBFA` / `#003B82`（8.88:1）<br>Dark `#1E324D` / `#D4EAFF`（10.51:1） |
+| **`completed`** | `6×6px` 翡翠绿圆点（`--sd-success`，静态） | `rgba(48,209,88,0.12)` / `rgba(21,122,52,0.26)` / `#0A4A1D` | `rgba(48,209,88,0.16)` / `rgba(48,209,88,0.36)` / `#B8FAC8` | Light `#DDF4E4` / `#0A4A1D`（9.02:1）<br>Dark `#1B3524` / `#B8FAC8`（11.10:1） |
+| **`skipped_locked`** | `10×10px` 琥珀黄锁标（`LockIcon`，`--sd-warning`） | `rgba(255,159,10,0.14)` / `rgba(178,96,0,0.28)` / `#6B3400` | `rgba(255,159,10,0.18)` / `rgba(255,159,10,0.38)` / `#FFEBAD` | Light `#FCEFD6` / `#6B3400`（8.72:1）<br>Dark `#3A2E1B` / `#FFEBAD`（11.18:1） |
+| **`failed`** | `6×6px` 珊瑚红圆点（`--sd-danger`，静态） | `rgba(255,69,58,0.12)` / `rgba(201,0,22,0.26)` / `#87000F` | `rgba(255,105,97,0.18)` / `rgba(255,105,97,0.38)` / `#FFDCD9` | Light `#FCE3E1` / `#87000F`（8.45:1）<br>Dark `#402123` / `#FFDCD9`（11.30:1） |
+
+#### 5.5.5 锁定组件二次确认卡（`.sd-locked-confirm-card`）精确规范
+
+当助手回复附带 `pendingConfirmation`（严格二次确认：操作触及已锁定组件且首轮已自动保护跳过时），在对应助手气泡内正文下方嵌入暖琥珀微染内衬确认区：
+
+| 规格项 | 精确视觉参数与对比度核验 |
+| :--- | :--- |
+| **容器材质与几何** | 内嵌于助手气泡底部，圆角 **`10px`**（严格同心：`12px` 气泡内缩），内边距 **`9px 10px`**，`backdrop-filter: none; box-shadow: none;`：<br>· **Light**：底色 **`rgba(255, 159, 10, 0.10)`**，描边 **`0.5px solid rgba(255, 159, 10, 0.34)`**<br>· **Dark**：底色 **`rgba(255, 159, 10, 0.14)`**，描边 **`0.5px solid rgba(255, 159, 10, 0.34)`** |
+| **头部提示与涉锁组件列表** | · 标题行：`12×12px` 锁图标（`LockIcon`，Light `#9A5200` / Dark `#FFB340`）+ `12px / 16px font-semibold` 提示标题（消费 `pendingConfirmation.promptText`，Light `#6E3500` ≥ 5.09:1 / Dark `#FFE6A3` ≥ 4.87:1）；<br>· 涉锁组件列表：消费 `pendingConfirmation.widgetTitles[]` 渲染紧凑芯片组（`display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px;`），每枚组件名微标高 `20px`、`padding: 0 7px`、圆角 `9999px`、`11.5px / 15px font-medium --sd-text-primary`（Light 底 `rgba(15,23,42,0.06)` / Dark 底 `rgba(255,255,255,0.08)`），清晰列出全部受保护锁定组件名称 |
+| **主操作胶囊：「确认一并处理」** | 高 **`26px`**，`padding: 0 11px`，圆角 **`9999px`**，`11.5px / 15px font-semibold`，零 `backdrop-filter`：<br>· **实心暖金（推荐，与琥珀确认区视觉呼应）**：Light 底 `#9A4D00` 字 `#FFFFFF`（对比度 **6.11:1**）；Dark 底 `#FFB340` 字 `#0F172A`（对比度 **10.01:1**）；<br>· **实心强调色（备选，复用 `.sd-pill-accent-solid`）**：底 `var(--sd-accent)` 字 `var(--sd-rt-accent-ink)`（Light **5.80:1** / Dark **6.31:1**）；<br>· 全态严格高于 WCAG AA 4.5:1 与降级 6:1 标准；点击携带 `confirmLockedIds: pendingConfirmation.widgetIds` 发起 `assistant.sendMessage`；Hover 轻提亮，Active `scale(0.97)`，提交中置 `disabled` 防重复触发 |
+| **次操作胶囊：「保持锁定」** | 高 **`26px`**，`padding: 0 11px`，圆角 **`9999px`**，`11.5px / 15px font-medium --sd-text-primary`，零 `backdrop-filter`：<br>· Light 底 `rgba(15,23,42,0.06)` 描边 `0.5px solid rgba(15,23,42,0.16)`（对比度 **≥ 7.37:1**）；Hover `0.11`；<br>· Dark 底 `rgba(255,255,255,0.09)` 描边 `0.5px solid rgba(255,255,255,0.18)`（对比度 **≥ 4.57:1**）；Hover `0.15`；Active `scale(0.97)` |
+
+#### 5.5.6 多意图 `SmartPromptBar` 升级与 `Esc` 分层退出规范
+
+| 升级维度 | 精确视觉与交互规范 |
+| :--- | :--- |
+| **多意图默认占位提示** | 默认态（无焦点锚定）：**`描述你想做的调整：移除多余组件、整理布局、设计或美化小组件…`**；<br>右键组件锚定微调态：若组件含历史需求则回显原需求提示，否则显示 `描述你想如何调整当前小组件的样式、内容或交互…` |
+| **4 类高频多意图快捷建议芯片** | 仅在 HUD 默认态且对话流未展开、非执行中、无错误条时展示于输入条正上方（复用顶层 `.sd-prompt-suggestion-chip`，高 `24px`，`padding: 3px 10px`，`11.5px / 16px`）：<br>1. **`仅保留时钟/清理`**（清理多余未锁定组件，精简桌面）<br>2. **`美化整理布局`**（按 4-4-4 Bento 规则重排并执行可视化审校）<br>3. **`设计模拟时钟`**（新建 Apple Liquid Glass 极简模拟时钟微组件）<br>4. **`检查桌面排版`**（只读诊断当前覆盖率、对齐与美学评分建议） |
+| **右键组件锚定胶囊（保留）** | 延续 `.sd-prompt-tweak-chip`（高 `24px`，圆角 `9999px`，强调色低透底 + `0.5px` 强调描边），左侧呈现 **`🎯 <组件名>`**（最长 `140px` 单行省略）+ 右侧 `16×16px` 清除按钮 `×`；与对话面板顶栏焦点微标实时同步 |
+| **对话收起态快捷重展** | 当存在对话消息但用户收起了 `.sd-assistant-thread` 时，在输入条右侧或正上方提供轻胶囊入口（如 `对话 (N)`，高 `24px`），单击即可重新展开完整对话流 |
+| **`Esc` 6 级分层退出顺序** | 键盘按下 `Escape` 时严格按「由近及远、不误杀会话」分层收敛：<br>**① 右键上下文菜单**（关闭菜单）→ **② 历史收纳抽屉**（关闭抽屉）→ **③ 已展开的悬浮对话助手面板 `.sd-assistant-thread`**（仅收起面板，保留会话与输入条）→ **④ 右键组件锚定微调输入条**（清除锚定并关闭微调输入条）→ **⑤ 桌面编辑模式**（退出编辑态）→ **⑥ HUD 模式**（退出 HUD 返回纯净桌面） |
+
+#### 5.5.7 对话助手无障碍降级规范（`reducedTransparency` & `reducedMotion`）
+
+- **`reducedTransparency: true`（100% 不透明实面，全元素对比度 ≥ 6:1，零 `backdrop-filter`）**：
+
+| 组件表面 | Light 不透明实面（底色 / 描边 / 文本 · 对比度） | Dark 不透明实面（底色 / 描边 / 文本 · 对比度） |
+| :--- | :--- | :--- |
+| **对话浮层面板（`.sd-assistant-thread`）** | `#FAFAFC` / `rgba(15,23,42,0.16)` / `#0F172A`（**13.90:1**），关闭原生透明 | `#242428` / `rgba(255,255,255,0.20)` / `#FFFFFF`（**14.07:1**），关闭原生透明 |
+| **用户气泡** | `#DCEBFA` / `rgba(0,98,204,0.34)` / `#0F172A`（**14.71:1**） | `#1E324D` / `rgba(64,156,255,0.44)` / `#FFFFFF`（**12.97:1**） |
+| **助手气泡** | `#ECEEF2` / `rgba(15,23,42,0.14)` / `#0F172A`（**15.37:1**） | `#2E2F36` / `rgba(255,255,255,0.16)` / `#FFFFFF`（**13.32:1**） |
+| **锁定组件二次确认卡（`.sd-locked-confirm-card`）** | `#FCEFD6` / `rgba(154,77,0,0.42)` / 标题 `#7A3E00`（**7.33:1**）· 正文 `#0F172A`（**15.69:1**） | `#3A2E1B` / `rgba(255,179,64,0.46)` / 标题 `#FFD97D`（**9.75:1**）· 正文 `#FFFFFF`（**13.24:1**） |
+| **确认主钮 / 次钮与撤销/顶栏轻胶囊** | 主钮 `#9A4D00` + `#FFFFFF`（**6.11:1**）；次钮与轻胶囊 `#E6E8EE` + `#0F172A`（**14.57:1**） | 主钮 `#FFB340` + `#0F172A`（**10.01:1**）；次钮与轻胶囊 `#383942` + `#FFFFFF`（**11.46:1**） |
+| **4 态工具步骤胶囊（`.sd-tool-chip`）** | 见 §5.5.4 表末列实面色组（**8.45–9.02:1**） | 见 §5.5.4 表末列实面色组（**10.51–11.30:1**） |
+
+- **`reducedMotion: true`**：取消对话面板展开/收起弹簧缩放与纵向位移（改 `120ms linear` 纯 `opacity` 淡入淡出，`transform: none`）；取消消息气泡与确认卡入场位移、取消 `running` 工具胶囊脉冲动画（改静态实心强调色圆点）；取消按钮按压缩放，消息滚底改用瞬时定位。
+
+---
+
+### 5.6 流体弹簧微动效精确参数表
 
 > 性能硬约束：所有动效仅允许作用于 `transform` 与 `opacity`（GPU 合成层），严禁对 `backdrop-filter`、`width`/`height` 或 `box-shadow` 做逐帧关键帧动画。
 
@@ -572,6 +696,8 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **右键菜单弹出 / 收起** | 进 `130ms` / 出 `90ms` | 进 `cubic-bezier(0.2, 1.04, 0.32, 1)`；出 `ease-in` | `520 / 36 / 0.8` | 进 `opacity: 0 → 1, scale(0.96) → scale(1)`（原点锚定光标侧）；出纯 `opacity: 1 → 0` |
 | **编辑模式进出 & 顶部双胶囊（「AI 美化布局」/「完成」）** | 进 `160ms` / 出 `120ms` | 进 `cubic-bezier(0.22, 1.08, 0.36, 1)`；出 `ease-out` | `460 / 34 / 0.85` | 顶部双胶囊组 `opacity: 0 → 1, translateY(-8px) scale(0.95) → translateY(0) scale(1)`；圆标与缩放柄 `opacity: 0 → 1, scale(0.85) → scale(1)` |
 | **四阶段可视化审校进度胶囊** | 进 `160ms` / 阶段推进 `260ms` / 终态停留 `2400ms` / 出 `200ms` | 进 `cubic-bezier(0.22, 1.08, 0.36, 1)`；推进/出 `ease-out` | `460 / 34 / 0.85` | 胶囊 `opacity: 0 → 1, translateY(6px) → translateY(0)`；底部 `2px` 进度条以 `transform: scaleX(0.25 | 0.55 | 0.82 | 1.0)`（`transform-origin: left`）零重排平滑推进，当前阶段点 `1800ms` 呼吸脉冲 |
+| **悬浮对话助手面板展开 / 收起（`.sd-assistant-thread`）** | 进 `180ms` / 出 `130ms` | 进 `cubic-bezier(0.22, 1.08, 0.36, 1)`；出 `cubic-bezier(0.4, 0, 0.2, 1)` | `440 / 32 / 0.85` | 锚点底部居中（`transform-origin: bottom center`）：进 `opacity: 0 → 1, translateY(8px) scale(0.98) → translateY(0) scale(1)`；出 `opacity: 1 → 0, translateY(0) scale(1) → translateY(6px) scale(0.985)` |
+| **对话消息气泡 / 锁定确认卡入场 & 工具胶囊运行脉冲** | 气泡入 `150ms`；脉冲 `1400ms` 循环 | 气泡 `cubic-bezier(0.22, 1, 0.36, 1)`；脉冲 `ease-in-out infinite` | 气泡 `460 / 36 / 0.85` | 新消息气泡与确认卡 `opacity: 0 → 1, translateY(6px) → translateY(0)`；`running` 工具胶囊强调色圆点 `opacity: 1 ↔ 0.42, scale(1) ↔ scale(0.84)` |
 | **HUD 浮现（Enter）** | `150ms` | `cubic-bezier(0.22, 1.08, 0.36, 1)` | `480 / 34 / 0.8` | Scrim `opacity: 0 → 1`；Prompt Bar `opacity: 0 → 1, translateY(10px) scale(0.97) → translateY(0) scale(1)` |
 | **HUD 退场（Exit）** | `130ms` | `cubic-bezier(0.4, 0, 0.2, 1)` | 无过冲快收 | Scrim `opacity: 1 → 0`；Prompt Bar `opacity: 1 → 0, translateY(0) scale(1) → translateY(6px) scale(0.98)` |
 | **组件落位入场（Mount）** | `260ms` | `cubic-bezier(0.2, 1.06, 0.32, 1)` | `340 / 28 / 1.0` | `opacity: 0 → 1, scale(0.94) → scale(1)` |
@@ -580,12 +706,12 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **编辑态落锁圆标 & 自动锁定轻提示** | 落锁 `200ms`；提示入 `160ms` / 停留 `1800ms` / 出 `180ms` | 落锁 `cubic-bezier(0.18, 1.18, 0.32, 1)`；提示 `cubic-bezier(0.22, 1, 0.36, 1)` | 落锁 `420 / 24 / 0.8` | 锁定圆标 `scale(0.84) → scale(1)`；「已固定位置」胶囊 `translateY(6px) opacity: 0 → translateY(0) opacity: 1`（停留严格对齐 `DRAG_AUTO_LOCK_TOAST_MS: 1800`） |
 | **AI 生成思考态微光（Shimmer）** | `1800ms` 周期循环 | `linear infinite` | N/A | 沿 `115deg` 斜向平移伪元素流光带：`linear-gradient(115deg, transparent 30%, color-mix(in srgb, var(--sd-accent) 22%, rgba(255,255,255,0.28)) 50%, transparent 70%)`，`translateX(-100%) → translateX(100%)` |
 
-### 5.6 `reducedMotion == true` 无障碍降级规则
+### 5.7 `reducedMotion == true` 无障碍降级规则
 
 当 `ThemeState.reducedMotion === true` 或 `@media (prefers-reduced-motion: reduce)` 成立时，强制执行：
-1. **零位移与零弹簧缩放**：严格关闭所有缩放与位移变换——包括桌面小组件悬浮 `scale(1.02)`（Web 与原生 `NSGlassEffectView` 同步禁用缩放）、左侧文件夹按钮 `scale(1.08)`、右侧快捷按钮 `scale(1.05)`、按压缩放、右键菜单、编辑模式顶部双胶囊（「AI 美化布局」/「完成」）、锁圆标、HUD 与组件重排的一切 `scale`/`translate` 与弹性过冲（统一锁定 `transform: none`）。
-2. **统一柔和淡入淡出与静态边框反馈**：所有进退场、悬浮按钮提亮（如右侧按钮 `opacity: 0.82 → 1.0`）、`2×2` `inbox_dock` 操作浮囊显隐与卡片悬浮反馈仅保留柔和边框高光加强及纯 `opacity` 过渡，固定 `120ms linear`（右键菜单 `100ms linear`）。
-3. **关闭 AI 扫光、审校节点脉冲与端口呼吸动画**：停止思考态微光平移循环、四阶段审校进度节点脉冲与 `dev_ports` 运行指示点呼吸扩散动画，改以静态高亮细描边（`border-color: color-mix(in srgb, var(--sd-accent) 55%, transparent)`）、静态翡翠绿圆点、静态分阶段进度条宽度与明确文字状态指示进度。
+1. **零位移与零弹簧缩放**：严格关闭所有缩放与位移变换——包括桌面小组件悬浮 `scale(1.02)`（Web 与原生 `NSGlassEffectView` 同步禁用缩放）、左侧文件夹按钮 `scale(1.08)`、右侧快捷按钮 `scale(1.05)`、按压缩放、右键菜单、编辑模式顶部双胶囊（「AI 美化布局」/「完成」）、锁圆标、**悬浮对话助手面板（`.sd-assistant-thread`）展开/收起与气泡/确认卡入场**、HUD 与组件重排的一切 `scale`/`translate` 与弹性过冲（统一锁定 `transform: none`）。
+2. **统一柔和淡入淡出与静态边框反馈**：所有进退场（含 `.sd-assistant-thread` 与新消息淡现）、悬浮按钮提亮（如右侧按钮 `opacity: 0.82 → 1.0`）、`2×2` `inbox_dock` 操作浮囊显隐与卡片悬浮反馈仅保留柔和边框高光加强及纯 `opacity` 过渡，固定 `120ms linear`（右键菜单 `100ms linear`）；对话消息自动滚底切为瞬时定位（`behavior: "auto"`）。
+3. **关闭 AI 扫光、审校/工具脉冲与端口呼吸动画**：停止思考态微光平移循环、四阶段审校进度节点脉冲、**对话助手 `running` 工具胶囊强调色圆点脉冲**与 `dev_ports` 运行指示点呼吸扩散动画，改以静态高亮细描边（`border-color: color-mix(in srgb, var(--sd-accent) 55%, transparent)`）、静态实心状态圆点、静态分阶段进度条宽度与明确文字状态指示进度。
 
 ---
 
@@ -593,7 +719,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 ### 6.1 19 项 `--sd-*` 核心 Token 契约全表（100% 向后兼容）
 
-以下 19 项 CSS 变量与 [theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json) 保持 100% 键名与类型兼容，由前端主题引擎根据 `ThemeState` 实时计算并同步注入 Canvas `:root` 及所有沙箱微组件 `iframe`。在真机 `native` 模式（`reducedTransparency == false`）下，19 项变量照常注入以保证前景文字、强调色、同心圆角、字体栈与沙箱完全一致；同时通过第 1.6 节规则，仅桌面底层小组件（`.sd-glass-subtle`）将自身背景、模糊与阴影覆写为透明以交由底层 `NSGlassEffectView(.clear)` 独立折射，而叠加于小组件之上的浮层（右键菜单、历史抽屉、拖拽提升卡与顶层悬浮胶囊）在底层 `NSGlassEffectView(.regular)` 之外保留 Web 磨砂遮蔽层以阻断底层小组件与沙箱 `<iframe>` 文本穿透。
+以下 19 项 CSS 变量与 [theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json) 保持 100% 键名与类型兼容（升级悬浮对话助手面板零新增 Token 键名，维持契约零膨胀），由前端主题引擎根据 `ThemeState` 实时计算并同步注入 Canvas `:root` 及所有沙箱微组件 `iframe`。在真机 `native` 模式（`reducedTransparency == false`）下，19 项变量照常注入以保证前景文字、强调色、同心圆角、字体栈与沙箱完全一致；同时通过第 1.6 节规则，仅桌面底层小组件（`.sd-glass-subtle`）将自身背景、模糊与阴影覆写为透明以交由底层 `NSGlassEffectView(.clear)` 独立折射，而叠加于小组件之上的浮层（右键菜单、历史抽屉、悬浮对话助手面板、拖拽提升卡与顶层悬浮胶囊）在底层 `NSGlassEffectView(.regular)` 之外保留 Web 磨砂遮蔽层以阻断底层小组件与沙箱 `<iframe>` 文本穿透。
 
 | CSS Token | 暗色基准值 (`wallpaperTone: "dark"`, `L <= 0.22`) | 亮色基准值 (`wallpaperTone: "light"`, `L >= 0.75`) | 降低透明度降级态（暗 / 亮） |
 | :--- | :--- | :--- | :--- |
@@ -685,9 +811,9 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 ## 8. 视觉验收红线清单（QA `tests/visual/` 与真机验收核验标准）
 
-QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心矩阵：**2 套外观（Dark / Light） × 3 类壁纸（Dark / Light / Vibrant） × 3 种分辨率（1440×900 / 1728×1117 / 2560×1440）** + **4 种交互态（桌面卡片悬浮放大 / 右键菜单展开 / 编辑模式双胶囊 / AI 美化分阶段反馈）** + **2 项无障碍降级态（`reducedTransparency` / `reducedMotion`）**，逐项核对以下 **17 条红线**（任意一条不通过即判定视觉验收失败）：
+QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心矩阵：**2 套外观（Dark / Light） × 3 类壁纸（Dark / Light / Vibrant） × 3 种分辨率（1440×900 / 1728×1117 / 2560×1440）** + **6 种交互态（桌面卡片悬浮放大 / 右键菜单展开 / 编辑模式双胶囊 / AI 美化分阶段反馈 / 悬浮对话助手面板展开与工具轨迹 / 锁定组件二次确认卡）** + **2 项无障碍降级态（`reducedTransparency` / `reducedMotion`）**，逐项核对以下 **20 条红线**（任意一条不通过即判定视觉验收失败）：
 
-1. **[双层原生融合分层原则 & 浮层磨砂遮蔽]** 真机 `native` 模式（`reducedTransparency: false`）下，**仅桌面底层小组件卡片（`.sd-glass-subtle`）**在 DOM 计算样式中满足 `background-color: rgba(0, 0, 0, 0)` 且 `backdrop-filter: none`，由底层 `NSGlassEffectView(.clear)` 独立呈现真实硬件折射、零双重发灰；叠加于小组件之上的浮层——右键菜单（`.sd-context-menu`）、历史抽屉（`.sd-history-drawer`）、拖拽提升态 `.sd-glass-regular` 与顶层悬浮胶囊（`.sd-glass-pill`）——在 **`native` 与 `mock` 模式下**（`reducedTransparency: false`）均具备有效 `backdrop-filter`（`blur(28px) saturate(185%)`）与高可读磨砂遮蔽底色（右键菜单 `alpha >= 0.80`，浮层抽屉/拖拽提升卡/顶层胶囊 `alpha >= 0.74`）且 `text-shadow: none`，覆盖密集小组件文字或沙箱 `<iframe>` 时零文字穿透与混叠；全 DOM 巡检确认任意玻璃卡片与悬浮胶囊内部子元素保持零嵌套 `backdrop-filter`；浏览器 `mock` 亮色浅壁纸场景下，桌面底层卡片清玻璃基色不透明度 `<= 0.20`（饱和度统一 `175%`），壁纸纹理清晰可见、不呈乳白网页卡。
+1. **[双层原生融合分层原则 & 浮层磨砂遮蔽]** 真机 `native` 模式（`reducedTransparency: false`）下，**仅桌面底层小组件卡片（`.sd-glass-subtle`）**在 DOM 计算样式中满足 `background-color: rgba(0, 0, 0, 0)` 且 `backdrop-filter: none`，由底层 `NSGlassEffectView(.clear)` 独立呈现真实硬件折射、零双重发灰；叠加于小组件之上的浮层——右键菜单（`.sd-context-menu`）、历史抽屉（`.sd-history-drawer`）、悬浮对话助手面板（`.sd-assistant-thread`）、拖拽提升态 `.sd-glass-regular` 与顶层悬浮胶囊（`.sd-glass-pill`）——在 **`native` 与 `mock` 模式下**（`reducedTransparency: false`）均具备有效 `backdrop-filter`（`blur(28px) saturate(185%)`）与高可读磨砂遮蔽底色（右键菜单 `alpha >= 0.80`，浮层抽屉/对话面板/拖拽提升卡/顶层胶囊 `alpha >= 0.74`）且 `text-shadow: none`，覆盖密集小组件文字或沙箱 `<iframe>` 时零文字穿透与混叠；全 DOM 巡检确认任意玻璃卡片、悬浮对话面板与悬浮胶囊内部子元素保持零嵌套 `backdrop-filter`；浏览器 `mock` 亮色浅壁纸场景下，桌面底层卡片清玻璃基色不透明度 `<= 0.20`（饱和度统一 `175%`），壁纸纹理清晰可见、不呈乳白网页卡。
 2. **[桌面态极度纯净]** 桌面常态（`desktop`）画布除小组件本身外，**零调试状态条、零亮度/模式遥测胶囊、零全局刷新条**；真机模式不出现 `MockPreviewBar`。
 3. **[Apple Tinted Liquid Glass 彩色模块与可读性]** 六类模块准确落地对应微染色与专属图形（`project_pods` `#0A84FF`、`quick_note` `#FF9F0A`、`dev_ports` `#30D158`、`context_brief` `#8944FF`、`inbox_dock` `#32ADE6`、`blocks` `#5E5CE6`）；真机 `NSGlassEffectView.tintColor` 严格控制 `Light <= 0.10 / Dark <= 0.14` 低透，全壁纸下主/次文本、顶栏状态微胶囊与框架微标签对比度均 **≥ 4.5:1**。
 4. **[Apple WidgetKit 无冗余骨架与常态可单击按钮]** 桌面常态小组件**零窗口式标题栏、零网格坐标文字、零常态裸露锁图标、零整卡死灰厚重外包框**；卡片内子内衬卡/微胶囊均零嵌套 `backdrop-filter`；`project_pods` 英雄卡 `30×30px` 与次级行 `24×24px` 蓝文件夹按钮单击直达 Finder，右侧 Finder / iTerm2 按钮常态柔透可见（`opacity: 0.82–0.88`，`pointer-events: auto` 严禁遮断点击），悬浮升至 `1.0` + `scale(1.05–1.06)`。
@@ -699,11 +825,14 @@ QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心
 10. **[编辑模式双胶囊与交互达标]** 进入编辑模式后无全屏黑幕；卡片呈现柔和强调轮廓；左上角出现未被裁切的 `24×24px` 锁定/解锁圆标（锁定态实心强调色）；右下角出现贴合 `22px` 弧度的精致圆弧缩放手柄（`28×28px` 热区）；顶部居中 `top: 16px` 并排显示高度 `34px` 的「AI 美化布局」与「完成」双胶囊（间距 `8px`，均启用顶层胶囊磨砂遮蔽层）；拖拽/缩放时仅显示 `22px` 圆角吸附虚框；退出编辑态后所有编辑控件瞬间归零恢复纯净桌面。
 11. **[排版截断与等宽防抖]** Git 变更数、端口号、文件体积、美学评分与时间戳均渲染为 `SF Mono` + `tabular-nums`，数值位数变动时相邻元素零水平跳动；超长文本严格单行省略或限行截断，不撑破卡片边界。
 12. **[沙箱微组件 Bento 工具类注入与壳清洗]** 沙箱 `iframe` 自动消费 19 项 `--sd-*` Token 及 8 个 Bento CSS 工具类（`.sd-bento-grid` / `.sd-bento-tile` / `.sd-hero-value` / `.sd-sub-label` / `.sd-accent-pill` / `.sd-status-dot` / `.sd-progress-track` / `.sd-progress-fill`），强制剥离冗余 `<!DOCTYPE>/<html>/<body>` 嵌套，禁止双重留白与纯色网页框，暗/亮切换零滞后。
-13. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为 100% 不透明微染实面且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时关闭一切缩放变换、端口呼吸、审校节点脉冲与 AI 扫光动画，仅保留柔和边框与透明度变化；全 DOM 巡检确认任意玻璃卡片内部子元素（含英雄内衬、行卡、微胶囊、Bento 瓷砖及嵌套 `.sd-glass-pill`）零嵌套 `backdrop-filter`。
+13. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为 100% 不透明微染实面（含对话面板 `#FAFAFC` / `#242428` 及内衬气泡/确认卡实面）且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时关闭一切缩放变换、端口呼吸、审校与对话工具脉冲、对话面板弹簧缩放及 AI 扫光动画，仅保留柔和边框与透明度变化；全 DOM 巡检确认任意玻璃卡片与对话面板内部子元素（含英雄内衬、行卡、微胶囊、Bento 瓷砖、消息气泡、`.sd-tool-chip`、`.sd-locked-confirm-card` 及嵌套 `.sd-glass-pill`）零嵌套 `backdrop-filter`。
 14. **[4-4-4 黄金 Bento 构图与反锯齿对齐]** 默认 12×8 布局总占位严格 `<= 36` 格（`<= 38%` 覆盖率），左轨 `w-project-pods (0,0,4×3)` + `w-context-brief (0,3,4×2)` 齐平 `col 0..3`，右轨 `w-dev-ports (8,0,4×2)` + 双联方砖 `w-inbox-dock (8,2,2×2)` & `w-quick-note (10,2,2×2)` 齐平 `col 8..11`，彻底无 `col 8→9→10` 锯齿错位、无 1 格孤缝，中央焦点区 `col 4..7 × row 2..5` 保持 100% 净空。
 15. **[五大组件与通用积木反单调富质感达标]** 在 `1440×900` 最小基准屏下核验：① `project_pods` 具备顶栏状态胶囊、首条 Spotlight 英雄卡（`30×30` 渐变蓝徽标 + `14px` 粗体 + 热度微条）与次级行且底部无大块空洞；② `dev_ports` 具备在线计数呼吸胶囊、大号等宽 `:5173`、柔和行卡与 8 档框架差异化彩色微标签；③ `context_brief` 具备来源微光胶囊、左侧 `2.5px` 渐变流光竖条，且在 `h=2` 紧凑态底部始终呈现 2 列可点击 Bento 主线微卡芯片；④ `inbox_dock` 具备数量微标、`26×26` 分类彩色渐变徽标与两行信息，在 `2×2` 窄宽下零裁切且悬浮顺畅显示操作浮囊；⑤ `quick_note` 具备暖金渐变顶带 + 便签徽标 + 一键复制微钮 + 暖色内衬正文区；⑥ `blocks` 具备 AI 靛蓝微染、图标标题、`metric` 柔光瓷砖、`progress` 流光进度条与 `horizontal` 等宽 Bento 网格。
 16. **[五维 100 分美学评审门禁]** 确定性评分器（`LayoutAestheticEvaluator`）与多模态 `Vision Critic` 严格按 `25 / 20 / 20 / 20 / 15` 权重计算总分；默认 4-4-4 布局得分 `>= 90`；任何 `< 82` 分或命中 P0 缺陷的候选方案必须自动进入精修循环（最多 2 轮）且绝不侵犯已锁定锚点。
 17. **[HUD / 编辑态分阶段审校反馈]** 触发生成或点击「AI 美化布局」后，顶层状态胶囊清晰依次展示「构思版式 → 离屏渲染可视化审校 → （如触发）评分与自动精修 → 验证通过评分提示」四阶段节点、确定性进度条与 `SF Mono tabular-nums` 评分微胶囊，终态停留 `2400ms` 后平滑淡出。
+18. **[悬浮对话助手面板磨砂遮蔽、原生热区与空间视野]** `.sd-assistant-thread` 严格锚定于 `SmartPromptBar` 正上方 `10px` 居中，同宽 `max-width: 680px`、`max-height: min(44vh, 360px)` 且内部独立纵向滚动，桌面视口上方始终保留 ≥ 56% 净空视野让用户实时观察组件重排；启用 Web Frosted Occlusion Shield（Light `rgba(246,247,251,0.78)` / Dark `rgba(28,30,38,0.78)`，`backdrop-filter: blur(28px) saturate(185%)`，外圆角 `22px`，`text-shadow: none`），DOM 节点准确挂载 `data-hit-region="true"`、`data-hit-id="sd-assistant-thread"`、`data-corner-radius="22"`、`data-glass-style="regular"`；全面板内部所有气泡、`.sd-tool-chip`、`.sd-locked-confirm-card` 与按钮计算样式均满足 `backdrop-filter: none` 与 `box-shadow: none`。
+19. **[对话消息层次、4 态工具步骤胶囊、撤销与锁定二次确认卡]** 紧凑顶栏含 `SparklesIcon 13px` + `AI 桌面助手`（`12px semibold`）+ 可选焦点微标及右侧 `24px` 高「新对话」「收起」胶囊；用户气泡右对齐（`max-width: 82%`，圆角 `12px`，强调色低透底 Light `0.12` / Dark `0.20`），助手气泡左对齐（`max-width: 92%`，圆角 `12px`，中性柔透底 Light `0.045` / Dark `0.06`，正文 `13px / 19px`）；`.sd-tool-chip` 高 `20px`、`11px SF Pro + SF Mono` 准确区分 `running`（脉冲强调点）、`completed`（翡翠绿）、`skipped_locked`（琥珀锁标）、`failed`（珊瑚红）4 态且全壁纸对比度 ≥ 4.5:1；`canUndo == true` 时底部操作栏呈现 `24px` 高「↩ 撤销此次调整」胶囊并支持回滚；存在 `pendingConfirmation` 时展示圆角 `10px` 暖琥珀 `.sd-locked-confirm-card`（Light `rgba(255,159,10,0.10)` / Dark `rgba(255,159,10,0.14)`，描边 `0.5px solid rgba(255,159,10,0.34)`），内含锁图标、涉锁组件名列表与对比度 ≥ 4.5:1 的「确认一并处理」「保持锁定」双胶囊按钮。
+20. **[多意图 SmartPromptBar、`Esc` 分层退出与对话无障碍降级]** `SmartPromptBar` 展示多意图默认占位文案与 4 类高频建议芯片（仅保留时钟/清理、美化整理布局、设计模拟时钟、检查桌面排版），右键微调保留 `🎯 <组件名>` 锚定胶囊；`Esc` 严格按「菜单 → 抽屉 → 收起对话面板 → 取消微调锚定 → 退出编辑态 → 退出 HUD」分层退出，绝不误清空会话；`reducedTransparency: true` 下对话面板切为 Light `#FAFAFC` / Dark `#242428` 实面且气泡、确认卡与工具胶囊实面对比度全员 **≥ 6:1**、零 `backdrop-filter`；`reducedMotion: true` 下取消面板展开弹簧缩放、气泡位移动画与 `running` 工具胶囊脉冲，仅保留 `120ms linear` 纯透明度淡入淡出。
 
 ---
 

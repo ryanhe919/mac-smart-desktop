@@ -1,0 +1,206 @@
+// 定义对话式桌面 Agent 步进决策、十二工具强类型参数、锁定挂起态与会话历史模型。
+import Foundation
+import SmartDesktopCore
+
+/// 表示单次移动或缩放工具调用指定的目标组件标识与期望网格矩形。
+public struct AgentGridPlacement: Sendable, Equatable {
+    public let widgetId: String
+    public let rect: GridRect
+
+    /// 使用目标组件标识与网格矩形初始化单条移动缩放条目。
+    public init(widgetId: String, rect: GridRect) {
+        self.widgetId = widgetId
+        self.rect = rect
+    }
+}
+
+/// 封装十二个正交原子工具在单一信任边界校验解码后的强类型入参枚举。
+public enum AgentToolArguments: Sendable, Equatable {
+    case listWidgets(includeArchived: Bool)
+    case getWidgetDetail(widgetId: String)
+    case captureWidgetSnapshot(widgetId: String)
+    case captureDesktopSnapshot
+    case archiveWidgets(widgetIds: [String])
+    case restoreWidgets(widgetIds: [String], locked: Bool)
+    case deleteWidgets(widgetIds: [String])
+    case setWidgetLock(widgetIds: [String], locked: Bool)
+    case moveResizeWidgets(placements: [AgentGridPlacement])
+    case arrangeDesktopLayout(instruction: String?, includeLocked: Bool)
+    case designWidget(prompt: String, preferredGrid: GridRect?)
+    case beautifyOrEditWidget(widgetId: String, prompt: String, targetGrid: GridRect?)
+
+    /// 返回当前强类型参数对应的规范工具名称枚举。
+    public var toolName: AssistantToolName {
+        switch self {
+        case .listWidgets:
+            .listWidgets
+        case .getWidgetDetail:
+            .getWidgetDetail
+        case .captureWidgetSnapshot:
+            .captureWidgetSnapshot
+        case .captureDesktopSnapshot:
+            .captureDesktopSnapshot
+        case .archiveWidgets:
+            .archiveWidgets
+        case .restoreWidgets:
+            .restoreWidgets
+        case .deleteWidgets:
+            .deleteWidgets
+        case .setWidgetLock:
+            .setWidgetLock
+        case .moveResizeWidgets:
+            .moveResizeWidgets
+        case .arrangeDesktopLayout:
+            .arrangeDesktopLayout
+        case .designWidget:
+            .designWidget
+        case .beautifyOrEditWidget:
+            .beautifyOrEditWidget
+        }
+    }
+}
+
+/// 表示模型在单步决策中规划执行的一条强类型工具调用计划。
+public struct AgentPlannedToolCall: Sendable, Equatable {
+    public let callId: String
+    public let tool: AssistantToolName
+    public let arguments: AgentToolArguments
+
+    /// 使用调用标识、工具名称与强类型工具参数初始化计划调用模型。
+    public init(callId: String, tool: AssistantToolName, arguments: AgentToolArguments) {
+        self.callId = callId
+        self.tool = tool
+        self.arguments = arguments
+    }
+}
+
+/// 封装单步 Agent 推理经单一边界解码校验后的强类型步进决策结果。
+public struct AgentStepDecision: Sendable, Equatable {
+    public let thoughtSummary: String
+    public let toolCalls: [AgentPlannedToolCall]
+    public let finishAfterTools: Bool
+    public let finalReply: String?
+
+    /// 使用步骤意图摘要、规划工具调用列表、快路径收敛标记与可选回复初始化决策模型。
+    public init(
+        thoughtSummary: String,
+        toolCalls: [AgentPlannedToolCall],
+        finishAfterTools: Bool,
+        finalReply: String?
+    ) {
+        self.thoughtSummary = thoughtSummary
+        self.toolCalls = toolCalls
+        self.finishAfterTools = finishAfterTools
+        self.finalReply = finalReply
+    }
+}
+
+/// 保存在会话内存中待次轮用户二次确认后精准续作的锁定操作上下文。
+public struct PendingLockedAction: Sendable, Equatable {
+    public let confirmation: AssistantLockedConfirmation
+    public let pendingPlacements: [String: GridRect]
+    public let pendingLayoutPrompt: String?
+    public let createdAtMs: Int64
+
+    /// 使用锁定确认载荷、可选挂起移动坐标、布局指令与时间戳初始化挂起锁定动作。
+    public init(
+        confirmation: AssistantLockedConfirmation,
+        pendingPlacements: [String: GridRect] = [:],
+        pendingLayoutPrompt: String? = nil,
+        createdAtMs: Int64
+    ) {
+        self.confirmation = confirmation
+        self.pendingPlacements = pendingPlacements
+        self.pendingLayoutPrompt = pendingLayoutPrompt
+        self.createdAtMs = createdAtMs
+    }
+}
+
+/// 封装单个产生写操作的对话轮次与其操作前桌面检查点的绑定记录。
+public struct AgentTurnCheckpointRecord: Sendable, Equatable {
+    public let turnId: String
+    public let checkpoint: DesktopCheckpoint
+
+    /// 使用轮次标识与变更前桌面检查点初始化撤销栈记录。
+    public init(turnId: String, checkpoint: DesktopCheckpoint) {
+        self.turnId = turnId
+        self.checkpoint = checkpoint
+    }
+}
+
+/// 封装保存在会话多轮历史中的单轮精简问答与工具执行摘要记录（绝不含截图）。
+public struct AgentConversationTurn: Sendable, Equatable {
+    public let turnId: String
+    public let userMessage: String
+    public let assistantReply: String
+    public let toolSummaries: [String]
+    public let timestampMs: Int64
+
+    /// 使用轮次标识、用户消息、助手回复、工具摘要列表与时间戳初始化历史记录。
+    public init(
+        turnId: String,
+        userMessage: String,
+        assistantReply: String,
+        toolSummaries: [String],
+        timestampMs: Int64
+    ) {
+        self.turnId = turnId
+        self.userMessage = userMessage
+        self.assistantReply = assistantReply
+        self.toolSummaries = toolSummaries
+        self.timestampMs = timestampMs
+    }
+}
+
+/// 封装单次原子工具执行产生的摘要、模型观测文本、快照变更、临时截图与锁定挂起态。
+public struct AgentToolExecutionOutput: Sendable, Equatable {
+    public let summary: AssistantToolCallSummary
+    public let observationForModel: String
+    public let mutatedSnapshot: StateSnapshot?
+    public let capturedImage: LLMImageAttachment?
+    public let capturedWidgetId: String?
+    public let visualScore: Int?
+    public let pendingLockedAction: PendingLockedAction?
+    public let errorKind: String?
+
+    /// 使用工具摘要、模型观测文本及可选快照变更、多模态截图、视觉分与错误类型初始化输出。
+    public init(
+        summary: AssistantToolCallSummary,
+        observationForModel: String,
+        mutatedSnapshot: StateSnapshot? = nil,
+        capturedImage: LLMImageAttachment? = nil,
+        capturedWidgetId: String? = nil,
+        visualScore: Int? = nil,
+        pendingLockedAction: PendingLockedAction? = nil,
+        errorKind: String? = nil
+    ) {
+        self.summary = summary
+        self.observationForModel = observationForModel
+        self.mutatedSnapshot = mutatedSnapshot
+        self.capturedImage = capturedImage
+        self.capturedWidgetId = capturedWidgetId
+        self.visualScore = visualScore
+        self.pendingLockedAction = pendingLockedAction
+        self.errorKind = errorKind
+    }
+}
+
+/// 保存单轮 ReAct 编排迭代期间的累计工具摘要、观测、瞬时截图、视觉分与熔断状态。
+struct AgentLoopState {
+    var context: AgentTurnExecutionContext
+    var toolSummaries: [AssistantToolCallSummary] = []
+    var observations: [String] = []
+    var nextStepAttachments: [LLMImageAttachment] = []
+    var latestVisualScore: Int?
+    var latestPendingAction: PendingLockedAction?
+    var consecutiveFailureKey: String?
+    var consecutiveFailureCount: Int = 0
+}
+
+/// 汇总单步内所有工具执行后用于快路径收敛与熔断决策的布尔结果。
+struct AgentStepBatchOutcome {
+    var hadFailure: Bool = false
+    var hadSkippedLocked: Bool = false
+    var hasCapturedImage: Bool = false
+    var circuitBreakerReply: String?
+}

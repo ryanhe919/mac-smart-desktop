@@ -122,7 +122,13 @@ describe("SmartPromptBar desktop tweak auto-focus and clear button isolation", (
       await waitFor(() => {
         expect(screen.queryByLabelText(PROMPT_BAR_CONSTANTS.BAR_ARIA_LABEL)).toBeNull();
       });
-      expect(calls.some((item) => item.method === BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT)).toBe(false);
+      expect(
+        calls.some(
+          (item) =>
+            item.method === BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT ||
+            item.method === BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE,
+        ),
+      ).toBe(false);
     } finally {
       client.dispose();
     }

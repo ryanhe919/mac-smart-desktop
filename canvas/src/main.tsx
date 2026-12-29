@@ -7,6 +7,8 @@ import "@design-system/bentoWidgets.css";
 import "@design-system/blocksWidgets.css";
 import "@design-system/drawer.css";
 import "@design-system/promptAndSandbox.css";
+import "@design-system/assistantThread.css";
+import "@design-system/assistantControls.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";

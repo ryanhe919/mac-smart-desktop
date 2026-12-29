@@ -10,6 +10,94 @@ import constants
 from schema_validator import SchemaRegistry, validate_instance
 
 
+# 构造对话助手契约的六组安全负例校验清单。
+def build_assistant_negative_cases(
+    registry: SchemaRegistry,
+    repo_root: Path,
+    fixture: dict[str, Any],
+) -> list[tuple[str, dict[str, Any], Path, dict[str, Any]]]:
+    methods_path = repo_root / constants.METHODS_SCHEMA
+    events_path = repo_root / constants.EVENTS_SCHEMA
+    methods_defs = registry.load(methods_path)[constants.DEFS_KEY]
+    events_defs = registry.load(events_path)[constants.DEFS_KEY]
+    return [
+        (
+            "AssistantToolCallSummary 注入非法工具 run_shell",
+            methods_defs[constants.DEF_ASSISTANT_TOOL_CALL_SUMMARY],
+            methods_path,
+            {
+                "callId": constants.NEGATIVE_ASSISTANT_CALL_ID,
+                "tool": constants.NEGATIVE_FORBIDDEN_TOOL_NAME,
+                "status": "completed",
+                "summary": "should fail",
+                "affectedWidgetIds": [],
+            },
+        ),
+        (
+            "AssistantSendMessageResult 携带越界 visualScore=101",
+            methods_defs[constants.DEF_ASSISTANT_SEND_MESSAGE_RESULT],
+            methods_path,
+            {
+                "sessionId": constants.NEGATIVE_ASSISTANT_SESSION_ID,
+                "turnId": constants.NEGATIVE_ASSISTANT_TURN_ID,
+                "reply": constants.NEGATIVE_ASSISTANT_REPLY,
+                "toolCalls": [],
+                "canUndo": False,
+                "visualScore": constants.NEGATIVE_OVER_MAX_VISUAL_SCORE,
+                "pendingConfirmation": None,
+                "snapshot": fixture,
+            },
+        ),
+        (
+            "AssistantSendMessageParams 携带空 confirmLockedIds",
+            methods_defs[constants.DEF_ASSISTANT_SEND_MESSAGE_PARAMS],
+            methods_path,
+            {
+                "sessionId": constants.NEGATIVE_ASSISTANT_SESSION_ID,
+                "message": constants.NEGATIVE_ASSISTANT_MESSAGE,
+                "confirmLockedIds": [],
+            },
+        ),
+        (
+            "AssistantSendMessageParams 携带重复 confirmLockedIds",
+            methods_defs[constants.DEF_ASSISTANT_SEND_MESSAGE_PARAMS],
+            methods_path,
+            {
+                "sessionId": constants.NEGATIVE_ASSISTANT_SESSION_ID,
+                "message": constants.NEGATIVE_ASSISTANT_MESSAGE,
+                "confirmLockedIds": [
+                    constants.NEGATIVE_LOCKED_WIDGET_ID,
+                    constants.NEGATIVE_LOCKED_WIDGET_ID,
+                ],
+            },
+        ),
+        (
+            "AssistantProgressPayload 携带越界 stepIndex=99",
+            events_defs[constants.DEF_ASSISTANT_PROGRESS_PAYLOAD],
+            events_path,
+            {
+                "sessionId": constants.NEGATIVE_ASSISTANT_SESSION_ID,
+                "turnId": constants.NEGATIVE_ASSISTANT_TURN_ID,
+                "phase": "thinking",
+                "stepIndex": constants.NEGATIVE_OVER_MAX_STEP_INDEX,
+                "tool": None,
+                "callId": None,
+                "message": constants.NEGATIVE_ASSISTANT_MESSAGE,
+                "errorCode": None,
+            },
+        ),
+        (
+            "AssistantResetSessionResult 携带 cleared=false",
+            methods_defs[constants.DEF_ASSISTANT_RESET_SESSION_RESULT],
+            methods_path,
+            {
+                "sessionId": constants.NEGATIVE_ASSISTANT_SESSION_ID,
+                "cleared": False,
+            },
+        ),
+    ]
+
+
 # 通过构造负例验证互斥规则、未声明字段拦截与危险动作拦截切实生效。
 def validate_negative_contracts(registry: SchemaRegistry, repo_root: Path) -> list[str]:
     errors: list[str] = []
@@ -36,6 +124,7 @@ def validate_negative_contracts(registry: SchemaRegistry, repo_root: Path) -> li
         ("open_in_chrome 使用 file 协议", action_schema, caps_path, {"type": "open_in_chrome", "url": "file:///etc/passwd"}),
         ("ThemeState 使用非法强调色", theme_schema, theme_path, bad_theme),
     ]
+    cases.extend(build_assistant_negative_cases(registry, repo_root, fixture))
     for label, schema, base_path, payload in cases:
         if not validate_instance(registry, schema, base_path, payload, label):
             errors.append(f"负例校验失效（本应拒绝却通过）: {label}")
@@ -130,7 +219,30 @@ def check_rpc_and_event_closure(registry: SchemaRegistry, repo_root: Path) -> li
     return errors
 
 
-# 校验 widget.updateState、signal.refresh、action.invoke 与错误码的关键跨文件引用。
+# 校验对话助手工具单一真源枚举及跨文件 $ref 引用闭环无重复定义。
+def check_assistant_contract_refs(methods_defs: dict[str, Any], events_defs: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if constants.DEF_ASSISTANT_TOOL_NAME in methods_defs:
+        errors.append("methods.schema.json 违规重复定义了 AssistantToolName 枚举")
+    raw_tools = events_defs[constants.DEF_ASSISTANT_TOOL_NAME]["enum"]
+    tool_set = set(raw_tools)
+    if len(raw_tools) != len(tool_set) or tool_set != constants.EXPECTED_ASSISTANT_TOOLS:
+        errors.append(f"AssistantToolName 枚举集合与预期 12 工具不一致: {tool_set ^ constants.EXPECTED_ASSISTANT_TOOLS}")
+    if tool_set & constants.FORBIDDEN_SHELL_ACTIONS:
+        errors.append(f"AssistantToolName 违规包含 Shell 动作: {tool_set & constants.FORBIDDEN_SHELL_ACTIONS}")
+    ref_checks = [
+        (methods_defs[constants.DEF_ASSISTANT_TOOL_CALL_SUMMARY]["properties"]["tool"].get(constants.REF_KEY), constants.EXPECTED_ASSISTANT_TOOL_REF, "AssistantToolCallSummary.tool"),
+        (events_defs[constants.DEF_ASSISTANT_PROGRESS_PAYLOAD]["properties"]["errorCode"]["oneOf"][0].get(constants.REF_KEY), constants.EXPECTED_ERROR_CODE_REF, "AssistantProgressPayload.errorCode"),
+        (methods_defs[constants.DEF_ASSISTANT_SEND_MESSAGE_RESULT]["properties"]["snapshot"].get(constants.REF_KEY), constants.EXPECTED_STATE_SNAPSHOT_REF, "AssistantSendMessageResult.snapshot"),
+        (methods_defs[constants.DEF_ASSISTANT_UNDO_TURN_RESULT]["properties"]["snapshot"].get(constants.REF_KEY), constants.EXPECTED_STATE_SNAPSHOT_REF, "AssistantUndoTurnResult.snapshot"),
+    ]
+    for actual, expected, label in ref_checks:
+        if actual != expected:
+            errors.append(f"{label} 引用断链: 期望 {expected}，实际 {actual}")
+    return errors
+
+
+# 校验 widget.updateState、signal.refresh、action.invoke 与对话助手的关键跨文件引用。
 def check_method_ref_links(methods_defs: dict[str, Any], events_defs: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     checks = [
@@ -143,4 +255,5 @@ def check_method_ref_links(methods_defs: dict[str, Any], events_defs: dict[str, 
     for actual, expected, label in checks:
         if actual != expected:
             errors.append(f"{label} 引用断链: 期望 {expected}，实际 {actual}")
+    errors.extend(check_assistant_contract_refs(methods_defs, events_defs))
     return errors

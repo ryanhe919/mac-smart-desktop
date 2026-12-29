@@ -1,0 +1,263 @@
+// 验证对话助手跨端模型严格保留必填可空键及 DesktopStateService 与 M0SnapshotStore 的原子检查点恢复。
+import Foundation
+import SmartDesktopCore
+import Testing
+
+/// 覆盖对话助手 Bridge 模型编解码契约、枚举完整性与双存储检查点原子回滚的测试套件。
+@Suite
+@MainActor
+struct AssistantBridgeAndCheckpointTests {
+    /// 验证十五个 RPC 方法、六个事件主题与十二个对话工具及枚举总数与契约完全一致。
+    @Test
+    func assistantProtocolEnumsMatchSharedContractCounts() {
+        #expect(BridgeMethod.allCases.count == CoreTestConstants.expectedRPCMethodCount)
+        #expect(BridgeEventTopic.allCases.count == CoreTestConstants.expectedEventTopicCount)
+        #expect(AssistantToolName.allCases.count == CoreTestConstants.expectedAssistantToolCount)
+        #expect(AssistantProgressPhase.allCases.count == CoreTestConstants.expectedAssistantPhaseCount)
+        #expect(AssistantToolCallStatus.allCases.count == CoreTestConstants.expectedAssistantStatusCount)
+        #expect(AssistantLockedOperation.allCases.count == CoreTestConstants.expectedLockedOperationCount)
+        #expect(BridgeMethod.assistantSendMessage.rawValue == "assistant.sendMessage")
+        #expect(BridgeMethod.assistantUndoTurn.rawValue == "assistant.undoTurn")
+        #expect(BridgeMethod.assistantResetSession.rawValue == "assistant.resetSession")
+        #expect(BridgeEventTopic.assistantProgress.rawValue == "assistant.progress")
+    }
+
+    /// 验证 AssistantProgressPayload 编解码往返且空值键显式序列化为 JSON null。
+    @Test
+    func assistantProgressPayloadPreservesRequiredNullKeys() throws {
+        let nilPayload = AssistantProgressPayload(
+            sessionId: CoreTestConstants.assistantSessionId,
+            turnId: CoreTestConstants.assistantTurnId,
+            phase: .thinking,
+            stepIndex: CoreTestConstants.assistantStepIndexZero,
+            message: CoreTestConstants.assistantProgressText
+        )
+        let nilData = try JSONEncoder().encode(nilPayload)
+        let nilJSON = try JSONDecoder().decode(JSONObject.self, from: nilData)
+        #expect(nilJSON["tool"] == .null)
+        #expect(nilJSON["callId"] == .null)
+        #expect(nilJSON["errorCode"] == .null)
+        #expect(try JSONDecoder().decode(AssistantProgressPayload.self, from: nilData) == nilPayload)
+
+        let richPayload = AssistantProgressPayload(
+            sessionId: CoreTestConstants.assistantSessionId,
+            turnId: CoreTestConstants.assistantTurnId,
+            phase: .toolError,
+            stepIndex: CoreTestConstants.assistantStepIndexTwo,
+            tool: .archiveWidgets,
+            callId: CoreTestConstants.assistantCallId,
+            message: CoreTestConstants.assistantProgressText,
+            errorCode: .widgetLocked
+        )
+        let richData = try JSONEncoder().encode(richPayload)
+        #expect(try JSONDecoder().decode(AssistantProgressPayload.self, from: richData) == richPayload)
+    }
+
+    /// 验证 AssistantSendMessageResult 严格序列化必填 null 键且含确认卡与工具摘要时无损往返。
+    @Test
+    func assistantSendMessageResultPreservesNullKeysAndRoundTrips() throws {
+        let store = try makeMemoryStore()
+        let snapshot = store.currentSnapshot()
+        let minimal = AssistantSendMessageResult(
+            sessionId: CoreTestConstants.assistantSessionId,
+            turnId: CoreTestConstants.assistantTurnId,
+            reply: CoreTestConstants.assistantReplyText,
+            toolCalls: [],
+            canUndo: false,
+            visualScore: nil,
+            pendingConfirmation: nil,
+            snapshot: snapshot
+        )
+        let minimalData = try JSONEncoder().encode(minimal)
+        let minimalJSON = try JSONDecoder().decode(JSONObject.self, from: minimalData)
+        #expect(minimalJSON["visualScore"] == .null)
+        #expect(minimalJSON["pendingConfirmation"] == .null)
+        #expect(try JSONDecoder().decode(AssistantSendMessageResult.self, from: minimalData) == minimal)
+
+        let rich = makeRichSendMessageResult(snapshot: snapshot)
+        let richData = try JSONEncoder().encode(rich)
+        #expect(try JSONDecoder().decode(AssistantSendMessageResult.self, from: richData) == rich)
+    }
+
+    /// 验证对话助手三条 RPC 参数、撤销结果与重置结果模型无损编解码往返。
+    @Test
+    func assistantRPCParamsUndoAndResetModelsRoundTrip() throws {
+        let store = try makeMemoryStore()
+        let sendParams = AssistantSendMessageParams(
+            sessionId: CoreTestConstants.assistantSessionId,
+            message: CoreTestConstants.assistantMessageText,
+            focusedWidgetId: CoreTestConstants.expectedQuickNoteId,
+            confirmLockedIds: [CoreTestConstants.expectedProjectPodsId]
+        )
+        let sendData = try JSONEncoder().encode(sendParams)
+        #expect(try JSONDecoder().decode(AssistantSendMessageParams.self, from: sendData) == sendParams)
+
+        let undoParams = AssistantUndoTurnParams(
+            sessionId: CoreTestConstants.assistantSessionId,
+            turnId: CoreTestConstants.assistantTurnId
+        )
+        let undoData = try JSONEncoder().encode(undoParams)
+        #expect(try JSONDecoder().decode(AssistantUndoTurnParams.self, from: undoData) == undoParams)
+
+        let undoResult = AssistantUndoTurnResult(
+            sessionId: CoreTestConstants.assistantSessionId,
+            undoneTurnId: CoreTestConstants.assistantTurnId,
+            reply: CoreTestConstants.assistantUndoReplyText,
+            canUndo: false,
+            snapshot: store.currentSnapshot()
+        )
+        let undoResultData = try JSONEncoder().encode(undoResult)
+        #expect(try JSONDecoder().decode(AssistantUndoTurnResult.self, from: undoResultData) == undoResult)
+
+        let resetParams = AssistantResetSessionParams(sessionId: CoreTestConstants.assistantSessionId)
+        let resetResult = AssistantResetSessionResult(sessionId: CoreTestConstants.assistantSessionId)
+        let resetParamsData = try JSONEncoder().encode(resetParams)
+        let resetResultData = try JSONEncoder().encode(resetResult)
+        #expect(try JSONDecoder().decode(AssistantResetSessionParams.self, from: resetParamsData) == resetParams)
+        #expect(try JSONDecoder().decode(AssistantResetSessionResult.self, from: resetResultData) == resetResult)
+        #expect(resetResult.cleared == true)
+    }
+
+    /// 验证 DesktopStateService.restoreCheckpoint 在磁盘 SQLite 中原子恢复已归档与删除项并清除新组件。
+    @Test
+    func desktopStateServiceRestoreCheckpointRollsBackSQLiteAtomically() throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let dbURL = dir.appendingPathComponent(CoreTestConstants.checkpointDBFileName)
+        let timeZone = try #require(TimeZone(identifier: CoreTestConstants.testTimeZoneIdentifier))
+
+        let checkpoint = try mutateAndRestoreSQLiteCheckpoint(dbURL: dbURL, timeZone: timeZone)
+        let reopenedDB = try SQLiteDatabase(url: dbURL)
+        let reopened = try DesktopStateService(database: reopenedDB, timeZoneProvider: { timeZone })
+        let persisted = reopened.currentSnapshot()
+
+        #expect(Set(persisted.widgets.map(\.id)) == Set(checkpoint.activeWidgets.map(\.id)))
+        #expect(persisted.archivedWidgets.isEmpty)
+        #expect(reopened.widget(id: CoreTestConstants.checkpointNewWidgetId) == nil)
+        #expect(reopened.widget(id: M1SeedConstants.devPortsId)?.status == .active)
+        #expect(reopened.widget(id: M1SeedConstants.inboxDockId)?.status == .active)
+    }
+
+    /// 验证 M0SnapshotStore.restoreCheckpoint 原子还原变更前活跃与历史组件并更新时间戳。
+    @Test
+    func m0SnapshotStoreRestoreCheckpointRevertsArchiveDeleteAndInsert() throws {
+        let store = try makeMemoryStore()
+        let before = store.currentSnapshot()
+        let checkpoint = DesktopCheckpoint(
+            activeWidgets: before.widgets,
+            archivedWidgets: before.archivedWidgets,
+            capturedAtMs: CoreTestConstants.initialClockMs
+        )
+        _ = try store.archiveWidget(widgetId: M0SeedConstants.projectsWidgetId)
+        _ = try store.deleteWidget(widgetId: M0SeedConstants.quickNoteWidgetId)
+        let created = makePostCheckpointWidget(timestampMs: CoreTestConstants.advancedClockMs)
+        _ = try store.upsertGeneratedWidget(created, isNew: true)
+        #expect(store.widget(id: CoreTestConstants.checkpointNewWidgetId) != nil)
+
+        let restored = try store.restoreCheckpoint(
+            checkpoint,
+            updatedAtMs: CoreTestConstants.checkpointUpdatedAtMs
+        )
+        #expect(restored.widgets == checkpoint.activeWidgets)
+        #expect(restored.archivedWidgets == checkpoint.archivedWidgets)
+        #expect(restored.generatedAt == CoreTestConstants.checkpointUpdatedAtMs)
+        #expect(store.widget(id: CoreTestConstants.checkpointNewWidgetId) == nil)
+    }
+
+    /// 在磁盘 SQLite 服务上执行归档、删除、新建再调用检查点恢复并返回原始检查点快照。
+    private func mutateAndRestoreSQLiteCheckpoint(
+        dbURL: URL,
+        timeZone: TimeZone
+    ) throws -> DesktopCheckpoint {
+        let database = try SQLiteDatabase(url: dbURL)
+        let service = try DesktopStateService(database: database, timeZoneProvider: { timeZone })
+        let initial = service.currentSnapshot()
+        let checkpoint = DesktopCheckpoint(
+            activeWidgets: initial.widgets,
+            archivedWidgets: initial.archivedWidgets,
+            capturedAtMs: CoreTestConstants.initialClockMs
+        )
+        _ = try service.archiveWidget(widgetId: M1SeedConstants.devPortsId)
+        _ = try service.deleteWidget(widgetId: M1SeedConstants.inboxDockId)
+        let added = makePostCheckpointWidget(timestampMs: CoreTestConstants.advancedClockMs)
+        _ = try service.upsertGeneratedWidget(added, isNew: true)
+        #expect(service.widget(id: CoreTestConstants.checkpointNewWidgetId) != nil)
+
+        let restored = try service.restoreCheckpoint(
+            checkpoint,
+            updatedAtMs: CoreTestConstants.checkpointUpdatedAtMs
+        )
+        #expect(restored.widgets == checkpoint.activeWidgets)
+        #expect(restored.archivedWidgets == checkpoint.archivedWidgets)
+        #expect(restored.generatedAt == CoreTestConstants.checkpointUpdatedAtMs)
+        return checkpoint
+    }
+
+    /// 构造包含工具摘要、视觉分与涉锁二次确认对象的完整对话响应测试样本。
+    private func makeRichSendMessageResult(snapshot: StateSnapshot) -> AssistantSendMessageResult {
+        let summary = AssistantToolCallSummary(
+            callId: CoreTestConstants.assistantCallId,
+            tool: .archiveWidgets,
+            status: .skippedLocked,
+            summary: CoreTestConstants.assistantToolSummaryText,
+            affectedWidgetIds: [CoreTestConstants.expectedProjectPodsId]
+        )
+        let confirmation = AssistantLockedConfirmation(
+            operation: .archive,
+            widgetIds: [CoreTestConstants.expectedProjectPodsId],
+            widgetTitles: ["活跃项目"],
+            promptText: CoreTestConstants.assistantConfirmPromptText
+        )
+        return AssistantSendMessageResult(
+            sessionId: CoreTestConstants.assistantSessionId,
+            turnId: CoreTestConstants.assistantTurnId,
+            reply: CoreTestConstants.assistantReplyText,
+            toolCalls: [summary],
+            canUndo: true,
+            visualScore: CoreTestConstants.assistantVisualScore,
+            pendingConfirmation: confirmation,
+            snapshot: snapshot
+        )
+    }
+
+    /// 构造检查点之后新建用于验证回滚清除的临时小组件实例。
+    private func makePostCheckpointWidget(timestampMs: Int64) -> WidgetInstance {
+        WidgetInstance(
+            id: CoreTestConstants.checkpointNewWidgetId,
+            title: CoreTestConstants.checkpointNewWidgetTitle,
+            source: .userPrompt,
+            status: .active,
+            locked: false,
+            sizeHint: .small,
+            grid: GridRect(x: 4, y: 0, w: 2, h: 2),
+            priorityScore: 0.9,
+            userPrompt: CoreTestConstants.assistantMessageText,
+            capabilities: WidgetCapabilities(subscriptions: [], actions: [], storage: true),
+            state: [:],
+            version: 1,
+            createdAt: timestampMs,
+            updatedAt: timestampMs,
+            lastInteractedAt: timestampMs,
+            payload: .schema(
+                .quickNote(QuickNoteConfig(placeholder: "tmp", monospace: false, copyable: true))
+            )
+        )
+    }
+
+    /// 构造带固定时钟的内存状态存储夹具。
+    private func makeMemoryStore() throws -> M0SnapshotStore {
+        let fixedDate = Date(timeIntervalSince1970: CoreTestConstants.initialClockSeconds)
+        let timeZone = try #require(TimeZone(identifier: CoreTestConstants.testTimeZoneIdentifier))
+        return M0SnapshotStore(nowProvider: { fixedDate }, timeZoneProvider: { timeZone })
+    }
+
+    /// 创建用于磁盘 SQLite 检查点回滚测试的独立临时目录。
+    private func makeTempDirectory() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "\(CoreTestConstants.checkpointDirPrefix)\(UUID().uuidString)",
+            isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+}

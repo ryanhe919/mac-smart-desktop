@@ -113,4 +113,28 @@ export const E2E_CONSTANTS = {
     "w-inbox-dock",
     "w-quick-note",
   ] as const, // 共享夹具五张活跃小组件完整标识列表
+  ASSISTANT_THREAD_ARIA: "AI 桌面助手对话流", // 悬浮对话助手面板无障碍区域名称
+  ASSISTANT_THREAD_HIT_ID: "sd-assistant-thread", // 悬浮对话助手面板原生热区标识
+  ASSISTANT_CHIP_DESIGN_CLOCK_ARIA: "填充示例需求：设计模拟时钟", // 设计模拟时钟多意图建议芯片无障碍标签
+  ASSISTANT_CHIP_LABELS: [
+    "仅保留时钟/清理",
+    "美化整理布局",
+    "设计模拟时钟",
+    "检查桌面排版",
+  ] as const, // HUD 默认态预期展示的四类多意图建议芯片文案集合
+  ASSISTANT_DEFAULT_PLACEHOLDER: "描述你想做的调整：移除多余组件、整理布局、设计或美化小组件…", // 多意图默认占位文案
+  ASSISTANT_KEEP_CLOCK_PROMPT: "移除多余的组件，只保留带表盘的时钟", // 核心回归清理多余组件指令
+  ASSISTANT_CONFIRM_LOCKED_LABEL: "确认一并处理", // 锁定二次确认卡主确认按钮文案
+  ASSISTANT_KEEP_LOCKED_LABEL: "保持锁定", // 锁定二次确认卡次操作按钮文案
+  ASSISTANT_UNDO_ARIA: "撤销此次桌面调整", // 助手气泡底栏一键撤销按钮无障碍标签
+  ASSISTANT_UNDONE_LABEL: "已撤销", // 撤销完成后的禁用状态标签文案
+  ASSISTANT_NEW_CHAT_ARIA: "开启新对话并清空历史", // 紧凑顶栏新对话清空按钮无障碍标签
+  ASSISTANT_COLLAPSE_ARIA: "收起对话流面板", // 紧凑顶栏收起面板按钮无障碍标签
+  ASSISTANT_EXPAND_ARIA: "展开 AI 桌面助手对话流", // 折叠态重展对话轻胶囊无障碍标签
+  ASSISTANT_LOCKED_PROJECT_TITLE: "活跃项目", // 锁定确认卡中项目舱预期展示标题
+  ASSISTANT_LOCKED_NOTE_TITLE: "调试命令速记", // 锁定确认卡中速记便签预期展示标题
+  ASSISTANT_CLOCK_SELECTOR: '[data-widget-id^="w-clock-"]', // 新建模拟时钟组件宿主选择器
+  ASSISTANT_AFTER_CLOCK_COUNT: 6, // 新建模拟时钟后的预期桌面活跃组件总数
+  ASSISTANT_AFTER_UNLOCKED_CLEANUP_COUNT: 3, // 收纳未锁定项后保留时钟与两锁定项的总数
+  ASSISTANT_ONLY_CLOCK_COUNT: 1, // 确认一并收纳锁定项后仅保留模拟时钟的总数
 } as const;

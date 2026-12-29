@@ -19,6 +19,17 @@ extension DesktopStateService {
         return try updateExistingGeneratedWidget(widget)
     }
 
+    /// 原子恢复检查点中的全部活跃与历史抽屉组件并清除检查点之后新建的组件。
+    @discardableResult
+    public func restoreCheckpoint(_ checkpoint: DesktopCheckpoint, updatedAtMs: Int64) throws -> StateSnapshot {
+        let allWidgets = checkpoint.activeWidgets + checkpoint.archivedWidgets
+        try widgetRepository.replaceAll(with: allWidgets)
+        snapshot.widgets = checkpoint.activeWidgets
+        snapshot.archivedWidgets = checkpoint.archivedWidgets
+        snapshot.generatedAt = max(snapshot.generatedAt, updatedAtMs)
+        return snapshot
+    }
+
     /// 为新建生成组件求解绕开全部锁定锚点的网格空位并原子落盘 SQLite。
     private func insertNewGeneratedWidget(_ widget: WidgetInstance) throws -> StateSnapshot {
         let resolution = try layoutSolver.findPlacement(

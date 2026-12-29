@@ -1,7 +1,38 @@
 // 渲染 HUD 与编辑态复用的四阶段可视化审校进度胶囊、阶段点阵、GPU 进度条与评分徽标。
 import type { PlannerStatusPayload } from "@bridge/types";
+import type { AssistantLiveToolStep } from "@store/assistantState";
 import { useEffect, useRef, useState } from "react";
-import { PROMPT_BAR_CONSTANTS, REVIEW_REFINE_KEYWORDS, REVIEW_STEP_INDICES } from "./constants";
+import {
+  ASSISTANT_THREAD_CONSTANTS,
+  ASSISTANT_TOOL_LABELS,
+  PROMPT_BAR_CONSTANTS,
+  REVIEW_REFINE_KEYWORDS,
+  REVIEW_STEP_INDICES,
+} from "./constants";
+
+/** 当对话面板不可见且助手后台执行中时合成单行进度胶囊所需的状态载荷。 */
+export function resolveAssistantStatusPayload(
+  plannerStatus: PlannerStatusPayload,
+  isAssistantBusy: boolean,
+  liveToolProgress: readonly AssistantLiveToolStep[],
+  liveThinkingMessage: string | null,
+): PlannerStatusPayload {
+  if (!isAssistantBusy) {
+    return plannerStatus;
+  }
+  const latestStep = liveToolProgress[liveToolProgress.length - 1];
+  const message =
+    latestStep !== undefined
+      ? `${ASSISTANT_TOOL_LABELS[latestStep.tool]}：${latestStep.summary}`
+      : (liveThinkingMessage ?? ASSISTANT_THREAD_CONSTANTS.THINKING_FALLBACK_LABEL);
+  return {
+    state: latestStep !== undefined ? "generating" : "thinking",
+    requestId: ASSISTANT_THREAD_CONSTANTS.COLLAPSED_BUSY_REQUEST_ID,
+    targetWidgetId: null,
+    message,
+    errorCode: null,
+  };
+}
 
 /** 解析后的单帧可视化审校阶段展示模型。 */
 interface VisualReviewStageModel {

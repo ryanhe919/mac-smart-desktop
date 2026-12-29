@@ -46,6 +46,25 @@ export const BRIDGE_CONSTANTS = {
   MOCK_BENTO_LEFT_RAIL_X: 0, // 4-4-4 黄金 Bento 左轨标准起始列索引
   MOCK_BENTO_RIGHT_RAIL_X: 8, // 4-4-4 黄金 Bento 右轨标准起始列索引
   MOCK_BENTO_RIGHT_HALF_X: 10, // 4-4-4 黄金 Bento 右轨右半方砖起始列索引
+  MAX_CALL_ID_LENGTH: 64, // 工具调用关联编号最大字符长度上限
+  MAX_ASSISTANT_SUMMARY_LENGTH: 200, // 工具摘要与实时进度消息最大字符长度上限
+  MAX_ASSISTANT_REPLY_LENGTH: 2000, // 对话助手单轮自然语言回复最大字符长度上限
+  MAX_ASSISTANT_UNDO_REPLY_LENGTH: 240, // 撤销回滚与锁定确认提示文本最大字符长度上限
+  MAX_WIDGET_TITLE_LENGTH: 80, // 锁定确认卡中单个小组件标题最大字符长度上限
+  MAX_ASSISTANT_STEP_INDEX: 20, // 单轮助手进度事件允许的最大步骤索引上限
+  MAX_VISUAL_SCORE: 100, // 可视化美学评分百分制满分上限
+  MOCK_ASSISTANT_MAX_CHECKPOINTS: 10, // Mock 对话助手单会话最多保留的可撤销轮次检查点数量
+  MOCK_ASSISTANT_TURN_ID_PREFIX: "turn-mock-", // Mock 对话助手轮次标识符递增前缀
+  MOCK_ASSISTANT_CALL_ID_PREFIX: "call-mock-", // Mock 对话助手工具调用标识符递增前缀
+  MOCK_ASSISTANT_CLOCK_WIDGET_PREFIX: "w-clock-", // Mock 对话助手新建模拟时钟组件标识前缀
+  MOCK_ASSISTANT_CLOCK_TITLE: "极简模拟时钟", // Mock 对话助手默认创建的模拟时钟组件标题
+  MOCK_ASSISTANT_CREATE_SCORE: 92, // Mock 对话助手新建小组件并通过视觉自检的确定性评分
+  MOCK_ASSISTANT_EDIT_SCORE: 93, // Mock 对话助手原地美化或微调小组件的确定性评分
+  MOCK_ASSISTANT_LAYOUT_SCORE: 94, // Mock 对话助手整桌 4-4-4 Bento 美化后的确定性评分
+  MOCK_ASSISTANT_INSPECT_PASS_SCORE: 91, // Mock 对话助手检查健康覆盖率桌面时的确定性美学评分
+  MOCK_ASSISTANT_INSPECT_WARN_SCORE: 78, // Mock 对话助手检查超覆盖率桌面时的确定性美学评分
+  MOCK_ASSISTANT_RESIZE_MIN_SPAN: 2, // Mock 助手缩放单个小组件时允许的最小网格跨度
+  MOCK_ASSISTANT_RESIZE_DELTA: 1, // Mock 助手单次放大或缩小组件的网格增量单元数
 } as const;
 
 /** Bridge 通信封包类型常量表。 */
@@ -69,6 +88,9 @@ export const BRIDGE_METHODS = {
   WIDGET_DELETE: "widget.delete", // 永久删除指定小组件
   SIGNAL_REFRESH: "signal.refresh", // 手动触发指定或全部本地信号采集刷新
   ACTION_INVOKE: "action.invoke", // 触发受控白名单原生安全动作
+  ASSISTANT_SEND_MESSAGE: "assistant.sendMessage", // 向对话式桌面助手发送一轮自然语言消息或确认指令
+  ASSISTANT_UNDO_TURN: "assistant.undoTurn", // 撤销对话助手最近或指定轮次的桌面变更检查点
+  ASSISTANT_RESET_SESSION: "assistant.resetSession", // 重置对话助手会话上下文、确认态与撤销栈
 } as const;
 
 /** Native 推送至 Web 的全部标准事件主题名常量表。 */
@@ -78,6 +100,7 @@ export const BRIDGE_EVENT_TOPICS = {
   PLANNER_STATUS: "planner.status", // 自动规划与生成进度状态事件主题
   WINDOW_MODE_CHANGED: "window.modeChanged", // 窗口桌面态与 HUD 态切换事件主题
   THEME_UPDATED: "theme.updated", // 系统外观、壁纸感知与无障碍状态事件主题
+  ASSISTANT_PROGRESS: "assistant.progress", // 对话式桌面助手执行步骤的实时进度事件主题
 } as const;
 
 /** 跨端共享的机器可读领域错误码白名单列表。 */
@@ -120,6 +143,44 @@ export const PLANNER_STATES = ["idle", "thinking", "generating", "ready", "error
 /** 合法原生玻璃背板风格枚举值列表。 */
 export const HIT_REGION_GLASS_STYLES = ["clear", "regular", "none"] as const; // 与 methods.schema.json 对齐的热区原生玻璃样式集合
 
+/** 对话式桌面助手可调用的 12 个正交原子工具名称白名单列表。 */
+export const ASSISTANT_TOOL_NAMES = [
+  "list_widgets",
+  "get_widget_detail",
+  "capture_widget_snapshot",
+  "capture_desktop_snapshot",
+  "archive_widgets",
+  "restore_widgets",
+  "delete_widgets",
+  "set_widget_lock",
+  "move_resize_widgets",
+  "arrange_desktop_layout",
+  "design_widget",
+  "beautify_or_edit_widget",
+] as const; // 与 events.schema.json 对齐的 12 项桌面助手原子工具集合
+
+/** 对话式桌面助手实时进度事件执行阶段白名单列表。 */
+export const ASSISTANT_PROGRESS_PHASES = [
+  "thinking",
+  "tool_running",
+  "tool_done",
+  "tool_skipped",
+  "tool_error",
+  "ready",
+  "error",
+] as const; // 与 events.schema.json 对齐的 7 态进度阶段集合
+
+/** 对话式桌面助手工具调用终态枚举值列表。 */
+export const ASSISTANT_TOOL_CALL_STATUSES = ["completed", "skipped_locked", "failed"] as const; // 与 methods.schema.json 对齐的工具终态集合
+
+/** 涉锁组件二次确认允许的操作类别枚举值列表。 */
+export const ASSISTANT_LOCKED_OPERATIONS = [
+  "archive",
+  "delete",
+  "move_resize",
+  "arrange_layout",
+] as const; // 与 methods.schema.json 对齐的涉锁确认操作集合
+
 /** Bridge 诊断与异常提示文案常量集合。 */
 export const BRIDGE_ERROR_MESSAGES = {
   TIMEOUT: "原生 Bridge RPC 请求超时", // RPC 超过等待上限未收到响应时的错误说明
@@ -132,7 +193,109 @@ export const BRIDGE_ERROR_MESSAGES = {
   INVALID_PROMPT: "需求描述不能为空且长度不能超过 1000 字符", // 提交空需求或超长需求时的参数校验错误说明
   METHOD_NOT_IMPLEMENTED: "当前 Mock Bridge 尚未实现该 RPC 方法", // 未覆盖方法在 Mock 下的提示文案
   INVALID_FIXTURE: "桌面初始夹具数据未通过 StateSnapshot 契约校验", // 测试夹具与协议不匹配时的错误说明
+  INVALID_SESSION_ID: "会话标识不能为空且长度不能超过 128 字符", // 对话助手 sessionId 非法时的参数校验错误说明
+  NO_UNDO_CHECKPOINT: "当前会话暂无可撤销的桌面变更记录", // 撤销栈为空或目标轮次不存在时的错误说明
 } as const;
+
+/** Mock 对话助手在各类场景下使用的进度与回复文案常量集合。 */
+export const MOCK_ASSISTANT_MESSAGES = {
+  THINKING: "正在分析桌面组件与用户意图…", // 助手每轮开始思考时的实时进度文案
+  LISTING_WIDGETS: "读取当前桌面活跃组件清单…", // 调用 list_widgets 时的实时进度文案
+  CAPTURING_DESKTOP: "截取整桌画布并评估排版美学…", // 调用 capture_desktop_snapshot 时的实时进度文案
+  CAPTURING_WIDGET: "对新建或调整后的组件执行视觉自检…", // 调用 capture_widget_snapshot 时的实时进度文案
+  ARCHIVING_UNLOCKED: "正在收纳未锁定多余组件至历史抽屉…", // 收纳未锁定多余组件时的实时进度文案
+  ARCHIVING_CONFIRMED: "正在按确认指令收纳已锁定组件…", // 确认后收纳已锁定组件时的实时进度文案
+  ARRANGING_LAYOUT: "正在按 4-4-4 Bento 规则重排桌面布局…", // 整理桌面布局时的实时进度文案
+  DESIGNING_CLOCK: "正在设计 Apple Liquid Glass 极简模拟时钟…", // 新建模拟时钟时的实时进度文案
+  DESIGNING_WIDGET: "正在设计新的液态玻璃小组件…", // 新建自定义小组件时的实时进度文案
+  EDITING_WIDGET: "正在原地美化并微调目标小组件…", // 原地美化目标小组件时的实时进度文案
+  MOVING_WIDGET: "正在调整目标小组件的网格位置与尺寸…", // 移动或缩放单个小组件时的实时进度文案
+  LOCKING_WIDGET: "正在更新目标小组件的锁定状态…", // 切换目标小组件锁定状态时的实时进度文案
+  RESTORING_WIDGET: "正在从历史抽屉恢复小组件…", // 恢复已归档小组件时的实时进度文案
+  UNDO_REPLY: "已撤销上一轮桌面调整，恢复至变更前状态。", // 成功执行 assistant.undoTurn 后返回的提示文案
+  KEEP_ONLY_CLOCK_SUMMARY: "已保留现有时钟组件，未重复新建。", // 桌面已存在时钟时去重提示片段
+  LOCKED_CONFIRM_ARCHIVE_PREFIX: "以下已锁定组件默认受保护未自动收纳：", // 涉锁收纳二次确认卡提示前缀
+  LOCKED_CONFIRM_ARCHIVE_SUFFIX: "。是否确认一并收纳至历史抽屉？", // 涉锁收纳二次确认卡提示后缀
+  LOCKED_CONFIRM_MOVE_PREFIX: "目标组件处于锁定保护状态：", // 涉锁移动缩放二次确认卡提示前缀
+  LOCKED_CONFIRM_MOVE_SUFFIX: "。是否确认调整其位置或尺寸？", // 涉锁移动缩放二次确认卡提示后缀
+  LOCKED_CONFIRM_LAYOUT_PREFIX: "以下已锁定锚点默认保持原位：", // 涉锁布局重排二次确认卡提示前缀
+  LOCKED_CONFIRM_LAYOUT_SUFFIX: "。是否确认将其一并纳入 4-4-4 重排？", // 涉锁布局重排二次确认卡提示后缀
+} as const;
+
+/** Mock 对话助手识别用户确认涉锁操作的中文短语集合。 */
+export const MOCK_ASSISTANT_CONFIRM_PHRASES = [
+  "确认",
+  "确定",
+  "确认一并处理",
+  "一并处理",
+  "是的",
+  "好的",
+  "好",
+  "继续",
+] as const; // 当会话存在待确认涉锁操作时命中即触发确认执行
+
+/** Mock 对话助手识别清理或仅保留特定组件意图的关键词集合。 */
+export const MOCK_ASSISTANT_CLEANUP_KEYWORDS = [
+  "移除",
+  "清理",
+  "只保留",
+  "仅保留",
+  "多余",
+  "清空",
+  "删掉其余",
+  "去掉其余",
+] as const; // 命中清理或只保留语义时路由至收纳多余组件流程
+
+/** Mock 对话助手识别只读检查与排版诊断意图的关键词集合。 */
+export const MOCK_ASSISTANT_INSPECT_KEYWORDS = [
+  "检查",
+  "诊断",
+  "有哪些",
+  "列出",
+  "看看桌面",
+  "覆盖率",
+  "评估",
+] as const; // 命中只读检查意图时仅执行只读采集工具且零改动桌面
+
+/** Mock 对话助手识别模拟时钟或表盘需求的关键词集合。 */
+export const MOCK_ASSISTANT_CLOCK_KEYWORDS = ["时钟", "表盘", "clock"] as const; // 命中时钟关键词时优先匹配现有时钟或生成模拟时钟沙箱组件
+
+/** Mock 对话助手识别单组件移动或缩放意图的关键词集合。 */
+export const MOCK_ASSISTANT_MOVE_RESIZE_KEYWORDS = [
+  "移动",
+  "移到",
+  "放到",
+  "放大",
+  "缩小",
+  "调大",
+  "调小",
+  "改大",
+  "改小",
+  "加宽",
+  "拉高",
+] as const; // 命中位置或尺寸调整词时路由至单组件 move_resize_widgets 流程
+
+/** Mock 对话助手识别显式要求一并调整已锁定组件的关键词集合。 */
+export const MOCK_ASSISTANT_INCLUDE_LOCKED_KEYWORDS = [
+  "含锁定",
+  "包括锁定",
+  "连同锁定",
+  "强制重排",
+] as const; // 显式要求包含已锁定组件重排时触发涉锁二次确认
+
+/** Mock 对话助手识别恢复历史归档组件意图的关键词集合。 */
+export const MOCK_ASSISTANT_RESTORE_KEYWORDS = ["恢复", "找回", "放回桌面"] as const; // 命中恢复关键词时从历史抽屉恢复小组件
+
+/** Mock 对话助手识别新建小组件意图的动词关键词集合。 */
+export const MOCK_ASSISTANT_CREATE_KEYWORDS = [
+  "设计",
+  "做一个",
+  "新建",
+  "创建",
+  "建一个",
+  "生成",
+  "添加",
+] as const; // 命中新建动词时路由至 design_widget 流程
 
 /** Mock 决定生成隔离沙箱微组件的中文关键词集合。 */
 export const MOCK_SANDBOX_KEYWORDS = [

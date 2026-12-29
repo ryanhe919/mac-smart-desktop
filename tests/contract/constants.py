@@ -47,6 +47,8 @@ EXPECTED_TIMESTAMP_REF: str = "./bridge-envelope.schema.json#/$defs/TimestampMs"
 EXPECTED_SIGNAL_TOPIC_REF: str = "../widget-schema/capabilities.schema.json#/$defs/SignalTopic"  # 协议层引用只读信号主题白名单的相对指针
 EXPECTED_SAFE_ACTION_REF: str = "../widget-schema/capabilities.schema.json#/$defs/SafeAction"  # 协议层引用安全动作白名单的相对指针
 EXPECTED_ERROR_CODE_REF: str = "./bridge-envelope.schema.json#/$defs/BridgeErrorCode"  # 协议层引用统一错误码定义的相对指针
+EXPECTED_ASSISTANT_TOOL_REF: str = "./events.schema.json#/$defs/AssistantToolName"  # 方法契约跨文件引用对话助手工具枚举的相对指针
+EXPECTED_STATE_SNAPSHOT_REF: str = "./events.schema.json#/$defs/StateSnapshot"  # 方法契约跨文件引用桌面权威状态快照的相对指针
 
 EXPECTED_RPC_METHODS: frozenset[str] = frozenset({
     "canvas.ready",
@@ -61,7 +63,10 @@ EXPECTED_RPC_METHODS: frozenset[str] = frozenset({
     "widget.delete",
     "signal.refresh",
     "action.invoke",
-})  # Web 到 Native 契约必须闭合的全部 RPC 方法名称集合
+    "assistant.sendMessage",
+    "assistant.undoTurn",
+    "assistant.resetSession",
+})  # Web 到 Native 契约必须闭合的全部 15 个 RPC 方法名称集合
 
 EXPECTED_EVENT_TOPICS: frozenset[str] = frozenset({
     "state.snapshot",
@@ -69,7 +74,23 @@ EXPECTED_EVENT_TOPICS: frozenset[str] = frozenset({
     "planner.status",
     "window.modeChanged",
     "theme.updated",
-})  # Native 到 Web 契约必须闭合的全部事件主题名称集合
+    "assistant.progress",
+})  # Native 到 Web 契约必须闭合的全部 6 个事件主题名称集合
+
+EXPECTED_ASSISTANT_TOOLS: frozenset[str] = frozenset({
+    "list_widgets",
+    "get_widget_detail",
+    "capture_widget_snapshot",
+    "capture_desktop_snapshot",
+    "archive_widgets",
+    "restore_widgets",
+    "delete_widgets",
+    "set_widget_lock",
+    "move_resize_widgets",
+    "arrange_desktop_layout",
+    "design_widget",
+    "beautify_or_edit_widget",
+})  # 对话式桌面 Agent 必须闭合的全部 12 个正交原子工具枚举集合
 
 TEMPLATE_ACTION_SPEC_DEFS: tuple[str, ...] = (
     "ProjectPodsSpec",
@@ -105,6 +126,23 @@ DEF_WIDGET_UPDATE_STATE_RESULT: str = "WidgetUpdateStateResult"  # 更新组件�
 DEF_SIGNAL_REFRESH_PARAMS: str = "SignalRefreshParams"  # 手动刷新信号请求参数定义名称
 DEF_SIGNAL_REFRESH_RESULT: str = "SignalRefreshResult"  # 手动刷新信号响应定义名称
 DEF_ACTION_INVOKE_PARAMS: str = "ActionInvokeParams"  # 触发安全动作请求参数定义名称
+DEF_ASSISTANT_TOOL_NAME: str = "AssistantToolName"  # 对话助手十二原子工具单一真源枚举定义名称
+DEF_ASSISTANT_TOOL_CALL_SUMMARY: str = "AssistantToolCallSummary"  # 对话助手工具调用摘要定义名称
+DEF_ASSISTANT_PROGRESS_PAYLOAD: str = "AssistantProgressPayload"  # 对话助手实时进度事件载荷定义名称
+DEF_ASSISTANT_SEND_MESSAGE_PARAMS: str = "AssistantSendMessageParams"  # 对话助手发送消息请求参数定义名称
+DEF_ASSISTANT_SEND_MESSAGE_RESULT: str = "AssistantSendMessageResult"  # 对话助手发送消息响应结果定义名称
+DEF_ASSISTANT_UNDO_TURN_RESULT: str = "AssistantUndoTurnResult"  # 对话助手整轮撤销响应结果定义名称
+DEF_ASSISTANT_RESET_SESSION_RESULT: str = "AssistantResetSessionResult"  # 对话助手重置会话响应结果定义名称
+
+NEGATIVE_ASSISTANT_SESSION_ID: str = "sess-neg-01"  # 构造对话助手契约安全负例使用的会话标识
+NEGATIVE_ASSISTANT_TURN_ID: str = "turn-neg-01"  # 构造对话助手契约安全负例使用的轮次标识
+NEGATIVE_ASSISTANT_CALL_ID: str = "call-neg-01"  # 构造对话助手契约安全负例使用的工具调用标识
+NEGATIVE_ASSISTANT_MESSAGE: str = "清理桌面多余组件"  # 构造对话助手契约安全负例使用的用户消息样本
+NEGATIVE_ASSISTANT_REPLY: str = "已完成处理"  # 构造对话助手契约安全负例使用的回复文本样本
+NEGATIVE_FORBIDDEN_TOOL_NAME: str = "run_shell"  # 应被 AssistantToolName 拒绝的非法 Shell 工具名负例
+NEGATIVE_LOCKED_WIDGET_ID: str = "w-quick-note"  # 构造重复 confirmLockedIds 负例使用的锁定组件标识
+NEGATIVE_OVER_MAX_VISUAL_SCORE: int = 101  # 超出 0..100 上界的非法视觉评分负例
+NEGATIVE_OVER_MAX_STEP_INDEX: int = 99  # 超出 0..20 上界的非法进度步骤索引负例
 
 JSON_POINTER_PREFIX: str = "#/"  # JSON Pointer 锚点前缀
 DEFS_KEY: str = "$defs"  # JSON Schema Draft 2020-12 定义区键名

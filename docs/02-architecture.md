@@ -1,8 +1,8 @@
 # SmartDesktop 技术架构设计文档
 
-> **文档状态**：架构演进对齐版（含 ADR-0001 / ADR-0002 / ADR-0003）  
+> **文档状态**：架构演进对齐版（含 ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004）  
 > **技术栈**：Swift 原生壳（AppKit + SwiftUI + WKWebView）+ Web 画布（TypeScript + React + Tailwind + Vite）  
-> **AI 引擎（V1）**：四通道统一网关（Antigravity CLI / Codex CLI 零费订阅 + Ollama/OpenAI 兼容本地模型 + Google AI Studio Gemini API，均支持多模态 Vision 审校）  
+> **AI 引擎（V1）**：四通道统一网关（Antigravity CLI / Codex CLI 零费订阅 + Ollama/OpenAI 兼容本地模型 + Google AI Studio Gemini API，均支持多模态 Vision 审校与对话式 ReAct Agent 12 工具调用）  
 > **本地存储**：SQLite（GRDB.swift）+ macOS Keychain
 
 ---
@@ -17,7 +17,7 @@ flowchart TD
         Grid["锚点感知网格引擎 (Anchor-Aware Grid)"]
         SchemaRenderer["Schema 声明式组件渲染器"]
         SandboxHost["沙箱微组件宿主 (Isolated iframe + CSS Tokens)"]
-        PromptBar["Smart Prompt Bar & 历史抽屉"]
+        PromptBar["Smart Prompt Bar / 对话式桌面助手 & 历史抽屉"]
     end
 
     subgraph Bridge["Native ↔ Web 通信桥接"]
@@ -38,8 +38,8 @@ flowchart TD
         Bus["SignalBus (AsyncStream 事件总线)"]
         Memory["ContextStore (SQLite / GRDB)"]
         Planner["AutoPlanner / LayoutSolver & LayoutAestheticEvaluator"]
-        LLM["LLMGateway & AILayoutDesignService (4通道文本+多模态Vision)"]
-        Verifier["OffscreenVisualVerifier (隐藏 WKWebView 截图 + DOM 体检)"]
+        LLM["LLMGateway / DesktopAgentService (12工具) & AILayoutDesignService"]
+        Verifier["OffscreenVisualVerifier (整桌/单组件离屏截图 + DOM 体检)"]
         Executor["SafeActionExecutor (白名单动作执行器)"]
         Keychain["macOS Keychain (API Key 隔离)"]
     end
@@ -64,7 +64,7 @@ flowchart TD
 ```mermaid
 flowchart LR
     Core["SmartDesktopCore\n(纯领域 · 零 AppKit/WebKit)\nLayoutSolver / LayoutAestheticEvaluator\n«protocol» VisualVerifying / DiagnosticsRecorder"]
-    LLM["SmartDesktopLLM\n(仅依赖 SmartDesktopCore · 零 WebKit)\nLLMGateway / WidgetGenerationService\nAILayoutDesignService / LLMImageAttachment"]
+    LLM["SmartDesktopLLM\n(仅依赖 SmartDesktopCore · 零 WebKit)\nLLMGateway / DesktopAgentService (12工具 + 锁守卫)\nWidgetGenerationService / AILayoutDesignService"]
     Collectors["SmartDesktopCollectors\n(仅依赖 SmartDesktopCore)"]
     Actions["SmartDesktopActions\n(仅依赖 SmartDesktopCore)"]
     App["SmartDesktopApp\n(薄 UI 壳 · AppKit/SwiftUI/WebKit)\nOffscreenVisualVerifier (实现 VisualVerifying)\nDesktopWindowController / DiagnosticsView"]
@@ -183,11 +183,15 @@ type BridgeEvent = {
 | Web → Native | `widget.archive` / `widget.restore` / `widget.delete` | 收纳至历史抽屉、恢复（指定 `locked`）或永久删除 |
 | Web → Native | `signal.refresh` | 手动触发指定 `topics`（或全部已启用采集器与上下文简报）立即刷新 |
 | Web → Native | `action.invoke` | 携带 `widgetId` 与强类型 `SafeAction` 触发白名单原生动作（打开编辑器 / iTerm2 / Chrome / Finder / Quick Look / 剪贴板） |
+| Web → Native | `assistant.sendMessage` | 向对话式桌面 Agent 发送消息（携带 `sessionId`、`message`、可选 `focusedWidgetId` 与次轮显式确认 `confirmLockedIds`），返回 `reply`、`toolCalls`、`canUndo`、`visualScore`、`pendingConfirmation` 与权威 `StateSnapshot` |
+| Web → Native | `assistant.undoTurn` | 按 `sessionId`（及可选 `turnId`）从内存 10 轮撤销栈弹出 `TurnCheckpoint` 原子回滚桌面快照 |
+| Web → Native | `assistant.resetSession` | 清空指定 `sessionId` 的对话历史、待确认锁定态与内存撤销栈 |
 | Native → Web | `state.snapshot` | 推送完整桌面态（网格配置、窗口模式、主题、规划器状态、活跃组件列表、抽屉列表、当前信号快照） |
 | Native → Web | `signal.updated` | 增量推送某个数据源更新（`signal` + 强类型 `data`，键名统一沿用 `SignalTopic`） |
-| Native → Web | `planner.status` | 推送 AI 规划/生成进度（`idle` / `thinking` / `generating` / `ready` / `error`） |
+| Native → Web | `planner.status` | 推送后台 `AutoPlanner` 与传统 `widget.submitPrompt` 的规划/生成进度（`idle` / `thinking` / `generating` / `ready` / `error`） |
 | Native → Web | `window.modeChanged` | 通知画布当前处于 `desktop` 还是 `hud` 模式 |
 | Native → Web | `theme.updated` | 推送系统深/浅外观、强调色、壁纸色调与亮度及降低透明度/减弱动效无障碍状态（`ThemeState`） |
+| Native → Web | `assistant.progress` | 推送对话式 Agent 步级/工具级实时进度（`thinking` / `tool_running` / `tool_done` / `tool_skipped` / `tool_error` / `ready` / `error`，携带 `sessionId`、`turnId`、`stepIndex`、12 工具枚举 `AssistantToolName`、`callId` 与错误码） |
 
 ---
 
@@ -299,6 +303,7 @@ enum LLMTaskKind: String, Sendable {
     case widgetSchemaGen      // 生成/修改声明式 Schema 组件
     case widgetSandboxCodeGen // 生成/修改自定义 HTML/CSS/JS 沙箱微组件
     case visualReview         // 多模态 Vision 审校候选布局离屏真实截图与 DOM 体检报告
+    case agentStep            // 对话式桌面 Agent 单步结构化 ReAct 规划与工具调用决策
 }
 
 enum LLMRouteMode: String, Codable, Sendable {
@@ -342,14 +347,32 @@ protocol LLMProvider: Sendable {
 | `widgetSchemaGen` | 订阅 CLI（`agy` / `codex`）→ Gemini Flash → Local | `agy` ⇄ `codex` | Local | Gemini Flash | 结构化解析失败自动重试 1 次（附带 Schema 校验错误提示）；主选不可用按模式链路顺延 |
 | `widgetSandboxCodeGen` | 订阅 CLI（`agy` / `codex`）→ Gemini Pro / Flash → Local | `agy` ⇄ `codex` | Local | Gemini Pro / Flash | 静态安全审计不通过时将违规项反馈给模型自修正（最多 2 轮）；主选不可用按模式链路顺延 |
 | `visualReview` | 订阅 CLI（`agy` / `codex`）→ Gemini Flash → Local | `agy` ⇄ `codex` | Local | Gemini Flash | 纯文本模型或视觉通道不可用时优雅降级至 Layer 1 确定性美学评分 + Layer 2 DOM 视觉体检，绝不阻断排版 |
+| `agentStep` | 订阅 CLI（`agy` / `codex`）→ Gemini Flash → Local | `agy` ⇄ `codex` | Local | Gemini Flash | 严格 JSON Step 解码失败重试 1 次；连续同类工具失败 2 次熔断并透明回报 |
 
 > **单一信任边界与安全红线**：`LLMGateway` 自动跳过未安装、未配置凭据或 `healthCheck()` 异常的 Provider；全部外部响应仅在 `SmartDesktopLLM` 入口做一次性 JSON Schema 解码校验与沙箱静态安全审计，合法后以强类型模型向下游流转。
 
 ### 6.3 自动规划触发节律（低打扰、省 Token）
 `AutoPlanner` 绝不高频轮询调用大模型，仅在以下明确节点评估是否需要调整桌面：
-1. **即时触发**：用户在 Smart Prompt Bar 提交一句新需求或微调指令；
+1. **即时触发**：用户在 Smart Prompt Bar 或对话式助手提交自然语言指令；
 2. **唤醒/开机触发**：系统启动或休眠超过 2 小时唤醒后，生成最新上下文简报并微调未锁定自动组件；
 3. **上下文显著变化触发**：本地规则计算发现活跃 Top 项目切换且稳定持续 ≥ 5 分钟，同时距离上次自动规划已超过冷却窗口（默认 30 分钟）。
+
+### 6.4 对话式桌面 Agent 与 12 工具调用架构（`DesktopAgentService`）
+完整决策与端到端数据流见 [ADR-0004](./adr/ADR-0004-conversational-desktop-agent-and-tool-calling.md)。在保留既有 `widget.submitPrompt` 快捷路径的前提下，对话式桌面管理由 `SmartDesktopLLM/DesktopAgentService` 统一编排：
+
+1. **统一四通道 Structured JSON Step ReAct 引擎**：
+   - 通过 `LLMTaskKind.agentStep` 复用四通道（`agy` / `codex` / Ollama & OpenAI 本地 / Gemini API）的结构化 JSON 输出与多模态附件能力，零厂商 Function Calling 协议分叉；
+   - 运行时硬上限 **6 步**工具迭代、**连续同类失败 2 次熔断**；支持单步批量 `toolCalls` + `finishAfterTools` 快路径以压缩常规指令延迟；
+   - 视觉截图严格按需触发，仅附着在紧邻下一步推理请求中并在返回后立即释放，绝不滞留历史或落盘。
+2. **12 个正交原子工具与两级分工**（唯一真源定义于 `shared/protocol/events.schema.json#/$defs/AssistantToolName`）：
+   - **感知与视觉取图（4）**：`list_widgets`、`get_widget_detail`、`capture_widget_snapshot`（单组件裁剪样式图 + DOM 体检）、`capture_desktop_snapshot`（整桌样式图 + 5 维美学分 + 全桌 DOM 体检）；
+   - **生命周期管理（4）**：`archive_widgets`（安全移除首选）、`restore_widgets`、`delete_widgets`（显式永久删除）、`set_widget_lock`；
+   - **空间排布（2）**：`move_resize_widgets`、`arrange_desktop_layout`；
+   - **设计与美化（2，两级分工委派）**：`design_widget`、`beautify_or_edit_widget` 内部委派专职生成器（含 `SandboxCodeAuditor` 静态审计与自修正），避免大段代码污染主对话上下文。
+3. **代码边界锁定二次确认守卫（`LockedWidgetGuard`）与 10 轮撤销栈**：
+   - 凡涉及 `locked == true` 组件的 `archive_widgets` / `delete_widgets` / `move_resize_widgets` / `arrange_desktop_layout`，首轮强制跳过锁定项（未锁定项可先执行），记入会话 `awaitingLockedConfirmation` 并返回 `pendingConfirmation`；
+   - 仅在次轮用户显式确认（`confirmLockedIds` 或自然语言确认）且目标 ID 属于上一轮记录的待确认集合时才放行，且**严禁同轮内 `set_widget_lock(false)` + 移除/移动绕过**；
+   - 每轮首次写变更前自动记录 `TurnCheckpoint` 压入会话内存撤销栈（上限 **10 轮**），通过 `assistant.undoTurn` 一键原子回滚，`assistant.resetSession` 重置会话。
 
 ---
 

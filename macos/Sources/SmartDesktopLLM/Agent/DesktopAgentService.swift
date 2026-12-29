@@ -1,0 +1,261 @@
+// 实现四通道统一结构化 ReAct 对话式桌面 Agent 服务、六步上限、两次熔断与十轮撤销闭环。
+import Foundation
+import OSLog
+import SmartDesktopCore
+
+/// 协调多轮对话会话、十二个原子工具调度、锁定二次确认守卫、实时进度推送与整轮撤销的核心服务。
+public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
+    let store: any SnapshotStoring
+    let gateway: LLMGateway
+    let sessionStore: AgentSessionStore
+    let toolExecutor: AgentToolExecutor
+    let promptBuilder: AgentPromptBuilder
+    let stepCodec: AgentStepCodec
+    let diagnosticsRecorder: DiagnosticsRecorder?
+    let clock: any ClockProtocol
+    let logger = AppLogger.logger(for: .llm)
+
+    /// 使用状态存储、大模型网关、会话存储、可选离屏验证器与诊断记录器初始化对话 Agent 服务。
+    public init(
+        store: any SnapshotStoring,
+        gateway: LLMGateway,
+        sessionStore: AgentSessionStore = AgentSessionStore(),
+        visualVerifier: (any VisualVerifying)? = nil,
+        layoutDesignService: AILayoutDesignService? = nil,
+        promptBuilder: AgentPromptBuilder = AgentPromptBuilder(),
+        stepCodec: AgentStepCodec = AgentStepCodec(),
+        diagnosticsRecorder: DiagnosticsRecorder? = nil,
+        clock: any ClockProtocol = SystemClock()
+    ) {
+        self.store = store
+        self.gateway = gateway
+        self.sessionStore = sessionStore
+        toolExecutor = AgentToolExecutor(
+            store: store,
+            gateway: gateway,
+            sessionStore: sessionStore,
+            visualVerifier: visualVerifier,
+            layoutDesignService: layoutDesignService,
+            clock: clock
+        )
+        self.promptBuilder = promptBuilder
+        self.stepCodec = stepCodec
+        self.diagnosticsRecorder = diagnosticsRecorder
+        self.clock = clock
+    }
+
+    /// 异步执行单轮对话式桌面 Agent 编排并推送实时进度与画布刷新事件。
+    public func handleMessage(
+        requestId: String,
+        params: AssistantSendMessageParams,
+        onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void,
+        onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
+    ) async throws -> AssistantSendMessageResult {
+        let turnId = makeTurnId()
+        let initialSnapshot = await loadSnapshot()
+        let previousPending = await sessionStore.awaitingConfirmation(for: params.sessionId)
+        await sessionStore.setAwaitingConfirmation(nil, for: params.sessionId)
+        let lockedGuard = LockedWidgetGuard(
+            initialSnapshot: initialSnapshot,
+            previousPending: previousPending,
+            params: params
+        )
+        do {
+            return try await runTurnPipeline(
+                turnId: turnId,
+                params: params,
+                previousPending: previousPending,
+                lockedGuard: lockedGuard,
+                onProgress: onProgress,
+                onSnapshotChanged: onSnapshotChanged
+            )
+        } catch {
+            throw await reportTurnError(
+                error,
+                requestId: requestId,
+                sessionId: params.sessionId,
+                turnId: turnId,
+                onProgress: onProgress
+            )
+        }
+    }
+
+    /// 撤回指定会话的最近或指定变更轮次并原子恢复检查点快照。
+    public func undoTurn(params: AssistantUndoTurnParams) async throws -> AssistantUndoTurnResult {
+        guard let record = await sessionStore.popCheckpoint(for: params.sessionId, turnId: params.turnId) else {
+            throw SmartDesktopError.invalidParams("当前会话没有可撤回的桌面变更检查点")
+        }
+        await sessionStore.setAwaitingConfirmation(nil, for: params.sessionId)
+        let restored = try await restoreCheckpointOnMain(record.checkpoint)
+        let canUndo = await sessionStore.hasCheckpoint(for: params.sessionId)
+        return AssistantUndoTurnResult(
+            sessionId: params.sessionId,
+            undoneTurnId: record.turnId,
+            reply: LLMConstants.agentUndoReply,
+            canUndo: canUndo,
+            snapshot: restored
+        )
+    }
+
+    /// 清空指定会话的多轮上下文历史、挂起锁定确认态与内存撤销检查点栈。
+    public func resetSession(params: AssistantResetSessionParams) async throws -> AssistantResetSessionResult {
+        await sessionStore.reset(sessionId: params.sessionId)
+        return AssistantResetSessionResult(sessionId: params.sessionId, cleared: true)
+    }
+
+    /// 优先尝试显式二次确认快路径，否则进入最多六步结构化 ReAct 循环。
+    private func runTurnPipeline(
+        turnId: String,
+        params: AssistantSendMessageParams,
+        previousPending: PendingLockedAction?,
+        lockedGuard: LockedWidgetGuard,
+        onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void,
+        onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
+    ) async throws -> AssistantSendMessageResult {
+        if let quickResult = try await tryRunQuickConfirmPath(
+            turnId: turnId,
+            params: params,
+            previousPending: previousPending,
+            lockedGuard: lockedGuard,
+            onProgress: onProgress,
+            onSnapshotChanged: onSnapshotChanged
+        ) {
+            return quickResult
+        }
+        let context = AgentTurnExecutionContext(
+            sessionId: params.sessionId,
+            turnId: turnId,
+            userMessage: params.message,
+            lockedGuard: lockedGuard
+        )
+        return try await runBoundedReActSteps(
+            params: params,
+            previousPending: previousPending,
+            initialState: AgentLoopState(context: context),
+            onProgress: onProgress,
+            onSnapshotChanged: onSnapshotChanged
+        )
+    }
+
+    /// 在六步硬上限内执行结构化 ReAct 迭代并在步数耗尽时安全收口返回。
+    private func runBoundedReActSteps(
+        params: AssistantSendMessageParams,
+        previousPending: PendingLockedAction?,
+        initialState: AgentLoopState,
+        onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void,
+        onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
+    ) async throws -> AssistantSendMessageResult {
+        var state = initialState
+        for stepIndex in 0 ..< LLMConstants.agentMaxSteps {
+            if let finished = try await runSingleReActStep(
+                stepIndex: stepIndex,
+                params: params,
+                previousPending: previousPending,
+                state: &state,
+                onProgress: onProgress,
+                onSnapshotChanged: onSnapshotChanged
+            ) {
+                return finished
+            }
+        }
+        return await finalizeTurn(
+            params: params,
+            reply: LLMConstants.agentMaxStepsReply,
+            stepIndex: LLMConstants.agentMaxSteps,
+            state: state,
+            onProgress: onProgress
+        )
+    }
+
+    /// 执行单步模型决策、批量工具调用与熔断及快路径判定，收敛时返回最终对话结果。
+    private func runSingleReActStep(
+        stepIndex: Int,
+        params: AssistantSendMessageParams,
+        previousPending: PendingLockedAction?,
+        state: inout AgentLoopState,
+        onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void,
+        onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
+    ) async throws -> AssistantSendMessageResult? {
+        let decision = try await requestStepDecision(
+            stepIndex: stepIndex,
+            params: params,
+            previousPending: previousPending,
+            state: &state,
+            onProgress: onProgress
+        )
+        if decision.toolCalls.isEmpty {
+            let reply = decision.finalReply ?? LLMConstants.agentFallbackReplyDone
+            return await finalizeTurn(
+                params: params, reply: reply, stepIndex: stepIndex, state: state, onProgress: onProgress
+            )
+        }
+        let outcome = await executeStepToolCalls(
+            decision.toolCalls,
+            stepIndex: stepIndex,
+            params: params,
+            state: &state,
+            onProgress: onProgress,
+            onSnapshotChanged: onSnapshotChanged
+        )
+        guard let finalReply = resolveStepCompletionReply(decision: decision, outcome: outcome, state: state) else {
+            return nil
+        }
+        return await finalizeTurn(
+            params: params, reply: finalReply, stepIndex: stepIndex, state: state, onProgress: onProgress
+        )
+    }
+
+    /// 按熔断结果或快路径条件解析本步收敛回复，需继续下一步推理时返回 nil。
+    private func resolveStepCompletionReply(
+        decision: AgentStepDecision,
+        outcome: AgentStepBatchOutcome,
+        state: AgentLoopState
+    ) -> String? {
+        if let breakerReply = outcome.circuitBreakerReply {
+            return breakerReply
+        }
+        guard shouldFinishViaFastPath(decision: decision, outcome: outcome) else {
+            return nil
+        }
+        return decision.finalReply ?? buildFallbackSummaryReply(state.toolSummaries)
+    }
+
+    /// 推送思考进度、调用四通道模型获取本步决策并立即清空上一轮瞬时截图附件。
+    private func requestStepDecision(
+        stepIndex: Int,
+        params: AssistantSendMessageParams,
+        previousPending: PendingLockedAction?,
+        state: inout AgentLoopState,
+        onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void
+    ) async throws -> AgentStepDecision {
+        let thinkingText = stepIndex == 0
+            ? LLMConstants.agentProgressThinking
+            : String(format: LLMConstants.agentProgressNextStepFormat, stepIndex + 1)
+        await emitProgress(
+            AssistantProgressPayload(
+                sessionId: params.sessionId,
+                turnId: state.context.turnId,
+                phase: .thinking,
+                stepIndex: stepIndex,
+                message: thinkingText
+            ),
+            onProgress: onProgress
+        )
+        let snapshot = await loadSnapshot()
+        let history = await sessionStore.history(for: params.sessionId)
+        let attachments = state.nextStepAttachments
+        state.nextStepAttachments = []
+        let request = promptBuilder.buildStepRequest(
+            snapshot: snapshot,
+            params: params,
+            history: history,
+            previousPending: previousPending,
+            lockedGuard: state.context.lockedGuard,
+            stepObservations: state.observations,
+            stepIndex: stepIndex,
+            attachments: attachments
+        )
+        let response = try await gateway.complete(request)
+        return try stepCodec.decodeDecision(from: response.content)
+    }
+}

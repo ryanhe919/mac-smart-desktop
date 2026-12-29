@@ -1,7 +1,7 @@
 // 验证六类 Apple WidgetKit Bento 组件富质感、沙箱文档壳清洗与编辑态/HUD/桌面常态 AI 审校闭环。
-import type { WidgetInstance } from "@bridge/types";
+import { BRIDGE_METHODS, type WidgetInstance } from "@bridge/index";
 import { CONTEXT_MENU_CONSTANTS } from "@features/context-menu/constants";
-import { PROMPT_BAR_CONSTANTS } from "@features/prompt-bar/constants";
+import { ASSISTANT_THREAD_CONSTANTS, PROMPT_BAR_CONSTANTS } from "@features/prompt-bar/constants";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DEFAULT_SANDBOX_THEME } from "@widgets/sandbox/constants";
 import { assembleSandboxDocument, normalizeSandboxHtml } from "@widgets/sandbox/sandboxDocument";
@@ -20,7 +20,7 @@ import {
 } from "./bentoTestSupport";
 import { BENTO_AI_TEST_CONSTANTS, BRIDGE_INTEGRATION_CONSTANTS } from "./constants";
 
-/** 在 HUD 中触发美化布局提交并立即退回桌面常态，便于验证顶部居中进度与报错浮标。 */
+/** 在 HUD 中触发美化整理布局提交并立即退回桌面常态，便于验证顶部居中进度与报错浮标。 */
 async function submitHudBeautifyAndReturnToDesktop(
   deferred: ReturnType<typeof createDeferredPromptBridge>,
 ): Promise<void> {
@@ -35,11 +35,17 @@ async function submitHudBeautifyAndReturnToDesktop(
       name: PROMPT_BAR_CONSTANTS.SUBMIT_ARIA_LABEL,
     }),
   );
+  await waitFor(() => {
+    expect(deferred.getLastSessionId().length).toBeGreaterThan(0);
+  });
   act(() => {
-    deferred.emitPlannerStatus({
-      state: "thinking",
-      requestId: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_REQUEST_ID,
-      targetWidgetId: PROMPT_BAR_CONSTANTS.LAYOUT_PLAN_WIDGET_ID,
+    deferred.emitAssistantProgress({
+      sessionId: deferred.getLastSessionId(),
+      turnId: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_TURN_ID,
+      phase: "thinking",
+      stepIndex: 0,
+      tool: null,
+      callId: null,
       message: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_THINKING_MSG,
       errorCode: null,
     });
@@ -243,7 +249,7 @@ describe("Sandbox shell stripping, AI layout beautify, and desktop status overla
     }
   });
 
-  it("reuses widget.submitPrompt for edit beautify button and HUD chip with 4-stage score feedback", async () => {
+  it("reuses widget.submitPrompt for edit beautify button and routes HUD chip via assistant.sendMessage", async () => {
     const editBridge = createObservableNativeBridge();
     try {
       render(<App bridgeClient={editBridge.client} />);
@@ -294,7 +300,21 @@ describe("Sandbox shell stripping, AI layout beautify, and desktop status overla
           name: PROMPT_BAR_CONSTANTS.SUBMIT_ARIA_LABEL,
         }),
       );
-      await assertLayoutPlanReviewFlow(hudBridge.calls, hudBridge.statuses);
+      const threadPanel = await screen.findByLabelText(ASSISTANT_THREAD_CONSTANTS.PANEL_ARIA_LABEL);
+      await waitFor(() => {
+        expect(threadPanel.textContent).toContain(
+          BENTO_AI_TEST_CONSTANTS.EXPECTED_LAYOUT_SCORE_BADGE,
+        );
+      });
+      expect(hudBridge.calls).toContainEqual(
+        expect.objectContaining({
+          method: BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE,
+          params: expect.objectContaining({
+            sessionId: expect.any(String),
+            message: BENTO_AI_TEST_CONSTANTS.HUD_BEAUTIFY_PROMPT_TEXT,
+          }),
+        }),
+      );
     } finally {
       hudBridge.client.dispose();
     }
@@ -326,11 +346,14 @@ describe("Sandbox shell stripping, AI layout beautify, and desktop status overla
       });
 
       act(() =>
-        deferred.emitPlannerStatus({
-          state: "generating",
-          requestId: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_REQUEST_ID,
-          targetWidgetId: PROMPT_BAR_CONSTANTS.LAYOUT_PLAN_WIDGET_ID,
-          message: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_GENERATING_MSG,
+        deferred.emitAssistantProgress({
+          sessionId: deferred.getLastSessionId(),
+          turnId: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_TURN_ID,
+          phase: "tool_running",
+          stepIndex: 1,
+          tool: "arrange_desktop_layout",
+          callId: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_CALL_ID,
+          message: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_TOOL_SUMMARY,
           errorCode: null,
         }),
       );
@@ -340,19 +363,12 @@ describe("Sandbox shell stripping, AI layout beautify, and desktop status overla
           BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_VERIFYING_STAGE,
         );
         expect(statusEl.textContent).toContain(
-          BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_GENERATING_MSG,
+          BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_TOOL_SUMMARY,
         );
       });
 
       act(() => {
-        deferred.emitPlannerStatus({
-          state: "error",
-          requestId: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_REQUEST_ID,
-          targetWidgetId: PROMPT_BAR_CONSTANTS.LAYOUT_PLAN_WIDGET_ID,
-          message: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_ERROR_MSG,
-          errorCode: "LLM_UNAVAILABLE",
-        });
-        deferred.rejectPrompt(new Error(BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_ERROR_MSG));
+        deferred.rejectAssistant(new Error(BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_ERROR_MSG));
       });
       const alertEl = await screen.findByRole("alert");
       expect(alertEl.textContent).toContain(BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_ERROR_MSG);

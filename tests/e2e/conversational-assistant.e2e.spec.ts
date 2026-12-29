@@ -1,0 +1,96 @@
+// 验证对话式桌面助手完整浏览器闭环：设计模拟时钟、去重清理与涉锁确认、撤销恢复及新对话重置。
+import { expect, test } from "@playwright/test";
+import { E2E_CONSTANTS } from "./constants";
+import {
+  openLightWarmDesktop,
+  readLastHitRegions,
+  setMockWindowMode,
+  submitPromptInBar,
+} from "./helpers";
+
+test.describe("Conversational Desktop Assistant E2E", () => {
+  test("completes design clock, keep-only-clock cleanup with locked confirm, undo restore, collapse, and reset", async ({
+    page,
+  }) => {
+    await openLightWarmDesktop(page);
+    await setMockWindowMode(page, "hud");
+
+    const input = page.getByLabel(E2E_CONSTANTS.PROMPT_INPUT_ARIA);
+    await expect(input).toHaveAttribute("placeholder", E2E_CONSTANTS.ASSISTANT_DEFAULT_PLACEHOLDER);
+    const chips = page.locator(".sd-prompt-suggestion-chip");
+    await expect(chips).toHaveCount(E2E_CONSTANTS.ASSISTANT_CHIP_LABELS.length);
+    for (const label of E2E_CONSTANTS.ASSISTANT_CHIP_LABELS) {
+      await expect(page.getByRole("button", { name: `填充示例需求：${label}` })).toBeVisible();
+    }
+
+    await page
+      .getByRole("button", { name: E2E_CONSTANTS.ASSISTANT_CHIP_DESIGN_CLOCK_ARIA })
+      .click();
+    await page.getByRole("button", { name: E2E_CONSTANTS.PROMPT_SUBMIT_ARIA }).click();
+    await expect(page.locator("[data-widget-id]")).toHaveCount(
+      E2E_CONSTANTS.ASSISTANT_AFTER_CLOCK_COUNT,
+    );
+    await expect(page.locator(E2E_CONSTANTS.ASSISTANT_CLOCK_SELECTOR)).toHaveCount(1);
+
+    const thread = page.getByLabel(E2E_CONSTANTS.ASSISTANT_THREAD_ARIA, { exact: true });
+    await expect(thread).toBeVisible();
+    await expect
+      .poll(async () =>
+        (await readLastHitRegions(page)).some(
+          (item) => item.id === E2E_CONSTANTS.ASSISTANT_THREAD_HIT_ID,
+        ),
+      )
+      .toBe(true);
+
+    await submitPromptInBar(page, E2E_CONSTANTS.ASSISTANT_KEEP_CLOCK_PROMPT);
+    await expect(page.locator(E2E_CONSTANTS.ASSISTANT_CLOCK_SELECTOR)).toHaveCount(1);
+    await expect(page.locator("[data-widget-id]")).toHaveCount(
+      E2E_CONSTANTS.ASSISTANT_AFTER_UNLOCKED_CLEANUP_COUNT,
+    );
+
+    const confirmCard = thread.locator(".sd-locked-confirm-card");
+    await expect(confirmCard).toBeVisible();
+    await expect(confirmCard).toContainText(E2E_CONSTANTS.ASSISTANT_LOCKED_PROJECT_TITLE);
+    await expect(confirmCard).toContainText(E2E_CONSTANTS.ASSISTANT_LOCKED_NOTE_TITLE);
+    await expect(thread.locator('[data-tool-status="skipped_locked"]')).toHaveCount(1);
+
+    await confirmCard
+      .getByRole("button", { name: E2E_CONSTANTS.ASSISTANT_CONFIRM_LOCKED_LABEL })
+      .click();
+    await expect(page.locator("[data-widget-id]")).toHaveCount(
+      E2E_CONSTANTS.ASSISTANT_ONLY_CLOCK_COUNT,
+    );
+    await expect(page.locator(E2E_CONSTANTS.ASSISTANT_CLOCK_SELECTOR)).toHaveCount(1);
+
+    const undoBtn = thread.getByRole("button", { name: E2E_CONSTANTS.ASSISTANT_UNDO_ARIA }).last();
+    await expect(undoBtn).toBeEnabled();
+    await undoBtn.click();
+    await expect(page.locator("[data-widget-id]")).toHaveCount(
+      E2E_CONSTANTS.ASSISTANT_AFTER_UNLOCKED_CLEANUP_COUNT,
+    );
+    await expect(
+      page.locator(`[data-widget-id="${E2E_CONSTANTS.PROJECT_WIDGET_ID}"]`),
+    ).toHaveAttribute("data-locked", "true");
+    await expect(
+      page.locator(`[data-widget-id="${E2E_CONSTANTS.QUICK_NOTE_WIDGET_ID}"]`),
+    ).toHaveAttribute("data-locked", "true");
+    await expect(thread).toContainText(E2E_CONSTANTS.ASSISTANT_UNDONE_LABEL);
+
+    await thread.getByRole("button", { name: E2E_CONSTANTS.ASSISTANT_COLLAPSE_ARIA }).click();
+    await expect(thread).toHaveCount(0);
+    const expandPill = page.getByRole("button", { name: E2E_CONSTANTS.ASSISTANT_EXPAND_ARIA });
+    await expect(expandPill).toBeVisible();
+    await expandPill.click();
+    await expect(thread).toBeVisible();
+
+    await page.keyboard.press(E2E_CONSTANTS.ESCAPE_KEY);
+    await expect(thread).toHaveCount(0);
+    await expect(page.locator('[data-window-mode="hud"]')).toBeVisible();
+    await expandPill.click();
+    await expect(thread).toBeVisible();
+
+    await thread.getByRole("button", { name: E2E_CONSTANTS.ASSISTANT_NEW_CHAT_ARIA }).click();
+    await expect(thread).toHaveCount(0);
+    await expect(chips).toHaveCount(E2E_CONSTANTS.ASSISTANT_CHIP_LABELS.length);
+  });
+});

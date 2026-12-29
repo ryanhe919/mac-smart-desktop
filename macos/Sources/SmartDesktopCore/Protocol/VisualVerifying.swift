@@ -101,8 +101,19 @@ public struct VisualCritiqueReport: Codable, Sendable, Equatable {
     }
 }
 
-/// 抽象注入给大模型审校服务使用的原生离屏渲染截图与 DOM 视觉体检外部 I/O 协议。
+/// 抽象注入给大模型审校与对话助手使用的原生离屏渲染截图与 DOM 视觉体检外部 I/O 协议。
 public protocol VisualVerifying: Sendable {
     /// 离屏渲染候选桌面状态快照并返回真实 PNG 截图与 DOM 缺陷扫描结果。
     func verify(snapshot: StateSnapshot) async -> VisualCaptureResult
+
+    /// 离屏渲染候选快照并按可选目标组件标识截取整桌或单组件特写 PNG 与 DOM 缺陷。
+    func verify(snapshot: StateSnapshot, targetWidgetId: String?) async -> VisualCaptureResult
+}
+
+/// 为仅实现整桌捕获接口的旧版测试桩或实现提供单组件参数向后兼容默认转发。
+extension VisualVerifying {
+    /// 默认忽略单组件裁剪参数并转发至整桌离屏渲染验证方法。
+    public func verify(snapshot: StateSnapshot, targetWidgetId: String?) async -> VisualCaptureResult {
+        await verify(snapshot: snapshot)
+    }
 }

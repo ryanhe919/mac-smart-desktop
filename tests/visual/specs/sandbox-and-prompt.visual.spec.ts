@@ -87,6 +87,35 @@ async function readPromptInputVisualStyle(
   });
 }
 
+/** 核验 HUD 多意图占位文案、四枚建议芯片及自动聚焦输入框无嵌套模糊且聚焦失焦样式可辨识。 */
+async function assertHudPromptAssistantAndFocusStyles(page: Page): Promise<void> {
+  const promptInput = page.getByLabel(VISUAL_CONSTANTS.PROMPT_INPUT_ARIA);
+  await expect(promptInput).toBeFocused();
+  await expect(promptInput).toHaveAttribute(
+    "placeholder",
+    VISUAL_CONSTANTS.ASSISTANT_PLACEHOLDER,
+  );
+  await expect(page.locator(".sd-prompt-suggestion-chip")).toHaveCount(
+    VISUAL_CONSTANTS.ASSISTANT_SUGGESTION_LABELS.length,
+  );
+  for (const label of VISUAL_CONSTANTS.ASSISTANT_SUGGESTION_LABELS) {
+    await expect(page.getByRole("button", { name: `填充示例需求：${label}` })).toBeVisible();
+  }
+}
+
+/** 核验输入框无嵌套模糊滤镜且聚焦与失焦状态的边框色和外环阴影具备清晰区分。 */
+async function assertPromptInputFocusStyleDistinction(page: Page): Promise<void> {
+  const promptInput = page.getByLabel(VISUAL_CONSTANTS.PROMPT_INPUT_ARIA);
+  await page.waitForTimeout(VISUAL_CONSTANTS.PROMPT_FOCUS_SETTLE_MS);
+  const focusedStyle = await readPromptInputVisualStyle(page);
+  expect(focusedStyle.backdropFilter).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+  await promptInput.blur();
+  await page.waitForTimeout(VISUAL_CONSTANTS.PROMPT_FOCUS_SETTLE_MS);
+  const blurredStyle = await readPromptInputVisualStyle(page);
+  expect(focusedStyle.borderColor).not.toBe(blurredStyle.borderColor);
+  expect(focusedStyle.boxShadow).not.toBe(blurredStyle.boxShadow);
+}
+
 test.describe("M2 Smart Prompt Bar and Sandbox Micro-Widget visual baselines", () => {
   test("captures HUD mode baseline with centered Floating Pill Glass Smart Prompt Bar", async ({
     page,
@@ -96,8 +125,7 @@ test.describe("M2 Smart Prompt Bar and Sandbox Micro-Widget visual baselines", (
 
     const promptBar = page.getByLabel(VISUAL_CONSTANTS.PROMPT_BAR_ARIA);
     await expect(promptBar).toBeVisible();
-    const promptInput = page.getByLabel(VISUAL_CONSTANTS.PROMPT_INPUT_ARIA);
-    await expect(promptInput).toBeFocused();
+    await assertHudPromptAssistantAndFocusStyles(page);
     const box = await promptBar.boundingBox();
     expect(box).not.toBeNull();
     if (box !== null) {
@@ -112,15 +140,7 @@ test.describe("M2 Smart Prompt Bar and Sandbox Micro-Widget visual baselines", (
       maxDiffPixelRatio: VISUAL_CONSTANTS.MAX_DIFF_PIXEL_RATIO,
       animations: "disabled",
     });
-
-    await page.waitForTimeout(VISUAL_CONSTANTS.PROMPT_FOCUS_SETTLE_MS);
-    const focusedStyle = await readPromptInputVisualStyle(page);
-    expect(focusedStyle.backdropFilter).toBe(VISUAL_CONSTANTS.STYLE_NONE);
-    await promptInput.blur();
-    await page.waitForTimeout(VISUAL_CONSTANTS.PROMPT_FOCUS_SETTLE_MS);
-    const blurredStyle = await readPromptInputVisualStyle(page);
-    expect(focusedStyle.borderColor).not.toBe(blurredStyle.borderColor);
-    expect(focusedStyle.boxShadow).not.toBe(blurredStyle.boxShadow);
+    await assertPromptInputFocusStyleDistinction(page);
   });
 
   test("captures light-warm desktop baseline with generated sandbox micro-widget", async ({

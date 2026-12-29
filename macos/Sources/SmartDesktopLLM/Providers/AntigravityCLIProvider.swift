@@ -215,7 +215,7 @@ public struct AntigravityCLIProvider: LLMProvider {
         return output
     }
 
-    /// 为全部交互式桌面生成与审校任务统一选用低延迟推理力度档位。
+    /// 为全部交互式桌面生成、审校与对话编排任务统一选用低延迟推理力度档位。
     private func effortLevel(for _: LLMTaskKind) -> String {
         LLMConstants.agyEffortLow
     }

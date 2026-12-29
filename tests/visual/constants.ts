@@ -71,6 +71,34 @@ export const VISUAL_CONSTANTS = {
   HISTORY_DRAWER_SELECTOR: ".sd-history-drawer", // 历史收纳抽屉容器选择器
   EDIT_DONE_PILL_SELECTOR: ".sd-edit-done-pill", // 编辑模式顶部悬浮胶囊选择器
   PROMPT_BAR_SELECTOR: ".sd-prompt-bar", // HUD 底部 Smart Prompt Bar 顶层悬浮胶囊选择器
+  ASSISTANT_THREAD_SELECTOR: ".sd-assistant-thread", // 悬浮对话助手面板外层容器选择器
+  ASSISTANT_HEADER_SELECTOR: ".sd-assistant-header", // 悬浮对话助手面板 38px 紧凑顶栏选择器
+  ASSISTANT_CONFIRM_CARD_SELECTOR: ".sd-locked-confirm-card", // 锁定组件二次确认卡容器选择器
+  ASSISTANT_TOOL_CHIP_SELECTOR: ".sd-tool-chip", // 对话工具步骤胶囊选择器
+  ASSISTANT_USER_MSG_SELECTOR: ".sd-assistant-msg--user", // 用户消息气泡选择器
+  ASSISTANT_BOT_MSG_SELECTOR: ".sd-assistant-msg--assistant", // 助手消息气泡选择器
+  ASSISTANT_THREAD_ARIA: "AI 桌面助手对话流", // 悬浮对话助手面板无障碍名称
+  ASSISTANT_THREAD_HIT_ID: "sd-assistant-thread", // 悬浮对话助手面板原生热区标识
+  ASSISTANT_THREAD_MAX_WIDTH_PX: 682, // 悬浮对话助手面板最大宽度像素上限
+  ASSISTANT_THREAD_MAX_HEIGHT_PX: 362, // 悬浮对话助手面板在 900px 视口下的最大高度上限（min(44vh, 360px)）
+  ASSISTANT_THREAD_MIN_VIEWPORT_OPEN_RATIO: 0.56, // 面板高度受 min(44vh, 360px) 约束后至少留出的桌面视野比例
+  ASSISTANT_THREAD_MIN_TOP_CLEARANCE_RATIO: 0.5, // 含底部输入条整栈之上的最小桌面净空比例
+  ASSISTANT_HEADER_HEIGHT_PX: 38, // 悬浮对话面板紧凑顶栏预期高度像素值
+  ASSISTANT_MSG_RADIUS_CSS: "12px", // 用户与助手消息气泡同心圆角预期值
+  ASSISTANT_CONFIRM_RADIUS_CSS: "10px", // 锁定二次确认卡同心圆角预期值
+  ASSISTANT_TOOL_CHIP_HEIGHT_PX: 20, // 工具步骤胶囊预期高度像素值
+  ASSISTANT_CONFIRM_BTN_HEIGHT_PX: 26, // 锁定二次确认卡操作胶囊预期高度像素值
+  ASSISTANT_BAR_GAP_PX: 10, // 对话面板底缘与 SmartPromptBar 顶缘预期间距像素值
+  ASSISTANT_LIGHT_REDUCED_BG_RGB: "rgb(250, 250, 252)", // 亮色降透明对话面板实面计算背景色（#FAFAFC）
+  ASSISTANT_DARK_REDUCED_BG_RGB: "rgb(36, 36, 40)", // 暗色降透明对话面板实面计算背景色（#242428）
+  ASSISTANT_PLACEHOLDER: "描述你想做的调整：移除多余组件、整理布局、设计或美化小组件…", // 多意图默认占位提示文案
+  ASSISTANT_SUGGESTION_LABELS: [
+    "仅保留时钟/清理",
+    "美化整理布局",
+    "设计模拟时钟",
+    "检查桌面排版",
+  ] as const, // HUD 默认态四类多意图快捷建议芯片预期文案列表
+  ASSISTANT_CLEANUP_PROMPT: "移除多余的组件，只保留带表盘的时钟", // 触发工具步骤与锁定二次确认卡视觉验收的指令
   NESTED_CARD_PILL_SELECTOR: ".sd-glass-card .sd-glass-pill", // 玻璃卡片内部嵌套次级胶囊选择器
   NESTED_PILL_IN_PILL_SELECTOR: ".sd-glass-pill .sd-glass-pill", // 顶层悬浮胶囊内部嵌套次级胶囊选择器
   ESCAPE_KEY: "Escape", // 关闭抽屉或退出编辑态使用的按键名称
@@ -94,5 +122,7 @@ export const VISUAL_CONSTANTS = {
     HUD_PROMPT_BAR: "desktop-hud-prompt-bar.png", // HUD 浮现态与底部 Floating Pill Glass 智能输入条基线文件名
     SANDBOX_LIGHT: "desktop-sandbox-light.png", // 亮色暖壁纸下新生成沙箱微组件与原生组件同屏融合基线文件名
     SANDBOX_DARK: "desktop-sandbox-dark.png", // 暗色波浪壁纸下新生成沙箱微组件与原生组件暗色融合基线文件名
+    ASSISTANT_THREAD_LIGHT: "desktop-assistant-thread-light.png", // 亮色暖壁纸下悬浮对话面板与涉锁确认卡基线文件名
+    ASSISTANT_THREAD_DARK: "desktop-assistant-thread-dark.png", // 暗色波浪壁纸下悬浮对话面板与涉锁确认卡基线文件名
   },
 } as const;

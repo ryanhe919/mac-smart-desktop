@@ -1,0 +1,188 @@
+// 负责分发十二个正交原子工具、维护轮次检查点触发状态并强制执行锁定守卫与反绕过复锁。
+import Foundation
+import OSLog
+import SmartDesktopCore
+
+/// 保存单轮对话工具执行期间共享的锁定守卫、检查点标记与本轮单组件特写截图上下文。
+public struct AgentTurnExecutionContext: Sendable {
+    public let sessionId: String
+    public let turnId: String
+    public let userMessage: String
+    public let lockedGuard: LockedWidgetGuard
+    public var hasSavedCheckpoint: Bool
+    public var lastCapturedWidgetImage: (widgetId: String, image: LLMImageAttachment)?
+
+    /// 使用会话轮次标识、用户原文与锁定守卫初始化单轮工具执行上下文。
+    public init(
+        sessionId: String,
+        turnId: String,
+        userMessage: String,
+        lockedGuard: LockedWidgetGuard
+    ) {
+        self.sessionId = sessionId
+        self.turnId = turnId
+        self.userMessage = userMessage
+        self.lockedGuard = lockedGuard
+        hasSavedCheckpoint = false
+        lastCapturedWidgetImage = nil
+    }
+}
+
+/// 协调执行十二个正交原子工具并统一封装摘要、模型观测、快照变更与锁定挂起状态。
+public final class AgentToolExecutor: Sendable {
+    let store: any SnapshotStoring
+    let gateway: LLMGateway
+    let sessionStore: AgentSessionStore
+    let visualVerifier: (any VisualVerifying)?
+    let promptBuilder: PromptTemplateBuilder
+    let auditor: SandboxCodeAuditor
+    let layoutSolver: LayoutSolver
+    let aestheticEvaluator: LayoutAestheticEvaluator
+    let layoutDesignService: AILayoutDesignService
+    let redactor: PrivacyRedactor
+    let clock: any ClockProtocol
+    let logger = AppLogger.logger(for: .llm)
+
+    /// 使用权威存储、大模型网关、会话存储与可选离屏视觉验证器等依赖初始化工具执行器。
+    public init(
+        store: any SnapshotStoring,
+        gateway: LLMGateway,
+        sessionStore: AgentSessionStore,
+        visualVerifier: (any VisualVerifying)? = nil,
+        promptBuilder: PromptTemplateBuilder = PromptTemplateBuilder(),
+        auditor: SandboxCodeAuditor = SandboxCodeAuditor(),
+        layoutSolver: LayoutSolver = LayoutSolver(),
+        aestheticEvaluator: LayoutAestheticEvaluator = LayoutAestheticEvaluator(),
+        layoutDesignService: AILayoutDesignService? = nil,
+        redactor: PrivacyRedactor = PrivacyRedactor(),
+        clock: any ClockProtocol = SystemClock()
+    ) {
+        self.store = store
+        self.gateway = gateway
+        self.sessionStore = sessionStore
+        self.visualVerifier = visualVerifier
+        self.promptBuilder = promptBuilder
+        self.auditor = auditor
+        self.layoutSolver = layoutSolver
+        self.aestheticEvaluator = aestheticEvaluator
+        let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: visualVerifier)
+        self.layoutDesignService = layoutDesignService ?? AILayoutDesignService(
+            store: store,
+            gateway: gateway,
+            critiqueService: critiqueService,
+            solver: layoutSolver,
+            redactor: redactor,
+            clock: clock
+        )
+        self.redactor = redactor
+        self.clock = clock
+    }
+
+    /// 按强类型工具参数分发执行单个原子工具并返回结构化执行结果。
+    public func execute(
+        call: AgentPlannedToolCall,
+        context: inout AgentTurnExecutionContext
+    ) async -> AgentToolExecutionOutput {
+        if let readOutput = await executeReadToolIfMatched(call: call, context: &context) {
+            return readOutput
+        }
+        if let lifecycleOutput = await executeLifecycleOrLayoutToolIfMatched(call: call, context: &context) {
+            return lifecycleOutput
+        }
+        return await executeDesignTool(call: call, context: &context)
+    }
+
+    /// 在本轮首次产生桌面写变更前自动保存完整活跃与抽屉检查点至撤销栈。
+    func ensureCheckpointSaved(context: inout AgentTurnExecutionContext) async {
+        guard !context.hasSavedCheckpoint else {
+            return
+        }
+        let snapshot = await loadSnapshot()
+        let checkpoint = DesktopCheckpoint(
+            activeWidgets: snapshot.widgets,
+            archivedWidgets: snapshot.archivedWidgets,
+            capturedAtMs: clock.nowTimestampMs()
+        )
+        await sessionStore.pushCheckpoint(
+            AgentTurnCheckpointRecord(turnId: context.turnId, checkpoint: checkpoint),
+            for: context.sessionId
+        )
+        context.hasSavedCheckpoint = true
+    }
+
+    /// 若本轮初始锁定组件在同轮被解锁后又遭拦截，强制恢复其锁定标记彻底阻断绕过。
+    func restoreBypassedLocksIfNeeded(
+        skippedIds: [String],
+        context: AgentTurnExecutionContext
+    ) async -> StateSnapshot? {
+        let bypassed = skippedIds.filter { context.lockedGuard.initiallyLockedIds.contains($0) }
+        guard !bypassed.isEmpty else {
+            return nil
+        }
+        return await relockBypassedWidgetsOnMain(ids: bypassed)
+    }
+
+    /// 在主线程检查并重新锁定在同轮内曾被静默解锁的受保护组件。
+    @MainActor
+    private func relockBypassedWidgetsOnMain(ids: [String]) -> StateSnapshot? {
+        var didRelock = false
+        for widgetId in ids {
+            if let widget = store.widget(id: widgetId), !widget.locked {
+                _ = try? store.setLocked(widgetId: widgetId, locked: true)
+                didRelock = true
+            }
+        }
+        return didRelock ? store.currentSnapshot() : nil
+    }
+
+    /// 在主线程读取当前桌面权威状态快照。
+    @MainActor
+    func loadSnapshot() -> StateSnapshot {
+        store.currentSnapshot()
+    }
+
+    /// 构造受协议长度约束的工具调用摘要并去重受影响组件标识。
+    func makeSummary(
+        callId: String,
+        tool: AssistantToolName,
+        status: AssistantToolCallStatus,
+        summary: String,
+        affectedWidgetIds: [String]
+    ) -> AssistantToolCallSummary {
+        var seen: Set<String> = []
+        let uniqueIds = affectedWidgetIds.filter { !$0.isEmpty && seen.insert($0).inserted }
+        let safeText = String(summary.prefix(CoreConstants.assistantMaxToolSummaryLength))
+        return AssistantToolCallSummary(
+            callId: String(callId.prefix(CoreConstants.assistantMaxCallIdLength)),
+            tool: tool,
+            status: status,
+            summary: safeText.isEmpty ? tool.rawValue : safeText,
+            affectedWidgetIds: uniqueIds
+        )
+    }
+
+    /// 构造工具执行失败时的标准化结果与熔断错误类别。
+    func makeFailedOutput(
+        call: AgentPlannedToolCall,
+        errorKind: String,
+        summary: String,
+        affectedWidgetIds: [String] = []
+    ) -> AgentToolExecutionOutput {
+        AgentToolExecutionOutput(
+            summary: makeSummary(
+                callId: call.callId,
+                tool: call.tool,
+                status: .failed,
+                summary: summary,
+                affectedWidgetIds: affectedWidgetIds
+            ),
+            observationForModel: "[\(call.callId) \(call.tool.rawValue) FAILED(\(errorKind))] \(summary)",
+            errorKind: errorKind
+        )
+    }
+
+    /// 将回传给下一推理步的工具观测文本裁剪至上限长度以内。
+    func clampedObservation(_ text: String) -> String {
+        String(text.prefix(LLMConstants.agentMaxToolResultChars))
+    }
+}

@@ -1,9 +1,39 @@
 // 验证提示词长超时预算常量与 SmartPromptBar 错误条完整文本 title 属性。
 import { BRIDGE_CONSTANTS } from "@bridge/index";
-import { SmartPromptBar } from "@features/prompt-bar/SmartPromptBar";
+import { SmartPromptBar, type SmartPromptBarProps } from "@features/prompt-bar/SmartPromptBar";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROMPT_RELIABILITY_TEST_CONSTANTS } from "./constants";
+
+/** 构造对话助手模式下的 SmartPromptBar 测试默认属性并按需覆写关键字段。 */
+function createPromptBarProps(overrides: Partial<SmartPromptBarProps> = {}): SmartPromptBarProps {
+  return {
+    isHudMode: true,
+    reducedMotion: false,
+    targetWidget: null,
+    plannerStatus: PROMPT_RELIABILITY_TEST_CONSTANTS.IDLE_PLANNER_STATUS,
+    isSubmitting: false,
+    errorMessage: null,
+    archivedCount: 0,
+    isDrawerOpen: false,
+    assistantMessages: [],
+    liveToolProgress: [],
+    liveThinkingMessage: null,
+    isAssistantBusy: false,
+    isAssistantExpanded: false,
+    assistantErrorMessage: null,
+    onSendAssistantMessage: vi.fn(() => Promise.resolve(true)),
+    onConfirmLocked: vi.fn(() => Promise.resolve(true)),
+    onKeepLocked: vi.fn(),
+    onUndoTurn: vi.fn(() => Promise.resolve(true)),
+    onResetSession: vi.fn(() => Promise.resolve()),
+    onSetAssistantExpanded: vi.fn(),
+    onClearTarget: vi.fn(),
+    onToggleDrawer: vi.fn(),
+    onDismissHUD: vi.fn(),
+    ...overrides,
+  };
+}
 
 describe("Prompt RPC timeout budget and SmartPromptBar error banner tooltip", () => {
   afterEach(() => {
@@ -19,17 +49,9 @@ describe("Prompt RPC timeout budget and SmartPromptBar error banner tooltip", ()
   it("sets error span title attribute equal to full errorMessage text", () => {
     render(
       <SmartPromptBar
-        isHudMode={true}
-        targetWidget={null}
-        plannerStatus={PROMPT_RELIABILITY_TEST_CONSTANTS.IDLE_PLANNER_STATUS}
-        isSubmitting={false}
-        errorMessage={PROMPT_RELIABILITY_TEST_CONSTANTS.LONG_ERROR_MESSAGE}
-        archivedCount={0}
-        isDrawerOpen={false}
-        onSubmitPrompt={vi.fn(() => Promise.resolve(true))}
-        onClearTarget={vi.fn()}
-        onToggleDrawer={vi.fn()}
-        onDismissHUD={vi.fn()}
+        {...createPromptBarProps({
+          errorMessage: PROMPT_RELIABILITY_TEST_CONSTANTS.LONG_ERROR_MESSAGE,
+        })}
       />,
     );
     const alert = screen.getByRole("alert");
@@ -44,17 +66,9 @@ describe("Prompt RPC timeout budget and SmartPromptBar error banner tooltip", ()
   it("sets error span title attribute when error originates from plannerStatus", () => {
     render(
       <SmartPromptBar
-        isHudMode={true}
-        targetWidget={null}
-        plannerStatus={PROMPT_RELIABILITY_TEST_CONSTANTS.ERROR_PLANNER_STATUS}
-        isSubmitting={false}
-        errorMessage={null}
-        archivedCount={0}
-        isDrawerOpen={false}
-        onSubmitPrompt={vi.fn(() => Promise.resolve(true))}
-        onClearTarget={vi.fn()}
-        onToggleDrawer={vi.fn()}
-        onDismissHUD={vi.fn()}
+        {...createPromptBarProps({
+          plannerStatus: PROMPT_RELIABILITY_TEST_CONSTANTS.ERROR_PLANNER_STATUS,
+        })}
       />,
     );
     const alert = screen.getByRole("alert");

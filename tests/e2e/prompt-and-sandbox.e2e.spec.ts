@@ -228,56 +228,41 @@ test.describe("SmartDesktop Smart Prompt Bar and Sandbox Micro-Widgets E2E", () 
     await expect(page.locator(".sd-prompt-suggestion-chip")).toHaveCount(0);
   });
 
-  test("rearranges desktop via HUD full repack and edit partial beautify while enforcing AI-unlocked invariant", async ({
+  test("rearranges desktop via HUD assistant and edit partial beautify while enforcing lock retention and AI-unlocked invariant", async ({
     page,
   }) => {
     await openLightWarmDesktop(page);
+    const expectedLocks = buildExpectedLockMap([
+      E2E_CONSTANTS.PROJECT_WIDGET_ID,
+      E2E_CONSTANTS.QUICK_NOTE_WIDGET_ID,
+    ]);
 
     await setMockWindowMode(page, "hud");
     await submitPromptInBar(page, E2E_CONSTANTS.AI_REARRANGE_PROMPT);
 
-    const hudStatus = page.getByRole("status");
-    await expect(hudStatus).toBeVisible();
-    await expect(hudStatus).toHaveAttribute(
-      "data-review-stage",
-      E2E_CONSTANTS.EXPECTED_REVIEW_STAGE_READY,
-    );
-    await expect(hudStatus).toContainText(E2E_CONSTANTS.EXPECTED_REVIEW_SCORE_TEXT);
+    const threadPanel = page.getByLabel(E2E_CONSTANTS.ASSISTANT_THREAD_ARIA);
+    await expect(threadPanel).toBeVisible();
+    await expect(threadPanel).toContainText(E2E_CONSTANTS.EXPECTED_REVIEW_SCORE_TEXT);
     await setMockWindowMode(page, "desktop");
-    await assertCleanBentoLayout(page, buildExpectedLockMap([]));
+    await assertCleanBentoLayout(page, expectedLocks);
 
     await page.getByLabel(E2E_CONSTANTS.PROJECT_WIDGET_ARIA).click({ button: "right" });
     await page.getByRole("menuitem", { name: E2E_CONSTANTS.EDIT_DESKTOP_MENU_LABEL }).click();
+    const lockedAnchorsBefore = await captureLockedSnapshots(page);
+    expect(lockedAnchorsBefore.map((item) => item.id).sort()).toEqual([
+      E2E_CONSTANTS.PROJECT_WIDGET_ID,
+      E2E_CONSTANTS.QUICK_NOTE_WIDGET_ID,
+    ]);
 
-    const projectShell = page.locator(`[data-widget-id="${E2E_CONSTANTS.PROJECT_WIDGET_ID}"]`);
-    await projectShell.getByRole("button", { name: E2E_CONSTANTS.LOCK_BADGE_ARIA }).click();
-    await expect(projectShell).toHaveAttribute("data-locked", "true");
-    const lockedAnchorBefore = await captureLockedSnapshots(page);
-    expect(lockedAnchorBefore.map((item) => item.id)).toEqual([E2E_CONSTANTS.PROJECT_WIDGET_ID]);
-
-    const portsShell = page.locator(`[data-widget-id="${E2E_CONSTANTS.DEV_PORTS_WIDGET_ID}"]`);
-    const portsBeforeBox = await requireBoundingBox(portsShell);
-    await performMouseDrag(
-      page,
-      portsBeforeBox.x + portsBeforeBox.width / 2,
-      portsBeforeBox.y + portsBeforeBox.height / 2,
-      portsBeforeBox.x - E2E_CONSTANTS.SCRAMBLE_DRAG_OFFSET_PX,
-      portsBeforeBox.y + E2E_CONSTANTS.SCRAMBLE_DRAG_OFFSET_PX,
-    );
-    await portsShell.getByRole("button", { name: E2E_CONSTANTS.UNLOCK_BADGE_ARIA }).click();
-    await expect(portsShell).toHaveAttribute("data-locked", "false");
-    const scrambledBox = await requireBoundingBox(portsShell);
-    expect(Math.abs(scrambledBox.x - portsBeforeBox.x)).toBeGreaterThan(
-      E2E_CONSTANTS.DRAG_MOVE_MIN_SHIFT_X_PX,
-    );
-
+    const portsBeforeBox = await scrambleAndUnlockDevPorts(page);
     await page.getByRole("button", { name: E2E_CONSTANTS.EDIT_BEAUTIFY_ARIA }).click();
     const editStatus = page.getByRole("status");
     await expect(editStatus).toBeVisible();
     await expect(editStatus).toContainText(E2E_CONSTANTS.EXPECTED_REVIEW_SCORE_TEXT);
     await page.getByRole("button", { name: E2E_CONSTANTS.EDIT_DONE_ARIA }).click();
 
-    await assertLockedSnapshotsUnchanged(page, lockedAnchorBefore);
+    await assertLockedSnapshotsUnchanged(page, lockedAnchorsBefore);
+    const portsShell = page.locator(`[data-widget-id="${E2E_CONSTANTS.DEV_PORTS_WIDGET_ID}"]`);
     await expect(portsShell).toHaveAttribute("data-locked", "false");
     const restoredPortsBox = await requireBoundingBox(portsShell);
     expect(Math.abs(restoredPortsBox.x - portsBeforeBox.x)).toBeLessThanOrEqual(
@@ -286,7 +271,7 @@ test.describe("SmartDesktop Smart Prompt Bar and Sandbox Micro-Widgets E2E", () 
     expect(Math.abs(restoredPortsBox.y - portsBeforeBox.y)).toBeLessThanOrEqual(
       E2E_CONSTANTS.RAIL_ALIGN_TOLERANCE_PX,
     );
-    await assertCleanBentoLayout(page, buildExpectedLockMap([E2E_CONSTANTS.PROJECT_WIDGET_ID]));
+    await assertCleanBentoLayout(page, expectedLocks);
   });
 
   test("supports smooth Quick Look, Finder, and Copy clicks on 2x2 narrow InboxDockWidget", async ({
@@ -327,6 +312,26 @@ test.describe("SmartDesktop Smart Prompt Bar and Sandbox Micro-Widgets E2E", () 
       });
   });
 });
+
+/** 在编辑模式下将端口雷达拖离原位并解锁以便验证局部美化回位与未锁契约。 */
+async function scrambleAndUnlockDevPorts(page: Page): Promise<BoxRect> {
+  const portsShell = page.locator(`[data-widget-id="${E2E_CONSTANTS.DEV_PORTS_WIDGET_ID}"]`);
+  const portsBeforeBox = await requireBoundingBox(portsShell);
+  await performMouseDrag(
+    page,
+    portsBeforeBox.x + portsBeforeBox.width / 2,
+    portsBeforeBox.y + portsBeforeBox.height / 2,
+    portsBeforeBox.x - E2E_CONSTANTS.SCRAMBLE_DRAG_OFFSET_PX,
+    portsBeforeBox.y + E2E_CONSTANTS.SCRAMBLE_DRAG_OFFSET_PX,
+  );
+  await portsShell.getByRole("button", { name: E2E_CONSTANTS.UNLOCK_BADGE_ARIA }).click();
+  await expect(portsShell).toHaveAttribute("data-locked", "false");
+  const scrambledBox = await requireBoundingBox(portsShell);
+  expect(Math.abs(scrambledBox.x - portsBeforeBox.x)).toBeGreaterThan(
+    E2E_CONSTANTS.DRAG_MOVE_MIN_SHIFT_X_PX,
+  );
+  return portsBeforeBox;
+}
 
 /** 根据预期已锁定组件标识列表构造五组件桌面锁定状态字典。 */
 function buildExpectedLockMap(lockedIds: readonly string[]): Record<string, string> {
