@@ -101,6 +101,31 @@ public enum CoreConstants {
     public static let generatedWidgetIdPrefix: String = "w-gen-" // 一句话生成桌面小组件实例标识前缀
     public static let generatedWidgetDefaultPriority: Double = 0.92 // 用户提示词生成小组件的默认初始优先级
     public static let generatedWidgetInitialVersion: Int = 1 // 新生成桌面小组件的初始版本号
+    public static let maxProjectLinkedUrls: Int = 4 // 单个项目最多关联保存的 Chrome 链接条数
+    public static let millisecondsPerHour: Double = 3_600_000.0 // 单小时对应的毫秒数用于自动规划衰减计算
+    public static let longSleepThresholdMs: Int64 = 7_200_000 // 触发长休眠唤醒重排的最短休眠时长两小时
+    public static let topProjectStabilityMs: Int64 = 300_000 // 顶部活跃项目切换触发重排所需持续稳定五分钟
+    public static let autoPlanCooldownMs: Int64 = 1_800_000 // 顶部项目自动重排两次触发间的三十分钟冷却窗
+    public static let autoPlanProjectHalfLifeHours: Double = 48.0 // 项目综合热度时间衰减半衰期小时数
+    public static let autoPlanWidgetHalfLifeHours: Double = 72.0 // 组件交互时效衰减半衰期小时数
+    public static let autoPlanHeatDecayWeight: Double = 0.55 // 时间衰减在项目综合热度中的权重系数
+    public static let autoPlanHeatDirtyBaseBonus: Double = 0.08 // 项目存在未提交改动时的基础热度加分
+    public static let autoPlanHeatDirtyStepBonus: Double = 0.01 // 每增加一项未提交改动叠加的热度步长
+    public static let autoPlanHeatDirtyMaxBonus: Double = 0.15 // 项目未提交改动热度加分的最高上限
+    public static let autoPlanHeatActivePortBonus: Double = 0.15 // 项目存在本地运行端口时的热度加分
+    public static let autoPlanHeatITermBonus: Double = 0.10 // 项目存在活跃 iTerm2 会话时的热度加分
+    public static let autoPlanHeatInteractionStepBonus: Double = 0.03 // 单次近期项目交互叠加的热度步长
+    public static let autoPlanHeatInteractionMaxBonus: Double = 0.15 // 近期项目交互热度加分的最高上限
+    public static let autoPlanWidgetBaseWeight: Double = 0.35 // 既有优先级在组件综合优先级中的保留权重
+    public static let autoPlanWidgetRecencyWeight: Double = 0.45 // 近期点击交互衰减在组件综合优先级中的权重
+    public static let autoPlanWidgetActiveSignalBonus: Double = 0.20 // 组件订阅信号当前活跃时叠加的优先级加分
+    public static let autoPlanMinScore: Double = 0.0 // 自动规划综合评分归一化闭区间下界
+    public static let autoPlanMaxScore: Double = 1.0 // 自动规划综合评分归一化闭区间上界
+    public static let contextBriefLocalModelId: String = "local-llm" // 本地大模型上下文简报的默认落库模型标识
+    public static let contextBriefCloudModelId: String = "gemini-cloud" // 云端大模型上下文简报的默认落库模型标识
+    public static let diagnosticsMaxBridgeMessages: Int = 50 // 诊断环形缓冲保留的最近脱敏 Bridge 消息上限
+    public static let diagnosticsMaxLLMRoutes: Int = 30 // 诊断环形缓冲保留的最近 LLM 路由耗时记录上限
+    public static let diagnosticsMaxLayoutDecisions: Int = 30 // 诊断环形缓冲保留的最近自动规划决策日志上限
 }
 
 /// M1 首次启动自动种入 SQLite 的五个默认核心组件种子常量集合。

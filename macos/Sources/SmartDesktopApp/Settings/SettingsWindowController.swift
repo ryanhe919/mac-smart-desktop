@@ -13,6 +13,9 @@ public final class SettingsWindowController {
     public var onDeleteGeminiAPIKey: (() throws -> Void)?
     public var onTestConnections: (() async -> [ProviderHealth])?
     public var onFetchLocalModels: ((AIProviderPreferences) async throws -> [String])?
+    public var onFetchDiagnostics: (() -> DiagnosticsSnapshot)?
+    public var onExportDiagnosticsSummary: (() -> String)?
+    public var onReopenOnboarding: (() -> Void)?
     private var window: NSWindow?
 
     /// 使用初始主题状态、窗口模式、用户偏好与密钥存在状态初始化设置窗口控制器。
@@ -46,11 +49,25 @@ public final class SettingsWindowController {
         viewModel.onFetchLocalModels = { [weak self] prefs in
             try await self?.onFetchLocalModels?(prefs) ?? []
         }
+        viewModel.onFetchDiagnostics = { [weak self] in
+            self?.onFetchDiagnostics?() ?? .empty
+        }
+        viewModel.onExportDiagnosticsSummary = { [weak self] in
+            self?.onExportDiagnosticsSummary?() ?? ""
+        }
+        viewModel.onCopyToClipboard = { text in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+        viewModel.onReopenOnboarding = { [weak self] in
+            self?.onReopenOnboarding?()
+        }
     }
 
-    /// 刷新 CLI 探测状态并激活前置展示原生设置窗口。
+    /// 刷新 CLI 探测与诊断状态并激活前置展示原生设置窗口。
     public func showWindow() {
         viewModel.refreshDetectedCLIPaths()
+        viewModel.refreshDiagnostics()
         let targetWindow = ensureWindow()
         NSApplication.shared.activate()
         targetWindow.center()

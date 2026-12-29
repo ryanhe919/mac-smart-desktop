@@ -37,7 +37,8 @@ extension DesktopStateService {
         let enriched = Self.enrichProjects(
             items,
             ports: snapshot.signals.portsListening.items,
-            iTermPaths: activeITermPaths
+            iTermPaths: activeITermPaths,
+            linkedUrlsByProject: linkedUrlsByProjectId
         )
         let records = enriched.map(ProjectRecord.init(signal:))
         do {
@@ -63,7 +64,8 @@ extension DesktopStateService {
         let enrichedProjects = Self.enrichProjects(
             knownProjects,
             ports: correlatedPorts,
-            iTermPaths: activeITermPaths
+            iTermPaths: activeITermPaths,
+            linkedUrlsByProject: linkedUrlsByProjectId
         )
         let portsData = PortsListeningData(items: correlatedPorts, updatedAt: timestampMs)
         let projectsData = ProjectsRecentData(items: enrichedProjects, updatedAt: timestampMs)
@@ -86,6 +88,44 @@ extension DesktopStateService {
         return (inboxData, brief)
     }
 
+    /// 合并实时采集的 Chrome 标签并将关联项目链接去重回填至项目表 linked_urls_json。
+    public func updateChromeSignal(
+        _ items: [ChromeTabSignalItem]
+    ) -> (chrome: ChromeRecentData, projects: ProjectsRecentData) {
+        let timestampMs = clock.nowTimestampMs()
+        var urlsByProject: [String: [String]] = [:]
+        for tab in items {
+            guard let projectId = tab.projectId else {
+                continue
+            }
+            urlsByProject[projectId, default: []].append(tab.url)
+        }
+        for (projectId, newUrls) in urlsByProject {
+            let existing = linkedUrlsByProjectId[projectId] ?? []
+            linkedUrlsByProjectId[projectId] = Self.mergeLinkedUrls(primary: newUrls, fallback: existing)
+        }
+        let enrichedProjects = Self.enrichProjects(
+            snapshot.signals.projectsRecent.items,
+            ports: snapshot.signals.portsListening.items,
+            iTermPaths: activeITermPaths,
+            linkedUrlsByProject: linkedUrlsByProjectId
+        )
+        let records = enrichedProjects.map(ProjectRecord.init(signal:))
+        if !records.isEmpty {
+            do {
+                try projectRepository.upsertBatch(records)
+            } catch {
+                logger.error("Failed persisting project linked URLs: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        let chromeData = ChromeRecentData(items: items, updatedAt: timestampMs)
+        let projectsData = ProjectsRecentData(items: enrichedProjects, updatedAt: timestampMs)
+        snapshot.signals.chromeRecent = chromeData
+        snapshot.signals.projectsRecent = projectsData
+        snapshot.generatedAt = timestampMs
+        return (chromeData, projectsData)
+    }
+
     /// 更新 iTerm2 活跃会话目录集合并在项目徽章状态变化时返回最新项目信号。
     public func updateITermSessions(_ paths: Set<String>) -> ProjectsRecentData? {
         activeITermPaths = paths
@@ -93,7 +133,8 @@ extension DesktopStateService {
         let enriched = Self.enrichProjects(
             previousItems,
             ports: snapshot.signals.portsListening.items,
-            iTermPaths: paths
+            iTermPaths: paths,
+            linkedUrlsByProject: linkedUrlsByProjectId
         )
         guard enriched != previousItems else {
             return nil
@@ -150,16 +191,21 @@ extension DesktopStateService {
         return brief
     }
 
-    /// 将监听端口与 iTerm2 活跃路径归属信息叠加到项目信号列表中。
+    /// 将监听端口、iTerm2 活跃路径与 Chrome 关联链接归属信息叠加到项目信号列表中。
     static func enrichProjects(
         _ projects: [ProjectSignalItem],
         ports: [DevPortSignalItem],
-        iTermPaths: Set<String>
+        iTermPaths: Set<String>,
+        linkedUrlsByProject: [String: [String]] = [:]
     ) -> [ProjectSignalItem] {
         projects.map { project in
             let matching = ports.filter { portMatchesProject($0, project: project) }.map(\.port)
             let matchedPorts = Array(Set(matching)).sorted()
             let hasITerm = iTermPaths.contains { pathMatchesRoot($0, rootPath: project.rootPath) }
+            let mergedUrls = mergeLinkedUrls(
+                primary: linkedUrlsByProject[project.id] ?? [],
+                fallback: project.linkedUrls
+            )
             return ProjectSignalItem(
                 id: project.id,
                 name: project.name,
@@ -173,10 +219,26 @@ extension DesktopStateService {
                 heatScore: project.heatScore,
                 activePorts: matchedPorts,
                 hasITermSession: hasITerm,
-                linkedUrls: project.linkedUrls,
+                linkedUrls: mergedUrls,
                 preferredIde: project.preferredIde
             )
         }
+    }
+
+    /// 合并主备项目关联链接列表，按首次出现顺序去重并截断至最多四条。
+    static func mergeLinkedUrls(primary: [String], fallback: [String]) -> [String] {
+        var result: [String] = []
+        var seen: Set<String> = []
+        for url in primary + fallback {
+            guard !url.isEmpty, seen.insert(url).inserted else {
+                continue
+            }
+            result.append(url)
+            if result.count >= CoreConstants.maxProjectLinkedUrls {
+                break
+            }
+        }
+        return result
     }
 
     /// 按最长目录前缀将实时监听端口的工作目录归属到已知代码项目。

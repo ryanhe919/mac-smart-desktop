@@ -9,21 +9,30 @@ import SmartDesktopLLM
 /// 协调 SmartDesktop macOS 应用启动装配、双向实时信号流连接、AI 生成管线与退出清理。
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
-    public private(set) var stateService: DesktopStateService?
+    public internal(set) var stateService: DesktopStateService?
     public internal(set) var collectorCoordinator: CollectorCoordinator?
-    public private(set) var actionExecutor: SafeActionExecutor?
-    public private(set) var credentialStore: KeychainCredentialStore?
-    public private(set) var llmGateway: LLMGateway?
-    public private(set) var widgetGenerationService: WidgetGenerationService?
-    public private(set) var appearanceMonitor: AppearanceMonitor?
-    public private(set) var bridgeRouter: BridgeRouter?
-    public private(set) var webViewHost: WKWebViewHost?
-    public private(set) var windowController: DesktopWindowController?
+    public internal(set) var actionExecutor: SafeActionExecutor?
+    public internal(set) var credentialStore: KeychainCredentialStore?
+    public internal(set) var llmGateway: LLMGateway?
+    public internal(set) var widgetGenerationService: WidgetGenerationService?
+    public internal(set) var contextBriefService: ContextBriefService?
+    public internal(set) var autoPlanner: AutoPlanner?
+    public internal(set) var diagnosticsRecorder: DiagnosticsRecorder?
+    public internal(set) var appearanceMonitor: AppearanceMonitor?
+    public internal(set) var bridgeRouter: BridgeRouter?
+    public internal(set) var webViewHost: WKWebViewHost?
+    public internal(set) var windowController: DesktopWindowController?
     public internal(set) var hotKeyController: GlobalHotKeyController?
     public internal(set) var statusBarController: StatusBarController?
     public internal(set) var settingsWindowController: SettingsWindowController?
+    public internal(set) var onboardingWindowController: OnboardingWindowController?
 
     private var signalConsumerTask: Task<Void, Never>?
+    var workspaceSleepObservers: [any NSObjectProtocol] = []
+    var sleepStartedAtMs: Int64?
+    var startupPlanTask: Task<Void, Never>?
+    var topProjectStabilityTask: Task<Void, Never>?
+    var contextBriefTask: Task<Void, Never>?
     let logger = AppLogger.logger(for: .core)
 
     /// 初始化应用生命周期代理。
@@ -31,19 +40,20 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         super.init()
     }
 
-    /// 完成无 Dock 常驻策略设置并启动全部 M1 持久化、采集器与原生桌面模块。
+    /// 完成无 Dock 常驻策略设置并启动全部原生持久化、采集器、规划器与桌面模块。
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
         assembleModules()
         bindInteractions()
         startRuntimeServices()
-        logger.info("SmartDesktop M1 native runtime launched")
+        logger.info("SmartDesktop native runtime launched")
     }
 
-    /// 在应用退出前安全停止采集流、注销全局热键、监听器与 WebView 脚本通道。
+    /// 在应用退出前安全停止采集流、自动规划任务、系统监听、热键与 WebView 脚本通道。
     public func applicationWillTerminate(_ notification: Notification) {
         signalConsumerTask?.cancel()
         signalConsumerTask = nil
+        teardownM3Runtime()
         let coordinator = collectorCoordinator
         Task {
             await coordinator?.stopAll()
@@ -52,10 +62,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController?.stopMonitoring()
         appearanceMonitor?.stopMonitoring()
         webViewHost?.teardown()
-        logger.info("SmartDesktop M1 native runtime terminated cleanly")
+        logger.info("SmartDesktop native runtime terminated cleanly")
     }
 
-    /// 将状态服务、双态窗口、AI 网关与菜单栏设置窗核心模块一次性装配完成。
+    /// 将状态服务、诊断记录器、规划器、双态窗口、AI 网关与设置向导一次性装配完成。
     private func assembleModules() {
         let monitor = AppearanceMonitor()
         let initialTheme = monitor.currentTheme
@@ -63,30 +73,39 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             logger.fault("Failed initializing SQLite state service")
             return
         }
+        let diagnostics = DiagnosticsRecorder()
         let preferences = service.currentPreferences()
         let guardChecker = makeActionGuard(for: preferences)
         let executor = SafeActionExecutor(
             actionGuard: guardChecker,
             defaultPreferredEditorId: preferences.preferredEditorId
         )
-        let aiRuntime = buildAIRuntime(service: service, preferences: preferences.ai)
+        let aiRuntime = buildAIRuntime(
+            service: service,
+            preferences: preferences.ai,
+            diagnosticsRecorder: diagnostics
+        )
         let router = BridgeRouter(
             store: service,
             actionGuard: guardChecker,
             actionExecutor: executor,
-            promptHandler: aiRuntime.generationService
+            promptHandler: aiRuntime.generationService,
+            diagnosticsRecorder: diagnostics
         )
         let host = WKWebViewHost(router: router)
         router.messageSink = host
         let controller = DesktopWindowController(contentView: host.webView)
         controller.updateThemeState(initialTheme)
+        diagnosticsRecorder = diagnostics
+        autoPlanner = AutoPlanner(diagnosticsRecorder: diagnostics)
         storeCoreModules(service: service, executor: executor, aiRuntime: aiRuntime)
         storeShellModules(monitor: monitor, router: router, host: host, controller: controller)
         assembleControllers(
             service: service,
             preferences: preferences,
             initialTheme: initialTheme,
-            hasGeminiAPIKey: aiRuntime.credentialStore.hasGeminiAPIKey()
+            hasGeminiAPIKey: aiRuntime.credentialStore.hasGeminiAPIKey(),
+            diagnosticsRecorder: diagnostics
         )
     }
 
@@ -121,6 +140,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.handlePreferencesChanged(updated)
         }
         bindAISettingsCallbacks()
+        bindM3Callbacks()
         bindStatusBarActions()
     }
 
@@ -159,6 +179,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController?.showInitialDesktop()
         webViewHost?.loadCanvas()
         startSignalConsumer()
+        startM3Runtime(preferences: preferences)
         Task { [weak self] in
             await self?.collectorCoordinator?.applyPreferences(preferences)
         }
@@ -192,6 +213,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             collectorCoordinator?.updateKnownProjects(updated.projects.items)
             router.pushSignalUpdated(.projectsRecent(updated.projects))
             router.pushSignalUpdated(.contextBrief(updated.brief))
+            observeTopProjectChange(topProjectId: updated.projects.items.first?.id)
         case let .portsUpdated(items):
             let updated = service.updatePortsSignal(items)
             router.pushSignalUpdated(.portsListening(updated.ports))
@@ -205,6 +227,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             if let updatedProjects = service.updateITermSessions(paths) {
                 router.pushSignalUpdated(.projectsRecent(updatedProjects))
             }
+        case let .chromeTabsUpdated(items):
+            let updated = service.updateChromeSignal(items)
+            collectorCoordinator?.updateKnownProjects(updated.projects.items)
+            router.pushSignalUpdated(.chromeRecent(updated.chrome))
+            router.pushSignalUpdated(.projectsRecent(updated.projects))
         case let .activeAppChanged(bundleId, appName):
             service.recordActivity(source: CoreConstants.activitySourceApp, entityKey: bundleId, summary: appName)
             _ = service.pruneExpiredActivities()
@@ -224,7 +251,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// 持久化用户偏好变更并即时热重载动作守卫、默认编辑器、热键与采集器配置。
-    private func handlePreferencesChanged(_ updated: UserPreferences) {
+    func handlePreferencesChanged(_ updated: UserPreferences) {
         guard let service = stateService else {
             return
         }
@@ -258,31 +285,5 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController?.updateThemeState(theme)
         settingsWindowController?.updateTheme(theme)
         bridgeRouter?.pushThemeUpdated(theme)
-    }
-
-    /// 保存已装配的核心状态、安全执行与 AI 运行时模块引用。
-    private func storeCoreModules(
-        service: DesktopStateService,
-        executor: SafeActionExecutor,
-        aiRuntime: AIRuntimeComponents
-    ) {
-        stateService = service
-        actionExecutor = executor
-        credentialStore = aiRuntime.credentialStore
-        llmGateway = aiRuntime.gateway
-        widgetGenerationService = aiRuntime.generationService
-    }
-
-    /// 保存已装配的外观监控、双向 Bridge、WebView 与双态窗口控制器引用。
-    private func storeShellModules(
-        monitor: AppearanceMonitor,
-        router: BridgeRouter,
-        host: WKWebViewHost,
-        controller: DesktopWindowController
-    ) {
-        appearanceMonitor = monitor
-        bridgeRouter = router
-        webViewHost = host
-        windowController = controller
     }
 }

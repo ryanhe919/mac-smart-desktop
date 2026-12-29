@@ -6,6 +6,7 @@ readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" # 当前工�
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)" # 仓库根目录路径
 readonly STRESS_SWIFT_DIR="${REPO_ROOT}/tests/stress/swift" # Swift 原生压力测试隔离目录路径
 readonly STRESS_WEB_DIR="${REPO_ROOT}/tests/stress/web" # Web 画布压力测试隔离目录路径
+readonly STRESS_WEB_CONFIG="${STRESS_WEB_DIR}/playwright.stress.config.ts" # Web 隔离压力测试 Playwright 配置文件路径
 readonly CANVAS_DIR="${REPO_ROOT}/canvas" # Web 画布工程目录路径
 readonly CONFIRM_FLAG="--yes" # 跳过交互确认的显式命令行参数
 readonly CONFIRM_TOKEN="YES" # 交互确认要求输入的精确口令
@@ -30,11 +31,14 @@ confirm_manual_execution() {
 
 # 运行隔离目录中的 Swift 压力测试套件。
 run_swift_stress_tests() {
-  if [[ -f "${STRESS_SWIFT_DIR}/Package.swift" ]]; then
-    swift test --package-path "${STRESS_SWIFT_DIR}"
-  else
+  local found
+  found="$(find "${STRESS_SWIFT_DIR}/Tests" -type f -name "*.swift" -print -quit 2>/dev/null || true)"
+  if [[ ! -f "${STRESS_SWIFT_DIR}/Package.swift" || -z "${found}" ]]; then
     echo "[INFO] tests/stress/swift 暂无可执行 Swift 压测套件，跳过。"
+    return 0
   fi
+
+  swift test --package-path "${STRESS_SWIFT_DIR}"
 }
 
 # 运行隔离目录中的 Web 画布内存与稳定性压力测试套件。
@@ -46,16 +50,22 @@ run_web_stress_tests() {
     return 0
   fi
 
-  if [[ -x "${REPO_ROOT}/node_modules/.bin/playwright" ]]; then
-    (cd "${REPO_ROOT}" && ./node_modules/.bin/playwright test "${STRESS_WEB_DIR}")
-  elif [[ -x "${CANVAS_DIR}/node_modules/.bin/playwright" ]]; then
-    (cd "${REPO_ROOT}" && "${CANVAS_DIR}/node_modules/.bin/playwright" test "${STRESS_WEB_DIR}")
-  elif command -v playwright >/dev/null 2>&1; then
-    (cd "${REPO_ROOT}" && playwright test "${STRESS_WEB_DIR}")
-  else
-    echo "[ERROR] 检测到 Web 压测用例，但未安装 playwright 运行时依赖。"
+  if [[ ! -f "${STRESS_WEB_CONFIG}" ]]; then
+    echo "[ERROR] 缺少 Web 压测配置文件：${STRESS_WEB_CONFIG}"
     return 1
   fi
+
+  if ! command -v pnpm >/dev/null 2>&1; then
+    echo "[ERROR] 未检测到 pnpm，无法运行 Web 压力测试。"
+    return 1
+  fi
+
+  if [[ ! -x "${CANVAS_DIR}/node_modules/.bin/playwright" ]]; then
+    echo "[ERROR] 检测到 Web 压测用例，但 canvas 尚未安装 Playwright 依赖（请运行 pnpm --dir canvas install）。"
+    return 1
+  fi
+
+  pnpm --dir "${CANVAS_DIR}" exec playwright test --config "${STRESS_WEB_CONFIG}"
 }
 
 # 校验人工确认并顺序执行 Swift 与 Web 隔离压力测试。

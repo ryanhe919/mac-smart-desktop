@@ -140,17 +140,6 @@
 }
 
 [data-render-surface="native"][data-reduced-transparency="false"]
-  .sd-glass-subtle.sd-widget-hovered,
-[data-render-surface="native"][data-reduced-transparency="false"]
-  .sd-glass-subtle.sd-glass-tinted.sd-widget-hovered {
-  background-color: transparent;
-  background-image: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: none;
-}
-
-[data-render-surface="native"][data-reduced-transparency="false"]
   .sd-glass-subtle.sd-widget-hovered {
   --sd-specular-gradient: linear-gradient(
     135deg,
@@ -158,6 +147,11 @@
     rgba(255, 255, 255, 0.1) 45%,
     rgba(255, 255, 255, 0.15) 100%
   );
+  background-color: transparent;
+  background-image: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
 }
 
 [data-render-surface="native"][data-reduced-transparency="false"]
@@ -190,22 +184,38 @@
   );
 }
 
-.sd-glass-card.sd-widget-editing {
+[data-reduced-transparency="true"] .sd-glass-subtle.sd-widget-hovered,
+[data-reduced-transparency="true"] .sd-glass-subtle.sd-glass-tinted.sd-widget-hovered {
+  --sd-specular-gradient: var(--sd-rt-subtle-specular);
+  box-shadow: var(--sd-rt-subtle-inner-glow), var(--sd-rt-subtle-shadow);
+}
+
+.sd-glass-card.sd-widget-editing,
+.sd-glass-card.sd-widget-editing--locked {
   outline: 1.5px solid color-mix(in srgb, var(--sd-accent) 42%, rgba(255, 255, 255, 0.45));
   outline-offset: -1.5px;
   transform: scale(1.005);
 }
 
 .sd-glass-card.sd-widget-editing--locked {
-  outline: 1.5px solid color-mix(in srgb, var(--sd-accent) 75%, transparent);
-  outline-offset: -1.5px;
-  transform: scale(1.005);
+  outline-color: color-mix(in srgb, var(--sd-accent) 75%, transparent);
 }
 
 .sd-glass-card.sd-widget-dragging,
 .sd-widget-shell.sd-widget-dragging {
+  animation: none;
   transition: none;
   z-index: 35;
+}
+
+.sd-glass-card.sd-glass-regular.sd-widget-dragging,
+.sd-glass-card.sd-context-menu {
+  background-color: var(--sd-rt-overlay-surface-bg);
+  background-image: none;
+  backdrop-filter: var(--sd-rt-overlay-backdrop);
+  -webkit-backdrop-filter: var(--sd-rt-overlay-backdrop);
+  box-shadow: var(--sd-glass-inner-glow), var(--sd-glass-shadow);
+  text-shadow: none;
 }
 
 .sd-edit-lock-hit {
@@ -299,6 +309,8 @@
   border-radius: var(--sd-radius-inner);
   padding: 6px;
   pointer-events: auto;
+  background-color: var(--sd-rt-overlay-menu-bg);
+  isolation: isolate;
   animation: sd-menu-enter 130ms cubic-bezier(0.2, 1.04, 0.32, 1) forwards;
 }
 
@@ -339,7 +351,7 @@
   height: 34px;
   min-width: 76px;
   padding: 7px 18px;
-  animation: sd-edit-pill-enter 160ms cubic-bezier(0.22, 1.08, 0.36, 1) forwards;
+  animation: sd-edit-pill-enter 160ms cubic-bezier(0.22, 1.08, 0.36, 1) backwards;
 }
 
 .sd-floating-toast {
@@ -383,10 +395,14 @@
 [data-reduced-motion="true"] .sd-widget-row,
 [data-reduced-motion="true"] .sd-widget-row-meta,
 [data-reduced-motion="true"] .sd-widget-row-actions,
-[data-reduced-motion="true"] .sd-edit-lock-badge {
+[data-reduced-motion="true"] .sd-row-action-btn,
+[data-reduced-motion="true"] .sd-edit-lock-badge,
+[data-reduced-motion="true"] .sd-edit-resize-handle,
+[data-reduced-motion="true"] .sd-edit-resize-arc {
   transition: opacity 120ms linear;
 }
 
+[data-reduced-motion="true"] .sd-glass-card.sd-widget-enter,
 [data-reduced-motion="true"] .sd-glass-card.sd-context-menu,
 [data-reduced-motion="true"] .sd-edit-done-pill,
 [data-reduced-motion="true"] .sd-floating-toast {
@@ -406,10 +422,14 @@
   .sd-widget-row,
   .sd-widget-row-meta,
   .sd-widget-row-actions,
-  .sd-edit-lock-badge {
+  .sd-row-action-btn,
+  .sd-edit-lock-badge,
+  .sd-edit-resize-handle,
+  .sd-edit-resize-arc {
     transition: opacity 120ms linear;
   }
 
+  .sd-glass-card.sd-widget-enter,
   .sd-glass-card.sd-context-menu,
   .sd-edit-done-pill,
   .sd-floating-toast {

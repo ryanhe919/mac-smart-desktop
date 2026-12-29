@@ -1,7 +1,7 @@
-// 实现活跃项目舱小组件模板子类，支持彩色蓝文件夹单击、活跃端口微标、iTerm2 状态点与编辑器菜单。
+// 实现活跃项目舱小组件模板子类，支持彩色蓝文件夹单击、活跃端口微标、关联网页直达与编辑器菜单。
 import type { ProjectSignalItem, SizeHint, WidgetInstance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
-import { FinderIcon, FolderCodeIcon, TerminalIcon } from "@design-system/Icons";
+import { FinderIcon, FolderCodeIcon, GlobeIcon, TerminalIcon } from "@design-system/Icons";
 import {
   BaseWidgetTemplate,
   type WidgetActionContext,
@@ -10,7 +10,46 @@ import {
 } from "@widgets/core/BaseWidgetTemplate";
 import type { ReactNode } from "react";
 import { WidgetEmptyState } from "./WidgetEmptyState";
-import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
+import {
+  EXTERNAL_LINK_PROTOCOLS,
+  LOCAL_LINK_HOSTS,
+  SCHEMA_WIDGET_CONSTANTS,
+  WIDGET_TINT_PALETTE,
+} from "./constants";
+
+/** 筛选后的项目首选外部关联网页链接及精简展示域名。 */
+interface ProjectExternalLink {
+  url: string;
+  domain: string;
+}
+
+/** 渲染单条项目旁侧可单击在 Chrome 中直达外部关联网页的轻量域名微标胶囊。 */
+function ProjectExternalLinkBadge({
+  projectName,
+  link,
+  onOpenChrome,
+}: {
+  projectName: string;
+  link: ProjectExternalLink;
+  onOpenChrome: (url: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="sd-project-link-badge sd-mono-tabular sd-focus-ring"
+      title={link.url}
+      aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_LINKED_WEB_ARIA} ${projectName} ${link.domain}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpenChrome(link.url);
+      }}
+      onDoubleClick={(event) => event.stopPropagation()}
+    >
+      <GlobeIcon size={9} className="shrink-0" />
+      <span className="sd-truncate">{link.domain}</span>
+    </button>
+  );
+}
 
 /** 单条活跃项目行项属性定义。 */
 interface ProjectPodRowProps {
@@ -24,7 +63,7 @@ interface ProjectPodRowProps {
   onOpenChrome: (url: string) => void;
 }
 
-/** 渲染单条项目分支文本及其旁侧可单击跳转 Chrome 的翡翠绿活跃端口微标组。 */
+/** 渲染单条项目分支文本及其旁侧可单击跳转 Chrome 的活跃端口与外部域名微标组。 */
 function ProjectBranchMeta({
   project,
   showPorts,
@@ -37,9 +76,10 @@ function ProjectBranchMeta({
   const visiblePorts = showPorts
     ? project.activePorts.slice(0, SCHEMA_WIDGET_CONSTANTS.MAX_VISIBLE_PROJECT_PORTS)
     : [];
+  const externalLink = resolvePrimaryExternalLink(project.linkedUrls);
 
   return (
-    <div className="flex min-w-0 items-center gap-1.5">
+    <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
       <span className="sd-truncate sd-mono-tabular text-[11px] leading-[14px] sd-text-secondary">
         {project.gitBranch ?? SCHEMA_WIDGET_CONSTANTS.NO_BRANCH_FALLBACK}
       </span>
@@ -62,6 +102,13 @@ function ProjectBranchMeta({
           </button>
         );
       })}
+      {externalLink !== null ? (
+        <ProjectExternalLinkBadge
+          projectName={project.name}
+          link={externalLink}
+          onOpenChrome={onOpenChrome}
+        />
+      ) : null}
     </div>
   );
 }
@@ -215,13 +262,13 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
     return <FolderCodeIcon size={12} className="sd-eyebrow-icon-projects shrink-0" />;
   }
 
-  /** 向右键上下文菜单注入在 Finder 与代码编辑器中打开主项目目录动作。 */
+  /** 向右键上下文菜单注入在 Finder、代码编辑器及外部关联网页中打开主项目动作。 */
   override getExtraMenuItems(context: WidgetActionContext): WidgetMenuItem[] {
     const primary = context.signals["projects.recent"].items[0];
     if (primary === undefined) {
       return [];
     }
-    return [
+    const items: WidgetMenuItem[] = [
       {
         id: "project-open-finder",
         label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_FINDER,
@@ -243,6 +290,18 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
         },
       },
     ];
+    const externalLink = resolvePrimaryExternalLink(primary.linkedUrls);
+    if (externalLink !== null) {
+      items.push({
+        id: "project-open-linked-url",
+        label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_LINKED_WEB,
+        icon: "globe",
+        onSelect: () => {
+          void context.invokeAction({ type: "open_in_chrome", url: externalLink.url });
+        },
+      });
+    }
+    return items;
   }
 
   /** 双击项目舱空白区时直接打开当前主活跃项目目录。 */
@@ -296,4 +355,37 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
       </ul>
     );
   }
+}
+
+/** 解析单条外部 HTTP/HTTPS 关联链接并剔除本机回环地址。 */
+function parseExternalLink(rawUrl: string): ProjectExternalLink | null {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !EXTERNAL_LINK_PROTOCOLS.includes(parsed.protocol) ||
+      host.length === 0 ||
+      LOCAL_LINK_HOSTS.includes(host) ||
+      host.endsWith(SCHEMA_WIDGET_CONSTANTS.LOCAL_HOST_SUFFIX)
+    ) {
+      return null;
+    }
+    const domain = host.startsWith(SCHEMA_WIDGET_CONSTANTS.WWW_HOST_PREFIX)
+      ? host.slice(SCHEMA_WIDGET_CONSTANTS.WWW_HOST_PREFIX.length)
+      : host;
+    return { url: rawUrl, domain };
+  } catch {
+    return null;
+  }
+}
+
+/** 从项目关联链接列表中筛选首个非本机回环地址的 HTTP/HTTPS 外部网页链接。 */
+function resolvePrimaryExternalLink(linkedUrls: readonly string[]): ProjectExternalLink | null {
+  for (const rawUrl of linkedUrls) {
+    const resolved = parseExternalLink(rawUrl);
+    if (resolved !== null) {
+      return resolved;
+    }
+  }
+  return null;
 }

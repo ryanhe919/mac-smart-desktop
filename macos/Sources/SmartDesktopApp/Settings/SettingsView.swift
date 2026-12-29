@@ -2,7 +2,7 @@
 import SmartDesktopCore
 import SwiftUI
 
-/// 为设置卡片在 macOS 26 及以上应用原生玻璃材质并在旧版回退至超薄毛玻璃。
+/// 为设置卡片在 macOS 26 及以上应用原生玻璃材质并在旧版回退至超薄毛玻璃与镜面描边。
 struct SettingsGlassCardModifier: ViewModifier {
     /// 根据系统版本为内容容器应用对应层级的玻璃材质背景。
     func body(content: Content) -> some View {
@@ -15,11 +15,17 @@ struct SettingsGlassCardModifier: ViewModifier {
             content
                 .padding(AppConstants.settingsCardPadding)
                 .background(.ultraThinMaterial, in: shape)
+                .overlay(
+                    shape.strokeBorder(
+                        Color.white.opacity(AppConstants.settingsCardFallbackStrokeOpacity),
+                        lineWidth: AppConstants.settingsCardFallbackStrokeWidth
+                    )
+                )
         }
     }
 }
 
-/// 渲染 SmartDesktop 原生设置主界面并支持在通用感知与 AI 模型分页间切换。
+/// 渲染 SmartDesktop 原生设置主界面并支持在通用感知、AI 模型与诊断分页间切换。
 struct SettingsRootView: View {
     let viewModel: SettingsViewModel
 
@@ -35,10 +41,13 @@ struct SettingsRootView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             ScrollView {
-                if viewModel.selectedTab == .general {
+                switch viewModel.selectedTab {
+                case .general:
                     generalTabContent
-                } else {
+                case .ai:
                     AISettingsView(viewModel: viewModel)
+                case .diagnostics:
+                    DiagnosticsView(viewModel: viewModel)
                 }
             }
         }
@@ -117,7 +126,7 @@ struct SettingsRootView: View {
         .modifier(SettingsGlassCardModifier())
     }
 
-    /// 渲染五个本地感知采集器的独立启用开关卡片。
+    /// 渲染六个本地感知采集器的独立启用开关卡片。
     private var collectorsCard: some View {
         VStack(alignment: .leading, spacing: AppConstants.settingsRowSpacing) {
             Text(AppConstants.settingsSectionCollectors)
@@ -127,6 +136,7 @@ struct SettingsRootView: View {
             Toggle(AppConstants.settingsToggleInbox, isOn: collectorBinding(\.enableInbox))
             Toggle(AppConstants.settingsToggleActiveApp, isOn: collectorBinding(\.enableActiveApp))
             Toggle(AppConstants.settingsToggleITerm2, isOn: collectorBinding(\.enableITerm2))
+            Toggle(AppConstants.settingsToggleChrome, isOn: collectorBinding(\.enableChrome))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(SettingsGlassCardModifier())
@@ -157,6 +167,14 @@ struct SettingsRootView: View {
             statusRow(label: AppConstants.settingsLabelAccessibility, value: "\(transparencyText) · \(motionText)")
             statusRow(label: AppConstants.settingsLabelHotKey, value: viewModel.preferences.hudHotKeyPreset.displayName)
             statusRow(label: AppConstants.settingsLabelSensing, value: sensingText)
+            Divider()
+            HStack {
+                Spacer()
+                Button(AppConstants.settingsReopenOnboardingButton) {
+                    viewModel.onReopenOnboarding?()
+                }
+                .controlSize(.small)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(SettingsGlassCardModifier())

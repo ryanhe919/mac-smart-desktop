@@ -9,6 +9,7 @@ import {
   ExternalLinkIcon,
   EyeIcon,
   FinderIcon,
+  GlobeIcon,
   LockIcon,
   RefreshIcon,
   SparklesIcon,
@@ -55,6 +56,8 @@ function renderMenuIcon(icon?: WidgetMenuIconName): ReactNode {
       return <TerminalIcon size={14} className="shrink-0" />;
     case "browser":
       return <ExternalLinkIcon size={14} className="shrink-0" />;
+    case "globe":
+      return <GlobeIcon size={14} className="shrink-0" />;
     case "copy":
       return <CopyIcon size={14} className="shrink-0" />;
     case "eye":

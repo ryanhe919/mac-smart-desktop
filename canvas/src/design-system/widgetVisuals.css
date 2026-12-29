@@ -1,4 +1,4 @@
-/* 定义五大内置 Apple Tinted Liquid Glass 模块专属彩色按钮、指示点、芯片与饰条样式。 */
+/* 定义五大内置 Apple Tinted Liquid Glass 模块专属彩色按钮、指示点与饰条样式。 */
 
 .sd-eyebrow-icon-projects {
   color: #4da6ff;
@@ -21,9 +21,13 @@
   filter: drop-shadow(0 0 4px rgba(137, 68, 255, 0.36));
 }
 
+[data-appearance="light"] .sd-eyebrow-icon-brief,
+[data-reduced-transparency="true"] .sd-eyebrow-icon-brief {
+  filter: none;
+}
+
 [data-appearance="light"] .sd-eyebrow-icon-brief {
   color: #6b2ce0;
-  filter: none;
 }
 
 .sd-eyebrow-icon-inbox {
@@ -182,36 +186,6 @@
   color: var(--sd-text-primary);
 }
 
-.sd-project-port-badge {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  height: 15px;
-  padding: 0 5px;
-  border-radius: 9999px;
-  font-size: 10px;
-  line-height: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  pointer-events: auto;
-  text-shadow: none;
-  transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 80ms ease-out;
-}
-
-.sd-project-port-badge:hover {
-  background: rgba(48, 209, 88, 0.26);
-  border-color: rgba(48, 209, 88, 0.52);
-}
-
-.sd-project-port-badge:active {
-  transform: scale(0.96);
-}
-
-[data-appearance="light"] .sd-project-port-badge:hover {
-  background: rgba(48, 209, 88, 0.22);
-  border-color: rgba(21, 122, 52, 0.42);
-}
-
 .sd-iterm-active-dot {
   position: absolute;
   top: 2px;
@@ -223,7 +197,8 @@
   pointer-events: none;
 }
 
-[data-reduced-transparency="true"] .sd-iterm-active-dot {
+[data-reduced-transparency="true"] .sd-iterm-active-dot,
+[data-reduced-transparency="true"] .sd-workstream-dot {
   box-shadow: none;
 }
 
@@ -283,33 +258,6 @@
   pointer-events: none;
 }
 
-.sd-port-framework-badge,
-.sd-project-port-badge {
-  background: rgba(48, 209, 88, 0.16);
-  border: 0.5px solid rgba(48, 209, 88, 0.34);
-  color: #7bf09a;
-}
-
-.sd-port-framework-badge {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  height: 18px;
-  padding: 1px 7px;
-  border-radius: 9999px;
-  font-size: 10.5px;
-  line-height: 14px;
-  font-weight: 500;
-  text-shadow: none;
-}
-
-[data-appearance="light"] .sd-port-framework-badge,
-[data-appearance="light"] .sd-project-port-badge {
-  background: rgba(48, 209, 88, 0.14);
-  border-color: rgba(21, 122, 52, 0.28);
-  color: #0a4a1d;
-}
-
 .sd-workstream-dot {
   display: inline-block;
   flex-shrink: 0;
@@ -331,66 +279,6 @@
   background-color: #5e5ce6;
 }
 
-.sd-inbox-chip {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 8px;
-  border: 0.5px solid transparent;
-  pointer-events: auto;
-  cursor: pointer;
-  text-shadow: none;
-  transition: transform 140ms ease-out;
-}
-
-.sd-inbox-chip:hover {
-  transform: scale(1.06);
-}
-
-.sd-inbox-chip:active {
-  transform: scale(0.95);
-}
-
-.sd-inbox-chip--screenshot {
-  background: rgba(191, 90, 242, 0.24);
-  border-color: rgba(191, 90, 242, 0.42);
-  color: #e6b8ff;
-}
-
-[data-appearance="light"] .sd-inbox-chip--screenshot {
-  background: rgba(191, 90, 242, 0.16);
-  border-color: rgba(147, 51, 234, 0.28);
-  color: #7d1fb8;
-}
-
-.sd-inbox-chip--pdf {
-  background: rgba(255, 69, 58, 0.24);
-  border-color: rgba(255, 69, 58, 0.42);
-  color: #ff9a92;
-}
-
-[data-appearance="light"] .sd-inbox-chip--pdf {
-  background: rgba(255, 69, 58, 0.15);
-  border-color: rgba(201, 28, 22, 0.26);
-  color: #b81812;
-}
-
-.sd-inbox-chip--generic {
-  background: rgba(50, 173, 230, 0.24);
-  border-color: rgba(50, 173, 230, 0.42);
-  color: #82daff;
-}
-
-[data-appearance="light"] .sd-inbox-chip--generic {
-  background: rgba(50, 173, 230, 0.15);
-  border-color: rgba(0, 108, 158, 0.26);
-  color: #005e8a;
-}
-
 @keyframes sd-port-pulse {
   0% {
     transform: scale(1);
@@ -404,18 +292,14 @@
 }
 
 [data-reduced-motion="true"] .sd-folder-btn,
-[data-reduced-motion="true"] .sd-quick-btn,
-[data-reduced-motion="true"] .sd-inbox-chip {
+[data-reduced-motion="true"] .sd-quick-btn {
   transition: opacity 120ms linear;
 }
 
 [data-reduced-motion="true"] .sd-folder-btn:hover,
 [data-reduced-motion="true"] .sd-folder-btn:active,
 [data-reduced-motion="true"] .sd-quick-btn:hover,
-[data-reduced-motion="true"] .sd-quick-btn:active,
-[data-reduced-motion="true"] .sd-inbox-chip:hover,
-[data-reduced-motion="true"] .sd-inbox-chip:active,
-[data-reduced-motion="true"] .sd-project-port-badge:active {
+[data-reduced-motion="true"] .sd-quick-btn:active {
   transform: none;
 }
 
@@ -426,18 +310,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sd-folder-btn,
-  .sd-quick-btn,
-  .sd-inbox-chip {
+  .sd-quick-btn {
     transition: opacity 120ms linear;
   }
 
   .sd-folder-btn:hover,
   .sd-folder-btn:active,
   .sd-quick-btn:hover,
-  .sd-quick-btn:active,
-  .sd-inbox-chip:hover,
-  .sd-inbox-chip:active,
-  .sd-project-port-badge:active {
+  .sd-quick-btn:active {
     transform: none;
   }
 

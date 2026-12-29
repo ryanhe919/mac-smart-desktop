@@ -4,10 +4,11 @@ import Observation
 import SmartDesktopCore
 import SmartDesktopLLM
 
-/// 标识原生设置窗口顶部控制栏支持切换的两个主功能分页。
+/// 标识原生设置窗口顶部控制栏支持切换的三个主功能分页。
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case general = "general"
     case ai = "ai"
+    case diagnostics = "diagnostics"
 
     /// 返回用于分段选择器绑定的稳定唯一标识。
     public var id: String {
@@ -21,11 +22,13 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
             AppConstants.settingsTabGeneral
         case .ai:
             AppConstants.settingsTabAI
+        case .diagnostics:
+            AppConstants.settingsTabDiagnostics
         }
     }
 }
 
-/// 为原生设置面板提供可观察的实时主题、窗口模式、感知状态、用户偏好与 AI 通道状态模型。
+/// 为原生设置面板提供可观察的实时主题、窗口模式、感知状态、用户偏好、AI 与诊断状态模型。
 @MainActor
 @Observable
 public final class SettingsViewModel {
@@ -42,6 +45,8 @@ public final class SettingsViewModel {
     public var isCheckingHealth: Bool = false
     public var isLoadingLocalModels: Bool = false
     public var aiStatusNotice: String?
+    public var diagnostics: DiagnosticsSnapshot = .empty
+    public var diagnosticsNotice: String?
 
     public var onCommitPreferences: ((UserPreferences) -> Void)?
     public var onPickWorkspaceDirectories: (() -> Void)?
@@ -49,6 +54,10 @@ public final class SettingsViewModel {
     public var onDeleteGeminiAPIKey: (() throws -> Void)?
     public var onTestConnections: (() async -> [ProviderHealth])?
     public var onFetchLocalModels: ((AIProviderPreferences) async throws -> [String])?
+    public var onFetchDiagnostics: (() -> DiagnosticsSnapshot)?
+    public var onExportDiagnosticsSummary: (() -> String)?
+    public var onCopyToClipboard: ((String) -> Void)?
+    public var onReopenOnboarding: (() -> Void)?
 
     /// 使用初始主题、窗口模式、感知状态、用户偏好与密钥状态创建设置视图模型。
     public init(
@@ -201,6 +210,19 @@ public final class SettingsViewModel {
             }
             self.isLoadingLocalModels = false
         }
+    }
+
+    /// 立即拉取最新开发者诊断快照供诊断分页展示。
+    public func refreshDiagnostics() {
+        diagnostics = onFetchDiagnostics?() ?? .empty
+        diagnosticsNotice = nil
+    }
+
+    /// 导出脱敏诊断排查摘要并复制到剪贴板，同时显示确认反馈提示。
+    public func copyRedactedDiagnosticsSummary() {
+        let summary = onExportDiagnosticsSummary?() ?? ""
+        onCopyToClipboard?(summary)
+        diagnosticsNotice = AppConstants.diagnosticsCopiedNotice
     }
 
     /// 应用最新偏好配置到观察状态并通知外部持久化与网关热更新回调。

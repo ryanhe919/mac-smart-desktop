@@ -221,7 +221,7 @@ function buildSurfaceClassName(
         : "sd-widget-editing cursor-grab"
     : "";
   return [
-    "pointer-events-auto flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden p-[14px]",
+    "pointer-events-auto sd-widget-enter flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden p-[14px]",
     editClass,
     isInteracting ? "sd-widget-dragging" : "",
     isHovered ? "sd-widget-hovered" : "",

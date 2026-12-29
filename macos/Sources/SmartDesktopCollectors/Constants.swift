@@ -40,8 +40,85 @@ public enum CollectorsConstants {
     public static let collectorIdInbox: String = "collector.inbox" // 下载与截图收件箱采集器标识
     public static let collectorIdActiveApp: String = "collector.active_app" // 活跃应用切换采集器标识
     public static let collectorIdITerm2: String = "collector.iterm2" // iTerm2 会话采集器标识
+    public static let collectorIdChrome: String = "collector.chrome" // Chrome 近期标签页采集器标识
     public static let fsWatcherQueuePrefix: String = "com.smartdesktop.fsevents." // 目录监听器串行队列前缀
     public static let iTerm2BundleId: String = "com.googlecode.iterm2" // iTerm2 应用包标识
+    public static let chromeBundleId: String = "com.google.Chrome" // Google Chrome 应用包标识
+    public static let chromeAppleScriptTimeoutSeconds: TimeInterval = 3.0 // Chrome 标签查询脚本超时秒数
+    public static let chromeTabFieldSeparator: Character = "\u{001F}" // Chrome 标签标题与链接输出字段分隔符
+    public static let chromeTabFallbackSeparator: Character = "\t" // Chrome 标签输出兼容制表符分隔符
+    public static let chromeAllowedSchemes: Set<String> = ["http", "https"] // Chrome 标签采集允许的 URL 协议集合
+    public static let chromeMaxTabsCount: Int = 12 // Chrome 标签信号最多去重保留的近期标签条数
+    public static let chromeTabIdPrefix: String = "tab-" // Chrome 标签稳定标识前缀
+    public static let chromeLocalhostHosts: Set<String> = ["localhost", "127.0.0.1", "::1"] // 本地开发服务器主机名集合
+    public static let chromeGitHosts: [String] = ["github.com", "gitlab.com", "bitbucket.org"] // 代码托管平台主机名列表
+    public static let chromeMinProjectNameLength: Int = 3 // 标题匹配项目名称所需的最小字符长度
+    public static let chromePrivacyDomainBlacklist: [String] = [
+        "1password.com",
+        "bitwarden.com",
+        "lastpass.com",
+        "dashlane.com",
+        "keepass.info",
+        "icloud.com",
+        "accounts.google.com",
+        "mail.google.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "appleid.apple.com",
+        "id.apple.com",
+        "okta.com",
+        "auth0.com",
+        "chase.com",
+        "bankofamerica.com",
+        "wellsfargo.com",
+        "citibank.com",
+        "hsbc.com",
+        "paypal.com",
+        "stripe.com",
+        "alipay.com",
+        "pay.weixin.qq.com",
+        "icbc.com.cn",
+        "cmbchina.com",
+        "ccb.com",
+        "abchina.com",
+        "boc.cn",
+    ] // Chrome 标签采集严格屏蔽的银行、支付、密码管理器与隐私认证黑名单域名列表
+    public static let chromePrivacyHostLabels: Set<String> = [
+        "login",
+        "signin",
+        "auth",
+        "oauth",
+        "sso",
+        "bank",
+        "ebank",
+        "pay",
+        "payment",
+        "payments",
+        "checkout",
+        "wallet",
+        "vault",
+        "passwords",
+    ] // Chrome 标签采集过滤银行支付与登录鉴权子域名标签集合
+    public static let chromeAppleScript: String = """
+        tell application "Google Chrome"
+            set sep to character id 31
+            set outputLines to {}
+            repeat with w in windows
+                repeat with t in tabs of w
+                    try
+                        set tabTitle to title of t
+                        if tabTitle is missing value then set tabTitle to ""
+                        set tabURL to URL of t
+                        if tabURL is not missing value and tabURL is not "" then
+                            set end of outputLines to (tabTitle & sep & tabURL)
+                        end if
+                    end try
+                end repeat
+            end repeat
+            set AppleScript's text item delimiters to linefeed
+            return outputLines as text
+        end tell
+        """ // 只读查询运行中 Google Chrome 各窗口标签标题与链接的轻量 AppleScript 模板
     public static let iTerm2AppleScript: String = """
         tell application "iTerm2"
             set outputLines to {}

@@ -44,28 +44,31 @@ extension BridgeRouter {
     }
 
     /// 校验入参并在异步任务中执行一句话组件生成或微调，全程不阻塞主线程。
-    func handleSubmitPromptAsync(_ request: BridgeRequest) {
+    func handleSubmitPromptAsync(_ request: BridgeRequest, startMs: Int64) {
         let params: WidgetSubmitPromptParams
         do {
             params = try decodeAndValidateSubmitPrompt(request.params)
         } catch let domainError as SmartDesktopError {
-            sendResponse(.failure(id: request.id, error: domainError.bridgeError))
+            sendResponse(.failure(id: request.id, error: domainError.bridgeError), methodName: request.method, startMs: startMs)
             return
         } catch {
-            sendResponse(.failure(id: request.id, error: SmartDesktopError.invalidParams("Invalid params").bridgeError))
+            let invalid = SmartDesktopError.invalidParams("Invalid params").bridgeError
+            sendResponse(.failure(id: request.id, error: invalid), methodName: request.method, startMs: startMs)
             return
         }
         guard let handler = promptHandler else {
             let unavailable = SmartDesktopError.llmUnavailable(AppConstants.bridgeLLMUnavailableMessage)
-            sendResponse(.failure(id: request.id, error: unavailable.bridgeError))
+            sendResponse(.failure(id: request.id, error: unavailable.bridgeError), methodName: request.method, startMs: startMs)
             return
         }
-        dispatchPromptTask(requestId: request.id, params: params, handler: handler)
+        dispatchPromptTask(requestId: request.id, methodName: request.method, startMs: startMs, params: params, handler: handler)
     }
 
     /// 在主线程异步任务中执行组件生成处理器并推送实时进度与最终响应封包。
     private func dispatchPromptTask(
         requestId: String,
+        methodName: String,
+        startMs: Int64,
         params: WidgetSubmitPromptParams,
         handler: any WidgetPromptHandling
     ) {
@@ -80,12 +83,12 @@ extension BridgeRouter {
                 ) { [weak self] status in
                     self?.pushPlannerStatus(status)
                 }
-                self.sendResponse(try BridgeResponse.success(id: requestId, payload: result))
+                self.sendResponse(try BridgeResponse.success(id: requestId, payload: result), methodName: methodName, startMs: startMs)
             } catch let domainError as SmartDesktopError {
-                self.sendResponse(.failure(id: requestId, error: domainError.bridgeError))
+                self.sendResponse(.failure(id: requestId, error: domainError.bridgeError), methodName: methodName, startMs: startMs)
             } catch {
                 let fallback = SmartDesktopError.internalError("Widget generation failed")
-                self.sendResponse(.failure(id: requestId, error: fallback.bridgeError))
+                self.sendResponse(.failure(id: requestId, error: fallback.bridgeError), methodName: methodName, startMs: startMs)
             }
         }
     }

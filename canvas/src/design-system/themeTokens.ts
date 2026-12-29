@@ -210,6 +210,25 @@ function buildBackdropFilter(theme: ThemeState, tier: "subtle" | "regular" | "pi
   return `blur(${blurMap[tier]}px) saturate(${saturate}%) brightness(${brightness})`;
 }
 
+/** 生成浮层右键菜单、抽屉与顶层悬浮胶囊所需的磨砂遮蔽层运行时变量。 */
+function resolveOverlayShieldVars(theme: ThemeState): Record<string, string> {
+  const shield = COMPANION_SURFACE_TOKENS.overlayShield[theme.appearance];
+  return {
+    [RUNTIME_CSS_VARS.OVERLAY_BACKDROP]: theme.reducedTransparency
+      ? "none"
+      : `blur(${DESIGN_SYSTEM_CONSTANTS.BLUR_OVERLAY_PX}px) saturate(${DESIGN_SYSTEM_CONSTANTS.SATURATE_OVERLAY_PCT}%)`,
+    [RUNTIME_CSS_VARS.OVERLAY_MENU_BG]: theme.reducedTransparency
+      ? shield.menuBgReduced
+      : shield.menuBg,
+    [RUNTIME_CSS_VARS.OVERLAY_SURFACE_BG]: theme.reducedTransparency
+      ? shield.surfaceBgReduced
+      : shield.surfaceBg,
+    [RUNTIME_CSS_VARS.OVERLAY_PILL_BG]: theme.reducedTransparency
+      ? shield.pillBgReduced
+      : shield.pillBg,
+  };
+}
+
 /** 生成交互行、菜单分割线、编辑控件与 HUD 背板所需的辅助运行时变量。 */
 function resolveSurfaceDetailVars(theme: ThemeState): Record<string, string> {
   const row = COMPANION_SURFACE_TOKENS.row[theme.appearance];
@@ -243,6 +262,7 @@ function resolveSurfaceDetailVars(theme: ThemeState): Record<string, string> {
       ? "none"
       : `blur(${DESIGN_SYSTEM_CONSTANTS.BLUR_HUD_SCRIM_PX}px) saturate(${hudSaturate}%)`,
     [RUNTIME_CSS_VARS.ACCENT_INK]: resolveAccentInkColor(theme.accentColor),
+    ...resolveOverlayShieldVars(theme),
   };
 }
 

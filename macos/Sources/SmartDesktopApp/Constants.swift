@@ -147,6 +147,10 @@ public enum AppConstants {
     public static let settingsToggleInbox: String = "下载与截图浮岛" // 收件箱采集器开关标题
     public static let settingsToggleActiveApp: String = "活跃应用感知" // 活跃应用采集器开关标题
     public static let settingsToggleITerm2: String = "iTerm2 会话徽章（可选，需要自动化权限）" // iTerm2 采集器开关标题
+    public static let settingsToggleChrome: String = "Chrome 标签关联（可选，需自动化权限，自动过滤隐私域名）" // Chrome 采集器开关标题
+    public static let settingsReopenOnboardingButton: String = "重新打开引导向导" // 设置页重新展示首次启动向导按钮标题
+    public static let settingsCardFallbackStrokeOpacity: Double = 0.16 // 旧版系统玻璃卡片镜面描边透明度
+    public static let settingsCardFallbackStrokeWidth: CGFloat = 0.75 // 旧版系统玻璃卡片镜面描边线宽像素
     public static let settingsLabelWindowMode: String = "窗口模式" // 设置页窗口模式字段标签
     public static let settingsLabelAppearance: String = "系统外观" // 设置页系统外观字段标签
     public static let settingsLabelAccentColor: String = "系统强调色" // 设置页系统强调色字段标签
@@ -163,6 +167,7 @@ public enum AppConstants {
     public static let settingsMotionNormal: String = "减动=关" // 设置页减弱动效关闭标识
     public static let settingsTabGeneral: String = "通用与感知" // 原生设置面板通用与本地感知分页标题
     public static let settingsTabAI: String = "AI 模型" // 原生设置面板 AI 模型与通道配置分页标题
+    public static let settingsTabDiagnostics: String = "诊断" // 原生设置面板开发者诊断分页标题
     public static let settingsAISectionRoute: String = "智能路由模式" // AI 设置页路由策略分区标题
     public static let settingsAISectionCLI: String = "本机订阅 CLI（零 API 费）" // AI 设置页订阅 CLI 分区标题
     public static let settingsAISectionLocal: String = "本地离线模型" // AI 设置页本地模型分区标题
@@ -208,4 +213,46 @@ public enum AppConstants {
     public static let settingsAIBadgeVerticalPadding: CGFloat = 3 // AI 设置页胶囊徽标垂直内边距
     public static let settingsAISmallSpacing: CGFloat = 6 // AI 设置页紧凑控件横向间距
     public static let bridgeLLMUnavailableMessage: String = "AI 小组件生成服务尚未就绪，请在设置中配置模型通道。" // 未注入生成服务时的默认错误提示
+
+    public static let diagnosticsRefreshButton: String = "刷新" // 诊断面板立即刷新数据按钮标题
+    public static let diagnosticsCopySummaryButton: String = "复制脱敏摘要" // 诊断面板复制脱敏排查摘要按钮标题
+    public static let diagnosticsCopiedNotice: String = "已复制不含密钥与敏感正文的脱敏诊断摘要。" // 复制诊断摘要成功反馈文案
+    public static let diagnosticsSectionCollectors: String = "采集器运行状态" // 诊断面板采集器健康分区标题
+    public static let diagnosticsSectionBridge: String = "最近 Bridge 消息（最多 50 条）" // 诊断面板通信记录分区标题
+    public static let diagnosticsSectionLLM: String = "LLM 路由与耗时（最多 30 条）" // 诊断面板模型路由分区标题
+    public static let diagnosticsSectionLayout: String = "AutoPlanner / LayoutSolver 决策日志" // 诊断面板排版决策分区标题
+    public static let diagnosticsEmptyHint: String = "暂无记录" // 诊断分区为空时的占位提示文案
+    public static let diagnosticsFallbackTag: String = "降级" // 模型路由走备用降级链时展示的标签文案
+    public static let diagnosticsPrimaryTag: String = "主路" // 模型路由命中主通道时展示的标签文案
+    public static let diagnosticsTimeFormat: String = "HH:mm:ss" // 诊断日志时间戳短格式模板
+    public static let diagnosticsListMaxHeight: CGFloat = 150 // 诊断分区内嵌滚动列表最大高度像素
+    public static let diagnosticsRowDetailSpacing: CGFloat = 2 // 诊断决策日志主副行间纵向间距像素
+    public static let diagnosticsInvalidBridgeName: String = "invalid" // 格式受损入站 Bridge 消息的诊断占位名
+    public static let onboardingInactiveStepOpacity: Double = 0.3 // 向导未激活步骤指示圆点透明度
+    public static let nanosecondsPerMillisecond: UInt64 = 1_000_000 // 毫秒转异步休眠纳秒换算系数
+    public static let xcTestCaseClassName: String = "XCTestCase" // 探测单元测试宿主运行时的类名标识
+
+    public static let onboardingWindowTitle: String = "欢迎使用 SmartDesktop" // 首次启动向导窗口标题
+    public static let onboardingWindowWidth: CGFloat = 560 // 首次启动向导窗口宽度
+    public static let onboardingWindowHeight: CGFloat = 500 // 首次启动向导窗口高度
+    public static let onboardingStepWorkspaceTitle: String = "选择工作区与默认编辑器" // 向导第一步标题
+    public static let onboardingStepWorkspaceSubtitle: String = "仅在您显式授权的目录内只读感知 Git 分支与活跃项目。" // 向导第一步副标题
+    public static let onboardingStepAITitle: String = "确认本机 AI 通道" // 向导第二步标题
+    public static let onboardingStepAISubtitle: String = "零 API 费优先复用本机订阅 CLI 或本地 Ollama，离线自动降级规则引擎。" // 向导第二步副标题
+    public static let onboardingStepPrivacyTitle: String = "权限与隐私边界说明" // 向导第三步标题
+    public static let onboardingStepPrivacySubtitle: String = "所有感知默认仅在本地运行，银行与登录隐私域名严格屏蔽且绝不上传。" // 向导第三步副标题
+    public static let onboardingBackButton: String = "上一步" // 向导返回上一步按钮标题
+    public static let onboardingNextButton: String = "下一步" // 向导前往下一步按钮标题
+    public static let onboardingFinishButton: String = "开始使用 SmartDesktop" // 向导完成并保存偏好主按钮标题
+    public static let onboardingCheckAIButton: String = "一键检测通道" // 向导第二步触发通道检测按钮标题
+    public static let onboardingCheckingAIButton: String = "检测中…" // 向导第二步检测进行中文案
+    public static let onboardingPrivacyNote: String = "iTerm2 与 Chrome 关联默认关闭，仅在您手动勾选后按需请求只读自动化权限。" // 向导第三步隐私说明文案
+    public static let onboardingStepDotSize: CGFloat = 8 // 向导步骤进度指示圆点像素直径
+    public static let autoPlanStartupDelayNanos: UInt64 = 2_000_000_000 // 启动后等待首批信号落稳再执行自动简报的纳秒延迟
+    public static let headlessEnvKeys: [String] = [
+        "XCTestConfigurationFilePath",
+        "SWIFT_TESTING",
+        "CI",
+    ] // 识别无头测试环境以抑制向导弹窗的环境变量键列表
+    public static let headlessLaunchArgument: String = "--headless" // 命令行无头启动参数标识
 }

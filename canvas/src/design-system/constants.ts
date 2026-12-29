@@ -12,11 +12,13 @@ export const DESIGN_SYSTEM_CONSTANTS = {
   BLUR_SUBTLE_PX: 20, // Subtle Glass 静默桌面层背景模糊半径像素值
   BLUR_REGULAR_PX: 24, // Regular Liquid Glass 交互层背景模糊半径像素值
   BLUR_PILL_PX: 32, // Floating Pill Glass 悬浮控制层背景模糊半径像素值
+  BLUR_OVERLAY_PX: 28, // 浮层遮蔽背景模糊半径像素值
   BLUR_HUD_SCRIM_PX: 10, // HUD 全屏轻虚化背板背景模糊半径像素值
   BLUR_REDUCED_PX: 0, // 开启降低透明度时统一的背景模糊半径像素值
   SATURATE_SUBTLE_PCT: 175, // Subtle Glass 基准背景饱和度百分比
   SATURATE_REGULAR_PCT: 185, // Regular Liquid Glass 基准背景饱和度百分比
   SATURATE_PILL_PCT: 195, // Floating Pill Glass 基准背景饱和度百分比
+  SATURATE_OVERLAY_PCT: 185, // 浮层遮蔽背景饱和度百分比
   SATURATE_HUD_DARK_PCT: 130, // 暗色模式 HUD 背板饱和度百分比
   SATURATE_HUD_LIGHT_PCT: 125, // 亮色模式 HUD 背板饱和度百分比
   SATURATE_REDUCED_PCT: 100, // 开启降低透明度时统一的背景饱和度百分比
@@ -305,6 +307,24 @@ export const COMPANION_SURFACE_TOKENS = {
       bgReduced: "rgba(242, 244, 248, 0.68)", // 亮色降透明 HUD 遮罩底色
     },
   },
+  overlayShield: {
+    dark: {
+      menuBg: "rgba(30, 32, 40, 0.84)", // 暗色右键菜单高可读磨砂遮蔽底色
+      menuBgReduced: "#242428", // 暗色降透明右键菜单不透明实面底色
+      surfaceBg: "rgba(28, 30, 38, 0.78)", // 暗色抽屉与拖拽提升面板磨砂遮蔽底色
+      surfaceBgReduced: "#242428", // 暗色降透明抽屉与拖拽提升面板不透明实面底色
+      pillBg: "rgba(30, 32, 40, 0.76)", // 暗色顶层悬浮胶囊高可读磨砂遮蔽底色
+      pillBgReduced: "#2C2C32", // 暗色降透明顶层悬浮胶囊不透明实面底色
+    },
+    light: {
+      menuBg: "rgba(246, 247, 251, 0.84)", // 亮色右键菜单高可读磨砂遮蔽底色
+      menuBgReduced: "#FAFAFC", // 亮色降透明右键菜单不透明实面底色
+      surfaceBg: "rgba(246, 247, 251, 0.78)", // 亮色抽屉与拖拽提升面板磨砂遮蔽底色
+      surfaceBgReduced: "#FAFAFC", // 亮色降透明抽屉与拖拽提升面板不透明实面底色
+      pillBg: "rgba(248, 249, 253, 0.76)", // 亮色顶层悬浮胶囊高可读磨砂遮蔽底色
+      pillBgReduced: "#FFFFFF", // 亮色降透明顶层悬浮胶囊不透明实面底色
+    },
+  },
 } as const;
 
 /** 注入根节点的内部运行时辅助 CSS 变量名常量表。 */
@@ -333,5 +353,9 @@ export const RUNTIME_CSS_VARS = {
   RESIZE_STROKE: "--sd-rt-resize-stroke", // 编辑态右下圆弧缩放手柄描边色变量
   HUD_SCRIM_BG: "--sd-rt-hud-scrim-bg", // HUD 背板底色变量
   HUD_SCRIM_BACKDROP: "--sd-rt-hud-scrim-backdrop", // HUD 背板模糊滤镜变量
+  OVERLAY_BACKDROP: "--sd-rt-overlay-backdrop", // 浮层磨砂遮蔽层实时背景模糊滤镜变量
+  OVERLAY_MENU_BG: "--sd-rt-overlay-menu-bg", // 右键上下文菜单磨砂遮蔽底色变量
+  OVERLAY_SURFACE_BG: "--sd-rt-overlay-surface-bg", // 历史抽屉与拖拽提升面板磨砂遮蔽底色变量
+  OVERLAY_PILL_BG: "--sd-rt-overlay-pill-bg", // 顶层悬浮胶囊磨砂遮蔽底色变量
   ACCENT_INK: "--sd-rt-accent-ink", // 实心强调色前景自适应文字颜色变量
 } as const;

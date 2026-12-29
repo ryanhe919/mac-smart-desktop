@@ -61,4 +61,47 @@ extension LLMGateway {
             clock: clock
         )
     }
+
+    /// 向可选诊断记录器写入单次成功的模型路由命中与耗时日志。
+    func recordRouteSuccess(
+        request: LLMRequest,
+        response: LLMResponse,
+        startMs: Int64,
+        usedFallback: Bool
+    ) {
+        let endMs = clock.nowTimestampMs()
+        let elapsed = max(response.latencyMs, LLMProviderSupport.elapsedMilliseconds(since: startMs, nowMs: endMs))
+        diagnosticsRecorder?.recordLLMRoute(
+            taskKind: request.taskKind.rawValue,
+            providerId: response.providerId,
+            model: response.modelName,
+            succeeded: true,
+            durationMs: elapsed,
+            usedFallback: usedFallback,
+            errorCode: nil,
+            timestampMs: endMs
+        )
+    }
+
+    /// 向可选诊断记录器写入单次失败或触发降级的模型路由错误日志。
+    func recordRouteFailure(
+        request: LLMRequest,
+        provider: any LLMProvider,
+        error: SmartDesktopError,
+        startMs: Int64,
+        usedFallback: Bool
+    ) {
+        let endMs = clock.nowTimestampMs()
+        let elapsed = LLMProviderSupport.elapsedMilliseconds(since: startMs, nowMs: endMs)
+        diagnosticsRecorder?.recordLLMRoute(
+            taskKind: request.taskKind.rawValue,
+            providerId: provider.id,
+            model: provider.displayName,
+            succeeded: false,
+            durationMs: elapsed,
+            usedFallback: usedFallback,
+            errorCode: error.code.rawValue,
+            timestampMs: endMs
+        )
+    }
 }

@@ -6,7 +6,7 @@ export interface IconProps {
   className?: string;
 }
 
-export { CloseIcon, CodeEditorIcon, RestoreIcon, TrashIcon } from "./ActionIcons";
+export { CloseIcon, CodeEditorIcon, GlobeIcon, RestoreIcon, TrashIcon } from "./ActionIcons";
 
 /** 渲染已锁定或未锁定状态的小组件锚点锁图标。 */
 export function LockIcon({ locked, size = 12, className }: IconProps & { locked: boolean }) {

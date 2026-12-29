@@ -1,6 +1,6 @@
 # SmartDesktop Apple Liquid Glass 视觉与交互设计规格书
 
-> **文档状态**：M0 真机体验迭代定稿（双层原生融合 + Apple Tinted Liquid Glass 彩色模块色板 + 悬浮微光缩放与 Apple 原生小组件骨架基线，前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
+> **文档状态**：M0 真机体验迭代定稿（双层原生融合 + 浮层 Web 磨砂遮蔽层 + Apple Tinted Liquid Glass 彩色模块色板 + 悬浮微光缩放与 Apple 原生小组件骨架基线，前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
 > **数据契约**：[theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json)（19 项 `--sd-*` 字段名与类型完全向后兼容）  
 > **关联文档**：[01-product-design.md](./01-product-design.md) · [02-architecture.md](./02-architecture.md) · [03-code-structure-and-standards.md](./03-code-structure-and-standards.md)
 
@@ -8,13 +8,14 @@
 
 ## 0. 核心执行纪律
 
-1. **双层原生融合零重影原则**：
-   - 真机 macOS 26+（`native` 模式，`reducedTransparency == false`）由原生 **`NSGlassEffectView`** 直接承担真实硬件折射与壁纸模糊；Web 画布对应的玻璃卡片、右键菜单与悬浮胶囊**必须设为完全透明底与零 CSS 模糊**（`background: transparent; backdrop-filter: none`），严禁「原生玻璃 + CSS 乳白底」双重叠加发灰发闷。
-   - 浏览器 / Playwright 视觉验收模式（`mock` 模式）及 macOS < 26 降级态，使用**高通透清玻璃 CSS 拟真**，显著压低浅色白雾不透明度，让壁纸纹理清晰透出。
+1. **双层原生融合分层原则（底层透明折射 + 浮层 Web 磨砂遮蔽）**：
+   - **桌面底层卡片（`.sd-glass-subtle`）**：在真机 macOS 26+（`native` 模式，`reducedTransparency == false`）下因桌面网格互不重叠且下方仅为桌面壁纸，继续严格保持 `background: transparent; backdrop-filter: none; box-shadow: none`，由底层原生 **`NSGlassEffectView(.clear)`** 独立承担真实硬件折射与壁纸模糊，零双重发闷；严禁在桌面底层小组件上叠加「原生玻璃 + CSS 乳白底」。
+   - **叠加于小组件之上的浮层表面（Web Frosted Occlusion Shield）**：由于双层窗口架构中原生 `NSGlassEffectView` 位于 `WKWebView` 底层，仅能折射与模糊窗口背后的桌面壁纸、**无法模糊或遮蔽 `WKWebView` 内部浮层下方的小组件 DOM 与沙箱 `<iframe>` 文本**，因此凡叠加于小组件之上的浮层表面（右键上下文菜单 `.sd-context-menu`、历史收纳抽屉 `.sd-history-drawer`、顶/底顶层悬浮胶囊 `.sd-glass-pill` 及拖拽提升态 `.sd-glass-regular`）在真机 `native` 模式（`reducedTransparency == false`）下，底层继续复用 `NSGlassEffectView(.regular)` 折射壁纸，同时在 Web 层保留**高可读磨砂遮蔽层（Web Frosted Occlusion Shield）**：主动开启 `backdrop-filter: blur(28px) saturate(185%)` 模糊其下方 `WKWebView` 内的小组件 DOM / 沙箱 `<iframe>` 文本，叠加高通透克制的半透明磨砂底衬与轻量悬浮投影（并关闭 `text-shadow` 以保持原生菜单字迹锐利），彻底阻断底层小组件文字透出与混叠。
+   - **浏览器 / Playwright 视觉验收模式（`mock` 模式）及 macOS < 26 降级态**：桌面底层小组件使用**高通透清玻璃 CSS 拟真**，显著压低浅色白雾不透明度让壁纸纹理清晰透出；右键菜单、历史抽屉、拖拽提升卡与顶层悬浮胶囊同步启用高可读磨砂遮蔽层，确保跨模式视觉一致与零文字穿透。
 2. **桌面极度纯净与无冗余骨架原则**：
    - **桌面常态严禁出现任何调试状态条、遥测胶囊或模式指示栏**（如 `桌面态 · 亮色 · L 0.16 · 刷新信号`），所有遥测与运维控制统一收敛至菜单栏设置窗口；
    - **严禁窗口式标题栏、网格坐标文字与常态裸露锁图标**，取消整块包裹内容的厚重灰色 `GlassInset` 大方框，让核心内容直接通透浮现在液态玻璃之上。
-3. **零硬编码与单层模糊红线**：`canvas/` 所有组件及 AI 沙箱微组件严禁写死纯色背景（如 `#ffffff` / `#1c1c1e`）或杂乱阴影，统一消费 `LiquidGlassTokenMap` 的 19 个 `--sd-*` 变量与 `canvas/src/design-system/` 原语；任何玻璃卡片内部严禁嵌套 `backdrop-filter`。
+3. **零硬编码与单层模糊红线**：`canvas/` 所有组件及 AI 沙箱微组件严禁写死纯色背景（如 `#ffffff` / `#1c1c1e`）或杂乱阴影，统一消费 `LiquidGlassTokenMap` 的 19 个 `--sd-*` 变量与 `canvas/src/design-system/` 原语；任何玻璃卡片或悬浮胶囊内部严禁嵌套 `backdrop-filter`。
 4. **无障碍一等公民**：实时响应原生 `theme.updated` 推送的 `reducedTransparency` 与 `reducedMotion`，关闭透明与弹簧缩放时保证高对比清晰可读（≥ 6:1）。
 
 ---
@@ -28,9 +29,9 @@
 | 表面角色 | 真机 macOS 26+ 原生底层 (`NSGlassEffectView`) | Web 画布 `native` 模式 (`data-render-surface="native"`) | 浏览器 / Playwright `mock` 模式 & macOS < 26 降级 |
 | :--- | :--- | :--- | :--- |
 | **桌面常态小组件**<br>(`Subtle Glass` / `.sd-glass-subtle`) | `NSGlassEffectView(style: .clear)`<br>`cornerRadius = 22px`，按模块可选挂载极低透 `tintColor`（`alpha 0.10(Light) / 0.14(Dark)`，见 §1.7），由系统直接完成硬件折射与壁纸透光；常态悬浮 `isHovered: true` 时同步以 `200ms` 居中放大 `1.02×` | `background: transparent`<br>`backdrop-filter: none`<br>`box-shadow: none`<br>仅保留极轻 1px 高光描边 + 高对比文字/彩色图标 + 极轻光学防淹没 `text-shadow`；常态悬浮围绕中心平滑缩放 `scale(1.02)` | 高通透清玻璃 CSS 拟真（亮色浅壁纸 `alpha = 0.16`，暗色深壁纸 `alpha = 0.28`），按 §1.7 叠加克制 `145deg` 模块语义微染渐变，圆角 `22px` |
-| **右键上下文菜单**<br>(`Regular Liquid Glass` / `.sd-glass-regular`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 14px`，跟随菜单弹出坐标同步挂载与销毁 | `background: transparent`<br>`backdrop-filter: none`<br>`box-shadow: none`<br>保留极轻 1px 高光描边 + 强调色菜单项高亮 | Regular 清玻璃 CSS 拟真（亮色 `0.34` / 暗色 `0.46`），圆角 `14px` |
-| **编辑模式「完成」胶囊 / HUD Prompt Bar**<br>(`Floating Pill Glass` / `.sd-glass-pill`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = height / 2`（全胶囊圆角） | `background: transparent`<br>`backdrop-filter: none`<br>`box-shadow: none`<br>保留极轻 1px 高光描边 | Floating Pill 清玻璃 CSS 拟真（亮色 `0.48` / 暗色 `0.58`），圆角 `9999px` |
-| **编辑态拖拽 / 悬浮激活小组件** | 原生背板实时切换至 `NSGlassEffectView(style: .regular)`，`cornerRadius = 22px`，逐帧同步拖拽坐标 | 保持透明底零 CSS 模糊，叠加编辑态强调微光轮廓（见第 5.3 节） | 临时升级至 Regular 清玻璃 + 强悬浮投影 |
+| **右键上下文菜单**<br>(`Regular Liquid Glass` / `.sd-context-menu`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 14px`，跟随菜单弹出坐标同步挂载与销毁（仅折射桌面壁纸） | **高可读菜单磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(246, 247, 251, 0.84)` / Dark：`rgba(30, 32, 40, 0.84)`<br>保留镜面描边、内发光斜角与多层环境投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none` + 强调色菜单项高亮；<br>`reducedTransparency == true` 降级为 100% 不透明实面（Light `#FAFAFC` / Dark `#242428`）且 `backdrop-filter: none` | **与 `native` 双模式统一**采用高可读菜单磨砂遮蔽层（`reducedTransparency == false`）：`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(246, 247, 251, 0.84)` / Dark `rgba(30, 32, 40, 0.84)`，圆角 `14px`，保留镜面描边、内发光与多层环境投影、`text-shadow: none`；`reducedTransparency == true` 降级为 Light `#FAFAFC` / Dark `#242428` 且 `backdrop-filter: none` |
+| **历史收纳抽屉 / 编辑态拖拽提升小组件**<br>(`Regular Liquid Glass` / `.sd-history-drawer` & 拖拽态 `.sd-glass-regular.sd-widget-dragging`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 22px`（历史抽屉展开时同步挂载与销毁；拖拽小组件实时由 `.clear` 切至 `.regular` 并逐帧同步坐标，松手恢复 `.clear`） | **浮层面板磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(246, 247, 251, 0.78)` / Dark：`rgba(28, 30, 38, 0.78)`<br>保留镜面描边、内发光斜角与多层悬浮投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`；<br>拖拽提升态 `.sd-glass-regular` 同步采用该磨砂遮蔽层并叠加编辑态强调微光轮廓（见第 5.3 节），防止拖过其他卡片/沙箱 `<iframe>` 时文字混叠，松手即恢复 `.sd-glass-subtle` 透明融合 | 历史抽屉与 `native` **双模式统一**采用同等浮层面板磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(246, 247, 251, 0.78)` / Dark `rgba(28, 30, 38, 0.78)`，圆角 `22px`，保留内发光与悬浮投影、`text-shadow: none`）；拖拽提升态 `.sd-glass-regular.sd-widget-dragging` 同步升级至该浮层磨砂遮蔽层，松手恢复 `.sd-glass-subtle` 清玻璃；`reducedTransparency == true` 降级为 Light `#FAFAFC` / Dark `#242428` 且 `backdrop-filter: none` |
+| **顶层悬浮胶囊（编辑「完成」胶囊 / Smart Prompt Bar / 状态胶囊 / 轻提示 / 建议芯片）**<br>(`Floating Pill Glass` / 顶层 `.sd-glass-pill`：`.sd-edit-done-pill` · `.sd-prompt-bar` · `.sd-prompt-status-pill` · `.sd-floating-toast` · `.sd-prompt-suggestion-chip`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = height / 2`（全胶囊圆角） | **顶层胶囊磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(248, 249, 253, 0.76)` / Dark：`rgba(30, 32, 40, 0.76)`<br>保留镜面描边、胶囊内发光与多层悬浮投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`；<br>**严守单层模糊红线**：嵌套在 `.sd-glass-card` 或 `.sd-glass-pill` 内部的次级 `.sd-glass-pill` 强制 `backdrop-filter: none; box-shadow: none` | 叠加于画布/小组件之上的顶层悬浮胶囊**同步采用**高可读胶囊磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(248, 249, 253, 0.76)` / Dark `rgba(30, 32, 40, 0.76)`，圆角 `9999px`，保留胶囊内发光与悬浮投影、`text-shadow: none`）；`reducedTransparency == true` 降级为 Light `#FFFFFF` / Dark `#2C2C32` 且 `backdrop-filter: none`；嵌套次级 `.sd-glass-pill` 同左强制 `backdrop-filter: none; box-shadow: none` |
 | **HUD 全屏轻虚化背板 (`Quick Peek Scrim`)** | 不单独创建 `NSGlassEffectView`，由 Web HUD 背板层统一承载 | 保持轻微半透明虚化背板（表 1.5），聚焦 HUD 浮层 | 同左（表 1.5） |
 
 **原生 ↔ Web 融合同步硬约束**：
@@ -38,7 +39,7 @@
 2. **macOS < 26 兜底策略**：系统低于 macOS 26 无 `NSGlassEffectView` API 时，优先自动降级为 `mock` 高通透清玻璃 CSS 拟真（或原生 `NSVisualEffectView(.hudWindow / .popover, blendingMode: .behindWindow)` 配合 Web 透明模式），确保任何受支持 macOS 版本均无「裸字无底」断层。
 3. **`native` 模式 Web 极轻高光描边与光学文字阴影精确值**（仅在 `data-render-surface="native"` 且 `reducedTransparency == false` 时生效）：
 
-| 外观 | 极轻 1px 高光描边渐变 (`135deg`) | 光学防淹没 `text-shadow`（仅作用于玻璃表面直接文本，防复杂摄影壁纸吞字） |
+| 外观 | 极轻 1px 高光描边渐变 (`135deg`) | 光学防淹没 `text-shadow`（仅作用于 `.sd-glass-subtle` 透明桌面小组件直接文本，防复杂摄影壁纸吞字；启用 Web 磨砂遮蔽层的菜单/抽屉/拖拽提升卡/顶层胶囊统一 `text-shadow: none`） |
 | :--- | :--- | :--- |
 | **Dark** | 小组件：`rgba(255,255,255,0.22)` 0% → `rgba(255,255,255,0.06)` 45% → `rgba(255,255,255,0.10)` 100%<br>菜单/胶囊：`rgba(255,255,255,0.28)` 0% → `rgba(255,255,255,0.08)` 45% → `rgba(255,255,255,0.14)` 100% | `0 1px 2px rgba(0, 0, 0, 0.24)` |
 | **Light** | 小组件：`rgba(255,255,255,0.52)` 0% → `rgba(255,255,255,0.16)` 45% → `rgba(15,23,42,0.08)` 100%<br>菜单/胶囊：`rgba(255,255,255,0.62)` 0% → `rgba(255,255,255,0.22)` 45% → `rgba(15,23,42,0.10)` 100% | `0 0.5px 1px rgba(255, 255, 255, 0.36)` |
@@ -90,9 +91,9 @@
 | **`GlassInset`（仅限局部缩略图/代码块按需使用，严禁整卡包裹）** | 底色 `rgba(255,255,255,0.045)`（Hover `0.08`），描边 `0.5px solid rgba(255,255,255,0.08)`，禁 `backdrop-filter` | 底色 `rgba(15,23,42,0.035)`（Hover `0.065`），描边 `0.5px solid rgba(15,23,42,0.07)`，禁 `backdrop-filter` | `#28282D` / `#EBECEF`（描边不变） |
 | **HUD 全屏轻虚化背板（Quick Peek Scrim）** | `background: rgba(10,12,16,0.24); backdrop-filter: blur(10px) saturate(130%);` | `background: rgba(242,244,248,0.20); backdrop-filter: blur(10px) saturate(125%);` | `rgba(10,12,16,0.62)` / `rgba(242,244,248,0.68)`（`backdrop-filter: none`） |
 
-### 1.6 Specular Rim 与 `native` 模式覆写参考（Retina 防锯齿规范）
+### 1.6 Specular Rim、`native` 模式覆写与浮层 Web 磨砂遮蔽参考（Retina 防锯齿规范）
 
-为保证 `22px` / `14px` 圆角与 `9999px` 胶囊的镜面斜角描边无锯齿、不断角，外层玻璃容器通过 `::before` 遮罩层叠加 1px 方向性渐变；在真机 `native` 模式且非降低透明度时，清空 Web 背景与模糊以避免双重叠加：
+为保证 `22px` / `14px` 圆角与 `9999px` 胶囊的镜面斜角描边无锯齿、不断角，外层玻璃容器通过 `::before` 遮罩层叠加 1px 方向性渐变。在真机 `native` 模式（`reducedTransparency == false`）下，**仅桌面底层小组件（`.sd-glass-subtle`）清空 Web 背景、模糊与投影**以交由底层 `NSGlassEffectView(.clear)` 独立折射；叠加于小组件之上的浮层（`.sd-glass-regular`、`.sd-context-menu`、`.sd-history-drawer` 与顶层 `.sd-glass-pill`）应用 Web 磨砂遮蔽层（`Web Frosted Occlusion Shield`）阻断底层小组件与沙箱 `<iframe>` 文字穿透，并显式确保嵌套次级 `.sd-glass-pill` 严格维持零二次模糊：
 
 ```css
 .sd-glass-card::before,
@@ -109,10 +110,60 @@
   pointer-events: none;
 }
 
-[data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-subtle,
-[data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-regular,
-[data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-pill {
+/* 1. 真机 native 模式下仅桌面底层小组件（.sd-glass-subtle）清空 Web 底色/模糊/投影，由底层 NSGlassEffectView(.clear) 独立完成硬件折射 */
+[data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-subtle {
   background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* 2. 叠加于小组件之上的浮层（Web Frosted Occlusion Shield）：
+   native 与 mock 双模式统一启用高可读磨砂遮蔽，模糊下方 WKWebView 小组件 DOM / 沙箱 iframe 文本并关闭 text-shadow */
+[data-reduced-transparency="false"] .sd-context-menu,
+[data-reduced-transparency="false"] .sd-history-drawer,
+[data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-regular,
+[data-reduced-transparency="false"] .sd-glass-regular.sd-widget-dragging,
+[data-reduced-transparency="false"] .sd-glass-pill {
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  box-shadow: var(--sd-glass-inner-glow), var(--sd-glass-shadow);
+  text-shadow: none;
+}
+
+/* 2a. 历史收纳抽屉与拖拽提升态 .sd-glass-regular 磨砂遮蔽底色（Light / Dark alpha = 0.78） */
+[data-appearance="light"][data-reduced-transparency="false"] .sd-history-drawer,
+[data-appearance="light"][data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-regular:not(.sd-context-menu),
+[data-appearance="light"][data-reduced-transparency="false"] .sd-glass-regular.sd-widget-dragging {
+  background: rgba(246, 247, 251, 0.78);
+}
+[data-appearance="dark"][data-reduced-transparency="false"] .sd-history-drawer,
+[data-appearance="dark"][data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-regular:not(.sd-context-menu),
+[data-appearance="dark"][data-reduced-transparency="false"] .sd-glass-regular.sd-widget-dragging {
+  background: rgba(28, 30, 38, 0.78);
+}
+
+/* 2b. 右键上下文菜单磨砂遮蔽底色（Light / Dark alpha = 0.84，独立于通用 .sd-glass-regular） */
+[data-appearance="light"][data-reduced-transparency="false"] .sd-context-menu {
+  background: rgba(246, 247, 251, 0.84);
+}
+[data-appearance="dark"][data-reduced-transparency="false"] .sd-context-menu {
+  background: rgba(30, 32, 40, 0.84);
+}
+
+/* 2c. 顶层悬浮胶囊磨砂遮蔽底色（编辑「完成」胶囊 / Smart Prompt Bar / 状态胶囊 / 轻提示 / 建议芯片，alpha = 0.76） */
+[data-appearance="light"][data-reduced-transparency="false"] .sd-glass-pill:not(.sd-glass-card .sd-glass-pill):not(.sd-glass-pill .sd-glass-pill) {
+  background: rgba(248, 249, 253, 0.76);
+}
+[data-appearance="dark"][data-reduced-transparency="false"] .sd-glass-pill:not(.sd-glass-card .sd-glass-pill):not(.sd-glass-pill .sd-glass-pill) {
+  background: rgba(30, 32, 40, 0.76);
+}
+
+/* 3. 单层模糊硬红线：嵌套在 .sd-glass-card 或 .sd-glass-pill 内部的次级胶囊无论 native / mock 一律强制零模糊与零外投影 */
+.sd-glass-card .sd-glass-pill,
+.sd-glass-pill .sd-glass-pill,
+[data-reduced-transparency="false"] .sd-glass-card .sd-glass-pill,
+[data-reduced-transparency="false"] .sd-glass-pill .sd-glass-pill {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
@@ -300,7 +351,7 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 
 | 规格项 | 精确数值与行为 |
 | :--- | :--- |
-| **底层玻璃材质** | 真机 macOS 26+：`NSGlassEffectView(style: .regular)`，`cornerRadius = 14px`（Web 容器透明 + 极轻描边）；`mock` / 降级态：Regular 清玻璃（亮色 `0.34` / 暗色 `0.46`），`border-radius: 14px` |
+| **底层玻璃材质** | 真机 macOS 26+ 底层挂载 `NSGlassEffectView(.regular, cornerRadius: 14)` 折射桌面壁纸；Web 层（`.sd-context-menu`）在 **`native` 与 `mock` 双模式统一**启用高可读菜单磨砂遮蔽层（`reducedTransparency == false`）：`backdrop-filter: blur(28px) saturate(185%)`，Light 底色 `rgba(246, 247, 251, 0.84)` / Dark 底色 `rgba(30, 32, 40, 0.84)`，`border-radius: 14px`，保留镜面描边、内发光斜角与多层环境投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`，彻底阻断下方小组件 DOM 与沙箱 `<iframe>` 文本穿透；`reducedTransparency == true` 降级为 100% 不透明实面（Light `#FAFAFC` / Dark `#242428`）且 `backdrop-filter: none` |
 | **菜单宽度** | 固定 **`188px`**（超长标签单行截断，防宽度抖动） |
 | **外容器内边距** | **`6px`**（与 `8px` 菜单项圆角满足 `14px - 6px = 8px` 精确同心几何） |
 | **单菜单项尺寸** | 高度 **`26px`**，水平内边距 **`8px`**，圆角 **`8px`**，图标与文字间距 **`8px`**；字号 `13px / 18px`，字重 `400` |
@@ -339,8 +390,8 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 | **卡片浮动高亮轮廓** | 所有小组件呈现清晰微光高亮框：<br>· 未锁定：`1.5px solid color-mix(in srgb, var(--sd-accent) 42%, rgba(255,255,255,0.45))`<br>· 已锁定：`1.5px solid color-mix(in srgb, var(--sd-accent) 75%, transparent)`<br>静态轻微上浮 `scale(1.005)`；编辑态下屏蔽卡片内部业务链接点击，卡片本体光标为 `grab`（拖起时 `grabbing`） |
 | **左上角锁定 / 解锁圆标** | **仅在编辑模式显示**；挂载于小组件外层容器（外层容器必须设 `overflow: visible`，内层内容容器独立以 `border-radius: 22px; overflow: hidden` 裁切，防止圆标被裁断）：<br>· 位置：`top: -9px; left: -9px; z-index: 10`<br>· 尺寸：视觉直径 **`24×24px`** 正圆（`border-radius: 9999px`），透明点击热区 **`28×28px`**<br>· **已锁定态**：实心 `var(--sd-accent)` 填充 + `12×12px` 锁定图标（`var(--sd-rt-accent-ink)`）+ `1.5px solid rgba(255,255,255,0.45)` 外环 + `0 2px 8px rgba(0,0,0,0.24)`<br>· **未锁定态**：Dark `rgba(44,46,54,0.84)` / Light `rgba(250,251,255,0.88)` + `1px` 细描边（Dark `rgba(255,255,255,0.22)` / Light `rgba(15,23,42,0.14)`）+ `12×12px` 开锁图标（`--sd-text-secondary`，Hover 转 `--sd-text-primary`） |
 | **右下角精致圆弧缩放手柄** | **仅在编辑模式显示**，贴合 `22px` 外圆角几何的同心圆弧指示柄（严禁使用生硬三角形斜线）：<br>· 交互热区：**`28×28px`** 锚定卡片右下角（`right: 0; bottom: 0`），光标 `nwse-resize`<br>· 视觉形态：SVG 90° 右下同心圆弧，半径 `12px`（内缩边缘 `6px`），`stroke-width: 2.5px; stroke-linecap: round; fill: none`<br>· 颜色：默认 Dark `rgba(255,255,255,0.52)` / Light `rgba(15,23,42,0.36)`；Hover 或缩放激活时切换为 `var(--sd-accent)` 且 `stroke-width: 3px`<br>· 缩放约束：最小尺寸 `2×2` 网格单元，最大不超过画布边界且不侵入已锁定锚点；拖拽结束调用 `widget.updatePlacement` 并自动上锁 |
-| **拖拽移动与缩放吸附预览框** | **仅在拖拽位置或缩放尺寸进行中显示**（静止编辑态不画满屏杂乱网格线）：<br>· 落位预览框：`border-radius: 22px`，`1.5px dashed color-mix(in srgb, var(--sd-accent) 60%, transparent)`，填充 `color-mix(in srgb, var(--sd-accent) 10%, transparent)`<br>· 被拖拽组件：`scale(1.02)`，原生背板升级为 `.regular`（`mock` 态切至 Regular 强投影），松手吸附整数网格并自动锁定 |
-| **顶部居中极简「完成」胶囊** | **仅在编辑模式显示**，画布顶部水平居中，距顶部安全边 **`16px`**（`top: 16px`）：<br>· 底层材质：真机 `NSGlassEffectView(.regular, cornerRadius: height / 2)`；`mock` 态 `GlassPill`<br>· 尺寸：高度 **`34px`**，水平内边距 **`18px`**，最小宽度 **`76px`**，圆角 `9999px`<br>· 内容：仅含极简单词 **`完成`**（可选左侧 `13px` 对勾图标，间距 `6px`，严禁附加编辑提示长文案或计数器），`13px / 18px font-semibold`，颜色 `--sd-text-primary`（Hover 轻提亮，Active `scale(0.97)`） |
+| **拖拽移动与缩放吸附预览框** | **仅在拖拽位置或缩放尺寸进行中显示**（静止编辑态不画满屏杂乱网格线）：<br>· 落位预览框：`border-radius: 22px`，`1.5px dashed color-mix(in srgb, var(--sd-accent) 60%, transparent)`，填充 `color-mix(in srgb, var(--sd-accent) 10%, transparent)`<br>· 被拖拽组件（`.sd-glass-regular.sd-widget-dragging`）：`scale(1.02)`，原生背板升级为 `.regular` 且 Web 层同步启用 §1.1 浮层面板磨砂遮蔽层（`blur(28px) saturate(185%)`，Light `rgba(246, 247, 251, 0.78)` / Dark `rgba(28, 30, 38, 0.78)`，`text-shadow: none`，防拖过其他卡片/沙箱 `<iframe>` 时文字混叠），松手吸附整数网格、恢复 `.sd-glass-subtle` 透明融合并自动锁定 |
+| **顶部居中极简「完成」胶囊** | **仅在编辑模式显示**，画布顶部水平居中，距顶部安全边 **`16px`**（`top: 16px`）：<br>· 底层材质：真机底层 `NSGlassEffectView(.regular, cornerRadius: height / 2)`，Web 层（`.sd-edit-done-pill` / 顶层 `.sd-glass-pill`）在 `native` 与 `mock` 双模式均启用 §1.1 顶层悬浮胶囊磨砂遮蔽层（`blur(28px) saturate(185%)`，Light `rgba(248, 249, 253, 0.76)` / Dark `rgba(30, 32, 40, 0.76)`，`text-shadow: none`）<br>· 尺寸：高度 **`34px`**，水平内边距 **`18px`**，最小宽度 **`76px`**，圆角 `9999px`<br>· 内容：仅含极简单词 **`完成`**（可选左侧 `13px` 对勾图标，间距 `6px`，严禁附加编辑提示长文案或计数器），`13px / 18px font-semibold`，颜色 `--sd-text-primary`（Hover 轻提亮，Active `scale(0.97)`） |
 
 ---
 
@@ -374,7 +425,7 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 
 ## 6. `LiquidGlassTokenMap` 契约全表与沙箱注入规范
 
-以下 19 项 CSS 变量与 [theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json) 保持 100% 键名与类型兼容，由前端主题引擎根据 `ThemeState` 实时计算并同步注入 Canvas `:root` 及所有沙箱微组件 `iframe`。在真机 `native` 模式（`reducedTransparency == false`）下，19 项变量照常注入以保证前景文字、强调色、同心圆角、字体栈与沙箱完全一致，同时外层玻璃容器通过第 1.6 节 `[data-render-surface="native"]` 规则将自身背景与模糊覆写为透明以交由底层 `NSGlassEffectView` 渲染。
+以下 19 项 CSS 变量与 [theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json) 保持 100% 键名与类型兼容，由前端主题引擎根据 `ThemeState` 实时计算并同步注入 Canvas `:root` 及所有沙箱微组件 `iframe`。在真机 `native` 模式（`reducedTransparency == false`）下，19 项变量照常注入以保证前景文字、强调色、同心圆角、字体栈与沙箱完全一致；同时通过第 1.6 节规则，仅桌面底层小组件（`.sd-glass-subtle`）将自身背景、模糊与阴影覆写为透明以交由底层 `NSGlassEffectView(.clear)` 独立折射，而叠加于小组件之上的浮层（右键菜单、历史抽屉、拖拽提升卡与顶层悬浮胶囊）在底层 `NSGlassEffectView(.regular)` 之外保留 Web 磨砂遮蔽层以阻断底层小组件与沙箱 `<iframe>` 文本穿透。
 
 | CSS Token | 暗色基准值 (`wallpaperTone: "dark"`, `L <= 0.22`) | 亮色基准值 (`wallpaperTone: "light"`, `L >= 0.75`) | 降低透明度降级态（暗 / 亮） |
 | :--- | :--- | :--- | :--- |
@@ -408,7 +459,7 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 
 QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心矩阵：**2 套外观（Dark / Light） × 3 类壁纸（Dark / Light / Vibrant） × 3 种分辨率（1440×900 / 1728×1117 / 2560×1440）** + **3 种交互态（桌面卡片悬浮放大 / 右键菜单展开 / 编辑模式）** + **2 项无障碍降级态（`reducedTransparency` / `reducedMotion`）**，逐项核对以下 13 条红线（任意一条不通过即判定视觉验收失败）：
 
-1. **[双层原生融合零重影 & 清玻璃通透度]** 真机 `native` 模式（`reducedTransparency: false`）下，DOM 计算样式中所有玻璃卡片与右键菜单容器满足 `background-color: rgba(0, 0, 0, 0)` 且 `backdrop-filter: none`，由底层 `NSGlassEffectView` 呈现真实折射无双重发灰；浏览器 `mock` 亮色浅壁纸场景下，桌面卡片清玻璃基色不透明度 `<= 0.20`（饱和度统一 `175%`），壁纸纹理清晰可见、不呈乳白网页卡。
+1. **[双层原生融合分层原则 & 浮层磨砂遮蔽]** 真机 `native` 模式（`reducedTransparency: false`）下，**仅桌面底层小组件卡片（`.sd-glass-subtle`）**在 DOM 计算样式中满足 `background-color: rgba(0, 0, 0, 0)` 且 `backdrop-filter: none`，由底层 `NSGlassEffectView(.clear)` 独立呈现真实硬件折射、零双重发灰；叠加于小组件之上的浮层——右键菜单（`.sd-context-menu`）、历史抽屉（`.sd-history-drawer`）、拖拽提升态 `.sd-glass-regular` 与顶层悬浮胶囊（`.sd-glass-pill`）——在 **`native` 与 `mock` 模式下**（`reducedTransparency: false`）均具备有效 `backdrop-filter`（`blur(28px) saturate(185%)`）与高可读磨砂遮蔽底色（右键菜单 `alpha >= 0.80`，浮层抽屉/拖拽提升卡/顶层胶囊 `alpha >= 0.74`）且 `text-shadow: none`，覆盖密集小组件文字或沙箱 `<iframe>` 时零文字穿透与混叠；全 DOM 巡检确认任意玻璃卡片与悬浮胶囊内部子元素保持零嵌套 `backdrop-filter`；浏览器 `mock` 亮色浅壁纸场景下，桌面底层卡片清玻璃基色不透明度 `<= 0.20`（饱和度统一 `175%`），壁纸纹理清晰可见、不呈乳白网页卡。
 2. **[桌面态极度纯净]** 桌面常态（`desktop`）画布除小组件本身外，**零调试状态条、零亮度/模式遥测胶囊、零全局刷新条**；真机模式不出现 `MockPreviewBar`。
 3. **[Apple Tinted Liquid Glass 彩色模块与可读性]** 5 大内置模块准确落地对应微染色与专属图形（`project_pods` `#0A84FF`、`quick_note` `#FF9F0A` + 顶部 `2px` 暖金细饰条、`dev_ports` `#30D158` + 动态指示点 + 框架微标签、`context_brief` `#8944FF` + 彩色火花与主线圆点、`inbox_dock` `#32ADE6` + 截图 `#BF5AF2` / PDF `#FF453A` / 通用 `#32ADE6` 彩色芯片）；真机 `NSGlassEffectView.tintColor` 严格控制 `Light 0.10 / Dark 0.14` 低透，全壁纸下主/次文本对比度 **≥ 4.5:1**。
 4. **[Apple 原生无冗余骨架与常态可单击按钮]** 桌面常态小组件**零窗口式标题栏、零网格坐标文字、零常态裸露锁图标、零整卡包裹的灰色 `GlassInset` 大方框**；内容以 `14px` 内边距直接排布，列表行常态透明、Hover 浮现轻底；`project_pods` 每行左侧 `26×26px`（圆角 `8px`）彩色蓝文件夹按钮显眼且单次点击直达 Finder（悬浮 `scale(1.08)`），右侧 Finder / iTerm2 按钮常态柔透可见（`opacity: 0.82`，`pointer-events: auto` 严禁遮断点击），悬浮升至 `1.0` + `scale(1.05)`。
@@ -416,8 +467,8 @@ QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心
 6. **[三层材质层级分明]** 同一画面出现桌面卡片（`.clear` / Subtle）、右键菜单（`.regular` / Regular）与悬浮胶囊（`.regular` / Floating Pill）时，通透度、轮廓锐度与层级关系清晰递增。
 7. **[镜面高光与同心圆角几何]** Retina `@2x` 截图放大核验：外层小组件 `22px`、右键菜单 `14px`（内边距 `6px`）、行项 `8px`、胶囊 `9999px` 严格共圆心，1px 镜面描边无锯齿断角；亮色配纯白壁纸时 `0.5px` 冷灰微环清晰可见、边缘不融化。
 8. **[全壁纸对比度 ≥ 4.5:1]** Dark/Light × Dark/Light/Vibrant 全部 6 组壁纸场景下，5 类彩色微染模块与中性卡片的主文本、次文本及彩色框架微标签经合成区域取色计算对比度均 **≥ 4.5:1**，无荧光渗色与吞字现象。
-9. **[右键上下文菜单达标]** 菜单宽度严格为 `188px`、圆角 `14px`、项高 `26px`、内边距 `6px`，包含「编辑桌面…」「锁定/解除锁定」「小/中/大（带激活勾选）」「专属动作」「收纳」分组与清晰 `1px` 分割线；Hover 呈系统强调色高亮；在屏幕四角右键触发时自动向内翻转不裁切出屏。
+9. **[右键上下文菜单达标与零穿透遮蔽]** 菜单（`.sd-context-menu`）宽度严格为 `188px`、圆角 `14px`、项高 `26px`、内边距 `6px`，包含「编辑桌面…」「锁定/解除锁定」「小/中/大（带激活勾选）」「专属动作」「收纳」分组与清晰 `1px` 分割线；在 `native` 与 `mock` 模式下（`reducedTransparency: false`）均具备有效 `backdrop-filter: blur(28px) saturate(185%)` 与高可读磨砂遮蔽底色（`alpha >= 0.80`，规范基准 Light `rgba(246, 247, 251, 0.84)` / Dark `rgba(30, 32, 40, 0.84)`），保留内发光斜角与多层环境投影且 `text-shadow: none`（`reducedTransparency: true` 降级为 Light `#FAFAFC` / Dark `#242428` 100% 不透明实面且 `backdrop-filter: none`），覆盖密集小组件文字或沙箱 `<iframe>` 时零文字穿透与混叠；Hover 呈系统强调色高亮；在屏幕四角右键触发时自动向内翻转不裁切出屏。
 10. **[编辑模式视觉与交互达标]** 进入编辑模式后无全屏黑幕；卡片呈现柔和强调轮廓；左上角出现未被裁切的 `24×24px` 锁定/解锁圆标（锁定态实心强调色）；右下角出现贴合 `22px` 弧度的精致圆弧缩放手柄（`28×28px` 热区）；顶部居中 `top: 16px` 显示高度 `34px` 的极简「完成」胶囊；拖拽/缩放时仅显示 `22px` 圆角吸附虚框；退出编辑态后所有编辑控件瞬间归零恢复纯净桌面。
 11. **[排版截断与等宽防抖]** Git 变更数、端口号、文件体积与时间戳均渲染为 `SF Mono` + `tabular-nums`，数值位数变动时相邻元素零水平跳动；超长文本严格单行省略或限行截断，不撑破卡片边界。
 12. **[沙箱微组件视觉融合]** 沙箱 `iframe` 渲染的自定义微组件与内置组件同源消费 19 项 Token，透明承接底层液态玻璃，无异质纯色网页框或暗/亮切换滞后残留。
-13. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为 100% 不透明微染实面且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时关闭一切缩放变换（含小组件悬浮 `1.02×`、文件夹按钮 `1.08×`、快捷按钮 `1.05×` 及原生缩放同步）与端口呼吸/AI 扫光动画，仅保留柔和边框与透明度变化；全 DOM 巡检确认任意玻璃卡片内部子元素零嵌套 `backdrop-filter`。
+13. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为 100% 不透明微染实面且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时关闭一切缩放变换（含小组件悬浮 `1.02×`、文件夹按钮 `1.08×`、快捷按钮 `1.05×` 及原生缩放同步）与端口呼吸/AI 扫光动画，仅保留柔和边框与透明度变化；全 DOM 巡检确认任意玻璃卡片与悬浮胶囊内部子元素零嵌套 `backdrop-filter`（含嵌套 `.sd-glass-card .sd-glass-pill` 与 `.sd-glass-pill .sd-glass-pill`）。

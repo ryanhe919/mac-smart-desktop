@@ -6,27 +6,35 @@ import SmartDesktopCollectors
 import SmartDesktopCore
 import SmartDesktopLLM
 
-/// 封装启动期初始化完成的 AI 凭据库、大模型网关与组件生成服务组件集合。
+/// 封装启动期初始化完成的 AI 凭据库、大模型网关、组件生成与上下文简报服务集合。
 struct AIRuntimeComponents {
     let credentialStore: KeychainCredentialStore
     let gateway: LLMGateway
     let generationService: WidgetGenerationService
+    let contextBriefService: ContextBriefService
 }
 
-/// 为 AppDelegate 扩展 M2 四通道 AI 网关装配、设置面板回调连接与配置热重载能力。
+/// 为 AppDelegate 扩展四通道 AI 网关装配、设置面板回调连接与配置热重载能力。
 extension AppDelegate {
-    /// 构建隔离 Keychain 凭据存储、四通道 LLMGateway 与异步组件生成服务。
+    /// 构建隔离 Keychain 凭据存储、四通道 LLMGateway、组件生成与上下文简报服务。
     func buildAIRuntime(
         service: DesktopStateService,
-        preferences: AIProviderPreferences
+        preferences: AIProviderPreferences,
+        diagnosticsRecorder: DiagnosticsRecorder?
     ) -> AIRuntimeComponents {
         let keyStore = KeychainCredentialStore()
-        let gateway = LLMGateway(preferences: preferences, credentialStore: keyStore)
+        let gateway = LLMGateway(
+            preferences: preferences,
+            credentialStore: keyStore,
+            diagnosticsRecorder: diagnosticsRecorder
+        )
         let generationService = WidgetGenerationService(store: service, gateway: gateway)
+        let briefService = ContextBriefService(gateway: gateway)
         return AIRuntimeComponents(
             credentialStore: keyStore,
             gateway: gateway,
-            generationService: generationService
+            generationService: generationService,
+            contextBriefService: briefService
         )
     }
 
@@ -72,14 +80,18 @@ extension AppDelegate {
         return ActionPathGuard(authorizedRoots: roots)
     }
 
-    /// 组装采集协调器、全局热键、菜单栏与原生设置窗口控制器。
+    /// 组装采集协调器、全局热键、菜单栏、原生设置窗口与首次启动引导窗口控制器。
     func assembleControllers(
         service: DesktopStateService,
         preferences: UserPreferences,
         initialTheme: ThemeState,
-        hasGeminiAPIKey: Bool
+        hasGeminiAPIKey: Bool,
+        diagnosticsRecorder: DiagnosticsRecorder?
     ) {
-        let coordinator = CollectorCoordinator(initialPreferences: preferences)
+        let coordinator = CollectorCoordinator(
+            initialPreferences: preferences,
+            diagnosticsRecorder: diagnosticsRecorder
+        )
         coordinator.updateKnownProjects(service.currentSnapshot().signals.projectsRecent.items)
         let statusBar = StatusBarController()
         statusBar.updateHotKeyDisplay(preferences.hudHotKeyPreset.displayName)
@@ -92,6 +104,7 @@ extension AppDelegate {
             preferences: preferences,
             hasGeminiAPIKey: hasGeminiAPIKey
         )
+        onboardingWindowController = OnboardingWindowController(preferences: preferences)
     }
 
     /// 打开默认磁盘状态库并创建权威桌面状态服务，磁盘不可写时安全回退至内存库。
@@ -108,5 +121,32 @@ extension AppDelegate {
             }
             return try? DesktopStateService(database: memoryDB, initialTheme: initialTheme, initialWindowMode: .desktop)
         }
+    }
+
+    /// 保存已装配的核心状态、安全执行与 AI 运行时模块引用。
+    func storeCoreModules(
+        service: DesktopStateService,
+        executor: SafeActionExecutor,
+        aiRuntime: AIRuntimeComponents
+    ) {
+        stateService = service
+        actionExecutor = executor
+        credentialStore = aiRuntime.credentialStore
+        llmGateway = aiRuntime.gateway
+        widgetGenerationService = aiRuntime.generationService
+        contextBriefService = aiRuntime.contextBriefService
+    }
+
+    /// 保存已装配的外观监控、双向 Bridge、WebView 与双态窗口控制器引用。
+    func storeShellModules(
+        monitor: AppearanceMonitor,
+        router: BridgeRouter,
+        host: WKWebViewHost,
+        controller: DesktopWindowController
+    ) {
+        appearanceMonitor = monitor
+        bridgeRouter = router
+        webViewHost = host
+        windowController = controller
     }
 }

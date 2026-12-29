@@ -38,10 +38,12 @@ function buildSandboxBaseStyles(tokens: LiquidGlassTokenMap): string {
     "html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; color: var(--sd-text-primary); font-family: var(--sd-font-sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; }",
     "body:hover { scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }",
     ".sd-glass-card { position: relative; border-radius: var(--sd-radius-outer); background: var(--sd-glass-bg-subtle); border: 1px solid var(--sd-glass-specular-border); box-shadow: var(--sd-glass-inner-glow); color: var(--sd-text-primary); }",
-    ".sd-glass-pill { display: inline-flex; align-items: center; justify-content: center; gap: 4px; border-radius: var(--sd-radius-pill); background: rgba(255, 255, 255, 0.08); border: 0.5px solid rgba(255, 255, 255, 0.14); padding: 3px 10px; color: var(--sd-text-primary); font-size: 12px; line-height: 16px; }",
+    ".sd-glass-pill { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; border-radius: var(--sd-radius-pill); background: rgba(255, 255, 255, 0.08); border: 0.5px solid rgba(255, 255, 255, 0.14); padding: 3px 10px; color: var(--sd-text-primary); font-size: 12px; line-height: 16px; }",
     ".sd-glass-inset { border-radius: var(--sd-radius-inner); background: rgba(255, 255, 255, 0.05); border: 0.5px solid rgba(255, 255, 255, 0.09); color: var(--sd-text-primary); }",
     '[data-appearance="light"] .sd-glass-pill { background: rgba(15, 23, 42, 0.06); border-color: rgba(15, 23, 42, 0.10); }',
     '[data-appearance="light"] .sd-glass-inset { background: rgba(15, 23, 42, 0.04); border-color: rgba(15, 23, 42, 0.08); }',
+    '[data-reduced-transparency="true"] .sd-glass-pill { background: #2C2C32; border-color: rgba(255, 255, 255, 0.20); }',
+    '[data-reduced-transparency="true"][data-appearance="light"] .sd-glass-pill { background: #E8E8EC; border-color: rgba(15, 23, 42, 0.16); }',
     '[data-reduced-transparency="true"] .sd-glass-inset { background: #28282D; }',
     '[data-reduced-transparency="true"][data-appearance="light"] .sd-glass-inset { background: #EBECEF; }',
     ".sd-mono-tabular { font-family: var(--sd-font-mono); font-variant-numeric: tabular-nums; }",
@@ -49,6 +51,7 @@ function buildSandboxBaseStyles(tokens: LiquidGlassTokenMap): string {
     ".sd-text-secondary { color: var(--sd-text-secondary); }",
     ".sd-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     '[data-reduced-motion="true"] *, [data-reduced-motion="true"] *::before, [data-reduced-motion="true"] *::after { animation: none !important; transition: none !important; }',
+    "@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }",
   ].join("\n");
 }
 

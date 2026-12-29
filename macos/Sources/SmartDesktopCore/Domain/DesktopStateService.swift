@@ -19,6 +19,7 @@ public final class DesktopStateService: SnapshotStoring {
     var snapshot: StateSnapshot
     var preferences: UserPreferences
     var activeITermPaths: Set<String> = []
+    var linkedUrlsByProjectId: [String: [String]] = [:]
 
     /// 从指定 SQLite 数据库加载或首次种入五个默认组件并初始化权威桌面状态服务。
     public init(
@@ -46,7 +47,7 @@ public final class DesktopStateService: SnapshotStoring {
         let loadedPreferences = try preferencesRepository.load(defaultWorkspaceRoot: defaultWorkspaceRoot)
         try preferencesRepository.save(loadedPreferences, updatedAt: timestampMs)
         self.preferences = loadedPreferences
-        self.snapshot = try Self.bootstrapSnapshot(
+        let initialSnapshot = try Self.bootstrapSnapshot(
             widgetRepository: widgetRepository,
             projectRepository: projectRepository,
             activityRepository: activityRepository,
@@ -56,6 +57,12 @@ public final class DesktopStateService: SnapshotStoring {
             nowDate: nowDate,
             timeZone: timeZoneProvider(),
             timestampMs: timestampMs
+        )
+        self.snapshot = initialSnapshot
+        self.linkedUrlsByProjectId = Dictionary(
+            uniqueKeysWithValues: initialSnapshot.signals.projectsRecent.items
+                .filter { !$0.linkedUrls.isEmpty }
+                .map { ($0.id, Array($0.linkedUrls.prefix(CoreConstants.maxProjectLinkedUrls))) }
         )
         _ = pruneExpiredActivities()
     }

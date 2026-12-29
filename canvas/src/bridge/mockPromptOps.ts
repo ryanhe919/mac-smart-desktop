@@ -108,15 +108,15 @@ function buildMockSandboxHtml(title: string, prompt: string, targetEpochMs: numb
   const safePrompt = escapeHtml(prompt);
   const safeCopyJson = JSON.stringify(prompt).replace(/</g, "\\u003c");
   return [
-    '<div class="sd-glass-inset" style="height:100%;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;">',
-    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">',
-    `<span class="sd-truncate" style="font-size:12px;font-weight:600;color:var(--sd-text-primary)">${safeTitle}</span>`,
-    '<span class="sd-glass-pill sd-mono-tabular" id="sd-date" style="font-size:10.5px;color:var(--sd-text-secondary)">--</span>',
+    '<div class="sd-glass-inset" style="height:100%;padding:10px 11px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;">',
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;">',
+    `<span class="sd-truncate" style="min-width:0;flex:1;font-size:11.5px;line-height:15px;font-weight:600;color:var(--sd-text-primary)">${safeTitle}</span>`,
+    '<span class="sd-glass-pill sd-mono-tabular" id="sd-date" style="flex-shrink:0;white-space:nowrap;padding:1px 6px;font-size:10px;line-height:14px;color:var(--sd-text-secondary)">--</span>',
     "</div>",
     '<div id="sd-metric" class="sd-mono-tabular" style="font-size:24px;line-height:28px;font-weight:600;color:var(--sd-accent)">--d --h</div>',
-    '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">',
-    `<span class="sd-truncate" style="font-size:11px;color:var(--sd-text-secondary)">${safePrompt}</span>`,
-    '<button id="sd-copy" type="button" class="sd-glass-pill" style="cursor:pointer;font-size:11px;flex-shrink:0;">复制</button>',
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;">',
+    `<span class="sd-truncate" style="min-width:0;flex:1;font-size:11px;color:var(--sd-text-secondary)">${safePrompt}</span>`,
+    '<button id="sd-copy" type="button" class="sd-glass-pill" style="cursor:pointer;font-size:11px;padding:2px 8px;flex-shrink:0;white-space:nowrap;">复制</button>',
     "</div>",
     "</div>",
     `<script>(function(){var target=${targetEpochMs};var metric=document.getElementById("sd-metric");var dateEl=document.getElementById("sd-date");var btn=document.getElementById("sd-copy");if(window.SmartDesktop){window.SmartDesktop.subscribe("system.time",function(t){var diff=Math.max(0,target-t.now);var d=Math.floor(diff/86400000);var h=Math.floor((diff%86400000)/3600000);if(metric){metric.textContent=d+"d "+String(h).padStart(2,"0")+"h";}if(dateEl){dateEl.textContent=t.isoDate;}});if(btn){btn.addEventListener("click",function(){window.SmartDesktop.action({type:"copy_text",text:${safeCopyJson}});});}}})();</script>`,

@@ -10,13 +10,14 @@ public actor LLMGateway {
     private let processRunner: any ProcessRunnerProtocol
     private let httpTransport: any HTTPTransportProtocol
     private let binaryLocator: CLIBinaryLocator
-    private let clock: any ClockProtocol
+    let clock: any ClockProtocol
+    let diagnosticsRecorder: DiagnosticsRecorder?
     private let maxSelfCorrectionRetries: Int
     private let usesCustomProviders: Bool
     private var providers: GatewayProviderSet
     private let logger = AppLogger.logger(for: .llm)
 
-    /// 使用持久化 AI 偏好与真实或可注入底层外部依赖初始化四通道大模型网关。
+    /// 使用持久化 AI 偏好、外部依赖与可选诊断记录器初始化四通道大模型网关。
     public init(
         preferences: AIProviderPreferences = .defaultPreferences,
         credentialStore: any CredentialStoring = KeychainCredentialStore(),
@@ -24,7 +25,8 @@ public actor LLMGateway {
         httpTransport: any HTTPTransportProtocol = URLSessionHTTPTransport(),
         binaryLocator: CLIBinaryLocator = CLIBinaryLocator(),
         clock: any ClockProtocol = SystemClock(),
-        maxSelfCorrectionRetries: Int = LLMConstants.maxSandboxAuditRetryCount
+        maxSelfCorrectionRetries: Int = LLMConstants.maxSandboxAuditRetryCount,
+        diagnosticsRecorder: DiagnosticsRecorder? = nil
     ) {
         self.preferences = preferences
         self.credentialStore = credentialStore
@@ -32,6 +34,7 @@ public actor LLMGateway {
         self.httpTransport = httpTransport
         self.binaryLocator = binaryLocator
         self.clock = clock
+        self.diagnosticsRecorder = diagnosticsRecorder
         self.maxSelfCorrectionRetries = max(0, maxSelfCorrectionRetries)
         usesCustomProviders = false
         providers = Self.buildProviders(
@@ -44,14 +47,15 @@ public actor LLMGateway {
         )
     }
 
-    /// 使用显式注入的四类 LLMProvider 实例初始化网关以支持确定性路由与降级测试。
+    /// 使用显式注入的四类 LLMProvider 实例与可选诊断记录器初始化网关以支持确定性测试。
     public init(
         preferences: AIProviderPreferences = .defaultPreferences,
         antigravityProvider: any LLMProvider,
         codexProvider: any LLMProvider,
         localProvider: any LLMProvider,
         geminiProvider: any LLMProvider,
-        maxSelfCorrectionRetries: Int = LLMConstants.maxSandboxAuditRetryCount
+        maxSelfCorrectionRetries: Int = LLMConstants.maxSandboxAuditRetryCount,
+        diagnosticsRecorder: DiagnosticsRecorder? = nil
     ) {
         self.preferences = preferences
         credentialStore = KeychainCredentialStore()
@@ -59,6 +63,7 @@ public actor LLMGateway {
         httpTransport = URLSessionHTTPTransport()
         binaryLocator = CLIBinaryLocator()
         clock = SystemClock()
+        self.diagnosticsRecorder = diagnosticsRecorder
         self.maxSelfCorrectionRetries = max(0, maxSelfCorrectionRetries)
         usesCustomProviders = true
         providers = GatewayProviderSet(
@@ -114,14 +119,24 @@ public actor LLMGateway {
         }
     }
 
-    /// 按路由降级链依次尝试可用通道执行单次补全，不可用时自动顺延下一通道。
+    /// 按路由降级链依次尝试可用通道执行单次补全，不可用时自动顺延下一通道并记录路由诊断。
     public func complete(_ request: LLMRequest) async throws -> LLMResponse {
         let candidates = orderedProviders(for: request.taskKind)
         var failureReasons: [String] = []
-        for provider in candidates {
+        for (index, provider) in candidates.enumerated() {
+            let startMs = clock.nowTimestampMs()
             do {
-                return try await provider.complete(request)
+                let response = try await provider.complete(request)
+                recordRouteSuccess(request: request, response: response, startMs: startMs, usedFallback: index > 0)
+                return response
             } catch let error as SmartDesktopError {
+                recordRouteFailure(
+                    request: request,
+                    provider: provider,
+                    error: error,
+                    startMs: startMs,
+                    usedFallback: index > 0
+                )
                 if error.code == .llmUnavailable {
                     let pid = provider.id
                     let reason = error.userMessage

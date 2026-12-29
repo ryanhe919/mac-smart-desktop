@@ -82,3 +82,25 @@ export function CodeEditorIcon({ size = 14, className }: IconProps) {
     </svg>
   );
 }
+
+/** 渲染外部关联网页微标与右键菜单打开网页动作使用的地球经纬图标。 */
+export function GlobeIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="8" cy="8" r="5.8" />
+      <ellipse cx="8" cy="8" rx="2.7" ry="5.8" />
+      <path d="M2.4 8h11.2M3.3 5.2h9.4M3.3 10.8h9.4" />
+    </svg>
+  );
+}

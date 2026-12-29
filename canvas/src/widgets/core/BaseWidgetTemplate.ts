@@ -9,6 +9,7 @@ export type WidgetMenuIconName =
   | "editor"
   | "terminal"
   | "browser"
+  | "globe"
   | "copy"
   | "eye"
   | "refresh";

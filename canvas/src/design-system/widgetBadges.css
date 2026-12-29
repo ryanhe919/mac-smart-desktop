@@ -1,0 +1,175 @@
+/* 定义活跃项目端口与外部域名微标、端口框架徽章及最近文件按类型着色芯片样式。 */
+
+.sd-project-port-badge,
+.sd-project-link-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 15px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  text-shadow: none;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 80ms ease-out;
+}
+
+.sd-project-port-badge:active,
+.sd-project-link-badge:active {
+  transform: scale(0.96);
+}
+
+.sd-port-framework-badge,
+.sd-project-port-badge {
+  background: rgba(48, 209, 88, 0.16);
+  border: 0.5px solid rgba(48, 209, 88, 0.34);
+  color: #7bf09a;
+}
+
+.sd-project-port-badge:hover {
+  background: rgba(48, 209, 88, 0.26);
+  border-color: rgba(48, 209, 88, 0.52);
+}
+
+[data-appearance="light"] .sd-port-framework-badge,
+[data-appearance="light"] .sd-project-port-badge {
+  background: rgba(48, 209, 88, 0.14);
+  border-color: rgba(21, 122, 52, 0.28);
+  color: #0a4a1d;
+}
+
+[data-appearance="light"] .sd-project-port-badge:hover {
+  background: rgba(48, 209, 88, 0.22);
+  border-color: rgba(21, 122, 52, 0.42);
+}
+
+.sd-port-framework-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 18px;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+.sd-project-link-badge {
+  gap: 3px;
+  max-width: 108px;
+  overflow: hidden;
+  background: rgba(10, 132, 255, 0.16);
+  border: 0.5px solid rgba(10, 132, 255, 0.36);
+  color: #c2e6ff;
+}
+
+.sd-project-link-badge:hover {
+  background: rgba(10, 132, 255, 0.26);
+  border-color: rgba(10, 132, 255, 0.52);
+}
+
+[data-appearance="light"] .sd-project-link-badge {
+  background: rgba(10, 132, 255, 0.12);
+  border-color: rgba(0, 62, 138, 0.26);
+  color: #003e8a;
+}
+
+[data-appearance="light"] .sd-project-link-badge:hover {
+  background: rgba(10, 132, 255, 0.2);
+  border-color: rgba(0, 62, 138, 0.4);
+}
+
+.sd-inbox-chip {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 8px;
+  border: 0.5px solid transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  text-shadow: none;
+  transition: transform 140ms ease-out;
+}
+
+.sd-inbox-chip:hover {
+  transform: scale(1.06);
+}
+
+.sd-inbox-chip:active {
+  transform: scale(0.95);
+}
+
+.sd-inbox-chip--screenshot {
+  background: rgba(191, 90, 242, 0.24);
+  border-color: rgba(191, 90, 242, 0.42);
+  color: #e6b8ff;
+}
+
+[data-appearance="light"] .sd-inbox-chip--screenshot {
+  background: rgba(191, 90, 242, 0.16);
+  border-color: rgba(147, 51, 234, 0.28);
+  color: #7d1fb8;
+}
+
+.sd-inbox-chip--pdf {
+  background: rgba(255, 69, 58, 0.24);
+  border-color: rgba(255, 69, 58, 0.42);
+  color: #ff9a92;
+}
+
+[data-appearance="light"] .sd-inbox-chip--pdf {
+  background: rgba(255, 69, 58, 0.15);
+  border-color: rgba(201, 28, 22, 0.26);
+  color: #b81812;
+}
+
+.sd-inbox-chip--generic {
+  background: rgba(50, 173, 230, 0.24);
+  border-color: rgba(50, 173, 230, 0.42);
+  color: #82daff;
+}
+
+[data-appearance="light"] .sd-inbox-chip--generic {
+  background: rgba(50, 173, 230, 0.15);
+  border-color: rgba(0, 108, 158, 0.26);
+  color: #005e8a;
+}
+
+[data-reduced-motion="true"] .sd-inbox-chip,
+[data-reduced-motion="true"] .sd-project-port-badge,
+[data-reduced-motion="true"] .sd-project-link-badge {
+  transition: opacity 120ms linear;
+}
+
+[data-reduced-motion="true"] .sd-inbox-chip:hover,
+[data-reduced-motion="true"] .sd-inbox-chip:active,
+[data-reduced-motion="true"] .sd-project-port-badge:active,
+[data-reduced-motion="true"] .sd-project-link-badge:active {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-inbox-chip,
+  .sd-project-port-badge,
+  .sd-project-link-badge {
+    transition: opacity 120ms linear;
+  }
+
+  .sd-inbox-chip:hover,
+  .sd-inbox-chip:active,
+  .sd-project-port-badge:active,
+  .sd-project-link-badge:active {
+    transform: none;
+  }
+}

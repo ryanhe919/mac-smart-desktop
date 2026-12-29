@@ -47,7 +47,7 @@ public enum HUDHotKeyPreset: String, Codable, Sendable, CaseIterable, Equatable,
     }
 }
 
-/// 封装持久化在 user_preferences 表中的工作区、编辑器、采集器开关、热键与 AI 通道配置。
+/// 封装持久化在 user_preferences 表中的工作区、编辑器、采集器开关、热键、引导与 AI 通道配置。
 public struct UserPreferences: Codable, Sendable, Equatable {
     public var workspaceRoots: [String]
     public var preferredEditorId: String?
@@ -58,6 +58,8 @@ public struct UserPreferences: Codable, Sendable, Equatable {
     public var enableITerm2: Bool
     public var hudHotKeyPreset: HUDHotKeyPreset
     public var ai: AIProviderPreferences
+    public var enableChrome: Bool
+    public var hasCompletedOnboarding: Bool
 
     /// 使用全部偏好字段初始化强类型用户偏好配置模型。
     public init(
@@ -69,7 +71,9 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         enableActiveApp: Bool = true,
         enableITerm2: Bool = false,
         hudHotKeyPreset: HUDHotKeyPreset = .optionSpace,
-        ai: AIProviderPreferences = .defaultPreferences
+        ai: AIProviderPreferences = .defaultPreferences,
+        enableChrome: Bool = false,
+        hasCompletedOnboarding: Bool = false
     ) {
         self.workspaceRoots = workspaceRoots
         self.preferredEditorId = preferredEditorId
@@ -80,9 +84,11 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         self.enableITerm2 = enableITerm2
         self.hudHotKeyPreset = hudHotKeyPreset
         self.ai = ai
+        self.enableChrome = enableChrome
+        self.hasCompletedOnboarding = hasCompletedOnboarding
     }
 
-    /// 兼容不含 ai 字段的 M1 持久化 JSON 并在缺失时回退至默认 AI 模型偏好。
+    /// 兼容不含 ai、Chrome 与引导标记的旧版持久化 JSON 并在缺失时回退安全默认值。
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         workspaceRoots = try container.decode([String].self, forKey: .workspaceRoots)
@@ -94,9 +100,11 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         enableITerm2 = try container.decode(Bool.self, forKey: .enableITerm2)
         hudHotKeyPreset = try container.decode(HUDHotKeyPreset.self, forKey: .hudHotKeyPreset)
         ai = try container.decodeIfPresent(AIProviderPreferences.self, forKey: .ai) ?? .defaultPreferences
+        enableChrome = try container.decodeIfPresent(Bool.self, forKey: .enableChrome) ?? false
+        hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? false
     }
 
-    /// 构造默认关闭 iTerm2 自动化权限且按需包含默认工作区的初始偏好配置。
+    /// 构造默认关闭 iTerm2 与 Chrome 自动化权限且按需包含默认工作区的初始偏好配置。
     public static func defaultPreferences(defaultWorkspaceRoot: String? = nil) -> UserPreferences {
         let roots: [String]
         if let defaultWorkspaceRoot, !defaultWorkspaceRoot.isEmpty {
@@ -117,7 +125,9 @@ public struct UserPreferences: Codable, Sendable, Equatable {
             enableActiveApp: true,
             enableITerm2: false,
             hudHotKeyPreset: .optionSpace,
-            ai: .defaultPreferences
+            ai: .defaultPreferences,
+            enableChrome: false,
+            hasCompletedOnboarding: false
         )
     }
 }

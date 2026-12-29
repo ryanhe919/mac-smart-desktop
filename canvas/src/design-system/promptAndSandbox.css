@@ -26,9 +26,14 @@
 }
 
 [data-render-surface="native"][data-reduced-transparency="false"] .sd-prompt-bar:focus-within {
+  box-shadow: var(--sd-rt-pill-inner-glow), var(--sd-rt-pill-shadow), 0 0 0 3px
+    color-mix(in srgb, var(--sd-accent) 28%, transparent);
+}
+
+[data-reduced-transparency="true"] .sd-prompt-bar:focus-within {
   box-shadow: none;
-  outline: 1.5px solid color-mix(in srgb, var(--sd-accent) 55%, transparent);
-  outline-offset: -1.5px;
+  outline: 2px solid var(--sd-accent);
+  outline-offset: -2px;
 }
 
 .sd-prompt-bar--busy::after {
@@ -243,6 +248,11 @@
   transform: none;
 }
 
+[data-reduced-motion="true"] .sd-prompt-tweak-clear,
+[data-reduced-motion="true"] .sd-prompt-retry-btn {
+  transition: opacity 120ms linear;
+}
+
 [data-reduced-motion="true"] .sd-prompt-retry-btn:active {
   transform: none;
 }
@@ -268,6 +278,11 @@
   .sd-prompt-status-dot {
     animation: none;
     transform: none;
+  }
+
+  .sd-prompt-tweak-clear,
+  .sd-prompt-retry-btn {
+    transition: opacity 120ms linear;
   }
 
   .sd-prompt-retry-btn:active {
