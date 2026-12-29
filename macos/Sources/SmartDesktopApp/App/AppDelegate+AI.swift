@@ -6,21 +6,25 @@ import SmartDesktopCollectors
 import SmartDesktopCore
 import SmartDesktopLLM
 
-/// 封装启动期初始化完成的 AI 凭据库、大模型网关、组件生成与上下文简报服务集合。
+/// 封装启动期初始化完成的 AI 凭据库、大模型网关、可视化审校与布局生成服务集合。
 struct AIRuntimeComponents {
     let credentialStore: KeychainCredentialStore
     let gateway: LLMGateway
+    let visualVerifier: OffscreenVisualVerifier?
+    let critiqueService: VisualCritiqueService
+    let layoutDesignService: AILayoutDesignService
     let generationService: WidgetGenerationService
     let contextBriefService: ContextBriefService
 }
 
 /// 为 AppDelegate 扩展四通道 AI 网关装配、设置面板回调连接与配置热重载能力。
 extension AppDelegate {
-    /// 构建隔离 Keychain 凭据存储、四通道 LLMGateway、组件生成与上下文简报服务。
+    /// 构建隔离 Keychain 凭据存储、四通道 LLMGateway、离屏可视化审校与组件生成服务。
     func buildAIRuntime(
         service: DesktopStateService,
         preferences: AIProviderPreferences,
-        diagnosticsRecorder: DiagnosticsRecorder?
+        diagnosticsRecorder: DiagnosticsRecorder?,
+        visualVerifierOverride: (any VisualVerifying)? = nil
     ) -> AIRuntimeComponents {
         let keyStore = KeychainCredentialStore()
         let gateway = LLMGateway(
@@ -28,11 +32,33 @@ extension AppDelegate {
             credentialStore: keyStore,
             diagnosticsRecorder: diagnosticsRecorder
         )
-        let generationService = WidgetGenerationService(store: service, gateway: gateway)
+        let ownedVerifier: OffscreenVisualVerifier? = (visualVerifierOverride == nil
+            && !Self.isRunningInHeadlessTestEnvironment())
+            ? OffscreenVisualVerifier()
+            : nil
+        let activeVerifier: (any VisualVerifying)? = visualVerifierOverride ?? ownedVerifier
+        let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: activeVerifier)
+        let layoutDesignService = AILayoutDesignService(
+            store: service,
+            gateway: gateway,
+            critiqueService: critiqueService,
+            diagnosticsRecorder: diagnosticsRecorder
+        )
+        let generationService = WidgetGenerationService(
+            store: service,
+            gateway: gateway,
+            visualVerifier: activeVerifier,
+            critiqueService: critiqueService,
+            layoutDesignService: layoutDesignService,
+            diagnosticsRecorder: diagnosticsRecorder
+        )
         let briefService = ContextBriefService(gateway: gateway)
         return AIRuntimeComponents(
             credentialStore: keyStore,
             gateway: gateway,
+            visualVerifier: ownedVerifier,
+            critiqueService: critiqueService,
+            layoutDesignService: layoutDesignService,
             generationService: generationService,
             contextBriefService: briefService
         )
@@ -133,6 +159,7 @@ extension AppDelegate {
         actionExecutor = executor
         credentialStore = aiRuntime.credentialStore
         llmGateway = aiRuntime.gateway
+        visualVerifier = aiRuntime.visualVerifier
         widgetGenerationService = aiRuntime.generationService
         contextBriefService = aiRuntime.contextBriefService
     }

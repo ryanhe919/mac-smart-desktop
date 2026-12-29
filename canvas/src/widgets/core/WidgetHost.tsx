@@ -8,13 +8,12 @@ import type {
   WidgetInstance,
 } from "@bridge/types";
 import { GlassSurface } from "@design-system/GlassSurface";
-import { CubeIcon, LockIcon, ResizeArcIcon } from "@design-system/Icons";
+import { CubeIcon } from "@design-system/Icons";
 import { SandboxWidgetHost } from "@widgets/sandbox/SandboxWidgetHost";
 import { DEFAULT_SANDBOX_THEME } from "@widgets/sandbox/constants";
 import {
   type CSSProperties,
   type MouseEventHandler,
-  type PointerEventHandler,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -24,8 +23,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { CANVAS_CONSTANTS } from "../../constants";
 import type { BaseWidgetTemplate, WidgetActionContext } from "./BaseWidgetTemplate";
+import { WidgetEditControls } from "./WidgetEditControls";
 import type { WidgetRegistry } from "./WidgetRegistry";
 import { WIDGET_CORE_CONSTANTS } from "./constants";
 import { type DragPixelOffset, type ResizePixelSize, useWidgetGestures } from "./useWidgetGestures";
@@ -60,79 +59,28 @@ export interface WidgetHostProps {
   onNotifyToast: (message: string) => void;
 }
 
-/** 编辑态左上角 24x24 锁定与解锁圆标按钮组件。 */
-function EditLockBadge({
-  locked,
-  disabled,
-  onToggle,
+/** 渲染顶部 11px 极轻语义微标行及右侧可选状态微胶囊槽位（无底色无分割线）。 */
+function WidgetEyebrow({
+  label,
+  icon,
+  trailing,
 }: {
-  locked: boolean;
-  disabled: boolean;
-  onToggle: () => void;
-}) {
-  const ariaLabel = locked
-    ? CANVAS_CONSTANTS.TOGGLE_LOCK_ARIA_UNLOCK
-    : CANVAS_CONSTANTS.TOGGLE_LOCK_ARIA_LOCK;
-
-  return (
-    <button
-      type="button"
-      className="sd-edit-lock-hit sd-focus-ring"
-      disabled={disabled}
-      aria-label={ariaLabel}
-      aria-pressed={locked}
-      onPointerDown={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        event.stopPropagation();
-        onToggle();
-      }}
-    >
-      <span
-        className={locked ? "sd-edit-lock-badge sd-edit-lock-badge--locked" : "sd-edit-lock-badge"}
-      >
-        <LockIcon locked={locked} size={12} />
-      </span>
-    </button>
-  );
-}
-
-/** 编辑态未锁定组件右下角 90 度同心圆弧缩放手柄组件。 */
-function EditResizeHandle({
-  title,
-  isResizing,
-  onPointerDown,
-}: {
-  title: string;
-  isResizing: boolean;
-  onPointerDown: PointerEventHandler<HTMLButtonElement>;
+  label: string;
+  icon: ReactNode;
+  trailing: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      className={
-        isResizing
-          ? "sd-edit-resize-handle sd-edit-resize-handle--active sd-focus-ring"
-          : "sd-edit-resize-handle sd-focus-ring"
-      }
-      aria-label={`${WIDGET_CORE_CONSTANTS.RESIZE_HANDLE_ARIA_PREFIX}${title}`}
-      onPointerDown={onPointerDown}
-    >
-      <ResizeArcIcon />
-    </button>
-  );
-}
-
-/** 渲染顶部 11px 极轻语义微标行（无底色无分割线）。 */
-function WidgetEyebrow({ label, icon }: { label: string; icon: ReactNode }) {
-  return (
-    <div className="mb-2 flex shrink-0 items-center gap-1 text-[11px] leading-[14px] font-semibold tracking-[0.02em] sd-text-secondary">
-      {icon}
-      <span className="sd-truncate">{label}</span>
+    <div className="mb-2 flex shrink-0 items-center justify-between gap-1.5">
+      <div className="flex min-w-0 items-center gap-1 text-[11px] leading-[14px] font-semibold tracking-[0.02em] sd-text-secondary">
+        {icon}
+        <span className="sd-truncate">{label}</span>
+      </div>
+      {trailing}
     </div>
   );
 }
 
-/** 根据小组件模式与注册模板解析顶标文案、微标图标和业务主体节点。 */
+/** 根据小组件模式与注册模板解析顶标文案、左右微标和业务主体节点。 */
 function resolveWidgetPresentation(
   widget: WidgetInstance,
   template: BaseWidgetTemplate | undefined,
@@ -142,11 +90,17 @@ function resolveWidgetPresentation(
   isInteracting: boolean,
   onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>,
   onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>,
-): { eyebrowLabel: string | null; eyebrowIcon: ReactNode; bodyNode: ReactNode } {
+): {
+  eyebrowLabel: string | null;
+  eyebrowIcon: ReactNode;
+  eyebrowTrailing: ReactNode;
+  bodyNode: ReactNode;
+} {
   if (widget.renderMode === "sandbox") {
     return {
       eyebrowLabel: widget.title,
-      eyebrowIcon: <CubeIcon size={12} className="shrink-0 sd-text-secondary" />,
+      eyebrowIcon: <CubeIcon size={12} className="sd-eyebrow-icon-sandbox shrink-0" />,
+      eyebrowTrailing: null,
       bodyNode: (
         <SandboxWidgetHost
           widget={widget}
@@ -164,6 +118,7 @@ function resolveWidgetPresentation(
     return {
       eyebrowLabel: widget.title,
       eyebrowIcon: null,
+      eyebrowTrailing: null,
       bodyNode: (
         <div className="text-[12px] leading-[16px] sd-text-secondary">
           {WIDGET_CORE_CONSTANTS.UNKNOWN_TEMPLATE_FALLBACK}
@@ -171,10 +126,12 @@ function resolveWidgetPresentation(
       ),
     };
   }
+  const renderContext = { ...actionContext, isEditing };
   return {
     eyebrowLabel: template.getEyebrowLabel(widget),
     eyebrowIcon: template.renderEyebrowIcon(),
-    bodyNode: template.renderBody({ ...actionContext, isEditing }),
+    eyebrowTrailing: template.renderEyebrowTrailing?.(renderContext) ?? null,
+    bodyNode: template.renderBody(renderContext),
   };
 }
 
@@ -277,41 +234,6 @@ function useDesktopHoverState(
   return { isDesktopHovered, handleMouseEnter, handleMouseLeave };
 }
 
-/** 渲染编辑态小组件左上角锁定圆标与右下角缩放手柄组合控件。 */
-function WidgetEditControls({
-  title,
-  locked,
-  isEditing,
-  isPending,
-  isResizing,
-  onToggleLock,
-  onResizePointerDown,
-}: {
-  title: string;
-  locked: boolean;
-  isEditing: boolean;
-  isPending: boolean;
-  isResizing: boolean;
-  onToggleLock: () => void;
-  onResizePointerDown: PointerEventHandler<HTMLButtonElement>;
-}) {
-  if (!isEditing) {
-    return null;
-  }
-  return (
-    <>
-      <EditLockBadge locked={locked} disabled={isPending} onToggle={onToggleLock} />
-      {!locked ? (
-        <EditResizeHandle
-          title={title}
-          isResizing={isResizing}
-          onPointerDown={onResizePointerDown}
-        />
-      ) : null}
-    </>
-  );
-}
-
 /** 构造绑定当前小组件标识的模板动作与持久化回调上下文。 */
 function useWidgetActionContext(props: WidgetHostProps): WidgetActionContext {
   const { widget, signals, onInvokeAction, onUpdateState, onRefreshSignals } = props;
@@ -334,8 +256,14 @@ export function WidgetHost(props: WidgetHostProps) {
   const actionContext = useWidgetActionContext(props);
   const template =
     widget.renderMode === "schema" ? registry.resolve(widget.spec.template) : undefined;
-  const tintHex = template?.getGlassTintHex() ?? null;
-  const accentHex = template?.getAccentHex() ?? null;
+  const tintHex =
+    widget.renderMode === "sandbox"
+      ? WIDGET_CORE_CONSTANTS.SANDBOX_GLASS_TINT_HEX
+      : (template?.getGlassTintHex() ?? null);
+  const accentHex =
+    widget.renderMode === "sandbox"
+      ? WIDGET_CORE_CONSTANTS.SANDBOX_GLASS_TINT_HEX
+      : (template?.getAccentHex() ?? null);
   const gestures = useWidgetGestures({
     widget,
     allWidgets: props.allWidgets,
@@ -356,7 +284,7 @@ export function WidgetHost(props: WidgetHostProps) {
     props.onHoverChange,
     props.onSyncHitRegions,
   );
-  const { eyebrowLabel, eyebrowIcon, bodyNode } = resolveWidgetPresentation(
+  const { eyebrowLabel, eyebrowIcon, eyebrowTrailing, bodyNode } = resolveWidgetPresentation(
     widget,
     template,
     actionContext,
@@ -401,7 +329,10 @@ export function WidgetHost(props: WidgetHostProps) {
         onContextMenu={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          props.onOpenContextMenu(widget.id, { x: event.clientX, y: event.clientY });
+          props.onOpenContextMenu(widget.id, {
+            x: event.clientX,
+            y: event.clientY,
+          });
         }}
         onDoubleClick={() => {
           if (!isEditing) {
@@ -410,8 +341,11 @@ export function WidgetHost(props: WidgetHostProps) {
         }}
         onPointerDown={gestures.handleCardPointerDown}
       >
-        {eyebrowLabel !== null ? <WidgetEyebrow label={eyebrowLabel} icon={eyebrowIcon} /> : null}
+        {eyebrowLabel !== null ? (
+          <WidgetEyebrow label={eyebrowLabel} icon={eyebrowIcon} trailing={eyebrowTrailing} />
+        ) : null}
         <div
+          data-widget-body={WIDGET_CORE_CONSTANTS.WIDGET_BODY_ATTR_VALUE}
           className={
             isEditing
               ? "pointer-events-none min-h-0 flex-1 overflow-hidden"

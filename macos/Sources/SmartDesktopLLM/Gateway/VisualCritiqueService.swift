@@ -1,0 +1,328 @@
+// 融合确定性五维美学评分、离屏 DOM 体检与多模态视觉审校的闭环可视化评审服务。
+import Foundation
+import OSLog
+import SmartDesktopCore
+
+/// 负责对候选桌面快照或新建组件执行几何评估、离屏截图 DOM 体检与多模态视觉审校。
+public final class VisualCritiqueService: Sendable {
+    private let gateway: LLMGateway
+    private let visualVerifier: (any VisualVerifying)?
+    private let evaluator: LayoutAestheticEvaluator
+    private let logger = AppLogger.logger(for: .llm)
+
+    /// 使用大模型网关、可选离屏渲染验证器与确定性美学评估器初始化可视化审校服务。
+    public init(
+        gateway: LLMGateway,
+        visualVerifier: (any VisualVerifying)? = nil,
+        evaluator: LayoutAestheticEvaluator = LayoutAestheticEvaluator()
+    ) {
+        self.gateway = gateway
+        self.visualVerifier = visualVerifier
+        self.evaluator = evaluator
+    }
+
+    /// 对候选桌面快照执行双层可视化审校并在多模态不可用时自动优雅降级。
+    public func critique(
+        snapshot: StateSnapshot,
+        focusWidgetId: String? = nil,
+        round: Int = 1
+    ) async -> VisualCritiqueReport {
+        let geometry: LayoutAestheticReport
+        if let focusWidgetId {
+            geometry = evaluator.evaluateFocusedWidget(
+                grid: snapshot.grid,
+                widgets: snapshot.widgets,
+                focusWidgetId: focusWidgetId
+            )
+        } else {
+            geometry = evaluator.evaluate(grid: snapshot.grid, widgets: snapshot.widgets)
+        }
+        let capture = await captureOffscreen(snapshot: snapshot)
+        let relevantDOMIssues = filterRelevantDOMIssues(capture.domIssues, focusWidgetId: focusWidgetId)
+        let domDefects = relevantDOMIssues.map(makeDOMDefect)
+        let geometryDefects = geometry.issues.map(makeGeometryDefect)
+        let visionOutcome = await requestVisionReviewIfAvailable(
+            snapshot: snapshot,
+            geometry: geometry,
+            domIssues: relevantDOMIssues,
+            pngData: capture.pngData,
+            focusWidgetId: focusWidgetId
+        )
+        return assembleReport(
+            geometry: geometry,
+            domDefects: domDefects,
+            geometryDefects: geometryDefects,
+            vision: visionOutcome,
+            usedVerifier: visualVerifier != nil,
+            round: round
+        )
+    }
+
+    /// 将审校报告中的评分与缺陷明细整理为可供大模型精修轮次直接消费的反馈文本。
+    public static func formatFeedback(for report: VisualCritiqueReport) -> String {
+        let header = "Visual score: \(report.overallScore)/100 "
+            + "(geometry: \(report.geometryScore)/100, passed: \(report.passed))"
+        var lines = [header, "Summary: \(report.summary)"]
+        if !report.defects.isEmpty {
+            lines.append("Defects to fix:")
+            for defect in report.defects {
+                let target = defect.widgetId.map { "[\($0)] " } ?? ""
+                lines.append("- [\(defect.severity)] \(target)\(defect.description) -> \(defect.suggestion)")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// 调用可选原生离屏渲染验证器捕获真实画布 PNG 与 DOM 体检缺陷。
+    private func captureOffscreen(snapshot: StateSnapshot) async -> VisualCaptureResult {
+        guard let visualVerifier else {
+            return .unavailable
+        }
+        return await visualVerifier.verify(snapshot: snapshot)
+    }
+
+    /// 按整桌或单组件审校范围筛选需纳入阻断判定的相关 DOM 视觉缺陷列表。
+    private func filterRelevantDOMIssues(
+        _ issues: [DOMVisualIssue],
+        focusWidgetId: String?
+    ) -> [DOMVisualIssue] {
+        guard let focusWidgetId else {
+            return issues
+        }
+        return issues.filter { issue in
+            issue.widgetId == focusWidgetId
+                || (issue.kind == .domOverlap && issue.detail.contains(focusWidgetId))
+        }
+    }
+
+    /// 当离屏截图字节可用时通过多模态通道发起视觉美学评审，失败时优雅降级返回空值。
+    private func requestVisionReviewIfAvailable(
+        snapshot: StateSnapshot,
+        geometry: LayoutAestheticReport,
+        domIssues: [DOMVisualIssue],
+        pngData: Data?,
+        focusWidgetId: String?
+    ) async -> VisionReviewOutcome? {
+        guard let pngData, !pngData.isEmpty else {
+            return nil
+        }
+        let prompt = buildVisionPrompt(
+            snapshot: snapshot,
+            geometry: geometry,
+            domIssues: domIssues,
+            focusWidgetId: focusWidgetId
+        )
+        let attachment = LLMImageAttachment(
+            data: pngData,
+            mimeType: LLMConstants.imageMimeTypePNG,
+            filename: LLMConstants.defaultVisualAttachmentFilename
+        )
+        let request = LLMRequest(
+            taskKind: .visualReview,
+            systemPrompt: LLMConstants.visualCritiqueSystemPrompt,
+            userPrompt: prompt,
+            jsonSchema: LLMConstants.visualCritiqueJSONSchema,
+            timeoutSeconds: LLMConstants.visualCritiqueTimeoutSeconds,
+            attachments: [attachment]
+        )
+        do {
+            let response = try await gateway.complete(request)
+            let parsed = try decodeVisionCritique(from: response.content)
+            return VisionReviewOutcome(output: parsed, providerId: response.providerId)
+        } catch {
+            let msg = error.localizedDescription
+            logger.warning("Multimodal visual review degraded to deterministic: \(msg, privacy: .public)")
+            return nil
+        }
+    }
+
+    /// 融合确定性几何得分、DOM 硬缺陷封顶与可选多模态视觉得分产出最终审校报告。
+    private func assembleReport(
+        geometry: LayoutAestheticReport,
+        domDefects: [VisualCritiqueDefect],
+        geometryDefects: [VisualCritiqueDefect],
+        vision: VisionReviewOutcome?,
+        usedVerifier: Bool,
+        round: Int
+    ) -> VisualCritiqueReport {
+        let visionDefects = vision?.output.defects ?? []
+        let allDefects = domDefects + visionDefects + geometryDefects
+        let hasP0 = hasHardVisualBlocker(
+            geometry: geometry,
+            domDefects: domDefects,
+            visionDefects: visionDefects
+        )
+        let fused = computeFusedScoreAndMeta(
+            geometry: geometry,
+            domDefects: domDefects,
+            vision: vision,
+            usedVerifier: usedVerifier
+        )
+        let finalScore = hasP0
+            ? min(fused.rawScore, LLMConstants.visualCritiqueP0ScoreCap)
+            : max(0, min(CoreConstants.aestheticMaxTotalScore, fused.rawScore))
+        return VisualCritiqueReport(
+            overallScore: finalScore,
+            geometryScore: geometry.overallScore,
+            visionScore: vision?.output.overallScore,
+            passed: !hasP0 && finalScore >= CoreConstants.aestheticPassThreshold,
+            summary: fused.summary,
+            defects: allDefects,
+            rounds: max(1, round),
+            providerUsed: fused.provider
+        )
+    }
+
+    /// 判断本次审校是否命中 DOM、视觉或几何硬缺陷一票否决条件。
+    private func hasHardVisualBlocker(
+        geometry: LayoutAestheticReport,
+        domDefects: [VisualCritiqueDefect],
+        visionDefects: [VisualCritiqueDefect]
+    ) -> Bool {
+        if !domDefects.isEmpty {
+            return true
+        }
+        if visionDefects.contains(where: { $0.severity.uppercased() == CoreConstants.visualDefectSeverityP0 }) {
+            return true
+        }
+        return !geometry.passed && geometry.overallScore <= CoreConstants.aestheticHardBlockerScoreCap
+    }
+
+    /// 按是否具备多模态视觉结果计算加权融合分、命中通道与精炼摘要。
+    private func computeFusedScoreAndMeta(
+        geometry: LayoutAestheticReport,
+        domDefects: [VisualCritiqueDefect],
+        vision: VisionReviewOutcome?,
+        usedVerifier: Bool
+    ) -> (rawScore: Int, provider: String, summary: String) {
+        if let vision {
+            let weighted = Double(geometry.overallScore) * LLMConstants.visualCritiqueGeometryWeight
+                + Double(vision.output.overallScore) * LLMConstants.visualCritiqueVisionWeight
+            return (Int(weighted.rounded()), vision.providerId, vision.output.summary)
+        }
+        let degraded = max(0, geometry.overallScore - domDefects.count * LLMConstants.visualCritiqueDOMPenalty)
+        let provider = usedVerifier
+            ? LLMConstants.visualProviderDeterministicDOM
+            : LLMConstants.visualProviderDeterministic
+        return (degraded, provider, buildDeterministicSummary(geometry: geometry, domDefects: domDefects))
+    }
+
+    /// 构建包含网格维度、几何分项分与 DOM 缺陷摘要的多模态视觉评审提示词。
+    private func buildVisionPrompt(
+        snapshot: StateSnapshot,
+        geometry: LayoutAestheticReport,
+        domIssues: [DOMVisualIssue],
+        focusWidgetId: String?
+    ) -> String {
+        var lines = [
+            "Grid: \(snapshot.grid.columns)x\(snapshot.grid.rows), appearance: \(snapshot.theme.appearance.rawValue)",
+            "Geometry score: \(geometry.overallScore)/100 (align \(geometry.alignmentScore)/25, "
+                + "breath \(geometry.breathingScore)/20, balance \(geometry.balanceScore)/20, "
+                + "cohesion \(geometry.cohesionScore)/20, proportion \(geometry.proportionScore)/15)",
+        ]
+        if let focusWidgetId, let widget = snapshot.widgets.first(where: { $0.id == focusWidgetId }) {
+            let rect = widget.grid
+            lines.append(
+                "Focus widget: \(widget.id) (\(widget.title), \(widget.renderMode.rawValue), "
+                    + "\(rect.x),\(rect.y),\(rect.w)x\(rect.h)). Check visual hierarchy, zero clipping, no blank void."
+            )
+        }
+        if !domIssues.isEmpty {
+            let formatted = domIssues.map { "- [\($0.kind.rawValue)] \($0.widgetId): \($0.detail)" }
+            lines.append("Measured DOM defects:\n" + formatted.joined(separator: "\n"))
+        }
+        if !geometry.issues.isEmpty {
+            lines.append("Geometry notes: " + geometry.issues.joined(separator: "; "))
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// 在单一信任边界解码多模态视觉审校 JSON 并将评分规范化至零到一百分闭区间。
+    private func decodeVisionCritique(from raw: String) throws -> VisionCritiquePayload {
+        let jsonText = extractJSONObject(from: raw)
+        let decoded = try JSONDecoder().decode(VisionCritiquePayload.self, from: Data(jsonText.utf8))
+        let clamped = max(0, min(CoreConstants.aestheticMaxTotalScore, decoded.overallScore))
+        let trimmedSummary = decoded.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeSummary = trimmedSummary.isEmpty
+            ? "多模态视觉审校已完成"
+            : String(trimmedSummary.prefix(LLMConstants.visualCritiqueMaxSummaryLength))
+        return VisionCritiquePayload(
+            overallScore: clamped,
+            passed: decoded.passed,
+            summary: safeSummary,
+            defects: decoded.defects
+        )
+    }
+
+    /// 将单条离屏 DOM 硬缺陷转换为 P0 级审校缺陷记录。
+    private func makeDOMDefect(_ issue: DOMVisualIssue) -> VisualCritiqueDefect {
+        let suggestion: String
+        switch issue.kind {
+        case .overflowClipping:
+            suggestion = "精简组件内容密度或增大网格尺寸以消除文字与控件溢出裁切"
+        case .blankRender:
+            suggestion = "确保组件渲染可见主体指标且高度不坍塌"
+        case .domOverlap:
+            suggestion = "调整坐标消除组件像素重叠"
+        case .outOfBounds:
+            suggestion = "将组件坐标收束在画布网格安全边界内"
+        }
+        return VisualCritiqueDefect(
+            widgetId: issue.widgetId,
+            severity: CoreConstants.visualDefectSeverityP0,
+            category: issue.kind.rawValue,
+            description: issue.detail,
+            suggestion: suggestion
+        )
+    }
+
+    /// 将确定性几何美学问题映射为中等级别可修复审校缺陷记录。
+    private func makeGeometryDefect(_ issue: String) -> VisualCritiqueDefect {
+        VisualCritiqueDefect(
+            widgetId: nil,
+            severity: CoreConstants.visualDefectSeverityP1,
+            category: LLMConstants.visualDefectCategoryGeometry,
+            description: issue,
+            suggestion: "保持左右四列轨道齐平、留出中央呼吸区并消除一格孤立裂缝"
+        )
+    }
+
+    /// 在未启用多模态视觉评审时生成简洁清晰的中文确定性审校结论摘要。
+    private func buildDeterministicSummary(
+        geometry: LayoutAestheticReport,
+        domDefects: [VisualCritiqueDefect]
+    ) -> String {
+        if !domDefects.isEmpty {
+            return "检测到 \(domDefects.count) 项渲染硬缺陷，需自动精修后提交"
+        }
+        if geometry.passed {
+            return "确定性五维美学评估通过（\(geometry.overallScore)/100）"
+        }
+        return geometry.issues.first ?? "几何布局美学评分偏低（\(geometry.overallScore)/100）"
+    }
+
+    /// 剥离可选代码围栏并提取最外层 JSON 对象片段。
+    private func extractJSONObject(from raw: String) -> String {
+        let cleaned = LLMProviderSupport.stripCodeFences(from: raw)
+        if let start = cleaned.firstIndex(of: "{"),
+           let end = cleaned.lastIndex(of: "}"),
+           start <= end {
+            return String(cleaned[start ... end])
+        }
+        return cleaned
+    }
+}
+
+/// 封装多模态视觉审校接口解码后的强类型评分、摘要与缺陷结构。
+private struct VisionCritiquePayload: Decodable {
+    let overallScore: Int
+    let passed: Bool
+    let summary: String
+    let defects: [VisualCritiqueDefect]
+}
+
+/// 封装成功执行的多模态视觉审校输出及其实际命中通道标识。
+private struct VisionReviewOutcome {
+    let output: VisionCritiquePayload
+    let providerId: String
+}

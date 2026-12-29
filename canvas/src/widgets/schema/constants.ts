@@ -1,5 +1,11 @@
-// 定义内置 Schema 小组件模板使用的语义微标、菜单文案、防抖时长与体积换算常量。
+// 定义内置 Schema 小组件模板使用的语义微标、菜单文案、微染色板、框架色阶与防抖常量。
 import type { SizeHint } from "@bridge/types";
+
+/** 监听服务框架关键词到语义微标签样式后缀的映射规则结构。 */
+export interface FrameworkBadgeRule {
+  readonly keywords: readonly string[];
+  readonly modifier: string;
+}
 
 /** 内置 Schema 小组件模块展示文案与交互参数常量集合。 */
 export const SCHEMA_WIDGET_CONSTANTS = {
@@ -8,6 +14,13 @@ export const SCHEMA_WIDGET_CONSTANTS = {
   EYEBROW_PORTS: "本地端口", // 本地服务雷达极轻语义微标文案
   EYEBROW_BRIEF: "上下文简报", // 上下文简报极轻语义微标文案
   EYEBROW_INBOX: "最近文件", // 临时收件浮岛极轻语义微标文案
+  PROJECT_COUNT_UNIT: "项目", // 活跃项目顶标右侧状态胶囊的项目计数单位
+  PROJECT_DIRTY_UNIT: "改动", // 活跃项目顶标右侧状态胶囊的未提交改动计数单位
+  PROJECT_BADGE_SEPARATOR: " · ", // 顶标状态胶囊与文件元信息两段文案之间的分隔符
+  PORTS_ONLINE_UNIT: "在线", // 本地服务雷达顶标右侧在线计数胶囊单位文案
+  BRIEF_SOURCE_RULE: "规则摘要", // 上下文简报为规则引擎生成时的来源胶囊文案
+  BRIEF_SOURCE_AI: "AI 聚焦", // 上下文简报为大模型生成时的来源胶囊文案
+  INBOX_COUNT_UNIT: "项", // 最近文件顶标右侧数量微胶囊单位文案
   MENU_OPEN_FINDER: "在 Finder 中打开", // 项目舱与上下文简报右键菜单打开目录文案
   MENU_OPEN_EDITOR: "在编辑器中打开", // 项目舱右键菜单启动默认代码编辑器文案
   MENU_OPEN_LINKED_WEB: "打开关联网页", // 项目舱右键菜单在 Chrome 中打开主项目外部关联链接文案
@@ -31,6 +44,9 @@ export const SCHEMA_WIDGET_CONSTANTS = {
   WWW_HOST_PREFIX: "www.", // 外部关联域名微标精简展示时去除的标准主机前缀
   LOCAL_HOST_SUFFIX: ".localhost", // 判定为本机开发域名并排除出外部关联链接的后缀
   MAX_VISIBLE_PROJECT_PORTS: 2, // 单条项目行旁最多展示的活跃端口微标数量上限
+  HEAT_SCORE_MIN: 0.15, // Spotlight 英雄卡片热度微条的最小可见填充比例
+  HEAT_SCORE_MAX: 1, // Spotlight 英雄卡片热度微条的最大填充比例
+  HEAT_SCORE_PCT_SCALE: 100, // 热度分数转换为百分比宽度的乘数
   EMPTY_PROJECTS_TEXT: "暂无近期活跃项目", // 项目列表为空时的占位提示文案
   EMPTY_PROJECTS_HINT: "在菜单栏设置中添加工作区目录", // 项目列表为空时的操作引导副文案
   EMPTY_PORTS_TEXT: "暂无运行中的本地端口", // 监听端口为空时的占位提示文案
@@ -42,30 +58,51 @@ export const SCHEMA_WIDGET_CONSTANTS = {
   EMPTY_LIST_TEXT: "暂无条目", // 通用积木列表为空时的默认占位文案
   NO_BRANCH_FALLBACK: "-", // 非 Git 目录分支名兜底符号
   PDF_FILE_EXTENSION: "pdf", // 识别收件浮岛 PDF 珊瑚红芯片的扩展名标识
-  WORKSTREAM_UNIT: "条主线", // 上下文简报底部主线计数单位文案
+  DEFAULT_FILE_EXT_LABEL: "FILE", // 文件缺少扩展名时元信息行展示的兜底标签
+  INBOX_NARROW_GRID_W: 2, // 最近文件切换窄方砖双形态的最大网格列宽阈值
+  INBOX_NARROW_MAX_ITEMS: 3, // 窄方砖形态下确保零溢出的最大展示文件条数
+  COMPACT_BRIEF_MAX_CHIPS: 2, // 上下文简报紧凑高度下展示的最大 Bento 主线芯片数
+  LARGE_BRIEF_MAX_CHIPS: 4, // 上下文简报大尺寸高度下展示的最大 Bento 主线芯片数
   QUICK_NOTE_SAVE_DEBOUNCE_MS: 400, // 速记便签输入防抖持久化毫秒数
+  QUICK_NOTE_COPIED_MS: 1200, // 速记便签一键复制后展示翡翠绿对勾反馈的毫秒数
   BYTES_PER_KB: 1024, // 文件大小千字节换算基数
   BYTES_PER_MB: 1048576, // 文件大小兆字节换算基数
   PROGRESS_DEFAULT_MAX: 100, // 积木进度条未声明上限时的默认最大值
   PROGRESS_MAX_PCT: 100, // 进度条宽度百分比上限值
-  LARGE_GRID_HEIGHT_THRESHOLD: 3, // 上下文简报切换 4 行摘要与展示主线列表的网格高度阈值
+  LARGE_GRID_HEIGHT_THRESHOLD: 3, // 上下文简报切换三行摘要与详细主线芯片的网格高度阈值
+  BENTO_GRID_TWO_ITEMS: 2, // 水平声明式积木栈自动切换双列等宽 Bento 网格的子项数
+  BENTO_GRID_THREE_ITEMS: 3, // 水平声明式积木栈自动切换三列等宽 Bento 网格的子项数
+  DEFAULT_FRAMEWORK_BADGE_MODIFIER: "default", // 未命中已知框架关键词时使用的翡翠绿默认徽章样式后缀
 } as const;
 
-/** 五大内置 Apple Tinted Liquid Glass 模块的官方六位十六进制微染主色板。 */
+/** 六类内置 Apple Tinted Liquid Glass 模块的官方六位十六进制微染主色板。 */
 export const WIDGET_TINT_PALETTE = {
   PROJECT_PODS: "#0A84FF", // 常用项目模块 Sapphire Blue 液态玻璃微染色
   QUICK_NOTE: "#FF9F0A", // 快捷便签模块 Warm Amber Gold 液态玻璃微染色
   DEV_PORTS: "#30D158", // 本地端口模块 Emerald Mint 液态玻璃微染色
   CONTEXT_BRIEF: "#8944FF", // 上下文简报模块 Nebula Indigo 液态玻璃微染色
   INBOX_DOCK: "#32ADE6", // 最近文件模块 Sky Coral 液态玻璃微染色
+  BLOCKS: "#5E5CE6", // 声明式积木模块 AI Indigo 液态玻璃微染色
 } as const;
 
-/** 上下文简报星云紫系工作流主线圆点样式类顺序表。 */
+/** 常见本地开发框架到 8 档差异化语义彩色微标签修饰类的匹配顺序表。 */
+export const FRAMEWORK_BADGE_RULES: readonly FrameworkBadgeRule[] = [
+  { keywords: ["vite"], modifier: "vite" }, // Vite 紫靛微标签匹配规则
+  { keywords: ["fastapi", "uvicorn"], modifier: "fastapi" }, // FastAPI 青绿微标签匹配规则
+  { keywords: ["ollama"], modifier: "ollama" }, // Ollama 翡翠微标签匹配规则
+  { keywords: ["react"], modifier: "react" }, // React 天蓝微标签匹配规则
+  { keywords: ["postgres", "psql"], modifier: "postgres" }, // Postgres 钴蓝微标签匹配规则
+  { keywords: ["python", "django", "flask"], modifier: "python" }, // Python 琥珀微标签匹配规则
+  { keywords: ["next", "node"], modifier: "node" }, // Next 与 Node 蓝灰微标签匹配规则
+] as const;
+
+/** 上下文简报星云紫系工作流主线发光圆点样式类顺序表。 */
 export const WORKSTREAM_DOT_CLASSES = [
   "sd-workstream-dot sd-workstream-dot--0",
   "sd-workstream-dot sd-workstream-dot--1",
   "sd-workstream-dot sd-workstream-dot--2",
-] as const; // 按主线序号轮换的星云紫、紫粉与靛蓝 6px 圆点样式类
+  "sd-workstream-dot sd-workstream-dot--3",
+] as const; // 按主线序号轮换的星云紫、紫粉、靛蓝与天青 6px 发光圆点样式类
 
 /** 上下文简报模板支持的中/大尺寸档位列表。 */
 export const CONTEXT_BRIEF_SUPPORTED_SIZES: readonly SizeHint[] = ["M", "L"] as const; // 简报正文可读性所需的最小与最大尺寸档位

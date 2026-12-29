@@ -44,6 +44,18 @@ public struct LayoutSolver: Sendable {
         }
     }
 
+    /// 根据网格矩形面积反推对应的语义尺寸档位。
+    public static func inferredSizeHint(for rect: GridRect) -> SizeHint {
+        let area = rect.w * rect.h
+        if area <= CoreConstants.sizeHintSmallMaxArea {
+            return .small
+        }
+        if area <= CoreConstants.sizeHintMediumMaxArea {
+            return .medium
+        }
+        return .large
+    }
+
     /// 在原位钉死全部已锁定组件的前提下，按预算与防抖动规则求解桌面完整排版结果。
     public func solve(
         grid: GridConfig,
@@ -106,13 +118,15 @@ public struct LayoutSolver: Sendable {
         }
         let preferences = Self.makePreferenceMatrix(grid: grid)
         let initialOccupied = buildOccupied(from: existingActive, grid: grid)
+        let activeRects = existingActive.filter { $0.status == .active }.map(\.grid)
         if let directRect = findDirectOrBestRect(
             w: w,
             h: h,
             preferredRect: preferredRect,
             grid: grid,
             occupied: initialOccupied,
-            preferences: preferences
+            preferences: preferences,
+            existingRects: activeRects
         ) {
             return PlacementResolution(rect: directRect, evictedWidgetIds: [])
         }
@@ -153,7 +167,8 @@ public struct LayoutSolver: Sendable {
                 preferredRect: candidate.grid,
                 grid: grid,
                 occupied: occupied,
-                preferences: preferences
+                preferences: preferences,
+                existingRects: active.map(\.grid)
             ) {
                 var placed = candidate
                 placed.grid = placedRect
@@ -194,13 +209,15 @@ public struct LayoutSolver: Sendable {
             remaining.removeAll { $0.id == victim.id }
             evictedIds.append(victim.id)
             let occupied = buildOccupied(from: remaining, grid: grid)
+            let remainingRects = remaining.filter { $0.status == .active }.map(\.grid)
             if let rect = findDirectOrBestRect(
                 w: w,
                 h: h,
                 preferredRect: preferredRect,
                 grid: grid,
                 occupied: occupied,
-                preferences: preferences
+                preferences: preferences,
+                existingRects: remainingRects
             ) {
                 return PlacementResolution(rect: rect, evictedWidgetIds: evictedIds)
             }

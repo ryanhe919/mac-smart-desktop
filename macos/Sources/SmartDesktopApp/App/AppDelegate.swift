@@ -14,6 +14,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public internal(set) var actionExecutor: SafeActionExecutor?
     public internal(set) var credentialStore: KeychainCredentialStore?
     public internal(set) var llmGateway: LLMGateway?
+    public internal(set) var visualVerifier: OffscreenVisualVerifier?
     public internal(set) var widgetGenerationService: WidgetGenerationService?
     public internal(set) var contextBriefService: ContextBriefService?
     public internal(set) var autoPlanner: AutoPlanner?
@@ -61,6 +62,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeyController?.unregister()
         windowController?.stopMonitoring()
         appearanceMonitor?.stopMonitoring()
+        visualVerifier?.teardown()
         webViewHost?.teardown()
         logger.info("SmartDesktop native runtime terminated cleanly")
     }

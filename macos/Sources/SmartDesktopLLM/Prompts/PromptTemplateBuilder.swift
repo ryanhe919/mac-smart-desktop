@@ -79,7 +79,7 @@ public struct PromptTemplateBuilder: Sendable {
         let sanitizedIntent = redactor.redactText(context.userPrompt)
         sections.append("User request:\n\(sanitizedIntent)")
         if let feedback = context.retryFeedback, !feedback.isEmpty {
-            let prefix = "Previous output failed validation/security audit. Fix ALL issues below and return JSON:"
+            let prefix = "Previous output failed validation, security audit, or visual review. Fix ALL issues below:"
             sections.append("\(prefix)\n\(feedback)")
         }
         return sections.joined(separator: "\n\n")

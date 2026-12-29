@@ -43,11 +43,13 @@ public struct CodexCLIProvider: LLMProvider {
 
         let outFile = tempDir.appendingPathComponent(LLMConstants.codexOutputFileName)
         let schemaFile = try writeSchemaFileIfNeeded(request.jsonSchema, in: tempDir)
+        let imageURLs = try LLMProviderSupport.writeAttachments(request.attachments, in: tempDir)
         let selectedModel = resolvedModel(for: request)
         let arguments = buildArguments(
             tempDir: tempDir,
             schemaFile: schemaFile,
             outputFile: outFile,
+            imageURLs: imageURLs,
             model: selectedModel,
             prompt: request.combinedCLIPrompt()
         )
@@ -124,11 +126,12 @@ public struct CodexCLIProvider: LLMProvider {
         }
     }
 
-    /// 构造经实机验证的只读无痕 codex exec 参数数组。
+    /// 构造经实机验证的只读无痕 codex exec 参数数组并附加多模态图像附件参数。
     private func buildArguments(
         tempDir: URL,
         schemaFile: URL?,
         outputFile: URL,
+        imageURLs: [URL],
         model: String?,
         prompt: String
     ) -> [String] {
@@ -143,6 +146,9 @@ public struct CodexCLIProvider: LLMProvider {
         ]
         if let schemaFile {
             args.append(contentsOf: [LLMConstants.codexFlagOutputSchema, schemaFile.path])
+        }
+        for imageURL in imageURLs {
+            args.append(contentsOf: [LLMConstants.codexFlagImage, imageURL.path])
         }
         args.append(contentsOf: [LLMConstants.codexFlagOutputFile, outputFile.path])
         if let model, !model.isEmpty {

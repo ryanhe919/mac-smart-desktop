@@ -31,6 +31,11 @@ export const CANVAS_CONSTANTS = {
   EDIT_DONE_LABEL: "完成", // 桌面编辑模式顶部居中极简完成胶囊文案
   EDIT_DONE_ARIA_LABEL: "完成桌面编辑", // 桌面编辑模式完成胶囊无障碍标签
   EDIT_DONE_HIT_ID: "sd-edit-done", // 桌面编辑模式完成胶囊同步至原生玻璃背板池的稳定标识
+  EDIT_BEAUTIFY_LABEL: "AI 美化布局", // 桌面编辑模式顶部居中 AI 美化布局胶囊文案
+  EDIT_BEAUTIFY_BUSY_LABEL: "美化中…", // 桌面编辑模式 AI 美化布局执行中的按钮文案
+  EDIT_BEAUTIFY_ARIA_LABEL: "AI 美化布局", // 桌面编辑模式 AI 美化布局胶囊无障碍标签
+  EDIT_BEAUTIFY_HIT_ID: "sd-edit-beautify", // 桌面编辑模式 AI 美化布局胶囊同步至原生玻璃背板池的稳定标识
+  EDIT_BEAUTIFY_PROMPT: "帮我美化并整理桌面布局", // 点击编辑态 AI 美化布局胶囊提交的标准自然语言指令
   EDIT_DRAWER_LABEL: "抽屉", // 桌面编辑模式顶部历史收纳抽屉切换胶囊文案
   EDIT_DRAWER_ARIA_LABEL: "切换历史收纳抽屉", // 桌面编辑模式顶部历史抽屉胶囊无障碍标签
   EDIT_DRAWER_HIT_ID: "sd-edit-drawer", // 桌面编辑模式历史抽屉胶囊同步至原生玻璃背板池的稳定标识

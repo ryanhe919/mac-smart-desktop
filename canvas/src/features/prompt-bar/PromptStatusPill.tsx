@@ -1,0 +1,192 @@
+// 渲染 HUD 与编辑态复用的四阶段可视化审校进度胶囊、阶段点阵、GPU 进度条与评分徽标。
+import type { PlannerStatusPayload } from "@bridge/types";
+import { useEffect, useRef, useState } from "react";
+import { PROMPT_BAR_CONSTANTS, REVIEW_REFINE_KEYWORDS, REVIEW_STEP_INDICES } from "./constants";
+
+/** 解析后的单帧可视化审校阶段展示模型。 */
+interface VisualReviewStageModel {
+  step: number;
+  progress: number;
+  isRefining: boolean;
+  isDone: boolean;
+  message: string;
+  score: number | null;
+}
+
+/** 从规划器状态消息中提取百分制美学评分数值。 */
+export function extractVisualReviewScore(message: string | null): number | null {
+  if (message === null || message.length === 0) {
+    return null;
+  }
+  const matched = PROMPT_BAR_CONSTANTS.REVIEW_SCORE_PATTERN.exec(message);
+  if (matched?.[1] === undefined) {
+    return null;
+  }
+  const parsed = Number.parseInt(matched[1], 10);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+/** 判断当前规划器状态是否属于可展示停留评分反馈的完成态。 */
+function isReadyReviewFeedback(plannerStatus: PlannerStatusPayload): boolean {
+  if (plannerStatus.state !== "ready") {
+    return false;
+  }
+  const hasMessage = plannerStatus.message !== null && plannerStatus.message.trim().length > 0;
+  if (!hasMessage) {
+    return false;
+  }
+  return (
+    extractVisualReviewScore(plannerStatus.message) !== null ||
+    plannerStatus.targetWidgetId === PROMPT_BAR_CONSTANTS.LAYOUT_PLAN_WIDGET_ID
+  );
+}
+
+/** 将规划器状态与提交标记映射为四阶段可视化审校展示模型。 */
+function resolveVisualReviewStage(
+  plannerStatus: PlannerStatusPayload,
+  isSubmitting: boolean,
+): VisualReviewStageModel {
+  const rawMessage = plannerStatus.message?.trim() ?? "";
+  const score = extractVisualReviewScore(rawMessage);
+  if (plannerStatus.state === "ready" && !isSubmitting) {
+    return {
+      step: PROMPT_BAR_CONSTANTS.REVIEW_STAGE_READY,
+      progress: PROMPT_BAR_CONSTANTS.REVIEW_PROGRESS_READY,
+      isRefining: false,
+      isDone: true,
+      message: rawMessage.length > 0 ? rawMessage : PROMPT_BAR_CONSTANTS.STATUS_READY_FALLBACK,
+      score,
+    };
+  }
+  if (plannerStatus.state === "generating") {
+    const isRefining = REVIEW_REFINE_KEYWORDS.some((keyword) => rawMessage.includes(keyword));
+    return {
+      step: isRefining
+        ? PROMPT_BAR_CONSTANTS.REVIEW_STAGE_REFINING
+        : PROMPT_BAR_CONSTANTS.REVIEW_STAGE_VERIFYING,
+      progress: isRefining
+        ? PROMPT_BAR_CONSTANTS.REVIEW_PROGRESS_REFINING
+        : PROMPT_BAR_CONSTANTS.REVIEW_PROGRESS_VERIFYING,
+      isRefining,
+      isDone: false,
+      message: rawMessage.length > 0 ? rawMessage : PROMPT_BAR_CONSTANTS.STATUS_GENERATING_FALLBACK,
+      score,
+    };
+  }
+  return {
+    step: PROMPT_BAR_CONSTANTS.REVIEW_STAGE_THINKING,
+    progress: PROMPT_BAR_CONSTANTS.REVIEW_PROGRESS_THINKING,
+    isRefining: false,
+    isDone: false,
+    message: rawMessage.length > 0 ? rawMessage : PROMPT_BAR_CONSTANTS.STATUS_THINKING_FALLBACK,
+    score,
+  };
+}
+
+/** 管理审校完成态在展示 2400ms 评分反馈后自动淡出的显隐状态 Hook。 */
+export function usePromptStatusVisible(
+  plannerStatus: PlannerStatusPayload,
+  isSubmitting: boolean,
+): boolean {
+  const isBusy =
+    isSubmitting || plannerStatus.state === "thinking" || plannerStatus.state === "generating";
+  const hasReadyFeedback = !isBusy && isReadyReviewFeedback(plannerStatus);
+  const feedbackKey = hasReadyFeedback
+    ? `${plannerStatus.requestId ?? ""}|${plannerStatus.targetWidgetId ?? ""}|${plannerStatus.message ?? ""}`
+    : null;
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (feedbackKey === null || dismissedKey === feedbackKey) {
+      return undefined;
+    }
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      setDismissedKey(feedbackKey);
+    }, PROMPT_BAR_CONSTANTS.REVIEW_READY_DISPLAY_MS);
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [feedbackKey, dismissedKey]);
+
+  return isBusy || (feedbackKey !== null && dismissedKey !== feedbackKey);
+}
+
+/** 根据单个节点序号与当前审校阶段解析节点圆点样式类名。 */
+function resolveDotClassName(dotStep: number, stage: VisualReviewStageModel): string {
+  if (stage.isDone || dotStep < stage.step) {
+    return "sd-review-dot sd-review-dot--done";
+  }
+  if (dotStep === stage.step) {
+    return stage.isRefining
+      ? "sd-review-dot sd-review-dot--refine"
+      : "sd-review-dot sd-review-dot--active";
+  }
+  return "sd-review-dot";
+}
+
+/** 根据审校阶段与评分数值解析评分微胶囊样式类名。 */
+function resolveScoreBadgeClass(score: number, stage: VisualReviewStageModel): string {
+  if (stage.isDone) {
+    return score >= PROMPT_BAR_CONSTANTS.REVIEW_PASS_SCORE_THRESHOLD
+      ? "sd-review-score-badge sd-review-score-badge--pass sd-mono-tabular"
+      : "sd-review-score-badge sd-review-score-badge--neutral sd-mono-tabular";
+  }
+  return "sd-review-score-badge sd-review-score-badge--refine sd-mono-tabular";
+}
+
+/** 渲染四阶段可视化审校实时进度胶囊与完成态评分高亮胶囊。 */
+export function PromptStatusPill({
+  plannerStatus,
+  isSubmitting,
+}: {
+  plannerStatus: PlannerStatusPayload;
+  isSubmitting: boolean;
+}) {
+  const isVisible = usePromptStatusVisible(plannerStatus, isSubmitting);
+  if (!isVisible) {
+    return null;
+  }
+  const stage = resolveVisualReviewStage(plannerStatus, isSubmitting);
+  const barFillClass = stage.isDone
+    ? "sd-review-bar-fill sd-review-bar-fill--done"
+    : "sd-review-bar-fill";
+
+  return (
+    <output
+      aria-live="polite"
+      data-hit-region="true"
+      data-hit-id={PROMPT_BAR_CONSTANTS.STATUS_HIT_REGION_ID}
+      data-corner-radius={String(PROMPT_BAR_CONSTANTS.CORNER_RADIUS_PX)}
+      data-glass-style={PROMPT_BAR_CONSTANTS.GLASS_STYLE}
+      data-review-stage={String(stage.step)}
+      className="sd-glass-pill sd-prompt-status-pill pointer-events-auto"
+    >
+      <span className="sd-review-dots" aria-hidden="true">
+        {REVIEW_STEP_INDICES.map((dotStep) => (
+          <span key={dotStep} className={resolveDotClassName(dotStep, stage)} />
+        ))}
+      </span>
+      <span className="sd-truncate text-[12px] leading-[16px] font-medium sd-text-primary">
+        {stage.message}
+      </span>
+      {stage.score !== null ? (
+        <span className={resolveScoreBadgeClass(stage.score, stage)}>
+          {stage.score}
+          {PROMPT_BAR_CONSTANTS.REVIEW_SCORE_DENOMINATOR}
+        </span>
+      ) : null}
+      <span className="sd-review-bar-track" aria-hidden="true">
+        <span className={barFillClass} style={{ transform: `scaleX(${stage.progress})` }} />
+      </span>
+    </output>
+  );
+}

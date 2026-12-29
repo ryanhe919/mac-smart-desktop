@@ -7,21 +7,25 @@ public final class DiagnosticsRecorder: @unchecked Sendable {
     private let maxBridgeMessages: Int
     private let maxLLMRoutes: Int
     private let maxLayoutDecisions: Int
+    private let maxVisualReviews: Int
 
     private var collectorsById: [String: CollectorHealthSnapshot] = [:]
     private var bridgeMessages: [BridgeMessageLogEntry] = []
     private var llmRoutes: [LLMRoutingLogEntry] = []
     private var layoutDecisions: [LayoutDecisionLogEntry] = []
+    private var visualReviews: [VisualReviewLogEntry] = []
 
-    /// 使用三类环形缓冲容量上限初始化开发者诊断记录器。
+    /// 使用四类环形缓冲容量上限初始化开发者诊断记录器。
     public init(
         maxBridgeMessages: Int = CoreConstants.diagnosticsMaxBridgeMessages,
         maxLLMRoutes: Int = CoreConstants.diagnosticsMaxLLMRoutes,
-        maxLayoutDecisions: Int = CoreConstants.diagnosticsMaxLayoutDecisions
+        maxLayoutDecisions: Int = CoreConstants.diagnosticsMaxLayoutDecisions,
+        maxVisualReviews: Int = CoreConstants.diagnosticsMaxVisualReviews
     ) {
         self.maxBridgeMessages = max(1, maxBridgeMessages)
         self.maxLLMRoutes = max(1, maxLLMRoutes)
         self.maxLayoutDecisions = max(1, maxLayoutDecisions)
+        self.maxVisualReviews = max(1, maxVisualReviews)
     }
 
     /// 更新指定本地感知采集器的最新运行健康快照。
@@ -101,7 +105,35 @@ public final class DiagnosticsRecorder: @unchecked Sendable {
         }
     }
 
-    /// 读取当前全部四类诊断数据的线程安全只读快照。
+    /// 追加一条脱敏可视化审校评分记录并按环形容量上限裁剪最旧条目。
+    public func recordVisualReview(
+        target: String,
+        rounds: Int,
+        overallScore: Int,
+        geometryScore: Int,
+        visionScore: Int?,
+        passed: Bool,
+        providerUsed: String,
+        summary: String,
+        timestampMs: Int64
+    ) {
+        let entry = VisualReviewLogEntry(
+            target: target,
+            rounds: max(1, rounds),
+            overallScore: overallScore,
+            geometryScore: geometryScore,
+            visionScore: visionScore,
+            passed: passed,
+            providerUsed: providerUsed,
+            summary: summary,
+            timestampMs: timestampMs
+        )
+        lock.withLock {
+            Self.appendCapped(entry, to: &visualReviews, limit: maxVisualReviews)
+        }
+    }
+
+    /// 读取当前全部五类诊断数据的线程安全只读快照。
     public func snapshot() -> DiagnosticsSnapshot {
         lock.withLock {
             let sortedCollectors = collectorsById.values.sorted { $0.collectorId < $1.collectorId }
@@ -109,7 +141,8 @@ public final class DiagnosticsRecorder: @unchecked Sendable {
                 collectors: sortedCollectors,
                 bridgeMessages: bridgeMessages,
                 llmRoutes: llmRoutes,
-                layoutDecisions: layoutDecisions
+                layoutDecisions: layoutDecisions,
+                visualReviews: visualReviews
             )
         }
     }
@@ -122,6 +155,7 @@ public final class DiagnosticsRecorder: @unchecked Sendable {
         lines.append(contentsOf: formatBridgeLines(snap.bridgeMessages))
         lines.append(contentsOf: formatLLMLines(snap.llmRoutes))
         lines.append(contentsOf: formatLayoutLines(snap.layoutDecisions))
+        lines.append(contentsOf: formatVisualReviewLines(snap.visualReviews))
         return lines.joined(separator: "\n")
     }
 
@@ -173,6 +207,18 @@ public final class DiagnosticsRecorder: @unchecked Sendable {
         for item in decisions {
             let counts = "active=\(item.activeCount) locked=\(item.lockedCount) archived=\(item.archivedCount)"
             lines.append("- \(item.trigger): \(counts) | \(item.summary) ts=\(item.timestampMs)")
+        }
+        return lines
+    }
+
+    /// 格式化脱敏可视化审校评分记录分段文本行列表。
+    private func formatVisualReviewLines(_ reviews: [VisualReviewLogEntry]) -> [String] {
+        var lines = ["\n[Visual Reviews (\(reviews.count))]"]
+        for item in reviews {
+            let vision = item.visionScore.map(String.init) ?? "-"
+            let meta = "score=\(item.overallScore)/100 geo=\(item.geometryScore) vis=\(vision)"
+            let status = "pass=\(item.passed) rounds=\(item.rounds) provider=\(item.providerUsed)"
+            lines.append("- \(item.target): \(meta) \(status) | \(item.summary) ts=\(item.timestampMs)")
         }
         return lines
     }

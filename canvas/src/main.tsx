@@ -3,6 +3,8 @@ import "@design-system/liquidGlass.css";
 import "@design-system/interactions.css";
 import "@design-system/widgetVisuals.css";
 import "@design-system/widgetBadges.css";
+import "@design-system/bentoWidgets.css";
+import "@design-system/blocksWidgets.css";
 import "@design-system/drawer.css";
 import "@design-system/promptAndSandbox.css";
 import { StrictMode } from "react";

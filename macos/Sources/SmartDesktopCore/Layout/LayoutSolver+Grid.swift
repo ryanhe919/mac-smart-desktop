@@ -27,14 +27,16 @@ extension LayoutSolver {
         return matrix
     }
 
-    /// 优先检验原位无冲突保位，否则扫描全局返回偏好分最高的无重叠合法矩形。
+    /// 优先检验原位无冲突保位，否则结合边缘偏好、轨道齐平与反孤缝打分返回最优合法矩形。
     func findDirectOrBestRect(
         w: Int,
         h: Int,
         preferredRect: GridRect?,
         grid: GridConfig,
         occupied: [[Bool]],
-        preferences: [[Double]]
+        preferences: [[Double]],
+        existingRects: [GridRect] = [],
+        sideBias: Double = 0.0
     ) -> GridRect? {
         if let preferredRect,
            preferredRect.w == w,
@@ -44,13 +46,22 @@ extension LayoutSolver {
         }
         var bestRect: GridRect?
         var bestScore = -Double.greatestFiniteMagnitude
+        let effectiveBias = (sideBias == 0.0 && !existingRects.isEmpty)
+            ? computeSideBalanceBias(rects: existingRects, cols: grid.columns)
+            : sideBias
         for row in 0 ... (grid.rows - h) {
             for col in 0 ... (grid.columns - w) {
                 let candidate = GridRect(x: col, y: row, w: w, h: h)
                 guard canPlace(candidate, in: grid, occupied: occupied) else {
                     continue
                 }
-                let score = rectPreferenceScore(candidate, preferences: preferences)
+                let score = scoreCandidateRect(
+                    candidate,
+                    grid: grid,
+                    preferences: preferences,
+                    existingRects: existingRects,
+                    sideBias: effectiveBias
+                )
                 if score > bestScore {
                     bestScore = score
                     bestRect = candidate
@@ -185,7 +196,7 @@ extension LayoutSolver {
     }
 
     /// 累加目标矩形覆盖的全部网格单元视觉偏好总分。
-    private func rectPreferenceScore(_ rect: GridRect, preferences: [[Double]]) -> Double {
+    func rectPreferenceScore(_ rect: GridRect, preferences: [[Double]]) -> Double {
         var total = 0.0
         for col in rect.x ..< (rect.x + rect.w) {
             for row in rect.y ..< (rect.y + rect.h) {
@@ -193,5 +204,21 @@ extension LayoutSolver {
             }
         }
         return total
+    }
+
+    /// 综合单元格偏好分、轨道边缘齐平加分、无缝贴合加分与底部净空带惩罚计算候选落位总分。
+    private func scoreCandidateRect(
+        _ rect: GridRect,
+        grid: GridConfig,
+        preferences: [[Double]],
+        existingRects: [GridRect],
+        sideBias: Double
+    ) -> Double {
+        let base = rectPreferenceScore(rect, preferences: preferences)
+        let alignment = bentoAlignmentBonus(for: rect, existingRects: existingRects, grid: grid)
+        let gapPenalty = singleCellGapPenalty(for: rect, existingRects: existingRects, grid: grid)
+        let dockPenalty = dockBreathingPenalty(for: rect, grid: grid)
+        let balanceBonus = sideBalanceBonus(for: rect, grid: grid, sideBias: sideBias)
+        return base + alignment + balanceBonus - gapPenalty - dockPenalty
     }
 }

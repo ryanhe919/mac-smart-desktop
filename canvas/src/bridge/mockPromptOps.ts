@@ -8,10 +8,15 @@ import {
   MOCK_NOTE_KEYWORDS,
   MOCK_SANDBOX_KEYWORDS,
 } from "./constants";
+import { executeMockLayoutBeautify, isMockLayoutBeautifyPrompt } from "./mockLayoutOps";
+import {
+  buildMockBlocksSpec,
+  buildMockSandboxHtml,
+  computeDeterministicHex64,
+} from "./mockPromptTemplates";
 import { requireActiveWidget } from "./mockWidgetOps";
 import { BridgeRpcError } from "./nativeBridge";
 import type {
-  BlocksSpec,
   BridgeErrorCode,
   GridRect,
   PlannerStatusPayload,
@@ -46,33 +51,6 @@ function publishPlannerStatus(
   emit(BRIDGE_EVENT_TOPICS.PLANNER_STATUS, status);
 }
 
-/** 将普通文本转义为安全可嵌入沙箱 HTML 片段的字符串。 */
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-/** 计算与 SHA-256 64 位小写十六进制格式对齐的确定性内容摘要。 */
-function computeDeterministicHex64(input: string): string {
-  const chunks: string[] = [];
-  for (let pass = 0; pass < 8; pass += 1) {
-    let hash = (0x811c9dc5 ^ (pass * 0x9e3779b9)) >>> 0;
-    for (let idx = 0; idx < input.length; idx += 1) {
-      hash ^= input.charCodeAt(idx) + pass;
-      hash = Math.imul(hash, 0x01000193) >>> 0;
-    }
-    hash ^= hash >>> 16;
-    hash = Math.imul(hash, 0x85ebca6b) >>> 0;
-    hash ^= hash >>> 13;
-    chunks.push((hash >>> 0).toString(16).padStart(8, "0"));
-  }
-  return chunks.join("");
-}
-
 /** 根据用户自然语言描述提炼简洁的小组件标题文本。 */
 function derivePromptTitle(prompt: string, fallback: string): string {
   const cleaned = prompt
@@ -89,66 +67,26 @@ function derivePromptTitle(prompt: string, fallback: string): string {
 function resolveGridSizeForHint(sizeHint: SizeHint): { w: number; h: number } {
   switch (sizeHint) {
     case "S":
-      return { w: BRIDGE_CONSTANTS.SIZE_S_GRID_W, h: BRIDGE_CONSTANTS.SIZE_S_GRID_H };
+      return {
+        w: BRIDGE_CONSTANTS.SIZE_S_GRID_W,
+        h: BRIDGE_CONSTANTS.SIZE_S_GRID_H,
+      };
     case "M":
-      return { w: BRIDGE_CONSTANTS.SIZE_M_GRID_W, h: BRIDGE_CONSTANTS.SIZE_M_GRID_H };
+      return {
+        w: BRIDGE_CONSTANTS.SIZE_M_GRID_W,
+        h: BRIDGE_CONSTANTS.SIZE_M_GRID_H,
+      };
     case "L":
-      return { w: BRIDGE_CONSTANTS.SIZE_L_GRID_W, h: BRIDGE_CONSTANTS.SIZE_L_GRID_H };
+      return {
+        w: BRIDGE_CONSTANTS.SIZE_L_GRID_W,
+        h: BRIDGE_CONSTANTS.SIZE_L_GRID_H,
+      };
   }
 }
 
 /** 判断自然语言需求是否命中给定关键词数组中的任意一项。 */
 function matchesAnyKeyword(prompt: string, keywords: readonly string[]): boolean {
   return keywords.some((keyword) => prompt.includes(keyword));
-}
-
-/** 生成严格遵循 Apple Liquid Glass 变量与只读时间订阅的沙箱微组件 HTML。 */
-function buildMockSandboxHtml(title: string, prompt: string, targetEpochMs: number): string {
-  const safeTitle = escapeHtml(title);
-  const safePrompt = escapeHtml(prompt);
-  const safeCopyJson = JSON.stringify(prompt).replace(/</g, "\\u003c");
-  return [
-    '<div class="sd-glass-inset" style="height:100%;padding:10px 11px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;">',
-    '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;">',
-    `<span class="sd-truncate" style="min-width:0;flex:1;font-size:11.5px;line-height:15px;font-weight:600;color:var(--sd-text-primary)">${safeTitle}</span>`,
-    '<span class="sd-glass-pill sd-mono-tabular" id="sd-date" style="flex-shrink:0;white-space:nowrap;padding:1px 6px;font-size:10px;line-height:14px;color:var(--sd-text-secondary)">--</span>',
-    "</div>",
-    '<div id="sd-metric" class="sd-mono-tabular" style="font-size:24px;line-height:28px;font-weight:600;color:var(--sd-accent)">--d --h</div>',
-    '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;">',
-    `<span class="sd-truncate" style="min-width:0;flex:1;font-size:11px;color:var(--sd-text-secondary)">${safePrompt}</span>`,
-    '<button id="sd-copy" type="button" class="sd-glass-pill" style="cursor:pointer;font-size:11px;padding:2px 8px;flex-shrink:0;white-space:nowrap;">复制</button>',
-    "</div>",
-    "</div>",
-    `<script>(function(){var target=${targetEpochMs};var metric=document.getElementById("sd-metric");var dateEl=document.getElementById("sd-date");var btn=document.getElementById("sd-copy");if(window.SmartDesktop){window.SmartDesktop.subscribe("system.time",function(t){var diff=Math.max(0,target-t.now);var d=Math.floor(diff/86400000);var h=Math.floor((diff%86400000)/3600000);if(metric){metric.textContent=d+"d "+String(h).padStart(2,"0")+"h";}if(dateEl){dateEl.textContent=t.isoDate;}});if(btn){btn.addEventListener("click",function(){window.SmartDesktop.action({type:"copy_text",text:${safeCopyJson}});});}}})();</script>`,
-  ].join("");
-}
-
-/** 构造声明式 BlocksSpec 通用积木组件规格。 */
-function buildMockBlocksSpec(title: string, prompt: string): BlocksSpec {
-  return {
-    schemaVersion: 1,
-    template: "blocks",
-    root: {
-      type: "stack",
-      direction: "vertical",
-      gap: "sm",
-      children: [
-        { type: "header", title, subtitle: "AI 生成声明式组件" },
-        { type: "badge", text: "实时就绪", tone: "accent" },
-        { type: "markdown", content: prompt },
-        {
-          type: "button_row",
-          buttons: [
-            {
-              label: "复制需求",
-              variant: "secondary",
-              action: { type: "copy_text", text: prompt },
-            },
-          ],
-        },
-      ],
-    },
-  };
 }
 
 /** 在严格绕开全部已锁定锚点前提下为新组件求解落位并计算需归档的低分未锁定组件。 */
@@ -217,7 +155,11 @@ function buildNewSandboxWidget(
   return {
     ...baseFields,
     renderMode: "sandbox",
-    capabilities: { subscriptions: ["system.time"], actions: ["copy_text"], storage: true },
+    capabilities: {
+      subscriptions: ["system.time"],
+      actions: ["copy_text"],
+      storage: true,
+    },
     state: {},
     sandbox: {
       bundleVersion: 1,
@@ -238,19 +180,31 @@ function buildNewSchemaWidget(
     return {
       ...baseFields,
       renderMode: "schema",
-      capabilities: { subscriptions: [], actions: ["copy_text"], storage: true },
+      capabilities: {
+        subscriptions: [],
+        actions: ["copy_text"],
+        storage: true,
+      },
       state: { content: prompt },
       spec: {
         schemaVersion: 1,
         template: "quick_note",
-        config: { placeholder: baseFields.title, monospace: true, copyable: true },
+        config: {
+          placeholder: baseFields.title,
+          monospace: true,
+          copyable: true,
+        },
       },
     };
   }
   return {
     ...baseFields,
     renderMode: "schema",
-    capabilities: { subscriptions: ["projects.recent"], actions: ["copy_text"], storage: false },
+    capabilities: {
+      subscriptions: ["projects.recent"],
+      actions: ["copy_text"],
+      storage: false,
+    },
     state: {},
     spec: buildMockBlocksSpec(baseFields.title, prompt),
   };
@@ -377,6 +331,9 @@ export function submitMockPrompt(
   }
   const requestId = `${BRIDGE_CONSTANTS.MOCK_PROMPT_REQUEST_ID_PREFIX}${sequence}`;
   const requestedTarget = params.targetWidgetId ?? null;
+  if (params.targetWidgetId === undefined && isMockLayoutBeautifyPrompt(trimmed)) {
+    return executeMockLayoutBeautify(snapshot, requestId, emit, Date.now());
+  }
   publishPlannerStatus(snapshot, emit, {
     state: "thinking",
     requestId,

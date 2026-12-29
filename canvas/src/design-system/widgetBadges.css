@@ -1,4 +1,158 @@
-/* 定义活跃项目端口与外部域名微标、端口框架徽章及最近文件按类型着色芯片样式。 */
+/* 定义顶栏状态微胶囊、项目端口与外部域名微标、8 档框架彩色微标签与分类渐变文件徽标样式。 */
+
+.sd-eyebrow-pill {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  border: 0.5px solid transparent;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  text-shadow: none;
+}
+
+.sd-eyebrow-pill--projects {
+  background: rgba(10, 132, 255, 0.14);
+  border-color: rgba(10, 132, 255, 0.32);
+  color: #8cc8ff;
+}
+
+[data-appearance="light"] .sd-eyebrow-pill--projects {
+  background: rgba(10, 132, 255, 0.11);
+  border-color: rgba(0, 98, 204, 0.22);
+  color: #0052ad;
+}
+
+[data-reduced-transparency="true"] .sd-eyebrow-pill--projects {
+  background: #1f3047;
+  color: #9fd1ff;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-eyebrow-pill--projects {
+  background: #dcebfa;
+  color: #004694;
+}
+
+.sd-eyebrow-pill--ports {
+  background: rgba(48, 209, 88, 0.14);
+  border-color: rgba(48, 209, 88, 0.34);
+  color: #7bf09a;
+}
+
+[data-appearance="light"] .sd-eyebrow-pill--ports {
+  background: rgba(48, 209, 88, 0.13);
+  border-color: rgba(21, 122, 52, 0.28);
+  color: #0a4a1d;
+}
+
+[data-reduced-transparency="true"] .sd-eyebrow-pill--ports {
+  background: #1c3424;
+  color: #8bf5a6;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-eyebrow-pill--ports {
+  background: #ddf4e4;
+  color: #0a4a1d;
+}
+
+.sd-eyebrow-pill--ports-empty,
+.sd-eyebrow-pill--brief-rule {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--sd-text-secondary);
+}
+
+[data-appearance="light"] :is(.sd-eyebrow-pill--ports-empty, .sd-eyebrow-pill--brief-rule) {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.sd-eyebrow-pill--brief-ai {
+  background: linear-gradient(90deg, rgba(137, 68, 255, 0.22), rgba(191, 90, 242, 0.18));
+  border-color: rgba(183, 139, 255, 0.38);
+  color: #dec4ff;
+}
+
+[data-appearance="light"] .sd-eyebrow-pill--brief-ai {
+  background: rgba(137, 68, 255, 0.12);
+  border-color: rgba(107, 44, 224, 0.26);
+  color: #571fc2;
+}
+
+[data-reduced-transparency="true"] .sd-eyebrow-pill--brief-ai {
+  background: #2e2445;
+  color: #e4d0ff;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-eyebrow-pill--brief-ai {
+  background: #ebe2fc;
+  color: #4f1ab5;
+}
+
+.sd-eyebrow-pill--inbox {
+  min-width: 20px;
+  justify-content: center;
+  background: rgba(50, 173, 230, 0.18);
+  border-color: rgba(50, 173, 230, 0.34);
+  color: #82daff;
+  font-weight: 600;
+}
+
+[data-appearance="light"] .sd-eyebrow-pill--inbox {
+  background: rgba(50, 173, 230, 0.14);
+  border-color: rgba(0, 108, 158, 0.24);
+  color: #005e8a;
+}
+
+[data-reduced-transparency="true"] .sd-eyebrow-pill--inbox {
+  background: #1b313f;
+  color: #9be2ff;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-eyebrow-pill--inbox {
+  background: #d9f0fa;
+  color: #004e73;
+}
+
+.sd-eyebrow-dot {
+  position: relative;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  background-color: #30d158;
+}
+
+[data-appearance="light"] .sd-eyebrow-dot {
+  background-color: #157a34;
+}
+
+.sd-eyebrow-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: inherit;
+  opacity: 0.45;
+  animation: sd-port-pulse 2200ms ease-in-out infinite;
+  pointer-events: none;
+}
+
+.sd-eyebrow-dot--idle {
+  background-color: rgba(148, 163, 184, 0.72);
+}
+
+.sd-eyebrow-dot--idle::after {
+  display: none;
+}
 
 .sd-project-port-badge,
 .sd-project-link-badge {
@@ -14,6 +168,8 @@
   white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   text-shadow: none;
   transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 80ms ease-out;
 }
@@ -23,7 +179,6 @@
   transform: scale(0.96);
 }
 
-.sd-port-framework-badge,
 .sd-project-port-badge {
   background: rgba(48, 209, 88, 0.16);
   border: 0.5px solid rgba(48, 209, 88, 0.34);
@@ -35,7 +190,6 @@
   border-color: rgba(48, 209, 88, 0.52);
 }
 
-[data-appearance="light"] .sd-port-framework-badge,
 [data-appearance="light"] .sd-project-port-badge {
   background: rgba(48, 209, 88, 0.14);
   border-color: rgba(21, 122, 52, 0.28);
@@ -45,20 +199,6 @@
 [data-appearance="light"] .sd-project-port-badge:hover {
   background: rgba(48, 209, 88, 0.22);
   border-color: rgba(21, 122, 52, 0.42);
-}
-
-.sd-port-framework-badge {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  height: 18px;
-  padding: 1px 7px;
-  border-radius: 9999px;
-  font-size: 10.5px;
-  line-height: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  text-shadow: none;
 }
 
 .sd-project-link-badge {
@@ -86,18 +226,163 @@
   border-color: rgba(0, 62, 138, 0.4);
 }
 
+.sd-port-framework-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  border: 0.5px solid rgba(48, 209, 88, 0.38);
+  background: rgba(48, 209, 88, 0.18);
+  color: #7bf09a;
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  text-shadow: none;
+}
+
+.sd-port-framework-badge--vite {
+  background: rgba(139, 92, 246, 0.2);
+  border-color: rgba(167, 139, 250, 0.42);
+  color: #d8c3ff;
+}
+
+.sd-port-framework-badge--node {
+  background: rgba(148, 163, 184, 0.2);
+  border-color: rgba(148, 163, 184, 0.4);
+  color: #e2e8f0;
+}
+
+.sd-port-framework-badge--fastapi {
+  background: rgba(20, 184, 166, 0.2);
+  border-color: rgba(45, 212, 191, 0.4);
+  color: #7df3e4;
+}
+
+.sd-port-framework-badge--react {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #9ae6ff;
+}
+
+.sd-port-framework-badge--postgres {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(96, 165, 250, 0.4);
+  color: #b3d4ff;
+}
+
+.sd-port-framework-badge--python {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fde08d;
+}
+
+[data-appearance="light"] .sd-port-framework-badge {
+  background: rgba(22, 163, 74, 0.13);
+  border-color: rgba(21, 122, 52, 0.28);
+  color: #0e5a25;
+}
+
+[data-appearance="light"] .sd-port-framework-badge--vite {
+  background: rgba(124, 58, 237, 0.13);
+  border-color: rgba(109, 40, 217, 0.28);
+  color: #5b21b6;
+}
+
+[data-appearance="light"] .sd-port-framework-badge--node {
+  background: rgba(71, 85, 105, 0.12);
+  border-color: rgba(71, 85, 105, 0.28);
+  color: #334155;
+}
+
+[data-appearance="light"] .sd-port-framework-badge--fastapi {
+  background: rgba(13, 148, 136, 0.13);
+  border-color: rgba(15, 118, 110, 0.28);
+  color: #0f5e58;
+}
+
+[data-appearance="light"] .sd-port-framework-badge--react {
+  background: rgba(2, 132, 199, 0.13);
+  border-color: rgba(3, 105, 161, 0.28);
+  color: #035388;
+}
+
+[data-appearance="light"] .sd-port-framework-badge--postgres {
+  background: rgba(37, 99, 235, 0.13);
+  border-color: rgba(29, 78, 216, 0.28);
+  color: #1e40af;
+}
+
+[data-appearance="light"] .sd-port-framework-badge--python {
+  background: rgba(217, 119, 6, 0.14);
+  border-color: rgba(180, 83, 9, 0.28);
+  color: #8a4500;
+}
+
+[data-reduced-transparency="true"] .sd-port-framework-badge {
+  background: #1d3525;
+}
+[data-reduced-transparency="true"] .sd-port-framework-badge--vite {
+  background: #2e2545;
+}
+[data-reduced-transparency="true"] .sd-port-framework-badge--node {
+  background: #2c323b;
+}
+[data-reduced-transparency="true"] .sd-port-framework-badge--fastapi {
+  background: #1c3434;
+}
+[data-reduced-transparency="true"] .sd-port-framework-badge--react {
+  background: #1d3242;
+}
+[data-reduced-transparency="true"] .sd-port-framework-badge--postgres {
+  background: #1f2d45;
+}
+[data-reduced-transparency="true"] .sd-port-framework-badge--python {
+  background: #3a2f1c;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge {
+  background: #def4e4;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--vite {
+  background: #ede6fa;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--node {
+  background: #e6eaf0;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--fastapi {
+  background: #dcf3f0;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--react {
+  background: #dff1fa;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--postgres {
+  background: #e1ebfa;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--python {
+  background: #f8edd6;
+}
+
 .sd-inbox-chip {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border-radius: 8px;
-  border: 0.5px solid transparent;
+  border: 0.5px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38);
   pointer-events: auto;
   cursor: pointer;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   text-shadow: none;
   transition: transform 140ms ease-out;
 }
@@ -111,55 +396,42 @@
 }
 
 .sd-inbox-chip--screenshot {
-  background: rgba(191, 90, 242, 0.24);
-  border-color: rgba(191, 90, 242, 0.42);
-  color: #e6b8ff;
-}
-
-[data-appearance="light"] .sd-inbox-chip--screenshot {
-  background: rgba(191, 90, 242, 0.16);
-  border-color: rgba(147, 51, 234, 0.28);
-  color: #7d1fb8;
+  background: linear-gradient(160deg, #d580ff 0%, #bf5af2 55%, #9333ea 100%);
 }
 
 .sd-inbox-chip--pdf {
-  background: rgba(255, 69, 58, 0.24);
-  border-color: rgba(255, 69, 58, 0.42);
-  color: #ff9a92;
-}
-
-[data-appearance="light"] .sd-inbox-chip--pdf {
-  background: rgba(255, 69, 58, 0.15);
-  border-color: rgba(201, 28, 22, 0.26);
-  color: #b81812;
+  background: linear-gradient(160deg, #ff6961 0%, #ff453a 55%, #d92d20 100%);
 }
 
 .sd-inbox-chip--generic {
-  background: rgba(50, 173, 230, 0.24);
-  border-color: rgba(50, 173, 230, 0.42);
-  color: #82daff;
+  background: linear-gradient(160deg, #5ac8fa 0%, #32ade6 55%, #0284c7 100%);
 }
 
-[data-appearance="light"] .sd-inbox-chip--generic {
-  background: rgba(50, 173, 230, 0.15);
-  border-color: rgba(0, 108, 158, 0.26);
-  color: #005e8a;
+[data-reduced-motion="true"] .sd-eyebrow-dot::after {
+  animation: none;
+  opacity: 0;
 }
 
-[data-reduced-motion="true"] .sd-inbox-chip,
-[data-reduced-motion="true"] .sd-project-port-badge,
-[data-reduced-motion="true"] .sd-project-link-badge {
+[data-reduced-motion="true"] :is(.sd-inbox-chip, .sd-project-port-badge, .sd-project-link-badge) {
   transition: opacity 120ms linear;
 }
 
-[data-reduced-motion="true"] .sd-inbox-chip:hover,
-[data-reduced-motion="true"] .sd-inbox-chip:active,
-[data-reduced-motion="true"] .sd-project-port-badge:active,
-[data-reduced-motion="true"] .sd-project-link-badge:active {
+[data-reduced-motion="true"]
+  :is(
+    .sd-inbox-chip:hover,
+    .sd-inbox-chip:active,
+    .sd-project-port-badge:active,
+    .sd-project-link-badge:active
+  ) {
   transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sd-eyebrow-dot::after {
+    animation: none;
+    opacity: 0;
+  }
+
   .sd-inbox-chip,
   .sd-project-port-badge,
   .sd-project-link-badge {

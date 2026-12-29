@@ -2,14 +2,16 @@
 import type {
   GridRect,
   MockBridgeControls,
+  PlannerStatusPayload,
   SafeAction,
   SizeHint,
   StateSnapshot,
   WidgetInstance,
 } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
-import { ArchiveIcon, CheckIcon } from "@design-system/Icons";
+import { ArchiveIcon, CheckIcon, SparklesIcon } from "@design-system/Icons";
 import { WidgetContextMenu } from "@features/context-menu/WidgetContextMenu";
+import { PromptStatusPill } from "@features/prompt-bar/PromptStatusPill";
 import { SmartPromptBar } from "@features/prompt-bar/SmartPromptBar";
 import { computeSizePresetGrid } from "@layout/gridGeometry";
 import { resolveActiveSizeTier } from "@widgets/core/BaseWidgetTemplate";
@@ -42,18 +44,29 @@ export interface ActiveWidgetContextMenuProps {
   onClose: () => void;
 }
 
-/** 渲染桌面编辑模式顶部居中极简完成与抽屉胶囊及透明空白退出背板。 */
+/** 渲染桌面编辑模式顶部居中 AI 美化布局、完成与抽屉胶囊、审校反馈及透明退出背板。 */
 export function EditModeOverlay({
   archivedCount,
   isDrawerOpen,
+  plannerStatus,
+  isSubmittingPrompt,
+  onBeautifyLayout,
   onToggleDrawer,
   onExit,
 }: {
   archivedCount: number;
   isDrawerOpen: boolean;
+  plannerStatus: PlannerStatusPayload;
+  isSubmittingPrompt: boolean;
+  onBeautifyLayout: () => void;
   onToggleDrawer: () => void;
   onExit: () => void;
 }) {
+  const isBeautifyBusy =
+    isSubmittingPrompt ||
+    plannerStatus.state === "thinking" ||
+    plannerStatus.state === "generating";
+
   return (
     <>
       <button
@@ -67,38 +80,59 @@ export function EditModeOverlay({
         onClick={onExit}
       />
       <div
-        className="pointer-events-none fixed inset-x-0 z-30 flex items-center justify-center gap-2"
+        className="pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center gap-2.5"
         style={{ top: `${CANVAS_CONSTANTS.EDIT_DONE_TOP_OFFSET_PX}px` }}
       >
-        <GlassPill
-          size="md"
-          hitRegion={true}
-          hitId={CANVAS_CONSTANTS.EDIT_DONE_HIT_ID}
-          cornerRadius={CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX}
-          glassStyle="regular"
-          ariaLabel={CANVAS_CONSTANTS.EDIT_DONE_ARIA_LABEL}
-          className="sd-edit-done-pill pointer-events-auto text-[13px] leading-[18px] font-semibold"
-          onClick={onExit}
-        >
-          <CheckIcon size={13} />
-          <span>{CANVAS_CONSTANTS.EDIT_DONE_LABEL}</span>
-        </GlassPill>
-        <GlassPill
-          size="md"
-          tone={isDrawerOpen ? "accent" : "default"}
-          hitRegion={true}
-          hitId={CANVAS_CONSTANTS.EDIT_DRAWER_HIT_ID}
-          cornerRadius={CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX}
-          glassStyle="regular"
-          ariaLabel={CANVAS_CONSTANTS.EDIT_DRAWER_ARIA_LABEL}
-          ariaPressed={isDrawerOpen}
-          className="sd-edit-done-pill pointer-events-auto text-[13px] leading-[18px] font-medium"
-          onClick={onToggleDrawer}
-        >
-          <ArchiveIcon size={13} />
-          <span>{CANVAS_CONSTANTS.EDIT_DRAWER_LABEL}</span>
-          <span className="sd-mono-tabular text-[11px] opacity-80">({archivedCount})</span>
-        </GlassPill>
+        <div className="flex items-center justify-center gap-2">
+          <GlassPill
+            size="md"
+            hitRegion={true}
+            hitId={CANVAS_CONSTANTS.EDIT_BEAUTIFY_HIT_ID}
+            cornerRadius={CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX}
+            glassStyle="regular"
+            disabled={isBeautifyBusy}
+            ariaLabel={CANVAS_CONSTANTS.EDIT_BEAUTIFY_ARIA_LABEL}
+            className="sd-edit-beautify-pill pointer-events-auto text-[13px] leading-[18px] font-medium"
+            onClick={onBeautifyLayout}
+          >
+            <SparklesIcon size={13} className="sd-edit-beautify-icon shrink-0" />
+            <span>
+              {isBeautifyBusy
+                ? CANVAS_CONSTANTS.EDIT_BEAUTIFY_BUSY_LABEL
+                : CANVAS_CONSTANTS.EDIT_BEAUTIFY_LABEL}
+            </span>
+          </GlassPill>
+          <GlassPill
+            size="md"
+            hitRegion={true}
+            hitId={CANVAS_CONSTANTS.EDIT_DONE_HIT_ID}
+            cornerRadius={CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX}
+            glassStyle="regular"
+            ariaLabel={CANVAS_CONSTANTS.EDIT_DONE_ARIA_LABEL}
+            className="sd-edit-done-pill pointer-events-auto text-[13px] leading-[18px] font-semibold"
+            onClick={onExit}
+          >
+            <CheckIcon size={13} />
+            <span>{CANVAS_CONSTANTS.EDIT_DONE_LABEL}</span>
+          </GlassPill>
+          <GlassPill
+            size="md"
+            tone={isDrawerOpen ? "accent" : "default"}
+            hitRegion={true}
+            hitId={CANVAS_CONSTANTS.EDIT_DRAWER_HIT_ID}
+            cornerRadius={CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX}
+            glassStyle="regular"
+            ariaLabel={CANVAS_CONSTANTS.EDIT_DRAWER_ARIA_LABEL}
+            ariaPressed={isDrawerOpen}
+            className="sd-edit-done-pill pointer-events-auto text-[13px] leading-[18px] font-medium"
+            onClick={onToggleDrawer}
+          >
+            <ArchiveIcon size={13} />
+            <span>{CANVAS_CONSTANTS.EDIT_DRAWER_LABEL}</span>
+            <span className="sd-mono-tabular text-[11px] opacity-80">({archivedCount})</span>
+          </GlassPill>
+        </div>
+        <PromptStatusPill plannerStatus={plannerStatus} isSubmitting={isSubmittingPrompt} />
       </div>
     </>
   );

@@ -87,7 +87,7 @@ public struct GeminiAPIProvider: LLMProvider {
         switch request.taskKind {
         case .widgetSandboxCodeGen:
             return proModel.trimmingCharacters(in: .whitespacesAndNewlines)
-        case .contextSummarize, .layoutPlan, .widgetSchemaGen:
+        case .contextSummarize, .layoutPlan, .widgetSchemaGen, .visualReview:
             return fastModel.trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
@@ -115,9 +115,17 @@ public struct GeminiAPIProvider: LLMProvider {
         urlRequest.timeoutInterval = request.timeoutSeconds
         urlRequest.setValue(LLMConstants.contentTypeJSON, forHTTPHeaderField: LLMConstants.headerContentType)
         urlRequest.setValue(apiKey, forHTTPHeaderField: LLMConstants.headerGeminiAPIKey)
+        var userParts = [GeminiPart(text: request.userPrompt)]
+        for attachment in request.attachments {
+            let inline = GeminiInlineData(
+                mimeType: attachment.mimeType,
+                data: attachment.data.base64EncodedString()
+            )
+            userParts.append(GeminiPart(inlineData: inline))
+        }
         let body = GeminiGenerateRequest(
             systemInstruction: GeminiContent(parts: [GeminiPart(text: request.systemPrompt)]),
-            contents: [GeminiContent(parts: [GeminiPart(text: request.userPrompt)])],
+            contents: [GeminiContent(parts: userParts)],
             generationConfig: GeminiGenerationConfig(
                 responseMimeType: LLMConstants.contentTypeJSON,
                 temperature: LLMConstants.defaultLLMTemperature
@@ -213,9 +221,28 @@ private struct GeminiContent: Encodable {
     let parts: [GeminiPart]
 }
 
-/// 编码 Gemini 单条文本分片结构。
+/// 编码 Gemini 多模态内联图像数据分片结构。
+private struct GeminiInlineData: Encodable {
+    let mimeType: String
+    let data: String
+}
+
+/// 编码 Gemini 单条文本或多模态内联图像分片结构。
 private struct GeminiPart: Encodable {
-    let text: String
+    let text: String?
+    let inlineData: GeminiInlineData?
+
+    /// 使用纯文本内容初始化文本分片。
+    init(text: String) {
+        self.text = text
+        inlineData = nil
+    }
+
+    /// 使用内联多模态图像载荷初始化图像分片。
+    init(inlineData: GeminiInlineData) {
+        text = nil
+        self.inlineData = inlineData
+    }
 }
 
 /// 编码 Gemini 输出 MIME 类型与采样温度配置结构。

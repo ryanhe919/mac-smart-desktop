@@ -6,11 +6,12 @@ import SwiftUI
 struct DiagnosticsView: View {
     let viewModel: SettingsViewModel
 
-    /// 纵向排布操作栏与四组 Apple Liquid Glass 诊断状态卡片。
+    /// 纵向排布操作栏与五组 Apple Liquid Glass 诊断状态卡片。
     var body: some View {
         VStack(alignment: .leading, spacing: AppConstants.settingsSectionSpacing) {
             actionBar
             collectorsCard
+            visualReviewsCard
             bridgeCard
             llmCard
             layoutCard
@@ -104,6 +105,28 @@ struct DiagnosticsView: View {
         .modifier(SettingsGlassCardModifier())
     }
 
+    /// 渲染最近二十条 AI 布局与组件可视化审校评分、轮次、通道与精炼结论卡片。
+    private var visualReviewsCard: some View {
+        VStack(alignment: .leading, spacing: AppConstants.settingsRowSpacing) {
+            Text(AppConstants.diagnosticsSectionVisualReviews)
+                .font(.headline)
+            if viewModel.diagnostics.visualReviews.isEmpty {
+                emptyHintText
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: AppConstants.settingsRowSpacing) {
+                        ForEach(Array(viewModel.diagnostics.visualReviews.reversed())) { entry in
+                            visualReviewRow(entry)
+                        }
+                    }
+                }
+                .frame(maxHeight: AppConstants.diagnosticsListMaxHeight)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(SettingsGlassCardModifier())
+    }
+
     /// 渲染最近三十条 AutoPlanner 与 LayoutSolver 决策日志卡片。
     private var layoutCard: some View {
         VStack(alignment: .leading, spacing: AppConstants.settingsRowSpacing) {
@@ -177,6 +200,40 @@ struct DiagnosticsView: View {
             Text("\(routeTag) · \(entry.durationMs)ms")
                 .font(.system(.caption2, design: .monospaced))
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    /// 渲染单条可视化审校的绿琥珀得分徽章、轮次、通道与精炼审校结论行。
+    private func visualReviewRow(_ entry: VisualReviewLogEntry) -> some View {
+        let badgeColor = entry.passed ? Color.green : Color.orange
+        let scoreText = String(format: AppConstants.diagnosticsVisualScoreFormat, entry.overallScore)
+        let roundsText = String(format: AppConstants.diagnosticsVisualRoundsFormat, entry.rounds)
+        let visionText = entry.visionScore.map(String.init) ?? "-"
+        let breakdown = String(format: AppConstants.diagnosticsVisualBreakdownFormat, entry.geometryScore, visionText)
+        return VStack(alignment: .leading, spacing: AppConstants.diagnosticsRowDetailSpacing) {
+            HStack(spacing: AppConstants.settingsAISmallSpacing) {
+                Text(scoreText)
+                    .font(.system(.caption2, design: .monospaced).weight(.semibold))
+                    .foregroundStyle(badgeColor)
+                    .padding(.horizontal, AppConstants.settingsAIBadgeHorizontalPadding)
+                    .padding(.vertical, AppConstants.settingsAIBadgeVerticalPadding)
+                    .background(badgeColor.opacity(AppConstants.diagnosticsVisualBadgeOpacity), in: Capsule())
+                Text(entry.target)
+                    .font(.system(.caption, design: .monospaced).weight(.medium))
+                    .lineLimit(1)
+                Text("\(roundsText) · \(entry.providerUsed)")
+                    .font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer()
+                Text(formatTimestamp(entry.timestampMs))
+                    .font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+            Text("\(breakdown) — \(entry.summary)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(AppConstants.diagnosticsSummaryLineLimit)
         }
     }
 

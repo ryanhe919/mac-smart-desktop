@@ -100,40 +100,79 @@ public struct LocalLLMProvider: LLMProvider {
         }
     }
 
-    /// 构造适配当前本地协议的对话补全 POST 请求对象。
+    /// 构造适配当前本地协议及可选多模态图像附件的对话补全 POST 请求对象。
     private func makeCompletionRequest(_ request: LLMRequest, model: String) throws -> URLRequest {
         let endpoint = try makeEndpointURL(forModels: false)
         var urlRequest = URLRequest(url: endpoint)
         urlRequest.httpMethod = LLMConstants.httpMethodPOST
         urlRequest.timeoutInterval = request.timeoutSeconds
         urlRequest.setValue(LLMConstants.contentTypeJSON, forHTTPHeaderField: LLMConstants.headerContentType)
-        let messages = [
-            ChatMessagePayload(role: LLMConstants.localRoleSystem, content: request.systemPrompt),
-            ChatMessagePayload(role: LLMConstants.localRoleUser, content: request.userPrompt),
-        ]
         let encoder = JSONEncoder()
         switch protocolKind {
         case .ollama:
-            let payload = OllamaChatRequest(
-                model: model,
-                messages: messages,
-                stream: false,
-                format: request.jsonSchema == nil ? nil : LLMConstants.ollamaFormatJSON
-            )
-            urlRequest.httpBody = try encoder.encode(payload)
+            urlRequest.httpBody = try encodeOllamaBody(request: request, model: model, encoder: encoder)
         case .openAICompatible:
-            let format = request.jsonSchema == nil
-                ? nil
-                : OpenAIResponseFormat(type: LLMConstants.openAIResponseFormatJSON)
-            let payload = OpenAIChatRequest(
-                model: model,
-                messages: messages,
-                temperature: LLMConstants.defaultLLMTemperature,
-                responseFormat: format
-            )
-            urlRequest.httpBody = try encoder.encode(payload)
+            urlRequest.httpBody = try encodeOpenAIBody(request: request, model: model, encoder: encoder)
         }
         return urlRequest
+    }
+
+    /// 按 Ollama 协议编码对话请求体并在附带图像时写入 user.images Base64 数组。
+    private func encodeOllamaBody(
+        request: LLMRequest,
+        model: String,
+        encoder: JSONEncoder
+    ) throws -> Data {
+        let base64Images = request.attachments.isEmpty
+            ? nil
+            : request.attachments.map { $0.data.base64EncodedString() }
+        let messages = [
+            OllamaChatMessage(role: LLMConstants.localRoleSystem, content: request.systemPrompt, images: nil),
+            OllamaChatMessage(role: LLMConstants.localRoleUser, content: request.userPrompt, images: base64Images),
+        ]
+        let payload = OllamaChatRequest(
+            model: model,
+            messages: messages,
+            stream: false,
+            format: request.jsonSchema == nil ? nil : LLMConstants.ollamaFormatJSON
+        )
+        return try encoder.encode(payload)
+    }
+
+    /// 按 OpenAI 兼容协议编码纯文本或多模态 content blocks 对话请求体。
+    private func encodeOpenAIBody(
+        request: LLMRequest,
+        model: String,
+        encoder: JSONEncoder
+    ) throws -> Data {
+        let format = request.jsonSchema == nil
+            ? nil
+            : OpenAIResponseFormat(type: LLMConstants.openAIResponseFormatJSON)
+        let userContent = buildOpenAIUserContent(request: request)
+        let messages = [
+            OpenAIChatMessage(role: LLMConstants.localRoleSystem, content: .text(request.systemPrompt)),
+            OpenAIChatMessage(role: LLMConstants.localRoleUser, content: userContent),
+        ]
+        let payload = OpenAIChatRequest(
+            model: model,
+            messages: messages,
+            temperature: LLMConstants.defaultLLMTemperature,
+            responseFormat: format
+        )
+        return try encoder.encode(payload)
+    }
+
+    /// 根据是否存在图像附件生成 OpenAI 纯文本或多模态分片消息内容。
+    private func buildOpenAIUserContent(request: LLMRequest) -> OpenAIMessageContent {
+        guard !request.attachments.isEmpty else {
+            return .text(request.userPrompt)
+        }
+        var blocks = [OpenAIContentPart.text(request.userPrompt)]
+        for attachment in request.attachments {
+            let dataURI = "data:\(attachment.mimeType);base64,\(attachment.data.base64EncodedString())"
+            blocks.append(.imageURL(dataURI))
+        }
+        return .parts(blocks)
     }
 
     /// 发起 HTTP 请求并统一拦截连接失败与非 2xx 响应状态码。
@@ -201,85 +240,5 @@ public struct LocalLLMProvider: LLMProvider {
     /// 解析单次请求覆盖后的本地模型名称。
     private func resolvedModel(for request: LLMRequest) -> String {
         (request.preferredModel ?? modelName).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-}
-
-/// 编码 Ollama 与 OpenAI 兼容对话补全共享的角色消息条目。
-private struct ChatMessagePayload: Encodable {
-    let role: String
-    let content: String
-}
-
-/// 编码 Ollama /api/chat 非流式结构化请求体。
-private struct OllamaChatRequest: Encodable {
-    let model: String
-    let messages: [ChatMessagePayload]
-    let stream: Bool
-    let format: String?
-}
-
-/// 解码 Ollama /api/chat 返回的消息内容负载。
-private struct OllamaChatResponse: Decodable {
-    let message: MessageContent?
-
-    /// 表示 Ollama 单条回复消息结构。
-    struct MessageContent: Decodable {
-        let content: String
-    }
-}
-
-/// 解码 Ollama /api/tags 返回的已安装模型列表。
-private struct OllamaTagsResponse: Decodable {
-    let models: [ModelEntry]
-
-    /// 表示 Ollama 单条已安装模型描述。
-    struct ModelEntry: Decodable {
-        let name: String
-    }
-}
-
-/// 编码 OpenAI 兼容接口的 JSON 响应格式控制字段。
-private struct OpenAIResponseFormat: Encodable {
-    let type: String
-}
-
-/// 编码 OpenAI 兼容 /v1/chat/completions 请求体。
-private struct OpenAIChatRequest: Encodable {
-    let model: String
-    let messages: [ChatMessagePayload]
-    let temperature: Double
-    let responseFormat: OpenAIResponseFormat?
-
-    /// 映射 Swift 属性至 OpenAI 蛇形字段键名。
-    private enum CodingKeys: String, CodingKey {
-        case model
-        case messages
-        case temperature
-        case responseFormat = "response_format"
-    }
-}
-
-/// 解码 OpenAI 兼容 /v1/chat/completions 响应体。
-private struct OpenAIChatResponse: Decodable {
-    let choices: [Choice]
-
-    /// 表示单条候选补全结果。
-    struct Choice: Decodable {
-        let message: Message
-    }
-
-    /// 表示候选回复中的消息文本字段。
-    struct Message: Decodable {
-        let content: String
-    }
-}
-
-/// 解码 OpenAI 兼容 /v1/models 返回的模型目录响应。
-private struct OpenAIModelsResponse: Decodable {
-    let data: [ModelEntry]
-
-    /// 表示 OpenAI 兼容目录中的单个模型标识项。
-    struct ModelEntry: Decodable {
-        let id: String
     }
 }

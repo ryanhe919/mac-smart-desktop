@@ -38,6 +38,14 @@ export const BRIDGE_CONSTANTS = {
   MOCK_PROMPT_COUNTDOWN_OFFSET_MS: 604_800_000, // Mock 倒计时沙箱组件默认目标时间偏移（7 天毫秒数）
   MOCK_PLANNER_THINKING_MSG: "正在理解需求并规划组件…", // Mock 发射 thinking 规划状态时的提示文案
   MOCK_PLANNER_GENERATING_MSG: "正在生成 Apple Liquid Glass 小组件…", // Mock 发射 generating 规划状态时的提示文案
+  LAYOUT_PLAN_WIDGET_ID: "layout-plan", // 整桌 AI 布局美化结果使用的稳定哨兵组件标识
+  MOCK_LAYOUT_THINKING_MSG: "正在构思 4-4-4 Bento 版式…", // Mock 布局美化 Stage 1 构思版式提示文案
+  MOCK_LAYOUT_VERIFYING_MSG: "正在离屏渲染并执行可视化美学审校…", // Mock 布局美化 Stage 2 离屏审校提示文案
+  MOCK_LAYOUT_REFINING_MSG: "正在精修轨道对齐与黄金比例（第 2/2 轮）…", // Mock 布局美化 Stage 3 自动精修提示文案
+  MOCK_LAYOUT_READY_MSG: "布局已通过可视化验证（评分 94/100）", // Mock 布局美化 Stage 4 验证通过评分提示文案
+  MOCK_BENTO_LEFT_RAIL_X: 0, // 4-4-4 黄金 Bento 左轨标准起始列索引
+  MOCK_BENTO_RIGHT_RAIL_X: 8, // 4-4-4 黄金 Bento 右轨标准起始列索引
+  MOCK_BENTO_RIGHT_HALF_X: 10, // 4-4-4 黄金 Bento 右轨右半方砖起始列索引
 } as const;
 
 /** Bridge 通信封包类型常量表。 */
@@ -142,6 +150,26 @@ export const MOCK_COMPACT_SANDBOX_KEYWORDS = ["倒计时", "计时"] as const; /
 
 /** Mock 决定生成速记便签 Schema 组件的中文关键词集合。 */
 export const MOCK_NOTE_KEYWORDS = ["便签", "便利贴", "备忘", "速记", "笔记"] as const; // 命中任意关键词时 Mock 确定性生成 quick_note 组件
+
+/** Mock 识别整桌 AI 美化与 Bento 重排意图的关键词集合。 */
+export const MOCK_LAYOUT_BEAUTIFY_KEYWORDS = [
+  "美化",
+  "整理布局",
+  "重新排布",
+  "重排",
+  "排版",
+  "排布",
+  "bento",
+] as const; // 命中任意关键词且未指定单组件目标时 Mock 路由至 4-4-4 Bento 美化闭环
+
+/** 五大内置模板在 12x8 网格中的 4-4-4 黄金 Bento 基准坐标表。 */
+export const MOCK_BENTO_TEMPLATE_SLOTS = {
+  project_pods: { x: 0, y: 0, w: 4, h: 3 }, // 左轨主卡活跃项目舱黄金坐标
+  context_brief: { x: 0, y: 3, w: 4, h: 2 }, // 左轨无缝衔接上下文简报黄金坐标
+  dev_ports: { x: 8, y: 0, w: 4, h: 2 }, // 右轨顶部宽卡本地服务雷达黄金坐标
+  inbox_dock: { x: 8, y: 2, w: 2, h: 2 }, // 右轨左半双联方砖最近文件黄金坐标
+  quick_note: { x: 10, y: 2, w: 2, h: 2 }, // 右轨右半双联方砖快捷便签黄金坐标
+} as const;
 
 /** Mock 预览切换外观与壁纸色调时的确定性基准参数。 */
 export const MOCK_THEME_DEFAULTS = {

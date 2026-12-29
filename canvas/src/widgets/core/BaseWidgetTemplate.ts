@@ -55,6 +55,9 @@ export abstract class BaseWidgetTemplate {
     return null;
   }
 
+  /** 返回语义微标右侧状态或计数胶囊槽位的可选钩子方法。 */
+  renderEyebrowTrailing?(_context: WidgetRenderContext): ReactNode;
+
   /** 返回上报至原生玻璃与微染渐变的模块六位十六进制主色，默认返回 null 保持中性玻璃。 */
   getGlassTintHex(): string | null {
     return null;

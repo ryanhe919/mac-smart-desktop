@@ -24,6 +24,8 @@ export const WIDGET_CORE_CONSTANTS = {
   UNKNOWN_TEMPLATE_FALLBACK: "暂不支持的小组件模板", // 未在注册表匹配到模板时的兜底展示文案
   PRIMARY_MOUSE_BUTTON: 0, // 触发拖拽与缩放手势的鼠标主键编号
   DRAG_SCALE: 1.02, // 拖拽移动过程中小组件轻微浮起放大倍率
+  SANDBOX_GLASS_TINT_HEX: "#5AC8FA", // 隔离沙箱微组件默认天蓝液态玻璃微染色
+  WIDGET_BODY_ATTR_VALUE: "true", // 供原生离屏视觉体检定位小组件主体容器的属性值
 } as const;
 
 /** 小、中、大三档语义尺寸对应的标准桌面网格宽高映射表。 */

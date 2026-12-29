@@ -41,9 +41,15 @@ public struct AntigravityCLIProvider: LLMProvider {
         let tempDir = try createEmptyTempDirectory()
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
+        let imageURLs = try LLMProviderSupport.writeAttachments(request.attachments, in: tempDir)
         let startMs = clock.nowTimestampMs()
         let selectedModel = resolvedModel(for: request)
-        let arguments = buildArguments(for: request, model: selectedModel)
+        let arguments = buildArguments(
+            for: request,
+            model: selectedModel,
+            tempDir: tempDir,
+            imageURLs: imageURLs
+        )
         let output = try await runProcess(
             binaryPath: binaryPath,
             arguments: arguments,
@@ -135,8 +141,13 @@ public struct AntigravityCLIProvider: LLMProvider {
         throw SmartDesktopError.llmInvalidOutput("Antigravity CLI returned empty structured_output and response")
     }
 
-    /// 构造经实机验证的零 Shell 拼接 agy 参数数组。
-    private func buildArguments(for request: LLMRequest, model: String?) -> [String] {
+    /// 构造经实机验证的零 Shell 拼接 agy 参数数组并在附带截图时挂载只读目录授权。
+    private func buildArguments(
+        for request: LLMRequest,
+        model: String?,
+        tempDir: URL,
+        imageURLs: [URL]
+    ) -> [String] {
         var args = [LLMConstants.agyFlagOutputFormat, LLMConstants.agyFormatJSON]
         if let schema = request.jsonSchema, !schema.isEmpty {
             args.append(contentsOf: [LLMConstants.agyFlagJSONSchema, schema])
@@ -150,11 +161,25 @@ public struct AntigravityCLIProvider: LLMProvider {
             LLMConstants.agyFlagPrintTimeout,
             "\(timeoutSec)s",
         ])
+        if !imageURLs.isEmpty {
+            args.append(contentsOf: [LLMConstants.agyFlagAddDir, tempDir.path])
+        }
         if let model, !model.isEmpty {
             args.append(contentsOf: [LLMConstants.agyFlagModel, model])
         }
-        args.append(contentsOf: [LLMConstants.agyFlagPrint, request.combinedCLIPrompt()])
+        args.append(contentsOf: [LLMConstants.agyFlagPrint, buildPromptText(for: request, imageURLs: imageURLs)])
         return args
+    }
+
+    /// 在附带多模态截图文件时于提示词顶部显式要求先读取图像再输出结构化结果。
+    private func buildPromptText(for request: LLMRequest, imageURLs: [URL]) -> String {
+        let basePrompt = request.combinedCLIPrompt()
+        guard !imageURLs.isEmpty else {
+            return basePrompt
+        }
+        let paths = imageURLs.map { "- \($0.path)" }.joined(separator: "\n")
+        let header = "Read and visually inspect the attached screenshot file(s) first before returning JSON:\n\(paths)"
+        return "\(header)\n\n\(basePrompt)"
     }
 
     /// 调用子进程执行器并统一拦截启动失败、超时与非零退出状态。
@@ -193,7 +218,7 @@ public struct AntigravityCLIProvider: LLMProvider {
         switch taskKind {
         case .contextSummarize, .layoutPlan:
             LLMConstants.agyEffortLow
-        case .widgetSchemaGen, .widgetSandboxCodeGen:
+        case .widgetSchemaGen, .widgetSandboxCodeGen, .visualReview:
             LLMConstants.agyEffortMedium
         }
     }

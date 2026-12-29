@@ -221,6 +221,12 @@ public enum AppConstants {
     public static let diagnosticsSectionBridge: String = "最近 Bridge 消息（最多 50 条）" // 诊断面板通信记录分区标题
     public static let diagnosticsSectionLLM: String = "LLM 路由与耗时（最多 30 条）" // 诊断面板模型路由分区标题
     public static let diagnosticsSectionLayout: String = "AutoPlanner / LayoutSolver 决策日志" // 诊断面板排版决策分区标题
+    public static let diagnosticsSectionVisualReviews: String = "可视化审校日志（最多 20 条）" // 诊断面板可视化审校分区标题
+    public static let diagnosticsVisualRoundsFormat: String = "%d 轮" // 可视化审校展示迭代轮次的文案模板
+    public static let diagnosticsVisualScoreFormat: String = "%d/100" // 可视化审校综合得分徽章格式化模板
+    public static let diagnosticsVisualBreakdownFormat: String = "几何 %d · 视觉 %@" // 几何分与视觉分明细格式模板
+    public static let diagnosticsVisualBadgeOpacity: Double = 0.16 // 可视化审校得分徽章胶囊底色透明度
+    public static let diagnosticsSummaryLineLimit: Int = 2 // 诊断列表摘要文本最多显示行数
     public static let diagnosticsEmptyHint: String = "暂无记录" // 诊断分区为空时的占位提示文案
     public static let diagnosticsFallbackTag: String = "降级" // 模型路由走备用降级链时展示的标签文案
     public static let diagnosticsPrimaryTag: String = "主路" // 模型路由命中主通道时展示的标签文案
@@ -255,4 +261,46 @@ public enum AppConstants {
         "CI",
     ] // 识别无头测试环境以抑制向导弹窗的环境变量键列表
     public static let headlessLaunchArgument: String = "--headless" // 命令行无头启动参数标识
+    public static let offscreenVerifierWidth: CGFloat = 1280 // 离屏可视化审校画布逻辑宽度像素
+    public static let offscreenVerifierHeight: CGFloat = 800 // 离屏可视化审校画布逻辑高度像素
+    public static let offscreenLoadTimeoutMs: UInt64 = 3500 // 离屏画布首次导航加载等待超时毫秒数
+    public static let offscreenSettleDelayMs: UInt64 = 180 // 离屏快照注入后等待两帧及沙箱挂载稳定毫秒数
+    public static let offscreenSnapshotTimeoutMs: UInt64 = 2500 // 离屏截图与 DOM 脚本执行的单步超时毫秒数
+    public static let offscreenWallpaperDarkGradient: String =
+        "radial-gradient(circle at 20% 20%, #1f2e4f 0%, #0e1320 55%, #070a12 100%)" // 暗色外观离屏审校模拟壁纸渐变背景
+    public static let offscreenWallpaperLightGradient: String =
+        "linear-gradient(145deg, #dfe9f7 0%, #eef3fb 50%, #d8e5f5 100%)" // 亮色外观离屏审校模拟壁纸渐变背景
+    public static let offscreenWallpaperVibrantGradient: String =
+        "linear-gradient(135deg, #2a1b54 0%, #7a2868 48%, #1d4e89 100%)" // 鲜艳壁纸离屏审校模拟渐变背景
+    public static let offscreenDOMInspectScript: String = """
+        (function(){const issues=[],vw=window.innerWidth||1280,vh=window.innerHeight||800;
+        const cards=Array.from(document.querySelectorAll('[data-widget-id]')),rects=[];
+        for(const el of cards){const id=el.getAttribute('data-widget-id')||'unknown',r=el.getBoundingClientRect();
+        rects.push({id,r});
+        if(r.left<-2||r.top<-2||r.right>vw+2||r.bottom>vh+2){
+        issues.push({widgetId:id,kind:'out_of_bounds',detail:'Widget extends outside viewport'});}
+        if(r.width<24||r.height<24){
+        issues.push({widgetId:id,kind:'blank_render',detail:'Widget dimensions collapsed'});continue;}
+        const iframe=el.querySelector('iframe');
+        if(iframe){const ir=iframe.getBoundingClientRect();
+        if(ir.width<20||ir.height<20){
+        issues.push({widgetId:id,kind:'blank_render',detail:'Sandbox iframe collapsed'});}
+        try{const doc=iframe.contentDocument;if(doc&&doc.body){
+        const txt=(doc.body.innerText||'').trim(),vis=Boolean(doc.body.querySelector('svg,canvas,img,input,button'));
+        if(!txt&&!vis){issues.push({widgetId:id,kind:'blank_render',detail:'Sandbox rendered empty body'});}
+        if(doc.body.scrollHeight>doc.body.clientHeight+8||doc.body.scrollWidth>doc.body.clientWidth+8){
+        issues.push({widgetId:id,kind:'overflow_clipping',detail:'Sandbox content overflows card'});}}}catch(_e){}
+        }else{const txt=(el.innerText||'').trim(),med=Boolean(el.querySelector('svg,canvas,img,textarea,input'));
+        if(!txt&&!med){issues.push({widgetId:id,kind:'blank_render',detail:'Widget body rendered blank'});}
+        const boxes=Array.from(el.querySelectorAll('.overflow-hidden'));
+        const hit=boxes.some(b=>!b.querySelector('textarea')
+        &&(b.scrollHeight>b.clientHeight+8||b.scrollWidth>b.clientWidth+8));
+        if(hit){issues.push({widgetId:id,kind:'overflow_clipping',detail:'Widget content overflows clipped area'});}}}
+        for(let i=0;i<rects.length;i++){for(let j=i+1;j<rects.length;j++){const a=rects[i].r,b=rects[j].r;
+        const ow=Math.min(a.right,b.right)-Math.max(a.left,b.left),oh=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
+        if(ow>4&&oh>4){issues.push({widgetId:rects[i].id,kind:'dom_overlap',detail:'Overlaps with '+rects[j].id});}}}
+        return JSON.stringify(issues);})()
+        """ // 离屏扫描全部桌面小组件越界、重叠、裁切溢出与空白渲染的 DOM 体检脚本
+    public static let offscreenWaitTwoFramesScript: String =
+        "new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(function(){r(true);});});})" // 等待完成两帧布局与绘制的异步脚本
 }

@@ -143,31 +143,74 @@ public struct LayoutDecisionLogEntry: Codable, Sendable, Equatable, Identifiable
     }
 }
 
-/// 聚合四类只读诊断快照供原生诊断面板与脱敏排查摘要导出复用。
+/// 封装单次 AI 布局或组件可视化审校闭环产出的脱敏评分与通道诊断记录。
+public struct VisualReviewLogEntry: Codable, Sendable, Equatable, Identifiable {
+    public let id: UUID
+    public let target: String
+    public let rounds: Int
+    public let overallScore: Int
+    public let geometryScore: Int
+    public let visionScore: Int?
+    public let passed: Bool
+    public let providerUsed: String
+    public let summary: String
+    public let timestampMs: Int64
+
+    /// 使用审校目标、迭代轮次、综合与分项得分、通过状态、通道、摘要与时间戳初始化记录。
+    public init(
+        id: UUID = UUID(),
+        target: String,
+        rounds: Int,
+        overallScore: Int,
+        geometryScore: Int,
+        visionScore: Int?,
+        passed: Bool,
+        providerUsed: String,
+        summary: String,
+        timestampMs: Int64
+    ) {
+        self.id = id
+        self.target = target
+        self.rounds = rounds
+        self.overallScore = overallScore
+        self.geometryScore = geometryScore
+        self.visionScore = visionScore
+        self.passed = passed
+        self.providerUsed = providerUsed
+        self.summary = summary
+        self.timestampMs = timestampMs
+    }
+}
+
+/// 聚合五类只读诊断快照供原生诊断面板与脱敏排查摘要导出复用。
 public struct DiagnosticsSnapshot: Codable, Sendable, Equatable {
     public let collectors: [CollectorHealthSnapshot]
     public let bridgeMessages: [BridgeMessageLogEntry]
     public let llmRoutes: [LLMRoutingLogEntry]
     public let layoutDecisions: [LayoutDecisionLogEntry]
+    public let visualReviews: [VisualReviewLogEntry]
 
     /// 返回全部记录均为空的初始诊断快照。
     public static let empty = DiagnosticsSnapshot(
         collectors: [],
         bridgeMessages: [],
         llmRoutes: [],
-        layoutDecisions: []
+        layoutDecisions: [],
+        visualReviews: []
     )
 
-    /// 使用采集器健康、通信日志、模型路由与排版决策列表初始化诊断快照。
+    /// 使用采集器健康、通信日志、模型路由、排版决策与可视化审校列表初始化诊断快照。
     public init(
         collectors: [CollectorHealthSnapshot],
         bridgeMessages: [BridgeMessageLogEntry],
         llmRoutes: [LLMRoutingLogEntry],
-        layoutDecisions: [LayoutDecisionLogEntry]
+        layoutDecisions: [LayoutDecisionLogEntry],
+        visualReviews: [VisualReviewLogEntry] = []
     ) {
         self.collectors = collectors
         self.bridgeMessages = bridgeMessages
         self.llmRoutes = llmRoutes
         self.layoutDecisions = layoutDecisions
+        self.visualReviews = visualReviews
     }
 }

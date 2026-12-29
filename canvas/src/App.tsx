@@ -82,7 +82,7 @@ function buildCanvasSyncKey(
         `${item.id}:${item.grid.x},${item.grid.y},${item.grid.w},${item.grid.h}:${item.locked}`,
     )
     .join("|");
-  return `${snapshot.windowMode}|${isEditMode}|${isDrawerOpen}|${hasOpenMenu}|${tweakTargetWidgetId ?? ""}|${snapshot.plannerStatus.state}|${hasPromptError}|${snapshot.archivedWidgets.length}|${widgetKey}|${snapshot.theme.reducedTransparency}`;
+  return `${snapshot.windowMode}|${isEditMode}|${isDrawerOpen}|${hasOpenMenu}|${tweakTargetWidgetId ?? ""}|${snapshot.plannerStatus.state}|${snapshot.plannerStatus.message ?? ""}|${hasPromptError}|${snapshot.archivedWidgets.length}|${widgetKey}|${snapshot.theme.reducedTransparency}`;
 }
 
 /** 根据网格配置生成画布主网格布局 CSS 样式对象。 */
@@ -255,6 +255,9 @@ function DesktopCanvasContent(props: DesktopCanvasContentProps) {
         <EditModeOverlay
           archivedCount={snapshot.archivedWidgets.length}
           isDrawerOpen={state.isDrawerOpen}
+          plannerStatus={snapshot.plannerStatus}
+          isSubmittingPrompt={state.isSubmittingPrompt}
+          onBeautifyLayout={() => void state.submitPrompt(CANVAS_CONSTANTS.EDIT_BEAUTIFY_PROMPT)}
           onToggleDrawer={() => props.onSetDrawerOpen(!state.isDrawerOpen)}
           onExit={() => props.onSetEditMode(false)}
         />

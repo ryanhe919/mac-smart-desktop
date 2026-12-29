@@ -1,15 +1,37 @@
-// 实现通用声明式积木树小组件子类，递归渲染全部标准 BlockNode 语义积木节点。
+// 实现 AI 靛蓝微染的通用声明式积木树小组件子类，支持语义图标、Bento 瓷砖与流光进度条。
 import type { BlockNode, SafeAction, SemanticTone, SizeHint, WidgetInstance } from "@bridge/types";
 import { GlassPill, type GlassPillTone } from "@design-system/GlassPill";
-import { CubeIcon } from "@design-system/Icons";
+import {
+  ChartIcon,
+  CheckIcon,
+  ClockIcon,
+  CubeIcon,
+  FolderCodeIcon,
+  GlobeIcon,
+  InboxIcon,
+  NoteIcon,
+  ServerPortIcon,
+  SparklesIcon,
+  TerminalIcon,
+} from "@design-system/Icons";
 import { BaseWidgetTemplate, type WidgetRenderContext } from "@widgets/core/BaseWidgetTemplate";
 import type { ReactNode } from "react";
-import { SCHEMA_WIDGET_CONSTANTS } from "./constants";
+import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
 
-/** 渲染任意符合 BlocksSpec 契约的声明式积木小组件模板子类。 */
+/** 渲染赋予 AI 靛蓝微染与 Bento 瓷砖质感的通用声明式积木小组件模板子类。 */
 export class BlocksWidget extends BaseWidgetTemplate {
   readonly templateId = "blocks" as const;
   override readonly defaultSizeHint: SizeHint = "M";
+
+  /** 返回通用声明式积木模块 AI Indigo 液态玻璃微染色。 */
+  override getGlassTintHex(): string {
+    return WIDGET_TINT_PALETTE.BLOCKS;
+  }
+
+  /** 返回通用声明式积木模块 AI Indigo 强调主色。 */
+  override getAccentHex(): string {
+    return WIDGET_TINT_PALETTE.BLOCKS;
+  }
 
   /** 当积木树根首节点已自带标题积木时省略外部语义微标避免重复。 */
   override getEyebrowLabel(widget: WidgetInstance): string | null {
@@ -26,9 +48,9 @@ export class BlocksWidget extends BaseWidgetTemplate {
     return widget.title;
   }
 
-  /** 返回通用积木小组件语义微标左侧立方体图标。 */
+  /** 返回通用积木小组件语义微标左侧 AI 靛蓝立方体图标。 */
   override renderEyebrowIcon(): ReactNode {
-    return <CubeIcon size={12} className="shrink-0 sd-text-secondary" />;
+    return <CubeIcon size={12} className="sd-eyebrow-icon-blocks shrink-0" />;
   }
 
   /** 递归渲染声明式积木树内容并绑定安全动作执行回调。 */
@@ -93,31 +115,72 @@ function resolveStackGapClass(gap?: "xs" | "sm" | "md"): string {
   }
 }
 
-/** 渲染声明式标题或大号指标积木节点。 */
+/** 依据声明式标题积木的图标名解析对应的 SF Symbols 风格线性图标。 */
+function renderHeaderSemanticIcon(iconName?: string): ReactNode {
+  switch (iconName?.trim().toLowerCase()) {
+    case "folder":
+      return <FolderCodeIcon size={13} />;
+    case "server":
+    case "port":
+      return <ServerPortIcon size={13} />;
+    case "clock":
+    case "timer":
+      return <ClockIcon size={13} />;
+    case "chart":
+    case "stats":
+      return <ChartIcon size={13} />;
+    case "check":
+    case "done":
+      return <CheckIcon size={13} />;
+    case "inbox":
+      return <InboxIcon size={13} />;
+    case "note":
+      return <NoteIcon size={13} />;
+    case "terminal":
+      return <TerminalIcon size={13} />;
+    case "globe":
+      return <GlobeIcon size={13} />;
+    case "cube":
+      return <CubeIcon size={13} />;
+    default:
+      return <SparklesIcon size={13} />;
+  }
+}
+
+/** 渲染带 22x22 语义图标徽标的标题积木或 Bento 柔光大数字指标瓷砖。 */
 function renderDisplayBlock(
   node: Extract<BlockNode, { type: "header" | "metric" }>,
   key: string,
 ): ReactNode {
   if (node.type === "header") {
     return (
-      <div key={key} className="flex min-w-0 flex-col gap-0.5">
-        <div className="sd-truncate text-[13px] leading-[18px] font-semibold sd-text-primary">
-          {node.title}
-        </div>
-        {node.subtitle !== undefined ? (
-          <div className="sd-truncate text-[11px] leading-[14px] sd-text-secondary">
-            {node.subtitle}
+      <div key={key} className="flex min-w-0 items-center gap-2">
+        <span className="sd-block-header-icon" aria-hidden="true">
+          {renderHeaderSemanticIcon(node.icon)}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="sd-truncate text-[13px] leading-[17px] font-semibold sd-text-primary">
+            {node.title}
           </div>
-        ) : null}
+          {node.subtitle !== undefined ? (
+            <div className="sd-truncate text-[11px] leading-[14px] sd-text-secondary">
+              {node.subtitle}
+            </div>
+          ) : null}
+        </div>
       </div>
     );
   }
+  const tileToneClass =
+    node.tone !== undefined && node.tone !== "neutral" ? `sd-block-metric-tile--${node.tone}` : "";
   return (
-    <div key={key} className="flex flex-col gap-0.5">
-      <span className="text-[11px] leading-[14px] sd-text-secondary">{node.label}</span>
+    <div key={key} className={`sd-block-metric-tile ${tileToneClass}`}>
+      <span className="sd-truncate text-[11px] leading-[14px] font-medium sd-text-secondary">
+        {node.label}
+      </span>
       <div className="flex items-baseline gap-1">
         <span
-          className="sd-tabular text-[26px] leading-[30px] font-semibold tracking-[-0.025em]"
+          className="sd-tabular text-[24px] leading-[28px] font-semibold tracking-[-0.025em]"
           style={{ color: mapToneToCssVar(node.tone) }}
         >
           {node.value}
@@ -130,7 +193,7 @@ function renderDisplayBlock(
   );
 }
 
-/** 渲染声明式列表积木节点。 */
+/** 渲染柔和内衬行卡风格的声明式列表积木节点。 */
 function renderListBlock(
   node: Extract<BlockNode, { type: "list" }>,
   key: string,
@@ -145,12 +208,12 @@ function renderListBlock(
     );
   }
   return (
-    <ul key={key} className="m-0 flex list-none flex-col gap-0.5 p-0">
+    <ul key={key} className="m-0 flex list-none flex-col gap-1 p-0">
       {items.map((item) => (
         <li key={item.id}>
           <button
             type="button"
-            className="sd-widget-row w-full text-left"
+            className="sd-block-list-row sd-focus-ring"
             onClick={() => {
               if (item.action !== undefined) {
                 onAction(item.action);
@@ -158,7 +221,7 @@ function renderListBlock(
             }}
           >
             <div className="min-w-0 flex-1">
-              <div className="sd-truncate text-[13px] leading-[18px] font-medium sd-text-primary">
+              <div className="sd-truncate text-[12.5px] leading-[16px] font-medium sd-text-primary">
                 {item.title}
               </div>
               {item.subtitle !== undefined ? (
@@ -183,7 +246,7 @@ function renderListBlock(
   );
 }
 
-/** 渲染声明式进度条积木节点。 */
+/** 渲染 6px 流光渐变轨道样式的声明式进度条积木节点。 */
 function renderProgressBlock(
   node: Extract<BlockNode, { type: "progress" }>,
   key: string,
@@ -193,22 +256,21 @@ function renderProgressBlock(
     SCHEMA_WIDGET_CONSTANTS.PROGRESS_MAX_PCT,
     Math.max(0, (node.value / max) * SCHEMA_WIDGET_CONSTANTS.PROGRESS_MAX_PCT),
   );
+  const fillToneClass =
+    node.tone === "success" || node.tone === "warning" || node.tone === "danger"
+      ? `sd-block-progress-fill sd-block-progress-fill--${node.tone}`
+      : "sd-block-progress-fill";
+
   return (
-    <div key={key} className="flex flex-col gap-1">
+    <div key={key} className="flex flex-col gap-1.5">
       {node.label !== undefined ? (
         <div className="flex items-center justify-between text-[11px] leading-[14px] sd-text-secondary">
           <span className="sd-truncate">{node.label}</span>
-          <span className="sd-mono-tabular">{Math.round(pct)}%</span>
+          <span className="sd-mono-tabular font-medium">{Math.round(pct)}%</span>
         </div>
       ) : null}
-      <div
-        className="h-1.5 w-full overflow-hidden rounded-full"
-        style={{ background: "var(--sd-rt-row-hover-bg)" }}
-      >
-        <div
-          className="h-full rounded-full"
-          style={{ width: `${pct}%`, background: mapToneToCssVar(node.tone ?? "accent") }}
-        />
+      <div className="sd-block-progress-track">
+        <div className={fillToneClass} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -236,6 +298,21 @@ function renderButtonRowBlock(
   );
 }
 
+/** 解析声明式栈容器在纵向与 2-3 列水平 Bento 网格下的布局样式类名。 */
+function resolveStackContainerClass(node: Extract<BlockNode, { type: "stack" }>): string {
+  const gapClass = resolveStackGapClass(node.gap);
+  if (node.direction === "horizontal") {
+    if (node.children.length === SCHEMA_WIDGET_CONSTANTS.BENTO_GRID_TWO_ITEMS) {
+      return `sd-block-bento-2 min-w-0 ${gapClass}`;
+    }
+    if (node.children.length === SCHEMA_WIDGET_CONSTANTS.BENTO_GRID_THREE_ITEMS) {
+      return `sd-block-bento-3 min-w-0 ${gapClass}`;
+    }
+    return `flex min-w-0 flex-row items-center ${gapClass}`;
+  }
+  return `flex min-w-0 flex-col ${gapClass}`;
+}
+
 /** 递归渲染单个声明式 BlockNode 节点树。 */
 function renderBlockNode(
   node: BlockNode,
@@ -243,14 +320,12 @@ function renderBlockNode(
   onAction: (action: SafeAction) => void,
 ): ReactNode {
   switch (node.type) {
-    case "stack": {
-      const dirClass = node.direction === "horizontal" ? "flex-row items-center" : "flex-col";
+    case "stack":
       return (
-        <div key={key} className={`flex min-w-0 ${dirClass} ${resolveStackGapClass(node.gap)}`}>
+        <div key={key} className={resolveStackContainerClass(node)}>
           {node.children.map((child, idx) => renderBlockNode(child, `${key}-${idx}`, onAction))}
         </div>
       );
-    }
     case "header":
     case "metric":
       return renderDisplayBlock(node, key);

@@ -1,0 +1,108 @@
+// 定义离屏渲染真图捕获、DOM 体检缺陷与多模态可视化审校领域协议及数据模型。
+import Foundation
+
+/// 标识离屏 DOM 视觉体检能够发现的四类硬缺陷类型。
+public enum DOMVisualIssueKind: String, Codable, Sendable, Equatable {
+    case overflowClipping = "overflow_clipping"
+    case blankRender = "blank_render"
+    case domOverlap = "dom_overlap"
+    case outOfBounds = "out_of_bounds"
+}
+
+/// 封装离屏 DOM 视觉体检发现的单条组件渲染缺陷记录。
+public struct DOMVisualIssue: Codable, Sendable, Equatable {
+    public let widgetId: String
+    public let kind: DOMVisualIssueKind
+    public let detail: String
+
+    /// 使用受影响组件标识、缺陷类型与可读说明初始化单条 DOM 视觉缺陷。
+    public init(widgetId: String, kind: DOMVisualIssueKind, detail: String) {
+        self.widgetId = widgetId
+        self.kind = kind
+        self.detail = detail
+    }
+}
+
+/// 封装离屏画布渲染截取的 PNG 字节、DOM 缺陷明细与捕获耗时结果。
+public struct VisualCaptureResult: Sendable, Equatable {
+    public let pngData: Data?
+    public let domIssues: [DOMVisualIssue]
+    public let captureLatencyMs: Int
+
+    /// 返回表示离屏渲染不可用或被跳过时的空捕获结果。
+    public static let unavailable = VisualCaptureResult(
+        pngData: nil,
+        domIssues: [],
+        captureLatencyMs: 0
+    )
+
+    /// 使用可选 PNG 截图字节、DOM 视觉缺陷列表与捕获毫秒耗时初始化捕获结果。
+    public init(pngData: Data?, domIssues: [DOMVisualIssue], captureLatencyMs: Int) {
+        self.pngData = pngData
+        self.domIssues = domIssues
+        self.captureLatencyMs = captureLatencyMs
+    }
+}
+
+/// 封装确定性几何体检、DOM 体检或多模态视觉评审产出的单条缺陷项。
+public struct VisualCritiqueDefect: Codable, Sendable, Equatable {
+    public let widgetId: String?
+    public let severity: String
+    public let category: String
+    public let description: String
+    public let suggestion: String
+
+    /// 使用可选组件标识、严重度、分类、缺陷描述与修改建议初始化审校缺陷模型。
+    public init(
+        widgetId: String? = nil,
+        severity: String,
+        category: String,
+        description: String,
+        suggestion: String
+    ) {
+        self.widgetId = widgetId
+        self.severity = severity
+        self.category = category
+        self.description = description
+        self.suggestion = suggestion
+    }
+}
+
+/// 封装双层可视化审校闭环产出的综合得分、分项分数、缺陷明细与通道来源报告。
+public struct VisualCritiqueReport: Codable, Sendable, Equatable {
+    public let overallScore: Int
+    public let geometryScore: Int
+    public let visionScore: Int?
+    public let passed: Bool
+    public let summary: String
+    public let defects: [VisualCritiqueDefect]
+    public let rounds: Int
+    public let providerUsed: String
+
+    /// 使用综合得分、几何分、可选视觉分、通过状态、摘要、缺陷列表、轮次与通道标识初始化报告。
+    public init(
+        overallScore: Int,
+        geometryScore: Int,
+        visionScore: Int?,
+        passed: Bool,
+        summary: String,
+        defects: [VisualCritiqueDefect],
+        rounds: Int,
+        providerUsed: String
+    ) {
+        self.overallScore = overallScore
+        self.geometryScore = geometryScore
+        self.visionScore = visionScore
+        self.passed = passed
+        self.summary = summary
+        self.defects = defects
+        self.rounds = rounds
+        self.providerUsed = providerUsed
+    }
+}
+
+/// 抽象注入给大模型审校服务使用的原生离屏渲染截图与 DOM 视觉体检外部 I/O 协议。
+public protocol VisualVerifying: Sendable {
+    /// 离屏渲染候选桌面状态快照并返回真实 PNG 截图与 DOM 缺陷扫描结果。
+    func verify(snapshot: StateSnapshot) async -> VisualCaptureResult
+}

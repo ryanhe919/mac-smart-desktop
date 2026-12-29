@@ -1,4 +1,4 @@
-// 实现本地开发服务端口雷达小组件子类，呈现翡翠绿呼吸点、彩色框架微标签与常态可见操作按钮。
+// 实现本地开发服务端口雷达小组件子类，呈现柔和行卡、大号焦点端口与 8 档框架彩色微标签。
 import type { DevPortSignalItem, SizeHint, WidgetInstance } from "@bridge/types";
 import { CopyIcon, ExternalLinkIcon, ServerPortIcon } from "@design-system/Icons";
 import {
@@ -9,83 +9,7 @@ import {
 } from "@widgets/core/BaseWidgetTemplate";
 import type { ReactNode } from "react";
 import { WidgetEmptyState } from "./WidgetEmptyState";
-import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
-
-/** 渲染单条本机监听服务端口行项、翡翠动态呼吸点与常态可单击操作按钮。 */
-function DevPortRow({
-  entry,
-  showFramework,
-  showProjectLink,
-  isEditing,
-  onOpenChrome,
-  onCopyUrl,
-}: {
-  entry: DevPortSignalItem;
-  showFramework: boolean;
-  showProjectLink: boolean;
-  isEditing: boolean;
-  onOpenChrome: (url: string) => void;
-  onCopyUrl: (url: string) => void;
-}) {
-  return (
-    <li
-      data-port={String(entry.port)}
-      className="sd-widget-row"
-      onDoubleClick={(event) => {
-        if (isEditing) {
-          return;
-        }
-        event.stopPropagation();
-        onOpenChrome(entry.url);
-      }}
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <span className="sd-port-dot" aria-hidden="true" />
-        <span className="sd-mono-tabular shrink-0 text-[12px] leading-[16px] font-medium sd-text-primary">
-          :{entry.port}
-        </span>
-        {showFramework ? (
-          <span className="sd-port-framework-badge sd-mono-tabular sd-truncate max-w-[78px]">
-            {entry.framework ?? entry.processName}
-          </span>
-        ) : null}
-        {showProjectLink ? (
-          <span className="sd-truncate min-w-0 flex-1 text-[11px] leading-[14px] sd-text-secondary">
-            {entry.projectName ?? entry.processName}
-          </span>
-        ) : null}
-      </div>
-      <div className="sd-widget-row-actions">
-        <button
-          type="button"
-          className="sd-quick-btn sd-quick-btn--iterm sd-focus-ring"
-          title={SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_ARIA}
-          aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_ARIA} ${entry.url}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpenChrome(entry.url);
-          }}
-          onDoubleClick={(event) => event.stopPropagation()}
-        >
-          <ExternalLinkIcon size={12} />
-        </button>
-        <button
-          type="button"
-          className="sd-quick-btn sd-quick-btn--neutral sd-focus-ring"
-          title={SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA}
-          aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA} ${entry.url}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            onCopyUrl(entry.url);
-          }}
-          onDoubleClick={(event) => event.stopPropagation()}
-        >
-          <CopyIcon size={12} />
-        </button>
-      </div>
-    </li>
-  );
-}
+import { FRAMEWORK_BADGE_RULES, SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
 
 /** 渲染本地监听服务端口雷达并响应单击操作或双击在 Chrome 中打开 localhost 地址。 */
 export class DevPortsWidget extends BaseWidgetTemplate {
@@ -110,6 +34,25 @@ export class DevPortsWidget extends BaseWidgetTemplate {
   /** 返回本地服务雷达语义微标左侧翡翠绿射频雷达图标。 */
   override renderEyebrowIcon(): ReactNode {
     return <ServerPortIcon size={12} className="sd-eyebrow-icon-ports shrink-0" />;
+  }
+
+  /** 返回本地服务雷达顶标右侧带呼吸绿点的在线计数胶囊。 */
+  override renderEyebrowTrailing(context: WidgetRenderContext): ReactNode {
+    const count = context.signals["ports.listening"].items.length;
+    const pillClass =
+      count > 0
+        ? "sd-eyebrow-pill sd-eyebrow-pill--ports sd-mono-tabular"
+        : "sd-eyebrow-pill sd-eyebrow-pill--ports-empty sd-mono-tabular";
+    const dotClass = count > 0 ? "sd-eyebrow-dot" : "sd-eyebrow-dot sd-eyebrow-dot--idle";
+
+    return (
+      <span className={pillClass}>
+        <span className={dotClass} aria-hidden="true" />
+        <span>
+          {count} {SCHEMA_WIDGET_CONSTANTS.PORTS_ONLINE_UNIT}
+        </span>
+      </span>
+    );
   }
 
   /** 向右键菜单注入在浏览器中打开、复制地址与可选在 iTerm2 中打开服务目录动作。 */
@@ -158,7 +101,7 @@ export class DevPortsWidget extends BaseWidgetTemplate {
     }
   }
 
-  /** 渲染直接铺设在液态玻璃上的本地监听端口列表。 */
+  /** 渲染柔和内衬行卡风格的本地监听服务端口列表。 */
   renderBody(context: WidgetRenderContext): ReactNode {
     if (
       context.widget.renderMode !== "schema" ||
@@ -178,7 +121,7 @@ export class DevPortsWidget extends BaseWidgetTemplate {
       );
     }
     return (
-      <ul className="sd-widget-scroll m-0 flex h-full min-h-0 list-none flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-0">
+      <ul className="sd-widget-scroll m-0 flex h-full min-h-0 list-none flex-col gap-[5px] overflow-y-auto overflow-x-hidden p-0">
         {ports.map((entry) => (
           <DevPortRow
             key={`${entry.port}-${entry.pid}`}
@@ -197,4 +140,95 @@ export class DevPortsWidget extends BaseWidgetTemplate {
       </ul>
     );
   }
+}
+
+/** 依据监听服务框架或进程名解析 8 档语义彩色微标签修饰后缀。 */
+function resolveFrameworkBadgeModifier(framework: string | null, processName: string): string {
+  const haystack = `${framework ?? ""} ${processName}`.toLowerCase();
+  for (const rule of FRAMEWORK_BADGE_RULES) {
+    if (rule.keywords.some((keyword) => haystack.includes(keyword))) {
+      return rule.modifier;
+    }
+  }
+  return SCHEMA_WIDGET_CONSTANTS.DEFAULT_FRAMEWORK_BADGE_MODIFIER;
+}
+
+/** 渲染单条本机监听服务柔和内衬行卡、大号焦点端口、语义框架微标签与常态操作按钮。 */
+function DevPortRow({
+  entry,
+  showFramework,
+  showProjectLink,
+  isEditing,
+  onOpenChrome,
+  onCopyUrl,
+}: {
+  entry: DevPortSignalItem;
+  showFramework: boolean;
+  showProjectLink: boolean;
+  isEditing: boolean;
+  onOpenChrome: (url: string) => void;
+  onCopyUrl: (url: string) => void;
+}) {
+  const frameworkLabel = entry.framework ?? entry.processName;
+  const frameworkModifier = resolveFrameworkBadgeModifier(entry.framework, entry.processName);
+
+  return (
+    <li
+      data-port={String(entry.port)}
+      className="sd-port-row"
+      onDoubleClick={(event) => {
+        if (isEditing) {
+          return;
+        }
+        event.stopPropagation();
+        onOpenChrome(entry.url);
+      }}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <span className="sd-mono-tabular min-w-[48px] shrink-0 text-[13.5px] leading-[18px] font-semibold sd-text-primary">
+          :{entry.port}
+        </span>
+        {showFramework ? (
+          <span
+            className={`sd-port-framework-badge sd-port-framework-badge--${frameworkModifier} sd-mono-tabular sd-truncate max-w-[84px]`}
+          >
+            {frameworkLabel}
+          </span>
+        ) : null}
+        {showProjectLink ? (
+          <span className="sd-truncate min-w-0 flex-1 text-[11px] leading-[14px] sd-text-secondary">
+            {entry.projectName ?? entry.processName}
+          </span>
+        ) : null}
+      </div>
+      <div className="sd-widget-row-actions">
+        <button
+          type="button"
+          className="sd-quick-btn sd-quick-btn--iterm sd-quick-btn--compact sd-focus-ring"
+          title={SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_ARIA}
+          aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_ARIA} ${entry.url}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpenChrome(entry.url);
+          }}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          <ExternalLinkIcon size={12} />
+        </button>
+        <button
+          type="button"
+          className="sd-quick-btn sd-quick-btn--neutral sd-quick-btn--compact sd-focus-ring"
+          title={SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA}
+          aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA} ${entry.url}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onCopyUrl(entry.url);
+          }}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          <CopyIcon size={12} />
+        </button>
+      </div>
+    </li>
+  );
 }

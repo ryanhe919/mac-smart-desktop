@@ -1,4 +1,4 @@
-// 组装含严格 CSP、19 项 Liquid Glass 变量、工具类与受控 SmartDesktop SDK 的沙箱 srcdoc 文档。
+// 组装含严格 CSP、HTML 壳清洗、19 项 Liquid Glass 变量、Bento 工具类与受控 SDK 的沙箱文档。
 import type { LiquidGlassTokenMap, ThemeState } from "@bridge/types";
 import { resolveLiquidGlassTokens } from "@design-system/themeTokens";
 import { SANDBOX_CONSTANTS, SANDBOX_MESSAGE_TYPES } from "./constants";
@@ -10,6 +10,12 @@ export interface AssembleSandboxDocumentParams {
   theme: ThemeState;
   tokens?: LiquidGlassTokenMap;
   initialState?: Record<string, unknown>;
+}
+
+/** 规范化清洗沙箱 HTML 片段后提取的自定义样式与主体内容结构。 */
+interface NormalizedSandboxHtml {
+  extractedCss: string;
+  bodyHtml: string;
 }
 
 /** 将任意可序列化值安全编码为内联脚本字面量并转义 HTML 敏感字符。 */
@@ -30,29 +36,107 @@ function buildRootTokenDeclarations(tokens: LiquidGlassTokenMap): string {
     .join("\n  ");
 }
 
-/** 生成注入沙箱 iframe 的基础透明 Reset 与 Apple Liquid Glass 视觉工具类样式。 */
-function buildSandboxBaseStyles(tokens: LiquidGlassTokenMap): string {
+/** 从一段 HTML 文本中提取全部内联 style 标签内的 CSS 规则列表。 */
+function collectInlineStyles(fragment: string): string[] {
+  const styles: string[] = [];
+  const regex = new RegExp(
+    SANDBOX_CONSTANTS.STYLE_TAG_PATTERN.source,
+    SANDBOX_CONSTANTS.STYLE_TAG_PATTERN.flags,
+  );
+  for (const match of fragment.matchAll(regex)) {
+    const css = match[1]?.trim();
+    if (css !== undefined && css.length > 0) {
+      styles.push(css);
+    }
+  }
+  return styles;
+}
+
+/** 清洗误含完整 HTML 文档壳的 AI 沙箱片段，保留内联样式、主体与尾部脚本。 */
+export function normalizeSandboxHtml(rawHtml: string): NormalizedSandboxHtml {
+  if (!SANDBOX_CONSTANTS.DOCUMENT_SHELL_DETECT_PATTERN.test(rawHtml)) {
+    return { extractedCss: "", bodyHtml: rawHtml };
+  }
+  const styles: string[] = [];
+  const withoutDoctype = rawHtml.replace(SANDBOX_CONSTANTS.DOCTYPE_STRIP_PATTERN, "");
+  const withoutHead = withoutDoctype.replace(
+    SANDBOX_CONSTANTS.HEAD_BLOCK_PATTERN,
+    (_full, headContent: string) => {
+      styles.push(...collectInlineStyles(headContent));
+      return "";
+    },
+  );
+  const bodyMatch = SANDBOX_CONSTANTS.BODY_BLOCK_PATTERN.exec(withoutHead);
+  let bodyContent = withoutHead;
+  if (bodyMatch !== null) {
+    const innerBody = bodyMatch[1] ?? "";
+    const outsideBody = withoutHead.replace(bodyMatch[0], "");
+    const trailingScripts = outsideBody.match(SANDBOX_CONSTANTS.SCRIPT_TAG_PATTERN) ?? [];
+    bodyContent = `${innerBody}${trailingScripts.join("")}`;
+  }
+  const cleanedBody = bodyContent.replace(SANDBOX_CONSTANTS.SHELL_TAG_STRIP_PATTERN, "").trim();
+  return { extractedCss: styles.join("\n"), bodyHtml: cleanedBody };
+}
+
+/** 生成沙箱内 8 个 Apple WidgetKit Bento 工具类样式（覆盖暗亮与降透明且零嵌套模糊）。 */
+function buildSandboxBentoUtilityStyles(): string[] {
   return [
+    ".sd-bento-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }",
+    ".sd-bento-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }",
+    ".sd-bento-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }",
+    ".sd-bento-tile { border-radius: 12px; padding: 9px 10px; background: rgba(255, 255, 255, 0.055); border: 0.5px solid rgba(255, 255, 255, 0.10); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); backdrop-filter: none; -webkit-backdrop-filter: none; }",
+    '[data-appearance="light"] .sd-bento-tile { background: rgba(255, 255, 255, 0.46); border-color: rgba(15, 23, 42, 0.08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72); }',
+    '[data-reduced-transparency="true"] .sd-bento-tile { background: #26262C; border-color: rgba(255, 255, 255, 0.14); box-shadow: none; }',
+    '[data-reduced-transparency="true"][data-appearance="light"] .sd-bento-tile { background: #EAECEF; border-color: rgba(15, 23, 42, 0.12); box-shadow: none; }',
+    ".sd-hero-value { font-family: var(--sd-font-sans); font-size: 26px; line-height: 30px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: var(--sd-text-primary); }",
+    ".sd-sub-label { font-size: 11px; line-height: 14px; font-weight: 500; color: var(--sd-text-secondary); }",
+    ".sd-accent-pill { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; height: 20px; padding: 0 8px; white-space: nowrap; border-radius: var(--sd-radius-pill); font-size: 11px; font-weight: 500; background: color-mix(in srgb, var(--sd-accent) 18%, transparent); border: 0.5px solid color-mix(in srgb, var(--sd-accent) 38%, transparent); color: var(--sd-text-primary); backdrop-filter: none; -webkit-backdrop-filter: none; }",
+    '[data-appearance="light"] .sd-accent-pill { background: color-mix(in srgb, var(--sd-accent) 12%, transparent); border-color: color-mix(in srgb, var(--sd-accent) 28%, transparent); }',
+    '[data-reduced-transparency="true"] .sd-accent-pill { background: color-mix(in srgb, var(--sd-accent) 26%, #242428); }',
+    '[data-reduced-transparency="true"][data-appearance="light"] .sd-accent-pill { background: color-mix(in srgb, var(--sd-accent) 16%, #F5F5F7); }',
+    ".sd-status-dot { display: inline-block; width: 7px; height: 7px; flex-shrink: 0; border-radius: 9999px; background: var(--sd-success); box-shadow: 0 0 6px color-mix(in srgb, var(--sd-success) 55%, transparent); }",
+    ".sd-status-dot--accent { background: var(--sd-accent); box-shadow: 0 0 6px color-mix(in srgb, var(--sd-accent) 55%, transparent); }",
+    ".sd-status-dot--warning { background: var(--sd-warning); box-shadow: 0 0 6px color-mix(in srgb, var(--sd-warning) 55%, transparent); }",
+    ".sd-status-dot--danger { background: var(--sd-danger); box-shadow: 0 0 6px color-mix(in srgb, var(--sd-danger) 55%, transparent); }",
+    '[data-reduced-transparency="true"] .sd-status-dot { box-shadow: none; }',
+    ".sd-progress-track { width: 100%; height: 6px; border-radius: var(--sd-radius-pill); overflow: hidden; background: rgba(255, 255, 255, 0.10); }",
+    '[data-appearance="light"] .sd-progress-track { background: rgba(15, 23, 42, 0.09); }',
+    '[data-reduced-transparency="true"] .sd-progress-track { background: #32323A; }',
+    '[data-reduced-transparency="true"][data-appearance="light"] .sd-progress-track { background: #DCDCE2; }',
+    ".sd-progress-fill { height: 100%; border-radius: var(--sd-radius-pill); background: linear-gradient(90deg, var(--sd-accent) 0%, color-mix(in srgb, var(--sd-accent) 68%, #ffffff) 100%); }",
+    '[data-appearance="light"] .sd-progress-fill { background: linear-gradient(90deg, var(--sd-accent) 0%, color-mix(in srgb, var(--sd-accent) 78%, #60a5fa) 100%); }',
+    '[data-reduced-transparency="true"] .sd-progress-fill { background: var(--sd-accent); }',
+  ];
+}
+
+/** 生成注入沙箱 iframe 的基础透明 Reset 与 Apple Liquid Glass 全量视觉工具类样式。 */
+function buildSandboxBaseStyles(tokens: LiquidGlassTokenMap, extractedCss: string): string {
+  const baseLines = [
     `:root {\n  color-scheme: dark light;\n  ${buildRootTokenDeclarations(tokens)}\n}`,
     "*, *::before, *::after { box-sizing: border-box; }",
     "html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; color: var(--sd-text-primary); font-family: var(--sd-font-sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; }",
     "body:hover { scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }",
-    ".sd-glass-card { position: relative; border-radius: var(--sd-radius-outer); background: var(--sd-glass-bg-subtle); border: 1px solid var(--sd-glass-specular-border); box-shadow: var(--sd-glass-inner-glow); color: var(--sd-text-primary); }",
-    ".sd-glass-pill { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; border-radius: var(--sd-radius-pill); background: rgba(255, 255, 255, 0.08); border: 0.5px solid rgba(255, 255, 255, 0.14); padding: 3px 10px; color: var(--sd-text-primary); font-size: 12px; line-height: 16px; }",
-    ".sd-glass-inset { border-radius: var(--sd-radius-inner); background: rgba(255, 255, 255, 0.05); border: 0.5px solid rgba(255, 255, 255, 0.09); color: var(--sd-text-primary); }",
+    ".sd-glass-card { position: relative; border-radius: var(--sd-radius-outer); background: var(--sd-glass-bg-subtle); border: 1px solid var(--sd-glass-specular-border); box-shadow: var(--sd-glass-inner-glow); color: var(--sd-text-primary); backdrop-filter: none; -webkit-backdrop-filter: none; }",
+    ".sd-glass-pill { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; border-radius: var(--sd-radius-pill); background: rgba(255, 255, 255, 0.08); border: 0.5px solid rgba(255, 255, 255, 0.14); padding: 3px 10px; color: var(--sd-text-primary); font-size: 12px; line-height: 16px; backdrop-filter: none; -webkit-backdrop-filter: none; }",
+    ".sd-glass-inset { border-radius: var(--sd-radius-inner); background: rgba(255, 255, 255, 0.05); border: 0.5px solid rgba(255, 255, 255, 0.09); color: var(--sd-text-primary); backdrop-filter: none; -webkit-backdrop-filter: none; }",
     '[data-appearance="light"] .sd-glass-pill { background: rgba(15, 23, 42, 0.06); border-color: rgba(15, 23, 42, 0.10); }',
     '[data-appearance="light"] .sd-glass-inset { background: rgba(15, 23, 42, 0.04); border-color: rgba(15, 23, 42, 0.08); }',
     '[data-reduced-transparency="true"] .sd-glass-pill { background: #2C2C32; border-color: rgba(255, 255, 255, 0.20); }',
     '[data-reduced-transparency="true"][data-appearance="light"] .sd-glass-pill { background: #E8E8EC; border-color: rgba(15, 23, 42, 0.16); }',
     '[data-reduced-transparency="true"] .sd-glass-inset { background: #28282D; }',
     '[data-reduced-transparency="true"][data-appearance="light"] .sd-glass-inset { background: #EBECEF; }',
+    ...buildSandboxBentoUtilityStyles(),
     ".sd-mono-tabular { font-family: var(--sd-font-mono); font-variant-numeric: tabular-nums; }",
     ".sd-text-primary { color: var(--sd-text-primary); }",
     ".sd-text-secondary { color: var(--sd-text-secondary); }",
     ".sd-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     '[data-reduced-motion="true"] *, [data-reduced-motion="true"] *::before, [data-reduced-motion="true"] *::after { animation: none !important; transition: none !important; }',
     "@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }",
-  ].join("\n");
+  ];
+  if (extractedCss.length > 0) {
+    baseLines.push(extractedCss);
+  }
+  return baseLines.join("\n");
 }
 
 /** 生成沙箱内自包含的 window.SmartDesktop 受控 SDK 与主题免重载同步脚手架脚本。 */
@@ -154,11 +238,12 @@ function buildSandboxSdkScript(
 })();`;
 }
 
-/** 组装包含严格 CSP、完整 Liquid Glass 样式与受控 SDK 的沙箱 iframe srcdoc 字符串。 */
+/** 组装包含严格 CSP、壳清洗、完整 Liquid Glass 与 Bento 样式及受控 SDK 的沙箱文档。 */
 export function assembleSandboxDocument(params: AssembleSandboxDocumentParams): string {
   const tokens = params.tokens ?? resolveLiquidGlassTokens(params.theme);
   const initialState = params.initialState ?? {};
-  const styleText = buildSandboxBaseStyles(tokens);
+  const normalized = normalizeSandboxHtml(params.html);
+  const styleText = buildSandboxBaseStyles(tokens, normalized.extractedCss);
   const sdkScript = buildSandboxSdkScript(params.channelToken, initialState);
   const { appearance, wallpaperTone, reducedTransparency, reducedMotion } = params.theme;
 
@@ -171,7 +256,7 @@ export function assembleSandboxDocument(params: AssembleSandboxDocumentParams): 
     `<style>${styleText}</style>`,
     `<script>${sdkScript}</script>`,
     "</head>",
-    `<body>${params.html}</body>`,
+    `<body>${normalized.bodyHtml}</body>`,
     "</html>",
   ].join("");
 }

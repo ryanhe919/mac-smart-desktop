@@ -169,6 +169,24 @@ public final class M0SnapshotStore: SnapshotStoring {
         return try updateExistingGeneratedWidget(widget, timestampMs: timestampMs)
     }
 
+    /// 原子校验并应用 AI 布局坐标变更，严格遵循锁定契约并保留既有内容与用户提示词。
+    public func applyAILayout(
+        placements: [String: GridRect],
+        allowMovingLocked: Bool,
+        updatedAtMs: Int64
+    ) throws -> StateSnapshot {
+        let result = try LayoutSolver.applyValidatedPlacements(
+            placements: placements,
+            to: snapshot.widgets,
+            grid: snapshot.grid,
+            allowMovingLocked: allowMovingLocked,
+            updatedAtMs: updatedAtMs
+        )
+        snapshot.widgets = result.updated
+        snapshot.generatedAt = max(snapshot.generatedAt, updatedAtMs)
+        return snapshot
+    }
+
     /// 为新建生成组件求解绕开锁定锚点的合法空位并写入内存快照。
     private func insertNewGeneratedWidget(_ widget: WidgetInstance, timestampMs: Int64) throws -> StateSnapshot {
         let resolution = try LayoutSolver().findPlacement(

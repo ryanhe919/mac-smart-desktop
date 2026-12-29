@@ -55,6 +55,7 @@ public enum LLMConstants {
     public static let agyEffortMedium: String = "medium" // 组件与沙箱代码生成使用的中等推理力度档位
     public static let agyFlagPrintTimeout: String = "--print-timeout" // Antigravity CLI 打印超时参数名
     public static let agyFlagModel: String = "--model" // Antigravity CLI 指定模型覆盖参数名
+    public static let agyFlagAddDir: String = "--add-dir" // Antigravity CLI 授权读取临时截图目录参数名
     public static let agyFlagPrint: String = "--print" // Antigravity CLI 非交互打印模式参数名
     public static let agySuccessStatus: String = "SUCCESS" // Antigravity CLI 响应封包成功状态值
     public static let agyTempDirPrefix: String = "sd-agy-" // Antigravity CLI 独立空临时工作目录前缀
@@ -66,10 +67,17 @@ public enum LLMConstants {
     public static let codexSandboxReadOnly: String = "read-only" // Codex CLI 严格只读沙箱策略值
     public static let codexFlagOutputSchema: String = "--output-schema" // Codex CLI 输出 Schema 文件参数名
     public static let codexFlagOutputFile: String = "-o" // Codex CLI 结构化输出文件路径参数名
+    public static let codexFlagImage: String = "-i" // Codex CLI 传入多模态图像附件路径参数名
     public static let codexFlagModel: String = "--model" // Codex CLI 指定模型覆盖参数名
     public static let codexTempDirPrefix: String = "sd-codex-" // Codex CLI 独立空临时工作目录前缀
     public static let codexSchemaFileName: String = "schema.json" // Codex CLI 临时 Schema 文件名
     public static let codexOutputFileName: String = "output.json" // Codex CLI 临时结构化结果文件名
+    public static let imageMimeTypePNG: String = "image/png" // 离屏可视化审校截图使用的 PNG 媒体类型
+    public static let visualPreviewFilePrefix: String = "visual-preview-" // 临时目录保存多模态截图的文件名前缀
+    public static let visualPreviewFileExtension: String = "png" // 临时目录保存多模态截图的文件扩展名
+    public static let defaultVisualAttachmentFilename: String = "visual-preview-0.png" // 单张可视化审校附件默认文件名
+    public static let openAIContentTypeText: String = "text" // OpenAI 兼容多模态文本内容块类型标识
+    public static let openAIContentTypeImageURL: String = "image_url" // OpenAI 兼容多模态图片链接内容块类型标识
 
     public static let httpMethodGET: String = "GET" // HTTP GET 请求方法
     public static let httpMethodPOST: String = "POST" // HTTP POST 请求方法
@@ -191,6 +199,42 @@ public enum LLMConstants {
     public static let statusMessageThinking: String = "正在理解需求并规划组件…" // 规划器思考阶段状态提示文案
     public static let statusMessageGenerating: String = "正在生成并执行安全审计…" // 规划器生成与校验阶段状态提示文案
     public static let statusMessageReady: String = "桌面小组件已生成就绪" // 规划器完成就绪阶段状态提示文案
+    public static let layoutStatusThinking: String = "正在构思 Bento 桌面布局…" // AI 布局构思阶段广播提示文案
+    public static let layoutStatusVerifying: String = "正在离屏渲染并执行可视化审校…" // AI 布局离屏审校阶段广播提示文案
+    public static let layoutStatusRefiningFormat: String = "视觉评分 %d/100，正在根据截图反馈自动精修…" // AI 布局精修阶段文案模板
+    public static let layoutStatusReadyPassedFormat: String = "布局已通过可视化验证（评分 %d/100）" // AI 布局达标提交提示模板
+    public static let layoutStatusReadyBestFormat: String = "已应用最优 Bento 布局（评分 %d/100）" // AI 布局择优兜底提交提示模板
+    public static let widgetStatusVisualVerifying: String = "正在离屏渲染并审校小组件视觉效果…" // 单组件可视化审校阶段文案
+    public static let widgetStatusVisualRefiningFormat: String = "组件视觉评分 %d/100，正在根据截图反馈自动精修…" // 单组件视觉精修文案模板
+    public static let widgetStatusReadyWithScoreFormat: String = "桌面小组件已通过可视化验证（评分 %d/100）" // 单组件视觉验证通过文案模板
+    public static let widgetStatusReadyUnpassedFormat: String = "桌面小组件已生成（视觉评分 %d/100）" // 单组件审校未达标但已择优落地文案模板
+    public static let visualCritiqueGeometryWeight: Double = 0.45 // 双层视觉融合评分中确定性几何得分权重
+    public static let visualCritiqueVisionWeight: Double = 0.55 // 双层视觉融合评分中多模态视觉评审权重
+    public static let visualCritiqueDOMPenalty: Int = 12 // 降级纯确定性审校时每条 P0 DOM 缺陷扣除分值
+    public static let visualCritiqueP0ScoreCap: Int = 65 // 命中 P0 渲染或几何硬缺陷时的视觉总分封顶值
+    public static let visualCritiqueMaxSummaryLength: Int = 160 // 多模态视觉审校结论摘要最大保留字符数
+    public static let visualDefectCategoryGeometry: String = "geometry" // 确定性几何美学问题使用的缺陷分类标识
+    public static let visualCritiqueTimeoutSeconds: TimeInterval = 30.0 // 单次多模态视觉审校推理超时秒数
+    public static let layoutDesignMaxRounds: Int = 2 // AI 桌面布局可视化闭环最多执行迭代轮次
+    public static let layoutDesignTimeoutSeconds: TimeInterval = 30.0 // 单次 AI 桌面布局方案推理超时秒数
+    public static let visualProviderDeterministic: String = "deterministic" // 无多模态通道时使用的确定性审校标识
+    public static let visualProviderDeterministicDOM: String = "deterministic+dom" // 启用离屏 DOM 体检但无多模态视觉时的标识
+    public static let layoutDecisionTriggerAI: String = "ai_layout_design" // AI 布局设计写入诊断日志的触发标识
+    public static let layoutIntentStrongKeywords: [String] = [
+        "重新排布", "重排", "整理布局", "美化布局", "整理桌面", "美化桌面", "重新排版", "自动排版",
+        "优化布局", "调整布局", "对齐小组件", "对齐组件", "布局优化", "布局美化",
+        "rearrange", "organize layout", "beautify layout", "tidy layout", "clean up layout",
+        "align widgets", "reorganize desktop", "optimize layout",
+    ] // 明确指示桌面重排或美化布局的强意图关键词表
+    public static let layoutIntentBroadKeywords: [String] = ["排版", "bento 布局", "bento布局"] // 排除新建语义后命中布局意图的宽关键词表
+    public static let widgetCreationExcludeKeywords: [String] = [
+        "新建", "创建一个", "做一个", "做个", "生成一个", "加一个", "添加一个",
+        "create a ", "build a ", "make a ", "add a ", "new widget",
+    ] // 指示新建单个功能小组件从而避免误路由到布局重排的排除词表
+    public static let fullDesktopMoveLockedKeywords: [String] = [
+        "整个桌面", "全部", "所有", "整体", "全部重排", "全桌",
+        "all widgets", "entire desktop", "whole desktop", "rearrange all",
+    ] // 用户显式要求重排全部活跃组件（含已锁定锚点）的意图关键词表
     public static let healthDetailReadyPrefix: String = "就绪" // 通道健康检查就绪状态详情前缀
     public static let healthDetailBinaryMissing: String = "未检测到可执行文件" // CLI 未安装或路径无效时的健康状态详情
     public static let healthDetailAPIKeyMissing: String = "未配置 Keychain API Key" // 未保存 Gemini 密钥时的健康状态详情
@@ -210,13 +254,49 @@ public enum LLMConstants {
         system.time. Actions allowlist: open_project_editor, open_in_iterm2, open_in_chrome, reveal_in_finder,
         quick_look_file, copy_text. NEVER use run_shell. Every SmartDesktop.action(...) or schema action MUST appear
         in capabilities.actions.
-        For sandboxHtml inside isolated iframe (CSP default-src 'none'; connect-src 'none'), reuse injected --sd-*
-        Liquid Glass CSS variables and .sd-glass-inset, .sd-glass-pill, .sd-mono-tabular. Keep html/body transparent;
-        NEVER draw opaque solid card boxes or nested backdrop-filter. Use window.SmartDesktop.subscribe/action/storage.
+        Apple WidgetKit Bento Visual Rules for sandboxHtml (inside CSP strict_no_network iframe):
+        - NEVER output <!DOCTYPE>, <html>, <head>, or <body> wrappers; output ONLY clean inner fragment + scoped
+          <style>/<script>.
+        - Actively use injected Bento classes: .sd-bento-grid, .sd-bento-tile, .sd-hero-value, .sd-sub-label,
+          .sd-accent-pill, .sd-status-dot, .sd-progress-track, .sd-progress-fill, .sd-mono-tabular, .sd-truncate,
+          and --sd-* Liquid Glass tokens for bold focal metrics, clear hierarchy, subtle glow, and zero blank voids.
+        - NEVER draw opaque solid card frames, nested outer borders, double outer padding, or nested backdrop-filter.
+        - NEVER overflow or clip content at compact 2x2 or 4x2 sizes; fit cleanly within 100% height/width.
+        - Use window.SmartDesktop.subscribe/action/storage.
         STRICTLY FORBIDDEN: <script src>, <link href>, <iframe>, <object>, <embed>, <form>, fetch, XMLHttpRequest,
         WebSocket, EventSource, sendBeacon, eval, new Function, window.top, window.parent, window.webkit,
         document.cookie, localStorage, sessionStorage, indexedDB, run_shell.
         """ // 生成或微调桌面小组件使用的统一系统提示词模板
+    public static let visualCritiqueSystemPrompt: String = """
+        You are SmartDesktop's Apple Liquid Glass visual design critic. Inspect the attached rendered desktop PNG
+        screenshot and DOM metrics against the 5-dimension 100-point rubric: (1) Rail alignment & zero sawtooth (25),
+        (2) Central wallpaper breathing room (20), (3) Left-right visual balance (20), (4) Bento cohesion & zero
+        1-cell slits (20), (5) Aspect ratio, visual density, zero blank voids, zero text clipping (15).
+        Return ONLY valid JSON matching the schema with overallScore (0..100), passed (overallScore>=82 and zero P0),
+        concise Simplified Chinese summary (<=120 chars), and concrete defects (severity "P0"|"P1"|"P2").
+        """ // 多模态可视化美学审校使用的系统提示词模板
+    public static let visualCritiqueJSONSchema: String = """
+        {"type":"object","additionalProperties":false,"required":["overallScore","passed","summary","defects"],\
+        "properties":{"overallScore":{"type":"integer"},"passed":{"type":"boolean"},"summary":{"type":"string"},\
+        "defects":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["widgetId",\
+        "severity","category","description","suggestion"],"properties":{"widgetId":{"type":["string","null"]},\
+        "severity":{"type":"string","enum":["P0","P1","P2"]},"category":{"type":"string"},\
+        "description":{"type":"string"},"suggestion":{"type":"string"}}}}}}
+        """ // 约束多模态视觉审校返回结构化评分与缺陷列表的紧凑 JSON Schema 字符串
+    public static let layoutDesignSystemPrompt: String = """
+        You are SmartDesktop's Apple Liquid Glass 4-4-4 Bento desktop layout designer on a 12x8 integer grid.
+        Rules: (1) Keep left rail col 0..3 and right rail col 8..11 flush with zero sawtooth staggering and zero
+        1-cell slits; (2) Keep central wallpaper zone col 4..7 x row 2..5 clear; (3) Balance left/right area;
+        (4) Total active cells <= floor(columns*rows*maxCoverageRatio); (5) Zero overlaps, all coords inside grid,
+        every widget min 2x2 and aspect ratio <= 2.5; (6) When allowMovingLocked=false, locked widgets MUST keep
+        their exact original (x,y,w,h). Return ONLY valid JSON matching the schema with all active widgetIds.
+        """ // AI 桌面 Bento 布局设计使用的系统提示词模板
+    public static let layoutDesignJSONSchema: String = """
+        {"type":"object","additionalProperties":false,"required":["placements","rationale"],"properties":{\
+        "placements":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["widgetId",\
+        "x","y","w","h"],"properties":{"widgetId":{"type":"string"},"x":{"type":"integer"},"y":{"type":"integer"},\
+        "w":{"type":"integer"},"h":{"type":"integer"}}}},"rationale":{"type":"string"}}}
+        """ // 约束 AI 桌面布局规划返回完整组件坐标数组的紧凑 JSON Schema 字符串
     public static let generatedWidgetDraftJSONSchema: String = """
         {"type":"object","additionalProperties":false,"required":["title","renderMode","sizeHint","capabilities",\
         "spec","sandboxHtml","rationale"],"properties":{"title":{"type":"string"},"renderMode":{"type":"string",\

@@ -104,3 +104,64 @@ export function GlobeIcon({ size = 14, className }: IconProps) {
     </svg>
   );
 }
+
+/** 渲染倒计时与时间类声明式积木标题使用的时钟线性图标。 */
+export function ClockIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="8" cy="8" r="5.8" />
+      <path d="M8 4.8V8l2.2 1.6" />
+    </svg>
+  );
+}
+
+/** 渲染统计指标与趋势类声明式积木标题使用的柱状图表线性图标。 */
+export function ChartIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M3 13V9.5M8 13V5.5M13 13V3.2M2 13h12" />
+    </svg>
+  );
+}
+
+/** 渲染工作流主线芯片右侧指向提示使用的极细右向折角箭头图标。 */
+export function ChevronRightIcon({ size = 10, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M6 3.5 10.5 8 6 12.5" />
+    </svg>
+  );
+}

@@ -29,6 +29,28 @@ extension DesktopStateService {
         return snapshot
     }
 
+    /// 原子校验并持久化 AI 布局坐标变更至 SQLite，完整保留既有锁定标记、内容与用户提示词。
+    @discardableResult
+    public func applyAILayout(
+        placements: [String: GridRect],
+        allowMovingLocked: Bool,
+        updatedAtMs: Int64
+    ) throws -> StateSnapshot {
+        let result = try LayoutSolver.applyValidatedPlacements(
+            placements: placements,
+            to: snapshot.widgets,
+            grid: snapshot.grid,
+            allowMovingLocked: allowMovingLocked,
+            updatedAtMs: updatedAtMs
+        )
+        if !result.changed.isEmpty {
+            try widgetRepository.upsertBatch(result.changed)
+        }
+        snapshot.widgets = result.updated
+        snapshot.generatedAt = max(snapshot.generatedAt, updatedAtMs)
+        return snapshot
+    }
+
     /// 持久化并推送 AI 或规则引擎生成的最新上下文简报至 context_snapshots 表与权威快照。
     @discardableResult
     public func updateContextBrief(

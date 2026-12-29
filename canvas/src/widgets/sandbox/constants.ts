@@ -22,6 +22,13 @@ export const SANDBOX_CONSTANTS = {
   ERROR_MSG_ACTION_DENIED: "沙箱组件未声明该安全动作的调用权限", // 越权调用未声明安全动作时的错误提示
   FALLBACK_TOKEN_RADIX: 36, // 无 crypto.randomUUID 环境生成回退随机令牌的进制基数
   FALLBACK_TOKEN_SLICE_START: 2, // 截取回退随机小数字符串的起始偏移量
+  DOCUMENT_SHELL_DETECT_PATTERN: /<!doctype|<html\b|<head\b|<body\b/i, // 检测 AI 沙箱片段是否误含完整 HTML 文档壳的正则
+  DOCTYPE_STRIP_PATTERN: /<!doctype[^>]*>/gi, // 剥离冗余 DOCTYPE 声明的正则
+  HEAD_BLOCK_PATTERN: /<head\b[^>]*>([\s\S]*?)<\/head>/gi, // 提取并剥离冗余 head 文档块的正则
+  BODY_BLOCK_PATTERN: /<body\b[^>]*>([\s\S]*?)<\/body>/i, // 提取冗余 body 壳内部业务主体的正则
+  STYLE_TAG_PATTERN: /<style\b[^>]*>([\s\S]*?)<\/style>/gi, // 提取文档壳内联 style 标签样式内容的正则
+  SCRIPT_TAG_PATTERN: /<script\b[^>]*>[\s\S]*?<\/script>/gi, // 提取文档壳尾部游离 script 标签的正则
+  SHELL_TAG_STRIP_PATTERN: /<\/?(?:html|head|body)\b[^>]*>/gi, // 剥离残留 html、head 与 body 开闭标签的正则
 } as const;
 
 /** 宿主画布与沙箱 iframe 双向 postMessage 通信消息类型常量表。 */

@@ -34,6 +34,13 @@ public protocol SnapshotStoring: AnyObject, Sendable {
     /// 落位新建生成组件或原地微调已有组件内容并持久化返回最新全量状态快照。
     func upsertGeneratedWidget(_ widget: WidgetInstance, isNew: Bool) throws -> StateSnapshot
 
+    /// 原子提交经视觉验证的 AI 布局坐标变更并按锁定契约保留既有内容与锁态。
+    func applyAILayout(
+        placements: [String: GridRect],
+        allowMovingLocked: Bool,
+        updatedAtMs: Int64
+    ) throws -> StateSnapshot
+
     /// 更新快照中的主题与无障碍状态并返回生效的主题模型。
     @discardableResult
     func updateTheme(_ theme: ThemeState) -> ThemeState

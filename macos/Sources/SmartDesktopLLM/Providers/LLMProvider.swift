@@ -2,15 +2,34 @@
 import Foundation
 import SmartDesktopCore
 
-/// 标识交由大模型网关路由执行的四类业务推理任务类型。
+/// 标识交由大模型网关路由执行的五类业务推理任务类型。
 public enum LLMTaskKind: String, Codable, Sendable, CaseIterable, Equatable {
     case contextSummarize = "context_summarize"
     case layoutPlan = "layout_plan"
     case widgetSchemaGen = "widget_schema_gen"
     case widgetSandboxCodeGen = "widget_sandbox_code_gen"
+    case visualReview = "visual_review"
 }
 
-/// 封装发往任意大模型通道的强类型提示词、结构化 Schema 与超时请求参数。
+/// 封装随多模态大模型请求一同传递的脱敏图像字节、媒体类型与文件名。
+public struct LLMImageAttachment: Sendable, Equatable {
+    public let data: Data
+    public let mimeType: String
+    public let filename: String
+
+    /// 使用图像字节数据、MIME 类型与建议文件名初始化多模态图像附件。
+    public init(
+        data: Data,
+        mimeType: String = LLMConstants.imageMimeTypePNG,
+        filename: String = LLMConstants.defaultVisualAttachmentFilename
+    ) {
+        self.data = data
+        self.mimeType = mimeType
+        self.filename = filename
+    }
+}
+
+/// 封装发往任意大模型通道的强类型提示词、结构化 Schema、超时与可选图像附件请求参数。
 public struct LLMRequest: Sendable, Equatable {
     public let taskKind: LLMTaskKind
     public let systemPrompt: String
@@ -18,15 +37,17 @@ public struct LLMRequest: Sendable, Equatable {
     public let jsonSchema: String?
     public let timeoutSeconds: TimeInterval
     public let preferredModel: String?
+    public let attachments: [LLMImageAttachment]
 
-    /// 使用任务类型、系统与用户提示词及可选结构化 Schema 初始化推理请求。
+    /// 使用任务类型、系统与用户提示词及可选结构化 Schema 与多模态图像附件初始化推理请求。
     public init(
         taskKind: LLMTaskKind,
         systemPrompt: String,
         userPrompt: String,
         jsonSchema: String? = nil,
         timeoutSeconds: TimeInterval = LLMConstants.defaultRequestTimeoutSeconds,
-        preferredModel: String? = nil
+        preferredModel: String? = nil,
+        attachments: [LLMImageAttachment] = []
     ) {
         self.taskKind = taskKind
         self.systemPrompt = systemPrompt
@@ -34,6 +55,7 @@ public struct LLMRequest: Sendable, Equatable {
         self.jsonSchema = jsonSchema
         self.timeoutSeconds = timeoutSeconds
         self.preferredModel = preferredModel
+        self.attachments = attachments
     }
 
     /// 合并系统约束与用户指令供单提示词 CLI 通道非交互执行使用。
@@ -234,5 +256,27 @@ enum LLMProviderSupport {
     /// 计算起始时间与结束时间之间的非负毫秒耗时整数。
     static func elapsedMilliseconds(since startMs: Int64, nowMs: Int64) -> Int {
         Int(max(0, nowMs - startMs))
+    }
+
+    /// 将请求附带的全部多模态图像写入隔离临时目录并返回按序排列的磁盘文件地址。
+    static func writeAttachments(_ attachments: [LLMImageAttachment], in tempDir: URL) throws -> [URL] {
+        var urls: [URL] = []
+        for (index, attachment) in attachments.enumerated() {
+            let safeName = sanitizedAttachmentFilename(attachment.filename, index: index)
+            let fileURL = tempDir.appendingPathComponent(safeName)
+            try attachment.data.write(to: fileURL, options: .atomic)
+            urls.append(fileURL)
+        }
+        return urls
+    }
+
+    /// 清洗附件文件名防止路径穿越，空名或非法名回退至标准预览文件名。
+    private static func sanitizedAttachmentFilename(_ raw: String, index: Int) -> String {
+        let base = URL(fileURLWithPath: raw).lastPathComponent
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !base.isEmpty, base != ".", base != ".." else {
+            return "\(LLMConstants.visualPreviewFilePrefix)\(index).\(LLMConstants.visualPreviewFileExtension)"
+        }
+        return base
     }
 }

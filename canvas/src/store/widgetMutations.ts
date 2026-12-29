@@ -34,7 +34,12 @@ function mergeWidgetPersistedState(
 ): WidgetInstance[] {
   return widgets.map((item) =>
     item.id === widgetId
-      ? { ...item, state: { ...item.state, ...statePatch }, updatedAt, lastInteractedAt: updatedAt }
+      ? {
+          ...item,
+          state: { ...item.state, ...statePatch },
+          updatedAt,
+          lastInteractedAt: updatedAt,
+        }
       : item,
   );
 }
@@ -86,7 +91,10 @@ export function useWidgetLayoutMutations(deps: WidgetMutationDeps) {
         setSnapshot((prev) =>
           prev === null
             ? null
-            : { ...prev, widgets: replaceActiveWidget(prev.widgets, result.widget) },
+            : {
+                ...prev,
+                widgets: replaceActiveWidget(prev.widgets, result.widget),
+              },
         );
       });
     },
@@ -104,7 +112,10 @@ export function useWidgetLayoutMutations(deps: WidgetMutationDeps) {
         setSnapshot((prev) =>
           prev === null
             ? null
-            : { ...prev, widgets: replaceActiveWidget(prev.widgets, result.widget) },
+            : {
+                ...prev,
+                widgets: replaceActiveWidget(prev.widgets, result.widget),
+              },
         );
       });
     },
@@ -114,7 +125,9 @@ export function useWidgetLayoutMutations(deps: WidgetMutationDeps) {
   const archiveWidget = useCallback(
     async (widgetId: string): Promise<void> => {
       await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
-        const result = await client.request(BRIDGE_METHODS.WIDGET_ARCHIVE, { widgetId });
+        const result = await client.request(BRIDGE_METHODS.WIDGET_ARCHIVE, {
+          widgetId,
+        });
         setSnapshot(result.snapshot);
       });
     },
@@ -124,7 +137,10 @@ export function useWidgetLayoutMutations(deps: WidgetMutationDeps) {
   const restoreWidget = useCallback(
     async (widgetId: string, locked: boolean): Promise<void> => {
       await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
-        const result = await client.request(BRIDGE_METHODS.WIDGET_RESTORE, { widgetId, locked });
+        const result = await client.request(BRIDGE_METHODS.WIDGET_RESTORE, {
+          widgetId,
+          locked,
+        });
         setSnapshot(result.snapshot);
       });
     },
@@ -134,14 +150,22 @@ export function useWidgetLayoutMutations(deps: WidgetMutationDeps) {
   const deleteWidget = useCallback(
     async (widgetId: string): Promise<void> => {
       await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
-        const result = await client.request(BRIDGE_METHODS.WIDGET_DELETE, { widgetId });
+        const result = await client.request(BRIDGE_METHODS.WIDGET_DELETE, {
+          widgetId,
+        });
         setSnapshot(result.snapshot);
       });
     },
     [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
   );
 
-  return { toggleWidgetLock, updateWidgetPlacement, archiveWidget, restoreWidget, deleteWidget };
+  return {
+    toggleWidgetLock,
+    updateWidgetPlacement,
+    archiveWidget,
+    restoreWidget,
+    deleteWidget,
+  };
 }
 
 /** 构造小组件私有状态回写与白名单安全原生动作调用回调。 */
@@ -180,7 +204,10 @@ export function useWidgetInteractionActions(
   const invokeAction = useCallback(
     async (widgetId: string, action: SafeAction): Promise<void> => {
       try {
-        await client.request(BRIDGE_METHODS.ACTION_INVOKE, { widgetId, action });
+        await client.request(BRIDGE_METHODS.ACTION_INVOKE, {
+          widgetId,
+          action,
+        });
       } catch (error: unknown) {
         const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
         canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, {
@@ -195,7 +222,33 @@ export function useWidgetInteractionActions(
   return { updateWidgetState, invokeAction };
 }
 
-/** 构造提交自然语言新建或微调小组件需求的异步 RPC 回调与提交状态管理。 */
+/** 合并权威响应快照并在整桌布局重排时保留已下发的审校评分反馈文案。 */
+function applyPromptResultSnapshot(
+  prev: StateSnapshot | null,
+  resultWidgetId: string,
+  nextSnapshot: StateSnapshot,
+): StateSnapshot {
+  if (resultWidgetId !== STORE_CONSTANTS.LAYOUT_PLAN_WIDGET_ID) {
+    return nextSnapshot;
+  }
+  const hasIncomingMessage =
+    nextSnapshot.plannerStatus.message !== null && nextSnapshot.plannerStatus.message.length > 0;
+  if (hasIncomingMessage || prev === null || prev.plannerStatus.message === null) {
+    return nextSnapshot;
+  }
+  return {
+    ...nextSnapshot,
+    plannerStatus: {
+      ...nextSnapshot.plannerStatus,
+      state: "ready",
+      targetWidgetId: STORE_CONSTANTS.LAYOUT_PLAN_WIDGET_ID,
+      message: prev.plannerStatus.message,
+      errorCode: null,
+    },
+  };
+}
+
+/** 构造提交自然语言新建、微调或整桌布局美化需求的异步 RPC 回调与提交状态管理。 */
 export function usePromptSubmissionAction(
   client: BridgeClient,
   setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
@@ -215,7 +268,7 @@ export function usePromptSubmissionAction(
         const params =
           targetWidgetId === undefined ? { prompt: trimmed } : { prompt: trimmed, targetWidgetId };
         const result = await client.request(BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT, params);
-        setSnapshot(result.snapshot);
+        setSnapshot((prev) => applyPromptResultSnapshot(prev, result.widgetId, result.snapshot));
         setTweakTargetWidgetId(null);
         setPromptErrorMessage(null);
         return true;

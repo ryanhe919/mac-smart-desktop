@@ -1,9 +1,10 @@
-// 渲染 Apple Floating Pill Glass 风格的 Smart Prompt Bar，支持一句话新建、组件原位微调与进度反馈。
+// 渲染 Apple Floating Pill Glass 风格的 Smart Prompt Bar，支持一句话新建、组件原位微调与审校反馈。
 import type { PlannerStatusPayload, WidgetInstance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
 import { ArchiveIcon, CloseIcon, RefreshIcon, SparklesIcon } from "@design-system/Icons";
 import { type FormEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { CANVAS_CONSTANTS } from "../../constants";
+import { PromptStatusPill, usePromptStatusVisible } from "./PromptStatusPill";
 import { PROMPT_BAR_CONSTANTS, PROMPT_SUGGESTIONS } from "./constants";
 
 /** Smart Prompt Bar 智能需求输入条组件属性契约。 */
@@ -31,35 +32,6 @@ function resolvePlaceholder(targetWidget: WidgetInstance | null): string {
     return `${PROMPT_BAR_CONSTANTS.TWEAK_PLACEHOLDER_PREFIX}${previousPrompt}${PROMPT_BAR_CONSTANTS.TWEAK_PLACEHOLDER_SUFFIX}`;
   }
   return PROMPT_BAR_CONSTANTS.TWEAK_FALLBACK_PLACEHOLDER;
-}
-
-/** 解析当前规划器处于思考或生成阶段时的状态提示文案。 */
-function resolveBusyStatusText(plannerStatus: PlannerStatusPayload): string {
-  if (plannerStatus.message !== null && plannerStatus.message.length > 0) {
-    return plannerStatus.message;
-  }
-  return plannerStatus.state === "generating"
-    ? PROMPT_BAR_CONSTANTS.STATUS_GENERATING_FALLBACK
-    : PROMPT_BAR_CONSTANTS.STATUS_THINKING_FALLBACK;
-}
-
-/** 渲染规划器处于思考或生成阶段时的实时状态提示胶囊。 */
-function PromptStatusPill({ text }: { text: string }) {
-  return (
-    <output
-      aria-live="polite"
-      data-hit-region="true"
-      data-hit-id={PROMPT_BAR_CONSTANTS.STATUS_HIT_REGION_ID}
-      data-corner-radius={String(PROMPT_BAR_CONSTANTS.CORNER_RADIUS_PX)}
-      data-glass-style={PROMPT_BAR_CONSTANTS.GLASS_STYLE}
-      className="sd-glass-pill sd-prompt-status-pill pointer-events-auto"
-    >
-      <span className="sd-prompt-status-dot" aria-hidden="true" />
-      <span className="sd-truncate text-[11.5px] leading-[16px] font-medium sd-text-primary">
-        {text}
-      </span>
-    </output>
-  );
 }
 
 /** 渲染规划失败时的脱敏错误反馈条与一键重试按钮。 */
@@ -265,6 +237,7 @@ export function SmartPromptBar(props: SmartPromptBarProps) {
   const [lastAttempt, setLastAttempt] = useState<LastPromptAttempt | null>(null);
   const isBusy =
     isSubmitting || plannerStatus.state === "thinking" || plannerStatus.state === "generating";
+  const showStatusPill = usePromptStatusVisible(plannerStatus, isSubmitting);
   const activeError =
     errorMessage ??
     (plannerStatus.state === "error"
@@ -302,9 +275,9 @@ export function SmartPromptBar(props: SmartPromptBarProps) {
     : "sd-hud-bar sd-hud-bar--visible sd-prompt-bar pointer-events-auto w-full justify-between gap-2.5";
 
   return (
-    <div className="pointer-events-none flex w-full max-w-[680px] flex-col items-center gap-2">
-      {isBusy ? (
-        <PromptStatusPill text={resolveBusyStatusText(plannerStatus)} />
+    <div className="pointer-events-none flex w-full max-w-[680px] flex-col items-center gap-2.5">
+      {showStatusPill ? (
+        <PromptStatusPill plannerStatus={plannerStatus} isSubmitting={isSubmitting} />
       ) : activeError !== null ? (
         <PromptErrorBanner
           errorText={activeError}

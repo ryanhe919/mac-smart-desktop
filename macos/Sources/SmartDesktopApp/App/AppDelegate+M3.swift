@@ -199,8 +199,8 @@ extension AppDelegate {
         }
     }
 
-    /// 检测当前进程是否处于单元测试或 CI 无头环境以避免意外弹出引导窗口。
-    private static func isRunningInHeadlessTestEnvironment() -> Bool {
+    /// 检测当前进程是否处于单元测试或 CI 无头环境以避免意外弹出引导窗口或离屏渲染。
+    static func isRunningInHeadlessTestEnvironment() -> Bool {
         let env = ProcessInfo.processInfo.environment
         if AppConstants.headlessEnvKeys.contains(where: { env[$0] != nil }) {
             return true

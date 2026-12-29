@@ -1,4 +1,4 @@
-// 实现临时收件浮岛小组件子类，支持按类型着色文件芯片、常态可见快捷操作与 Quick Look 预览。
+// 实现临时收件浮岛小组件子类，支持分类渐变徽标、双形态自适应卡片与 Quick Look 预览。
 import type { InboxSignalItem, SizeHint, WidgetInstance } from "@bridge/types";
 import {
   CopyIcon,
@@ -21,7 +21,7 @@ import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
 /** 最近文件芯片分类视觉样式类型。 */
 type InboxChipCategory = "screenshot" | "pdf" | "generic";
 
-/** 渲染近期下载与截图临时收件浮岛并响应芯片单击/行双击 Quick Look 与 Finder 定位。 */
+/** 渲染近期下载与截图临时收件浮岛并支持窄方砖与宽卡双形态自适应布局。 */
 export class InboxDockWidget extends BaseWidgetTemplate {
   readonly templateId = "inbox_dock" as const;
   override readonly defaultSizeHint: SizeHint = "S";
@@ -44,6 +44,19 @@ export class InboxDockWidget extends BaseWidgetTemplate {
   /** 返回收件浮岛语义微标左侧天蓝收件箱图标。 */
   override renderEyebrowIcon(): ReactNode {
     return <InboxIcon size={12} className="sd-eyebrow-icon-inbox shrink-0" />;
+  }
+
+  /** 返回收件浮岛顶标右侧最近文件数量微标。 */
+  override renderEyebrowTrailing(context: WidgetRenderContext): ReactNode {
+    const count = selectInboxItems(context).length;
+    if (count === 0) {
+      return null;
+    }
+    return (
+      <span className="sd-eyebrow-pill sd-eyebrow-pill--inbox sd-mono-tabular">
+        {count} {SCHEMA_WIDGET_CONSTANTS.INBOX_COUNT_UNIT}
+      </span>
+    );
   }
 
   /** 向右键菜单注入在 Finder 中显示与复制文件路径动作。 */
@@ -80,7 +93,7 @@ export class InboxDockWidget extends BaseWidgetTemplate {
     }
   }
 
-  /** 渲染直接铺设在液态玻璃上的近期下载与截图列表。 */
+  /** 渲染富媒体内衬卡列表并根据网格宽度自适应窄方砖或宽卡操作形态。 */
   renderBody(context: WidgetRenderContext): ReactNode {
     if (
       context.widget.renderMode !== "schema" ||
@@ -88,10 +101,14 @@ export class InboxDockWidget extends BaseWidgetTemplate {
     ) {
       return null;
     }
-    const { maxItems, kinds } = context.widget.spec.config;
-    const filtered = context.signals["inbox.recent"].items
-      .filter((item) => kinds.includes(item.kind))
-      .slice(0, maxItems);
+    const isNarrow = context.widget.grid.w <= SCHEMA_WIDGET_CONSTANTS.INBOX_NARROW_GRID_W;
+    const limit = isNarrow
+      ? Math.min(
+          context.widget.spec.config.maxItems,
+          SCHEMA_WIDGET_CONSTANTS.INBOX_NARROW_MAX_ITEMS,
+        )
+      : context.widget.spec.config.maxItems;
+    const filtered = selectInboxItems(context).slice(0, limit);
     if (filtered.length === 0) {
       return (
         <WidgetEmptyState
@@ -102,11 +119,12 @@ export class InboxDockWidget extends BaseWidgetTemplate {
       );
     }
     return (
-      <ul className="sd-widget-scroll m-0 flex h-full min-h-0 list-none flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-0">
+      <ul className="sd-widget-scroll m-0 flex h-full min-h-0 list-none flex-col gap-[5px] overflow-y-auto overflow-x-hidden p-0">
         {filtered.map((item) => (
           <InboxFileRow
             key={item.id}
             item={item}
+            isNarrow={isNarrow}
             isEditing={context.isEditing}
             onQuickLook={(filePath) => {
               void context.invokeAction({ type: "quick_look_file", filePath });
@@ -132,7 +150,14 @@ function formatFileSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / SCHEMA_WIDGET_CONSTANTS.BYTES_PER_KB))} KB`;
 }
 
-/** 依据文件来源与扩展名判定彩色芯片分类。 */
+/** 将文件扩展名与体积组合为紧凑大写等宽元信息文案。 */
+function formatFileMeta(item: InboxSignalItem): string {
+  const ext =
+    item.fileExtension.trim().toUpperCase() || SCHEMA_WIDGET_CONSTANTS.DEFAULT_FILE_EXT_LABEL;
+  return `${ext}${SCHEMA_WIDGET_CONSTANTS.PROJECT_BADGE_SEPARATOR}${formatFileSize(item.sizeBytes)}`;
+}
+
+/** 依据文件来源与扩展名判定彩色渐变徽标分类。 */
 function resolveInboxChipCategory(item: InboxSignalItem): InboxChipCategory {
   if (item.kind === "screenshot") {
     return "screenshot";
@@ -143,7 +168,7 @@ function resolveInboxChipCategory(item: InboxSignalItem): InboxChipCategory {
   return "generic";
 }
 
-/** 依据文件分类渲染对应的 13px 线性图标。 */
+/** 依据文件分类渲染对应的 13px 白色线性图标。 */
 function renderInboxChipIcon(category: InboxChipCategory): ReactNode {
   switch (category) {
     case "screenshot":
@@ -155,25 +180,40 @@ function renderInboxChipIcon(category: InboxChipCategory): ReactNode {
   }
 }
 
-/** 渲染单条近期下载或截图无边框行项、分类彩色文件芯片与常态可单击操作按钮。 */
+/** 按模板配置筛选最近文件列表并遵循最大数量上限。 */
+function selectInboxItems(context: WidgetRenderContext): InboxSignalItem[] {
+  if (context.widget.renderMode !== "schema" || context.widget.spec.template !== "inbox_dock") {
+    return [];
+  }
+  const { kinds } = context.widget.spec.config;
+  return context.signals["inbox.recent"].items.filter((item) => kinds.includes(item.kind));
+}
+
+/** 渲染单条近期下载或截图富媒体内衬卡与自适应操作按钮区。 */
 function InboxFileRow({
   item,
+  isNarrow,
   isEditing,
   onQuickLook,
   onRevealFinder,
   onCopyPath,
 }: {
   item: InboxSignalItem;
+  isNarrow: boolean;
   isEditing: boolean;
   onQuickLook: (filePath: string) => void;
   onRevealFinder: (filePath: string) => void;
   onCopyPath: (filePath: string) => void;
 }) {
   const chipCategory = resolveInboxChipCategory(item);
+  const cardClass = isNarrow ? "sd-inbox-card sd-inbox-card--narrow" : "sd-inbox-card";
+  const actionsClass = isNarrow ? "sd-inbox-hover-dock" : "sd-widget-row-actions";
+  const btnSizeClass = isNarrow ? "sd-quick-btn--compact" : "";
+
   return (
     <li
       data-inbox-id={item.id}
-      className="sd-widget-row"
+      className={cardClass}
       onDoubleClick={(event) => {
         if (isEditing) {
           return;
@@ -182,33 +222,33 @@ function InboxFileRow({
         onQuickLook(item.path);
       }}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <button
-          type="button"
-          className={`sd-inbox-chip sd-inbox-chip--${chipCategory} sd-focus-ring`}
-          title={SCHEMA_WIDGET_CONSTANTS.ACTION_QUICK_LOOK_ARIA}
-          aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_QUICK_LOOK_ARIA} ${item.name}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            onQuickLook(item.path);
-          }}
-          onDoubleClick={(event) => event.stopPropagation()}
-        >
+      <button
+        type="button"
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left sd-focus-ring"
+        title={SCHEMA_WIDGET_CONSTANTS.ACTION_QUICK_LOOK_ARIA}
+        aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_QUICK_LOOK_ARIA} ${item.name}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onQuickLook(item.path);
+        }}
+        onDoubleClick={(event) => event.stopPropagation()}
+      >
+        <span className={`sd-inbox-chip sd-inbox-chip--${chipCategory}`} aria-hidden="true">
           {renderInboxChipIcon(chipCategory)}
-        </button>
-        <span className="sd-truncate min-w-0 flex-1 text-[12px] leading-[16px] sd-text-primary">
-          {item.name}
         </span>
-      </div>
-      <div className="sd-widget-row-meta">
-        <span className="sd-mono-tabular text-[11px] leading-[14px] sd-text-secondary">
-          {formatFileSize(item.sizeBytes)}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="sd-truncate text-[12px] leading-[15px] font-semibold sd-text-primary">
+            {item.name}
+          </span>
+          <span className="sd-truncate sd-mono-tabular text-[10px] leading-[13px] sd-text-secondary">
+            {formatFileMeta(item)}
+          </span>
         </span>
-      </div>
-      <div className="sd-widget-row-actions">
+      </button>
+      <div className={actionsClass}>
         <button
           type="button"
-          className="sd-quick-btn sd-quick-btn--inbox sd-focus-ring"
+          className={`sd-quick-btn sd-quick-btn--inbox ${btnSizeClass} sd-focus-ring`}
           title={SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_LABEL}
           aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_ARIA} ${item.name}`}
           onClick={(event) => {
@@ -221,7 +261,7 @@ function InboxFileRow({
         </button>
         <button
           type="button"
-          className="sd-quick-btn sd-quick-btn--neutral sd-focus-ring"
+          className={`sd-quick-btn sd-quick-btn--neutral ${btnSizeClass} sd-focus-ring`}
           title={SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA}
           aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA} ${item.name}`}
           onClick={(event) => {

@@ -5,34 +5,59 @@ import SmartDesktopCore
 
 /// 实现异步 widget.submitPrompt 全链路编排并实时发射规划器各阶段进度状态。
 public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
-    private let store: any SnapshotStoring
-    private let gateway: LLMGateway
-    private let promptBuilder: PromptTemplateBuilder
-    private let auditor: SandboxCodeAuditor
-    private let clock: any ClockProtocol
-    private let logger = AppLogger.logger(for: .llm)
+    let store: any SnapshotStoring
+    let gateway: LLMGateway
+    let promptBuilder: PromptTemplateBuilder
+    let auditor: SandboxCodeAuditor
+    let clock: any ClockProtocol
+    let visualVerifier: (any VisualVerifying)?
+    let critiqueService: VisualCritiqueService
+    let layoutDesignService: AILayoutDesignService
+    let diagnosticsRecorder: DiagnosticsRecorder?
+    let logger = AppLogger.logger(for: .llm)
 
-    /// 使用权威状态存储、大模型网关、提示词构建器、安全审计器与时钟初始化生成服务。
+    /// 使用权威状态存储、大模型网关、提示词构建器、安全审计器及可选视觉审校依赖初始化生成服务。
     public init(
         store: any SnapshotStoring,
         gateway: LLMGateway,
         promptBuilder: PromptTemplateBuilder = PromptTemplateBuilder(),
         auditor: SandboxCodeAuditor = SandboxCodeAuditor(),
-        clock: any ClockProtocol = SystemClock()
+        clock: any ClockProtocol = SystemClock(),
+        visualVerifier: (any VisualVerifying)? = nil,
+        critiqueService: VisualCritiqueService? = nil,
+        layoutDesignService: AILayoutDesignService? = nil,
+        diagnosticsRecorder: DiagnosticsRecorder? = nil
     ) {
         self.store = store
         self.gateway = gateway
         self.promptBuilder = promptBuilder
         self.auditor = auditor
         self.clock = clock
+        self.visualVerifier = visualVerifier
+        let resolvedCritique = critiqueService ?? VisualCritiqueService(
+            gateway: gateway,
+            visualVerifier: visualVerifier
+        )
+        self.critiqueService = resolvedCritique
+        self.layoutDesignService = layoutDesignService ?? AILayoutDesignService(
+            store: store,
+            gateway: gateway,
+            critiqueService: resolvedCritique,
+            diagnosticsRecorder: diagnosticsRecorder,
+            clock: clock
+        )
+        self.diagnosticsRecorder = diagnosticsRecorder
     }
 
-    /// 异步执行新建或微调桌面小组件完整链路并返回更新后的权威状态快照。
+    /// 异步执行布局重排路由、新建或微调桌面小组件完整链路并返回更新后的权威状态快照。
     public func handlePrompt(
         requestId: String,
         params: WidgetSubmitPromptParams,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async throws -> WidgetSubmitPromptResult {
+        if params.targetWidgetId == nil && Self.isLayoutDesignIntent(params.prompt) {
+            return try await routeToLayoutDesign(requestId: requestId, prompt: params.prompt, onStatus: onStatus)
+        }
         await emitStatus(
             PlannerStatusPayload(
                 state: .thinking,
@@ -61,7 +86,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         }
     }
 
-    /// 串联上下文读取、模型生成审计、组件落位落盘与就绪事件推送主流程。
+    /// 串联上下文读取、模型生成审计、可选视觉自检精修、组件落盘与就绪事件推送主流程。
     private func runGenerationPipeline(
         requestId: String,
         params: WidgetSubmitPromptParams,
@@ -78,23 +103,49 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
                 await self?.emitGenerating(requestId: requestId, targetId: params.targetWidgetId, onStatus: onStatus)
             }
         )
-        let widget = assembleWidgetInstance(
+        let initialWidget = assembleWidgetInstance(
             verified: verified,
             prompt: params.prompt,
             existing: targetWidget,
             timestampMs: clock.nowTimestampMs()
         )
-        _ = try await persistGeneratedWidget(widget, isNew: targetWidget == nil)
+        let outcome = await verifyAndRefineWidgetIfEnabled(
+            requestId: requestId,
+            initialWidget: initialWidget,
+            context: context,
+            snapshot: snapshot,
+            targetWidget: targetWidget,
+            onStatus: onStatus
+        )
+        _ = try await persistGeneratedWidget(outcome.widget, isNew: targetWidget == nil)
+        return await finishWidgetGeneration(requestId: requestId, outcome: outcome, onStatus: onStatus)
+    }
+
+    /// 发射单组件生成就绪状态并根据审校通过状态区分提示文案后返回最新权威状态快照。
+    private func finishWidgetGeneration(
+        requestId: String,
+        outcome: WidgetVisualCheckOutcome,
+        onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
+    ) async -> WidgetSubmitPromptResult {
+        let readyMessage: String
+        if let report = outcome.report {
+            let format = report.passed
+                ? LLMConstants.widgetStatusReadyWithScoreFormat
+                : LLMConstants.widgetStatusReadyUnpassedFormat
+            readyMessage = String(format: format, report.overallScore)
+        } else {
+            readyMessage = LLMConstants.statusMessageReady
+        }
         await emitStatus(
             PlannerStatusPayload(
                 state: .ready,
                 requestId: requestId,
-                targetWidgetId: widget.id,
-                message: LLMConstants.statusMessageReady
+                targetWidgetId: outcome.widget.id,
+                message: readyMessage
             ),
             onStatus: onStatus
         )
-        return WidgetSubmitPromptResult(widgetId: widget.id, snapshot: await currentAuthoritativeSnapshot())
+        return WidgetSubmitPromptResult(widgetId: outcome.widget.id, snapshot: await currentAuthoritativeSnapshot())
     }
 
     /// 发射进入生成与静态安全审计阶段的规划器状态事件。
@@ -133,7 +184,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
 
     /// 在主线程同步规划器最新状态至权威快照并回调外部事件推送器。
     @MainActor
-    private func emitStatus(
+    func emitStatus(
         _ payload: PlannerStatusPayload,
         onStatus: @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) {
@@ -148,11 +199,12 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
     }
 
     /// 将验证通过的结构化草稿与互斥负载组装为新建或微调强类型小组件实例。
-    private func assembleWidgetInstance(
+    func assembleWidgetInstance(
         verified: VerifiedWidgetDraft,
         prompt: String,
         existing: WidgetInstance?,
-        timestampMs: Int64
+        timestampMs: Int64,
+        forcedId: String? = nil
     ) -> WidgetInstance {
         if let existing {
             return assembleTweakedWidget(
@@ -162,7 +214,12 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
                 timestampMs: timestampMs
             )
         }
-        return assembleNewWidget(verified: verified, prompt: prompt, timestampMs: timestampMs)
+        return assembleNewWidget(
+            verified: verified,
+            prompt: prompt,
+            timestampMs: timestampMs,
+            forcedId: forcedId
+        )
     }
 
     /// 原地微调已有组件时保留其原坐标、锁态、创建时间与私有持久化状态。
@@ -196,15 +253,17 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
     private func assembleNewWidget(
         verified: VerifiedWidgetDraft,
         prompt: String,
-        timestampMs: Int64
+        timestampMs: Int64,
+        forcedId: String?
     ) -> WidgetInstance {
         let dims = LayoutSolver.dimensions(for: verified.draft.sizeHint)
         let suffix = UUID().uuidString
             .replacingOccurrences(of: "-", with: "")
             .lowercased()
             .prefix(LLMConstants.generatedWidgetIdHexLength)
+        let resolvedId = forcedId ?? "\(CoreConstants.generatedWidgetIdPrefix)\(suffix)"
         return WidgetInstance(
-            id: "\(CoreConstants.generatedWidgetIdPrefix)\(suffix)",
+            id: resolvedId,
             title: verified.draft.title,
             source: .userPrompt,
             status: .active,
