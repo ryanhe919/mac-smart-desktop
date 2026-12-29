@@ -63,6 +63,28 @@ export const BRIDGE_INTEGRATION_CONSTANTS = {
   EXPECTED_REDUCED_SATURATE: "100%", // 降低透明度推送后根元素预期饱和度
   EXPECTED_LIGHT_REDUCED_BG: "#FAFAFC", // 亮色降低透明度推送后根元素预期实面底色
   EXPECTED_DISMISS_CALL_COUNT: 2, // 按键与点击背板两次关闭 HUD 预期调用总次数
+  ARCHIVED_BLOCKS_WIDGET_ID: "w-archived-blocks", // 共享夹具首条已收纳积木组件标识
+  ARCHIVED_BLOCKS_WIDGET_TITLE: "本周交付进度", // 共享夹具首条已收纳积木组件标题
+  ARCHIVED_SANDBOX_WIDGET_ID: "w-archived-sandbox", // 共享夹具次条已收纳沙箱组件标识
+  ARCHIVED_SANDBOX_WIDGET_TITLE: "MVP 倒计时", // 共享夹具次条已收纳沙箱组件标题
+  INITIAL_ARCHIVED_COUNT: 2, // 共享夹具初始历史抽屉归档小组件总数
+  DRAWER_HIT_ID: "sd-history-drawer", // 历史收纳抽屉上报原生玻璃背板池的稳定标识
+  DRAWER_CORNER_RADIUS: 22, // 历史收纳抽屉预期圆角像素值
+  LAYOUT_NO_SPACE_ERROR_MSG: "桌面空间不足，请先解锁或收纳其他小组件", // 模拟恢复无空位错误提示文案
+  PRIMARY_PROJECT_PORT_ARIA: "在浏览器打开端口 SmartDesktop :5173", // 项目舱首条项目活跃端口微标无障碍标签
+  PRIMARY_PROJECT_PORT_URL: "http://localhost:5173", // 项目舱点击活跃端口微标预期打开的本地网址
+  PRIMARY_PROJECT_PREFERRED_IDE: "com.microsoft.VSCode", // 共享夹具首条项目配置的偏好代码编辑器标识
+  CONTEXT_MENU_VIEW_DRAWER_TEXT: "查看历史收纳 (2)", // 右键菜单包含两条归档卡片时的历史抽屉入口文案
+  EMPTY_STATE_TEXT_EXPECTATIONS: [
+    "暂无近期活跃项目",
+    "在菜单栏设置中添加工作区目录",
+    "暂无运行中的本地端口",
+    "启动本地开发服务后自动出现",
+    "暂无上下文摘要",
+    "持续工作片刻后自动生成摘要",
+    "暂无近期下载或截图",
+    "新下载或截图会自动汇入此处",
+  ] as const, // 四大内置组件在空信号下预期展示的全部主标题与引导副文案列表
 } as const;
 
 /** 集成测试推送 theme.updated 使用的亮色降低透明度目标主题对象。 */

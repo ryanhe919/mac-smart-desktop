@@ -12,7 +12,7 @@
 | :--- | :--- | :--- | :--- |
 | **P0：工程基座与规范门禁** | 团队角色治理、`AGENTS.md`、Monorepo 骨架、共享 Schema & Liquid Glass 契约、Lint/规范巡检、契约验证与 CI | `check-standards.sh`、`test-fast.sh`（契约+门禁回归 15/15）与 QA 验收全绿 | ✅ 已完成 |
 | **M0：原生桌面壳与通信骨架** | 桌面层透明窗口、精准点击穿透、HUD 全局热键、菜单栏、Native↔Web Bridge、Apple Liquid Glass 视觉底座 | 75 文件规范 0 违规、54/54 快速测试全绿、`SmartDesktop.app` 打包与启动冒烟通过 | ✅ 已完成 |
-| **M1：本地感知 + 锁定排版 + 4 大内置组件** | SQLite、Anchor-Aware 排版引擎、Git/端口/iTerm2/收件采集器、安全执行器、4 个核心 Schema 组件 | 真实展示本机项目与端口，一键跳 iTerm2/Chrome/编辑器，锁定锚点零违规 | ⬜ 待开始 |
+| **M1：本地感知 + 锁定排版 + 4 大内置组件** | 原生 SQLite3 WAL 持久化、Anchor-Aware `LayoutSolver`、5 大实时采集器、安全执行器、历史收纳抽屉与 M1 设置页 | 155 文件规范 0 违规、138/138 全量测试与 3 分辨率 10 张视觉回归零漂移、`state.db` 真机落盘通过 | ✅ 已完成 |
 | **M2：双模型网关 + 一句话造沙箱微组件** | Keychain、Gemini + 本地模型三模式路由、Smart Prompt Bar、隔离沙箱微组件 + Token 注入 | 一句话生成并落位自定义组件、右键微调、锁定后重排纹丝不动、沙箱越权拦截 | ⬜ 待开始 |
 | **M3：全自动上下文大脑与发版打磨** | Chrome 关联、自动规划与热度衰减归档、上下文简报、诊断面板、全链路验收与手动压测 | 连续日常使用稳定低耗、全量 E2E/视觉验收通过、手动压测达标、可打包独立 `.app` | ⬜ 待开始 |
 
@@ -83,52 +83,52 @@
 > 目标：让 SmartDesktop 变成一个**每天已经真能用起来**的开发者智能桌面——看得见真实项目与运行端口，一键进 iTerm2 / Chrome / 编辑器，且锁定锚点稳如磐石。
 
 ### 1.1 纯领域内核与存储（`SmartDesktopCore`）
-- [ ] **M1-01｜实现核心领域模型与依赖注入协议**
-  - 定义 `ProjectRecord`、`WidgetRecord`、`SignalEvent`、`ContextSnapshot`、`GridSpec`、`LayoutPlan`
-  - 定义 `ClockProtocol`、`FileSystemProtocol`、`ProcessRunnerProtocol` 注入接口
-- [ ] **M1-02｜实现 SQLite 持久化层（GRDB.swift）**
-  - 实现数据库连接、WAL 模式配置与初始表结构 Migration（`projects`、`activity_events`、`widgets`、`context_snapshots`）
-  - 实现 `ProjectRepository`、`WidgetRepository`、`ActivityRepository` 与 14 天滚动清理方法
-- [ ] **M1-03｜实现锚点感知排版引擎（`LayoutSolver`）**
+- [x] **M1-01｜实现核心领域模型与依赖注入协议**
+  - 定义 `ProjectRecord`、`WidgetInstance`、`CollectorSignal`、`ContextSnapshot`、`GridConfig`、`LayoutPlan`、`UserPreferences`
+  - 定义 `ClockProtocol`、`FileSystemProtocol`、`ProcessRunnerProtocol` 注入接口及本地实现
+- [x] **M1-02｜实现原生 SQLite3 WAL 持久化层**
+  - 基于系统内置 `SQLite3`（零第三方 SPM 依赖）实现并发安全数据库连接、WAL 模式配置与 `PRAGMA user_version` Migration v1（`projects`、`activity_events`、`widgets`、`context_snapshots`、`user_preferences`）
+  - 实现 `ProjectRepository`、`WidgetRepository`、`ActivityRepository`（含 14 天滚动清理）、`PreferencesRepository` 与 `DesktopStateService`
+- [x] **M1-03｜实现锚点感知排版引擎（`LayoutSolver`）**
   - 实现 Step 1 锁定锚点硬障碍占位（绝不移动、覆盖、挤压或移除任何 `locked == true` 组件）
-  - 实现 Step 2 屏幕覆盖率留白预算（默认 ≤ 38%）与边缘视觉偏好权重矩阵
-  - 实现 Step 3 防抖动保位加权（Anti-Jitter）与溢出未锁定组件自动转入 `archived`（历史抽屉）
+  - 实现 Step 2 屏幕覆盖率留白预算（默认 ≤ 38%）与边缘视觉偏好/中央 `4...7 × 2...5` 留白权重矩阵
+  - 实现 Step 3 防抖动保位加权（Anti-Jitter）、溢出未锁定组件自动转入 `archived` 及 `findPlacement` 抽屉恢复寻位
 
 ### 1.2 本地感知采集器与安全动作执行器
-- [ ] **M1-04｜实现事件总线与核心开发者采集器（`SmartDesktopCollectors`）**
-  - 实现 `SignalBus`（`AsyncStream` 广播、去抖与休眠唤醒联动）
-  - 实现 `ProjectGitCollector`（Security-Scoped Bookmark 授权目录 `FSEvents` 监听 + 增量 `git status`/`git log` 采集）
-  - 实现 `DevPortCollector`（本机监听 TCP 端口探测 + 进程 `cwd` 归属项目关联，息屏自动暂停）
-  - 实现 `InboxCollector`（监听 `~/Downloads` 与系统截图目录新增文件/截图）
+- [x] **M1-04｜实现事件总线与核心开发者采集器（`SmartDesktopCollectors`）**
+  - 实现 `SignalBus`（多订阅广播、暂停/恢复控制）与 `DirectoryWatcher`（`FSEventStreamCreate` 去抖）
+  - 实现 `ProjectGitCollector`（`FSEvents` 3s 去抖 + 休眠唤醒刷新 + `/usr/bin/git` 增量 `status`/`log` 采集与衰减热度）
+  - 实现 `DevPortCollector`（8s 轮询 + 息屏自动停跑 + `/usr/sbin/lsof` 监听端口与进程 `cwd` 项目最长前缀归属 + 9 类框架推断）
+  - 实现 `InboxCollector`（1s 去抖监听 `~/Downloads` 与系统截图目录新增文件/中英文截图）
   - 实现 `ActiveAppCollector`（`NSWorkspace` 前台应用切换监听）
-  - 实现 `ITerm2Collector`（可选开关：AppleScript 感知 iTerm2 活跃会话目录）
-- [ ] **M1-05｜实现白名单安全动作执行器（`SmartDesktopActions`）**
-  - 实现路径规范化与授权边界守卫、URL 协议守卫（仅 `http`/`https`）
-  - 实现 6 个安全动作：`open_project_editor`（自动探测或按配置启动 IDE）、`open_in_iterm2`（优先激活已有同目录 Tab，否则新建 Tab 并 `cd`）、`open_in_chrome`（优先激活同 URL/端口 Tab，否则新建打开）、`reveal_in_finder`、`quick_look_file`、`copy_text`
+  - 实现 `ITerm2Collector`（默认关闭的可选开关：感知 iTerm2 活跃会话目录）
+- [x] **M1-05｜实现白名单安全动作执行器（`SmartDesktopActions`）**
+  - 实现 `ActionPathGuard` 路径规范化、符号链接越界拦截与 `http`/`https` URL 协议守卫
+  - 实现 6 个安全动作：`open_project_editor`（优先用户默认编辑器偏好）、`open_in_iterm2`（`NSWorkspace` 直开零弹窗）、`open_in_chrome`、`reveal_in_finder`（目录直开 / 文件定位）、`quick_look_file`、`copy_text`
 
 ### 1.3 画布交互、4 大核心 Schema 组件与原生设置页
-- [ ] **M1-06｜实现弹性网格画布、锁定交互与历史抽屉（`canvas/`）**
-  - 实现自适应网格渲染、组件拖拽移动（拖完未锁定组件自动上锁 + 轻提示）、尺寸调整与右键菜单（锁定/解锁、刷新、收纳）
-  - 实现 `canvas/src/features/drawer/` 历史收纳抽屉（浏览已收纳组件、一键恢复为自动或锁定态、永久删除）
+- [x] **M1-06｜实现弹性网格画布、锁定交互与历史抽屉（`canvas/`）**
+  - 实现基于 `BaseWidgetTemplate` + `WidgetRegistry` 模板基类体系的自适应网格、编辑态 60fps 拖拽自锁、右下角 90° 圆弧缩放手柄、右键原生 Liquid Glass 上下文菜单与 `Escape` 分层退出链
+  - 实现 `canvas/src/features/drawer/HistoryDrawer.tsx` 历史收纳抽屉（浏览已收纳组件、一键恢复/锁定恢复/永久删除、`LAYOUT_NO_SPACE` 提示）
   - 实现 `canvas/src/store/` 接收全量快照 `state.snapshot` 与增量推送 `signal.updated`
-- [ ] **M1-07｜实现 4 个核心内置 Schema 组件与通用积木渲染器（`canvas/src/widgets/schema/`）**
-  - `ActiveProjectPods`（活跃项目舱：分支、未提交/未推送数、运行端口徽章、一键进编辑器/iTerm2/Chrome）
-  - `DevPortRadar`（本地服务雷达：端口、归属项目、一键 Chrome 打开/复制地址/进 iTerm2）
-  - `ContextBrief`（实时上下文简报卡：V1.0 先支持基于规则生成的断点摘要，M2 无缝接入 AI 摘要）
-  - `EphemeralInbox`（临时收件浮岛：近期下载与截图、Quick Look 预览、Finder 定位、一键复制路径）
-  - 通用声明式积木渲染器（`stack`、`header`、`metric`、`list`、`badge`、`progress`、`button_row`、`markdown`）
-- [ ] **M1-08｜实现原生 SwiftUI 设置面板基础版（`SmartDesktopApp/Settings/`）**
-  - 支持添加/移除工作区项目目录（`NSOpenPanel`）、选择默认代码编辑器、开关各采集器权限、配置 HUD 快捷键
+- [x] **M1-07｜实现 4 个核心内置 Schema 组件与通用积木渲染器（`canvas/src/widgets/schema/`）**
+  - `ProjectPodsWidget`（活跃项目舱：彩色蓝文件夹单击进 Finder、分支、未提交/未推送数、`:5173` 运行端口徽章直开 Chrome、iTerm2 活跃绿点与右键进编辑器）
+  - `DevPortsWidget`（本地服务雷达：呼吸绿点、彩色框架微标签、一键 Chrome 打开/复制地址/右键进 iTerm2）
+  - `ContextBriefWidget`（实时上下文简报卡：规则引擎断点摘要与可跳转主线）
+  - `InboxDockWidget`（临时收件浮岛：按类型彩色图标芯片、Quick Look 预览、Finder 定位、复制路径）
+  - `QuickNoteWidget`（暖琥珀金内联编辑落盘便签）与 `BlocksWidget`（完整 8 类通用积木树渲染器）
+- [x] **M1-08｜实现原生 SwiftUI 设置面板可用版（`SmartDesktopApp/Settings/`）**
+  - 支持 `NSOpenPanel` 添加/移除多个工作区项目目录、选择默认代码编辑器、独立开关 5 项采集器权限、即时重注册 HUD 全局快捷键（`⌥Space`/`⌃Space`/`⌥⇧Space`/`⌘⇧Space`）与实时外观摘要
 
 ### 1.4 M1 配套测试与验收
-- [ ] **M1-09｜补齐 M1 单元测试与集成测试**
-  - `SmartDesktopCoreTests`：LayoutSolver 锁定硬约束/边界碰撞/高密度溢出/防抖动单测、SQLite Migration 集成测试
-  - `SmartDesktopCollectorsTests`：临时真实 Git 仓库采集集成测试、端口解析与 `Inbox` 去抖单测
-  - `SmartDesktopActionsTests`：非法路径穿越、非法 URL 协议（`file://`/`javascript:`）拦截单测
-  - `canvas/tests/`：Store 增量合并、拖拽自锁状态流转、4 个内置组件渲染单测
-- [ ] **M1-10｜建立首批可视化验收基线（`tests/visual/`）**
-  - 建立暗色/亮色主题 × 深/浅壁纸 × 3 种分辨率（1440×900 / 1728×1117 / 2560×1440）及「降低透明度」降级态下的画布与 4 大组件截图基线，重点核验 Liquid Glass 镜面高光边缘与文字对比度
-- [ ] **M1 阶段验收**：运行 `./scripts/check-standards.sh`、`./scripts/test-fast.sh`、`./scripts/test-e2e-visual.sh` 全部通过；真机实测项目/端口感知与一键跳转丝滑可用。
+- [x] **M1-09｜补齐 M1 单元测试与集成测试**
+  - `SmartDesktopCoreTests`（35/35）：LayoutSolver 锁定硬约束/边界碰撞/高密度溢出/防抖动、磁盘 SQLite WAL + 重启恢复集成测试
+  - `SmartDesktopCollectorsTests`（8/8）：真实临时 Git 仓库采集集成测试、端口解析与框架推断、`Inbox` 中英文截图与 `SignalBus` 测试
+  - `SmartDesktopActionsTests`（5/5）：相对路径/符号链接逃逸/非法 URL 协议拦截与默认编辑器优先级测试
+  - `SmartDesktopAppUITests`（20/20）+ `canvas/tests/`（37/37）：Store 增量合并、拖拽自锁、历史抽屉恢复/删除/分层 `Escape` 与 4 大组件空态/真实数据单测集成测试
+- [x] **M1-10｜建立全量多分辨率可视化验收基线（`tests/visual/`）**
+  - 建立暗/亮主题 × 深/浅壁纸 × 3 分辨率（`1440×900` / `1728×1117` / `2560×1440`）× 降低透明度降级态 × 悬浮态 × 右键菜单 × 编辑态 × 历史抽屉共 10 张截图基线并逐张审阅 100% 零像素漂移
+- [x] **M1 阶段验收**：`./scripts/check-standards.sh`（155 文件 0 违规）、`./scripts/test-fast.sh`（120/120）、`./scripts/test-e2e-visual.sh`（18/18）与 `./scripts/build-release.sh` 全部通过；真机 `SmartDesktop.app` 已启动并完成 `state.db` WAL 落盘与实时采集运行。
 
 ---
 

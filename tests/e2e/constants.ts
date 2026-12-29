@@ -48,5 +48,19 @@ export const E2E_CONSTANTS = {
   LOCK_BADGE_ARIA: "锁定小组件位置", // 编辑态未锁定圆标无障碍标签
   UNLOCK_BADGE_ARIA: "解锁小组件位置", // 编辑态已锁定圆标无障碍标签
   PROJECT_RESIZE_HANDLE_ARIA: "缩放小组件尺寸：活跃项目", // 项目舱右下角缩放手柄无障碍标签
+  PRIMARY_PORT_BADGE_ARIA: "在浏览器打开端口 SmartDesktop :5173", // 项目舱首行活跃端口微标无障碍标签
+  PRIMARY_PORT_URL: "http://localhost:5173", // 点击项目舱活跃端口微标预期跳转的本地地址
+  EDIT_DRAWER_ARIA: "切换历史收纳抽屉", // 编辑模式顶部历史收纳抽屉切换胶囊无障碍标签
+  HISTORY_DRAWER_ARIA: "历史收纳抽屉", // 右侧历史收纳抽屉对话框无障碍标签
+  HISTORY_DRAWER_HIT_ID: "sd-history-drawer", // 历史收纳抽屉同步原生玻璃背板池的热区标识
+  HISTORY_DRAWER_CORNER_RADIUS: 22, // 历史收纳抽屉热区预期圆角像素值
+  HISTORY_DRAWER_GLASS_STYLE: "regular", // 历史收纳抽屉热区预期原生玻璃样式
+  ARCHIVED_BLOCKS_ID: "w-archived-blocks", // 共享夹具首条归档积木卡片标识
+  ARCHIVED_BLOCKS_RESTORE_LOCKED_ARIA: "恢复并锁定小组件：本周交付进度", // 首条归档卡片锁定恢复按钮无障碍标签
+  ARCHIVED_SANDBOX_DELETE_ARIA: "永久删除小组件：MVP 倒计时", // 次条归档卡片永久删除按钮无障碍标签
+  INITIAL_ARCHIVED_CARD_COUNT: 2, // 共享夹具初始历史抽屉归档卡片数量
+  EXPECTED_WIDGET_COUNT_AFTER_RESTORE: 6, // 恢复一张归档卡片后桌面预期活跃小组件总数
+  DRAWER_EMPTY_TITLE: "暂无已收纳小组件", // 历史收纳抽屉清空后的预期空态提示文案
+  ESCAPE_KEY: "Escape", // 逐层关闭浮层与编辑模式的键盘按键名
   FORBIDDEN_IDLE_TEXTS: ["桌面态", "刷新信号", "L 0.", "Mock 预览", "0,0", "4×3"] as const, // 纯净桌面常态严禁出现的调试文案与网格坐标列表
 } as const;

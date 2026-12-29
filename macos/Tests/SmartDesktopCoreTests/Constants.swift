@@ -135,4 +135,57 @@ enum CoreTestConstants {
 
     static let updatedNoteContent: String = "updated liquid glass note" // 私有状态持久化测试写入便签正文
     static let updatedNoteExtraFlagKey: String = "pinned" // 私有状态持久化测试附加布尔字段键名
+
+    static let sqliteTempDirPrefix: String = "smartdesktop-sqlite-test-" // SQLite 持久化测试临时目录前缀
+    static let sqliteTempFileName: String = "state-test.db" // SQLite 磁盘持久化测试数据库文件名
+    static let expectedWalMode: String = "wal" // 磁盘 SQLite 启用预写日志模式后的预期返回值
+    static let expectedM1SeedWidgetCount: Int = 5 // DesktopStateService 冷启动种入的默认核心组件数量
+    static let expectedAfterArchiveActiveCount: Int = 4 // 收纳一张组件后的预期活跃组件数
+    static let expectedAfterArchiveArchivedCount: Int = 1 // 收纳一张组件后的预期归档组件数
+    static let persistedNoteContent: String = "swift test\npnpm --dir canvas test\n# persisted" // 模拟重启持久化测试写入的便签文本
+    static let restartedGridX: Int = 5 // 模拟重启持久化测试拖拽后的目标列坐标
+    static let restartedGridY: Int = 5 // 模拟重启持久化测试拖拽后的目标行坐标
+    static let restartedGridW: Int = 3 // 模拟重启持久化测试拖拽后的网格宽度
+    static let restartedGridH: Int = 2 // 模拟重启持久化测试拖拽后的网格高度
+    static let customWorkspaceRootA: String = "/tmp/sd-workspace-a" // 偏好持久化测试主工作区路径
+    static let customWorkspaceRootB: String = "/tmp/sd-workspace-b" // 偏好持久化测试扩展工作区路径
+    static let customPreferredEditor: String = "cursor" // 偏好持久化测试默认代码编辑器标识
+    static let repoProjectAlphaId: String = "proj-alpha" // 项目仓储测试首个项目唯一标识
+    static let repoProjectBetaId: String = "proj-beta" // 项目仓储测试次个项目唯一标识
+    static let repoProjectGammaId: String = "proj-gamma" // 项目仓储测试第三个项目唯一标识
+    static let repoProjectAlphaPath: String = "/tmp/projects/alpha" // 项目仓储测试首个项目路径
+    static let repoProjectBetaPath: String = "/tmp/projects/beta" // 项目仓储测试次个项目路径
+    static let repoProjectGammaPath: String = "/tmp/projects/gamma" // 项目仓储测试第三个项目路径
+    static let repoProjectHeatHigh: Double = 0.95 // 项目仓储测试高热度分值
+    static let repoProjectHeatLow: Double = 0.42 // 项目仓储测试低热度分值
+    static let repoProjectPreferredIde: String = "com.microsoft.VSCode" // 项目仓储测试自定义编辑器标识
+    static let activityRetentionTestDays: Int64 = 15 // 超过 14 天滚动清理窗口的过期活动天数
+    static let activityFreshAgeDays: Int64 = 2 // 保留窗口内的近期活动天数
+    static let activityFetchLimit: Int = 10 // 活动仓储查询测试条数上限
+    static let briefCloudModelId: String = "gemini-2.5-flash" // 上下文快照测试云端模型标识
+    static let briefLocalModelId: String = "qwen2.5-coder:7b" // 上下文快照测试本地模型标识
+    static let sandboxWidgetId: String = "w-test-sandbox" // 仓储往返测试沙箱小组件唯一标识
+    static let sandboxWidgetHTML: String = "<div>sandbox</div>" // 仓储往返测试沙箱组件 HTML 片段
+
+    static let layoutMaxBudgetCells: Int = 36 // 默认 12×8 网格 38% 覆盖率对应的最大占用单元格预算
+    static let layoutCenterColMin: Int = 4 // 默认 12 列网格中央视觉留白区起始列索引
+    static let layoutCenterColMax: Int = 7 // 默认 12 列网格中央视觉留白区结束列索引
+    static let layoutCenterRowMin: Int = 2 // 默认 8 行网格中央视觉留白区起始行索引
+    static let layoutCenterRowMax: Int = 5 // 默认 8 行网格中央视觉留白区结束行索引
+    static let layoutLockedCount: Int = 2 // 锁定锚点铁律测试固定锁定的锚点组件数量
+    static let layoutCandidateCount: Int = 8 // 锁定锚点铁律测试注入的高优先级未锁定候选数量
+    static let layoutHighPriority: Double = 0.98 // 高优先级未锁定测试候选优先级分
+    static let layoutMediumPriority: Double = 0.72 // 防抖动测试原有活跃组件基础优先级分
+    static let layoutSlightlyHigherPriority: Double = 0.80 // 防抖动测试低于保位加分阈值的新候选优先级分
+    static let layoutClearlyHigherPriority: Double = 0.95 // 防抖动测试超过保位加分阈值的新候选优先级分
+    static let layoutLowPriority: Double = 0.25 // 空间紧张测试优先被腾挪的最低分未锁定组件优先级
+    static let layoutMidPriority: Double = 0.60 // 空间紧张测试保留的中等分未锁定组件优先级
+    static let layoutCompactGridCols: Int = 6 // 紧凑空间腾挪测试网格列数
+    static let layoutCompactGridRows: Int = 4 // 紧凑空间腾挪测试网格行数
+    static let layoutSmallSpan: Int = 2 // 标准小型小组件测试网格跨度
+    static let layoutMediumWidth: Int = 4 // 标准中型小组件测试网格宽度
+    static let layoutLargeHeight: Int = 4 // 标准大型小组件测试网格高度
+    static let briefSamplePortNumber: Int = 5173 // 上下文简报测试项目关联端口
+    static let briefUnlinkedPortNumber: Int = 11_434 // 上下文简报测试无归属项目端口
+    static let briefInboxFileSize: Int64 = 524_288 // 上下文简报测试收件箱文件字节大小
 }

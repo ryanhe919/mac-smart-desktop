@@ -1,19 +1,27 @@
-// 定义 Playwright Apple Liquid Glass 视觉回归测试的视口、像素容差与七张基线截图常量。
+// 定义 Playwright Apple Liquid Glass 视觉回归测试的多分辨率视口、容差与十张基线截图常量。
 
 /** 可视化回归测试的视口尺寸、容差阈值、预设路由与基线文件名常量集合。 */
 export const VISUAL_CONSTANTS = {
-  VIEWPORT_WIDTH: 1440, // 视觉基线验收标准 macOS 视口宽度像素值
-  VIEWPORT_HEIGHT: 900, // 视觉基线验收标准 macOS 视口高度像素值
+  VIEWPORT_WIDTH: 1440, // 视觉基线验收标准 macOS 基准视口宽度像素值
+  VIEWPORT_HEIGHT: 900, // 视觉基线验收标准 macOS 基准视口高度像素值
+  MBP16_VIEWPORT_WIDTH: 1728, // MacBook Pro 16 英寸标准分辨率视口宽度像素值
+  MBP16_VIEWPORT_HEIGHT: 1117, // MacBook Pro 16 英寸标准分辨率视口高度像素值
+  DISPLAY_2K_VIEWPORT_WIDTH: 2560, // 外接 2K 显示器标准分辨率视口宽度像素值
+  DISPLAY_2K_VIEWPORT_HEIGHT: 1440, // 外接 2K 显示器标准分辨率视口高度像素值
   MAX_DIFF_PIXEL_RATIO: 0.005, // 允许字体亚像素抗锯齿波动的最大像素差异比例阈值
   EXPECTED_WIDGET_COUNT: 5, // 桌面视觉基线预期完整渲染的小组件卡片数量
   LIGHT_SUBTLE_MAX_ALPHA: 0.2, // 亮色浅壁纸清玻璃卡片允许的最大底色不透明度上限
-  OUTER_CORNER_RADIUS_CSS: "22px", // 桌面小组件外层玻璃卡片预期同心圆角样式值
+  OUTER_CORNER_RADIUS_CSS: "22px", // 桌面小组件与历史抽屉外层玻璃卡片预期同心圆角样式值
   MENU_WIDTH_PX: 188, // 右键上下文菜单预期固定宽度像素值
   MENU_CORNER_RADIUS_CSS: "14px", // 右键上下文菜单预期同心圆角样式值
   MENU_POSITION_CSS: "fixed", // 右键上下文菜单预期视口固定定位样式值
   MENU_SAFE_MARGIN_PX: 12, // 右键上下文菜单距离视口四边最小安全留白像素值
   MENU_ANCHOR_OFFSET_X: 200, // 打开右键上下文菜单时相对项目舱卡片左上角的水平偏移像素
   MENU_ANCHOR_OFFSET_Y: 110, // 打开右键上下文菜单时相对项目舱卡片左上角的垂直偏移像素
+  DRAWER_WIDTH_PX: 320, // 右侧历史收纳抽屉预期固定宽度像素值
+  DRAWER_EDGE_OFFSET_PX: 16, // 历史收纳抽屉距离视口边缘的预期安全留白像素值
+  DRAWER_ARIA: "历史收纳抽屉", // 右侧历史收纳抽屉对话框无障碍标签
+  VIEW_DRAWER_MENU_LABEL: "查看历史收纳 (2)", // 右键菜单展开历史收纳抽屉项文案
   HOVER_OFFSET_X: 200, // 悬停常用项目卡片时相对左上角的水平偏移像素
   HOVER_OFFSET_Y: 20, // 悬停常用项目卡片顶部微标区以清晰呈现整卡缩放的垂直偏移像素
   HOVER_SETTLE_WAIT_MS: 260, // 等待 200ms 悬浮缩放缓动曲线完全落稳的附加毫秒数
@@ -44,5 +52,8 @@ export const VISUAL_CONSTANTS = {
     CONTEXT_MENU: "desktop-context-menu.png", // 亮色壁纸右键上下文菜单展开态基线文件名
     EDIT_MODE: "desktop-edit-mode.png", // 亮色壁纸桌面编辑模式基线文件名
     WIDGET_HOVER: "desktop-widget-hover.png", // 亮色壁纸桌面卡片悬浮 1.02x 放大与微光态基线文件名
+    HISTORY_DRAWER: "desktop-history-drawer.png", // 亮色温暖壁纸下右侧历史收纳抽屉展开态基线文件名
+    MBP16_1728: "desktop-1728x1117.png", // MacBook Pro 16 英寸 1728×1117 分辨率视觉基线文件名
+    DISPLAY_2K_2560: "desktop-2560x1440.png", // 外接 2K 显示器 2560×1440 分辨率视觉基线文件名
   },
 } as const;

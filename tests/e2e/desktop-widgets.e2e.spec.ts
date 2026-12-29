@@ -1,129 +1,18 @@
-// 验证纯净原生桌面布局、双击打开 Finder、便签保存、右键菜单切尺寸与编辑态拖拽缩放。
-import { type Locator, type Page, expect, test } from "@playwright/test";
+// 验证纯净原生桌面布局、端口微标与动作直达、便签保存、右键切尺寸、编辑态拖拽及历史抽屉闭环。
+import { expect, test } from "@playwright/test";
 import { E2E_CONSTANTS } from "./constants";
-
-/** 浏览器 Mock Bridge 上报的单个热区几何结构。 */
-interface MockHitRegion {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  id?: string;
-  cornerRadius?: number;
-  glassStyle?: string;
-  tintColor?: string;
-  isHovered?: boolean;
-}
-
-/** 浏览器 Mock Bridge 最近一次记录的安全动作条目结构。 */
-interface MockActionRecord {
-  widgetId: string;
-  action: {
-    type: string;
-    filePath?: string;
-    directoryPath?: string;
-  };
-}
-
-/** 浏览器窗口暴露的 Mock Bridge 观测接口子集。 */
-interface BrowserMockBridge {
-  getLastAction: () => MockActionRecord | null;
-  getLastHitRegions: () => { regions: MockHitRegion[]; isDragging: boolean };
-  setTheme: (patch: Record<string, unknown>) => void;
-}
-
-/** 边界框平面矩形结构。 */
-interface BoxRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/** 打开亮色温暖壁纸预设并等待 5 张桌面小组件完整渲染就绪。 */
-async function openLightWarmDesktop(page: Page): Promise<void> {
-  await page.goto(E2E_CONSTANTS.LIGHT_WARM_URL);
-  await expect(page.locator("[data-widget-id]")).toHaveCount(E2E_CONSTANTS.EXPECTED_WIDGET_COUNT);
-  await expect(page.locator(`[data-widget-id="${E2E_CONSTANTS.PROJECT_WIDGET_ID}"]`)).toBeVisible();
-}
-
-/** 获取定位器当前非空边界框并在不可见时抛出断言错误。 */
-async function requireBoundingBox(locator: Locator): Promise<BoxRect> {
-  const box = await locator.boundingBox();
-  expect(box).not.toBeNull();
-  if (box === null) {
-    throw new Error("Expected element to have a visible bounding box");
-  }
-  return box;
-}
-
-/** 判断两个视口矩形是否存在非零面积重叠。 */
-function boxesOverlap(a: BoxRect, b: BoxRect): boolean {
-  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
-}
-
-/** 从浏览器窗口 Mock Bridge 读取最新一次记录的安全动作。 */
-async function readLastMockAction(page: Page): Promise<MockActionRecord | null> {
-  return page.evaluate(() => {
-    const controls = (window as unknown as { __SD_MOCK_BRIDGE__?: BrowserMockBridge })
-      .__SD_MOCK_BRIDGE__;
-    return controls === undefined ? null : controls.getLastAction();
-  });
-}
-
-/** 从浏览器窗口 Mock Bridge 读取最新一次上报的热区集合。 */
-async function readLastHitRegions(page: Page): Promise<MockHitRegion[]> {
-  return page.evaluate(() => {
-    const controls = (window as unknown as { __SD_MOCK_BRIDGE__?: BrowserMockBridge })
-      .__SD_MOCK_BRIDGE__;
-    return controls === undefined ? [] : controls.getLastHitRegions().regions;
-  });
-}
-
-/** 等待项目舱热区同步至目标悬浮态并返回匹配的完整热区对象。 */
-async function waitForProjectHitRegion(page: Page, expectedHovered: boolean): Promise<MockHitRegion> {
-  await expect
-    .poll(async () =>
-      (await readLastHitRegions(page)).find((item) => item.id === E2E_CONSTANTS.PROJECT_WIDGET_ID),
-    )
-    .toMatchObject({
-      id: E2E_CONSTANTS.PROJECT_WIDGET_ID,
-      tintColor: E2E_CONSTANTS.PROJECT_PODS_TINT_HEX,
-      isHovered: expectedHovered,
-    });
-  const matched = (await readLastHitRegions(page)).find(
-    (item) => item.id === E2E_CONSTANTS.PROJECT_WIDGET_ID,
-  );
-  if (matched === undefined) {
-    throw new Error("Expected project widget HitRegion to be present");
-  }
-  return matched;
-}
-
-/** 从浏览器计算样式 matrix 字符串解析 X 与 Y 缩放系数。 */
-function parseMatrixScale(transform: string): { scaleX: number; scaleY: number } | null {
-  const match = /^matrix\(([^,]+),\s*([^,]+),\s*([^,]+),\s*([^,]+),/.exec(transform);
-  if (match === null || match[1] === undefined || match[4] === undefined) {
-    return null;
-  }
-  const scaleX = Number(match[1]);
-  const scaleY = Number(match[4]);
-  return Number.isFinite(scaleX) && Number.isFinite(scaleY) ? { scaleX, scaleY } : null;
-}
-
-/** 使用真实鼠标指针事件将指定起点平滑拖拽至终点。 */
-async function performMouseDrag(
-  page: Page,
-  startX: number,
-  startY: number,
-  endX: number,
-  endY: number,
-): Promise<void> {
-  await page.mouse.move(startX, startY);
-  await page.mouse.down();
-  await page.mouse.move(endX, endY, { steps: E2E_CONSTANTS.MOUSE_DRAG_STEPS });
-  await page.mouse.up();
-}
+import {
+  type BoxRect,
+  type BrowserMockBridge,
+  boxesOverlap,
+  openLightWarmDesktop,
+  parseMatrixScale,
+  performMouseDrag,
+  readLastHitRegions,
+  readLastMockAction,
+  requireBoundingBox,
+  waitForProjectHitRegion,
+} from "./helpers";
 
 test.describe("SmartDesktop real desktop widgets E2E", () => {
   test("renders pure native desktop without debug chrome, overlaps, or nested backdrop blur", async ({
@@ -422,5 +311,77 @@ test.describe("SmartDesktop real desktop widgets E2E", () => {
     await page.mouse.move(E2E_CONSTANTS.IDLE_CORNER_X, E2E_CONSTANTS.IDLE_CORNER_Y);
     await expect(projectCard).not.toHaveClass(new RegExp(E2E_CONSTANTS.HOVERED_CARD_CLASS));
     await waitForProjectHitRegion(page, false);
+  });
+
+  test("clicks active :5173 port badge inside project pod to trigger open_in_chrome", async ({
+    page,
+  }) => {
+    await openLightWarmDesktop(page);
+
+    const projectShell = page.locator(`[data-widget-id="${E2E_CONSTANTS.PROJECT_WIDGET_ID}"]`);
+    const portBadge = projectShell.getByRole("button", {
+      name: E2E_CONSTANTS.PRIMARY_PORT_BADGE_ARIA,
+    });
+    await expect(portBadge).toBeVisible();
+    await portBadge.click();
+
+    await expect
+      .poll(() => readLastMockAction(page))
+      .toMatchObject({
+        widgetId: E2E_CONSTANTS.PROJECT_WIDGET_ID,
+        action: {
+          type: "open_in_chrome",
+          url: E2E_CONSTANTS.PRIMARY_PORT_URL,
+        },
+      });
+  });
+
+  test("opens history drawer in edit mode, restores locked card, deletes to empty state, and closes via Escape", async ({
+    page,
+  }) => {
+    await openLightWarmDesktop(page);
+
+    const projectCard = page.getByLabel(E2E_CONSTANTS.PROJECT_WIDGET_ARIA);
+    await projectCard.click({ button: "right" });
+    await page.getByRole("menuitem", { name: E2E_CONSTANTS.EDIT_DESKTOP_MENU_LABEL }).click();
+    await expect(page.locator('[data-edit-mode="true"]')).toBeVisible();
+
+    await page.getByRole("button", { name: E2E_CONSTANTS.EDIT_DRAWER_ARIA }).click();
+    const drawer = page.getByRole("dialog", { name: E2E_CONSTANTS.HISTORY_DRAWER_ARIA });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator("[data-archived-widget-id]")).toHaveCount(
+      E2E_CONSTANTS.INITIAL_ARCHIVED_CARD_COUNT,
+    );
+    await expect
+      .poll(async () =>
+        (await readLastHitRegions(page)).find(
+          (item) => item.id === E2E_CONSTANTS.HISTORY_DRAWER_HIT_ID,
+        ),
+      )
+      .toMatchObject({
+        id: E2E_CONSTANTS.HISTORY_DRAWER_HIT_ID,
+        cornerRadius: E2E_CONSTANTS.HISTORY_DRAWER_CORNER_RADIUS,
+        glassStyle: E2E_CONSTANTS.HISTORY_DRAWER_GLASS_STYLE,
+      });
+
+    await drawer
+      .getByRole("button", { name: E2E_CONSTANTS.ARCHIVED_BLOCKS_RESTORE_LOCKED_ARIA })
+      .click();
+    await expect(page.locator("[data-widget-id]")).toHaveCount(
+      E2E_CONSTANTS.EXPECTED_WIDGET_COUNT_AFTER_RESTORE,
+    );
+    await expect(
+      page.locator(`[data-widget-id="${E2E_CONSTANTS.ARCHIVED_BLOCKS_ID}"]`),
+    ).toHaveAttribute("data-locked", "true");
+
+    await drawer.getByRole("button", { name: E2E_CONSTANTS.ARCHIVED_SANDBOX_DELETE_ARIA }).click();
+    await expect(drawer.getByText(E2E_CONSTANTS.DRAWER_EMPTY_TITLE)).toBeVisible();
+
+    await page.keyboard.press(E2E_CONSTANTS.ESCAPE_KEY);
+    await expect(drawer).toHaveCount(0);
+    await expect(page.locator('[data-edit-mode="true"]')).toBeVisible();
+
+    await page.keyboard.press(E2E_CONSTANTS.ESCAPE_KEY);
+    await expect(page.locator('[data-edit-mode="false"]')).toBeVisible();
   });
 });

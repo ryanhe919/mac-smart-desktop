@@ -1,13 +1,15 @@
-// 执行 7 组 Apple Liquid Glass 亮暗壁纸、无障碍降级、右键菜单、编辑模式与卡片悬浮可视化回归测试。
+// 执行 10 组 Apple Liquid Glass 亮暗壁纸、无障碍、菜单编辑、抽屉、悬浮与三分辨率视觉回归测试。
 import { type Page, expect, test } from "@playwright/test";
 import { VISUAL_CONSTANTS } from "../constants";
 
-/** 打开指定视觉验收预设并等待字体、布局与 5 张小组件稳定渲染。 */
-async function prepareVisualScene(page: Page, presetUrl: string): Promise<void> {
-  await page.setViewportSize({
-    width: VISUAL_CONSTANTS.VIEWPORT_WIDTH,
-    height: VISUAL_CONSTANTS.VIEWPORT_HEIGHT,
-  });
+/** 打开指定视觉验收预设与分辨率视口并等待字体、布局与 5 张小组件稳定渲染。 */
+async function prepareVisualScene(
+  page: Page,
+  presetUrl: string,
+  width: number = VISUAL_CONSTANTS.VIEWPORT_WIDTH,
+  height: number = VISUAL_CONSTANTS.VIEWPORT_HEIGHT,
+): Promise<void> {
+  await page.setViewportSize({ width, height });
   await page.goto(presetUrl);
   await expect(page.locator("[data-widget-id]")).toHaveCount(
     VISUAL_CONSTANTS.EXPECTED_WIDGET_COUNT,
@@ -20,11 +22,21 @@ async function prepareVisualScene(page: Page, presetUrl: string): Promise<void> 
   });
 }
 
-/** 核验当前画面全部外层玻璃卡片均满足 22px 圆角且内部零嵌套 backdrop-filter。 */
-async function assertGlassGeometryAndSingleBlur(page: Page): Promise<void> {
+/** 核验当前画面全部外层玻璃卡片均满足 22px 圆角、无越界无重叠且内部零嵌套 backdrop-filter。 */
+async function assertGlassGeometryAndSingleBlur(
+  page: Page,
+  viewportWidth: number = VISUAL_CONSTANTS.VIEWPORT_WIDTH,
+  viewportHeight: number = VISUAL_CONSTANTS.VIEWPORT_HEIGHT,
+): Promise<void> {
   const result = await page.evaluate(() => {
     const cards = Array.from(document.querySelectorAll<HTMLElement>(".sd-glass-subtle"));
     const radii = cards.map((card) => window.getComputedStyle(card).borderRadius);
+    const rects = Array.from(document.querySelectorAll<HTMLElement>("[data-widget-id]")).map(
+      (el) => {
+        const box = el.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height };
+      },
+    );
     let nestedBlur = 0;
     for (const card of cards) {
       for (const child of Array.from(card.querySelectorAll("*"))) {
@@ -34,13 +46,42 @@ async function assertGlassGeometryAndSingleBlur(page: Page): Promise<void> {
         }
       }
     }
-    return { count: cards.length, radii, nestedBlur };
+    return { count: cards.length, radii, rects, nestedBlur };
   });
   expect(result.count).toBe(VISUAL_CONSTANTS.EXPECTED_WIDGET_COUNT);
   for (const radius of result.radii) {
     expect(radius).toBe(VISUAL_CONSTANTS.OUTER_CORNER_RADIUS_CSS);
   }
   expect(result.nestedBlur).toBe(0);
+  assertNonOverlappingInBounds(result.rects, viewportWidth, viewportHeight);
+}
+
+/** 核验全部小组件矩形均位于当前视口边界内且两两互不重叠。 */
+function assertNonOverlappingInBounds(
+  rects: readonly { x: number; y: number; width: number; height: number }[],
+  viewportWidth: number,
+  viewportHeight: number,
+): void {
+  for (const rect of rects) {
+    expect(rect.x).toBeGreaterThanOrEqual(0);
+    expect(rect.y).toBeGreaterThanOrEqual(0);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(viewportWidth);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(viewportHeight);
+  }
+  for (let i = 0; i < rects.length; i += 1) {
+    for (let j = i + 1; j < rects.length; j += 1) {
+      const a = rects[i];
+      const b = rects[j];
+      if (a !== undefined && b !== undefined) {
+        const overlaps =
+          a.x < b.x + b.width &&
+          a.x + a.width > b.x &&
+          a.y < b.y + b.height &&
+          a.y + a.height > b.y;
+        expect(overlaps).toBe(false);
+      }
+    }
+  }
 }
 
 /** 核验开启降低透明度时全部玻璃表面关闭实时模糊并切为不透明实面。 */
@@ -255,6 +296,79 @@ test.describe("Apple Liquid Glass visual regression baselines", () => {
       .toBe(true);
 
     await expect(page).toHaveScreenshot(VISUAL_CONSTANTS.BASELINES.WIDGET_HOVER, {
+      maxDiffPixelRatio: VISUAL_CONSTANTS.MAX_DIFF_PIXEL_RATIO,
+      animations: "disabled",
+    });
+  });
+
+  test("captures light-warm history drawer expanded baseline", async ({ page }) => {
+    await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.LIGHT_WARM);
+    const projectCard = page.getByLabel(VISUAL_CONSTANTS.PROJECT_WIDGET_ARIA);
+    await projectCard.click({
+      button: "right",
+      position: {
+        x: VISUAL_CONSTANTS.MENU_ANCHOR_OFFSET_X,
+        y: VISUAL_CONSTANTS.MENU_ANCHOR_OFFSET_Y,
+      },
+    });
+    await page.getByRole("menuitem", { name: VISUAL_CONSTANTS.VIEW_DRAWER_MENU_LABEL }).click();
+
+    const drawer = page.getByRole("dialog", { name: VISUAL_CONSTANTS.DRAWER_ARIA });
+    await expect(drawer).toBeVisible();
+    const drawerBox = await drawer.boundingBox();
+    expect(drawerBox).not.toBeNull();
+    if (drawerBox !== null) {
+      expect(Math.abs(drawerBox.width - VISUAL_CONSTANTS.DRAWER_WIDTH_PX)).toBeLessThanOrEqual(
+        VISUAL_CONSTANTS.GEOMETRY_TOLERANCE_PX,
+      );
+      expect(drawerBox.y).toBeGreaterThanOrEqual(VISUAL_CONSTANTS.DRAWER_EDGE_OFFSET_PX - 1);
+      expect(drawerBox.x + drawerBox.width).toBeLessThanOrEqual(
+        VISUAL_CONSTANTS.VIEWPORT_WIDTH - VISUAL_CONSTANTS.DRAWER_EDGE_OFFSET_PX + 1,
+      );
+    }
+    const radius = await drawer.evaluate((el) => window.getComputedStyle(el).borderRadius);
+    expect(radius).toBe(VISUAL_CONSTANTS.OUTER_CORNER_RADIUS_CSS);
+
+    await expect(page).toHaveScreenshot(VISUAL_CONSTANTS.BASELINES.HISTORY_DRAWER, {
+      maxDiffPixelRatio: VISUAL_CONSTANTS.MAX_DIFF_PIXEL_RATIO,
+      animations: "disabled",
+    });
+  });
+
+  test("captures MacBook Pro 16-inch 1728x1117 desktop baseline", async ({ page }) => {
+    await prepareVisualScene(
+      page,
+      VISUAL_CONSTANTS.PRESETS.LIGHT_WARM,
+      VISUAL_CONSTANTS.MBP16_VIEWPORT_WIDTH,
+      VISUAL_CONSTANTS.MBP16_VIEWPORT_HEIGHT,
+    );
+    await assertGlassGeometryAndSingleBlur(
+      page,
+      VISUAL_CONSTANTS.MBP16_VIEWPORT_WIDTH,
+      VISUAL_CONSTANTS.MBP16_VIEWPORT_HEIGHT,
+    );
+
+    await expect(page).toHaveScreenshot(VISUAL_CONSTANTS.BASELINES.MBP16_1728, {
+      maxDiffPixelRatio: VISUAL_CONSTANTS.MAX_DIFF_PIXEL_RATIO,
+      animations: "disabled",
+    });
+  });
+
+  test("captures 2K external display 2560x1440 desktop baseline", async ({ page }) => {
+    await prepareVisualScene(
+      page,
+      VISUAL_CONSTANTS.PRESETS.DARK_WAVE,
+      VISUAL_CONSTANTS.DISPLAY_2K_VIEWPORT_WIDTH,
+      VISUAL_CONSTANTS.DISPLAY_2K_VIEWPORT_HEIGHT,
+    );
+    await assertGlassGeometryAndSingleBlur(
+      page,
+      VISUAL_CONSTANTS.DISPLAY_2K_VIEWPORT_WIDTH,
+      VISUAL_CONSTANTS.DISPLAY_2K_VIEWPORT_HEIGHT,
+    );
+    await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");
+
+    await expect(page).toHaveScreenshot(VISUAL_CONSTANTS.BASELINES.DISPLAY_2K_2560, {
       maxDiffPixelRatio: VISUAL_CONSTANTS.MAX_DIFF_PIXEL_RATIO,
       animations: "disabled",
     });
