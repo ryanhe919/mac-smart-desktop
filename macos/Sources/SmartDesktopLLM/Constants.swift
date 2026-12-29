@@ -9,7 +9,7 @@ public enum LLMConstants {
     public static let defaultOllamaBaseURL: String = "http://127.0.0.1:11434" // 默认本机 Ollama 服务根地址
     public static let keychainServiceName: String = "com.smartdesktop.app.llm" // 存储模型凭据的 Keychain 服务名
     public static let geminiAPIKeyAccount: String = "google_ai_studio_api_key" // Google AI Studio API Key 的 Keychain 账户名
-    public static let defaultRequestTimeoutSeconds: TimeInterval = 45.0 // 单次模型推理默认超时秒数
+    public static let defaultRequestTimeoutSeconds: TimeInterval = 75.0 // 单次模型推理默认超时秒数
     public static let cliProcessGraceSeconds: TimeInterval = 10.0 // CLI 子进程相对打印超时的额外宽限秒数
     public static let healthCheckTimeoutSeconds: TimeInterval = 5.0 // 通道连通性健康检查超时秒数
     public static let minPrintTimeoutSeconds: Int = 5 // Antigravity CLI 打印超时允许的最小整数秒数
@@ -51,8 +51,8 @@ public enum LLMConstants {
     public static let agyFlagDisableSlashCommands: String = "--disable-slash-commands" // 禁用斜杠指令副作用参数
     public static let agyFlagSandbox: String = "--sandbox" // Antigravity CLI 沙箱只读隔离参数
     public static let agyFlagEffort: String = "--effort" // Antigravity CLI 推理力度参数名
-    public static let agyEffortLow: String = "low" // 轻量摘要与规划任务使用的低推理力度档位
-    public static let agyEffortMedium: String = "medium" // 组件与沙箱代码生成使用的中等推理力度档位
+    public static let agyEffortLow: String = "low" // 摘要、布局、Schema 与视觉审校使用的低推理力度档位
+    public static let agyEffortMedium: String = "medium" // 沙箱微组件代码生成使用的中等推理力度档位
     public static let agyFlagPrintTimeout: String = "--print-timeout" // Antigravity CLI 打印超时参数名
     public static let agyFlagModel: String = "--model" // Antigravity CLI 指定模型覆盖参数名
     public static let agyFlagAddDir: String = "--add-dir" // Antigravity CLI 授权读取临时截图目录参数名
@@ -213,19 +213,25 @@ public enum LLMConstants {
     public static let visualCritiqueDOMPenalty: Int = 12 // 降级纯确定性审校时每条 P0 DOM 缺陷扣除分值
     public static let visualCritiqueP0ScoreCap: Int = 65 // 命中 P0 渲染或几何硬缺陷时的视觉总分封顶值
     public static let visualCritiqueMaxSummaryLength: Int = 160 // 多模态视觉审校结论摘要最大保留字符数
+    public static let visualCritiqueLogSummaryMaxLength: Int = 80 // 视觉审校结构化日志输出摘要最大截断字符数
+    public static let layoutPromptWidgetPromptMaxLength: Int = 60 // 注入布局提示词的组件来源提示词最大截断字符数
     public static let visualDefectCategoryGeometry: String = "geometry" // 确定性几何美学问题使用的缺陷分类标识
-    public static let visualCritiqueTimeoutSeconds: TimeInterval = 30.0 // 单次多模态视觉审校推理超时秒数
+    public static let visualCritiqueTimeoutSeconds: TimeInterval = 40.0 // 单次多模态视觉审校推理超时秒数
     public static let layoutDesignMaxRounds: Int = 2 // AI 桌面布局可视化闭环最多执行迭代轮次
-    public static let layoutDesignTimeoutSeconds: TimeInterval = 30.0 // 单次 AI 桌面布局方案推理超时秒数
+    public static let layoutDesignTimeoutSeconds: TimeInterval = 45.0 // 单次 AI 桌面布局方案推理超时秒数
+    public static let maxRefineElapsedBudgetSeconds: TimeInterval = 70.0 // 首轮结束后触发熔断跳过次轮精修的总耗时上限秒数
     public static let visualProviderDeterministic: String = "deterministic" // 无多模态通道时使用的确定性审校标识
     public static let visualProviderDeterministicDOM: String = "deterministic+dom" // 启用离屏 DOM 体检但无多模态视觉时的标识
     public static let layoutDecisionTriggerAI: String = "ai_layout_design" // AI 布局设计写入诊断日志的触发标识
     public static let layoutIntentStrongKeywords: [String] = [
         "重新排布", "重排", "整理布局", "美化布局", "整理桌面", "美化桌面", "重新排版", "自动排版",
         "优化布局", "调整布局", "对齐小组件", "对齐组件", "布局优化", "布局美化",
+        "移除多余", "清理小组件", "清理桌面", "删除多余", "去掉多余", "去掉重复", "精简桌面",
+        "精简小组件", "收纳多余", "移除小组件", "删掉多余", "清理重复", "移除重复", "删除重复",
         "rearrange", "organize layout", "beautify layout", "tidy layout", "clean up layout",
         "align widgets", "reorganize desktop", "optimize layout",
-    ] // 明确指示桌面重排或美化布局的强意图关键词表
+        "remove redundant", "remove extra", "clean up widgets", "dedupe widgets", "prune widgets",
+    ] // 明确指示桌面重排、美化布局或清理多余组件的强意图关键词表
     public static let layoutIntentBroadKeywords: [String] = ["排版", "bento 布局", "bento布局"] // 排除新建语义后命中布局意图的宽关键词表
     public static let widgetCreationExcludeKeywords: [String] = [
         "新建", "创建一个", "做一个", "做个", "生成一个", "加一个", "添加一个",
@@ -290,14 +296,18 @@ public enum LLMConstants {
         (4) Never exceed hardMaxCells and compact oversized cards toward floor(columns*rows*maxCoverageRatio)
         when feasible for 38% golden breathing room; (5) Zero overlaps, all coords inside grid, every widget min
         2x2 and aspect ratio <= 2.5; (6) When allowMovingLocked=false, locked widgets MUST keep their exact
-        original (x,y,w,h). Return ONLY valid JSON matching the schema with all active widgetIds.
-        """ // AI 桌面 Bento 布局设计使用的系统提示词模板
+        original (x,y,w,h) and MUST NOT appear in archiveWidgetIds; (7) Return archiveWidgetIds=[] by default;
+        ONLY populate archiveWidgetIds with redundant or duplicate widgetIds when the user explicitly asks to
+        remove, clean up, dedupe, or prune widgets, ALWAYS keeping at least 1 active widget. Return ONLY valid
+        JSON matching the schema with placements for all remaining active widgetIds.
+        """ // AI 桌面 Bento 布局设计与冗余组件收纳使用的系统提示词模板
     public static let layoutDesignJSONSchema: String = """
-        {"type":"object","additionalProperties":false,"required":["placements","rationale"],"properties":{\
-        "placements":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["widgetId",\
-        "x","y","w","h"],"properties":{"widgetId":{"type":"string"},"x":{"type":"integer"},"y":{"type":"integer"},\
-        "w":{"type":"integer"},"h":{"type":"integer"}}}},"rationale":{"type":"string"}}}
-        """ // 约束 AI 桌面布局规划返回完整组件坐标数组的紧凑 JSON Schema 字符串
+        {"type":"object","additionalProperties":false,"required":["placements","archiveWidgetIds","rationale"],\
+        "properties":{"placements":{"type":"array","items":{"type":"object","additionalProperties":false,\
+        "required":["widgetId","x","y","w","h"],"properties":{"widgetId":{"type":"string"},"x":{"type":"integer"},\
+        "y":{"type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}},"archiveWidgetIds":{"type":"array",\
+        "items":{"type":"string"}},"rationale":{"type":"string"}}}
+        """ // 约束 AI 桌面布局规划返回剩余组件坐标与可选收纳列表的紧凑 JSON Schema 字符串
     public static let generatedWidgetDraftJSONSchema: String = """
         {"type":"object","additionalProperties":false,"required":["title","renderMode","sizeHint","capabilities",\
         "spec","sandboxHtml","rationale"],"properties":{"title":{"type":"string"},"renderMode":{"type":"string",\

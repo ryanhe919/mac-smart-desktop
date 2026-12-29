@@ -3,6 +3,74 @@ import Foundation
 
 /// 为 LayoutSolver 扩展面向 AI 桌面布局提交的单一边界坐标校验与原子更新辅助能力。
 extension LayoutSolver {
+    /// 按锁定权限与至少保留一张活跃组件底线筛选允许安全收纳进历史抽屉的组件标识列表。
+    public static func resolveSafeArchiveIds(
+        requestedIds: [String],
+        activeWidgets: [WidgetInstance],
+        allowMovingLocked: Bool
+    ) -> [String] {
+        let maxArchivable = max(0, activeWidgets.count - CoreConstants.layoutMinActiveWidgetsRetained)
+        guard maxArchivable > 0, !requestedIds.isEmpty else {
+            return []
+        }
+        let activeById = Dictionary(uniqueKeysWithValues: activeWidgets.map { ($0.id, $0) })
+        var seen: Set<String> = []
+        var selected: [String] = []
+        for id in requestedIds {
+            guard selected.count < maxArchivable, seen.insert(id).inserted else {
+                continue
+            }
+            guard let widget = activeById[id] else {
+                continue
+            }
+            if widget.locked && !allowMovingLocked {
+                continue
+            }
+            selected.append(id)
+        }
+        return selected
+    }
+
+    /// 原子筛选安全收纳冗余组件并校验剩余活跃组件的网格边界、零重叠与锁定契约。
+    public static func applyValidatedLayout(
+        placements: [String: GridRect],
+        archiveWidgetIds: [String],
+        to activeWidgets: [WidgetInstance],
+        grid: GridConfig,
+        allowMovingLocked: Bool,
+        updatedAtMs: Int64
+    ) throws -> (updated: [WidgetInstance], changed: [WidgetInstance], archived: [WidgetInstance]) {
+        let safeArchiveIds = resolveSafeArchiveIds(
+            requestedIds: archiveWidgetIds,
+            activeWidgets: activeWidgets,
+            allowMovingLocked: allowMovingLocked
+        )
+        let archiveIdSet = Set(safeArchiveIds)
+        let remainingActive = activeWidgets.filter { !archiveIdSet.contains($0.id) }
+        let remainingPlacements = archiveIdSet.isEmpty
+            ? placements
+            : placements.filter { !archiveIdSet.contains($0.key) }
+        let placementResult = try applyValidatedPlacements(
+            placements: remainingPlacements,
+            to: remainingActive,
+            grid: grid,
+            allowMovingLocked: allowMovingLocked,
+            updatedAtMs: updatedAtMs
+        )
+        let activeById = Dictionary(uniqueKeysWithValues: activeWidgets.map { ($0.id, $0) })
+        let archived = safeArchiveIds.compactMap { id -> WidgetInstance? in
+            guard var widget = activeById[id] else {
+                return nil
+            }
+            widget.status = .archived
+            widget.locked = false
+            widget.updatedAt = updatedAtMs
+            widget.version += 1
+            return widget
+        }
+        return (placementResult.updated, placementResult.changed, archived)
+    }
+
     /// 在唯一边界校验全部目标坐标合法且最终活跃组件零重叠，同时严守未授权锁定锚点保护规则。
     public static func applyValidatedPlacements(
         placements: [String: GridRect],

@@ -101,6 +101,7 @@ public enum CoreConstants {
     public static let layoutDockMinGridRows: Int = 6 // 启用底部 Dock 净空带按格扣分的最小网格总行数
     public static let layoutStandardRailColumns: Int = 4 // 12 列网格 4-4-4 黄金三栏单侧轨道标准宽度
     public static let layoutMinWidgetDimension: Int = 2 // 桌面小组件在美学与 Bento 排布中的最小推荐边长
+    public static let layoutMinActiveWidgetsRetained: Int = 1 // AI 清理多余组件时桌面至少保留的活跃组件数量下限
     public static let layoutPlanTargetWidgetId: String = "layout-plan" // AI 桌面排版流程复用的稳定哨兵标识
     public static let sizeHintSmallMaxArea: Int = 4 // 网格面积映射为 S 档位语义尺寸的上限格数
     public static let sizeHintMediumMaxArea: Int = 8 // 网格面积映射为 M 档位语义尺寸的上限格数

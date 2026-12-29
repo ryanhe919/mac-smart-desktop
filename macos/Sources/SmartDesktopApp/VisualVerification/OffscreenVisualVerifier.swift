@@ -40,7 +40,8 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
             logger.info("Offscreen verify skipped: canvas entry asset unavailable")
             return .unavailable
         }
-        latestSnapshot = snapshot
+        let staticSnapshot = makeStaticOffscreenSnapshot(from: snapshot)
+        latestSnapshot = staticSnapshot
         let activeWebView = ensureWebView()
         let loadStartMs = clock.nowTimestampMs()
         let loaded = await ensureLoaded(webView: activeWebView, url: entryURL, startMs: startMs)
@@ -49,7 +50,7 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
             return makeDegradedResult(stage: "load", startMs: startMs)
         }
         return await executeCapturePipeline(
-            snapshot: snapshot,
+            snapshot: staticSnapshot,
             webView: activeWebView,
             startMs: startMs,
             loadMs: loadMs
@@ -169,6 +170,21 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         Int(max(0, clock.nowTimestampMs() - startMs))
     }
 
+    /// 构造仅开启减弱动效的离屏静态快照副本以跳过入场淡入动画并保留全部玻璃主题参数。
+    private func makeStaticOffscreenSnapshot(from snapshot: StateSnapshot) -> StateSnapshot {
+        var copy = snapshot
+        let theme = snapshot.theme
+        copy.theme = ThemeState(
+            appearance: theme.appearance,
+            accentColor: theme.accentColor,
+            wallpaperTone: theme.wallpaperTone,
+            wallpaperLuminance: theme.wallpaperLuminance,
+            reducedTransparency: theme.reducedTransparency,
+            reducedMotion: true
+        )
+        return copy
+    }
+
     /// 懒初始化屏幕外可合成离屏宿主窗口与固定逻辑视口尺寸的 WKWebView。
     private func ensureWebView() -> WKWebView {
         if let existing = webView {
@@ -181,6 +197,12 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
             height: AppConstants.offscreenVerifierHeight
         )
         let controller = WKUserContentController()
+        let forceMockScript = WKUserScript(
+            source: AppConstants.offscreenForceMockSurfaceScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        )
+        controller.addUserScript(forceMockScript)
         controller.add(OffscreenBridgeMessageProxy(owner: self), name: CoreConstants.bridgeChannelName)
         let config = WKWebViewConfiguration()
         config.userContentController = controller

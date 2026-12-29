@@ -169,20 +169,26 @@ public final class M0SnapshotStore: SnapshotStoring {
         return try updateExistingGeneratedWidget(widget, timestampMs: timestampMs)
     }
 
-    /// 原子校验并应用 AI 布局坐标变更，保护未授权锁定锚点并将 AI 放置组件默认置为未锁定。
+    /// 原子校验并应用 AI 布局坐标变更与冗余组件收纳，保护未授权锁定锚点。
+    @discardableResult
     public func applyAILayout(
         placements: [String: GridRect],
+        archiveWidgetIds: [String],
         allowMovingLocked: Bool,
         updatedAtMs: Int64
     ) throws -> StateSnapshot {
-        let result = try LayoutSolver.applyValidatedPlacements(
+        let result = try LayoutSolver.applyValidatedLayout(
             placements: placements,
+            archiveWidgetIds: archiveWidgetIds,
             to: snapshot.widgets,
             grid: snapshot.grid,
             allowMovingLocked: allowMovingLocked,
             updatedAtMs: updatedAtMs
         )
         snapshot.widgets = result.updated
+        for item in result.archived.reversed() {
+            snapshot.archivedWidgets.insert(item, at: 0)
+        }
         snapshot.generatedAt = max(snapshot.generatedAt, updatedAtMs)
         return snapshot
     }

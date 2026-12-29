@@ -285,6 +285,11 @@ public enum AppConstants {
         "linear-gradient(145deg, #dfe9f7 0%, #eef3fb 50%, #d8e5f5 100%)" // 亮色外观离屏审校模拟壁纸渐变背景
     public static let offscreenWallpaperVibrantGradient: String =
         "linear-gradient(135deg, #2a1b54 0%, #7a2868 48%, #1d4e89 100%)" // 鲜艳壁纸离屏审校模拟渐变背景
+    public static let offscreenForceMockSurfaceScript: String =
+        "if(document.documentElement){"
+            + "document.documentElement.dataset.forceMockSurface='true';"
+            + "document.documentElement.dataset.renderSurface='mock';"
+            + "document.documentElement.dataset.reducedMotion='true';}" // 离屏审校预置清玻璃表面与静态减弱动效标记并阻断 native 覆写的注入脚本
     public static let offscreenDOMInspectScript: String = """
         (function(){const issues=[],vw=window.innerWidth||1280,vh=window.innerHeight||800;
         const cards=Array.from(document.querySelectorAll('[data-widget-id]')),rects=[];

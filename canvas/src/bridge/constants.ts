@@ -5,7 +5,7 @@ export const BRIDGE_CONSTANTS = {
   NATIVE_MESSAGE_HANDLER_NAME: "smartDesktop", // WKWebView 原生脚本消息处理器通道名称
   GLOBAL_BRIDGE_RECEIVER_KEY: "__SD_BRIDGE__", // 原生向 Web 推送封包的全局回调对象键名
   RPC_TIMEOUT_MS: 10_000, // 高频 Native RPC 请求默认快速超时毫秒数
-  PROMPT_RPC_TIMEOUT_MS: 150_000, // AI 生成与双轮可视化布局审校 RPC 专用长超时毫秒数
+  PROMPT_RPC_TIMEOUT_MS: 240_000, // AI 生成与双轮可视化布局审校 RPC 专用长超时毫秒数
   REQUEST_ID_PREFIX: "sd-req-", // RPC 请求关联标识符递增前缀
   LOGGER_MAX_ENTRIES: 200, // 前端结构化日志环形缓冲区最大保留条数
   LOGGER_EVENT_NAME: "smartdesktop:log", // 结构化日志派发至窗口的自定义事件名
@@ -160,7 +160,34 @@ export const MOCK_LAYOUT_BEAUTIFY_KEYWORDS = [
   "排版",
   "排布",
   "bento",
+  "移除多余",
+  "清理小组件",
+  "清理桌面",
+  "删除多余",
+  "去掉重复",
+  "精简桌面",
+  "精简小组件",
+  "收纳多余",
 ] as const; // 命中任意关键词且未指定单组件目标时 Mock 路由至 4-4-4 Bento 美化闭环
+
+/** Mock 识别需顺带清理收纳多余未锁定小组件的关键词集合。 */
+export const MOCK_LAYOUT_PRUNE_KEYWORDS = [
+  "移除",
+  "清理",
+  "删除",
+  "精简",
+  "去掉重复",
+  "收纳",
+] as const; // 命中任意关键词且存在超额未锁定自定义组件时先收纳多余组件再整理布局
+
+/** Mock 桌面内置的 5 张核心小组件固定标识符集合。 */
+export const MOCK_CORE_WIDGET_IDS = [
+  "w-project-pods",
+  "w-dev-ports",
+  "w-context-brief",
+  "w-inbox-dock",
+  "w-quick-note",
+] as const; // 与共享夹具对齐的 5 张核心小组件标识，清理多余组件时默认保留
 
 /** Mock 识别需解锁并全桌重排所有活跃组件（含已锁定锚点）的关键词集合。 */
 export const MOCK_FULL_DESKTOP_KEYWORDS = [

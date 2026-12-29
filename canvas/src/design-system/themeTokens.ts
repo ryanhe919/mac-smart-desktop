@@ -315,7 +315,8 @@ export function applyThemeTokensToRoot(
   root.dataset.wallpaperTone = theme.wallpaperTone;
   root.dataset.reducedTransparency = String(theme.reducedTransparency);
   root.dataset.reducedMotion = String(theme.reducedMotion);
+  const forceMockSurface = root.dataset.forceMockSurface === "true";
   root.dataset.renderSurface =
-    bridgeMode === "native" && !theme.reducedTransparency ? "native" : "mock";
+    !forceMockSurface && bridgeMode === "native" && !theme.reducedTransparency ? "native" : "mock";
   return tokens;
 }

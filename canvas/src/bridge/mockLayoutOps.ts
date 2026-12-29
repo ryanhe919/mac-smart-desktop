@@ -4,8 +4,10 @@ import {
   BRIDGE_CONSTANTS,
   BRIDGE_EVENT_TOPICS,
   MOCK_BENTO_TEMPLATE_SLOTS,
+  MOCK_CORE_WIDGET_IDS,
   MOCK_FULL_DESKTOP_KEYWORDS,
   MOCK_LAYOUT_BEAUTIFY_KEYWORDS,
+  MOCK_LAYOUT_PRUNE_KEYWORDS,
 } from "./constants";
 import type {
   GridConfig,
@@ -26,6 +28,43 @@ export type LayoutPlannerEmitter = (
 export function isMockLayoutBeautifyPrompt(prompt: string): boolean {
   const lowered = prompt.toLowerCase();
   return MOCK_LAYOUT_BEAUTIFY_KEYWORDS.some((keyword) => lowered.includes(keyword));
+}
+
+/** 判断自然语言指令是否包含清理、移除或精简多余小组件的意图。 */
+function isMockLayoutPrunePrompt(prompt: string): boolean {
+  const lowered = prompt.toLowerCase();
+  return MOCK_LAYOUT_PRUNE_KEYWORDS.some((keyword) => lowered.includes(keyword));
+}
+
+/** 将超出核心数量的额外未锁定自定义小组件平滑收纳至历史列表。 */
+function pruneExtraUnlockedWidgets(snapshot: StateSnapshot, now: TimestampMs): void {
+  if (snapshot.widgets.length <= MOCK_CORE_WIDGET_IDS.length) {
+    return;
+  }
+  const coreIds = new Set<string>(MOCK_CORE_WIDGET_IDS);
+  const excessCount = snapshot.widgets.length - MOCK_CORE_WIDGET_IDS.length;
+  const prunableIds = new Set(
+    snapshot.widgets
+      .filter((item) => item.source === "user_prompt" && !item.locked && !coreIds.has(item.id))
+      .sort((a, b) => a.priorityScore - b.priorityScore || a.lastInteractedAt - b.lastInteractedAt)
+      .slice(0, excessCount)
+      .map((item) => item.id),
+  );
+  if (prunableIds.size === 0) {
+    return;
+  }
+  const retained: WidgetInstance[] = [];
+  for (const widget of snapshot.widgets) {
+    if (!prunableIds.has(widget.id)) {
+      retained.push(widget);
+      continue;
+    }
+    widget.status = "archived";
+    widget.version += 1;
+    widget.updatedAt = now;
+    snapshot.archivedWidgets.unshift(widget);
+  }
+  snapshot.widgets = retained;
 }
 
 /** 判断当前布局指令是否属于全桌重排或全员已锁定场景，从而允许 AI 放置并解除锁定。 */
@@ -156,6 +195,9 @@ export function executeMockLayoutBeautify(
     "generating",
     BRIDGE_CONSTANTS.MOCK_LAYOUT_REFINING_MSG,
   );
+  if (isMockLayoutPrunePrompt(prompt)) {
+    pruneExtraUnlockedWidgets(snapshot, now);
+  }
   const allowMovingLocked = shouldMockAllowMovingLocked(prompt, snapshot.widgets);
   arrangeWidgetsIntoBentoGrid(snapshot, allowMovingLocked, now);
   snapshot.generatedAt = now;

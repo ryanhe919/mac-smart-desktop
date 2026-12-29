@@ -79,6 +79,7 @@ public final class AILayoutDesignService: Sendable {
             snapshot: snapshot,
             originalArea: originalArea,
             allowMovingLocked: allowMovingLocked,
+            startMs: startMs,
             onStatus: onStatus
         )
         return try await commitAndReport(
@@ -99,20 +100,12 @@ public final class AILayoutDesignService: Sendable {
         snapshot: StateSnapshot,
         originalArea: Int,
         allowMovingLocked: Bool,
+        startMs: Int64,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async -> LayoutLoopOutcome {
-        let proposalStartMs = clock.nowTimestampMs()
-        let proposal = await requestModelPlacements(
+        let round1 = await resolveRound1Proposal(
             prompt: prompt,
             snapshot: snapshot,
-            allowMovingLocked: allowMovingLocked,
-            previousPlacements: nil,
-            critiqueFeedback: nil
-        )
-        logRound1Proposal(usedModel: proposal != nil, durationMs: elapsedMs(since: proposalStartMs))
-        let placements = proposal ?? solver.solveBentoPlacements(
-            grid: snapshot.grid,
-            widgets: snapshot.widgets,
             allowMovingLocked: allowMovingLocked
         )
         await emitPhase(
@@ -122,14 +115,15 @@ public final class AILayoutDesignService: Sendable {
             message: LLMConstants.layoutStatusVerifying,
             onStatus: onStatus
         )
-        let simulated = simulateSnapshot(snapshot, placements: placements, allowMovingLocked: allowMovingLocked)
-        let report = await critiqueService.critique(
-            snapshot: simulated,
-            round: 1,
-            maxAllowedAreaOverride: originalArea
-        )
-        let initial = LayoutLoopOutcome(placements: placements, report: report, rounds: 1)
-        guard !report.passed, proposal != nil, LLMConstants.layoutDesignMaxRounds >= 2 else {
+        let simulated = simulateSnapshot(snapshot, proposal: round1.proposal, allowMovingLocked: allowMovingLocked)
+        let report = await critiqueService.critique(snapshot: simulated, round: 1, maxAllowedAreaOverride: originalArea)
+        let initial = LayoutLoopOutcome(proposal: round1.proposal, report: report, rounds: 1)
+        guard !report.passed, round1.usedModel, LLMConstants.layoutDesignMaxRounds >= 2 else {
+            return initial
+        }
+        let elapsed = elapsedMs(since: startMs)
+        if VisualCritiqueService.shouldSkipRefinementForElapsedBudget(elapsedMs: elapsed, report: report) {
+            logRound2SkippedByBudget(elapsedMs: elapsed, score: report.overallScore)
             return initial
         }
         return await runRefinementRound(
@@ -142,6 +136,35 @@ public final class AILayoutDesignService: Sendable {
             incumbent: initial,
             onStatus: onStatus
         )
+    }
+
+    /// 请求首轮大模型布局与收纳提案并在通道不可用时回退至确定性 Bento 求解器。
+    private func resolveRound1Proposal(
+        prompt: String,
+        snapshot: StateSnapshot,
+        allowMovingLocked: Bool
+    ) async -> (proposal: AILayoutProposal, usedModel: Bool) {
+        let proposalStartMs = clock.nowTimestampMs()
+        let modelProposal = await requestModelProposal(
+            prompt: prompt,
+            snapshot: snapshot,
+            allowMovingLocked: allowMovingLocked,
+            previousProposal: nil,
+            critiqueFeedback: nil
+        )
+        logRound1Proposal(usedModel: modelProposal != nil, durationMs: elapsedMs(since: proposalStartMs))
+        if let modelProposal {
+            return (modelProposal, true)
+        }
+        let fallback = AILayoutProposal(
+            placements: solver.solveBentoPlacements(
+                grid: snapshot.grid,
+                widgets: snapshot.widgets,
+                allowMovingLocked: allowMovingLocked
+            ),
+            archiveWidgetIds: []
+        )
+        return (fallback, false)
     }
 
     /// 携带首轮视觉缺陷反馈向大模型发起第二轮布局精修并单调择优返回更高分方案。
@@ -159,17 +182,17 @@ public final class AILayoutDesignService: Sendable {
         let refineMsg = String(format: LLMConstants.layoutStatusRefiningFormat, incumbent.report.overallScore)
         await emitPhase(.generating, requestId: requestId, targetId: targetId, message: refineMsg, onStatus: onStatus)
         let feedback = VisualCritiqueService.formatFeedback(for: incumbent.report)
-        guard let refined = await requestModelPlacements(
+        guard let refined = await requestModelProposal(
             prompt: prompt,
             snapshot: snapshot,
             allowMovingLocked: allowMovingLocked,
-            previousPlacements: incumbent.placements,
+            previousProposal: incumbent.proposal,
             critiqueFeedback: feedback
         ) else {
             logger.info("AI layout round 2 proposal skipped or failed; keeping round 1")
             return incumbent
         }
-        let refinedSnapshot = simulateSnapshot(snapshot, placements: refined, allowMovingLocked: allowMovingLocked)
+        let refinedSnapshot = simulateSnapshot(snapshot, proposal: refined, allowMovingLocked: allowMovingLocked)
         let refinedReport = await critiqueService.critique(
             snapshot: refinedSnapshot,
             focusWidgetId: nil,
@@ -184,9 +207,9 @@ public final class AILayoutDesignService: Sendable {
             durationMs: elapsedMs(since: refineStartMs)
         )
         if adopted {
-            return LayoutLoopOutcome(placements: refined, report: refinedReport, rounds: 2)
+            return LayoutLoopOutcome(proposal: refined, report: refinedReport, rounds: 2)
         }
-        return LayoutLoopOutcome(placements: incumbent.placements, report: incumbent.report, rounds: 2)
+        return LayoutLoopOutcome(proposal: incumbent.proposal, report: incumbent.report, rounds: 2)
     }
 
     /// 原子提交最优布局至权威存储、记录诊断日志并向画布广播就绪评分结果。
@@ -200,7 +223,7 @@ public final class AILayoutDesignService: Sendable {
     ) async throws -> WidgetSubmitPromptResult {
         let nowMs = clock.nowTimestampMs()
         let updated = try await persistLayout(
-            placements: outcome.placements,
+            proposal: outcome.proposal,
             allowMovingLocked: allowMovingLocked,
             updatedAtMs: nowMs
         )
@@ -279,13 +302,26 @@ public final class AILayoutDesignService: Sendable {
         )
     }
 
-    /// 输出最终布局原子落盘后的轮次、综合分、通道与总耗时日志。
+    /// 输出首轮布局后因总耗时超出预算且无 P0 DOM 硬缺陷而熔断跳过次轮精修的日志。
+    private func logRound2SkippedByBudget(elapsedMs: Int, score: Int) {
+        logger.info(
+            """
+            AI layout round 2 skipped by elapsed budget: \
+            elapsedMs=\(elapsedMs, privacy: .public) \
+            score=\(score, privacy: .public)
+            """
+        )
+    }
+
+    /// 输出最终布局原子落盘后的轮次、综合分、归档数、通道与总耗时日志。
     private func logCommitOutcome(requestId: String, outcome: LayoutLoopOutcome, totalMs: Int) {
         let report = outcome.report
+        let archivedCount = outcome.proposal.archiveWidgetIds.count
         logger.info(
             """
             AI layout committed: id=\(requestId, privacy: .public) \
             rounds=\(outcome.rounds, privacy: .public) \
+            archived=\(archivedCount, privacy: .public) \
             score=\(report.overallScore, privacy: .public) \
             passed=\(report.passed, privacy: .public) \
             provider=\(report.providerUsed, privacy: .public) \
@@ -338,15 +374,16 @@ public final class AILayoutDesignService: Sendable {
         store.currentSnapshot()
     }
 
-    /// 在主线程将择优布局坐标原子提交至权威状态存储。
+    /// 在主线程将择优布局坐标与可选归档列表原子提交至权威状态存储。
     @MainActor
     private func persistLayout(
-        placements: [String: GridRect],
+        proposal: AILayoutProposal,
         allowMovingLocked: Bool,
         updatedAtMs: Int64
     ) throws -> StateSnapshot {
         try store.applyAILayout(
-            placements: placements,
+            placements: proposal.placements,
+            archiveWidgetIds: proposal.archiveWidgetIds,
             allowMovingLocked: allowMovingLocked,
             updatedAtMs: updatedAtMs
         )
@@ -363,9 +400,15 @@ public final class AILayoutDesignService: Sendable {
     }
 }
 
-/// 封装 AI 桌面布局闭环最终择优选出的坐标映射、审校报告与迭代轮次。
-private struct LayoutLoopOutcome {
+/// 封装 AI 单轮布局规划产出的组件坐标映射与待安全收纳的冗余组件标识列表。
+struct AILayoutProposal {
     let placements: [String: GridRect]
+    let archiveWidgetIds: [String]
+}
+
+/// 封装 AI 桌面布局闭环最终择优选出的布局提案、审校报告与迭代轮次。
+private struct LayoutLoopOutcome {
+    let proposal: AILayoutProposal
     let report: VisualCritiqueReport
     let rounds: Int
 }

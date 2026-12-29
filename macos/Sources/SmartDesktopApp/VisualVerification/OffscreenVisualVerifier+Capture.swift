@@ -32,6 +32,9 @@ extension OffscreenVisualVerifier {
         guard settled else {
             return makeDegradedResult(stage: "settle", startMs: startMs)
         }
+        guard await enforceMockSurface(on: webView, startMs: startMs) else {
+            return makeDegradedResult(stage: "surface", startMs: startMs)
+        }
         guard let domIssues = await inspectDOMIssues(on: webView, startMs: startMs) else {
             return makeDegradedResult(stage: "dom_inspect", startMs: startMs)
         }
@@ -74,12 +77,23 @@ extension OffscreenVisualVerifier {
         let gradient = wallpaperGradient(for: theme)
         let script = """
             (function(){
-              document.documentElement.dataset.renderSurface='mock';
+              \(AppConstants.offscreenForceMockSurfaceScript)
               document.documentElement.style.background='\(gradient)';
               document.body.style.background='\(gradient)';
               return true;
             })()
             """
+        return await evaluateBoolScript(
+            script,
+            on: webView,
+            maxStepMs: AppConstants.offscreenScriptTimeoutMs,
+            startMs: startMs
+        )
+    }
+
+    /// 渲染落稳后再次锁死离屏清玻璃表面标记以防前端主题同步覆写为原生透明表面。
+    func enforceMockSurface(on webView: WKWebView, startMs: Int64) async -> Bool {
+        let script = "(function(){\(AppConstants.offscreenForceMockSurfaceScript)return true;})()"
         return await evaluateBoolScript(
             script,
             on: webView,
@@ -151,6 +165,7 @@ extension OffscreenVisualVerifier {
             width: AppConstants.offscreenVerifierWidth,
             height: AppConstants.offscreenVerifierHeight
         )
+        config.snapshotWidth = NSNumber(value: Int(AppConstants.offscreenVerifierWidth))
         return await runWithTimeout(timeoutMs: timeoutMs, fallback: nil) { [weak self] finish in
             webView.takeSnapshot(with: config) { image, error in
                 let reason = error?.localizedDescription
@@ -246,13 +261,35 @@ extension OffscreenVisualVerifier {
         }
     }
 
-    /// 将 AppKit NSImage 无损编码为标准 PNG 字节数据。
+    /// 将 AppKit NSImage 精确重采样至固定 1x 逻辑像素尺寸并无损编码为标准 PNG 字节数据。
     private nonisolated static func encodePNGData(from image: NSImage) -> Data? {
         guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             return nil
         }
-        let bitmap = NSBitmapImageRep(cgImage: cgImage)
-        return bitmap.representation(using: .png, properties: [:])
+        let targetWidth = Int(AppConstants.offscreenVerifierWidth)
+        let targetHeight = Int(AppConstants.offscreenVerifierHeight)
+        if cgImage.width == targetWidth && cgImage.height == targetHeight {
+            return NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:])
+        }
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        guard let context = CGContext(
+            data: nil,
+            width: targetWidth,
+            height: targetHeight,
+            bitsPerComponent: AppConstants.bitsPerComponentRGBA,
+            bytesPerRow: targetWidth * AppConstants.bytesPerPixelRGBA,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else {
+            return nil
+        }
+        context.interpolationQuality = .high
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: targetWidth, height: targetHeight))
+        guard let resized = context.makeImage() else {
+            return nil
+        }
+        return NSBitmapImageRep(cgImage: resized).representation(using: .png, properties: [:])
     }
 
     /// 根据当前主题外观与壁纸色调选取对应离屏模拟渐变壁纸。

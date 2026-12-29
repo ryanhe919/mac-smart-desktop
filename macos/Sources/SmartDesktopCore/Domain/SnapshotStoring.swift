@@ -34,9 +34,10 @@ public protocol SnapshotStoring: AnyObject, Sendable {
     /// 落位新建生成组件或原地微调已有组件内容并持久化返回最新全量状态快照。
     func upsertGeneratedWidget(_ widget: WidgetInstance, isNew: Bool) throws -> StateSnapshot
 
-    /// 原子提交经视觉验证的 AI 布局坐标变更并按锁定契约保留既有内容与锁态。
+    /// 原子提交经视觉验证的 AI 布局坐标变更与可选冗余组件收纳并按锁定契约保留既有内容。
     func applyAILayout(
         placements: [String: GridRect],
+        archiveWidgetIds: [String],
         allowMovingLocked: Bool,
         updatedAtMs: Int64
     ) throws -> StateSnapshot
@@ -56,4 +57,22 @@ public protocol SnapshotStoring: AnyObject, Sendable {
     /// 重新生成并写入最新系统时间信号负载。
     @discardableResult
     func refreshSystemTime() -> SystemTimeData
+}
+
+/// 为 SnapshotStoring 提供缺省空归档列表的向后兼容 AI 布局提交便利方法。
+public extension SnapshotStoring {
+    /// 原子提交经视觉验证的 AI 布局坐标变更且不归档任何活跃组件。
+    @discardableResult
+    func applyAILayout(
+        placements: [String: GridRect],
+        allowMovingLocked: Bool,
+        updatedAtMs: Int64
+    ) throws -> StateSnapshot {
+        try applyAILayout(
+            placements: placements,
+            archiveWidgetIds: [],
+            allowMovingLocked: allowMovingLocked,
+            updatedAtMs: updatedAtMs
+        )
+    }
 }

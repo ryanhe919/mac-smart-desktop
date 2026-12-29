@@ -53,13 +53,14 @@ extension WidgetGenerationService {
         }
     }
 
-    /// 当注入离屏验证器时对新建或微调单组件执行渲染审校并在不达标时触发一轮精修。
+    /// 当注入离屏验证器时对新建或微调单组件执行渲染审校并在不达标且预算允许时触发一轮精修。
     func verifyAndRefineWidgetIfEnabled(
         requestId: String,
         initialWidget: WidgetInstance,
         context: WidgetPromptContext,
         snapshot: StateSnapshot,
         targetWidget: WidgetInstance?,
+        pipelineStartMs: Int64,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async -> WidgetVisualCheckOutcome {
         guard visualVerifier != nil else {
@@ -76,11 +77,11 @@ extension WidgetGenerationService {
         )
         let candidate1 = buildCandidateSnapshot(base: snapshot, widget: initialWidget, isNew: targetWidget == nil)
         let report1 = await critiqueService.critique(snapshot: candidate1, focusWidgetId: initialWidget.id, round: 1)
-        var bestWidget = initialWidget
-        var bestReport = report1
-        var rounds = 1
-        if !report1.passed {
-            let refined = await attemptVisualRefinement(
+        let elapsedMs = Int(max(0, clock.nowTimestampMs() - pipelineStartMs))
+        let shouldRefine = !report1.passed
+            && !shouldSkipRefinementForBudget(elapsedMs: elapsedMs, report: report1, widgetId: initialWidget.id)
+        let refined = shouldRefine
+            ? await attemptVisualRefinement(
                 requestId: requestId,
                 initialWidget: initialWidget,
                 report1: report1,
@@ -89,16 +90,42 @@ extension WidgetGenerationService {
                 targetWidget: targetWidget,
                 onStatus: onStatus
             )
-            if let refined {
-                rounds = 2
-                if isBetterWidgetReview(candidate: refined.report, than: bestReport) {
-                    bestWidget = refined.widget
-                    bestReport = refined.report
-                }
-            }
+            : nil
+        let rounds = refined == nil ? 1 : 2
+        let winner = selectBestWidgetReview(initial: (initialWidget, report1), refined: refined)
+        recordWidgetVisualReview(widgetId: winner.widget.id, report: winner.report, rounds: rounds)
+        return WidgetVisualCheckOutcome(widget: winner.widget, report: winner.report)
+    }
+
+    /// 比较首轮与可选次轮单组件视觉审校结果并严格返回更优方案。
+    private func selectBestWidgetReview(
+        initial: (widget: WidgetInstance, report: VisualCritiqueReport),
+        refined: (widget: WidgetInstance, report: VisualCritiqueReport)?
+    ) -> (widget: WidgetInstance, report: VisualCritiqueReport) {
+        if let refined, isBetterWidgetReview(candidate: refined.report, than: initial.report) {
+            return refined
         }
-        recordWidgetVisualReview(widgetId: bestWidget.id, report: bestReport, rounds: rounds)
-        return WidgetVisualCheckOutcome(widget: bestWidget, report: bestReport)
+        return initial
+    }
+
+    /// 检查单组件首轮审校后是否已超总耗时预算且无 P0 DOM 硬缺陷从而熔断次轮精修。
+    private func shouldSkipRefinementForBudget(
+        elapsedMs: Int,
+        report: VisualCritiqueReport,
+        widgetId: String
+    ) -> Bool {
+        guard VisualCritiqueService.shouldSkipRefinementForElapsedBudget(elapsedMs: elapsedMs, report: report) else {
+            return false
+        }
+        logger.info(
+            """
+            Widget visual refinement skipped by elapsed budget: \
+            widget=\(widgetId, privacy: .public) \
+            elapsedMs=\(elapsedMs, privacy: .public) \
+            score=\(report.overallScore, privacy: .public)
+            """
+        )
+        return true
     }
 
     /// 携带首轮视觉缺陷反馈触发一轮重新生成、安全审计与二次离屏视觉审校。

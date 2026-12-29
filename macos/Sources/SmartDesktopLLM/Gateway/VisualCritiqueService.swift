@@ -83,6 +83,24 @@ public final class VisualCritiqueService: Sendable {
         return lines.joined(separator: "\n")
     }
 
+    /// 判断审校报告中是否包含越界、重叠、裁切或空白等 P0 级 DOM 硬缺陷。
+    public static func hasDOMHardDefect(in report: VisualCritiqueReport) -> Bool {
+        report.defects.contains { defect in
+            defect.severity.uppercased() == CoreConstants.visualDefectSeverityP0
+                && DOMVisualIssueKind(rawValue: defect.category) != nil
+        }
+    }
+
+    /// 判断是否应因总耗时超出精修预算且无 P0 DOM 硬缺陷而熔断跳过次轮精修。
+    public static func shouldSkipRefinementForElapsedBudget(
+        elapsedMs: Int,
+        report: VisualCritiqueReport
+    ) -> Bool {
+        let elapsedSeconds = TimeInterval(elapsedMs) / CoreConstants.millisecondsPerSecond
+        return elapsedSeconds > LLMConstants.maxRefineElapsedBudgetSeconds
+            && !hasDOMHardDefect(in: report)
+    }
+
     /// 按整桌或聚焦单组件模式执行确定性五维美学评估并应用可选存量覆屏预算上限。
     private func evaluateGeometry(
         snapshot: StateSnapshot,
@@ -114,6 +132,7 @@ public final class VisualCritiqueService: Sendable {
         let scope = isFocused ? "widget" : "desktop"
         let visionText = report.visionScore.map(String.init) ?? "none"
         let pngBytes = capture.pngData?.count ?? 0
+        let summarySnippet = sanitizedLogSummary(report.summary)
         logger.info(
             """
             Visual critique round=\(report.rounds, privacy: .public) \
@@ -126,9 +145,20 @@ public final class VisualCritiqueService: Sendable {
             pngBytes=\(pngBytes, privacy: .public) \
             captureMs=\(capture.captureLatencyMs, privacy: .public) \
             visionMs=\(visionMs, privacy: .public) \
-            totalMs=\(totalMs, privacy: .public)
+            totalMs=\(totalMs, privacy: .public) \
+            summary="\(summarySnippet, privacy: .public)"
             """
         )
+    }
+
+    /// 折叠换行并将视觉审校摘要安全截断为单行短文本供日志输出。
+    private func sanitizedLogSummary(_ raw: String) -> String {
+        let collapsed = raw
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(collapsed.prefix(LLMConstants.visualCritiqueLogSummaryMaxLength))
     }
 
     /// 计算相对起始时刻的非负毫秒耗时。
