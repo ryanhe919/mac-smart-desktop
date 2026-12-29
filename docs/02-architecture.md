@@ -1,9 +1,9 @@
 # SmartDesktop 技术架构设计文档
 
-> **文档状态**：初稿（架构对齐版）  
+> **文档状态**：架构演进对齐版（含 ADR-0001 / ADR-0002 / ADR-0003）  
 > **技术栈**：Swift 原生壳（AppKit + SwiftUI + WKWebView）+ Web 画布（TypeScript + React + Tailwind + Vite）  
-> **AI 引擎（V1）**：Google AI Studio（Gemini API）+ 本地模型（Ollama / OpenAI 兼容本地服务）  
-> **本地存储**：SQLite（推荐 GRDB.swift）+ macOS Keychain
+> **AI 引擎（V1）**：四通道统一网关（Antigravity CLI / Codex CLI 零费订阅 + Ollama/OpenAI 兼容本地模型 + Google AI Studio Gemini API，均支持多模态 Vision 审校）  
+> **本地存储**：SQLite（GRDB.swift）+ macOS Keychain
 
 ---
 
@@ -37,14 +37,16 @@ flowchart TD
         end
         Bus["SignalBus (AsyncStream 事件总线)"]
         Memory["ContextStore (SQLite / GRDB)"]
-        Planner["AutoPlanner & LayoutSolver"]
-        LLM["LLMGateway (Gemini + Local Model Router)"]
+        Planner["AutoPlanner / LayoutSolver & LayoutAestheticEvaluator"]
+        LLM["LLMGateway & AILayoutDesignService (4通道文本+多模态Vision)"]
+        Verifier["OffscreenVisualVerifier (隐藏 WKWebView 截图 + DOM 体检)"]
         Executor["SafeActionExecutor (白名单动作执行器)"]
         Keychain["macOS Keychain (API Key 隔离)"]
     end
 
     WebCanvas <--> MsgHandler
     WebCanvas -. "静态资源加载" .-> Scheme
+    Verifier -. "复用真实画布资源" .-> Scheme
     MsgHandler <--> WinCtrl
     MsgHandler <--> Planner
     MsgHandler <--> Executor
@@ -53,8 +55,30 @@ flowchart TD
     Bus -- "实时数据推送" --> MsgHandler
     Memory <--> Planner
     Planner <--> LLM
+    LLM -. "VisualVerifying 协议注入" .-> Verifier
     LLM -. "读取凭据" .-> Keychain
 ```
+
+#### SwiftPM 模块单向依赖红线（含双层可视化验证）
+
+```mermaid
+flowchart LR
+    Core["SmartDesktopCore\n(纯领域 · 零 AppKit/WebKit)\nLayoutSolver / LayoutAestheticEvaluator\n«protocol» VisualVerifying / DiagnosticsRecorder"]
+    LLM["SmartDesktopLLM\n(仅依赖 SmartDesktopCore · 零 WebKit)\nLLMGateway / WidgetGenerationService\nAILayoutDesignService / LLMImageAttachment"]
+    Collectors["SmartDesktopCollectors\n(仅依赖 SmartDesktopCore)"]
+    Actions["SmartDesktopActions\n(仅依赖 SmartDesktopCore)"]
+    App["SmartDesktopApp\n(薄 UI 壳 · AppKit/SwiftUI/WebKit)\nOffscreenVisualVerifier (实现 VisualVerifying)\nDesktopWindowController / DiagnosticsView"]
+
+    LLM --> Core
+    Collectors --> Core
+    Actions --> Core
+    App --> Core
+    App --> LLM
+    App --> Collectors
+    App --> Actions
+```
+
+> **依赖红线核查**：`SmartDesktopCore` 严格保持零 `AppKit`/`SwiftUI`/`WebKit` 依赖；`SmartDesktopLLM` 仅依赖 `SmartDesktopCore`；所有涉及真实 `WKWebView` 离屏渲染与 `takeSnapshot` 的逻辑完全隔离在 `SmartDesktopApp/VisualVerification/OffscreenVisualVerifier`，在应用装配根（`AppDelegate`）通过 `VisualVerifying` 协议注入 `AILayoutDesignService`（测试时可直接注入 Mock）。
 
 ### 1.2 五条架构铁律
 1. **单向权威状态（Single Source of Truth）**：所有组件元数据、锁定状态、坐标、本地信号与上下文记忆均由 Swift 原生侧（SQLite + 内存状态机）权威持有；Web 画布是声明式视图与交互前端，崩溃重启可秒级无损还原。
@@ -152,7 +176,7 @@ type BridgeEvent = {
 | Web → Native | `canvas.ready` | 画布初始化完成，请求全量状态快照（返回 `StateSnapshot`） |
 | Web → Native | `canvas.updateHitRegions` | 同步活跃组件矩形热区 `regions`（含可选 `id`/`cornerRadius`/`glassStyle`/`tintColor`/`isHovered`）与拖拽态 `isDragging`（驱动空白穿透、拖拽保护与原生 `NSGlassEffectView` 底座同步） |
 | Web → Native | `canvas.dismissHUD` | 请求退出 HUD 态回归桌面层 |
-| Web → Native | `widget.submitPrompt` | 提交用户一句话小需求（新建或指定 `targetWidgetId` 微调） |
+| Web → Native | `widget.submitPrompt` | 提交用户一句话需求（指定 `targetWidgetId` 微调单组件；`targetWidgetId == nil` 时由 Native 自动意图路由至单组件生成或 AI 桌面布局设计，布局结果以稳定 `widgetId: "layout-plan"` 返回权威 `StateSnapshot`） |
 | Web → Native | `widget.updatePlacement` | 拖拽/缩放后提交新网格坐标 `grid` 与 `locked` 状态 |
 | Web → Native | `widget.setLocked` | 锁定或解锁指定小组件 |
 | Web → Native | `widget.updateState` | 持久化指定组件的私有 JSON 状态（如 `quick_note` 文本或沙箱 `SmartDesktop.storage`）回写 SQLite |
@@ -271,9 +295,10 @@ CREATE TABLE context_snapshots (
 ```swift
 enum LLMTaskKind: String, Sendable {
     case contextSummarize     // 活动聚类与简报摘要（高频、偏向隐私与低成本）
-    case layoutPlan           // 决定未锁定区域应增删/排序哪些组件
+    case layoutPlan           // 决定未锁定区域应增删/排序组件或生成候选 Bento 桌面布局
     case widgetSchemaGen      // 生成/修改声明式 Schema 组件
     case widgetSandboxCodeGen // 生成/修改自定义 HTML/CSS/JS 沙箱微组件
+    case visualReview         // 多模态 Vision 审校候选布局离屏真实截图与 DOM 体检报告
 }
 
 enum LLMRouteMode: String, Codable, Sendable {
@@ -290,32 +315,33 @@ protocol LLMProvider: Sendable {
 }
 ```
 
-#### 四个统一 Provider 实现（详见 [ADR-0002](./adr/ADR-0002-subscription-cli-and-local-llm-providers.md)）：
+#### 四个统一 Provider 实现（详见 [ADR-0002](./adr/ADR-0002-subscription-cli-and-local-llm-providers.md) 与 [ADR-0003](./adr/ADR-0003-visual-verified-ai-layout-and-bento-widgets.md)）：
 1. **`AntigravityCLIProvider`（本机订阅 Antigravity CLI，零 API 费）**：
-   - 经 `ProcessRunnerProtocol`（零 Shell 拼接）在独立空临时目录中直调 `agy --output-format json --json-schema <schemaJSON> --disable-slash-commands --sandbox --print <prompt>`，从 `stdout` JSON 封包读取 `structured_output`；
-   - 强制开启 `--sandbox` 与 `--disable-slash-commands`，不触碰业务仓库、不污染会话历史；`.app` 独立探测 `~/.local/bin` 与 `/opt/homebrew/bin`。
+   - 经 `ProcessRunnerProtocol`（零 Shell 拼接）在独立空临时目录中直调 `agy --output-format json --json-schema <schemaJSON> --disable-slash-commands --sandbox --print <prompt>`，从 `stdout` JSON 封包读取 `structured_output`；携带 `LLMImageAttachment` 时将 PNG 写入该独立临时目录并附加 `--add-dir <tempDir>` 供模型沙箱读图；
+   - 强制开启 `--sandbox` 与 `--disable-slash-commands`，不触碰业务仓库、不污染会话历史，`defer` 清理临时目录与图片；`.app` 独立探测 `~/.local/bin` 与 `/opt/homebrew/bin`。
 2. **`CodexCLIProvider`（本机订阅 Codex CLI，零 API 费）**：
-   - 在独立空临时目录中直调 `codex exec -C <emptyTempDir> --ephemeral --skip-git-repo-check -s read-only --output-schema <file> -o <file> <prompt>`，直接读取 `<outputFile>` 结构化内容，并在 `defer` 中清理临时目录与文件；
+   - 在独立空临时目录中直调 `codex exec -C <emptyTempDir> --ephemeral --skip-git-repo-check -s read-only --output-schema <file> -o <file> <prompt>`，携带多模态图像时附加原生 `-i <pngPath>` 参数，直接读取 `<outputFile>` 结构化内容，并在 `defer` 中清理临时目录、图片与输出文件；
    - 强制 `-s read-only`、`--ephemeral` 与 `--skip-git-repo-check`，只读隔离、不污染业务仓库与会话历史；`.app` 独立探测 `~/.local/bin` 与 `/opt/homebrew/bin`。
 3. **`LocalLLMProvider`（本地模型）**：
    - 支持两种标准协议切换：
-     - **Ollama 原生接口**（`POST http://127.0.0.1:11434/api/chat`，支持 `format: json`）
-     - **OpenAI 兼容本地端点**（`POST http://127.0.0.1:<port>/v1/chat/completions`，无缝兼容 **LM Studio / MLX-LM Server / llama.cpp**）
-   - 自动检测本地服务在线状态与可用模型列表。
+     - **Ollama 原生接口**（`POST http://127.0.0.1:11434/api/chat`，支持 `format: json` 与 user message `images` base64 数组）
+     - **OpenAI 兼容本地端点**（`POST http://127.0.0.1:<port>/v1/chat/completions`，无缝兼容 **LM Studio / MLX-LM Server / llama.cpp**，多模态走 `image_url` data URI）
+   - 自动检测本地服务在线状态与可用模型列表；当本地运行纯文本模型不支持多模态输入时，视觉审校自动优雅降级至确定性美学评分与 DOM 体检。
 4. **`GeminiAPIProvider`（Google AI Studio，可选云端 API）**：
    - Endpoint：`https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
    - API Key 从 macOS Keychain 动态读取，通过 `x-goog-api-key` 请求头传递（绝不落盘明文、绝不进入 WebView）；
-   - 对规划与 Schema 生成任务启用 Structured Outputs（`responseMimeType: "application/json"` + `responseSchema`），大幅降低 JSON 解析失败率；
-   - 支持配置双档模型：快速轻量模型（如 `gemini-2.5-flash` 用于摘要/规划）+ 高质量生成模型（如 `gemini-2.5-pro` 或用户自选模型用于复杂微组件生成）。
+   - 对规划、Schema 生成与视觉审校启用 Structured Outputs（`responseMimeType: "application/json"` + `responseSchema`），多模态图像通过 `inlineData`（base64 PNG）part 提交；
+   - 支持配置双档模型：快速轻量模型（如 `gemini-2.5-flash` 用于摘要/规划/视觉审校）+ 高质量生成模型（如 `gemini-2.5-pro` 或用户自选模型用于复杂微组件生成）。
 
 ### 6.2 任务路由与降级策略
 
 | 任务类型 | `hybrid`（默认混合） | `cli_only` | `local_only` | `cloud_only` | 异常降级策略 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `contextSummarize` | Local（优先）→ 订阅 CLI（`agy` / `codex`）→ Gemini Flash | `agy` ⇄ `codex` | Local | Gemini Flash | 可用 Provider 均失败时，降级为本地确定性规则引擎简报（`RuleContextBriefBuilder`） |
-| `layoutPlan` | 订阅 CLI（`agy` / `codex`）→ Local → Gemini Flash | `agy` ⇄ `codex` | Local | Gemini Flash | 超时/限流/不可用时降级为纯本地确定性热度排序规则 |
+| `layoutPlan` | 订阅 CLI（`agy` / `codex`）→ Local → Gemini Flash | `agy` ⇄ `codex` | Local | Gemini Flash | 超时/限流/不可用时降级为纯本地确定性 `LayoutSolver` 排版规则 |
 | `widgetSchemaGen` | 订阅 CLI（`agy` / `codex`）→ Gemini Flash → Local | `agy` ⇄ `codex` | Local | Gemini Flash | 结构化解析失败自动重试 1 次（附带 Schema 校验错误提示）；主选不可用按模式链路顺延 |
 | `widgetSandboxCodeGen` | 订阅 CLI（`agy` / `codex`）→ Gemini Pro / Flash → Local | `agy` ⇄ `codex` | Local | Gemini Pro / Flash | 静态安全审计不通过时将违规项反馈给模型自修正（最多 2 轮）；主选不可用按模式链路顺延 |
+| `visualReview` | 订阅 CLI（`agy` / `codex`）→ Gemini Flash → Local | `agy` ⇄ `codex` | Local | Gemini Flash | 纯文本模型或视觉通道不可用时优雅降级至 Layer 1 确定性美学评分 + Layer 2 DOM 视觉体检，绝不阻断排版 |
 
 > **单一信任边界与安全红线**：`LLMGateway` 自动跳过未安装、未配置凭据或 `healthCheck()` 异常的 Provider；全部外部响应仅在 `SmartDesktopLLM` 入口做一次性 JSON Schema 解码校验与沙箱静态安全审计，合法后以强类型模型向下游流转。
 
@@ -327,18 +353,19 @@ protocol LLMProvider: Sendable {
 
 ---
 
-## 7. 锚点感知自动排版引擎（Anchor-Aware Layout Solver）
+## 7. 锚点感知自动排版引擎与双层可视化验证管线
 
-桌面排版采用**确定性原生算法**（不把具体像素坐标计算交给 LLM 瞎猜，LLM 只负责表达意图与建议组件大小档位如 `S / M / L`，坐标由 Solver 精准求解）。
+默认与后台桌面排版采用**确定性原生算法 + 4-4-4 黄金 Bento 基准**，而用户通过 Smart Prompt Bar 发起的自然语言排版指令由 **AI 桌面布局设计管线（`AILayoutDesignService`）** 经「生成 → 真实离屏截图与 DOM 体检 → 多模态 Vision 审校 → 缺陷反馈自精修」闭环择优落地（完整权衡见 [ADR-0003](./adr/ADR-0003-visual-verified-ai-layout-and-bento-widgets.md)）。
 
-### 7.1 网格坐标系
-- 根据显示器可用区域（`screen.visibleFrame`，自动扣除顶部 Menu Bar 与 Dock 区域）及安全边距（默认 `24pt`），划分为自适应网格（例如典型 14"/16" 屏幕为 **12 列 × 8 行**，超宽屏按单元格基准尺寸 ~110pt 动态扩展）。
+### 7.1 网格坐标系与 4-4-4 黄金 Bento 基准
+- 根据显示器可用区域（`screen.visibleFrame`，自动扣除顶部 Menu Bar 与 Dock 区域）及安全边距（默认 `24pt`），划分为自适应网格（例如典型 14"/16" 屏幕为 **12 列 × 8 行**，默认 `maxCoverageRatio = 0.38`，即预算上限 36 格）。
+- **4-4-4 黄金 Bento 对齐布局**（权威夹具与默认种子基准，共 36 格 = 37.5% ≤ 38%，零重叠、零锯齿）：左 4 列轨（`w-project-pods` `0,0,4,3` + `w-context-brief` `0,3,4,2`）、中央 4 列纯壁纸留白带（列 `4..7`）、右 4 列轨（`w-dev-ports` `8,0,4,2` + `w-inbox-dock` `8,2,2,2` + `w-quick-note` `10,2,2,2`）。
 - 标准组件尺寸档位：
-  - `S`：`2×2`（快捷状态/端口迷你卡/小便签）
-  - `M`：`4×2` 或 `3×3`（简报卡/收件浮岛/单项目卡）
-  - `L`：`4×4`（活跃项目舱/多列综合看板）
+  - `S`：`2×2`（收件浮岛/快捷状态/小便签）
+  - `M`：`4×2`（本地服务雷达/上下文简报/单项目卡）
+  - `L`：`4×3` 或 `4×4`（活跃项目舱/多列综合看板）
 
-### 7.2 求解流程（硬保障锁定契约）
+### 7.2 确定性求解流程（硬保障锁定契约）
 
 ```text
 Step 1 [锁定锚点钉死]
@@ -351,10 +378,10 @@ Step 2 [密度与留白预算]
   已锁定占用格子数 LockedArea = count(Occupied == true)
   剩余可自动分配面积 RemainingBudget = max(0, Budget - LockedArea)
 
-Step 3 [视觉呼吸感权重矩阵]
-  为每个格子预计算视觉偏好分 Preference[x][y]：
-    · 左右边缘区、右上/左上角权重高（视线易扫、不遮壁纸焦点）
-    · 屏幕正中央区域权重低（仅在边缘被占满且确有必要时才考虑）
+Step 3 [视觉呼吸感与 Bento 对齐评分]
+  结合 Preference[x][y] 偏好矩阵与 Layer 1 LayoutAestheticEvaluator：
+    · 左右 4 列轨道对齐、无锯齿衔接与紧邻无碎缝加权
+    · 屏幕中央 4 列壁纸焦点区低权重保护（非必要不侵入）
 
 Step 4 [防抖动保位 + 空位填充]
   待放置队列 Candidates 按优先级排序：
@@ -363,11 +390,21 @@ Step 4 [防抖动保位 + 空位填充]
     3) 本次规划新提议的自动组件
   逐一尝试放入：
     · 若原位置仍合法且不超预算，优先保留原位（Anti-Jitter）
-    · 否则扫描 Occupied，寻找不冲突且总 Preference 最高的合法矩形区域
+    · 否则扫描 Occupied，寻找不冲突且综合偏好与轨道对齐分最高的合法矩形区域
     · 若超出 RemainingBudget 或无合法空位，且该组件为未锁定，则平滑转入 status = 'archived'（历史抽屉）
 ```
 
-> **体验保障**：即使桌面上锁定了很多组件导致空位紧张，用户手动发起的新需求依然可以挤出空位（必要时把最低分未锁定组件收进抽屉，但**永远不碰任何已锁定组件**；若整块屏幕连锁定组件都占满了，则给出轻量提示引导用户解锁或收纳）。
+> **锁定契约与用户显式全桌重排边界**：后台 `AutoPlanner` 与默认 AI 排布 100% 锁定 `locked == true` 锚点绝不移动；仅当用户显式指令重排「整个桌面/全部组件」或全部活跃组件均已锁定时，允许重排全部活跃组件坐标并**完整保留原有 `locked` 标记与全部内容状态不变**。
+
+### 7.3 双层可视化验证闭环（Layer 1 + Layer 2）
+
+1. **统一入口路由（零协议膨胀）**：用户在 Smart Prompt Bar 发起请求仍走现有 `widget.submitPrompt`；当 `targetWidgetId == nil` 且原生入口判定为布局重排意图时，由 `WidgetGenerationService` 路由至 `AILayoutDesignService`，通过现有 `planner.status`（`targetWidgetId: "layout-plan"`）实时广播各阶段进度与得分，最终经 `WidgetSubmitPromptResult` 返回 `widgetId: "layout-plan"` 与权威 `StateSnapshot`。
+2. **Layer 1 — 纯领域确定性美学评分（`SmartDesktopCore/Layout/LayoutAestheticEvaluator`）**：零 `AppKit`/`WebKit` 依赖，毫秒级评估 5 维 100 分（边缘轨道对齐 25 / 中央呼吸留白 20 / 视觉重心均衡 20 / Bento 紧凑节奏 20 / 比例与覆盖率 15），既服务于 AI 候选布局打分，也直接融入 `LayoutSolver` 提升离线自动排布品质。
+3. **Layer 2 — 原生离屏真实渲染与多模态 Vision 闭环（`SmartDesktopApp/VisualVerification/OffscreenVisualVerifier`）**：
+   - 在 `SmartDesktopCore` 定义轻量外部 I/O 协议 `VisualVerifying`，由 `SmartDesktopApp` 的 `OffscreenVisualVerifier` 实现并注入（测试可直注 Mock）；
+   - 复用隐藏离屏 `WKWebView` 与 `SmartDesktopSchemeHandler` 加载真实 `smartdesktop://app/index.html` 与当前 `ThemeState`，注入候选 `StateSnapshot`，执行 JS DOM 视觉体检（溢出裁切、空白渲染、坐标碰撞）并调用 `WKWebView.takeSnapshot` 截取真实 PNG；
+   - 经四通道 `LLMGateway`（`.visualReview` + `LLMImageAttachment`）进行多模态 Vision 审校（本地纯文本模型或无头环境自动优雅降级至 Layer 1 + DOM 体检）；
+   - 最多执行 **2 轮**「生成 → 离屏截图与 DOM 体检 → Vision 审校 → 缺陷反馈自精修」闭环（首轮达标即提前收敛），严格择优提交最高分有效版本，并将脱敏审校记录写入 `DiagnosticsRecorder`（设置页 **「诊断」Tab** 可实时查看）。
 
 ---
 
