@@ -7,9 +7,15 @@ import SmartDesktopCore
 @MainActor
 public final class DesktopWindowController {
     public let window: DesktopCanvasWindow
+    public let layeredContentView: DesktopLayeredContentView
     public private(set) var windowMode: WindowMode = .desktop
     public private(set) var isCanvasVisible: Bool = true
     public var onWindowModeChanged: ((WindowMode) -> Void)?
+
+    /// 返回窗口底层承载原生液态玻璃底座的背板视图。
+    public var glassBackdropView: NativeGlassBackdropView {
+        layeredContentView.glassBackdropView
+    }
 
     private let evaluator = HitRegionEvaluator()
     private let logger = AppLogger.logger(for: .window)
@@ -24,10 +30,10 @@ public final class DesktopWindowController {
     /// 使用画布内容视图与可选目标显示器创建桌面窗口控制器。
     public init(contentView: NSView, screen: NSScreen? = NSScreen.main) {
         let initialFrame = Self.targetFrame(for: screen)
+        let contentBounds = NSRect(origin: .zero, size: initialFrame.size)
         window = DesktopCanvasWindow(contentRect: initialFrame)
-        contentView.frame = NSRect(origin: .zero, size: initialFrame.size)
-        contentView.autoresizingMask = [.width, .height]
-        window.contentView = contentView
+        layeredContentView = DesktopLayeredContentView(frame: contentBounds, foregroundContentView: contentView)
+        window.contentView = layeredContentView
         window.onEscapePressed = { [weak self] in
             self?.exitHUDMode()
         }
@@ -138,11 +144,17 @@ public final class DesktopWindowController {
         }
     }
 
-    /// 更新画布上报的活跃热区与拖拽标志并立即重算点击穿透状态。
+    /// 更新画布上报的活跃热区与拖拽标志并同步底层玻璃底座与点击穿透状态。
     public func updateHitRegions(_ regions: [HitRegion], isDragging: Bool) {
         hitRegions = regions
         isDraggingWidget = isDragging
+        layeredContentView.glassBackdropView.updateRegions(regions)
         refreshMouseCapture(forScreenPoint: NSEvent.mouseLocation)
+    }
+
+    /// 同步系统降低透明度无障碍开关以控制原生透明玻璃底座显隐。
+    public func updateReducedTransparency(_ reduced: Bool) {
+        layeredContentView.glassBackdropView.setReducedTransparency(reduced)
     }
 
     /// 根据指定屏幕鼠标坐标重算并同步窗口的鼠标事件穿透属性。

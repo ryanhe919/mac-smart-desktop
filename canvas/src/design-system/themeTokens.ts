@@ -1,11 +1,12 @@
 // 根据原生 ThemeState 精确计算 Apple Liquid Glass 19 项契约变量并同步至画布根节点。
-import type { LiquidGlassTokenMap, ThemeState } from "@bridge/types";
+import type { BridgeMode, LiquidGlassTokenMap, ThemeState } from "@bridge/types";
 import {
   COMPANION_SURFACE_TOKENS,
   DESIGN_SYSTEM_CONSTANTS,
   FOREGROUND_SEMANTIC_TOKENS,
   GLASS_BASE_FILLS,
   GLASS_SURFACE_EFFECTS,
+  NATIVE_SURFACE_EFFECTS,
   REDUCED_TRANSPARENCY_SURFACES,
   RUNTIME_CSS_VARS,
   WALLPAPER_ADAPTATION_TABLE,
@@ -22,7 +23,7 @@ function formatRgba(rgb: readonly [number, number, number], alpha: number): stri
   return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${safeAlpha})`;
 }
 
-/** 根据系统外观与壁纸感知参数计算单层玻璃的最终背景不透明度。 */
+/** 根据系统外观与壁纸感知参数计算单层清玻璃的最终背景不透明度。 */
 function computeAdaptiveAlpha(theme: ThemeState, baseAlpha: number): number {
   if (theme.appearance === "dark") {
     const rule = WALLPAPER_ADAPTATION_TABLE.dark[theme.wallpaperTone];
@@ -33,7 +34,7 @@ function computeAdaptiveAlpha(theme: ThemeState, baseAlpha: number): number {
             (theme.wallpaperLuminance - DESIGN_SYSTEM_CONSTANTS.DARK_LUMINANCE_PIVOT) *
               DESIGN_SYSTEM_CONSTANTS.LUMINANCE_ALPHA_SLOPE,
             0,
-            DESIGN_SYSTEM_CONSTANTS.LUMINANCE_ALPHA_MAX_EXTRA,
+            DESIGN_SYSTEM_CONSTANTS.DARK_LUMINANCE_ALPHA_MAX_EXTRA,
           );
     return Math.min(DESIGN_SYSTEM_CONSTANTS.DARK_MAX_ALPHA, baseAlpha + rule.deltaAlpha + extra);
   }
@@ -45,7 +46,7 @@ function computeAdaptiveAlpha(theme: ThemeState, baseAlpha: number): number {
           (DESIGN_SYSTEM_CONSTANTS.LIGHT_LUMINANCE_PIVOT - theme.wallpaperLuminance) *
             DESIGN_SYSTEM_CONSTANTS.LUMINANCE_ALPHA_SLOPE,
           0,
-          DESIGN_SYSTEM_CONSTANTS.LUMINANCE_ALPHA_MAX_EXTRA,
+          DESIGN_SYSTEM_CONSTANTS.LIGHT_LUMINANCE_ALPHA_MAX_EXTRA,
         );
   return Math.min(DESIGN_SYSTEM_CONSTANTS.LIGHT_MAX_ALPHA, baseAlpha + rule.deltaAlpha + extra);
 }
@@ -209,19 +210,49 @@ function buildBackdropFilter(theme: ThemeState, tier: "subtle" | "regular" | "pi
   return `blur(${blurMap[tier]}px) saturate(${saturate}%) brightness(${brightness})`;
 }
 
-/** 生成三层辅助材质、内嵌容器与 HUD 背板的运行时样式变量表。 */
-function resolveRuntimeCompanionVars(theme: ThemeState): Record<string, string> {
+/** 生成交互行、菜单分割线、编辑控件与 HUD 背板所需的辅助运行时变量。 */
+function resolveSurfaceDetailVars(theme: ThemeState): Record<string, string> {
+  const row = COMPANION_SURFACE_TOKENS.row[theme.appearance];
   const inset = COMPANION_SURFACE_TOKENS.inset[theme.appearance];
+  const divider = COMPANION_SURFACE_TOKENS.divider[theme.appearance];
+  const editChrome = COMPANION_SURFACE_TOKENS.editChrome[theme.appearance];
   const scrim = COMPANION_SURFACE_TOKENS.hudScrim[theme.appearance];
+  const nativeSurface = NATIVE_SURFACE_EFFECTS[theme.appearance];
+  const hudSaturate =
+    theme.appearance === "dark"
+      ? DESIGN_SYSTEM_CONSTANTS.SATURATE_HUD_DARK_PCT
+      : DESIGN_SYSTEM_CONSTANTS.SATURATE_HUD_LIGHT_PCT;
+
+  return {
+    [RUNTIME_CSS_VARS.NATIVE_SUBTLE_SPECULAR]: nativeSurface.subtleSpecular,
+    [RUNTIME_CSS_VARS.NATIVE_REGULAR_SPECULAR]: nativeSurface.regularSpecular,
+    [RUNTIME_CSS_VARS.NATIVE_TEXT_SHADOW]: nativeSurface.textShadow,
+    [RUNTIME_CSS_VARS.ROW_HOVER_BG]: theme.reducedTransparency ? row.reducedHover : row.hover,
+    [RUNTIME_CSS_VARS.ROW_ACTIVE_BG]: theme.reducedTransparency ? row.reducedActive : row.active,
+    [RUNTIME_CSS_VARS.INSET_BG]: theme.reducedTransparency ? inset.bgReduced : inset.bg,
+    [RUNTIME_CSS_VARS.INSET_BG_HOVER]: theme.reducedTransparency
+      ? inset.bgReducedHover
+      : inset.bgHover,
+    [RUNTIME_CSS_VARS.INSET_BORDER]: inset.border,
+    [RUNTIME_CSS_VARS.DIVIDER_COLOR]: theme.reducedTransparency ? divider.reduced : divider.normal,
+    [RUNTIME_CSS_VARS.LOCK_UNLOCKED_BG]: editChrome.lockUnlockedBg,
+    [RUNTIME_CSS_VARS.LOCK_UNLOCKED_BORDER]: editChrome.lockUnlockedBorder,
+    [RUNTIME_CSS_VARS.RESIZE_STROKE]: editChrome.resizeStroke,
+    [RUNTIME_CSS_VARS.HUD_SCRIM_BG]: theme.reducedTransparency ? scrim.bgReduced : scrim.bg,
+    [RUNTIME_CSS_VARS.HUD_SCRIM_BACKDROP]: theme.reducedTransparency
+      ? "none"
+      : `blur(${DESIGN_SYSTEM_CONSTANTS.BLUR_HUD_SCRIM_PX}px) saturate(${hudSaturate}%)`,
+    [RUNTIME_CSS_VARS.ACCENT_INK]: resolveAccentInkColor(theme.accentColor),
+  };
+}
+
+/** 生成三层辅助材质、内嵌容器与编辑控件的运行时样式变量表。 */
+function resolveRuntimeCompanionVars(theme: ThemeState): Record<string, string> {
   const isDarkLightWallpaper =
     !theme.reducedTransparency && theme.appearance === "dark" && theme.wallpaperTone === "light";
   const ring = isDarkLightWallpaper ? DESIGN_SYSTEM_CONSTANTS.DARK_LIGHT_WALLPAPER_SHADOW_RING : "";
   const reduced = REDUCED_TRANSPARENCY_SURFACES[theme.appearance];
   const normal = GLASS_SURFACE_EFFECTS[theme.appearance];
-  const hudSaturate =
-    theme.appearance === "dark"
-      ? DESIGN_SYSTEM_CONSTANTS.SATURATE_HUD_DARK_PCT
-      : DESIGN_SYSTEM_CONSTANTS.SATURATE_HUD_LIGHT_PCT;
 
   return {
     [RUNTIME_CSS_VARS.SUBTLE_BACKDROP]: buildBackdropFilter(theme, "subtle"),
@@ -242,21 +273,16 @@ function resolveRuntimeCompanionVars(theme: ThemeState): Record<string, string> 
     [RUNTIME_CSS_VARS.PILL_SHADOW]: theme.reducedTransparency
       ? reduced.pill.shadow
       : `${normal.shadow.pill}${ring}`,
-    [RUNTIME_CSS_VARS.INSET_BG]: theme.reducedTransparency ? inset.bgReduced : inset.bg,
-    [RUNTIME_CSS_VARS.INSET_BG_HOVER]: theme.reducedTransparency
-      ? inset.bgReducedHover
-      : inset.bgHover,
-    [RUNTIME_CSS_VARS.INSET_BORDER]: inset.border,
-    [RUNTIME_CSS_VARS.HUD_SCRIM_BG]: theme.reducedTransparency ? scrim.bgReduced : scrim.bg,
-    [RUNTIME_CSS_VARS.HUD_SCRIM_BACKDROP]: theme.reducedTransparency
-      ? "none"
-      : `blur(${DESIGN_SYSTEM_CONSTANTS.BLUR_HUD_SCRIM_PX}px) saturate(${hudSaturate}%)`,
-    [RUNTIME_CSS_VARS.ACCENT_INK]: resolveAccentInkColor(theme.accentColor),
+    ...resolveSurfaceDetailVars(theme),
   };
 }
 
-/** 将计算完成的 19 项 Liquid Glass 契约变量及无障碍状态标记实时应用至根元素。 */
-export function applyThemeTokensToRoot(theme: ThemeState, root: HTMLElement): LiquidGlassTokenMap {
+/** 将计算完成的 19 项 Liquid Glass 契约变量及双层原生表面标记实时应用至根元素。 */
+export function applyThemeTokensToRoot(
+  theme: ThemeState,
+  root: HTMLElement,
+  bridgeMode: BridgeMode = "mock",
+): LiquidGlassTokenMap {
   const tokens = resolveLiquidGlassTokens(theme);
   for (const [tokenName, tokenValue] of Object.entries(tokens)) {
     root.style.setProperty(tokenName, tokenValue);
@@ -269,5 +295,7 @@ export function applyThemeTokensToRoot(theme: ThemeState, root: HTMLElement): Li
   root.dataset.wallpaperTone = theme.wallpaperTone;
   root.dataset.reducedTransparency = String(theme.reducedTransparency);
   root.dataset.reducedMotion = String(theme.reducedMotion);
+  root.dataset.renderSurface =
+    bridgeMode === "native" && !theme.reducedTransparency ? "native" : "mock";
   return tokens;
 }

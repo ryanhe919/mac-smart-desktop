@@ -33,6 +33,7 @@ export { BridgeRpcError, createNativeBridge, hasNativeWebKitBridge } from "./nat
 export type * from "./types";
 export {
   isBridgeResponse,
+  isSafeAction,
   isStateSnapshot,
   isThemeState,
   parseBridgeEvent,

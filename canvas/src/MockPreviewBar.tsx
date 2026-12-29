@@ -82,6 +82,9 @@ export function MockPreviewBar({ theme, windowMode, controls }: MockPreviewBarPr
     <GlassPill
       size="md"
       hitRegion={true}
+      hitId={CANVAS_CONSTANTS.MOCK_BAR_HIT_ID}
+      cornerRadius={CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX}
+      glassStyle="regular"
       ariaLabel={CANVAS_CONSTANTS.MOCK_PREVIEW_BADGE}
       className="pointer-events-auto flex-wrap gap-1.5 px-2.5 py-1.5"
     >

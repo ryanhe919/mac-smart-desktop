@@ -31,7 +31,24 @@
         "x": { "type": "number" },
         "y": { "type": "number" },
         "width": { "type": "number", "minimum": 0 },
-        "height": { "type": "number", "minimum": 0 }
+        "height": { "type": "number", "minimum": 0 },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Stable region identifier allowing NativeGlassBackdropManager to reuse NSGlassEffectView instances without recreating them during drag/resize."
+        },
+        "cornerRadius": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 9999,
+          "description": "Corner radius in points synced to native NSGlassEffectView.cornerRadius (e.g. 22 for widgets, 14 for context menus, height/2 for pills)."
+        },
+        "glassStyle": {
+          "type": "string",
+          "enum": ["clear", "regular", "none"],
+          "description": "Native glass backdrop style behind this hit region: 'clear' or 'regular' mounts NSGlassEffectView (or NSVisualEffectView fallback); 'none' intercepts clicks without glass."
+        }
       }
     },
     "CanvasReadyParams": { "$ref": "#/$defs/EmptyObject" },

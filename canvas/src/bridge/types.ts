@@ -66,12 +66,25 @@ export interface BridgeEvent<T extends string = string, P = unknown> {
   ts: TimestampMs;
 }
 
-/** 上报给原生点击穿透层的视口交互矩形区域。 */
+/** 原生玻璃背板渲染样式联合类型。 */
+export type HitRegionGlassStyle = "clear" | "regular" | "none";
+
+/** 上报给原生点击穿透层与玻璃背板池的视口交互矩形区域。 */
 export interface HitRegion {
   x: number;
   y: number;
   width: number;
   height: number;
+  id?: string;
+  cornerRadius?: number;
+  glassStyle?: HitRegionGlassStyle;
+}
+
+/** Mock Bridge 记录的单次安全动作执行快照。 */
+export interface MockExecutedAction {
+  widgetId: string;
+  action: SafeAction;
+  ts: TimestampMs;
 }
 
 /** 单个数据源增量推送的事件载荷联合类型。 */
@@ -204,6 +217,8 @@ export interface MockBridgeControls {
   setTheme(patch: Partial<ThemeState>): ThemeState;
   setWindowMode(mode: WindowMode): WindowMode;
   getLastHitRegions(): CanvasUpdateHitRegionsParams;
+  getLastAction(): MockExecutedAction | null;
+  getExecutedActions(): readonly MockExecutedAction[];
   pushEvent<T extends BridgeEventTopic>(topic: T, payload: BridgeEventMap[T]): void;
 }
 

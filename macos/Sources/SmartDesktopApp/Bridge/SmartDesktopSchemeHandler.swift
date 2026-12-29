@@ -162,7 +162,7 @@ public final class SmartDesktopSchemeHandler: NSObject, WKURLSchemeHandler {
         let rawEncodedPath = URLComponents(url: requestURL, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? ""
         let decodedPath = requestURL.path
         let lowerEncoded = rawEncodedPath.lowercased()
-        if lowerEncoded.contains("%2e") || lowerEncoded.contains("%5c") || lowerEncoded.contains("%00") {
+        if AppConstants.encodedUnsafePathTokens.contains(where: { lowerEncoded.contains($0) }) {
             return true
         }
         if decodedPath.contains(AppConstants.backslashToken) || decodedPath.contains(AppConstants.nullCharacter) {

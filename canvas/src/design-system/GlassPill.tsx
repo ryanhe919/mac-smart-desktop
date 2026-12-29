@@ -1,4 +1,5 @@
 // 封装 Apple Liquid Glass 悬浮胶囊容器与交互按钮原语。
+import type { HitRegionGlassStyle } from "@bridge/types";
 import type { CSSProperties, MouseEventHandler, ReactNode } from "react";
 
 /** 悬浮胶囊尺寸档位联合类型。 */
@@ -18,6 +19,9 @@ export interface GlassPillProps {
   size?: GlassPillSize;
   tone?: GlassPillTone;
   hitRegion?: boolean;
+  hitId?: string;
+  cornerRadius?: number;
+  glassStyle?: HitRegionGlassStyle;
   disabled?: boolean;
   ariaLabel?: string;
   ariaPressed?: boolean;
@@ -32,7 +36,7 @@ export interface GlassPillProps {
 function resolvePillSizeClass(size: GlassPillSize): string {
   switch (size) {
     case "sm":
-      return "min-h-[20px] px-2 py-0.5 text-[11px] leading-[14px] font-medium";
+      return "min-h-[18px] px-[7px] py-[2px] text-[11px] leading-[14px] font-medium";
     case "md":
       return "min-h-[28px] px-3 py-1.5 text-[12px] leading-[16px] font-medium";
     case "lg":
@@ -83,6 +87,9 @@ export function GlassPill({
   size = "md",
   tone = "default",
   hitRegion = false,
+  hitId,
+  cornerRadius,
+  glassStyle,
   disabled = false,
   ariaLabel,
   ariaPressed,
@@ -105,6 +112,10 @@ export function GlassPill({
     "aria-label": ariaLabel,
     title,
     "data-hit-region": hitRegion ? "true" : undefined,
+    "data-hit-id": hitRegion ? hitId : undefined,
+    "data-corner-radius":
+      hitRegion && cornerRadius !== undefined ? String(cornerRadius) : undefined,
+    "data-glass-style": hitRegion ? glassStyle : undefined,
   };
 
   if (onClick !== undefined) {

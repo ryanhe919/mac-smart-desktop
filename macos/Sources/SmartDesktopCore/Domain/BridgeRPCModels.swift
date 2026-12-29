@@ -1,4 +1,4 @@
-// 定义 Bridge 响应与事件封包以及 M0 阶段 RPC 方法的参数与返回值契约模型。
+// 定义 Bridge 响应与事件封包以及画布级基础 RPC 方法契约模型。
 import Foundation
 
 /// 枚举跨端 Bridge 协议定义的全部 Web 到 Native RPC 方法名。
@@ -154,61 +154,5 @@ public struct CanvasUpdateHitRegionsParams: Codable, Sendable, Equatable {
     public init(regions: [HitRegion], isDragging: Bool) {
         self.regions = regions
         self.isDragging = isDragging
-    }
-}
-
-/// 封装 widget.setLocked 方法的入参模型。
-public struct WidgetSetLockedParams: Codable, Sendable, Equatable {
-    public let widgetId: String
-    public let locked: Bool
-
-    /// 使用组件标识与目标锁定状态初始化锁定切换参数。
-    public init(widgetId: String, locked: Bool) {
-        self.widgetId = widgetId
-        self.locked = locked
-    }
-}
-
-/// 封装 widget.updatePlacement 方法的入参模型。
-public struct WidgetUpdatePlacementParams: Codable, Sendable, Equatable {
-    public let widgetId: String
-    public let grid: GridRect
-    public let locked: Bool
-
-    /// 使用组件标识、目标网格坐标与锁定状态初始化位置更新参数。
-    public init(widgetId: String, grid: GridRect, locked: Bool) {
-        self.widgetId = widgetId
-        self.grid = grid
-        self.locked = locked
-    }
-}
-
-/// 封装单组件变更类 RPC 返回的最新组件实例结果模型。
-public struct WidgetMutationResult: Codable, Sendable, Equatable {
-    public let widget: WidgetInstance
-
-    /// 使用更新后的组件实例初始化单组件变更结果。
-    public init(widget: WidgetInstance) {
-        self.widget = widget
-    }
-}
-
-/// 封装 signal.refresh 方法的可选主题子集入参模型。
-public struct SignalRefreshParams: Codable, Sendable, Equatable {
-    public let topics: [SignalTopic]?
-
-    /// 使用可选信号主题列表初始化手动刷新参数。
-    public init(topics: [SignalTopic]? = nil) {
-        self.topics = topics
-    }
-}
-
-/// 封装 signal.refresh 方法返回的已刷新信号主题列表结果模型。
-public struct SignalRefreshResult: Codable, Sendable, Equatable {
-    public let refreshedTopics: [SignalTopic]
-
-    /// 使用实际刷新的信号主题列表初始化刷新结果。
-    public init(refreshedTopics: [SignalTopic]) {
-        self.refreshedTopics = refreshedTopics
     }
 }

@@ -68,29 +68,29 @@ public enum SafeAction: Codable, Sendable, Equatable {
         }
     }
 
-    /// 从带类型判别字段的 JSON 对象解码强类型安全动作。
+    /// 从带类型判别字段的 JSON 对象解码并校验非空字段的强类型安全动作。
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let actionType = try container.decode(ActionType.self, forKey: .type)
         switch actionType {
         case .openProjectEditor:
-            let path = try container.decode(String.self, forKey: .projectPath)
-            let editorId = try container.decodeIfPresent(String.self, forKey: .editorId)
+            let path = try Self.decodeNonEmptyString(from: container, forKey: .projectPath)
+            let editorId = try Self.decodeOptionalNonEmptyString(from: container, forKey: .editorId)
             self = .openProjectEditor(projectPath: path, editorId: editorId)
         case .openInITerm2:
-            let path = try container.decode(String.self, forKey: .directoryPath)
+            let path = try Self.decodeNonEmptyString(from: container, forKey: .directoryPath)
             self = .openInITerm2(directoryPath: path)
         case .openInChrome:
-            let url = try container.decode(String.self, forKey: .url)
+            let url = try Self.decodeNonEmptyString(from: container, forKey: .url)
             self = .openInChrome(url: url)
         case .revealInFinder:
-            let path = try container.decode(String.self, forKey: .filePath)
+            let path = try Self.decodeNonEmptyString(from: container, forKey: .filePath)
             self = .revealInFinder(filePath: path)
         case .quickLookFile:
-            let path = try container.decode(String.self, forKey: .filePath)
+            let path = try Self.decodeNonEmptyString(from: container, forKey: .filePath)
             self = .quickLookFile(filePath: path)
         case .copyText:
-            let text = try container.decode(String.self, forKey: .text)
+            let text = try Self.decodeNonEmptyString(from: container, forKey: .text)
             self = .copyText(text: text)
         }
     }
@@ -114,6 +114,40 @@ public enum SafeAction: Codable, Sendable, Equatable {
         case let .copyText(text):
             try container.encode(text, forKey: .text)
         }
+    }
+
+    /// 解码并校验必填字符串字段非空。
+    private static func decodeNonEmptyString(
+        from container: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) throws -> String {
+        let value = try container.decode(String.self, forKey: key)
+        guard !value.isEmpty else {
+            throw DecodingError.dataCorruptedError(
+                forKey: key,
+                in: container,
+                debugDescription: "SafeAction field '\(key.rawValue)' must not be empty"
+            )
+        }
+        return value
+    }
+
+    /// 解码可选字符串字段并在存在时校验其非空。
+    private static func decodeOptionalNonEmptyString(
+        from container: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) throws -> String? {
+        guard let value = try container.decodeIfPresent(String.self, forKey: key) else {
+            return nil
+        }
+        guard !value.isEmpty else {
+            throw DecodingError.dataCorruptedError(
+                forKey: key,
+                in: container,
+                debugDescription: "SafeAction optional field '\(key.rawValue)' must not be empty"
+            )
+        }
+        return value
     }
 
     /// 定义安全动作编解码使用的 JSON 字段键名。

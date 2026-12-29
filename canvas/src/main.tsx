@@ -1,5 +1,6 @@
 // 挂载 SmartDesktop Web 画布 React 根应用并加载 Apple Liquid Glass 全局样式。
 import "@design-system/liquidGlass.css";
+import "@design-system/interactions.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";

@@ -1,0 +1,72 @@
+// 定义基于 Template Method 模式的通用桌面小组件抽象基类与上下文契约。
+import type { SafeAction, SchemaSpec, SignalsMap, SizeHint, WidgetInstance } from "@bridge/types";
+import type { ReactNode } from "react";
+import { SIZE_PRESET_GRID, SUPPORTED_SIZES_ALL } from "./constants";
+
+/** 右键上下文菜单专属业务项图标标识联合类型。 */
+export type WidgetMenuIconName = "finder" | "terminal" | "browser" | "copy" | "eye" | "refresh";
+
+/** 子类按需注入右键上下文菜单的专属业务动作描述。 */
+export interface WidgetMenuItem {
+  id: string;
+  label: string;
+  icon?: WidgetMenuIconName;
+  onSelect: () => void;
+}
+
+/** 小组件触发原生安全动作与私有状态回写所需的共享交互上下文。 */
+export interface WidgetActionContext {
+  widget: WidgetInstance;
+  signals: SignalsMap;
+  invokeAction: (action: SafeAction) => Promise<void>;
+  updateState: (statePatch: Record<string, unknown>) => Promise<void>;
+  refreshSignals: () => Promise<void>;
+}
+
+/** 小组件模板渲染业务主体时接收的完整渲染上下文。 */
+export interface WidgetRenderContext extends WidgetActionContext {
+  isEditing: boolean;
+}
+
+/** 封装全部桌面小组件共享骨架、默认尺寸、微标与右键扩展钩子的抽象模板基类。 */
+export abstract class BaseWidgetTemplate {
+  abstract readonly templateId: SchemaSpec["template"];
+  readonly defaultSizeHint: SizeHint = "M";
+  readonly supportedSizes: readonly SizeHint[] = SUPPORTED_SIZES_ALL;
+
+  /** 渲染贴合液态玻璃的紧凑业务主体内容，由具体小组件子类实现。 */
+  abstract renderBody(context: WidgetRenderContext): ReactNode;
+
+  /** 返回顶部 11px 极轻语义微标文案，内容自解释型子类可返回 null 直接省略。 */
+  getEyebrowLabel(widget: WidgetInstance): string | null {
+    return widget.title;
+  }
+
+  /** 返回语义微标左侧 12px 单色线性微图标，默认不渲染图标。 */
+  renderEyebrowIcon(): ReactNode {
+    return null;
+  }
+
+  /** 返回子类按需注入右键上下文菜单的专属业务操作项列表。 */
+  getExtraMenuItems(_context: WidgetActionContext): WidgetMenuItem[] {
+    return [];
+  }
+
+  /** 响应小组件主区域双击动作的可选钩子方法，默认不执行操作。 */
+  handlePrimaryDoubleClick?(_context: WidgetActionContext): void;
+}
+
+/** 根据小组件当前网格宽高解析匹配的标准尺寸档位。 */
+export function resolveActiveSizeTier(widget: WidgetInstance): SizeHint {
+  const { w, h } = widget.grid;
+  if (w === SIZE_PRESET_GRID.S.w && h === SIZE_PRESET_GRID.S.h) {
+    return "S";
+  }
+  if (w === SIZE_PRESET_GRID.M.w && h === SIZE_PRESET_GRID.M.h) {
+    return "M";
+  }
+  if (w === SIZE_PRESET_GRID.L.w && h === SIZE_PRESET_GRID.L.h) {
+    return "L";
+  }
+  return widget.sizeHint;
+}

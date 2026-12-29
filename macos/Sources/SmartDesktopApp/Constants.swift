@@ -7,6 +7,8 @@ public enum AppConstants {
     public static let desktopWindowLevelOffset: Int = 1 // 桌面画布位于系统桌面图标层之上的偏移量
     public static let defaultWindowWidth: CGFloat = 1440 // 缺少屏幕信息时的默认窗口宽度
     public static let defaultWindowHeight: CGFloat = 900 // 缺少屏幕信息时的默认窗口高度
+    public static let defaultWidgetCornerRadius: CGFloat = 22 // 原生液态玻璃小组件底座默认连续圆角半径
+    public static let hitRegionFallbackKeyPrefix: String = "region-" // 无显式标识热区复用玻璃视图的键前缀
     public static let defaultHotKeyCode: UInt32 = 49 // 默认 HUD 热键对应的空格键虚拟键码
     public static let defaultHotKeyModifiers: UInt32 = 2048 // 默认 HUD 热键对应的 Option 修饰键标志
     public static let hotKeySignature: OSType = 0x5344_484B // Carbon 全局热键注册使用的四字节签名
@@ -28,6 +30,7 @@ public enum AppConstants {
     public static let pathTraversalToken: String = ".." // 路径穿越检测拦截的上级目录段
     public static let backslashToken: String = "\\" // 路径安全检测拦截的反斜杠字符
     public static let nullCharacter: String = "\u{0000}" // 路径安全检测拦截的空字节字符
+    public static let encodedUnsafePathTokens: [String] = ["%2e", "%5c", "%00"] // 路径安全检测拦截的百分号编码危险序列
     public static let mimeTypesByExtension: [String: String] = [
         "html": "text/html; charset=utf-8",
         "js": "application/javascript; charset=utf-8",
@@ -46,6 +49,7 @@ public enum AppConstants {
 
     public static let appearanceThemeNotification: String = "AppleInterfaceThemeChangedNotification" // 系统外观切换通知名
     public static let wallpaperSampleSize: Int = 64 // 壁纸缩略图亮度采样的边长像素尺寸
+    public static let maxDynamicWallpaperFrames: Int = 8 // 多帧动态壁纸亮度采样最多遍历的帧数上限
     public static let bytesPerPixelRGBA: Int = 4 // 采样画布每像素占用的 RGBA 字节数
     public static let bitsPerComponentRGBA: Int = 8 // 采样画布每颜色通道占用的位宽
     public static let rgbChannelMax: Double = 255.0 // 8 位颜色通道的最大浮点分母值
@@ -96,6 +100,7 @@ public enum AppConstants {
     public static let settingsCardCornerRadius: CGFloat = 16 // 设置视图玻璃卡片圆角半径
     public static let settingsCardPadding: CGFloat = 14 // 设置视图玻璃卡片内边距
     public static let settingsAccentSwatchSize: CGFloat = 14 // 设置视图强调色圆点尺寸
+    public static let settingsAccentSwatchSpacing: CGFloat = 6 // 设置视图强调色圆点与色值文本间距
     public static let settingsHeaderSubtitle: String = "M0 原生壳与 Apple Liquid Glass 状态" // 设置页副标题文案
     public static let settingsReservedNote: String = "工作区授权、双模型配置与隐私开关将在 M1/M2 接入。" // 设置页预留说明
     public static let settingsLabelWindowMode: String = "窗口模式" // 设置页窗口模式字段标签

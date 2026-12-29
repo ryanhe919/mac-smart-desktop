@@ -8,11 +8,23 @@ export const BRIDGE_CONSTANTS = {
   REQUEST_ID_PREFIX: "sd-req-", // RPC 请求关联标识符递增前缀
   LOGGER_MAX_ENTRIES: 200, // 前端结构化日志环形缓冲区最大保留条数
   LOGGER_EVENT_NAME: "smartdesktop:log", // 结构化日志派发至窗口的自定义事件名
+  MOCK_ACTION_EVENT_NAME: "smartdesktop:mock-action", // Mock 模式执行安全动作时派发给 E2E 测试的窗口事件名
+  GLOBAL_MOCK_CONTROLS_KEY: "__SD_MOCK_BRIDGE__", // 浏览器 Mock 模式暴露给自动化测试的控制接口键名
   LOGGER_SCOPE_NATIVE: "bridge.native", // 原生桥接通道日志作用域标识
   LOGGER_SCOPE_MOCK: "bridge.mock", // 浏览器调试桩桥接日志作用域标识
   LOGGER_SCOPE_VALIDATOR: "bridge.validator", // 入站协议边界校验日志作用域标识
   HEX_COLOR_PATTERN: /^#[0-9A-Fa-f]{6}$/, // 6 位十六进制 sRGB 颜色校验正则
+  HTTP_URL_PATTERN: /^https?:\/\/.+/, // 允许在浏览器打开的 HTTP 或 HTTPS 地址校验正则
   MAX_ID_LENGTH: 128, // 协议标识符最大字符长度上限
+  MAX_URL_LENGTH: 2048, // 安全动作 URL 参数最大字符长度上限
+  MAX_COPY_TEXT_LENGTH: 16384, // 剪贴板写入动作文本最大字符长度上限
+  MAX_MOCK_ACTION_HISTORY: 100, // Mock 模式最多保留的安全动作历史记录条数
+  SIZE_S_GRID_W: 2, // 小尺寸预设对应的网格宽度单元数
+  SIZE_S_GRID_H: 2, // 小尺寸预设对应的网格高度单元数
+  SIZE_M_GRID_W: 4, // 中尺寸预设对应的网格宽度单元数
+  SIZE_M_GRID_H: 2, // 中尺寸预设对应的网格高度单元数
+  SIZE_L_GRID_W: 4, // 大尺寸预设对应的网格宽度单元数
+  SIZE_L_GRID_H: 3, // 大尺寸预设对应的网格高度单元数
 } as const;
 
 /** Bridge 通信封包类型常量表。 */
@@ -84,11 +96,15 @@ export const WALLPAPER_TONES = ["dark", "light", "vibrant"] as const; // 与 the
 /** 合法规划器状态枚举值列表。 */
 export const PLANNER_STATES = ["idle", "thinking", "generating", "ready", "error"] as const; // 与 events.schema.json 对齐的规划器状态值集合
 
+/** 合法原生玻璃背板风格枚举值列表。 */
+export const HIT_REGION_GLASS_STYLES = ["clear", "regular", "none"] as const; // 与 methods.schema.json 对齐的热区原生玻璃样式集合
+
 /** Bridge 诊断与异常提示文案常量集合。 */
 export const BRIDGE_ERROR_MESSAGES = {
   TIMEOUT: "原生 Bridge RPC 请求超时", // RPC 超过等待上限未收到响应时的错误说明
   TRANSPORT_UNAVAILABLE: "原生 WKWebView 消息通道不可用", // 缺失原生消息处理器时的错误说明
   INVALID_RESPONSE: "原生 Bridge 响应数据结构未通过契约校验", // 响应结果不合法时的错误说明
+  INVALID_ACTION: "安全动作参数未通过白名单契约校验", // 动作载荷不合法时的错误说明
   DISPOSED: "Bridge 客户端已销毁，取消待处理请求", // 客户端释放时中止悬挂请求的说明
   WIDGET_NOT_FOUND: "未找到对应标识的小组件实例", // Mock 模式下目标组件不存在的错误说明
   METHOD_NOT_IMPLEMENTED: "当前 Mock Bridge 尚未实现该 RPC 方法", // M0 阶段未覆盖方法在 Mock 下的提示文案

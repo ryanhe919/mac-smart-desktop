@@ -89,6 +89,9 @@ SmartDesktop/
 │   │   │   ├── constants.ts
 │   │   │   └── ...
 │   │   ├── widgets/
+│   │   │   ├── core/                       # 通用小组件模板抽象基类（BaseWidgetTemplate）与注册中心（WidgetRegistry）
+│   │   │   │   ├── constants.ts
+│   │   │   │   └── ...
 │   │   │   ├── schema/                     # 内置 Schema 积木与核心开发者组件
 │   │   │   │   ├── constants.ts
 │   │   │   │   └── ...
@@ -405,6 +408,7 @@ export function createHitRegionReporter(onReport: (regions: HitRegion[]) => void
   1. **外部 I/O 与非确定性边界的依赖注入**（如 `ClockProtocol`、`FileSystemProtocol`、`ProcessRunnerProtocol`、网络传输），以保障单测确定性；
   2. **当前版本已真实存在 ≥ 2 个并行实现**（如 `GeminiProvider` 与 `LocalLLMProvider` 共用 `LLMProvider`）。
 - **扁平直达**：若调用链路出现 `Controller → Service → Manager → Helper → Repository` 而中间层仅做原样参数转发，必须直接删除中间空壳层。
+- **小组件模板方法基类 + 注册表模式**：前端内置小组件（当前已存在 ≥ 2 个真实模板实现）统一采用 `canvas/src/widgets/core/` 的「模板方法基类（`BaseWidgetTemplate`）+ 注册中心（`WidgetRegistry`）」设计模式——将通用外壳能力收口至 `BaseWidgetTemplate`，新增小组件只需单层继承 `BaseWidgetTemplate` 并在 `WidgetRegistry` 注册即可，实现零重复壳代码，同时严禁构造超过 1 层的无意义深层继承树。
 
 | 坏味道（禁止） | 正确做法（遵循） |
 | :--- | :--- |

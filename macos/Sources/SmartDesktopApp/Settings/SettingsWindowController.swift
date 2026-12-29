@@ -139,7 +139,7 @@ private struct SettingsRootView: View {
         return VStack(alignment: .leading, spacing: AppConstants.settingsRowSpacing) {
             statusRow(label: AppConstants.settingsLabelWindowMode, value: viewModel.windowMode.rawValue)
             statusRow(label: AppConstants.settingsLabelAppearance, value: viewModel.theme.appearance.rawValue)
-            statusRow(label: AppConstants.settingsLabelAccentColor, value: viewModel.theme.accentColor)
+            accentColorRow
             statusRow(
                 label: AppConstants.settingsLabelWallpaper,
                 value: "\(viewModel.theme.wallpaperTone.rawValue) (\(luminanceText))"
@@ -162,6 +162,26 @@ private struct SettingsRootView: View {
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(SettingsGlassCardModifier())
+    }
+
+    /// 渲染带系统强调色圆点预览的强调色诊断行。
+    private var accentColorRow: some View {
+        HStack {
+            Text(AppConstants.settingsLabelAccentColor)
+                .foregroundStyle(.secondary)
+            Spacer()
+            HStack(spacing: AppConstants.settingsAccentSwatchSpacing) {
+                Circle()
+                    .fill(Color.accentColor)
+                    .frame(
+                        width: AppConstants.settingsAccentSwatchSize,
+                        height: AppConstants.settingsAccentSwatchSize
+                    )
+                Text(viewModel.theme.accentColor)
+                    .font(.system(.body, design: .monospaced))
+            }
+        }
+        .font(.callout)
     }
 
     /// 渲染单行左右对齐的状态标签与等宽状态值。

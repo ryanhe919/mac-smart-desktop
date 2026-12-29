@@ -36,7 +36,7 @@
       "userPrompt": null,
       "capabilities": {
         "subscriptions": ["projects.recent", "ports.listening"],
-        "actions": ["open_project_editor", "open_in_iterm2", "open_in_chrome"],
+        "actions": ["open_project_editor", "open_in_iterm2", "open_in_chrome", "reveal_in_finder", "copy_text"],
         "storage": false
       },
       "state": {},

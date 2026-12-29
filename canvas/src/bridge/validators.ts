@@ -22,6 +22,7 @@ import type {
   GridRect,
   KnownBridgeEvent,
   PlannerStatusPayload,
+  SafeAction,
   SignalTopic,
   SignalUpdatedPayload,
   SignalsMap,
@@ -74,7 +75,7 @@ export function isBridgeError(value: unknown): value is BridgeError {
   return isBridgeErrorCode(value.code) && isNonEmptyString(value.message);
 }
 
-/** 校验任意值是否为合法的原生 RPC 响应封包。 */
+/** 校验任意值是否为合法的原生 RPC 响应封包且 result 与 error 互斥。 */
 export function isBridgeResponse(value: unknown): value is BridgeResponse<Record<string, unknown>> {
   if (!isRecord(value) || value.kind !== BRIDGE_ENVELOPE_KINDS.RESPONSE) {
     return false;
@@ -83,12 +84,43 @@ export function isBridgeResponse(value: unknown): value is BridgeResponse<Record
     return false;
   }
   if (value.ok === true) {
-    return isRecord(value.result);
+    return isRecord(value.result) && !("error" in value);
   }
   if (value.ok === false) {
-    return isBridgeError(value.error);
+    return isBridgeError(value.error) && !("result" in value);
   }
   return false;
+}
+
+/** 校验任意值是否为符合白名单契约的安全原生动作载荷。 */
+export function isSafeAction(value: unknown): value is SafeAction {
+  if (!isRecord(value) || !isNonEmptyString(value.type)) {
+    return false;
+  }
+  switch (value.type) {
+    case "open_project_editor":
+      return (
+        isNonEmptyString(value.projectPath) &&
+        (value.editorId === undefined || isNonEmptyString(value.editorId))
+      );
+    case "open_in_iterm2":
+      return isNonEmptyString(value.directoryPath);
+    case "open_in_chrome":
+      return (
+        typeof value.url === "string" &&
+        value.url.length <= BRIDGE_CONSTANTS.MAX_URL_LENGTH &&
+        BRIDGE_CONSTANTS.HTTP_URL_PATTERN.test(value.url)
+      );
+    case "reveal_in_finder":
+    case "quick_look_file":
+      return isNonEmptyString(value.filePath);
+    case "copy_text":
+      return (
+        isNonEmptyString(value.text) && value.text.length <= BRIDGE_CONSTANTS.MAX_COPY_TEXT_LENGTH
+      );
+    default:
+      return false;
+  }
 }
 
 /** 校验任意值是否为合法的原生 ThemeState 载荷。 */
@@ -314,7 +346,12 @@ function isWidgetIdSnapshotResult(
 
 /** 校验组件状态持久化 RPC 返回结果。 */
 function isWidgetStateResult(value: unknown): value is { widgetId: string; updatedAt: number } {
-  return isRecord(value) && isNonEmptyString(value.widgetId) && isNonNegativeInt(value.updatedAt);
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.widgetId) &&
+    value.widgetId.length <= BRIDGE_CONSTANTS.MAX_ID_LENGTH &&
+    isNonNegativeInt(value.updatedAt)
+  );
 }
 
 /** 校验信号刷新 RPC 返回结果。 */

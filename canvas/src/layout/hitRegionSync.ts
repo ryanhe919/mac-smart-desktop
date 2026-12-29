@@ -1,5 +1,6 @@
-// 采集画布中所有活跃交互元素的视口矩形并以防抖方式同步至原生点击穿透层。
-import type { CanvasUpdateHitRegionsParams, HitRegion } from "@bridge/types";
+// 采集画布中所有活跃交互元素的视口矩形与原生玻璃属性并以防抖方式同步至原生层。
+import { HIT_REGION_GLASS_STYLES } from "@bridge/constants";
+import type { CanvasUpdateHitRegionsParams, HitRegion, HitRegionGlassStyle } from "@bridge/types";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { HIT_REGION_OBSERVED_ATTRIBUTES, LAYOUT_CONSTANTS } from "./constants";
 
@@ -17,7 +18,50 @@ export interface HitRegionSyncHandle {
   setDragging(isDragging: boolean): void;
 }
 
-/** 从指定容器收集所有标记为交互热区元素的左上角视口矩形列表。 */
+/** 解析热区元素声明的合法原生玻璃风格属性值。 */
+function parseGlassStyle(raw: string | null): HitRegionGlassStyle | undefined {
+  if (raw === null) {
+    return undefined;
+  }
+  return HIT_REGION_GLASS_STYLES.find((style) => style === raw);
+}
+
+/** 解析热区元素声明的合法圆角像素属性值。 */
+function parseCornerRadius(raw: string | null): number | undefined {
+  if (raw === null || raw.length === 0) {
+    return undefined;
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > LAYOUT_CONSTANTS.MAX_CORNER_RADIUS_PX) {
+    return undefined;
+  }
+  return parsed;
+}
+
+/** 从单个活跃热区 DOM 元素提取几何矩形与可选原生玻璃元数据。 */
+function buildHitRegionFromElement(element: HTMLElement, rect: DOMRect): HitRegion {
+  const region: HitRegion = {
+    x: rect.left,
+    y: rect.top,
+    width: rect.width,
+    height: rect.height,
+  };
+  const hitId = element.getAttribute(LAYOUT_CONSTANTS.HIT_ID_ATTR);
+  if (hitId !== null && hitId.length > 0 && hitId.length <= LAYOUT_CONSTANTS.MAX_HIT_ID_LENGTH) {
+    region.id = hitId;
+  }
+  const cornerRadius = parseCornerRadius(element.getAttribute(LAYOUT_CONSTANTS.CORNER_RADIUS_ATTR));
+  if (cornerRadius !== undefined) {
+    region.cornerRadius = cornerRadius;
+  }
+  const glassStyle = parseGlassStyle(element.getAttribute(LAYOUT_CONSTANTS.GLASS_STYLE_ATTR));
+  if (glassStyle !== undefined) {
+    region.glassStyle = glassStyle;
+  }
+  return region;
+}
+
+/** 从指定容器收集所有标记为交互热区元素的视口矩形及原生玻璃元数据列表。 */
 export function collectHitRegions(container: HTMLElement): HitRegion[] {
   const elements = container.querySelectorAll<HTMLElement>(LAYOUT_CONSTANTS.HIT_REGION_SELECTOR);
   const regions: HitRegion[] = [];
@@ -27,13 +71,13 @@ export function collectHitRegions(container: HTMLElement): HitRegion[] {
       rect.width >= LAYOUT_CONSTANTS.MIN_REGION_DIMENSION_PX &&
       rect.height >= LAYOUT_CONSTANTS.MIN_REGION_DIMENSION_PX
     ) {
-      regions.push({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
+      regions.push(buildHitRegionFromElement(element, rect));
     }
   }
   return regions;
 }
 
-/** 判断两次热区上报载荷的拖拽标志与所有矩形坐标是否完全一致。 */
+/** 判断两次热区上报载荷的拖拽标志、所有矩形坐标与原生玻璃属性是否完全一致。 */
 export function areHitRegionPayloadsEqual(
   prev: CanvasUpdateHitRegionsParams | null,
   next: CanvasUpdateHitRegionsParams,
@@ -51,7 +95,10 @@ export function areHitRegionPayloadsEqual(
       region.x === other.x &&
       region.y === other.y &&
       region.width === other.width &&
-      region.height === other.height
+      region.height === other.height &&
+      region.id === other.id &&
+      region.cornerRadius === other.cornerRadius &&
+      region.glassStyle === other.glassStyle
     );
   });
 }

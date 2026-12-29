@@ -95,16 +95,20 @@ flowchart TD
 - `SettingsWindow`（SwiftUI）：采用 macOS 原生 Liquid Glass 材质样式，管理工作区目录授权、Google AI Studio API Key（直存 Keychain）、本地模型地址与连通性测试、AI 路由模式、全局快捷键、隐私开关（Chrome/iTerm2/Downloads）与默认代码编辑器。
 
 ### 2.4 Apple Liquid Glass 原生与 Web 融合渲染机制
-为使透明 `WKWebView` 画布与 macOS 桌面壁纸及原生系统风格无缝融合，采用 **「原生感知 + 系统材质回退 + 多层 CSS Liquid Glass 合成」** 方案：
+为使透明 `WKWebView` 画布与 macOS 桌面壁纸及原生系统风格无缝融合，采用 **「原生感知 + 原生 `NSGlassEffectView` 同步底座 + Web 镜面高光与交互层」** 方案：
 1. **原生系统外观与环境采样（`AppearanceMonitor`）**：
    - 监听 macOS 深/浅外观切换（`effectiveAppearance`）、系统强调色变更（`NSColor.controlAccentColor`）、辅助功能状态（`accessibilityDisplayShouldReduceTransparency` / `accessibilityDisplayShouldReduceMotion`），以及桌面壁纸低频亮度/主色调采样；
    - 状态变化时通过 Bridge 推送 `theme.updated` 事件，驱动前端毫秒级切换玻璃明暗参数与系统强调色。
-2. **原生容器材质分级适配**：
-   - SwiftUI 设置页与原生弹窗在支持 Liquid Glass API 的 macOS（macOS 26+）上优先使用系统原生 `NSGlassEffectView` / `.glassEffect()`，在旧版 macOS（14/15）平滑回退至 `NSVisualEffectView`（`.hudWindow` / `.behindWindow`）；
-   - 桌面画布主窗口保持全透明底板，使真实壁纸透出，由组件级 Liquid Glass 表面直接对下方真实桌面内容做实时背景折射与模糊。
-3. **Web 画布多层 Liquid Glass 复合表面**：
-   - 每个玻璃组件由 4 层视觉合成：**底层实时折射模糊**（`backdrop-filter: blur(...) saturate(...) brightness(...)`）+ **壁纸亮度自适应半透明玻璃染色层** + **镜面高光渐变描边（Specular Rim，左上迎光/右下收光）与微弱内发光斜角** + **柔和多层环境投影**；
-   - 当原生下发 `reducedTransparency == true` 时，自动切换为高对比度实感磨砂表面，确保无障碍可读性。
+2. **原生 `NSGlassEffectView` 同步底座机制（双层内容视图合成）**：
+   - **突破 WebKit 平台限制**：透明 `WKWebView` 内的 CSS `backdrop-filter` 仅作用于 WebView 自身渲染树，无法实时模糊或折射窗口背后的真实 macOS 桌面壁纸。为此，`DesktopCanvasWindow` 内容层拆分为 **下层原生玻璃承载视图** + **上层全透明 `WKWebView` 交互层**，主窗口底板保持全透明以透出真实壁纸。
+   - **像素级热区驱动同步**：复用 `canvas.updateHitRegions` 上报的 `HitRegion`（除几何 `x/y/width/height` 外携带可选 `id`、`cornerRadius`、`glassStyle`），由原生 `NativeGlassBackdropManager` 实时驱动下层视图：
+     - `glassStyle` 为 `"clear"` / `"regular"` 时，在对应组件、右键菜单或胶囊正下方精准挂载并同步 `NSGlassEffectView`（macOS 26+，对应 `.clear` / `.regular` 样式与 `cornerRadius`，如小组件 `22`、右键菜单 `14`、胶囊 `height/2`），在旧版 macOS（14/15）平滑回退至 `NSVisualEffectView`（`.hudWindow` / `.behindWindow`）；
+     - `glassStyle` 为 `"none"` 或省略时，仅作为点击拦截热区，不挂载原生玻璃底座；
+     - 借助稳定 `HitRegion.id` 复用已有原生玻璃视图实例，在拖拽/缩放帧中仅更新几何 `frame` 与圆角，杜绝频繁创建与销毁；
+   - SwiftUI 设置页与原生弹窗在 macOS 26+ 上同样优先使用系统原生 `NSGlassEffectView` / `.glassEffect()`，旧版平滑回退至 `NSVisualEffectView`。
+3. **Web 画布镜面高光与语义表面层**：
+   - 上层全透明 `WKWebView` 负责渲染交互内容、**壁纸亮度自适应轻度玻璃染色层**、**镜面高光渐变描边（Specular Rim，左上迎光/右下收光）与微弱内发光斜角**以及**柔和多层环境投影**，与下层原生玻璃折射底座严丝合缝叠合（独立浏览器开发/视觉测试态下自动以 CSS `backdrop-filter` 近似回退）；
+   - 当原生下发 `reducedTransparency == true` 时，下层底座与上层 Web 表面同步切换为高对比度实感磨砂表面，确保无障碍可读性。
 
 ---
 
@@ -144,7 +148,7 @@ type BridgeEvent = {
 | 方向 | 方法 / 主题 | 说明 |
 | :--- | :--- | :--- |
 | Web → Native | `canvas.ready` | 画布初始化完成，请求全量状态快照（返回 `StateSnapshot`） |
-| Web → Native | `canvas.updateHitRegions` | 同步活跃组件矩形热区 `regions` 与拖拽态 `isDragging`（驱动空白穿透与拖拽保护） |
+| Web → Native | `canvas.updateHitRegions` | 同步活跃组件矩形热区 `regions`（含可选 `id`/`cornerRadius`/`glassStyle`）与拖拽态 `isDragging`（驱动空白穿透、拖拽保护与原生 `NSGlassEffectView` 底座同步） |
 | Web → Native | `canvas.dismissHUD` | 请求退出 HUD 态回归桌面层 |
 | Web → Native | `widget.submitPrompt` | 提交用户一句话小需求（新建或指定 `targetWidgetId` 微调） |
 | Web → Native | `widget.updatePlacement` | 拖拽/缩放后提交新网格坐标 `grid` 与 `locked` 状态 |

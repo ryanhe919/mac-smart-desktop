@@ -29,9 +29,27 @@ public enum CoreConstants {
     public static let millisecondsPerSecond: Double = 1000.0 // 秒到毫秒时间戳转换系数
     public static let maxRequestIdLength: Int = 128 // Bridge 请求关联 ID 最大长度
     public static let maxPromptLength: Int = 1000 // 用户提交小需求文本最大长度
+    public static let maxHitRegionIdLength: Int = 128 // 交互热区稳定标识允许的最大字符长度
+    public static let maxHitRegionCornerRadius: Double = 9999.0 // 交互热区同步圆角允许的最大数值
     public static let bridgeMethodRegexPattern: String = "^[a-z]+\\.[a-zA-Z0-9]+$" // Bridge 方法与主题格式正则
     public static let isoDateFormat: String = "yyyy-MM-dd" // 系统时间信号使用的 ISO 日期格式
     public static let posixLocaleIdentifier: String = "en_US_POSIX" // 确定性日期格式化区域标识
+    public static let maxInitialDiscoveredProjects: Int = 6 // 启动扫描工作区目录最多返回的项目条目数
+    public static let defaultProjectsRelativePath: String = "Documents/Projects" // 默认扫描用户本地项目根目录的相对路径
+    public static let gitDirectoryName: String = ".git" // Git 仓库元数据目录或指针文件名称
+    public static let gitHeadFileName: String = "HEAD" // Git 当前分支头指针文件名称
+    public static let gitRefPrefix: String = "ref: " // Git HEAD 符号引用标准前缀
+    public static let gitHeadsRefPrefix: String = "refs/heads/" // Git 本地分支引用标准前缀
+    public static let gitDirPointerPrefix: String = "gitdir: " // Git 工作树目录指针前缀
+    public static let gitDetachedShortHashLength: Int = 7 // 游离 HEAD 截断短哈希字符长度
+    public static let projectIdPrefix: String = "proj-" // 扫描发现项目唯一标识前缀
+    public static let projectIdHexFormat: String = "%016llx" // 项目路径哈希十六进制格式化模板
+    public static let fnvOffsetBasis64: UInt64 = 14_695_981_039_346_656_037 // FNV-1a 64 位稳定哈希初始偏移量
+    public static let fnvPrime64: UInt64 = 1_099_511_628_211 // FNV-1a 64 位稳定哈希质数乘子
+    public static let discoveredProjectBaseHeat: Double = 0.96 // 扫描发现首条项目的初始活跃热度分
+    public static let discoveredProjectHeatStep: Double = 0.08 // 扫描发现项目按排序递减的热度步长
+    public static let discoveredProjectMinHeat: Double = 0.40 // 扫描发现项目的最低活跃热度下限
+    public static let discoveredProjectHeatRounding: Double = 100.0 // 扫描发现项目热度分保留两位小数的舍入系数
 }
 
 /// M0 阶段初始桌面状态快照使用的固定种子常量集合。
@@ -43,7 +61,7 @@ public enum M0SeedConstants {
     public static let projectsGridW: Int = 4 // M0 活跃项目舱网格宽度
     public static let projectsGridH: Int = 3 // M0 活跃项目舱网格高度
     public static let projectsPriorityScore: Double = 0.95 // M0 活跃项目舱初始优先级
-    public static let projectsMaxItems: Int = 4 // M0 活跃项目舱最大条数
+    public static let projectsMaxItems: Int = 6 // M0 活跃项目舱最大条数
     public static let quickNoteWidgetId: String = "w-m0-quick-note" // M0 初始验证便签标识
     public static let quickNoteWidgetTitle: String = "液态玻璃便签" // M0 初始验证便签标题
     public static let quickNoteGridX: Int = 9 // M0 便签网格起始列

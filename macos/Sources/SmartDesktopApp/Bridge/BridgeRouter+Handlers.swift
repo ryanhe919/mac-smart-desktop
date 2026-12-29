@@ -1,0 +1,146 @@
+// 实现 BridgeRouter 面向画布控制、组件生命周期、信号刷新与受控安全动作的 RPC 处理器。
+import Foundation
+import SmartDesktopActions
+import SmartDesktopCore
+
+/// 为 BridgeRouter 扩展各类跨端 RPC 方法的分发与具体业务处理逻辑。
+extension BridgeRouter {
+    /// 匹配并处理画布生命周期、热区同步、HUD 退出与信号刷新类请求。
+    func routeCanvasOrSignal(_ request: BridgeRequest) throws -> BridgeResponse? {
+        switch request.method {
+        case BridgeMethod.canvasReady.rawValue:
+            try handleCanvasReady(request)
+        case BridgeMethod.canvasUpdateHitRegions.rawValue:
+            try handleUpdateHitRegions(request)
+        case BridgeMethod.canvasDismissHUD.rawValue:
+            try handleDismissHUD(request)
+        case BridgeMethod.signalRefresh.rawValue:
+            try handleSignalRefresh(request)
+        default:
+            nil
+        }
+    }
+
+    /// 匹配并处理组件锁定、位置、私有状态、归档恢复删除与受控安全动作请求。
+    func routeWidgetOrAction(_ request: BridgeRequest) throws -> BridgeResponse? {
+        switch request.method {
+        case BridgeMethod.widgetSetLocked.rawValue:
+            try handleSetLocked(request)
+        case BridgeMethod.widgetUpdatePlacement.rawValue:
+            try handleUpdatePlacement(request)
+        case BridgeMethod.widgetUpdateState.rawValue:
+            try handleUpdateState(request)
+        case BridgeMethod.widgetArchive.rawValue:
+            try handleArchiveWidget(request)
+        case BridgeMethod.widgetRestore.rawValue:
+            try handleRestoreWidget(request)
+        case BridgeMethod.widgetDelete.rawValue:
+            try handleDeleteWidget(request)
+        case BridgeMethod.actionInvoke.rawValue:
+            try handleActionInvoke(request)
+        default:
+            nil
+        }
+    }
+
+    /// 处理 canvas.ready 请求并返回当前权威状态快照。
+    private func handleCanvasReady(_ request: BridgeRequest) throws -> BridgeResponse {
+        try validateEmptyParams(request.params)
+        return try .success(id: request.id, payload: store.currentSnapshot())
+    }
+
+    /// 处理 canvas.updateHitRegions 请求并更新桌面窗口点击穿透热区与玻璃底座。
+    private func handleUpdateHitRegions(_ request: BridgeRequest) throws -> BridgeResponse {
+        let params: CanvasUpdateHitRegionsParams = try decodeRequiredParams(request.params)
+        onUpdateHitRegions?(params.regions, params.isDragging)
+        return try .success(id: request.id, payload: EmptyObject())
+    }
+
+    /// 处理 canvas.dismissHUD 请求并通知窗口控制器退回桌面层。
+    private func handleDismissHUD(_ request: BridgeRequest) throws -> BridgeResponse {
+        try validateEmptyParams(request.params)
+        onDismissHUD?()
+        return try .success(id: request.id, payload: EmptyObject())
+    }
+
+    /// 处理 signal.refresh 请求并刷新系统时间信号后同步增量事件。
+    private func handleSignalRefresh(_ request: BridgeRequest) throws -> BridgeResponse {
+        let params: SignalRefreshParams = try decodeOptionalParams(request.params) ?? SignalRefreshParams()
+        if let requested = params.topics, requested.isEmpty {
+            throw SmartDesktopError.invalidParams("topics must contain at least one item when provided")
+        }
+        let shouldRefreshTime = params.topics == nil || (params.topics?.contains(.systemTime) ?? false)
+        var refreshed: [SignalTopic] = []
+        if shouldRefreshTime {
+            let systemTime = store.refreshSystemTime()
+            pushSignalUpdated(.systemTime(systemTime))
+            refreshed.append(.systemTime)
+        }
+        return try .success(id: request.id, payload: SignalRefreshResult(refreshedTopics: refreshed))
+    }
+
+    /// 处理 widget.setLocked 请求并回写组件锁定状态。
+    private func handleSetLocked(_ request: BridgeRequest) throws -> BridgeResponse {
+        let params: WidgetSetLockedParams = try decodeRequiredParams(request.params)
+        try validateWidgetId(params.widgetId)
+        let updated = try store.setLocked(widgetId: params.widgetId, locked: params.locked)
+        return try .success(id: request.id, payload: WidgetMutationResult(widget: updated))
+    }
+
+    /// 处理 widget.updatePlacement 请求并回写组件网格位置与锁定状态。
+    private func handleUpdatePlacement(_ request: BridgeRequest) throws -> BridgeResponse {
+        let params: WidgetUpdatePlacementParams = try decodeRequiredParams(request.params)
+        try validateWidgetId(params.widgetId)
+        let updated = try store.updatePlacement(
+            widgetId: params.widgetId,
+            grid: params.grid,
+            locked: params.locked
+        )
+        return try .success(id: request.id, payload: WidgetMutationResult(widget: updated))
+    }
+
+    /// 处理 widget.updateState 请求并校验存储权限后回写组件私有状态。
+    private func handleUpdateState(_ request: BridgeRequest) throws -> BridgeResponse {
+        let params: WidgetUpdateStateParams = try decodeRequiredParams(request.params)
+        try validateWidgetId(params.widgetId)
+        let result = try store.updateState(widgetId: params.widgetId, state: params.state)
+        return try .success(id: request.id, payload: result)
+    }
+
+    /// 处理 widget.archive 请求并将目标组件收纳至历史抽屉。
+    private func handleArchiveWidget(_ request: BridgeRequest) throws -> BridgeResponse {
+        let params: WidgetArchiveParams = try decodeRequiredParams(request.params)
+        try validateWidgetId(params.widgetId)
+        let snapshot = try store.archiveWidget(widgetId: params.widgetId)
+        return try .success(id: request.id, payload: WidgetArchiveResult(snapshot: snapshot))
+    }
+
+    /// 处理 widget.restore 请求并将历史抽屉组件按目标锁定状态恢复至桌面。
+    private func handleRestoreWidget(_ request: BridgeRequest) throws -> BridgeResponse {
+        let params: WidgetRestoreParams = try decodeRequiredParams(request.params)
+        try validateWidgetId(params.widgetId)
+        let snapshot = try store.restoreWidget(widgetId: params.widgetId, locked: params.locked)
+        return try .success(
+            id: request.id,
+            payload: WidgetRestoreResult(widgetId: params.widgetId, snapshot: snapshot)
+        )
+    }
+
+    /// 处理 widget.delete 请求并永久删除指定组件。
+    private func handleDeleteWidget(_ request: BridgeRequest) throws -> BridgeResponse {
+        let params: WidgetDeleteParams = try decodeRequiredParams(request.params)
+        try validateWidgetId(params.widgetId)
+        let snapshot = try store.deleteWidget(widgetId: params.widgetId)
+        return try .success(id: request.id, payload: WidgetDeleteResult(snapshot: snapshot))
+    }
+
+    /// 在唯一信任边界校验组件动作白名单与路径协议守卫后执行原生安全动作。
+    private func handleActionInvoke(_ request: BridgeRequest) throws -> BridgeResponse {
+        let params: ActionInvokeParams = try decodeRequiredParams(request.params)
+        try validateWidgetId(params.widgetId)
+        let capabilities = try store.capabilities(for: params.widgetId)
+        let validated = try actionGuard.validate(action: params.action, capabilities: capabilities)
+        try actionExecutor.execute(validated)
+        return try .success(id: request.id, payload: ActionInvokeResult())
+    }
+}

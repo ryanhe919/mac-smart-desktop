@@ -1,6 +1,7 @@
 // 作为唯一信任边界解码校验 Web 入站 RPC 请求并向画布推送强类型响应与事件。
 import Foundation
 import OSLog
+import SmartDesktopActions
 import SmartDesktopCore
 import WebKit
 
@@ -11,22 +12,31 @@ public protocol BridgeMessageSink: AnyObject {
     func sendBridgeJSON(_ json: String)
 }
 
-/// 负责在单一边界校验并路由 M0 阶段双向 Bridge RPC 与事件推送。
+/// 负责在单一边界校验并路由双向 Bridge RPC、安全动作与事件推送。
 @MainActor
 public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     public weak var messageSink: (any BridgeMessageSink)?
     public var onUpdateHitRegions: (([HitRegion], Bool) -> Void)?
     public var onDismissHUD: (() -> Void)?
 
-    private let store: M0SnapshotStore
+    let store: M0SnapshotStore
+    let actionGuard: ActionPathGuard
+    let actionExecutor: any SafeActionExecuting
     private let nowProvider: @Sendable () -> Date
     private let logger = AppLogger.logger(for: .bridge)
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
-    /// 使用 M0 状态存储与可注入时钟初始化双向 Bridge 路由器。
-    public init(store: M0SnapshotStore, nowProvider: @escaping @Sendable () -> Date = Date.init) {
+    /// 使用状态存储、安全动作守卫与执行器以及可注入时钟初始化双向 Bridge 路由器。
+    public init(
+        store: M0SnapshotStore,
+        actionGuard: ActionPathGuard = ActionPathGuard(),
+        actionExecutor: any SafeActionExecuting = SafeActionExecutor(),
+        nowProvider: @escaping @Sendable () -> Date = Date.init
+    ) {
         self.store = store
+        self.actionGuard = actionGuard
+        self.actionExecutor = actionExecutor
         self.nowProvider = nowProvider
         super.init()
     }
@@ -97,105 +107,22 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         return "\(CoreConstants.bridgeReceiveFunction)(\(escaped))"
     }
 
-    /// 按方法名分发已校验的 Bridge 请求并捕获领域错误转换为标准失败响应。
-    private func route(_ request: BridgeRequest) -> BridgeResponse {
-        do {
-            switch request.method {
-            case BridgeMethod.canvasReady.rawValue:
-                return try handleCanvasReady(request)
-            case BridgeMethod.canvasUpdateHitRegions.rawValue:
-                return try handleUpdateHitRegions(request)
-            case BridgeMethod.canvasDismissHUD.rawValue:
-                return try handleDismissHUD(request)
-            case BridgeMethod.widgetSetLocked.rawValue:
-                return try handleSetLocked(request)
-            case BridgeMethod.widgetUpdatePlacement.rawValue:
-                return try handleUpdatePlacement(request)
-            case BridgeMethod.signalRefresh.rawValue:
-                return try handleSignalRefresh(request)
-            default:
-                let error = SmartDesktopError.unknownMethod("Method '\(request.method)' is not supported in M0")
-                return .failure(id: request.id, error: error.bridgeError)
-            }
-        } catch let domainError as SmartDesktopError {
-            return .failure(id: request.id, error: domainError.bridgeError)
-        } catch {
-            let reason = error.localizedDescription
-            logger.error("Bridge request '\(request.method, privacy: .public)' failed: \(reason, privacy: .public)")
-            let fallback = SmartDesktopError.internalError("Internal bridge failure")
-            return .failure(id: request.id, error: fallback.bridgeError)
-        }
-    }
-
-    /// 处理 canvas.ready 请求并返回当前权威状态快照。
-    private func handleCanvasReady(_ request: BridgeRequest) throws -> BridgeResponse {
-        try validateEmptyParams(request.params)
-        return try .success(id: request.id, payload: store.currentSnapshot())
-    }
-
-    /// 处理 canvas.updateHitRegions 请求并更新桌面窗口点击穿透热区。
-    private func handleUpdateHitRegions(_ request: BridgeRequest) throws -> BridgeResponse {
-        let params: CanvasUpdateHitRegionsParams = try decodeRequiredParams(request.params)
-        onUpdateHitRegions?(params.regions, params.isDragging)
-        return try .success(id: request.id, payload: EmptyObject())
-    }
-
-    /// 处理 canvas.dismissHUD 请求并通知窗口控制器退回桌面层。
-    private func handleDismissHUD(_ request: BridgeRequest) throws -> BridgeResponse {
-        try validateEmptyParams(request.params)
-        onDismissHUD?()
-        return try .success(id: request.id, payload: EmptyObject())
-    }
-
-    /// 处理 widget.setLocked 请求并回写组件锁定状态。
-    private func handleSetLocked(_ request: BridgeRequest) throws -> BridgeResponse {
-        let params: WidgetSetLockedParams = try decodeRequiredParams(request.params)
-        guard !params.widgetId.isEmpty else {
-            throw SmartDesktopError.invalidParams("widgetId must not be empty")
-        }
-        let updated = try store.setLocked(widgetId: params.widgetId, locked: params.locked)
-        return try .success(id: request.id, payload: WidgetMutationResult(widget: updated))
-    }
-
-    /// 处理 widget.updatePlacement 请求并回写组件网格位置与锁定状态。
-    private func handleUpdatePlacement(_ request: BridgeRequest) throws -> BridgeResponse {
-        let params: WidgetUpdatePlacementParams = try decodeRequiredParams(request.params)
-        guard !params.widgetId.isEmpty else {
-            throw SmartDesktopError.invalidParams("widgetId must not be empty")
-        }
-        let updated = try store.updatePlacement(
-            widgetId: params.widgetId,
-            grid: params.grid,
-            locked: params.locked
-        )
-        return try .success(id: request.id, payload: WidgetMutationResult(widget: updated))
-    }
-
-    /// 处理 signal.refresh 请求并刷新系统时间信号后同步增量事件。
-    private func handleSignalRefresh(_ request: BridgeRequest) throws -> BridgeResponse {
-        let params: SignalRefreshParams = try decodeOptionalParams(request.params) ?? SignalRefreshParams()
-        if let requested = params.topics, requested.isEmpty {
-            throw SmartDesktopError.invalidParams("topics must contain at least one item when provided")
-        }
-        let shouldRefreshTime = params.topics == nil || (params.topics?.contains(.systemTime) ?? false)
-        var refreshed: [SignalTopic] = []
-        if shouldRefreshTime {
-            let systemTime = store.refreshSystemTime()
-            pushSignalUpdated(.systemTime(systemTime))
-            refreshed.append(.systemTime)
-        }
-        return try .success(id: request.id, payload: SignalRefreshResult(refreshedTopics: refreshed))
-    }
-
     /// 校验无参 RPC 方法未携带多余非空参数字段。
-    private func validateEmptyParams(_ params: JSONObject?) throws {
+    func validateEmptyParams(_ params: JSONObject?) throws {
         if let params, !params.isEmpty {
             throw SmartDesktopError.invalidParams("Method does not accept parameters")
         }
     }
 
+    /// 校验组件标识非空且未超过协议规定的最大长度。
+    func validateWidgetId(_ widgetId: String) throws {
+        guard !widgetId.isEmpty, widgetId.count <= CoreConstants.maxRequestIdLength else {
+            throw SmartDesktopError.invalidParams("widgetId length out of bounds")
+        }
+    }
+
     /// 将必填的请求参数对象解码为目标强类型参数模型。
-    private func decodeRequiredParams<T: Decodable>(_ params: JSONObject?) throws -> T {
+    func decodeRequiredParams<T: Decodable>(_ params: JSONObject?) throws -> T {
         guard let params else {
             throw SmartDesktopError.invalidParams("Missing required params object")
         }
@@ -207,7 +134,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     }
 
     /// 将可选的请求参数对象解码为目标强类型参数模型。
-    private func decodeOptionalParams<T: Decodable>(_ params: JSONObject?) throws -> T? {
+    func decodeOptionalParams<T: Decodable>(_ params: JSONObject?) throws -> T? {
         guard let params else {
             return nil
         }
@@ -215,6 +142,27 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
             return try JSONValue.decodeObject(T.self, from: params)
         } catch {
             throw SmartDesktopError.invalidParams("Invalid method params")
+        }
+    }
+
+    /// 按方法名分发已校验的 Bridge 请求并将领域错误转换为标准失败响应。
+    private func route(_ request: BridgeRequest) -> BridgeResponse {
+        do {
+            if let response = try routeCanvasOrSignal(request) {
+                return response
+            }
+            if let response = try routeWidgetOrAction(request) {
+                return response
+            }
+            let error = SmartDesktopError.unknownMethod("Method '\(request.method)' is not supported")
+            return .failure(id: request.id, error: error.bridgeError)
+        } catch let domainError as SmartDesktopError {
+            return .failure(id: request.id, error: domainError.bridgeError)
+        } catch {
+            let reason = error.localizedDescription
+            logger.error("Bridge request '\(request.method, privacy: .public)' failed: \(reason, privacy: .public)")
+            let fallback = SmartDesktopError.internalError("Internal bridge failure")
+            return .failure(id: request.id, error: fallback.bridgeError)
         }
     }
 

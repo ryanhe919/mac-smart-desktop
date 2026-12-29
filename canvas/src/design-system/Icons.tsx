@@ -177,3 +177,186 @@ export function RefreshIcon({ size = 13, className }: IconProps) {
     </svg>
   );
 }
+
+/** 渲染右键菜单选中项与完成胶囊使用的对勾图标。 */
+export function CheckIcon({ size = 12, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M3.2 8.4 6.5 11.6 12.8 4.8" />
+    </svg>
+  );
+}
+
+/** 渲染在 Finder 中打开目录与定位文件使用的文件夹图标。 */
+export function FinderIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" />
+    </svg>
+  );
+}
+
+/** 渲染在 iTerm2 终端打开目录使用的命令行图标。 */
+export function TerminalIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="2" y="3" width="12" height="10" rx="2" />
+      <path d="M4.8 6.5 7 8.2 4.8 9.9M8.4 9.9h2.8" />
+    </svg>
+  );
+}
+
+/** 渲染在 Chrome 浏览器中打开本地服务地址使用的外链图标。 */
+export function ExternalLinkIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M9.5 3h3.5v3.5M13 3 7.5 8.5" />
+      <path d="M7 3.5H4.5A1.5 1.5 0 0 0 3 5v6.5A1.5 1.5 0 0 0 4.5 13H11a1.5 1.5 0 0 0 1.5-1.5V9" />
+    </svg>
+  );
+}
+
+/** 渲染复制路径、链接或文本至剪贴板使用的双页图标。 */
+export function CopyIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5" />
+      <path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" />
+    </svg>
+  );
+}
+
+/** 渲染快速预览本地文件使用的眼睛图标。 */
+export function EyeIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4Z" />
+      <circle cx="8" cy="8" r="1.8" />
+    </svg>
+  );
+}
+
+/** 渲染进入桌面编辑模式使用的滑块调整图标。 */
+export function EditLayoutIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+    </svg>
+  );
+}
+
+/** 渲染将小组件收纳至历史抽屉使用的归档盒图标。 */
+export function ArchiveIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="2" y="3" width="12" height="3" rx="1" />
+      <path d="M3 6v6a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6" />
+      <path d="M6.5 9h3" />
+    </svg>
+  );
+}
+
+/** 渲染编辑态小组件右下角贴合外圆角几何的 90 度同心圆弧缩放手柄图形。 */
+export function ResizeArcIcon({ className }: { className?: string }) {
+  return (
+    <svg width={28} height={28} viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path
+        d="M 22 10 A 12 12 0 0 1 10 22"
+        stroke="currentColor"
+        strokeLinecap="round"
+        className={className ?? "sd-edit-resize-arc"}
+      />
+    </svg>
+  );
+}

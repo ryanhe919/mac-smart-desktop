@@ -10,21 +10,31 @@ import {
 import { canvasLogger } from "./logger";
 import { BridgeRpcError } from "./nativeBridge";
 import type {
+  ActionInvokeParams,
   BridgeClient,
   BridgeEventMap,
   BridgeEventTopic,
   BridgeMethodMap,
   BridgeMethodName,
   CanvasUpdateHitRegionsParams,
+  GridRect,
   MockBridgeControls,
+  MockExecutedAction,
   SignalTopic,
+  SizeHint,
   StateSnapshot,
   ThemeState,
   TimestampMs,
   WidgetInstance,
   WindowMode,
 } from "./types";
-import { isStateSnapshot } from "./validators";
+import { isSafeAction, isStateSnapshot } from "./validators";
+
+declare global {
+  interface Window {
+    [BRIDGE_CONSTANTS.GLOBAL_MOCK_CONTROLS_KEY]?: MockBridgeControls;
+  }
+}
 
 /** 事件监听器集合存储类型。 */
 type MockListenersMap = {
@@ -38,6 +48,14 @@ type MockMethodHandlerMap = {
 
 /** 事件派发函数签名类型。 */
 type MockEventEmitter = <T extends BridgeEventTopic>(topic: T, payload: BridgeEventMap[T]) => void;
+
+/** Mock 处理器所需的回调依赖集合。 */
+interface MockHandlerDeps {
+  snapshot: StateSnapshot;
+  emit: MockEventEmitter;
+  onUpdateHitRegions: (params: CanvasUpdateHitRegionsParams) => void;
+  onRecordAction: (entry: MockExecutedAction) => void;
+}
 
 /** 克隆并通过边界校验加载跨端共享的初始桌面状态夹具。 */
 function loadValidatedFixture(initial?: StateSnapshot): StateSnapshot {
@@ -69,6 +87,20 @@ function requireActiveWidget(snapshot: StateSnapshot, widgetId: string): WidgetI
     throw new BridgeRpcError("WIDGET_NOT_FOUND", BRIDGE_ERROR_MESSAGES.WIDGET_NOT_FOUND);
   }
   return found;
+}
+
+/** 根据网格宽高推断对应的标准语义尺寸档位。 */
+function resolveSizeHintFromGrid(grid: GridRect, fallback: SizeHint): SizeHint {
+  if (grid.w === BRIDGE_CONSTANTS.SIZE_S_GRID_W && grid.h === BRIDGE_CONSTANTS.SIZE_S_GRID_H) {
+    return "S";
+  }
+  if (grid.w === BRIDGE_CONSTANTS.SIZE_M_GRID_W && grid.h === BRIDGE_CONSTANTS.SIZE_M_GRID_H) {
+    return "M";
+  }
+  if (grid.w === BRIDGE_CONSTANTS.SIZE_L_GRID_W && grid.h === BRIDGE_CONSTANTS.SIZE_L_GRID_H) {
+    return "L";
+  }
+  return fallback;
 }
 
 /** 刷新单个信号主题时间戳并派发对应的增量更新事件。 */
@@ -118,36 +150,102 @@ function refreshAndEmitSignal(
   }
 }
 
-/** 抛出尚未在 M0 Mock 桩实现的标准错误。 */
+/** 抛出尚未在 Mock 桩实现的标准错误。 */
 function throwUnimplementedMethod(): never {
   throw new BridgeRpcError("UNKNOWN_METHOD", BRIDGE_ERROR_MESSAGES.METHOD_NOT_IMPLEMENTED);
 }
 
-/** 更新 Mock 快照内目标组件的锁定或坐标属性并返回深拷贝副本。 */
+/** 更新 Mock 快照内目标组件的锁定或坐标属性并递增版本号。 */
 function mutateMockWidget(
   snapshot: StateSnapshot,
   widgetId: string,
   locked: boolean,
-  grid?: WidgetInstance["grid"],
+  grid?: GridRect,
 ): { widget: WidgetInstance } {
   const widget = requireActiveWidget(snapshot, widgetId);
   const now = Date.now();
   widget.locked = locked;
   if (grid !== undefined) {
     widget.grid = structuredClone(grid);
+    widget.sizeHint = resolveSizeHintFromGrid(grid, widget.sizeHint);
   }
+  widget.version += 1;
   widget.updatedAt = now;
   widget.lastInteractedAt = now;
   snapshot.generatedAt = now;
   return { widget: structuredClone(widget) };
 }
 
-/** 构建 Mock Bridge 支持的强类型 RPC 处理函数表。 */
-function createMockHandlers(
+/** 更新 Mock 快照内目标组件的私有持久化状态并递增版本号。 */
+function updateMockWidgetState(
   snapshot: StateSnapshot,
-  emit: MockEventEmitter,
-  onUpdateHitRegions: (params: CanvasUpdateHitRegionsParams) => void,
-): MockMethodHandlerMap {
+  widgetId: string,
+  statePatch: Record<string, unknown>,
+): { widgetId: string; updatedAt: TimestampMs } {
+  const widget = requireActiveWidget(snapshot, widgetId);
+  const now = Date.now();
+  widget.state = { ...widget.state, ...structuredClone(statePatch) };
+  widget.version += 1;
+  widget.updatedAt = now;
+  widget.lastInteractedAt = now;
+  snapshot.generatedAt = now;
+  return { widgetId: widget.id, updatedAt: now };
+}
+
+/** 将目标活跃小组件从 Mock 桌面移入历史收纳列表并递增版本号。 */
+function archiveMockWidget(snapshot: StateSnapshot, widgetId: string): { snapshot: StateSnapshot } {
+  const index = snapshot.widgets.findIndex((item) => item.id === widgetId);
+  if (index === -1) {
+    throw new BridgeRpcError("WIDGET_NOT_FOUND", BRIDGE_ERROR_MESSAGES.WIDGET_NOT_FOUND);
+  }
+  const removed = snapshot.widgets.splice(index, 1);
+  const target = removed[0];
+  if (target === undefined) {
+    throw new BridgeRpcError("WIDGET_NOT_FOUND", BRIDGE_ERROR_MESSAGES.WIDGET_NOT_FOUND);
+  }
+  const now = Date.now();
+  target.status = "archived";
+  target.version += 1;
+  target.updatedAt = now;
+  target.lastInteractedAt = now;
+  snapshot.archivedWidgets.unshift(target);
+  snapshot.generatedAt = now;
+  return { snapshot: structuredClone(snapshot) };
+}
+
+/** 校验并记录 Mock 模式下执行的安全动作同时派发可观测窗口事件。 */
+function handleMockActionInvoke(
+  snapshot: StateSnapshot,
+  params: ActionInvokeParams,
+  onRecordAction: (entry: MockExecutedAction) => void,
+): { executed: true } {
+  requireActiveWidget(snapshot, params.widgetId);
+  if (!isSafeAction(params.action)) {
+    throw new BridgeRpcError("INVALID_PARAMS", BRIDGE_ERROR_MESSAGES.INVALID_ACTION);
+  }
+  const entry: MockExecutedAction = {
+    widgetId: params.widgetId,
+    action: structuredClone(params.action),
+    ts: Date.now(),
+  };
+  onRecordAction(entry);
+  canvasLogger.info(BRIDGE_CONSTANTS.LOGGER_SCOPE_MOCK, BRIDGE_METHODS.ACTION_INVOKE, {
+    widgetId: entry.widgetId,
+    actionType: entry.action.type,
+  });
+  if (typeof window !== "undefined" && typeof CustomEvent === "function") {
+    window.dispatchEvent(
+      new CustomEvent<MockExecutedAction>(BRIDGE_CONSTANTS.MOCK_ACTION_EVENT_NAME, {
+        detail: entry,
+      }),
+    );
+  }
+  return { executed: true };
+}
+
+/** 构建 Mock Bridge 支持的强类型 RPC 处理函数表。 */
+function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
+  const { snapshot, emit, onUpdateHitRegions, onRecordAction } = deps;
   return {
     [BRIDGE_METHODS.CANVAS_READY]: () => structuredClone(snapshot),
     [BRIDGE_METHODS.CANVAS_UPDATE_HIT_REGIONS]: (params) => {
@@ -165,6 +263,9 @@ function createMockHandlers(
       mutateMockWidget(snapshot, params.widgetId, params.locked),
     [BRIDGE_METHODS.WIDGET_UPDATE_PLACEMENT]: (params) =>
       mutateMockWidget(snapshot, params.widgetId, params.locked, params.grid),
+    [BRIDGE_METHODS.WIDGET_UPDATE_STATE]: (params) =>
+      updateMockWidgetState(snapshot, params.widgetId, params.state),
+    [BRIDGE_METHODS.WIDGET_ARCHIVE]: (params) => archiveMockWidget(snapshot, params.widgetId),
     [BRIDGE_METHODS.SIGNAL_REFRESH]: (params) => {
       const targetTopics: SignalTopic[] =
         params.topics !== undefined && params.topics.length > 0
@@ -176,20 +277,20 @@ function createMockHandlers(
       }
       return { refreshedTopics: targetTopics };
     },
+    [BRIDGE_METHODS.ACTION_INVOKE]: (params) =>
+      handleMockActionInvoke(snapshot, params, onRecordAction),
     [BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT]: throwUnimplementedMethod,
-    [BRIDGE_METHODS.WIDGET_UPDATE_STATE]: throwUnimplementedMethod,
-    [BRIDGE_METHODS.WIDGET_ARCHIVE]: throwUnimplementedMethod,
     [BRIDGE_METHODS.WIDGET_RESTORE]: throwUnimplementedMethod,
     [BRIDGE_METHODS.WIDGET_DELETE]: throwUnimplementedMethod,
-    [BRIDGE_METHODS.ACTION_INVOKE]: throwUnimplementedMethod,
   };
 }
 
-/** 构建浏览器预览与集成测试专用的 Mock 状态切换控制对象。 */
+/** 构建浏览器预览与集成测试专用的 Mock 状态切换与动作检查控制对象。 */
 function createMockControls(
   snapshot: StateSnapshot,
   emit: MockEventEmitter,
   readHitRegions: () => CanvasUpdateHitRegionsParams,
+  readActions: () => readonly MockExecutedAction[],
 ): MockBridgeControls {
   return {
     setTheme: (patch: Partial<ThemeState>): ThemeState => {
@@ -203,6 +304,12 @@ function createMockControls(
       return mode;
     },
     getLastHitRegions: (): CanvasUpdateHitRegionsParams => structuredClone(readHitRegions()),
+    getLastAction: (): MockExecutedAction | null => {
+      const actions = readActions();
+      const latest = actions[actions.length - 1];
+      return latest === undefined ? null : structuredClone(latest);
+    },
+    getExecutedActions: (): readonly MockExecutedAction[] => structuredClone([...readActions()]),
     pushEvent: (topic, payload) => {
       emit(topic, payload);
     },
@@ -214,6 +321,7 @@ export function createMockBridge(initialSnapshot?: StateSnapshot): BridgeClient 
   const snapshot = loadValidatedFixture(initialSnapshot);
   const listeners = createMockListenersMap();
   let lastHitRegions: CanvasUpdateHitRegionsParams = { regions: [], isDragging: false };
+  const executedActions: MockExecutedAction[] = [];
 
   const emit: MockEventEmitter = (topic, payload) => {
     const ts = Date.now();
@@ -223,8 +331,18 @@ export function createMockBridge(initialSnapshot?: StateSnapshot): BridgeClient 
     }
   };
 
-  const handlers = createMockHandlers(snapshot, emit, (next) => {
-    lastHitRegions = next;
+  const handlers = createMockHandlers({
+    snapshot,
+    emit,
+    onUpdateHitRegions: (next) => {
+      lastHitRegions = next;
+    },
+    onRecordAction: (entry) => {
+      executedActions.push(entry);
+      if (executedActions.length > BRIDGE_CONSTANTS.MAX_MOCK_ACTION_HISTORY) {
+        executedActions.shift();
+      }
+    },
   });
 
   const request: BridgeClient["request"] = (method, params) => {
@@ -249,12 +367,27 @@ export function createMockBridge(initialSnapshot?: StateSnapshot): BridgeClient 
     };
   };
 
+  const mockControls = createMockControls(
+    snapshot,
+    emit,
+    () => lastHitRegions,
+    () => executedActions,
+  );
+  if (typeof window !== "undefined") {
+    window[BRIDGE_CONSTANTS.GLOBAL_MOCK_CONTROLS_KEY] = mockControls;
+  }
+
   const dispose = (): void => {
     for (const set of Object.values(listeners)) {
       set.clear();
     }
+    if (
+      typeof window !== "undefined" &&
+      window[BRIDGE_CONSTANTS.GLOBAL_MOCK_CONTROLS_KEY] === mockControls
+    ) {
+      delete window[BRIDGE_CONSTANTS.GLOBAL_MOCK_CONTROLS_KEY];
+    }
   };
 
-  const mockControls = createMockControls(snapshot, emit, () => lastHitRegions);
   return { mode: "mock", mockControls, request, subscribe, dispose };
 }

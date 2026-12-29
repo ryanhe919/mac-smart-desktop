@@ -1,11 +1,13 @@
-// 管理桌面权威状态快照同步、事件增量订阅、主题变量挂载与核心交互动作。
+// 管理桌面权威状态快照同步、编辑模式、主题变量挂载与全部交互动作回写。
 import {
   BRIDGE_EVENT_TOPICS,
   BRIDGE_METHODS,
   type BridgeClient,
   type BridgeMode,
   type CanvasUpdateHitRegionsParams,
+  type GridRect,
   type MockBridgeControls,
+  type SafeAction,
   type SignalTopic,
   type SignalUpdatedPayload,
   type SignalsMap,
@@ -34,10 +36,25 @@ export interface DesktopStateHandle {
   errorMessage: string | null;
   pendingWidgetIds: ReadonlySet<string>;
   isRefreshingSignals: boolean;
+  isEditMode: boolean;
+  setEditMode(editing: boolean): void;
   toggleWidgetLock(widgetId: string): Promise<void>;
+  updateWidgetPlacement(widgetId: string, grid: GridRect, locked: boolean): Promise<void>;
+  updateWidgetState(widgetId: string, state: Record<string, unknown>): Promise<void>;
+  archiveWidget(widgetId: string): Promise<void>;
+  invokeAction(widgetId: string, action: SafeAction): Promise<void>;
   dismissHUD(): Promise<void>;
   refreshSignals(topics?: SignalTopic[]): Promise<void>;
   reportHitRegions(payload: CanvasUpdateHitRegionsParams): void;
+}
+
+/** 组件异步突变动作共享的状态写入依赖集合。 */
+interface WidgetMutationDeps {
+  client: BridgeClient;
+  snapshot: StateSnapshot | null;
+  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>;
+  setPendingWidgetIds: Dispatch<SetStateAction<ReadonlySet<string>>>;
+  setErrorMessage: Dispatch<SetStateAction<string | null>>;
 }
 
 /** 将单个信号主题增量更新载荷合并至全量信号映射表。 */
@@ -61,6 +78,20 @@ function mergeSignalUpdate(signals: SignalsMap, update: SignalUpdatedPayload): S
 /** 在活跃组件列表中替换为最新返回的小组件实例。 */
 function replaceActiveWidget(widgets: WidgetInstance[], updated: WidgetInstance): WidgetInstance[] {
   return widgets.map((item) => (item.id === updated.id ? updated : item));
+}
+
+/** 在活跃组件列表中局部合并指定小组件的私有持久化状态与时间戳。 */
+function mergeWidgetPersistedState(
+  widgets: WidgetInstance[],
+  widgetId: string,
+  statePatch: Record<string, unknown>,
+  updatedAt: number,
+): WidgetInstance[] {
+  return widgets.map((item) =>
+    item.id === widgetId
+      ? { ...item, state: { ...item.state, ...statePatch }, updatedAt, lastInteractedAt: updatedAt }
+      : item,
+  );
 }
 
 /** 提取未知异常对象的用户可读提示文案。 */
@@ -137,22 +168,40 @@ function useBridgeSnapshotLifecycle(
   }, [client, setSnapshot, setErrorMessage, setIsLoading]);
 }
 
-/** 构造用于切换小组件锚点锁定状态的异步回调。 */
-function useLockToggleAction(
-  client: BridgeClient,
-  snapshot: StateSnapshot | null,
-  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
+/** 包装单个组件的待处理标记与异常日志记录执行器。 */
+async function runPendingWidgetTask(
+  widgetId: string,
   setPendingWidgetIds: Dispatch<SetStateAction<ReadonlySet<string>>>,
   setErrorMessage: Dispatch<SetStateAction<string | null>>,
-): (widgetId: string) => Promise<void> {
-  return useCallback(
+  task: () => Promise<void>,
+): Promise<void> {
+  setPendingWidgetIds((prev) => new Set([...prev, widgetId]));
+  try {
+    await task();
+  } catch (error: unknown) {
+    const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
+    canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, { widgetId });
+    setErrorMessage(message);
+  } finally {
+    setPendingWidgetIds((prev) => {
+      const next = new Set(prev);
+      next.delete(widgetId);
+      return next;
+    });
+  }
+}
+
+/** 构造小组件锁定、落位更新与收纳归档三项布局突变回调。 */
+function useWidgetLayoutMutations(deps: WidgetMutationDeps) {
+  const { client, snapshot, setSnapshot, setPendingWidgetIds, setErrorMessage } = deps;
+
+  const toggleWidgetLock = useCallback(
     async (widgetId: string): Promise<void> => {
       const target = snapshot?.widgets.find((item) => item.id === widgetId);
       if (target === undefined) {
         return;
       }
-      setPendingWidgetIds((prev) => new Set([...prev, widgetId]));
-      try {
+      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
         const result = await client.request(BRIDGE_METHODS.WIDGET_SET_LOCKED, {
           widgetId,
           locked: !target.locked,
@@ -162,20 +211,91 @@ function useLockToggleAction(
             ? null
             : { ...prev, widgets: replaceActiveWidget(prev.widgets, result.widget) },
         );
-      } catch (error: unknown) {
-        const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
-        canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, { widgetId });
-        setErrorMessage(message);
-      } finally {
-        setPendingWidgetIds((prev) => {
-          const next = new Set(prev);
-          next.delete(widgetId);
-          return next;
-        });
-      }
+      });
     },
     [client, snapshot, setSnapshot, setPendingWidgetIds, setErrorMessage],
   );
+
+  const updateWidgetPlacement = useCallback(
+    async (widgetId: string, grid: GridRect, locked: boolean): Promise<void> => {
+      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
+        const result = await client.request(BRIDGE_METHODS.WIDGET_UPDATE_PLACEMENT, {
+          widgetId,
+          grid,
+          locked,
+        });
+        setSnapshot((prev) =>
+          prev === null
+            ? null
+            : { ...prev, widgets: replaceActiveWidget(prev.widgets, result.widget) },
+        );
+      });
+    },
+    [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
+  );
+
+  const archiveWidget = useCallback(
+    async (widgetId: string): Promise<void> => {
+      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
+        const result = await client.request(BRIDGE_METHODS.WIDGET_ARCHIVE, { widgetId });
+        setSnapshot(result.snapshot);
+      });
+    },
+    [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
+  );
+
+  return { toggleWidgetLock, updateWidgetPlacement, archiveWidget };
+}
+
+/** 构造小组件私有状态回写与白名单安全原生动作调用回调。 */
+function useWidgetInteractionActions(
+  client: BridgeClient,
+  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
+) {
+  const updateWidgetState = useCallback(
+    async (widgetId: string, state: Record<string, unknown>): Promise<void> => {
+      try {
+        const result = await client.request(BRIDGE_METHODS.WIDGET_UPDATE_STATE, {
+          widgetId,
+          state,
+        });
+        setSnapshot((prev) =>
+          prev === null
+            ? null
+            : {
+                ...prev,
+                widgets: mergeWidgetPersistedState(
+                  prev.widgets,
+                  result.widgetId,
+                  state,
+                  result.updatedAt,
+                ),
+              },
+        );
+      } catch (error: unknown) {
+        const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
+        canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, { widgetId });
+      }
+    },
+    [client, setSnapshot],
+  );
+
+  const invokeAction = useCallback(
+    async (widgetId: string, action: SafeAction): Promise<void> => {
+      try {
+        await client.request(BRIDGE_METHODS.ACTION_INVOKE, { widgetId, action });
+      } catch (error: unknown) {
+        const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
+        canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, {
+          widgetId,
+          actionType: action.type,
+        });
+      }
+    },
+    [client],
+  );
+
+  return { updateWidgetState, invokeAction };
 }
 
 /** 构造退出 HUD、刷新信号与上报点击穿透热区三个高频 RPC 动作回调。 */
@@ -228,23 +348,31 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingWidgetIds, setPendingWidgetIds] = useState<ReadonlySet<string>>(new Set());
   const [isRefreshingSignals, setIsRefreshingSignals] = useState<boolean>(false);
+  const [isEditMode, setIsEditMode] = useState<boolean>(false);
 
   useBridgeSnapshotLifecycle(client, setSnapshot, setErrorMessage, setIsLoading);
 
   const currentTheme = snapshot?.theme;
   useEffect(() => {
     if (currentTheme !== undefined && typeof document !== "undefined") {
-      applyThemeTokensToRoot(currentTheme, document.documentElement);
+      applyThemeTokensToRoot(currentTheme, document.documentElement, client.mode);
     }
-  }, [currentTheme]);
+  }, [currentTheme, client.mode]);
 
-  const toggleWidgetLock = useLockToggleAction(
+  useEffect(() => {
+    if (snapshot?.windowMode === "hud") {
+      setIsEditMode(false);
+    }
+  }, [snapshot?.windowMode]);
+
+  const layoutMutations = useWidgetLayoutMutations({
     client,
     snapshot,
     setSnapshot,
     setPendingWidgetIds,
     setErrorMessage,
-  );
+  });
+  const interactionActions = useWidgetInteractionActions(client, setSnapshot);
   const { dismissHUD, refreshSignals, reportHitRegions } = useCanvasRpcActions(
     client,
     setIsRefreshingSignals,
@@ -257,7 +385,10 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     errorMessage,
     pendingWidgetIds,
     isRefreshingSignals,
-    toggleWidgetLock,
+    isEditMode,
+    setEditMode: setIsEditMode,
+    ...layoutMutations,
+    ...interactionActions,
     dismissHUD,
     refreshSignals,
     reportHitRegions,

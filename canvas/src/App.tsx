@@ -1,163 +1,73 @@
-// 渲染全透明桌面与 HUD 双态 Apple Liquid Glass 画布并协调点击穿透热区同步。
+// 渲染纯净双态 Apple Liquid Glass 桌面画布并协调编辑模式、右键菜单与点击穿透热区同步。
 import type {
   BridgeClient,
-  BridgeMode,
+  GridRect,
   MockBridgeControls,
+  SafeAction,
   StateSnapshot,
-  ThemeState,
-  WindowMode,
 } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
-import { GlassSurface } from "@design-system/GlassSurface";
-import { RefreshIcon, SparklesIcon } from "@design-system/Icons";
+import { LAYOUT_CONSTANTS } from "@layout/constants";
 import { useHitRegionSync } from "@layout/hitRegionSync";
 import { useDesktopState } from "@store/useDesktopState";
-import { type CSSProperties, useEffect, useMemo, useRef } from "react";
-import { MockPreviewBar } from "./MockPreviewBar";
-import { WidgetVerificationCard } from "./WidgetVerificationCard";
+import { type ContextMenuAnchor, WidgetHost } from "@widgets/core/WidgetHost";
+import { defaultWidgetRegistry } from "@widgets/schema/index";
 import {
-  APPEARANCE_LABELS,
-  BRIDGE_MODE_LABELS,
-  CANVAS_CONSTANTS,
-  WALLPAPER_TONE_LABELS,
-  WINDOW_MODE_LABELS,
-} from "./constants";
+  type CSSProperties,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  ActiveWidgetContextMenu,
+  BottomFloatingDock,
+  EditModeOverlay,
+  type OpenMenuState,
+} from "./CanvasOverlays";
+import { CANVAS_CONSTANTS, type VisualPresetConfig } from "./constants";
+import { resolveMockVisualPreset } from "./visualPreset";
 
 /** 画布根组件可选依赖注入属性定义。 */
 export interface AppProps {
   bridgeClient?: BridgeClient;
 }
 
-/** 顶部 Regular Liquid Glass 实时状态条组件属性定义。 */
-interface LiveStatusBarProps {
-  windowMode: WindowMode;
-  theme: ThemeState;
-  bridgeMode: BridgeMode;
-  isRefreshing: boolean;
-  onRefresh: () => void;
-}
-
 /** 已加载快照后的桌面内容层属性定义。 */
 interface DesktopCanvasContentProps {
   snapshot: StateSnapshot;
-  bridgeMode: BridgeMode;
   mockControls?: MockBridgeControls;
+  hideMockBar: boolean;
+  isEditMode: boolean;
   pendingWidgetIds: ReadonlySet<string>;
-  isRefreshingSignals: boolean;
+  snapPreview: GridRect | null;
+  toastMessage: string | null;
+  menuState: OpenMenuState | null;
+  gridContainerRef: RefObject<HTMLElement | null>;
+  onSetEditMode: (editing: boolean) => void;
   onToggleLock: (widgetId: string) => void;
+  onCommitPlacement: (widgetId: string, grid: GridRect, locked: boolean) => void;
+  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
+  onArchiveWidget: (widgetId: string) => void;
+  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
+  onRefreshSignals: () => Promise<void>;
   onDismissHUD: () => void;
-  onRefreshSignals: () => void;
+  onOpenMenu: (widgetId: string, anchor: ContextMenuAnchor) => void;
+  onCloseMenu: () => void;
+  onSnapPreviewChange: (preview: GridRect | null) => void;
+  onSyncHitRegions: () => void;
+  onSetDragging: (isDragging: boolean) => void;
+  onNotifyToast: (message: string) => void;
 }
 
-/** 渲染实时同步的外观、壁纸亮度、强调色与无障碍状态信息段。 */
-function ThemeTelemetryStrip({ theme }: { theme: ThemeState }) {
-  const luminanceText = theme.wallpaperLuminance.toFixed(CANVAS_CONSTANTS.LUMINANCE_DECIMALS);
-  return (
-    <div className="flex items-center gap-1.5 text-[11px] leading-[14px] sd-text-secondary">
-      <span>{APPEARANCE_LABELS[theme.appearance]}</span>
-      <span>{WALLPAPER_TONE_LABELS[theme.wallpaperTone]}</span>
-      <span className="sd-mono-tabular">L {luminanceText}</span>
-      <span
-        className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/30"
-        style={{ backgroundColor: "var(--sd-accent)" }}
-        title={theme.accentColor}
-      />
-      {theme.reducedTransparency ? (
-        <GlassPill size="sm" tone="warning">
-          {CANVAS_CONSTANTS.REDUCED_TRANSPARENCY_LABEL}
-        </GlassPill>
-      ) : null}
-      {theme.reducedMotion ? (
-        <GlassPill size="sm" tone="default">
-          {CANVAS_CONSTANTS.REDUCED_MOTION_LABEL}
-        </GlassPill>
-      ) : null}
-    </div>
-  );
-}
-
-/** 渲染顶部实时同步窗口模式、主题参数与刷新动作的 Regular Liquid Glass 状态条。 */
-function LiveStatusBar({
-  windowMode,
-  theme,
-  bridgeMode,
-  isRefreshing,
-  onRefresh,
-}: LiveStatusBarProps) {
-  const modeDotColor = windowMode === "hud" ? "var(--sd-accent)" : "var(--sd-success)";
-
-  return (
-    <GlassSurface
-      tier="regular"
-      hitRegion={true}
-      ariaLabel={CANVAS_CONSTANTS.APP_TITLE}
-      className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2"
-    >
-      <div className="flex items-center gap-1.5">
-        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: modeDotColor }} />
-        <span className="text-[12px] leading-[16px] font-semibold sd-text-primary">
-          {WINDOW_MODE_LABELS[windowMode]}
-        </span>
-      </div>
-      <span className="text-[11px] sd-text-secondary">·</span>
-      <ThemeTelemetryStrip theme={theme} />
-      <span className="text-[11px] sd-text-secondary">·</span>
-      <span className="text-[11px] leading-[14px] sd-text-secondary">
-        {BRIDGE_MODE_LABELS[bridgeMode]}
-      </span>
-      <GlassPill
-        size="sm"
-        tone="default"
-        disabled={isRefreshing}
-        ariaLabel={CANVAS_CONSTANTS.REFRESH_SIGNALS_LABEL}
-        className="min-h-[28px] px-2.5"
-        onClick={onRefresh}
-      >
-        <RefreshIcon size={12} className="sd-text-secondary" />
-        <span>
-          {isRefreshing
-            ? CANVAS_CONSTANTS.REFRESHING_SIGNALS_LABEL
-            : CANVAS_CONSTANTS.REFRESH_SIGNALS_LABEL}
-        </span>
-      </GlassPill>
-    </GlassSurface>
-  );
-}
-
-/** 渲染 HUD 态底部 Floating Pill Glass 控制条与快捷退出按钮。 */
-function HudFloatingBar({ visible, onDismiss }: { visible: boolean; onDismiss: () => void }) {
-  const visibilityClass = visible
-    ? "sd-hud-bar sd-hud-bar--visible"
-    : "sd-hud-bar sd-hud-bar--hidden";
-  return (
-    <GlassPill
-      size="lg"
-      hitRegion={visible}
-      ariaLabel={CANVAS_CONSTANTS.HUD_PROMPT_HINT}
-      className={`pointer-events-auto w-full max-w-[560px] justify-between gap-3 ${visibilityClass}`}
-    >
-      <div className="flex min-w-0 items-center gap-2">
-        <SparklesIcon size={16} className="shrink-0 text-[var(--sd-accent)]" />
-        <span className="sd-truncate text-[13px] leading-[18px] sd-text-primary">
-          {CANVAS_CONSTANTS.HUD_PROMPT_HINT}
-        </span>
-      </div>
-      <GlassPill
-        size="md"
-        tone="accent-solid"
-        ariaLabel={CANVAS_CONSTANTS.HUD_DISMISS_LABEL}
-        className="min-h-[32px] shrink-0 px-3.5"
-        onClick={onDismiss}
-      >
-        <span>{CANVAS_CONSTANTS.HUD_DISMISS_LABEL}</span>
-        <span className="sd-mono-tabular text-[11px] opacity-85">Esc</span>
-      </GlassPill>
-    </GlassPill>
-  );
-}
-
-/** 根据当前快照计算用于驱动点击穿透热区重采样的结构指纹键。 */
-function buildCanvasSyncKey(snapshot: StateSnapshot | null): string {
+/** 根据当前快照与交互层状态计算用于驱动点击穿透热区重采样的结构指纹键。 */
+function buildCanvasSyncKey(
+  snapshot: StateSnapshot | null,
+  isEditMode: boolean,
+  hasOpenMenu: boolean,
+): string {
   if (snapshot === null) {
     return "empty";
   }
@@ -167,7 +77,7 @@ function buildCanvasSyncKey(snapshot: StateSnapshot | null): string {
         `${item.id}:${item.grid.x},${item.grid.y},${item.grid.w},${item.grid.h}:${item.locked}`,
     )
     .join("|");
-  return `${snapshot.windowMode}|${widgetKey}|${snapshot.theme.reducedTransparency}`;
+  return `${snapshot.windowMode}|${isEditMode}|${hasOpenMenu}|${widgetKey}|${snapshot.theme.reducedTransparency}`;
 }
 
 /** 根据网格配置生成画布主网格布局 CSS 样式对象。 */
@@ -181,14 +91,26 @@ function buildGridStyle(snapshot: StateSnapshot): CSSProperties {
   };
 }
 
-/** 在 HUD 浮现态下监听 Escape 快捷键以退回桌面层的辅助 Hook。 */
-function useHudEscapeDismiss(isHudMode: boolean, dismissHUD: () => Promise<void>): void {
+/** 统一监听 Escape 键以优先退出编辑模式或在 HUD 态返回桌面层的辅助 Hook。 */
+function useCanvasEscapeKey(
+  isEditMode: boolean,
+  isHudMode: boolean,
+  exitEditMode: () => void,
+  dismissHUD: () => Promise<void>,
+): void {
   useEffect(() => {
-    if (!isHudMode) {
+    if (!isEditMode && !isHudMode) {
       return undefined;
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === CANVAS_CONSTANTS.HUD_DISMISS_KEY) {
+      if (event.key !== CANVAS_CONSTANTS.HUD_DISMISS_KEY) {
+        return;
+      }
+      if (isEditMode) {
+        exitEditMode();
+        return;
+      }
+      if (isHudMode) {
         void dismissHUD();
       }
     };
@@ -196,83 +118,140 @@ function useHudEscapeDismiss(isHudMode: boolean, dismissHUD: () => Promise<void>
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isHudMode, dismissHUD]);
+  }, [isEditMode, isHudMode, exitEditMode, dismissHUD]);
 }
 
-/** 渲染视口底部居中悬浮的 HUD 控制胶囊与浏览器 Mock 预览条。 */
-function BottomFloatingDock({
-  snapshot,
-  mockControls,
-  onDismissHUD,
-}: {
-  snapshot: StateSnapshot;
-  mockControls?: MockBridgeControls;
-  onDismissHUD: () => void;
-}) {
-  const isHudMode = snapshot.windowMode === "hud";
+/** 在浏览器 Mock 视觉验收模式下应用 URL 预设主题参数一次的辅助 Hook。 */
+function useMockVisualPresetSync(
+  preset: VisualPresetConfig | null,
+  hasSnapshot: boolean,
+  mockControls?: MockBridgeControls,
+): void {
+  const appliedRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (appliedRef.current || preset === null || !hasSnapshot || mockControls === undefined) {
+      return;
+    }
+    appliedRef.current = true;
+    mockControls.setTheme(preset.theme);
+  }, [preset, hasSnapshot, mockControls]);
+}
+
+/** 管理定时自动消失的底部轻提示文案状态的辅助 Hook。 */
+function useAutoDismissToast(): {
+  toastMessage: string | null;
+  showToast: (message: string) => void;
+} {
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = useCallback((message: string): void => {
+    setToastMessage(message);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      setToastMessage(null);
+    }, LAYOUT_CONSTANTS.DRAG_AUTO_LOCK_TOAST_MS);
+  }, []);
+
+  return { toastMessage, showToast };
+}
+
+/** 渲染桌面主网格区域内的小组件宿主与拖拽吸附预览虚框。 */
+function WidgetGridLayer(props: DesktopCanvasContentProps) {
+  const { snapshot, isEditMode, snapPreview, pendingWidgetIds } = props;
   return (
-    <div
-      className="pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center px-6"
-      style={{
-        bottom: `${CANVAS_CONSTANTS.PREVIEW_BOTTOM_OFFSET_PX}px`,
-        gap: `${CANVAS_CONSTANTS.PREVIEW_STACK_GAP_PX}px`,
-      }}
+    <main
+      ref={props.gridContainerRef}
+      className="pointer-events-none relative z-20 h-full w-full"
+      style={buildGridStyle(snapshot)}
     >
-      {isHudMode ? <HudFloatingBar visible={isHudMode} onDismiss={onDismissHUD} /> : null}
-      {mockControls !== undefined ? (
-        <MockPreviewBar
-          theme={snapshot.theme}
-          windowMode={snapshot.windowMode}
-          controls={mockControls}
+      {snapPreview !== null ? (
+        <div
+          aria-hidden="true"
+          className="sd-snap-ghost z-10"
+          style={{
+            gridColumn: `${snapPreview.x + 1} / span ${snapPreview.w}`,
+            gridRow: `${snapPreview.y + 1} / span ${snapPreview.h}`,
+          }}
         />
       ) : null}
-    </div>
+      {snapshot.widgets.map((widget) => (
+        <WidgetHost
+          key={widget.id}
+          widget={widget}
+          allWidgets={snapshot.widgets}
+          grid={snapshot.grid}
+          gridContainerRef={props.gridContainerRef}
+          signals={snapshot.signals}
+          registry={defaultWidgetRegistry}
+          isEditing={isEditMode}
+          isPending={pendingWidgetIds.has(widget.id)}
+          onToggleLock={props.onToggleLock}
+          onOpenContextMenu={props.onOpenMenu}
+          onInvokeAction={props.onInvokeAction}
+          onUpdateState={props.onUpdateState}
+          onRefreshSignals={props.onRefreshSignals}
+          onCommitPlacement={props.onCommitPlacement}
+          onSnapPreviewChange={props.onSnapPreviewChange}
+          onSyncHitRegions={props.onSyncHitRegions}
+          onSetDragging={props.onSetDragging}
+          onNotifyToast={props.onNotifyToast}
+        />
+      ))}
+    </main>
   );
 }
 
-/** 渲染已加载权威状态快照后的双态遮罩、状态条、组件网格与底部控制层。 */
+/** 渲染纯净无状态栏的桌面网格、编辑态控件、右键菜单与 HUD 浮层。 */
 function DesktopCanvasContent(props: DesktopCanvasContentProps) {
-  const { snapshot, bridgeMode, mockControls, pendingWidgetIds, isRefreshingSignals } = props;
+  const { snapshot, isEditMode, menuState } = props;
   const isHudMode = snapshot.windowMode === "hud";
+
   return (
     <>
       {isHudMode ? (
         <button
           type="button"
-          aria-label={CANVAS_CONSTANTS.HUD_DISMISS_LABEL}
+          aria-label={CANVAS_CONSTANTS.HUD_BACKDROP_ARIA_LABEL}
           className="sd-hud-backdrop fixed inset-0 z-10 cursor-default border-0 p-0"
           onClick={props.onDismissHUD}
         />
       ) : null}
-      <div
-        className="pointer-events-none fixed inset-x-0 z-30 flex justify-center px-6"
-        style={{ top: `${CANVAS_CONSTANTS.PREVIEW_TOP_OFFSET_PX}px` }}
-      >
-        <LiveStatusBar
-          windowMode={snapshot.windowMode}
-          theme={snapshot.theme}
-          bridgeMode={bridgeMode}
-          isRefreshing={isRefreshingSignals}
-          onRefresh={props.onRefreshSignals}
+      {isEditMode && !isHudMode ? (
+        <EditModeOverlay onExit={() => props.onSetEditMode(false)} />
+      ) : null}
+      <WidgetGridLayer {...props} />
+      {menuState !== null ? (
+        <ActiveWidgetContextMenu
+          menuState={menuState}
+          snapshot={snapshot}
+          isEditMode={isEditMode}
+          onSetEditMode={props.onSetEditMode}
+          onToggleLock={props.onToggleLock}
+          onCommitPlacement={props.onCommitPlacement}
+          onArchiveWidget={props.onArchiveWidget}
+          onInvokeAction={props.onInvokeAction}
+          onUpdateState={props.onUpdateState}
+          onRefreshSignals={props.onRefreshSignals}
+          onClose={props.onCloseMenu}
         />
-      </div>
-      <main
-        className="pointer-events-none relative z-20 h-full w-full"
-        style={buildGridStyle(snapshot)}
-      >
-        {snapshot.widgets.map((widget) => (
-          <WidgetVerificationCard
-            key={widget.id}
-            widget={widget}
-            signals={snapshot.signals}
-            isPending={pendingWidgetIds.has(widget.id)}
-            onToggleLock={props.onToggleLock}
-          />
-        ))}
-      </main>
+      ) : null}
       <BottomFloatingDock
         snapshot={snapshot}
-        {...(mockControls === undefined ? {} : { mockControls })}
+        {...(props.mockControls === undefined ? {} : { mockControls: props.mockControls })}
+        hideMockBar={props.hideMockBar}
+        toastMessage={props.toastMessage}
         onDismissHUD={props.onDismissHUD}
       />
     </>
@@ -293,20 +272,51 @@ function LoadingFallbackView({ text }: { text: string }) {
 /** SmartDesktop Web 画布顶层应用组件，保持唯一常驻容器以稳定绑定热区监听器。 */
 export function App({ bridgeClient }: AppProps) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const gridContainerRef = useRef<HTMLElement | null>(null);
   const state = useDesktopState(bridgeClient);
-  const syncKey = useMemo(() => buildCanvasSyncKey(state.snapshot), [state.snapshot]);
+  const [menuState, setMenuState] = useState<OpenMenuState | null>(null);
+  const [snapPreview, setSnapPreview] = useState<GridRect | null>(null);
+  const { toastMessage, showToast } = useAutoDismissToast();
 
-  useHitRegionSync(canvasRef, state.reportHitRegions, syncKey);
-  useHudEscapeDismiss(state.snapshot?.windowMode === "hud", state.dismissHUD);
+  const visualPreset = useMemo(() => resolveMockVisualPreset(state.bridgeMode), [state.bridgeMode]);
+  useMockVisualPresetSync(visualPreset, state.snapshot !== null, state.mockControls);
+
+  const syncKey = useMemo(
+    () => buildCanvasSyncKey(state.snapshot, state.isEditMode, menuState !== null),
+    [state.snapshot, state.isEditMode, menuState],
+  );
+  const hitRegionSync = useHitRegionSync(canvasRef, state.reportHitRegions, syncKey);
+
+  const handleSetEditMode = useCallback(
+    (editing: boolean): void => {
+      state.setEditMode(editing);
+      if (!editing) {
+        setSnapPreview(null);
+      }
+    },
+    [state.setEditMode],
+  );
+
+  useCanvasEscapeKey(
+    state.isEditMode,
+    state.snapshot?.windowMode === "hud",
+    () => handleSetEditMode(false),
+    state.dismissHUD,
+  );
 
   const fallbackText =
     state.errorMessage ??
     (state.isLoading ? CANVAS_CONSTANTS.LOADING_TEXT : CANVAS_CONSTANTS.EMPTY_WIDGETS_TEXT);
+  const rootStyle: CSSProperties | undefined =
+    visualPreset === null ? undefined : { backgroundImage: visualPreset.wallpaperBackground };
 
   return (
     <div
       ref={canvasRef}
       data-window-mode={state.snapshot?.windowMode ?? "desktop"}
+      data-edit-mode={String(state.isEditMode)}
+      data-visual-preset={visualPreset?.id}
+      style={rootStyle}
       className="relative h-screen w-screen overflow-hidden bg-transparent"
     >
       {state.snapshot === null ? (
@@ -314,13 +324,30 @@ export function App({ bridgeClient }: AppProps) {
       ) : (
         <DesktopCanvasContent
           snapshot={state.snapshot}
-          bridgeMode={state.bridgeMode}
           {...(state.mockControls === undefined ? {} : { mockControls: state.mockControls })}
+          hideMockBar={visualPreset !== null}
+          isEditMode={state.isEditMode}
           pendingWidgetIds={state.pendingWidgetIds}
-          isRefreshingSignals={state.isRefreshingSignals}
+          snapPreview={snapPreview}
+          toastMessage={toastMessage}
+          menuState={menuState}
+          gridContainerRef={gridContainerRef}
+          onSetEditMode={handleSetEditMode}
           onToggleLock={(widgetId) => void state.toggleWidgetLock(widgetId)}
+          onCommitPlacement={(widgetId, grid, locked) =>
+            void state.updateWidgetPlacement(widgetId, grid, locked)
+          }
+          onUpdateState={state.updateWidgetState}
+          onArchiveWidget={(widgetId) => void state.archiveWidget(widgetId)}
+          onInvokeAction={state.invokeAction}
+          onRefreshSignals={() => state.refreshSignals()}
           onDismissHUD={() => void state.dismissHUD()}
-          onRefreshSignals={() => void state.refreshSignals()}
+          onOpenMenu={(widgetId, anchor) => setMenuState({ widgetId, anchor })}
+          onCloseMenu={() => setMenuState(null)}
+          onSnapPreviewChange={setSnapPreview}
+          onSyncHitRegions={hitRegionSync.syncNow}
+          onSetDragging={hitRegionSync.setDragging}
+          onNotifyToast={showToast}
         />
       )}
     </div>

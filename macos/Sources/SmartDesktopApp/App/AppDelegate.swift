@@ -40,20 +40,26 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         logger.info("SmartDesktop M0 native shell terminated cleanly")
     }
 
-    /// 按单向依赖顺序实例化全部 M0 原生模块。
+    /// 按单向依赖顺序实例化全部原生外壳、状态存储与安全动作模块。
     private func assembleModules() {
         let monitor = AppearanceMonitor()
         let initialTheme = monitor.currentTheme
-        let snapshotStore = M0SnapshotStore(initialTheme: initialTheme, initialWindowMode: .desktop)
+        let snapshotStore = M0SnapshotStore(
+            initialTheme: initialTheme,
+            initialWindowMode: .desktop,
+            workspaceRoot: M0SnapshotStore.defaultWorkspaceRoot()
+        )
         let router = BridgeRouter(store: snapshotStore)
         let host = WKWebViewHost(router: router)
         router.messageSink = host
+        let controller = DesktopWindowController(contentView: host.webView)
+        controller.updateReducedTransparency(initialTheme.reducedTransparency)
 
         appearanceMonitor = monitor
         store = snapshotStore
         bridgeRouter = router
         webViewHost = host
-        windowController = DesktopWindowController(contentView: host.webView)
+        windowController = controller
         hotKeyController = GlobalHotKeyController()
         statusBarController = StatusBarController()
         settingsWindowController = SettingsWindowController(theme: initialTheme, windowMode: .desktop)
@@ -119,9 +125,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         bridgeRouter?.pushWindowModeChanged(mode)
     }
 
-    /// 将系统主题与壁纸变化同步至状态存储、设置窗与 Web 画布。
+    /// 将系统主题与壁纸变化同步至状态存储、窗口玻璃背板、设置窗与 Web 画布。
     private func handleThemeChanged(_ theme: ThemeState) {
         store?.updateTheme(theme)
+        windowController?.updateReducedTransparency(theme.reducedTransparency)
         settingsWindowController?.updateTheme(theme)
         bridgeRouter?.pushThemeUpdated(theme)
     }

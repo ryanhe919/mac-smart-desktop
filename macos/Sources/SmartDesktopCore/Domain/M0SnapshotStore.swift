@@ -1,19 +1,20 @@
-// 维护 M0 阶段桌面壳联调与验证使用的内存权威状态快照存储。
+// 维护桌面壳联调与验证使用的内存权威状态快照存储。
 import Foundation
 
-/// 管理 M0 桌面状态快照并支持锁定、位置调整、主题、窗口模式与时间刷新。
+/// 管理桌面状态快照并支持锁定、位置调整、状态回写、归档恢复、删除与时间刷新。
 @MainActor
 public final class M0SnapshotStore {
     private var snapshot: StateSnapshot
     private let nowProvider: @Sendable () -> Date
     private let timeZoneProvider: @Sendable () -> TimeZone
 
-    /// 使用初始主题、窗口模式与可注入时钟初始化 M0 内存状态存储。
+    /// 使用初始主题、窗口模式、可注入时钟与可选工作区目录初始化内存状态存储。
     public init(
         initialTheme: ThemeState = .defaultDark,
         initialWindowMode: WindowMode = .desktop,
         nowProvider: @escaping @Sendable () -> Date = Date.init,
-        timeZoneProvider: @escaping @Sendable () -> TimeZone = { .current }
+        timeZoneProvider: @escaping @Sendable () -> TimeZone = { .current },
+        workspaceRoot: URL? = nil
     ) {
         self.nowProvider = nowProvider
         self.timeZoneProvider = timeZoneProvider
@@ -23,8 +24,22 @@ public final class M0SnapshotStore {
             theme: initialTheme,
             windowMode: initialWindowMode,
             nowDate: nowDate,
-            timeZone: timeZone
+            timeZone: timeZone,
+            workspaceRoot: workspaceRoot
         )
+    }
+
+    /// 返回当前用户默认的本地项目根目录地址。
+    public static func defaultWorkspaceRoot() -> URL {
+        ProjectDiscovery.defaultWorkspaceRoot()
+    }
+
+    /// 扫描指定工作区目录生成初始项目列表，目录为空或不存在时回退至种子项目。
+    public static func discoverInitialProjects(
+        in workspaceRoot: URL?,
+        fallbackTimestampMs: Int64 = 0
+    ) -> [ProjectSignalItem] {
+        ProjectDiscovery.discoverInitialProjects(in: workspaceRoot, fallbackTimestampMs: fallbackTimestampMs)
     }
 
     /// 返回当前内存持有的完整桌面状态快照。
@@ -35,6 +50,14 @@ public final class M0SnapshotStore {
     /// 按唯一标识查找当前桌面活跃组件实例。
     public func widget(id: String) -> WidgetInstance? {
         snapshot.widgets.first { $0.id == id }
+    }
+
+    /// 按唯一标识查询活跃组件声明的能力白名单，组件不存在时抛出领域错误。
+    public func capabilities(for widgetId: String) throws -> WidgetCapabilities {
+        guard let widget = widget(id: widgetId) else {
+            throw SmartDesktopError.widgetNotFound("Widget '\(widgetId)' not found")
+        }
+        return widget.capabilities
     }
 
     /// 切换指定活跃小组件的锁定锚点状态并返回更新后的实例。
@@ -70,6 +93,73 @@ public final class M0SnapshotStore {
         return snapshot.widgets[index]
     }
 
+    /// 校验存储权限后持久化指定活跃小组件的私有状态并返回更新时间戳结果。
+    public func updateState(widgetId: String, state: JSONObject) throws -> WidgetUpdateStateResult {
+        guard let index = snapshot.widgets.firstIndex(where: { $0.id == widgetId }) else {
+            throw SmartDesktopError.widgetNotFound("Widget '\(widgetId)' not found")
+        }
+        guard snapshot.widgets[index].capabilities.storage else {
+            throw SmartDesktopError.capabilityDenied("Widget '\(widgetId)' does not declare storage capability")
+        }
+        let timestampMs = Self.timestampMs(from: nowProvider())
+        snapshot.widgets[index].state = state
+        snapshot.widgets[index].updatedAt = timestampMs
+        snapshot.widgets[index].lastInteractedAt = timestampMs
+        snapshot.widgets[index].version += 1
+        snapshot.generatedAt = timestampMs
+        return WidgetUpdateStateResult(widgetId: widgetId, updatedAt: timestampMs)
+    }
+
+    /// 将指定活跃小组件收纳至历史抽屉并返回最新全量状态快照。
+    public func archiveWidget(widgetId: String) throws -> StateSnapshot {
+        guard let index = snapshot.widgets.firstIndex(where: { $0.id == widgetId }) else {
+            throw SmartDesktopError.widgetNotFound("Widget '\(widgetId)' not found")
+        }
+        let timestampMs = Self.timestampMs(from: nowProvider())
+        var widget = snapshot.widgets.remove(at: index)
+        widget.status = .archived
+        widget.locked = false
+        widget.updatedAt = timestampMs
+        widget.lastInteractedAt = timestampMs
+        widget.version += 1
+        snapshot.archivedWidgets.insert(widget, at: 0)
+        snapshot.generatedAt = timestampMs
+        return snapshot
+    }
+
+    /// 从历史抽屉恢复指定小组件至桌面活跃列表并返回最新全量状态快照。
+    public func restoreWidget(widgetId: String, locked: Bool) throws -> StateSnapshot {
+        guard let index = snapshot.archivedWidgets.firstIndex(where: { $0.id == widgetId }) else {
+            throw SmartDesktopError.widgetNotFound("Archived widget '\(widgetId)' not found")
+        }
+        let timestampMs = Self.timestampMs(from: nowProvider())
+        var widget = snapshot.archivedWidgets.remove(at: index)
+        widget.status = .active
+        widget.locked = locked
+        widget.updatedAt = timestampMs
+        widget.lastInteractedAt = timestampMs
+        widget.version += 1
+        snapshot.widgets.append(widget)
+        snapshot.generatedAt = timestampMs
+        return snapshot
+    }
+
+    /// 从活跃列表或历史抽屉永久删除指定小组件并返回最新全量状态快照。
+    public func deleteWidget(widgetId: String) throws -> StateSnapshot {
+        let timestampMs = Self.timestampMs(from: nowProvider())
+        if let activeIndex = snapshot.widgets.firstIndex(where: { $0.id == widgetId }) {
+            snapshot.widgets.remove(at: activeIndex)
+            snapshot.generatedAt = timestampMs
+            return snapshot
+        }
+        if let archivedIndex = snapshot.archivedWidgets.firstIndex(where: { $0.id == widgetId }) {
+            snapshot.archivedWidgets.remove(at: archivedIndex)
+            snapshot.generatedAt = timestampMs
+            return snapshot
+        }
+        throw SmartDesktopError.widgetNotFound("Widget '\(widgetId)' not found")
+    }
+
     /// 更新快照中的主题与无障碍状态并返回生效的主题模型。
     @discardableResult
     public func updateTheme(_ theme: ThemeState) -> ThemeState {
@@ -93,168 +183,5 @@ public final class M0SnapshotStore {
         snapshot.signals.systemTime = systemTime
         snapshot.generatedAt = systemTime.now
         return systemTime
-    }
-
-    /// 构造符合全量契约的 M0 初始桌面快照与种子组件。
-    private static func makeInitialSnapshot(
-        theme: ThemeState,
-        windowMode: WindowMode,
-        nowDate: Date,
-        timeZone: TimeZone
-    ) -> StateSnapshot {
-        let systemTime = makeSystemTimeData(nowDate: nowDate, timeZone: timeZone)
-        let timestampMs = systemTime.now
-        let widgets = [
-            makeProjectsWidget(timestampMs: timestampMs),
-            makeQuickNoteWidget(timestampMs: timestampMs),
-        ]
-        let signals = makeInitialSignals(systemTime: systemTime, timestampMs: timestampMs)
-        return StateSnapshot(
-            grid: .defaultConfig,
-            windowMode: windowMode,
-            theme: theme,
-            plannerStatus: .idle,
-            widgets: widgets,
-            archivedWidgets: [],
-            signals: signals,
-            generatedAt: timestampMs
-        )
-    }
-
-    /// 构造 M0 默认活跃项目舱小组件实例。
-    private static func makeProjectsWidget(timestampMs: Int64) -> WidgetInstance {
-        let actions: [ActionType] = [.openProjectEditor, .openInITerm2, .openInChrome]
-        let config = ProjectPodsConfig(
-            maxItems: M0SeedConstants.projectsMaxItems,
-            showGitDiff: true,
-            showPorts: true,
-            showITermBadge: true,
-            actions: actions
-        )
-        return WidgetInstance(
-            id: M0SeedConstants.projectsWidgetId,
-            title: M0SeedConstants.projectsWidgetTitle,
-            source: .auto,
-            status: .active,
-            locked: true,
-            sizeHint: .large,
-            grid: GridRect(
-                x: M0SeedConstants.projectsGridX,
-                y: M0SeedConstants.projectsGridY,
-                w: M0SeedConstants.projectsGridW,
-                h: M0SeedConstants.projectsGridH
-            ),
-            priorityScore: M0SeedConstants.projectsPriorityScore,
-            userPrompt: nil,
-            capabilities: WidgetCapabilities(
-                subscriptions: [.projectsRecent, .portsListening],
-                actions: actions,
-                storage: false
-            ),
-            state: [:],
-            version: M0SeedConstants.initialVersion,
-            createdAt: timestampMs,
-            updatedAt: timestampMs,
-            lastInteractedAt: timestampMs,
-            payload: .schema(.projectPods(config))
-        )
-    }
-
-    /// 构造 M0 液态玻璃验证便签小组件实例。
-    private static func makeQuickNoteWidget(timestampMs: Int64) -> WidgetInstance {
-        let config = QuickNoteConfig(
-            placeholder: M0SeedConstants.quickNotePlaceholder,
-            monospace: true,
-            copyable: true
-        )
-        return WidgetInstance(
-            id: M0SeedConstants.quickNoteWidgetId,
-            title: M0SeedConstants.quickNoteWidgetTitle,
-            source: .userPrompt,
-            status: .active,
-            locked: false,
-            sizeHint: .small,
-            grid: GridRect(
-                x: M0SeedConstants.quickNoteGridX,
-                y: M0SeedConstants.quickNoteGridY,
-                w: M0SeedConstants.quickNoteGridW,
-                h: M0SeedConstants.quickNoteGridH
-            ),
-            priorityScore: M0SeedConstants.quickNotePriorityScore,
-            userPrompt: M0SeedConstants.quickNotePrompt,
-            capabilities: WidgetCapabilities(
-                subscriptions: [],
-                actions: [.copyText],
-                storage: true
-            ),
-            state: [M0SeedConstants.quickNoteStateKey: .string(M0SeedConstants.quickNoteInitialContent)],
-            version: M0SeedConstants.initialVersion,
-            createdAt: timestampMs,
-            updatedAt: timestampMs,
-            lastInteractedAt: timestampMs,
-            payload: .schema(.quickNote(config))
-        )
-    }
-
-    /// 构造 M0 全量六类标准初始本地信号集合。
-    private static func makeInitialSignals(systemTime: SystemTimeData, timestampMs: Int64) -> SignalsMap {
-        let project = ProjectSignalItem(
-            id: M0SeedConstants.projectId,
-            name: M0SeedConstants.projectName,
-            rootPath: M0SeedConstants.projectRootPath,
-            gitBranch: M0SeedConstants.projectBranch,
-            dirtyCount: M0SeedConstants.projectDirtyCount,
-            aheadCount: M0SeedConstants.projectAheadCount,
-            lastCommitMsg: M0SeedConstants.projectLastCommitMsg,
-            lastCommitAt: timestampMs,
-            lastActiveAt: timestampMs,
-            heatScore: M0SeedConstants.projectHeatScore,
-            activePorts: [M0SeedConstants.devPortNumber],
-            hasITermSession: true,
-            linkedUrls: [M0SeedConstants.devPortURL],
-            preferredIde: nil
-        )
-        let port = DevPortSignalItem(
-            port: M0SeedConstants.devPortNumber,
-            pid: M0SeedConstants.devPortPid,
-            processName: M0SeedConstants.devPortProcessName,
-            framework: M0SeedConstants.devPortFramework,
-            url: M0SeedConstants.devPortURL,
-            cwd: M0SeedConstants.projectRootPath,
-            projectId: M0SeedConstants.projectId,
-            projectName: M0SeedConstants.projectName
-        )
-        return SignalsMap(
-            projectsRecent: ProjectsRecentData(items: [project], updatedAt: timestampMs),
-            portsListening: PortsListeningData(items: [port], updatedAt: timestampMs),
-            contextBrief: ContextBriefData(
-                summary: M0SeedConstants.contextBriefSummary,
-                workstreams: [],
-                sourceMode: .rule,
-                generatedAt: timestampMs
-            ),
-            inboxRecent: InboxRecentData(items: [], updatedAt: timestampMs),
-            chromeRecent: ChromeRecentData(items: [], updatedAt: timestampMs),
-            systemTime: systemTime
-        )
-    }
-
-    /// 将当前日期与时区格式化为符合契约的系统时间信号数据。
-    private static func makeSystemTimeData(nowDate: Date, timeZone: TimeZone) -> SystemTimeData {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: CoreConstants.posixLocaleIdentifier)
-        formatter.timeZone = timeZone
-        formatter.dateFormat = CoreConstants.isoDateFormat
-        return SystemTimeData(
-            now: timestampMs(from: nowDate),
-            timezone: timeZone.identifier,
-            isoDate: formatter.string(from: nowDate)
-        )
-    }
-
-    /// 将日期对象转换为非负 Unix 毫秒整数时间戳。
-    private static func timestampMs(from date: Date) -> Int64 {
-        max(0, Int64((date.timeIntervalSince1970 * CoreConstants.millisecondsPerSecond).rounded()))
     }
 }
