@@ -45,19 +45,15 @@ public struct CodexCLIProvider: LLMProvider {
         let schemaFile = try writeSchemaFileIfNeeded(request.jsonSchema, in: tempDir)
         let imageURLs = try LLMProviderSupport.writeAttachments(request.attachments, in: tempDir)
         let selectedModel = resolvedModel(for: request)
-        let arguments = buildArguments(
+        let startMs = clock.nowTimestampMs()
+        try await runWithIsolationFallback(
+            binaryPath: binaryPath,
             tempDir: tempDir,
             schemaFile: schemaFile,
             outputFile: outFile,
             imageURLs: imageURLs,
             model: selectedModel,
-            prompt: request.combinedCLIPrompt()
-        )
-        let startMs = clock.nowTimestampMs()
-        try await executeCodexProcess(
-            binaryPath: binaryPath,
-            arguments: arguments,
-            workingDirectory: tempDir,
+            prompt: request.combinedCLIPrompt(),
             timeoutSeconds: request.timeoutSeconds + LLMConstants.cliProcessGraceSeconds
         )
         let content = try readOutputFile(at: outFile)
@@ -126,14 +122,15 @@ public struct CodexCLIProvider: LLMProvider {
         }
     }
 
-    /// 构造经实机验证的只读无痕 codex exec 参数数组并附加多模态图像附件参数。
+    /// 构造经实机验证的只读无痕 codex exec 参数数组并按需注入配置隔离与低推理档位参数。
     private func buildArguments(
         tempDir: URL,
         schemaFile: URL?,
         outputFile: URL,
         imageURLs: [URL],
         model: String?,
-        prompt: String
+        prompt: String,
+        isolated: Bool = true
     ) -> [String] {
         var args = [
             LLMConstants.codexSubcommandExec,
@@ -144,6 +141,15 @@ public struct CodexCLIProvider: LLMProvider {
             LLMConstants.codexFlagSandbox,
             LLMConstants.codexSandboxReadOnly,
         ]
+        if isolated {
+            args.append(contentsOf: [
+                LLMConstants.codexFlagIgnoreUserConfig,
+                LLMConstants.codexFlagIgnoreRules,
+                LLMConstants.codexFlagNoSubagents,
+                LLMConstants.codexFlagEffort,
+                LLMConstants.codexEffortLow,
+            ])
+        }
         if let schemaFile {
             args.append(contentsOf: [LLMConstants.codexFlagOutputSchema, schemaFile.path])
         }
@@ -158,13 +164,59 @@ public struct CodexCLIProvider: LLMProvider {
         return args
     }
 
-    /// 执行 codex 子进程并统一处理启动失败、超时与非零退出码。
+    /// 优先以隔离参数执行 codex，若旧版二进制拒绝新参数则自动以非隔离模式优雅回退重试一次。
+    private func runWithIsolationFallback(
+        binaryPath: String,
+        tempDir: URL,
+        schemaFile: URL?,
+        outputFile: URL,
+        imageURLs: [URL],
+        model: String?,
+        prompt: String,
+        timeoutSeconds: TimeInterval
+    ) async throws {
+        let makeArgs: (Bool) -> [String] = { isolated in
+            buildArguments(
+                tempDir: tempDir,
+                schemaFile: schemaFile,
+                outputFile: outputFile,
+                imageURLs: imageURLs,
+                model: model,
+                prompt: prompt,
+                isolated: isolated
+            )
+        }
+        let first = try await executeCodexProcess(
+            binaryPath: binaryPath,
+            arguments: makeArgs(true),
+            workingDirectory: tempDir,
+            timeoutSeconds: timeoutSeconds
+        )
+        if first.exitCode == 0 {
+            return
+        }
+        guard shouldRetryWithoutIsolation(first) else {
+            throw makeProcessFailureError(for: first)
+        }
+        logger.warning("Codex CLI rejected isolation flags; retrying without isolation flags")
+        let retry = try await executeCodexProcess(
+            binaryPath: binaryPath,
+            arguments: makeArgs(false),
+            workingDirectory: tempDir,
+            timeoutSeconds: timeoutSeconds
+        )
+        guard retry.exitCode == 0 else {
+            throw makeProcessFailureError(for: retry)
+        }
+    }
+
+    /// 执行单次 codex 子进程并统一拦截启动失败与超时状态。
     private func executeCodexProcess(
         binaryPath: String,
         arguments: [String],
         workingDirectory: URL,
         timeoutSeconds: TimeInterval
-    ) async throws {
+    ) async throws -> ProcessOutput {
         let output: ProcessOutput
         do {
             output = try await processRunner.run(
@@ -182,10 +234,20 @@ public struct CodexCLIProvider: LLMProvider {
         guard !output.timedOut else {
             throw SmartDesktopError.llmUnavailable("Codex CLI timed out")
         }
-        guard output.exitCode == 0 else {
-            let reason = firstNonEmptyLine(in: output.stderr) ?? "exit code \(output.exitCode)"
-            throw SmartDesktopError.llmUnavailable("Codex CLI failed: \(reason)")
-        }
+        return output
+    }
+
+    /// 判断非零退出结果是否由旧版 codex 不支持新增隔离参数所致。
+    private func shouldRetryWithoutIsolation(_ output: ProcessOutput) -> Bool {
+        !output.timedOut
+            && output.exitCode != 0
+            && output.stderr.lowercased().contains(LLMConstants.codexUnsupportedFlagNeedle)
+    }
+
+    /// 基于非零退出码与标准错误首行构造通道不可用错误。
+    private func makeProcessFailureError(for output: ProcessOutput) -> SmartDesktopError {
+        let reason = firstNonEmptyLine(in: output.stderr) ?? "exit code \(output.exitCode)"
+        return .llmUnavailable("Codex CLI failed: \(reason)")
     }
 
     /// 当请求附带结构化 Schema 时将其写入临时目录并返回对应文件地址。

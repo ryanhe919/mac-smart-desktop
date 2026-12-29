@@ -193,7 +193,7 @@ public final class VisualCritiqueService: Sendable {
             let parsed = try decodeVisionCritique(from: response.content)
             return VisionReviewOutcome(output: parsed, providerId: response.providerId)
         } catch {
-            let msg = error.localizedDescription
+            let msg = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
             logger.warning("Multimodal visual review degraded to deterministic: \(msg, privacy: .public)")
             return nil
         }

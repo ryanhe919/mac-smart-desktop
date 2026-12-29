@@ -137,3 +137,32 @@ struct OpenAIModelsResponse: Decodable {
         let id: String
     }
 }
+
+/// 解码 Ollama 字符串型错误或 OpenAI 兼容嵌套对象型错误响应正文。
+struct LocalLLMErrorEnvelope: Decodable {
+    let message: String?
+
+    /// 映射错误响应体顶层 error 键名。
+    private enum CodingKeys: String, CodingKey {
+        case error
+    }
+
+    /// 映射 OpenAI 兼容嵌套错误对象中的 message 字段。
+    private struct NestedError: Decodable {
+        let message: String?
+    }
+
+    /// 兼容提取纯字符串或对象内嵌 message 的本地服务端错误正文。
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let plain = try? container.decode(String.self, forKey: .error) {
+            message = plain
+            return
+        }
+        if let nested = try? container.decode(NestedError.self, forKey: .error) {
+            message = nested.message
+            return
+        }
+        message = nil
+    }
+}

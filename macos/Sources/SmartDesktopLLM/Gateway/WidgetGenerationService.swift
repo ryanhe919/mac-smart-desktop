@@ -92,6 +92,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         params: WidgetSubmitPromptParams,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async throws -> WidgetSubmitPromptResult {
+        let pipelineStartMs = clock.nowTimestampMs()
         let (snapshot, targetWidget) = try await loadPromptInputs(targetWidgetId: params.targetWidgetId)
         let context = WidgetPromptContext(userPrompt: params.prompt, targetWidget: targetWidget, snapshot: snapshot)
         let verified = try await gateway.generateVerifiedDraft(
@@ -115,6 +116,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             context: context,
             snapshot: snapshot,
             targetWidget: targetWidget,
+            pipelineStartMs: pipelineStartMs,
             onStatus: onStatus
         )
         _ = try await persistGeneratedWidget(outcome.widget, isNew: targetWidget == nil)

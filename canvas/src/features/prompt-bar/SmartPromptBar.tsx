@@ -53,7 +53,9 @@ function PromptErrorBanner({
       data-glass-style={PROMPT_BAR_CONSTANTS.GLASS_STYLE}
       className="sd-prompt-error-banner pointer-events-auto"
     >
-      <span className="sd-truncate text-[12px] leading-[16px]">{errorText}</span>
+      <span className="sd-truncate text-[12px] leading-[16px]" title={errorText}>
+        {errorText}
+      </span>
       {canRetry ? (
         <button
           type="button"
