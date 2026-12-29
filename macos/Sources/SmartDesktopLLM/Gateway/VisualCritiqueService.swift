@@ -212,15 +212,18 @@ public final class VisualCritiqueService: Sendable {
         )
         let request = LLMRequest(
             taskKind: .visualReview,
-            systemPrompt: LLMConstants.visualCritiqueSystemPrompt,
+            systemPrompt: Self.visionSystemPrompt(forFocusWidgetId: focusWidgetId),
             userPrompt: prompt,
-            jsonSchema: LLMConstants.visualCritiqueJSONSchema,
+            jsonSchema: Self.visionJSONSchema(forFocusWidgetId: focusWidgetId),
             timeoutSeconds: LLMConstants.visualCritiqueTimeoutSeconds,
             attachments: [attachment]
         )
         do {
             let response = try await gateway.complete(request)
-            let parsed = try decodeVisionCritique(from: response.content)
+            let parsed = try decodeVisionCritique(
+                from: response.content,
+                includeWallpaperHarmony: focusWidgetId == nil
+            )
             return VisionReviewOutcome(output: parsed, providerId: response.providerId)
         } catch {
             let msg = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
@@ -262,7 +265,8 @@ public final class VisualCritiqueService: Sendable {
             summary: fused.summary,
             defects: allDefects,
             rounds: max(1, round),
-            providerUsed: fused.provider
+            providerUsed: fused.provider,
+            wallpaperHarmony: vision?.output.wallpaperHarmony
         )
     }
 
@@ -319,6 +323,8 @@ public final class VisualCritiqueService: Sendable {
                 "Focus widget: \(widget.id) (\(widget.title), \(widget.renderMode.rawValue), "
                     + "\(rect.x),\(rect.y),\(rect.w)x\(rect.h)). Check visual hierarchy, zero clipping, no blank void."
             )
+        } else {
+            lines.append(Self.wallpaperThemeContextLine(for: snapshot.theme))
         }
         if !domIssues.isEmpty {
             let formatted = domIssues.map { "- [\($0.kind.rawValue)] \($0.widgetId): \($0.detail)" }
@@ -330,35 +336,41 @@ public final class VisualCritiqueService: Sendable {
         return lines.joined(separator: "\n")
     }
 
-    /// 在单一信任边界解码多模态视觉审校 JSON 并将评分规范化至零到一百分闭区间。
-    private func decodeVisionCritique(from raw: String) throws -> VisionCritiquePayload {
-        let jsonText = extractJSONObject(from: raw)
+    /// 在单一信任边界解码多模态视觉审校 JSON 并将评分与可选壁纸搭配评估规范化至安全区间。
+    private func decodeVisionCritique(
+        from raw: String,
+        includeWallpaperHarmony: Bool
+    ) throws -> VisionCritiquePayload {
+        let jsonText = LLMProviderSupport.extractJSONObject(from: raw)
         let decoded = try JSONDecoder().decode(VisionCritiquePayload.self, from: Data(jsonText.utf8))
         let clamped = max(0, min(CoreConstants.aestheticMaxTotalScore, decoded.overallScore))
         let trimmedSummary = decoded.summary.trimmingCharacters(in: .whitespacesAndNewlines)
         let safeSummary = trimmedSummary.isEmpty
             ? "多模态视觉审校已完成"
             : String(trimmedSummary.prefix(LLMConstants.visualCritiqueMaxSummaryLength))
+        let harmony = includeWallpaperHarmony
+            ? Self.normalizeWallpaperHarmony(decoded.wallpaperHarmony)
+            : nil
         return VisionCritiquePayload(
             overallScore: clamped,
             passed: decoded.passed,
             summary: safeSummary,
-            defects: decoded.defects
+            defects: decoded.defects,
+            wallpaperHarmony: harmony
         )
     }
 
     /// 将单条离屏 DOM 硬缺陷转换为 P0 级审校缺陷记录。
     private func makeDOMDefect(_ issue: DOMVisualIssue) -> VisualCritiqueDefect {
-        let suggestion: String
-        switch issue.kind {
+        let suggestion = switch issue.kind {
         case .overflowClipping:
-            suggestion = "精简组件内容密度或增大网格尺寸以消除文字与控件溢出裁切"
+            "精简组件内容密度或增大网格尺寸以消除文字与控件溢出裁切"
         case .blankRender:
-            suggestion = "确保组件渲染可见主体指标且高度不坍塌"
+            "确保组件渲染可见主体指标且高度不坍塌"
         case .domOverlap:
-            suggestion = "调整坐标消除组件像素重叠"
+            "调整坐标消除组件像素重叠"
         case .outOfBounds:
-            suggestion = "将组件坐标收束在画布网格安全边界内"
+            "将组件坐标收束在画布网格安全边界内"
         }
         return VisualCritiqueDefect(
             widgetId: issue.widgetId,
@@ -393,25 +405,15 @@ public final class VisualCritiqueService: Sendable {
         }
         return geometry.issues.first ?? "几何布局美学评分偏低（\(geometry.overallScore)/100）"
     }
-
-    /// 剥离可选代码围栏并提取最外层 JSON 对象片段。
-    private func extractJSONObject(from raw: String) -> String {
-        let cleaned = LLMProviderSupport.stripCodeFences(from: raw)
-        if let start = cleaned.firstIndex(of: "{"),
-           let end = cleaned.lastIndex(of: "}"),
-           start <= end {
-            return String(cleaned[start ... end])
-        }
-        return cleaned
-    }
 }
 
-/// 封装多模态视觉审校接口解码后的强类型评分、摘要与缺陷结构。
+/// 封装多模态视觉审校接口解码后的强类型评分、摘要、缺陷与可选壁纸搭配评估结构。
 private struct VisionCritiquePayload: Decodable {
     let overallScore: Int
     let passed: Bool
     let summary: String
     let defects: [VisualCritiqueDefect]
+    let wallpaperHarmony: WallpaperHarmonyAssessment?
 }
 
 /// 封装成功执行的多模态视觉审校输出及其实际命中通道标识。

@@ -1,4 +1,4 @@
-// 定义 Smart Prompt Bar 与 Liquid Glass 悬浮对话助手面板的热区属性、文案、审校阈值与 12 工具标签常量。
+// 定义 Smart Prompt Bar 与 Liquid Glass 悬浮对话助手面板的热区属性、文案、审校阈值与 13 工具标签常量。
 import type { AssistantToolName } from "@bridge/types";
 
 /** 快捷示例建议芯片单条数据结构定义。 */
@@ -80,9 +80,11 @@ export const ASSISTANT_THREAD_CONSTANTS = {
   LIVE_TOOL_LIST_ARIA_LABEL: "桌面助手工具执行轨迹", // 工具步骤胶囊行的无障碍列表名称
   COLLAPSED_BUSY_REQUEST_ID: "assistant-live", // 面板收起且助手仍在执行时复用状态胶囊的请求标识
   TOOL_SUMMARY_MAX_LENGTH: 28, // 单个工具胶囊内嵌摘要的最大展示字符数
+  WALLPAPER_TOOL_NAME: "generate_and_apply_wallpaper", // 生成并替换壁纸原子工具名称标识
+  TOOL_CHIP_ICON_SIZE_PX: 10, // 工具步骤胶囊内嵌线性语义图标尺寸像素值
 } as const;
 
-/** 12 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */
+/** 13 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */
 export const ASSISTANT_TOOL_LABELS: Readonly<Record<AssistantToolName, string>> = {
   list_widgets: "读取桌面组件", // 查询当前活跃与归档小组件清单
   get_widget_detail: "查看组件详情", // 读取单个小组件配置与源码细节
@@ -96,13 +98,21 @@ export const ASSISTANT_TOOL_LABELS: Readonly<Record<AssistantToolName, string>> 
   arrange_desktop_layout: "整理桌面布局", // 按 4-4-4 Bento 规则重排桌面小组件
   design_widget: "设计新组件", // 生成全新 Apple Liquid Glass 小组件
   beautify_or_edit_widget: "美化与微调", // 原地升级或微调目标小组件样式与功能
+  generate_and_apply_wallpaper: "生成并替换壁纸", // 调用生图模型生成适配壁纸并安全替换桌面背景
 } as const;
 
 /** 四阶段可视化审校圆点序号固定列表。 */
 export const REVIEW_STEP_INDICES: readonly number[] = [1, 2, 3, 4] as const; // 四阶段节点圆点顺序
 
-/** 判定当前 generating 状态已进入第 3 阶段自动精修的中文关键词集合。 */
-export const REVIEW_REFINE_KEYWORDS: readonly string[] = ["精修", "2/2", "偏低", "二次"] as const; // 命中任意关键词时进度条推进至 82% 精修阶段
+/** 判定当前 generating 状态已进入第 3 阶段自动精修或壁纸生图收口的中文关键词集合。 */
+export const REVIEW_REFINE_KEYWORDS: readonly string[] = [
+  "精修",
+  "2/2",
+  "偏低",
+  "二次",
+  "壁纸",
+  "生图",
+] as const; // 命中任意精修或壁纸生图关键词时进度条保持在 82% 第 3 阶段
 
 /** HUD 态未展开对话流时展示的 4 类多意图高频快捷建议芯片列表。 */
 export const PROMPT_SUGGESTIONS: readonly PromptSuggestionItem[] = [

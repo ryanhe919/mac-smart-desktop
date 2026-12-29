@@ -20,10 +20,15 @@ public struct AgentPromptBuilder: Sendable {
         lockedGuard: LockedWidgetGuard,
         stepObservations: [String],
         stepIndex: Int,
-        attachments: [LLMImageAttachment]
+        attachments: [LLMImageAttachment],
+        autoReplaceWallpaper: Bool = true
     ) -> LLMRequest {
         var sections: [String] = [
-            buildDesktopOverviewSection(snapshot: snapshot, focusedWidgetId: params.focusedWidgetId),
+            buildDesktopOverviewSection(
+                snapshot: snapshot,
+                focusedWidgetId: params.focusedWidgetId,
+                autoReplaceWallpaper: autoReplaceWallpaper
+            ),
         ]
         if let pendingSection = buildPendingConfirmationSection(
             previousPending: previousPending,
@@ -56,18 +61,27 @@ public struct AgentPromptBuilder: Sendable {
         )
     }
 
-    /// 构造包含网格预算、聚焦组件、活跃组件精简表与抽屉索引的脱敏桌面全貌段落。
-    private func buildDesktopOverviewSection(snapshot: StateSnapshot, focusedWidgetId: String?) -> String {
+    /// 构造包含网格预算、主题壁纸状态、聚焦组件、活跃组件精简表与抽屉索引的脱敏桌面全貌段落。
+    private func buildDesktopOverviewSection(
+        snapshot: StateSnapshot,
+        focusedWidgetId: String?,
+        autoReplaceWallpaper: Bool
+    ) -> String {
         let grid = snapshot.grid
         let totalCells = grid.columns * grid.rows
         let idealMaxCells = Int((Double(totalCells) * grid.maxCoverageRatio).rounded(.down))
         let occupiedCells = snapshot.widgets.reduce(0) { $0 + $1.grid.w * $1.grid.h }
         let focusText = focusedWidgetId ?? "none"
+        let theme = snapshot.theme
+        let lumText = String(format: "%.2f", theme.wallpaperLuminance)
         var lines: [String] = [
             "Desktop overview (date=\(snapshot.signals.systemTime.isoDate)):",
             "Grid=\(grid.columns)x\(grid.rows), occupiedCells=\(occupiedCells)/\(totalCells), "
                 + "idealBudgetCells=\(idealMaxCells), archivedCount=\(snapshot.archivedWidgets.count), "
                 + "focusedWidgetId=\(focusText)",
+            "Theme: appearance=\(theme.appearance.rawValue), accentColor=\(theme.accentColor), "
+                + "wallpaperTone=\(theme.wallpaperTone.rawValue), wallpaperLuminance=\(lumText), "
+                + "autoReplaceWallpaper=\(autoReplaceWallpaper)",
             "Active widgets (\(snapshot.widgets.count)):",
         ]
         if snapshot.widgets.isEmpty {

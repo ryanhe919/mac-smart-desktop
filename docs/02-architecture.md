@@ -1,8 +1,8 @@
 # SmartDesktop 技术架构设计文档
 
-> **文档状态**：架构演进对齐版（含 ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004）  
+> **文档状态**：架构演进对齐版（含 ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004 / ADR-0005）  
 > **技术栈**：Swift 原生壳（AppKit + SwiftUI + WKWebView）+ Web 画布（TypeScript + React + Tailwind + Vite）  
-> **AI 引擎（V1）**：四通道统一网关（Antigravity CLI / Codex CLI 零费订阅 + Ollama/OpenAI 兼容本地模型 + Google AI Studio Gemini API，均支持多模态 Vision 审校与对话式 ReAct Agent 12 工具调用）  
+> **AI 引擎（V1）**：四通道统一网关（Antigravity CLI / Codex CLI 零费订阅 + Ollama/OpenAI 兼容本地模型 + Google AI Studio Gemini API，均支持多模态 Vision 审校与对话式 ReAct Agent 13 工具调用；其中 Antigravity / Codex / Gemini 三通道支持美化终检自动壁纸生图）  
 > **本地存储**：SQLite（GRDB.swift）+ macOS Keychain
 
 ---
@@ -38,8 +38,9 @@ flowchart TD
         Bus["SignalBus (AsyncStream 事件总线)"]
         Memory["ContextStore (SQLite / GRDB)"]
         Planner["AutoPlanner / LayoutSolver & LayoutAestheticEvaluator"]
-        LLM["LLMGateway / DesktopAgentService (12工具) & AILayoutDesignService"]
-        Verifier["OffscreenVisualVerifier (整桌/单组件离屏截图 + DOM 体检)"]
+        LLM["LLMGateway / DesktopAgentService (13工具) & AILayoutDesignService"]
+        Verifier["OffscreenVisualVerifier (真实壁纸合成离屏截图 + DOM 体检)"]
+        WallpaperMgr["DesktopWallpaperManager (唯一落盘 + NSWorkspace + 主题重采样)"]
         Executor["SafeActionExecutor (白名单动作执行器)"]
         Keychain["macOS Keychain (API Key 隔离)"]
     end
@@ -56,6 +57,7 @@ flowchart TD
     Memory <--> Planner
     Planner <--> LLM
     LLM -. "VisualVerifying 协议注入" .-> Verifier
+    LLM -. "WallpaperManaging 协议注入" .-> WallpaperMgr
     LLM -. "读取凭据" .-> Keychain
 ```
 
@@ -63,11 +65,11 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Core["SmartDesktopCore\n(纯领域 · 零 AppKit/WebKit)\nLayoutSolver / LayoutAestheticEvaluator\n«protocol» VisualVerifying / DiagnosticsRecorder"]
-    LLM["SmartDesktopLLM\n(仅依赖 SmartDesktopCore · 零 WebKit)\nLLMGateway / DesktopAgentService (12工具 + 锁守卫)\nWidgetGenerationService / AILayoutDesignService"]
+    Core["SmartDesktopCore\n(纯领域 · 零 AppKit/WebKit)\nLayoutSolver / LayoutAestheticEvaluator\n«protocol» VisualVerifying & WallpaperManaging\nWallpaperImageValidator / DiagnosticsRecorder"]
+    LLM["SmartDesktopLLM\n(仅依赖 SmartDesktopCore · 零 WebKit)\nLLMGateway (+ ImageGeneratingProvider 三通道生图)\nDesktopAgentService (13工具 + 锁守卫)\nWidgetGenerationService / AILayoutDesignService"]
     Collectors["SmartDesktopCollectors\n(仅依赖 SmartDesktopCore)"]
     Actions["SmartDesktopActions\n(仅依赖 SmartDesktopCore)"]
-    App["SmartDesktopApp\n(薄 UI 壳 · AppKit/SwiftUI/WebKit)\nOffscreenVisualVerifier (实现 VisualVerifying)\nDesktopWindowController / DiagnosticsView"]
+    App["SmartDesktopApp\n(薄 UI 壳 · AppKit/SwiftUI/WebKit)\nOffscreenVisualVerifier / DesktopWallpaperManager\nDesktopWindowController / DiagnosticsView"]
 
     LLM --> Core
     Collectors --> Core
@@ -78,7 +80,7 @@ flowchart LR
     App --> Actions
 ```
 
-> **依赖红线核查**：`SmartDesktopCore` 严格保持零 `AppKit`/`SwiftUI`/`WebKit` 依赖；`SmartDesktopLLM` 仅依赖 `SmartDesktopCore`；所有涉及真实 `WKWebView` 离屏渲染与 `takeSnapshot` 的逻辑完全隔离在 `SmartDesktopApp/VisualVerification/OffscreenVisualVerifier`，在应用装配根（`AppDelegate`）通过 `VisualVerifying` 协议注入 `AILayoutDesignService`（测试时可直接注入 Mock）。
+> **依赖红线核查**：`SmartDesktopCore` 严格保持零 `AppKit`/`SwiftUI`/`WebKit` 依赖；`SmartDesktopLLM` 仅依赖 `SmartDesktopCore`；所有涉及真实 `WKWebView` 离屏渲染的 `OffscreenVisualVerifier` 与涉及 `NSWorkspace` 壁纸替换的 `DesktopWallpaperManager` 完全隔离在 `SmartDesktopApp`，在应用装配根（`AppDelegate`）分别通过 `VisualVerifying` 与 `WallpaperManaging` 协议注入（测试时可直接注入 Mock）。
 
 ### 1.2 五条架构铁律
 1. **单向权威状态（Single Source of Truth）**：所有组件元数据、锁定状态、坐标、本地信号与上下文记忆均由 Swift 原生侧（SQLite + 内存状态机）权威持有；Web 画布是声明式视图与交互前端，崩溃重启可秒级无损还原。
@@ -191,7 +193,7 @@ type BridgeEvent = {
 | Native → Web | `planner.status` | 推送后台 `AutoPlanner` 与传统 `widget.submitPrompt` 的规划/生成进度（`idle` / `thinking` / `generating` / `ready` / `error`） |
 | Native → Web | `window.modeChanged` | 通知画布当前处于 `desktop` 还是 `hud` 模式 |
 | Native → Web | `theme.updated` | 推送系统深/浅外观、强调色、壁纸色调与亮度及降低透明度/减弱动效无障碍状态（`ThemeState`） |
-| Native → Web | `assistant.progress` | 推送对话式 Agent 步级/工具级实时进度（`thinking` / `tool_running` / `tool_done` / `tool_skipped` / `tool_error` / `ready` / `error`，携带 `sessionId`、`turnId`、`stepIndex`、12 工具枚举 `AssistantToolName`、`callId` 与错误码） |
+| Native → Web | `assistant.progress` | 推送对话式 Agent 步级/工具级实时进度（`thinking` / `tool_running` / `tool_done` / `tool_skipped` / `tool_error` / `ready` / `error`，携带 `sessionId`、`turnId`、`stepIndex`、13 工具枚举 `AssistantToolName`、`callId` 与错误码） |
 
 ---
 
@@ -302,8 +304,9 @@ enum LLMTaskKind: String, Sendable {
     case layoutPlan           // 决定未锁定区域应增删/排序组件或生成候选 Bento 桌面布局
     case widgetSchemaGen      // 生成/修改声明式 Schema 组件
     case widgetSandboxCodeGen // 生成/修改自定义 HTML/CSS/JS 沙箱微组件
-    case visualReview         // 多模态 Vision 审校候选布局离屏真实截图与 DOM 体检报告
+    case visualReview         // 多模态 Vision 审校候选布局离屏真实截图、DOM 体检与壁纸搭配度
     case agentStep            // 对话式桌面 Agent 单步结构化 ReAct 规划与工具调用决策
+    case wallpaperImageGen    // 美化终检不搭配或对话显式请求触发的 16:9 适配桌面壁纸生图
 }
 
 enum LLMRouteMode: String, Codable, Sendable {
@@ -318,25 +321,33 @@ protocol LLMProvider: Sendable {
     func complete(_ request: LLMRequest) async throws -> LLMResponse
     func healthCheck() async -> ProviderHealth
 }
+
+protocol ImageGeneratingProvider: Sendable {
+    var id: String { get }
+    var displayName: String { get }
+    func generateImage(_ request: LLMImageGenerationRequest) async throws -> LLMImageGenerationResponse
+}
 ```
 
-#### 四个统一 Provider 实现（详见 [ADR-0002](./adr/ADR-0002-subscription-cli-and-local-llm-providers.md) 与 [ADR-0003](./adr/ADR-0003-visual-verified-ai-layout-and-bento-widgets.md)）：
-1. **`AntigravityCLIProvider`（本机订阅 Antigravity CLI，零 API 费）**：
+#### 四个统一 Provider 与三通道生图实现（详见 [ADR-0002](./adr/ADR-0002-subscription-cli-and-local-llm-providers.md)、[ADR-0003](./adr/ADR-0003-visual-verified-ai-layout-and-bento-widgets.md) 与 [ADR-0005](./adr/ADR-0005-visual-verified-ai-wallpaper-generation.md)）：
+1. **`AntigravityCLIProvider`（本机订阅 Antigravity CLI，零 API 费，支持生图）**：
    - 经 `ProcessRunnerProtocol`（零 Shell 拼接）在独立空临时目录中直调 `agy --output-format json --json-schema <schemaJSON> --disable-slash-commands --sandbox --print <prompt>`，从 `stdout` JSON 封包读取 `structured_output`；携带 `LLMImageAttachment` 时将 PNG 写入该独立临时目录并附加 `--add-dir <tempDir>` 供模型沙箱读图；
+   - 实现 `ImageGeneratingProvider`：在 `--sandbox` 下调用内置 `image-generator` 子代理（Nano Banana 3）生成 16:9 适配壁纸并返回 `imagePath`；上游容量受限（如 503）返回空 `imagePath` 时统一映射为 `SmartDesktopError.llmUnavailable` 触发网关自动故障切换；
    - 强制开启 `--sandbox` 与 `--disable-slash-commands`，不触碰业务仓库、不污染会话历史，`defer` 清理临时目录与图片；`.app` 独立探测 `~/.local/bin` 与 `/opt/homebrew/bin`。
-2. **`CodexCLIProvider`（本机订阅 Codex CLI，零 API 费）**：
+2. **`CodexCLIProvider`（本机订阅 Codex CLI，零 API 费，支持生图）**：
    - 在独立空临时目录中直调 `codex exec -C <emptyTempDir> --ephemeral --skip-git-repo-check -s read-only --output-schema <file> -o <file> <prompt>`，携带多模态图像时附加原生 `-i <pngPath>` 参数，直接读取 `<outputFile>` 结构化内容，并在 `defer` 中清理临时目录、图片与输出文件；
+   - 实现 `ImageGeneratingProvider`：启用 `--enable image_generation --json` 调度内置 `image_gen__imagegen`（GPT Image 2，复用 Codex 订阅无需 `OPENAI_API_KEY`），保持 `-s read-only` 零 Shell 执行，按首行 `thread.started.thread_id` 从 `$CODEX_HOME/generated_images/<thread_id>/` 读取生成图片（兼容 `outputFile` 与临时目录回退）；
    - 强制 `-s read-only`、`--ephemeral` 与 `--skip-git-repo-check`，只读隔离、不污染业务仓库与会话历史；`.app` 独立探测 `~/.local/bin` 与 `/opt/homebrew/bin`。
-3. **`LocalLLMProvider`（本地模型）**：
+3. **`LocalLLMProvider`（本地模型，纯推理不外发）**：
    - 支持两种标准协议切换：
      - **Ollama 原生接口**（`POST http://127.0.0.1:11434/api/chat`，支持 `format: json` 与 user message `images` base64 数组）
      - **OpenAI 兼容本地端点**（`POST http://127.0.0.1:<port>/v1/chat/completions`，无缝兼容 **LM Studio / MLX-LM Server / llama.cpp**，多模态走 `image_url` data URI）
-   - 自动检测本地服务在线状态与可用模型列表；当本地运行纯文本模型不支持多模态输入时，视觉审校自动优雅降级至确定性美学评分与 DOM 体检。
-4. **`GeminiAPIProvider`（Google AI Studio，可选云端 API）**：
+   - 自动检测本地服务在线状态与可用模型列表；当本地运行纯文本模型不支持多模态输入时，视觉审校自动优雅降级至确定性美学评分与 DOM 体检；在 `local_only` 模式下壁纸生图直接优雅降级不可用，恪守离线数据零出境承诺。
+4. **`GeminiAPIProvider`（Google AI Studio，可选云端 API，支持生图）**：
    - Endpoint：`https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
    - API Key 从 macOS Keychain 动态读取，通过 `x-goog-api-key` 请求头传递（绝不落盘明文、绝不进入 WebView）；
    - 对规划、Schema 生成与视觉审校启用 Structured Outputs（`responseMimeType: "application/json"` + `responseSchema`），多模态图像通过 `inlineData`（base64 PNG）part 提交；
-   - 支持配置双档模型：快速轻量模型（如 `gemini-2.5-flash` 用于摘要/规划/视觉审校）+ 高质量生成模型（如 `gemini-2.5-pro` 或用户自选模型用于复杂微组件生成）。
+   - 支持配置双档文本模型（快速轻量模型 `gemini-2.5-flash` + 高质量生成模型 `gemini-2.5-pro`）及可选生图模型 `geminiImageModel`（默认 `gemini-2.5-flash-image`，经 `responseModalities: ["IMAGE", "TEXT"]` 与 `imageConfig.aspectRatio: "16:9"` 从 `inlineData` 解码壁纸字节）。
 
 ### 6.2 任务路由与降级策略
 
@@ -348,8 +359,9 @@ protocol LLMProvider: Sendable {
 | `widgetSandboxCodeGen` | 订阅 CLI（`agy` / `codex`）→ Gemini Pro / Flash → Local | `agy` ⇄ `codex` | Local | Gemini Pro / Flash | 静态安全审计不通过时将违规项反馈给模型自修正（最多 2 轮）；主选不可用按模式链路顺延 |
 | `visualReview` | 订阅 CLI（`agy` / `codex`）→ Gemini Flash → Local | `agy` ⇄ `codex` | Local | Gemini Flash | 纯文本模型或视觉通道不可用时优雅降级至 Layer 1 确定性美学评分 + Layer 2 DOM 视觉体检，绝不阻断排版 |
 | `agentStep` | 订阅 CLI（`agy` / `codex`）→ Gemini Flash → Local | `agy` ⇄ `codex` | Local | Gemini Flash | 严格 JSON Step 解码失败重试 1 次；连续同类工具失败 2 次熔断并透明回报 |
+| `wallpaperImageGen` | 订阅 CLI（`agy` ⇄ `codex`）→ Gemini Image | `agy` ⇄ `codex` | 不可用（零出境优雅降级） | Gemini Image | 上游 503/空路径自动故障切换下一生图通道；全失败或 `local_only` 优雅降级跳过换壁纸，绝不阻断布局落盘 |
 
-> **单一信任边界与安全红线**：`LLMGateway` 自动跳过未安装、未配置凭据或 `healthCheck()` 异常的 Provider；全部外部响应仅在 `SmartDesktopLLM` 入口做一次性 JSON Schema 解码校验与沙箱静态安全审计，合法后以强类型模型向下游流转。
+> **单一信任边界与安全红线**：`LLMGateway` 自动跳过未安装、未配置凭据或 `healthCheck()` 异常的 Provider；全部外部文本响应仅在 `SmartDesktopLLM` 入口做一次性 JSON Schema 解码校验与沙箱静态安全审计，全部生图字节仅经 `WallpaperImageValidator` 做一次性 PNG/JPEG/WebP 魔数与 `1KB...32MB` 体积校验，合法后以强类型模型向下游流转。
 
 ### 6.3 自动规划触发节律（低打扰、省 Token）
 `AutoPlanner` 绝不高频轮询调用大模型，仅在以下明确节点评估是否需要调整桌面：
@@ -357,22 +369,23 @@ protocol LLMProvider: Sendable {
 2. **唤醒/开机触发**：系统启动或休眠超过 2 小时唤醒后，生成最新上下文简报并微调未锁定自动组件；
 3. **上下文显著变化触发**：本地规则计算发现活跃 Top 项目切换且稳定持续 ≥ 5 分钟，同时距离上次自动规划已超过冷却窗口（默认 30 分钟）。
 
-### 6.4 对话式桌面 Agent 与 12 工具调用架构（`DesktopAgentService`）
-完整决策与端到端数据流见 [ADR-0004](./adr/ADR-0004-conversational-desktop-agent-and-tool-calling.md)。在保留既有 `widget.submitPrompt` 快捷路径的前提下，对话式桌面管理由 `SmartDesktopLLM/DesktopAgentService` 统一编排：
+### 6.4 对话式桌面 Agent 与 13 工具调用架构（`DesktopAgentService`）
+完整决策与端到端数据流见 [ADR-0004](./adr/ADR-0004-conversational-desktop-agent-and-tool-calling.md) 与 [ADR-0005](./adr/ADR-0005-visual-verified-ai-wallpaper-generation.md)。在保留既有 `widget.submitPrompt` 快捷路径的前提下，对话式桌面管理由 `SmartDesktopLLM/DesktopAgentService` 统一编排：
 
 1. **统一四通道 Structured JSON Step ReAct 引擎**：
    - 通过 `LLMTaskKind.agentStep` 复用四通道（`agy` / `codex` / Ollama & OpenAI 本地 / Gemini API）的结构化 JSON 输出与多模态附件能力，零厂商 Function Calling 协议分叉；
    - 运行时硬上限 **6 步**工具迭代、**连续同类失败 2 次熔断**；支持单步批量 `toolCalls` + `finishAfterTools` 快路径以压缩常规指令延迟；
    - 视觉截图严格按需触发，仅附着在紧邻下一步推理请求中并在返回后立即释放，绝不滞留历史或落盘。
-2. **12 个正交原子工具与两级分工**（唯一真源定义于 `shared/protocol/events.schema.json#/$defs/AssistantToolName`）：
-   - **感知与视觉取图（4）**：`list_widgets`、`get_widget_detail`、`capture_widget_snapshot`（单组件裁剪样式图 + DOM 体检）、`capture_desktop_snapshot`（整桌样式图 + 5 维美学分 + 全桌 DOM 体检）；
+2. **13 个正交原子工具与两级分工**（唯一真源定义于 `shared/protocol/events.schema.json#/$defs/AssistantToolName`）：
+   - **感知与视觉取图（4）**：`list_widgets`、`get_widget_detail`、`capture_widget_snapshot`（单组件裁剪样式图 + DOM 体检）、`capture_desktop_snapshot`（合成真实壁纸底图的整桌样式图 + 5 维美学分 + 全桌 DOM 体检）；
    - **生命周期管理（4）**：`archive_widgets`（安全移除首选）、`restore_widgets`、`delete_widgets`（显式永久删除）、`set_widget_lock`；
    - **空间排布（2）**：`move_resize_widgets`、`arrange_desktop_layout`；
-   - **设计与美化（2，两级分工委派）**：`design_widget`、`beautify_or_edit_widget` 内部委派专职生成器（含 `SandboxCodeAuditor` 静态审计与自修正），避免大段代码污染主对话上下文。
+   - **设计与美化（2，两级分工委派）**：`design_widget`、`beautify_or_edit_widget` 内部委派专职生成器（含 `SandboxCodeAuditor` 静态审计与自修正），避免大段代码污染主对话上下文；
+   - **壁纸生成与替换（1，按需/终检搭配）**：`generate_and_apply_wallpaper` 经 `LLMGateway.generateImage`（三通道自动故障切换）与 `WallpaperManaging` 生成并替换 16:9 适配壁纸，即时刷新 `AppearanceMonitor` 推送 `theme.updated`。
 3. **代码边界锁定二次确认守卫（`LockedWidgetGuard`）与 10 轮撤销栈**：
    - 凡涉及 `locked == true` 组件的 `archive_widgets` / `delete_widgets` / `move_resize_widgets` / `arrange_desktop_layout`，首轮强制跳过锁定项（未锁定项可先执行），记入会话 `awaitingLockedConfirmation` 并返回 `pendingConfirmation`；
    - 仅在次轮用户显式确认（`confirmLockedIds` 或自然语言确认）且目标 ID 属于上一轮记录的待确认集合时才放行，且**严禁同轮内 `set_widget_lock(false)` + 移除/移动绕过**；
-   - 每轮首次写变更前自动记录 `TurnCheckpoint` 压入会话内存撤销栈（上限 **10 轮**），通过 `assistant.undoTurn` 一键原子回滚，`assistant.resetSession` 重置会话。
+   - 每轮首次写变更前自动记录 `DesktopCheckpoint`（含组件快照与替换前 `previousWallpaperPath`）压入会话内存撤销栈（上限 **10 轮**），通过 `assistant.undoTurn` 一键连同组件与桌面壁纸原子回滚，`assistant.resetSession` 重置会话。
 
 ---
 
@@ -423,11 +436,12 @@ Step 4 [防抖动保位 + 空位填充]
 
 1. **统一入口路由（零协议膨胀）**：用户在 Smart Prompt Bar 发起请求仍走现有 `widget.submitPrompt`；当 `targetWidgetId == nil` 且原生入口判定为布局重排意图时，由 `WidgetGenerationService` 路由至 `AILayoutDesignService`，通过现有 `planner.status`（`targetWidgetId: "layout-plan"`）实时广播各阶段进度与得分，最终经 `WidgetSubmitPromptResult` 返回 `widgetId: "layout-plan"` 与权威 `StateSnapshot`。
 2. **Layer 1 — 纯领域确定性美学评分（`SmartDesktopCore/Layout/LayoutAestheticEvaluator`）**：零 `AppKit`/`WebKit` 依赖，毫秒级评估 5 维 100 分（边缘轨道对齐 25 / 中央呼吸留白 20 / 视觉重心均衡 20 / Bento 紧凑节奏 20 / 比例与覆盖率 15），既服务于 AI 候选布局打分，也直接融入 `LayoutSolver` 提升离线自动排布品质。
-3. **Layer 2 — 原生离屏真实渲染与多模态 Vision 闭环（`SmartDesktopApp/VisualVerification/OffscreenVisualVerifier`）**：
-   - 在 `SmartDesktopCore` 定义轻量外部 I/O 协议 `VisualVerifying`，由 `SmartDesktopApp` 的 `OffscreenVisualVerifier` 实现并注入（测试可直注 Mock）；
-   - 复用隐藏离屏 `WKWebView` 与 `SmartDesktopSchemeHandler` 加载真实 `smartdesktop://app/index.html` 与当前 `ThemeState`，注入候选 `StateSnapshot`，执行 JS DOM 视觉体检（溢出裁切、空白渲染、坐标碰撞）并调用 `WKWebView.takeSnapshot` 截取真实 PNG；
-   - 经四通道 `LLMGateway`（`.visualReview` + `LLMImageAttachment`）进行多模态 Vision 审校（本地纯文本模型或无头环境自动优雅降级至 Layer 1 + DOM 体检）；
-   - 最多执行 **2 轮**「生成 → 离屏截图与 DOM 体检 → Vision 审校 → 缺陷反馈自精修」闭环（首轮达标即提前收敛），严格择优提交最高分有效版本，并将脱敏审校记录写入 `DiagnosticsRecorder`（设置页 **「诊断」Tab** 可实时查看）。
+3. **Layer 2 — 原生离屏真实渲染、多模态 Vision 闭环与终检壁纸自动替换（`OffscreenVisualVerifier` + `VisualCritiqueService` + `DesktopWallpaperManager`，详见 [ADR-0005](./adr/ADR-0005-visual-verified-ai-wallpaper-generation.md)）**：
+   - 在 `SmartDesktopCore` 定义轻量外部 I/O 协议 `VisualVerifying` 与 `WallpaperManaging`，由 `SmartDesktopApp` 的 `OffscreenVisualVerifier` 与 `DesktopWallpaperManager` 实现并注入（测试可直注 Mock）；
+   - 复用隐藏离屏 `WKWebView` 与 `SmartDesktopSchemeHandler` 加载真实 `smartdesktop://app/index.html` 与当前 `ThemeState`，将当前真实 macOS 桌面壁纸缩略合成为离屏背景（无头或不可用时自动回退渐变底图），注入候选 `StateSnapshot`，执行 JS DOM 视觉体检（溢出裁切、空白渲染、坐标碰撞）并调用 `WKWebView.takeSnapshot` 截取真实 PNG；
+   - 经四通道 `LLMGateway`（`.visualReview` + `LLMImageAttachment`）进行多模态 Vision 审校并产出壁纸搭配评估 `WallpaperHarmonyAssessment`（`score` / `mismatch` / `reason` / `recommendedPrompt`；本地纯文本模型或无头环境自动优雅降级至 Layer 1 + DOM 体检）；
+   - 最多执行 **2 轮**「生成 → 离屏截图与 DOM 体检 → Vision 审校 → 缺陷反馈自精修」闭环（首轮达标即提前收敛），严格择优提交最高分有效版本，并将脱敏审校记录写入 `DiagnosticsRecorder`（设置页 **「诊断」Tab** 可实时查看）；
+   - **终检自动壁纸生图替换**：最优布局原子落盘后，若终检判定 `wallpaperHarmony.mismatch == true` 且用户偏好开启 `autoReplaceWallpaperOnBeautify`，则通过 `planner.status` 广播生图进度并调用 `LLMGateway.generateImage` 生成 16:9 Liquid Glass 适配壁纸，经 `WallpaperImageValidator` 校验后由 `DesktopWallpaperManager` 以唯一文件名写入 `~/Library/Application Support/SmartDesktop/Wallpapers/`（保留最近 12 张自动清理、绕过 macOS URL 缓存）、调用 `NSWorkspace.shared.setDesktopImageURL` 替换桌面壁纸并即时触发 `AppearanceMonitor.refreshAndEmitIfNeeded()` 推送 `theme.updated`；生图或替换异常时优雅降级，绝不阻断布局提交，且原生设置页「外观与状态」支持随时关闭开关或一键「恢复上一张壁纸」。
 
 ---
 

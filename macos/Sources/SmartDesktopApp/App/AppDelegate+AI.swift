@@ -6,11 +6,12 @@ import SmartDesktopCollectors
 import SmartDesktopCore
 import SmartDesktopLLM
 
-/// 封装启动期初始化完成的 AI 凭据库、大模型网关、可视化审校、布局生成与对话助手服务集合。
+/// 封装启动期初始化完成的 AI 凭据库、大模型网关、可视化审校、壁纸管理、布局生成与对话助手服务集合。
 struct AIRuntimeComponents {
     let credentialStore: KeychainCredentialStore
     let gateway: LLMGateway
     let visualVerifier: OffscreenVisualVerifier?
+    let wallpaperManager: (any WallpaperManaging)?
     let critiqueService: VisualCritiqueService
     let layoutDesignService: AILayoutDesignService
     let generationService: WidgetGenerationService
@@ -20,12 +21,13 @@ struct AIRuntimeComponents {
 
 /// 为 AppDelegate 扩展四通道 AI 网关装配、设置面板回调连接与配置热重载能力。
 extension AppDelegate {
-    /// 构建隔离 Keychain 凭据存储、四通道 LLMGateway、离屏可视化审校与组件及对话助手服务。
+    /// 构建隔离 Keychain 凭据存储、四通道 LLMGateway、离屏可视化审校、壁纸管理与组件及对话助手服务。
     func buildAIRuntime(
         service: DesktopStateService,
         preferences: AIProviderPreferences,
         diagnosticsRecorder: DiagnosticsRecorder?,
-        visualVerifierOverride: (any VisualVerifying)? = nil
+        visualVerifierOverride: (any VisualVerifying)? = nil,
+        wallpaperManagerOverride: (any WallpaperManaging)? = nil
     ) -> AIRuntimeComponents {
         let keyStore = KeychainCredentialStore()
         let gateway = LLMGateway(
@@ -34,12 +36,20 @@ extension AppDelegate {
             diagnosticsRecorder: diagnosticsRecorder
         )
         let (ownedVerifier, activeVerifier) = resolveVisualVerifiers(override: visualVerifierOverride)
+        let activeWallpaperManager = resolveWallpaperManager(override: wallpaperManagerOverride)
+        let autoReplaceEnabled: @Sendable () async -> Bool = { [weak service] in
+            await MainActor.run {
+                service?.currentPreferences().autoReplaceWallpaperOnBeautify ?? true
+            }
+        }
         let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: activeVerifier)
         let layoutDesignService = AILayoutDesignService(
             store: service,
             gateway: gateway,
             critiqueService: critiqueService,
-            diagnosticsRecorder: diagnosticsRecorder
+            diagnosticsRecorder: diagnosticsRecorder,
+            wallpaperManager: activeWallpaperManager,
+            autoReplaceWallpaperEnabled: autoReplaceEnabled
         )
         let services = buildGenerationAndAgentServices(
             service: service,
@@ -47,12 +57,15 @@ extension AppDelegate {
             activeVerifier: activeVerifier,
             critiqueService: critiqueService,
             layoutDesignService: layoutDesignService,
+            wallpaperManager: activeWallpaperManager,
+            autoReplaceWallpaperEnabled: autoReplaceEnabled,
             diagnosticsRecorder: diagnosticsRecorder
         )
         return AIRuntimeComponents(
             credentialStore: keyStore,
             gateway: gateway,
             visualVerifier: ownedVerifier,
+            wallpaperManager: activeWallpaperManager,
             critiqueService: critiqueService,
             layoutDesignService: layoutDesignService,
             generationService: services.generation,
@@ -68,6 +81,8 @@ extension AppDelegate {
         activeVerifier: (any VisualVerifying)?,
         critiqueService: VisualCritiqueService,
         layoutDesignService: AILayoutDesignService,
+        wallpaperManager: (any WallpaperManaging)?,
+        autoReplaceWallpaperEnabled: @escaping @Sendable () async -> Bool,
         diagnosticsRecorder: DiagnosticsRecorder?
     ) -> (generation: WidgetGenerationService, agent: DesktopAgentService) {
         let generation = WidgetGenerationService(
@@ -83,7 +98,9 @@ extension AppDelegate {
             gateway: gateway,
             visualVerifier: activeVerifier,
             layoutDesignService: layoutDesignService,
-            diagnosticsRecorder: diagnosticsRecorder
+            diagnosticsRecorder: diagnosticsRecorder,
+            wallpaperManager: wallpaperManager,
+            autoReplaceWallpaperEnabled: autoReplaceWallpaperEnabled
         )
         return (generation, agent)
     }
@@ -132,6 +149,19 @@ extension AppDelegate {
             ? OffscreenVisualVerifier()
             : nil
         return (owned, override ?? owned)
+    }
+
+    /// 按运行环境与可选测试覆盖决议原生桌面壁纸管理器，无头环境默认不触碰真实系统壁纸。
+    private func resolveWallpaperManager(
+        override: (any WallpaperManaging)?
+    ) -> (any WallpaperManaging)? {
+        if let override {
+            return override
+        }
+        guard !Self.isRunningInHeadlessTestEnvironment() else {
+            return nil
+        }
+        return DesktopWallpaperManager()
     }
 
     /// 连接设置窗口中的 Keychain 密钥读写删、通道连通性检测与本地模型拉取回调。
@@ -230,6 +260,7 @@ extension AppDelegate {
         credentialStore = aiRuntime.credentialStore
         llmGateway = aiRuntime.gateway
         visualVerifier = aiRuntime.visualVerifier
+        wallpaperManager = aiRuntime.wallpaperManager
         widgetGenerationService = aiRuntime.generationService
         desktopAgentService = aiRuntime.agentService
         contextBriefService = aiRuntime.contextBriefService

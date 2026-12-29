@@ -1,7 +1,7 @@
 // 扩展 LLMConstants 收口对话式桌面 Agent 步数熔断上限、确认词表、提示词、Schema 与中文进度文案。
 import Foundation
 
-/// 扩展 LLMConstants 集中管理对话式桌面 Agent 编排、锁定守卫与十二工具提示词常量。
+/// 扩展 LLMConstants 集中管理对话式桌面 Agent 编排、锁定守卫与十三工具提示词常量。
 public extension LLMConstants {
     static let agentMaxSteps: Int = 6 // 单轮对话 ReAct 推理与工具调用最大步数上限
     static let agentMaxConsecutiveFailures: Int = 2 // 同一工具与错误类别连续失败熔断上限
@@ -98,7 +98,8 @@ public extension LLMConstants {
         "arrange_desktop_layout": "正在重新排布桌面 Bento 网格布局…",
         "design_widget": "正在设计并安全审计全新桌面小组件…",
         "beautify_or_edit_widget": "正在美化并升级目标组件样式与功能…",
-    ] // 十二个原子工具执行前推送给前端的中文进度提示文案表
+        "generate_and_apply_wallpaper": wallpaperAgentToolRunningMessage,
+    ] // 十三个原子工具执行前推送给前端的中文进度提示文案表
 
     static let agentErrorKindNotFound: String = "widget_not_found" // 目标组件不存在的熔断错误类别
     static let agentErrorKindInvalidPlacement: String = "invalid_placement" // 坐标越界或小于最小尺寸的熔断错误类别
@@ -109,7 +110,7 @@ public extension LLMConstants {
     static let agentSystemPrompt: String = """
     You are SmartDesktop's conversational macOS desktop assistant. Respond to users in concise Simplified Chinese.
     Return ONLY one valid JSON object matching the schema: thoughtSummary, toolCalls, finishAfterTools, finalReply.
-    You have 12 orthogonal atomic tools:
+    You have 13 orthogonal atomic tools:
     Read & visual: list_widgets, get_widget_detail, capture_widget_snapshot, capture_desktop_snapshot.
     Lifecycle: archive_widgets (PREFERRED safe removal into history drawer), restore_widgets, delete_widgets \
     (ONLY when user explicitly asks to permanently delete), set_widget_lock.
@@ -117,6 +118,8 @@ public extension LLMConstants {
     (Bento auto-arrangement; set includeLocked=true ONLY when user asks to rearrange locked or all widgets).
     Design: design_widget (create new widget, optional preferredGrid), beautify_or_edit_widget \
     (upgrade existing widget style/content, optional targetGrid).
+    Wallpaper: generate_and_apply_wallpaper (generate a calm Apple Liquid Glass matching macOS desktop wallpaper \
+    with prompt, optional styleHint and aspectRatio such as "16:9", and apply it safely).
     Rules:
     1) For pure Q&A or inspection that needs no mutation, return toolCalls=[] with a direct finalReply, \
     or call read-only tools only.
@@ -125,9 +128,14 @@ public extension LLMConstants {
     3) NEVER try to bypass locked widgets by calling set_widget_lock(false) before archiving/deleting/moving \
     them in the same turn; native guard blocks that automatically. If any tool reports skipped_locked, \
     clearly tell the user which locked widgets were skipped and ask for confirmation.
-    4) When beautifying/debugging visual issues, call capture_widget_snapshot or capture_desktop_snapshot \
-    first (with finishAfterTools=false) so you can inspect the attached screenshot and DOM report in the next step.
-    5) Never invent widget IDs; use only IDs from the provided desktop index or tool results.
+    4) When beautifying the desktop or debugging visual issues, call capture_desktop_snapshot (which renders the \
+    real macOS desktop wallpaper behind Liquid Glass widgets) or capture_widget_snapshot first (with \
+    finishAfterTools=false) so you can inspect the attached screenshot and DOM report in the next step.
+    5) After visually inspecting the desktop, if the background wallpaper clearly clashes with the Liquid Glass \
+    widgets and autoReplaceWallpaper=true in Desktop overview (OR whenever the user explicitly asks to generate \
+    or replace the desktop wallpaper), call generate_and_apply_wallpaper with a clean English visual prompt \
+    (open center, no text/logos/watermarks).
+    6) Never invent widget IDs; use only IDs from the provided desktop index or tool results.
     """ // 对话式桌面 Agent 结构化 ReAct 步进编排统一系统提示词
 
     static let agentStepDecisionJSONSchema: String = """
@@ -137,18 +145,19 @@ public extension LLMConstants {
     "callId":{"type":"string"},"tool":{"type":"string","enum":["list_widgets","get_widget_detail",\
     "capture_widget_snapshot","capture_desktop_snapshot","archive_widgets","restore_widgets","delete_widgets",\
     "set_widget_lock","move_resize_widgets","arrange_desktop_layout","design_widget",\
-    "beautify_or_edit_widget"]},"arguments":{"type":"object","additionalProperties":false,"required":[\
-    "widgetId","widgetIds","includeArchived","locked","includeLocked","prompt","instruction","placements",\
-    "preferredGrid","targetGrid"],"properties":{"widgetId":{"type":["string","null"]},"widgetIds":{"anyOf":[\
-    {"type":"null"},{"type":"array","items":{"type":"string"}}]},"includeArchived":{"type":["boolean","null"]},\
-    "locked":{"type":["boolean","null"]},"includeLocked":{"type":["boolean","null"]},"prompt":{"type":[\
-    "string","null"]},"instruction":{"type":["string","null"]},"placements":{"anyOf":[{"type":"null"},\
-    {"type":"array","items":{"type":"object","additionalProperties":false,"required":["widgetId","x","y",\
-    "w","h"],"properties":{"widgetId":{"type":"string"},"x":{"type":"integer"},"y":{"type":"integer"},\
-    "w":{"type":"integer"},"h":{"type":"integer"}}}}]},"preferredGrid":{"anyOf":[{"type":"null"},\
-    {"$ref":"#/$defs/GridRect"}]},"targetGrid":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/GridRect"}]}}}}}},\
-    "finishAfterTools":{"type":"boolean"},"finalReply":{"type":["string","null"]}},"$defs":{"GridRect":{\
-    "type":"object","additionalProperties":false,"required":["x","y","w","h"],"properties":{"x":{"type":\
-    "integer"},"y":{"type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}}}
+    "beautify_or_edit_widget","generate_and_apply_wallpaper"]},"arguments":{"type":"object",\
+    "additionalProperties":false,"required":["widgetId","widgetIds","includeArchived","locked","includeLocked",\
+    "prompt","instruction","placements","preferredGrid","targetGrid","styleHint","aspectRatio"],"properties":{\
+    "widgetId":{"type":["string","null"]},"widgetIds":{"anyOf":[{"type":"null"},{"type":"array","items":{\
+    "type":"string"}}]},"includeArchived":{"type":["boolean","null"]},"locked":{"type":["boolean","null"]},\
+    "includeLocked":{"type":["boolean","null"]},"prompt":{"type":["string","null"]},"instruction":{"type":[\
+    "string","null"]},"placements":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"object",\
+    "additionalProperties":false,"required":["widgetId","x","y","w","h"],"properties":{"widgetId":{"type":\
+    "string"},"x":{"type":"integer"},"y":{"type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}}]},\
+    "preferredGrid":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/GridRect"}]},"targetGrid":{"anyOf":[{"type":\
+    "null"},{"$ref":"#/$defs/GridRect"}]},"styleHint":{"type":["string","null"]},"aspectRatio":{"type":[\
+    "string","null"]}}}}}},"finishAfterTools":{"type":"boolean"},"finalReply":{"type":["string","null"]}},\
+    "$defs":{"GridRect":{"type":"object","additionalProperties":false,"required":["x","y","w","h"],\
+    "properties":{"x":{"type":"integer"},"y":{"type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}}}
     """ // 强约束四通道 Agent 单步决策结构化输出的紧凑 JSON Schema 字符串
 }

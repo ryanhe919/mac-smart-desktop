@@ -1,4 +1,4 @@
-// 负责分发十二个正交原子工具、维护轮次检查点触发状态并强制执行锁定守卫与反绕过复锁。
+// 负责分发十三个正交原子工具、维护轮次检查点触发状态并强制执行锁定守卫与反绕过复锁。
 import Foundation
 import OSLog
 import SmartDesktopCore
@@ -28,7 +28,7 @@ public struct AgentTurnExecutionContext: Sendable {
     }
 }
 
-/// 协调执行十二个正交原子工具并统一封装摘要、模型观测、快照变更与锁定挂起状态。
+/// 协调执行十三个正交原子工具并统一封装摘要、模型观测、快照变更与锁定挂起状态。
 public final class AgentToolExecutor: Sendable {
     let store: any SnapshotStoring
     let gateway: LLMGateway
@@ -39,11 +39,12 @@ public final class AgentToolExecutor: Sendable {
     let layoutSolver: LayoutSolver
     let aestheticEvaluator: LayoutAestheticEvaluator
     let layoutDesignService: AILayoutDesignService
+    let wallpaperManager: (any WallpaperManaging)?
     let redactor: PrivacyRedactor
     let clock: any ClockProtocol
     let logger = AppLogger.logger(for: .llm)
 
-    /// 使用权威存储、大模型网关、会话存储与可选离屏视觉验证器等依赖初始化工具执行器。
+    /// 使用权威存储、大模型网关、会话存储、可选离屏验证器与壁纸管理器等依赖初始化工具执行器。
     public init(
         store: any SnapshotStoring,
         gateway: LLMGateway,
@@ -55,7 +56,8 @@ public final class AgentToolExecutor: Sendable {
         aestheticEvaluator: LayoutAestheticEvaluator = LayoutAestheticEvaluator(),
         layoutDesignService: AILayoutDesignService? = nil,
         redactor: PrivacyRedactor = PrivacyRedactor(),
-        clock: any ClockProtocol = SystemClock()
+        clock: any ClockProtocol = SystemClock(),
+        wallpaperManager: (any WallpaperManaging)? = nil
     ) {
         self.store = store
         self.gateway = gateway
@@ -65,6 +67,7 @@ public final class AgentToolExecutor: Sendable {
         self.auditor = auditor
         self.layoutSolver = layoutSolver
         self.aestheticEvaluator = aestheticEvaluator
+        self.wallpaperManager = wallpaperManager
         let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: visualVerifier)
         self.layoutDesignService = layoutDesignService ?? AILayoutDesignService(
             store: store,
@@ -72,7 +75,8 @@ public final class AgentToolExecutor: Sendable {
             critiqueService: critiqueService,
             solver: layoutSolver,
             redactor: redactor,
-            clock: clock
+            clock: clock,
+            wallpaperManager: wallpaperManager
         )
         self.redactor = redactor
         self.clock = clock
@@ -89,10 +93,13 @@ public final class AgentToolExecutor: Sendable {
         if let lifecycleOutput = await executeLifecycleOrLayoutToolIfMatched(call: call, context: &context) {
             return lifecycleOutput
         }
+        if let wallpaperOutput = await executeWallpaperToolIfMatched(call: call, context: &context) {
+            return wallpaperOutput
+        }
         return await executeDesignTool(call: call, context: &context)
     }
 
-    /// 在本轮首次产生桌面写变更前自动保存完整活跃与抽屉检查点至撤销栈。
+    /// 在本轮首次产生纯小组件写变更前保存活跃组件与历史抽屉检查点且绝不记录壁纸路径。
     func ensureCheckpointSaved(context: inout AgentTurnExecutionContext) async {
         guard !context.hasSavedCheckpoint else {
             return
@@ -101,7 +108,8 @@ public final class AgentToolExecutor: Sendable {
         let checkpoint = DesktopCheckpoint(
             activeWidgets: snapshot.widgets,
             archivedWidgets: snapshot.archivedWidgets,
-            capturedAtMs: clock.nowTimestampMs()
+            capturedAtMs: clock.nowTimestampMs(),
+            previousWallpaperPath: nil
         )
         await sessionStore.pushCheckpoint(
             AgentTurnCheckpointRecord(turnId: context.turnId, checkpoint: checkpoint),

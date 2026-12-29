@@ -12,9 +12,12 @@ public final class AILayoutDesignService: Sendable {
     let diagnosticsRecorder: DiagnosticsRecorder?
     let redactor: PrivacyRedactor
     let clock: any ClockProtocol
+    let wallpaperManager: (any WallpaperManaging)?
+    let autoReplaceWallpaperEnabled: @Sendable () async -> Bool
+    let pendingWallpaperTaskBox = PendingWallpaperTaskBox()
     let logger = AppLogger.logger(for: .llm)
 
-    /// 使用状态存储、大模型网关、视觉审校服务、排版求解器与诊断记录器初始化布局服务。
+    /// 使用状态存储、大模型网关、视觉审校服务、排版求解器、诊断与可选壁纸管理器初始化布局服务。
     public init(
         store: any SnapshotStoring,
         gateway: LLMGateway,
@@ -22,7 +25,9 @@ public final class AILayoutDesignService: Sendable {
         solver: LayoutSolver = LayoutSolver(),
         diagnosticsRecorder: DiagnosticsRecorder? = nil,
         redactor: PrivacyRedactor = PrivacyRedactor(),
-        clock: any ClockProtocol = SystemClock()
+        clock: any ClockProtocol = SystemClock(),
+        wallpaperManager: (any WallpaperManaging)? = nil,
+        autoReplaceWallpaperEnabled: @escaping @Sendable () async -> Bool = { true }
     ) {
         self.store = store
         self.gateway = gateway
@@ -31,6 +36,8 @@ public final class AILayoutDesignService: Sendable {
         self.diagnosticsRecorder = diagnosticsRecorder
         self.redactor = redactor
         self.clock = clock
+        self.wallpaperManager = wallpaperManager
+        self.autoReplaceWallpaperEnabled = autoReplaceWallpaperEnabled
     }
 
     /// 判定当前自然语言布局指令是否允许重排已锁定组件。
@@ -51,6 +58,7 @@ public final class AILayoutDesignService: Sendable {
         prompt: String,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async throws -> WidgetSubmitPromptResult {
+        pendingWallpaperTaskBox.cancelAndClear()
         let startMs = clock.nowTimestampMs()
         let targetId = CoreConstants.layoutPlanTargetWidgetId
         let snapshot = await loadCurrentSnapshot()
@@ -212,7 +220,7 @@ public final class AILayoutDesignService: Sendable {
         return LayoutLoopOutcome(proposal: incumbent.proposal, report: incumbent.report, rounds: 2)
     }
 
-    /// 原子提交最优布局至权威存储、记录诊断日志并向画布广播就绪评分结果。
+    /// 原子提交最优布局至权威存储、记录诊断日志，并按需非阻断调度后台换壁纸或即时广播就绪。
     private func commitAndReport(
         requestId: String,
         targetId: String,
@@ -229,11 +237,28 @@ public final class AILayoutDesignService: Sendable {
         )
         recordDiagnostics(outcome: outcome, snapshot: updated, timestampMs: nowMs)
         logCommitOutcome(requestId: requestId, outcome: outcome, totalMs: elapsedMs(since: startMs))
-        let format = outcome.report.passed
-            ? LLMConstants.layoutStatusReadyPassedFormat
-            : LLMConstants.layoutStatusReadyBestFormat
-        let readyMessage = String(format: format, outcome.report.overallScore)
-        await emitPhase(.ready, requestId: requestId, targetId: targetId, message: readyMessage, onStatus: onStatus)
+        guard wallpaperManager != nil,
+              Self.shouldReplaceWallpaper(report: outcome.report),
+              await autoReplaceWallpaperEnabled()
+        else {
+            let readyMessage = buildReadyMessage(report: outcome.report, replacedWallpaper: false)
+            await emitPhase(.ready, requestId: requestId, targetId: targetId, message: readyMessage, onStatus: onStatus)
+            return await WidgetSubmitPromptResult(widgetId: targetId, snapshot: loadCurrentSnapshot())
+        }
+        await emitPhase(
+            .generating,
+            requestId: requestId,
+            targetId: targetId,
+            message: LLMConstants.wallpaperStatusGenerating,
+            onStatus: onStatus
+        )
+        scheduleBackgroundWallpaperReplacement(
+            requestId: requestId,
+            targetId: targetId,
+            report: outcome.report,
+            theme: updated.theme,
+            onStatus: onStatus
+        )
         return await WidgetSubmitPromptResult(widgetId: targetId, snapshot: loadCurrentSnapshot())
     }
 
@@ -332,7 +357,7 @@ public final class AILayoutDesignService: Sendable {
 
     /// 构造规划器阶段载荷并同步至权威快照与前端状态推送器。
     @MainActor
-    private func emitPhase(
+    func emitPhase(
         _ state: PlannerState,
         requestId: String,
         targetId: String,
@@ -370,7 +395,7 @@ public final class AILayoutDesignService: Sendable {
 
     /// 在主线程读取最新权威状态快照。
     @MainActor
-    private func loadCurrentSnapshot() -> StateSnapshot {
+    func loadCurrentSnapshot() -> StateSnapshot {
         store.currentSnapshot()
     }
 

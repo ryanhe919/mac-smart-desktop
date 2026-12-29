@@ -3,7 +3,7 @@ import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 协调多轮对话会话、十二个原子工具调度、锁定二次确认守卫、实时进度推送与整轮撤销的核心服务。
+/// 协调多轮对话会话、十三个原子工具调度、锁定二次确认守卫、实时进度推送与整轮撤销的核心服务。
 public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
     let store: any SnapshotStoring
     let gateway: LLMGateway
@@ -11,11 +11,13 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
     let toolExecutor: AgentToolExecutor
     let promptBuilder: AgentPromptBuilder
     let stepCodec: AgentStepCodec
+    let wallpaperManager: (any WallpaperManaging)?
+    let autoReplaceWallpaperEnabled: @Sendable () async -> Bool
     let diagnosticsRecorder: DiagnosticsRecorder?
     let clock: any ClockProtocol
     let logger = AppLogger.logger(for: .llm)
 
-    /// 使用状态存储、大模型网关、会话存储、可选离屏验证器与诊断记录器初始化对话 Agent 服务。
+    /// 使用状态存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器与诊断记录器初始化对话 Agent 服务。
     public init(
         store: any SnapshotStoring,
         gateway: LLMGateway,
@@ -25,18 +27,23 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         promptBuilder: AgentPromptBuilder = AgentPromptBuilder(),
         stepCodec: AgentStepCodec = AgentStepCodec(),
         diagnosticsRecorder: DiagnosticsRecorder? = nil,
-        clock: any ClockProtocol = SystemClock()
+        clock: any ClockProtocol = SystemClock(),
+        wallpaperManager: (any WallpaperManaging)? = nil,
+        autoReplaceWallpaperEnabled: @escaping @Sendable () async -> Bool = { true }
     ) {
         self.store = store
         self.gateway = gateway
         self.sessionStore = sessionStore
+        self.wallpaperManager = wallpaperManager
+        self.autoReplaceWallpaperEnabled = autoReplaceWallpaperEnabled
         toolExecutor = AgentToolExecutor(
             store: store,
             gateway: gateway,
             sessionStore: sessionStore,
             visualVerifier: visualVerifier,
             layoutDesignService: layoutDesignService,
-            clock: clock
+            clock: clock,
+            wallpaperManager: wallpaperManager
         )
         self.promptBuilder = promptBuilder
         self.stepCodec = stepCodec
@@ -80,13 +87,24 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         }
     }
 
-    /// 撤回指定会话的最近或指定变更轮次并原子恢复检查点快照。
+    /// 撤回指定会话的最近或指定变更轮次并原子恢复组件检查点与原桌面壁纸。
     public func undoTurn(params: AssistantUndoTurnParams) async throws -> AssistantUndoTurnResult {
         guard let record = await sessionStore.popCheckpoint(for: params.sessionId, turnId: params.turnId) else {
             throw SmartDesktopError.invalidParams("当前会话没有可撤回的桌面变更检查点")
         }
         await sessionStore.setAwaitingConfirmation(nil, for: params.sessionId)
-        let restored = try await restoreCheckpointOnMain(record.checkpoint)
+        var restored = try await restoreCheckpointOnMain(record.checkpoint)
+        if let previousPath = record.checkpoint.previousWallpaperPath,
+           !previousPath.isEmpty,
+           let wallpaperManager {
+            do {
+                try await wallpaperManager.applyWallpaper(atPath: previousPath)
+                restored = await loadSnapshot()
+            } catch {
+                let reason = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
+                logger.warning("Failed restoring previous wallpaper on undo: \(reason, privacy: .public)")
+            }
+        }
         let canUndo = await sessionStore.hasCheckpoint(for: params.sessionId)
         return AssistantUndoTurnResult(
             sessionId: params.sessionId,
@@ -243,6 +261,7 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         )
         let snapshot = await loadSnapshot()
         let history = await sessionStore.history(for: params.sessionId)
+        let autoReplaceWallpaper = await autoReplaceWallpaperEnabled()
         let attachments = state.nextStepAttachments
         state.nextStepAttachments = []
         let request = promptBuilder.buildStepRequest(
@@ -253,7 +272,8 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             lockedGuard: state.context.lockedGuard,
             stepObservations: state.observations,
             stepIndex: stepIndex,
-            attachments: attachments
+            attachments: attachments,
+            autoReplaceWallpaper: autoReplaceWallpaper
         )
         let response = try await gateway.complete(request)
         return try stepCodec.decodeDecision(from: response.content)

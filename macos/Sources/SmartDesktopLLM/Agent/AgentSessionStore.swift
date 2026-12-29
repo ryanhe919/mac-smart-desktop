@@ -54,6 +54,30 @@ public actor AgentSessionStore {
         sessions[sessionId] = state
     }
 
+    /// 仅当目标轮次检查点尚未记录原壁纸路径时补充写入首次原壁纸以锁定同轮初始状态。
+    public func attachPreviousWallpaperPathIfUnset(
+        _ path: String,
+        turnId: String,
+        for sessionId: String
+    ) {
+        guard !path.isEmpty,
+              var state = sessions[sessionId],
+              let index = state.checkpoints.lastIndex(where: { $0.turnId == turnId }),
+              state.checkpoints[index].checkpoint.previousWallpaperPath == nil
+        else {
+            return
+        }
+        let existing = state.checkpoints[index].checkpoint
+        let updated = DesktopCheckpoint(
+            activeWidgets: existing.activeWidgets,
+            archivedWidgets: existing.archivedWidgets,
+            capturedAtMs: existing.capturedAtMs,
+            previousWallpaperPath: path
+        )
+        state.checkpoints[index] = AgentTurnCheckpointRecord(turnId: turnId, checkpoint: updated)
+        sessions[sessionId] = state
+    }
+
     /// 弹出指定会话的最近或目标轮次检查点，并一并清理其后已失效的更新检查点。
     public func popCheckpoint(for sessionId: String, turnId: String?) -> AgentTurnCheckpointRecord? {
         guard var state = sessions[sessionId], !state.checkpoints.isEmpty else {

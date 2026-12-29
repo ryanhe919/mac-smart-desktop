@@ -57,6 +57,50 @@ public extension SettingsViewModel {
     /// 触发原生外观监听器立即重采样系统主题、壁纸与无障碍状态。
     func refreshAppearanceNow() {
         onRefreshAppearance?()
+        refreshWallpaperRestoreState()
+    }
+
+    /// 更新美化终检不搭配时自动生图替换壁纸开关并立即提交偏好变更。
+    func setAutoReplaceWallpaperOnBeautify(_ enabled: Bool) {
+        var next = preferences
+        next.autoReplaceWallpaperOnBeautify = enabled
+        commitPreferences(next)
+    }
+
+    /// 异步刷新当前是否记录有可一键恢复的上一张桌面壁纸状态。
+    func refreshWallpaperRestoreState() {
+        Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+            self.canRestorePreviousWallpaper = await self.onCheckPreviousWallpaper?() ?? false
+        }
+    }
+
+    /// 异步触发恢复上一张桌面壁纸并更新轻提示文案与可恢复按钮可用态。
+    func restorePreviousWallpaper() {
+        guard !isRestoringWallpaper else {
+            return
+        }
+        isRestoringWallpaper = true
+        wallpaperNotice = nil
+        Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+            do {
+                let restored = try await self.onRestorePreviousWallpaper?() ?? false
+                self.wallpaperNotice = restored
+                    ? WallpaperSettingsText.restoredNotice
+                    : WallpaperSettingsText.restoreEmptyNotice
+            } catch let error as SmartDesktopError {
+                self.wallpaperNotice = error.userMessage
+            } catch {
+                self.wallpaperNotice = error.localizedDescription
+            }
+            self.canRestorePreviousWallpaper = await self.onCheckPreviousWallpaper?() ?? false
+            self.isRestoringWallpaper = false
+        }
     }
 
     /// 重新探测本机 Antigravity 与 Codex CLI 可执行文件的实际绝对路径。

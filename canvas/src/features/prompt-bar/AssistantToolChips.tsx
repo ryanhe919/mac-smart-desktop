@@ -1,6 +1,6 @@
 // 渲染桌面助手对话流中 4 态实时与终态工具执行步骤轨迹胶囊行。
 import type { AssistantToolCallStatus, AssistantToolName } from "@bridge/types";
-import { LockIcon } from "@design-system/Icons";
+import { ImageFileIcon, LockIcon } from "@design-system/Icons";
 import { ASSISTANT_THREAD_CONSTANTS, ASSISTANT_TOOL_LABELS } from "./constants";
 
 /** 单个工具步骤胶囊的统一展示数据结构。 */
@@ -22,6 +22,16 @@ function ToolStepIndicator({ status }: { status: AssistantToolChipStep["status"]
     return <LockIcon locked={true} size={10} className="sd-tool-chip-lock shrink-0" />;
   }
   return <span className={`sd-tool-chip-dot sd-tool-chip-dot--${status}`} aria-hidden="true" />;
+}
+
+/** 为壁纸生成替换工具渲染对应相框线性图标，其余工具维持原有状态圆点视觉。 */
+function ToolStepGlyph({ tool }: { tool: AssistantToolName }) {
+  if (tool !== ASSISTANT_THREAD_CONSTANTS.WALLPAPER_TOOL_NAME) {
+    return null;
+  }
+  return (
+    <ImageFileIcon size={ASSISTANT_THREAD_CONSTANTS.TOOL_CHIP_ICON_SIZE_PX} className="shrink-0" />
+  );
 }
 
 /** 裁剪过长的工具步骤摘要以保持胶囊紧凑不挤占对话气泡宽度。 */
@@ -56,6 +66,7 @@ export function AssistantToolChips({ steps }: AssistantToolChipsProps) {
             className={`sd-tool-chip sd-tool-chip--${step.status}`}
           >
             <ToolStepIndicator status={step.status} />
+            <ToolStepGlyph tool={step.tool} />
             <span className="sd-tool-chip-label">{label}</span>
             {detail !== null ? (
               <span className="sd-tool-chip-meta sd-mono-tabular sd-truncate">{detail}</span>

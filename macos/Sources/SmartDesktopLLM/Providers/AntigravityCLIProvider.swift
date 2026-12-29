@@ -8,26 +8,29 @@ public struct AntigravityCLIProvider: LLMProvider {
     public let id: String = LLMConstants.providerIdAntigravity
     public let displayName: String = LLMConstants.providerNameAntigravity
 
-    private let processRunner: any ProcessRunnerProtocol
-    private let binaryLocator: CLIBinaryLocator
-    private let customBinaryPath: String?
-    private let modelOverride: String?
-    private let clock: any ClockProtocol
-    private let logger = AppLogger.logger(for: .llm)
+    let processRunner: any ProcessRunnerProtocol
+    let binaryLocator: CLIBinaryLocator
+    let customBinaryPath: String?
+    let modelOverride: String?
+    let allowedImageRoots: [URL]?
+    let clock: any ClockProtocol
+    let logger = AppLogger.logger(for: .llm)
 
-    /// 使用子进程执行器、二进制定位器、可选路径与模型覆盖初始化 Antigravity 通道。
+    /// 使用子进程执行器、二进制定位器、可选路径、模型覆盖与允许生图根目录初始化 Antigravity 通道。
     public init(
         processRunner: any ProcessRunnerProtocol = LocalProcessRunner(),
         binaryLocator: CLIBinaryLocator = CLIBinaryLocator(),
         customBinaryPath: String? = nil,
         modelOverride: String? = nil,
-        clock: any ClockProtocol = SystemClock()
+        clock: any ClockProtocol = SystemClock(),
+        allowedImageRoots: [URL]? = nil
     ) {
         self.processRunner = processRunner
         self.binaryLocator = binaryLocator
         self.customBinaryPath = customBinaryPath
         self.modelOverride = modelOverride
         self.clock = clock
+        self.allowedImageRoots = allowedImageRoots
     }
 
     /// 在独立空临时目录中以只读沙箱参数直调 agy 并提取 structured_output 结构化结果。
@@ -183,7 +186,7 @@ public struct AntigravityCLIProvider: LLMProvider {
     }
 
     /// 调用子进程执行器并统一拦截启动失败、超时与非零退出状态。
-    private func runProcess(
+    func runProcess(
         binaryPath: String,
         arguments: [String],
         workingDirectory: URL,
@@ -229,12 +232,14 @@ public struct AntigravityCLIProvider: LLMProvider {
         }
         guard let start = stdout.firstIndex(of: "{"),
               let end = stdout.lastIndex(of: "}"),
-              start <= end else {
+              start <= end
+        else {
             return nil
         }
         let sliced = String(stdout[start ... end])
         guard let recovered = try? decoder.decode(AntigravityErrorPayload.self, from: Data(sliced.utf8)),
-              let message = recovered.error else {
+              let message = recovered.error
+        else {
             return nil
         }
         return firstNonEmptyLine(in: message)
@@ -247,7 +252,7 @@ public struct AntigravityCLIProvider: LLMProvider {
     }
 
     /// 创建每次调用独立使用的空临时工作目录。
-    private func createEmptyTempDirectory() throws -> URL {
+    func createEmptyTempDirectory() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
             "\(LLMConstants.agyTempDirPrefix)\(UUID().uuidString)",
             isDirectory: true

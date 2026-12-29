@@ -47,7 +47,7 @@ extension AILayoutDesignService {
         snapshot: StateSnapshot,
         allowMovingLocked: Bool
     ) -> AILayoutProposal? {
-        let jsonText = extractJSONObject(from: raw)
+        let jsonText = LLMProviderSupport.extractJSONObject(from: raw)
         guard let decoded = try? JSONDecoder().decode(AILayoutPlanResponse.self, from: Data(jsonText.utf8)) else {
             return nil
         }
@@ -241,17 +241,6 @@ extension AILayoutDesignService {
             return nil
         }
         return Dictionary(uniqueKeysWithValues: validated.updated.map { ($0.id, $0.grid) })
-    }
-
-    /// 剥离可选代码围栏并提取最外层 JSON 对象文本。
-    private func extractJSONObject(from raw: String) -> String {
-        let cleaned = LLMProviderSupport.stripCodeFences(from: raw)
-        if let start = cleaned.firstIndex(of: "{"),
-           let end = cleaned.lastIndex(of: "}"),
-           start <= end {
-            return String(cleaned[start ... end])
-        }
-        return cleaned
     }
 }
 

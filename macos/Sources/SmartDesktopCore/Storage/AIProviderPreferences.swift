@@ -49,6 +49,7 @@ public struct AIProviderPreferences: Codable, Sendable, Equatable {
     public var localModel: String
     public var geminiFastModel: String
     public var geminiProModel: String
+    public var geminiImageModel: String
 
     /// 使用全量非敏感通道参数初始化 AI 模型偏好配置模型。
     public init(
@@ -62,7 +63,8 @@ public struct AIProviderPreferences: Codable, Sendable, Equatable {
         localBaseURL: String = CoreConstants.aiDefaultOllamaBaseURL,
         localModel: String = CoreConstants.aiDefaultLocalModel,
         geminiFastModel: String = CoreConstants.aiDefaultGeminiFastModel,
-        geminiProModel: String = CoreConstants.aiDefaultGeminiProModel
+        geminiProModel: String = CoreConstants.aiDefaultGeminiProModel,
+        geminiImageModel: String = CoreConstants.aiDefaultGeminiImageModel
     ) {
         self.routeMode = routeMode
         self.primaryCLI = primaryCLI
@@ -75,6 +77,7 @@ public struct AIProviderPreferences: Codable, Sendable, Equatable {
         self.localModel = localModel
         self.geminiFastModel = geminiFastModel
         self.geminiProModel = geminiProModel
+        self.geminiImageModel = geminiImageModel
     }
 
     /// 兼容缺失新字段的历史 JSON 并为缺省项回填默认 AI 偏好配置。
@@ -95,6 +98,8 @@ public struct AIProviderPreferences: Codable, Sendable, Equatable {
             ?? defaults.geminiFastModel
         geminiProModel = try container.decodeIfPresent(String.self, forKey: .geminiProModel)
             ?? defaults.geminiProModel
+        geminiImageModel = try container.decodeIfPresent(String.self, forKey: .geminiImageModel)
+            ?? defaults.geminiImageModel
     }
 
     /// 返回默认混合路由且优先使用 Antigravity CLI 的初始 AI 偏好配置。

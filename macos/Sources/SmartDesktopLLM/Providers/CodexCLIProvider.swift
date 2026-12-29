@@ -8,26 +8,29 @@ public struct CodexCLIProvider: LLMProvider {
     public let id: String = LLMConstants.providerIdCodex
     public let displayName: String = LLMConstants.providerNameCodex
 
-    private let processRunner: any ProcessRunnerProtocol
-    private let binaryLocator: CLIBinaryLocator
-    private let customBinaryPath: String?
-    private let modelOverride: String?
-    private let clock: any ClockProtocol
-    private let logger = AppLogger.logger(for: .llm)
+    let processRunner: any ProcessRunnerProtocol
+    let binaryLocator: CLIBinaryLocator
+    let customBinaryPath: String?
+    let modelOverride: String?
+    let codexHomePath: String?
+    let clock: any ClockProtocol
+    let logger = AppLogger.logger(for: .llm)
 
-    /// 使用子进程执行器、二进制定位器、可选路径与模型覆盖初始化 Codex 通道。
+    /// 使用子进程执行器、二进制定位器、可选路径、模型覆盖与隔离主目录初始化 Codex 通道。
     public init(
         processRunner: any ProcessRunnerProtocol = LocalProcessRunner(),
         binaryLocator: CLIBinaryLocator = CLIBinaryLocator(),
         customBinaryPath: String? = nil,
         modelOverride: String? = nil,
-        clock: any ClockProtocol = SystemClock()
+        clock: any ClockProtocol = SystemClock(),
+        codexHomePath: String? = nil
     ) {
         self.processRunner = processRunner
         self.binaryLocator = binaryLocator
         self.customBinaryPath = customBinaryPath
         self.modelOverride = modelOverride
         self.clock = clock
+        self.codexHomePath = codexHomePath
     }
 
     /// 在独立空临时目录以只读无痕模式直调 codex exec 并仅从输出文件读取结构化载荷。
@@ -211,7 +214,7 @@ public struct CodexCLIProvider: LLMProvider {
     }
 
     /// 执行单次 codex 子进程并统一拦截启动失败与超时状态。
-    private func executeCodexProcess(
+    func executeCodexProcess(
         binaryPath: String,
         arguments: [String],
         workingDirectory: URL,
@@ -238,20 +241,20 @@ public struct CodexCLIProvider: LLMProvider {
     }
 
     /// 判断非零退出结果是否由旧版 codex 不支持新增隔离参数所致。
-    private func shouldRetryWithoutIsolation(_ output: ProcessOutput) -> Bool {
+    func shouldRetryWithoutIsolation(_ output: ProcessOutput) -> Bool {
         !output.timedOut
             && output.exitCode != 0
             && output.stderr.lowercased().contains(LLMConstants.codexUnsupportedFlagNeedle)
     }
 
     /// 基于非零退出码与标准错误首行构造通道不可用错误。
-    private func makeProcessFailureError(for output: ProcessOutput) -> SmartDesktopError {
+    func makeProcessFailureError(for output: ProcessOutput) -> SmartDesktopError {
         let reason = firstNonEmptyLine(in: output.stderr) ?? "exit code \(output.exitCode)"
         return .llmUnavailable("Codex CLI failed: \(reason)")
     }
 
     /// 当请求附带结构化 Schema 时将其写入临时目录并返回对应文件地址。
-    private func writeSchemaFileIfNeeded(_ schema: String?, in tempDir: URL) throws -> URL? {
+    func writeSchemaFileIfNeeded(_ schema: String?, in tempDir: URL) throws -> URL? {
         guard let schema, !schema.isEmpty else {
             return nil
         }
@@ -274,7 +277,7 @@ public struct CodexCLIProvider: LLMProvider {
     }
 
     /// 创建单次调用隔离使用的空临时目录。
-    private func createEmptyTempDirectory() throws -> URL {
+    func createEmptyTempDirectory() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
             "\(LLMConstants.codexTempDirPrefix)\(UUID().uuidString)",
             isDirectory: true

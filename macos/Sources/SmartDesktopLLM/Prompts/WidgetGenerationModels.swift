@@ -61,7 +61,7 @@ public struct GeneratedWidgetDraft: Codable, Sendable, Equatable {
 
     /// 在单一信任边界解析原始模型文本并一次性校验草稿全部结构与能力约束。
     public static func decodeAndValidate(from rawOutput: String) throws -> GeneratedWidgetDraft {
-        let jsonText = extractJSONObject(from: rawOutput)
+        let jsonText = LLMProviderSupport.extractJSONObject(from: rawOutput)
         let draft: GeneratedWidgetDraft
         do {
             draft = try JSONDecoder().decode(GeneratedWidgetDraft.self, from: Data(jsonText.utf8))
@@ -146,20 +146,6 @@ public struct GeneratedWidgetDraft: Codable, Sendable, Equatable {
         var seenActions: Set<ActionType> = []
         let actions = raw.actions.filter { seenActions.insert($0).inserted }
         return WidgetCapabilities(subscriptions: subscriptions, actions: actions, storage: raw.storage)
-    }
-
-    /// 剥离可选代码围栏并提取最外层 JSON 对象文本以便解码。
-    private static func extractJSONObject(from rawOutput: String) -> String {
-        let cleaned = LLMProviderSupport.stripCodeFences(from: rawOutput)
-        if cleaned.first == "{", cleaned.last == "}" {
-            return cleaned
-        }
-        if let start = cleaned.firstIndex(of: "{"),
-           let end = cleaned.lastIndex(of: "}"),
-           start <= end {
-            return String(cleaned[start ... end])
-        }
-        return cleaned
     }
 }
 

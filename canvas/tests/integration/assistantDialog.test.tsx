@@ -11,7 +11,11 @@ import {
 } from "@bridge/index";
 import { CONTEXT_MENU_CONSTANTS } from "@features/context-menu/constants";
 import { DRAWER_CONSTANTS } from "@features/drawer/constants";
-import { ASSISTANT_THREAD_CONSTANTS, PROMPT_BAR_CONSTANTS } from "@features/prompt-bar/constants";
+import {
+  ASSISTANT_THREAD_CONSTANTS,
+  ASSISTANT_TOOL_LABELS,
+  PROMPT_BAR_CONSTANTS,
+} from "@features/prompt-bar/constants";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../src/App";
@@ -82,6 +86,7 @@ function resetDom(): void {
   Reflect.deleteProperty(window, BRIDGE_CONSTANTS.GLOBAL_MOCK_CONTROLS_KEY);
   document.documentElement.removeAttribute("style");
   document.documentElement.removeAttribute("data-render-surface");
+  document.documentElement.removeAttribute("data-wallpaper-tone");
 }
 
 describe("Conversational AssistantThreadPanel integration", () => {
@@ -310,6 +315,39 @@ describe("Conversational AssistantThreadPanel integration", () => {
       await waitFor(() => {
         expect(calls.some((item) => item.method === BRIDGE_METHODS.CANVAS_DISMISS_HUD)).toBe(true);
       });
+    } finally {
+      client.dispose();
+    }
+  });
+
+  it("renders generate_and_apply_wallpaper chip, updates data-wallpaper-tone, and restores tone on undo", async () => {
+    const { client, controls, calls } = createRecordingBridge();
+    try {
+      render(<App bridgeClient={client} />);
+      await screen.findByLabelText(BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ARIA_LABEL);
+      expect(document.documentElement.dataset.wallpaperTone).toBe(C.WALLPAPER_TONE_INITIAL);
+      act(() => controls.setWindowMode("hud"));
+
+      await sendChatMessage(C.WALLPAPER_REPLACE_PROMPT);
+      const thread = await screen.findByLabelText(ASSISTANT_THREAD_CONSTANTS.PANEL_ARIA_LABEL);
+      await waitFor(() => {
+        expect(document.documentElement.dataset.wallpaperTone).toBe(C.WALLPAPER_TONE_REPLACED);
+      });
+      const wallpaperChip = thread.querySelector(C.WALLPAPER_TOOL_SELECTOR);
+      expect(wallpaperChip).not.toBeNull();
+      expect(wallpaperChip?.textContent).toContain(
+        ASSISTANT_TOOL_LABELS.generate_and_apply_wallpaper,
+      );
+
+      const undoBtn = within(thread).getByRole("button", {
+        name: ASSISTANT_THREAD_CONSTANTS.UNDO_ARIA_LABEL,
+      });
+      fireEvent.click(undoBtn);
+      await waitFor(() => {
+        expect(document.documentElement.dataset.wallpaperTone).toBe(C.WALLPAPER_TONE_INITIAL);
+      });
+      expect(calls.some((item) => item.method === BRIDGE_METHODS.ASSISTANT_UNDO_TURN)).toBe(true);
+      expect(thread.textContent).toContain(ASSISTANT_THREAD_CONSTANTS.UNDONE_LABEL);
     } finally {
       client.dispose();
     }

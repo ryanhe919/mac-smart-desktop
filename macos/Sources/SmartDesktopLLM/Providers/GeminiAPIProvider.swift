@@ -7,18 +7,20 @@ public struct GeminiAPIProvider: LLMProvider {
     public let id: String = LLMConstants.providerIdGemini
     public let displayName: String = LLMConstants.providerNameGemini
 
-    private let credentialStore: any CredentialStoring
+    let credentialStore: any CredentialStoring
     private let fastModel: String
     private let proModel: String
-    private let baseURL: String
-    private let transport: any HTTPTransportProtocol
-    private let clock: any ClockProtocol
+    let imageModel: String
+    let baseURL: String
+    let transport: any HTTPTransportProtocol
+    let clock: any ClockProtocol
 
-    /// 使用凭据存储、双档模型配置与可注入 HTTP 传输初始化 Gemini 云端通道。
+    /// 使用凭据存储、三档模型配置与可注入 HTTP 传输初始化 Gemini 云端通道。
     public init(
         credentialStore: any CredentialStoring = KeychainCredentialStore(),
         fastModel: String = CoreConstants.aiDefaultGeminiFastModel,
         proModel: String = CoreConstants.aiDefaultGeminiProModel,
+        imageModel: String = CoreConstants.aiDefaultGeminiImageModel,
         baseURL: String = LLMConstants.geminiBaseURL,
         transport: any HTTPTransportProtocol = URLSessionHTTPTransport(),
         clock: any ClockProtocol = SystemClock()
@@ -26,6 +28,7 @@ public struct GeminiAPIProvider: LLMProvider {
         self.credentialStore = credentialStore
         self.fastModel = fastModel
         self.proModel = proModel
+        self.imageModel = imageModel
         self.baseURL = baseURL
         self.transport = transport
         self.clock = clock
@@ -46,7 +49,8 @@ public struct GeminiAPIProvider: LLMProvider {
     /// 校验 Keychain API Key 是否已配置并通过零 Token 模型元数据接口探测云端连通性。
     public func healthCheck() async -> ProviderHealth {
         guard let apiKey = try? credentialStore.loadGeminiAPIKey()?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !apiKey.isEmpty else {
+              !apiKey.isEmpty
+        else {
             return ProviderHealth(
                 id: id,
                 displayName: displayName,
@@ -79,7 +83,7 @@ public struct GeminiAPIProvider: LLMProvider {
         }
     }
 
-    /// 按任务类型选择 Flash 轻量模型或 Pro 高质量生成模型。
+    /// 按任务类型选择 Flash 轻量模型、Pro 高质量生成模型或云端壁纸生图模型。
     public func selectModel(for request: LLMRequest) -> String {
         if let override = request.preferredModel?.trimmingCharacters(in: .whitespacesAndNewlines), !override.isEmpty {
             return override
@@ -87,13 +91,15 @@ public struct GeminiAPIProvider: LLMProvider {
         switch request.taskKind {
         case .widgetSandboxCodeGen:
             return proModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        case .wallpaperImageGen:
+            return imageModel.trimmingCharacters(in: .whitespacesAndNewlines)
         case .contextSummarize, .layoutPlan, .widgetSchemaGen, .visualReview, .agentStep:
             return fastModel.trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
 
     /// 从凭据库读取并校验非空的 Google AI Studio API Key。
-    private func loadValidatedAPIKey() throws -> String {
+    func loadValidatedAPIKey() throws -> String {
         let key = try credentialStore.loadGeminiAPIKey()?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let key, !key.isEmpty else {
             throw SmartDesktopError.llmUnavailable("Google AI Studio API Key is not configured")
@@ -136,7 +142,7 @@ public struct GeminiAPIProvider: LLMProvider {
     }
 
     /// 发送网络请求并将认证、限流与网络故障转换为不含密钥的安全领域错误。
-    private func sendRequest(_ urlRequest: URLRequest) async throws -> HTTPResponsePayload {
+    func sendRequest(_ urlRequest: URLRequest) async throws -> HTTPResponsePayload {
         let response: HTTPResponsePayload
         do {
             response = try await transport.send(urlRequest)
@@ -204,7 +210,7 @@ public struct GeminiAPIProvider: LLMProvider {
     }
 
     /// 返回去除尾部斜杠的规范化 Gemini 根地址。
-    private var trimmedBaseURL: String {
+    var trimmedBaseURL: String {
         baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
     }
 }

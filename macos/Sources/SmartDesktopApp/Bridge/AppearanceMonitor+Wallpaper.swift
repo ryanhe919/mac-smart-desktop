@@ -7,7 +7,7 @@ import SmartDesktopCore
 /// 为 AppearanceMonitor 扩展无状态的壁纸采样、色度分类与颜色格式化静态方法。
 public extension AppearanceMonitor {
     /// 根据 WCAG 相对亮度与平均饱和度将壁纸分类为深色、浅色或鲜艳档位。
-    static func classifyWallpaper(luminance: Double, averageSaturation: Double) -> WallpaperTone {
+    nonisolated static func classifyWallpaper(luminance: Double, averageSaturation: Double) -> WallpaperTone {
         if averageSaturation >= AppConstants.vibrantSaturationThreshold {
             return .vibrant
         }
@@ -21,7 +21,7 @@ public extension AppearanceMonitor {
     }
 
     /// 计算单个 sRGB 像素的 WCAG 2.1 归一化相对亮度值。
-    static func relativeLuminance(red: Double, green: Double, blue: Double) -> Double {
+    nonisolated static func relativeLuminance(red: Double, green: Double, blue: Double) -> Double {
         let linearR = linearizeSRGBChannel(red)
         let linearG = linearizeSRGBChannel(green)
         let linearB = linearizeSRGBChannel(blue)
@@ -31,7 +31,7 @@ public extension AppearanceMonitor {
     }
 
     /// 从单帧或多帧动态壁纸图像源采样各帧并按外观模式挑选代表帧。
-    static func sampleWallpaper(
+    nonisolated static func sampleWallpaper(
         from source: CGImageSource,
         appearance: AppearanceMode
     ) -> WallpaperSample? {
@@ -56,7 +56,7 @@ public extension AppearanceMonitor {
     }
 
     /// 在多帧壁纸采样结果中按亮暗外观分别选择最高或最低亮度代表帧。
-    static func selectRepresentativeSample(
+    nonisolated static func selectRepresentativeSample(
         from samples: [WallpaperSample],
         appearance: AppearanceMode
     ) -> WallpaperSample? {
@@ -69,7 +69,7 @@ public extension AppearanceMonitor {
     }
 
     /// 将位图缩放到采样尺寸并计算平均 WCAG 亮度与壁纸色调分类。
-    static func sampleWallpaper(from cgImage: CGImage) -> WallpaperSample? {
+    nonisolated static func sampleWallpaper(from cgImage: CGImage) -> WallpaperSample? {
         let size = AppConstants.wallpaperSampleSize
         let totalPixels = size * size
         var buffer = [UInt8](repeating: 0, count: totalPixels * AppConstants.bytesPerPixelRGBA)
@@ -101,7 +101,7 @@ public extension AppearanceMonitor {
     }
 
     /// 遍历 RGBA8 缓冲区汇总平均相对亮度与平均饱和度并生成壁纸采样结果。
-    private static func analyzeRGBABuffer(_ buffer: [UInt8], pixelCount: Int) -> WallpaperSample {
+    private nonisolated static func analyzeRGBABuffer(_ buffer: [UInt8], pixelCount: Int) -> WallpaperSample {
         var totalLuminance = 0.0
         var totalSaturation = 0.0
         for pixelIndex in 0 ..< pixelCount {
@@ -125,7 +125,7 @@ public extension AppearanceMonitor {
     }
 
     /// 对单个归一化 sRGB 通道值执行线性光强转换。
-    private static func linearizeSRGBChannel(_ channel: Double) -> Double {
+    private nonisolated static func linearizeSRGBChannel(_ channel: Double) -> Double {
         if channel <= AppConstants.sRGBLinearThreshold {
             return channel / AppConstants.sRGBLinearDivisor
         }

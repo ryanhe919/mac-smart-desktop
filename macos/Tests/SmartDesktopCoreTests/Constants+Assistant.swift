@@ -5,7 +5,7 @@ import Foundation
 extension CoreTestConstants {
     static let expectedRPCMethodCount: Int = 15 // 跨端契约升级后全部 RPC 方法总数
     static let expectedEventTopicCount: Int = 6 // 跨端契约升级后全部事件主题总数
-    static let expectedAssistantToolCount: Int = 12 // 对话助手正交原子工具枚举总数
+    static let expectedAssistantToolCount: Int = 13 // 对话助手正交原子工具枚举总数
     static let expectedAssistantPhaseCount: Int = 7 // 对话助手实时进度阶段枚举总数
     static let expectedAssistantStatusCount: Int = 3 // 对话助手工具调用状态枚举总数
     static let expectedLockedOperationCount: Int = 4 // 锁定二次确认受保护写操作枚举总数

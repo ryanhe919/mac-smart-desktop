@@ -299,6 +299,16 @@ export const PROMPT_RELIABILITY_TEST_CONSTANTS = {
     message: "Local LLM returned HTTP 404: model 'qwen2.5-coder:7b' not found in local runtime",
     errorCode: "LLM_UNAVAILABLE",
   } satisfies PlannerStatusPayload, // 验证规划器 error 状态驱动错误条渲染与 title 属性的测试状态
+  WALLPAPER_GENERATING_PLANNER_STATUS: {
+    state: "generating",
+    requestId: "req-wallpaper-gen-1",
+    targetWidgetId: "layout-plan",
+    message: "检测到当前壁纸与桌面风格不太搭配，正在调用生图模型生成适配壁纸…",
+    errorCode: null,
+  } satisfies PlannerStatusPayload, // 验证终检触发壁纸生图阶段保持 Stage 3 不倒退的规划器状态样本
+  EXPECTED_WALLPAPER_REVIEW_STAGE: "3", // 壁纸生图收口阶段状态胶囊预期的 data-review-stage 序号属性
+  EXPECTED_WALLPAPER_PROGRESS_TRANSFORM: "scaleX(0.82)", // 壁纸生图收口阶段进度条预期的 transform 缩放值
+  REVIEW_BAR_FILL_SELECTOR: ".sd-review-bar-fill", // 定位四阶段可视化审校进度条填充层的 CSS 选择器
 } as const;
 
 /** 悬浮对话助手多轮交互、涉锁二次确认、撤销、重置、六级 Esc 与热区同步集成测试常量集合。 */
@@ -322,4 +332,8 @@ export const ASSISTANT_DIALOG_TEST_CONSTANTS = {
   THREAD_RECT_WIDTH_PX: 680, // 热区测试模拟悬浮对话面板宽度像素
   THREAD_RECT_HEIGHT_PX: 280, // 热区测试模拟悬浮对话面板高度像素
   EXPECTED_EXPANDED_MSG_COUNT_TEXT: "对话 (2)", // 单轮问答收起后重展轻胶囊预期展示的消息计数文案
+  WALLPAPER_REPLACE_PROMPT: "帮我生成一张浅色极简壁纸替换当前桌面背景", // 对话助手触发换浅色适配壁纸的测试指令
+  WALLPAPER_TOOL_SELECTOR: '[data-tool-name="generate_and_apply_wallpaper"]', // 壁纸生图替换工具胶囊 DOM 选择器
+  WALLPAPER_TONE_INITIAL: "dark", // 共享夹具初始桌面壁纸色调数据属性值
+  WALLPAPER_TONE_REPLACED: "light", // 替换浅色壁纸后由 theme.updated 驱动的新色调数据属性值
 } as const;

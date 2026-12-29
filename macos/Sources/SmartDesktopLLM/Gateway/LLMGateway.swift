@@ -5,7 +5,7 @@ import SmartDesktopCore
 
 /// 统一调度 Antigravity、Codex、本地模型与 Gemini 四通道并执行降级与自修正重试的网关。
 public actor LLMGateway {
-    private var preferences: AIProviderPreferences
+    var preferences: AIProviderPreferences
     private let credentialStore: any CredentialStoring
     private let processRunner: any ProcessRunnerProtocol
     private let httpTransport: any HTTPTransportProtocol
@@ -14,8 +14,8 @@ public actor LLMGateway {
     let diagnosticsRecorder: DiagnosticsRecorder?
     private let maxSelfCorrectionRetries: Int
     private let usesCustomProviders: Bool
-    private var providers: GatewayProviderSet
-    private let logger = AppLogger.logger(for: .llm)
+    var providers: GatewayProviderSet
+    let logger = AppLogger.logger(for: .llm)
 
     /// 使用持久化 AI 偏好、外部依赖与可选诊断记录器初始化四通道大模型网关。
     public init(
@@ -115,6 +115,8 @@ public actor LLMGateway {
                 return cliPair + [providers.local, providers.gemini]
             case .widgetSchemaGen, .widgetSandboxCodeGen, .visualReview, .agentStep:
                 return cliPair + [providers.gemini, providers.local]
+            case .wallpaperImageGen:
+                return cliPair + [providers.gemini]
             }
         }
     }
