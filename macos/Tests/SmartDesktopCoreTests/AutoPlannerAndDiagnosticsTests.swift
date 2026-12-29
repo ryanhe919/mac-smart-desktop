@@ -170,8 +170,10 @@ struct AutoPlannerAndDiagnosticsTests {
         let recorder = DiagnosticsRecorder()
         let planner = AutoPlanner(diagnosticsRecorder: recorder)
 
+        _ = try service.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: true)
+        _ = try service.setLocked(widgetId: M1SeedConstants.quickNoteId, locked: true)
         let lockedBefore = service.currentSnapshot().widgets.filter(\.locked)
-        #expect(!lockedBefore.isEmpty)
+        #expect(lockedBefore.count == CoreTestConstants.layoutLockedCount)
 
         let overflowWidgets = makeOverflowUnlockedWidgets(baseMs: CoreTestConstants.autoPlanBaseTimeMs)
         let allWidgets = service.currentSnapshot().widgets + service.currentSnapshot().archivedWidgets + overflowWidgets

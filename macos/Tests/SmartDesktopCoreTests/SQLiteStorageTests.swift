@@ -185,9 +185,13 @@ struct SQLiteStorageTests {
         #expect(loaded == custom)
     }
 
-    /// 验证 DesktopStateService 冷启动种入 5 个零重叠默认组件且总覆盖率不超过 38% 留白预算。
+    /// 验证 DesktopStateService 冷启动种入 5 个默认不锁定零重叠组件且总覆盖率不超过 38% 留白预算。
     @Test
     func coldStartSeedsFiveNonOverlappingWidgetsWithinCoverageBudget() throws {
+        let seeds = DesktopStateService.makeDefaultSeedWidgets(timestampMs: CoreTestConstants.initialClockMs)
+        #expect(seeds.count == CoreTestConstants.expectedM1SeedWidgetCount)
+        #expect(seeds.allSatisfy { !$0.locked })
+
         let db = try SQLiteDatabase.inMemory()
         let clock = ControlledClock(initialSeconds: CoreTestConstants.initialClockSeconds)
         let timeZone = try #require(TimeZone(identifier: CoreTestConstants.testTimeZoneIdentifier))
@@ -200,6 +204,7 @@ struct SQLiteStorageTests {
 
         let snapshot = service.currentSnapshot()
         #expect(snapshot.widgets.count == CoreTestConstants.expectedM1SeedWidgetCount)
+        #expect(snapshot.widgets.allSatisfy { !$0.locked })
         #expect(snapshot.archivedWidgets.isEmpty)
 
         let totalCells = snapshot.grid.columns * snapshot.grid.rows
@@ -207,6 +212,31 @@ struct SQLiteStorageTests {
         let ratio = Double(coveredCells) / Double(totalCells)
         #expect(ratio <= snapshot.grid.maxCoverageRatio)
         #expect(hasOverlappingRects(snapshot.widgets.map(\.grid)) == false)
+    }
+
+    /// 验证 upsertGeneratedWidget 在新建落库边界即使收到 locked 为真也强制落盘为未锁定状态。
+    @Test
+    func upsertGeneratedWidgetForcesUnlockedOnInsertBoundaryEvenWhenLockedRequested() throws {
+        let db = try SQLiteDatabase.inMemory()
+        let clock = ControlledClock(initialSeconds: CoreTestConstants.initialClockSeconds)
+        let timeZone = try #require(TimeZone(identifier: CoreTestConstants.testTimeZoneIdentifier))
+        let service = try DesktopStateService(
+            database: db,
+            clock: clock,
+            timeZoneProvider: { timeZone },
+            defaultWorkspaceRoot: CoreTestConstants.customWorkspaceRootA
+        )
+
+        var incoming = makeSandboxWidget(timestampMs: CoreTestConstants.initialClockMs)
+        incoming.status = .active
+        incoming.locked = true
+        let updated = try service.upsertGeneratedWidget(incoming, isNew: true)
+
+        let inserted = try #require(updated.widgets.first { $0.id == CoreTestConstants.sandboxWidgetId })
+        #expect(inserted.status == .active)
+        #expect(inserted.locked == false)
+        let persisted = try #require(try service.widgetRepository.fetch(id: CoreTestConstants.sandboxWidgetId))
+        #expect(persisted.locked == false)
     }
 
     /// 验证修改锁定态、拖拽新坐标、便签正文与收纳卡片在关闭并重开同一磁盘库后 100% 无损恢复。
@@ -245,7 +275,7 @@ struct SQLiteStorageTests {
         #expect(restored.archivedWidgets.count == CoreTestConstants.expectedAfterArchiveArchivedCount)
 
         let projectPods = try #require(reopenedService.widget(id: M1SeedConstants.projectPodsId))
-        #expect(projectPods.locked == false)
+        #expect(projectPods.locked == true)
         #expect(projectPods.version == CoreTestConstants.expectedVersionAfterFirstMutation)
 
         let devPorts = try #require(reopenedService.widget(id: M1SeedConstants.devPortsId))
@@ -277,7 +307,7 @@ struct SQLiteStorageTests {
             defaultWorkspaceRoot: CoreTestConstants.customWorkspaceRootA
         )
         clock.set(seconds: CoreTestConstants.advancedClockSeconds)
-        _ = try service.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: false)
+        _ = try service.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: true)
         _ = try service.updatePlacement(widgetId: M1SeedConstants.devPortsId, grid: movedRect, locked: true)
         _ = try service.updateState(widgetId: M1SeedConstants.quickNoteId, state: noteState)
         _ = try service.archiveWidget(widgetId: M1SeedConstants.inboxDockId)

@@ -214,11 +214,14 @@ struct GatewayAndAuditorTests {
         #expect(failingProvider.requests().count == LLMTestConstants.expectedMaxAttempts)
     }
 
-    /// 验证 WidgetGenerationService 新建 Schema 与沙箱组件绕开全部锁定锚点且状态事件有序推送。
+    /// 验证 WidgetGenerationService 新建 Schema 与沙箱组件绕开全部锁定锚点且新组件默认不锁定。
     @Test
     func widgetGenerationServicePlacesNewSchemaAndSandboxAvoidingLockedAnchors() async throws {
         let stateService = try makeStateService()
+        _ = try stateService.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: true)
+        _ = try stateService.setLocked(widgetId: M1SeedConstants.quickNoteId, locked: true)
         let lockedBefore = captureLockedSnapshots(in: stateService)
+        #expect(!lockedBefore.isEmpty)
         let provider = ScriptedLLMProvider(
             id: LLMConstants.providerIdAntigravity,
             displayName: LLMConstants.providerNameAntigravity,
@@ -237,6 +240,7 @@ struct GatewayAndAuditorTests {
         )
         #expect(recorder.events.map(\.state) == [.thinking, .generating, .ready])
         #expect(stateService.widget(id: schemaResult.widgetId)?.renderMode == .schema)
+        #expect(stateService.widget(id: schemaResult.widgetId)?.locked == false)
 
         let sandboxResult = try await generation.handlePrompt(
             requestId: LLMTestConstants.promptRequestId,
@@ -244,6 +248,7 @@ struct GatewayAndAuditorTests {
             onStatus: { _ in }
         )
         #expect(stateService.widget(id: sandboxResult.widgetId)?.renderMode == .sandbox)
+        #expect(stateService.widget(id: sandboxResult.widgetId)?.locked == false)
         #expect(!hasOverlappingRects(stateService.currentSnapshot().widgets.map(\.grid)))
         try assertLockedSnapshotsUnchanged(lockedBefore, in: stateService)
     }
@@ -252,6 +257,7 @@ struct GatewayAndAuditorTests {
     @Test
     func widgetGenerationServicePreservesGridAndLockStateOnInPlaceTweak() async throws {
         let stateService = try makeStateService()
+        _ = try stateService.setLocked(widgetId: M1SeedConstants.quickNoteId, locked: true)
         let targetBefore = try #require(stateService.widget(id: M1SeedConstants.quickNoteId))
         let provider = ScriptedLLMProvider(
             id: LLMConstants.providerIdAntigravity,
@@ -269,7 +275,7 @@ struct GatewayAndAuditorTests {
         )
         let targetAfter = try #require(tweakResult.snapshot.widgets.first { $0.id == M1SeedConstants.quickNoteId })
         #expect(targetAfter.grid == targetBefore.grid)
-        #expect(targetAfter.locked == targetBefore.locked)
+        #expect(targetAfter.locked == true)
         #expect(targetAfter.version == targetBefore.version + 1)
         #expect(targetAfter.title == LLMTestConstants.tweakedExpectedTitle)
     }

@@ -43,7 +43,7 @@ struct M0SnapshotStoreTests {
         #expect(snapshot.signals.systemTime.now == CoreTestConstants.initialClockMs)
         #expect(snapshot.signals.systemTime.timezone == CoreTestConstants.testTimeZoneIdentifier)
         #expect(snapshot.signals.systemTime.isoDate == CoreTestConstants.initialClockIsoDate)
-        #expect(store.widget(id: M0SeedConstants.projectsWidgetId)?.locked == true)
+        #expect(store.widget(id: M0SeedConstants.projectsWidgetId)?.locked == false)
         #expect(store.widget(id: M0SeedConstants.quickNoteWidgetId)?.locked == false)
     }
 

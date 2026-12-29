@@ -228,11 +228,10 @@ test.describe("SmartDesktop Smart Prompt Bar and Sandbox Micro-Widgets E2E", () 
     await expect(page.locator(".sd-prompt-suggestion-chip")).toHaveCount(0);
   });
 
-  test("rearranges desktop via HUD prompt and edit beautify button with score feedback, lock retention, and 4-4-4 alignment", async ({
+  test("rearranges desktop via HUD full repack and edit partial beautify while enforcing AI-unlocked invariant", async ({
     page,
   }) => {
     await openLightWarmDesktop(page);
-    const lockMapBefore = await readWidgetLockMap(page);
 
     await setMockWindowMode(page, "hud");
     await submitPromptInBar(page, E2E_CONSTANTS.AI_REARRANGE_PROMPT);
@@ -245,28 +244,49 @@ test.describe("SmartDesktop Smart Prompt Bar and Sandbox Micro-Widgets E2E", () 
     );
     await expect(hudStatus).toContainText(E2E_CONSTANTS.EXPECTED_REVIEW_SCORE_TEXT);
     await setMockWindowMode(page, "desktop");
-    await assertCleanBentoLayout(page, lockMapBefore);
+    await assertCleanBentoLayout(page, buildExpectedLockMap([]));
 
     await page.getByLabel(E2E_CONSTANTS.PROJECT_WIDGET_ARIA).click({ button: "right" });
     await page.getByRole("menuitem", { name: E2E_CONSTANTS.EDIT_DESKTOP_MENU_LABEL }).click();
+
+    const projectShell = page.locator(`[data-widget-id="${E2E_CONSTANTS.PROJECT_WIDGET_ID}"]`);
+    await projectShell.getByRole("button", { name: E2E_CONSTANTS.LOCK_BADGE_ARIA }).click();
+    await expect(projectShell).toHaveAttribute("data-locked", "true");
+    const lockedAnchorBefore = await captureLockedSnapshots(page);
+    expect(lockedAnchorBefore.map((item) => item.id)).toEqual([E2E_CONSTANTS.PROJECT_WIDGET_ID]);
+
     const portsShell = page.locator(`[data-widget-id="${E2E_CONSTANTS.DEV_PORTS_WIDGET_ID}"]`);
-    const portsBox = await requireBoundingBox(portsShell);
+    const portsBeforeBox = await requireBoundingBox(portsShell);
     await performMouseDrag(
       page,
-      portsBox.x + portsBox.width / 2,
-      portsBox.y + portsBox.height / 2,
-      portsBox.x - 320,
-      portsBox.y + 320,
+      portsBeforeBox.x + portsBeforeBox.width / 2,
+      portsBeforeBox.y + portsBeforeBox.height / 2,
+      portsBeforeBox.x - E2E_CONSTANTS.SCRAMBLE_DRAG_OFFSET_PX,
+      portsBeforeBox.y + E2E_CONSTANTS.SCRAMBLE_DRAG_OFFSET_PX,
     );
     await portsShell.getByRole("button", { name: E2E_CONSTANTS.UNLOCK_BADGE_ARIA }).click();
     await expect(portsShell).toHaveAttribute("data-locked", "false");
+    const scrambledBox = await requireBoundingBox(portsShell);
+    expect(Math.abs(scrambledBox.x - portsBeforeBox.x)).toBeGreaterThan(
+      E2E_CONSTANTS.DRAG_MOVE_MIN_SHIFT_X_PX,
+    );
 
     await page.getByRole("button", { name: E2E_CONSTANTS.EDIT_BEAUTIFY_ARIA }).click();
     const editStatus = page.getByRole("status");
     await expect(editStatus).toBeVisible();
     await expect(editStatus).toContainText(E2E_CONSTANTS.EXPECTED_REVIEW_SCORE_TEXT);
     await page.getByRole("button", { name: E2E_CONSTANTS.EDIT_DONE_ARIA }).click();
-    await assertCleanBentoLayout(page, lockMapBefore);
+
+    await assertLockedSnapshotsUnchanged(page, lockedAnchorBefore);
+    await expect(portsShell).toHaveAttribute("data-locked", "false");
+    const restoredPortsBox = await requireBoundingBox(portsShell);
+    expect(Math.abs(restoredPortsBox.x - portsBeforeBox.x)).toBeLessThanOrEqual(
+      E2E_CONSTANTS.RAIL_ALIGN_TOLERANCE_PX,
+    );
+    expect(Math.abs(restoredPortsBox.y - portsBeforeBox.y)).toBeLessThanOrEqual(
+      E2E_CONSTANTS.RAIL_ALIGN_TOLERANCE_PX,
+    );
+    await assertCleanBentoLayout(page, buildExpectedLockMap([E2E_CONSTANTS.PROJECT_WIDGET_ID]));
   });
 
   test("supports smooth Quick Look, Finder, and Copy clicks on 2x2 narrow InboxDockWidget", async ({
@@ -307,6 +327,16 @@ test.describe("SmartDesktop Smart Prompt Bar and Sandbox Micro-Widgets E2E", () 
       });
   });
 });
+
+/** 根据预期已锁定组件标识列表构造五组件桌面锁定状态字典。 */
+function buildExpectedLockMap(lockedIds: readonly string[]): Record<string, string> {
+  const lockedSet = new Set(lockedIds);
+  const map: Record<string, string> = {};
+  for (const id of E2E_CONSTANTS.ALL_FIXTURE_WIDGET_IDS) {
+    map[id] = lockedSet.has(id) ? "true" : "false";
+  }
+  return map;
+}
 
 /** 读取当前桌面全部活跃小组件的锁定状态字典供重排前后比对。 */
 async function readWidgetLockMap(page: Page): Promise<Record<string, string>> {

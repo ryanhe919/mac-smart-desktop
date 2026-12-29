@@ -105,4 +105,12 @@ export const E2E_CONSTANTS = {
   INBOX_FINDER_BTN_ARIA: "在 Finder 中打开 Screenshot 2026-12-29 at 11.42.10.png", // 窄方砖首条文件浮囊 Finder 按钮无障碍标签
   INBOX_COPY_BTN_ARIA: "复制 Screenshot 2026-12-29 at 11.42.10.png", // 窄方砖首条文件浮囊复制路径按钮无障碍标签
   RAIL_ALIGN_TOLERANCE_PX: 2.0, // 验证 4-4-4 双轨左右边缘齐平允许的亚像素误差
+  SCRAMBLE_DRAG_OFFSET_PX: 320, // 局部美化回归测试拖乱未锁定组件使用的像素位移步长
+  ALL_FIXTURE_WIDGET_IDS: [
+    "w-project-pods",
+    "w-dev-ports",
+    "w-context-brief",
+    "w-inbox-dock",
+    "w-quick-note",
+  ] as const, // 共享夹具五张活跃小组件完整标识列表
 } as const;

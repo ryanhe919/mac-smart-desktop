@@ -187,7 +187,7 @@ struct LayoutAestheticAndAILayoutTests {
         #expect(hasAnyOverlap(Array(fullMap.values)) == false)
     }
 
-    /// 验证 applyAILayout 在 allowMovingLocked 为假时绝对不动锁点并在为真时保留状态落盘 SQLite。
+    /// 验证 applyAILayout 在局部整理时绝对保锁不动，全桌重排后 AI 放置组件默认解锁且保留内容落盘 SQLite。
     @Test
     @MainActor
     func applyAILayoutEnforcesLockContractAndPersistsFullRepackToSQLite() throws {
@@ -195,6 +195,8 @@ struct LayoutAestheticAndAILayoutTests {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let service = try DesktopStateService(database: try SQLiteDatabase(url: dbURL))
+        _ = try service.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: true)
+        _ = try service.setLocked(widgetId: M1SeedConstants.quickNoteId, locked: true)
         let lockedNoteBefore = try #require(service.widget(id: M1SeedConstants.quickNoteId))
         let lockedPodsBefore = try #require(service.widget(id: M1SeedConstants.projectPodsId))
         let unlockedPortsBefore = try #require(service.widget(id: M1SeedConstants.devPortsId))
@@ -208,10 +210,13 @@ struct LayoutAestheticAndAILayoutTests {
             allowMovingLocked: false,
             updatedAtMs: CoreTestConstants.aiLayoutUpdatedAtMs
         )
-        #expect(protectedSnap.widgets.first { $0.id == M1SeedConstants.projectPodsId }?.grid == lockedPodsBefore.grid)
-        #expect(protectedSnap.widgets.first { $0.id == M1SeedConstants.quickNoteId }?.grid == lockedNoteBefore.grid)
+        let keptPods = try #require(protectedSnap.widgets.first { $0.id == M1SeedConstants.projectPodsId })
+        let keptNote = try #require(protectedSnap.widgets.first { $0.id == M1SeedConstants.quickNoteId })
+        #expect(keptPods.grid == lockedPodsBefore.grid && keptPods.locked)
+        #expect(keptNote.grid == lockedNoteBefore.grid && keptNote.locked)
         let movedPorts = try #require(protectedSnap.widgets.first { $0.id == M1SeedConstants.devPortsId })
         #expect(movedPorts.grid == GridRect(x: 8, y: 4, w: 4, h: 2))
+        #expect(movedPorts.locked == false)
         #expect(movedPorts.version == unlockedPortsBefore.version + 1)
 
         _ = try service.applyAILayout(
@@ -220,14 +225,15 @@ struct LayoutAestheticAndAILayoutTests {
             updatedAtMs: CoreTestConstants.aiLayoutUpdatedAtMs + 100
         )
         let reopened = try DesktopStateService(database: try SQLiteDatabase(url: dbURL))
+        #expect(reopened.currentSnapshot().widgets.allSatisfy { !$0.locked })
         let persistedNote = try #require(reopened.widget(id: M1SeedConstants.quickNoteId))
         let persistedPods = try #require(reopened.widget(id: M1SeedConstants.projectPodsId))
         #expect(persistedNote.grid == GridRect(x: 2, y: 2, w: 2, h: 2))
-        #expect(persistedNote.locked == lockedNoteBefore.locked)
+        #expect(persistedNote.locked == false)
         #expect(persistedNote.state == lockedNoteBefore.state)
         #expect(persistedNote.userPrompt == lockedNoteBefore.userPrompt)
         #expect(persistedPods.grid == GridRect(x: 8, y: 0, w: 4, h: 3))
-        #expect(persistedPods.locked == lockedPodsBefore.locked)
+        #expect(persistedPods.locked == false)
     }
 
     /// 验证 applyAILayout 在单一边界拒绝越界坐标与重叠排布且保持已存快照无污染。

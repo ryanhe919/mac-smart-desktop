@@ -158,11 +158,13 @@ struct VisualCritiqueAndAILayoutTests {
         #expect(createRes.snapshot.widgets.count == initialCount + 1)
     }
 
-    /// 验证 AILayoutDesignService 两轮精修择优提交高分方案、拒绝次轮劣化并保留锁定标记。
+    /// 验证 AILayoutDesignService 两轮精修择优提交高分方案、拒绝次轮劣化且全桌重排后解锁保留内容。
     @Test
     @MainActor
     func aiLayoutDesignServiceRefinesTwoRoundsMonotonicallyCommitsBestAndPreservesLocks() async throws {
         let stateImproved = try makeStateService()
+        _ = try stateImproved.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: true)
+        _ = try stateImproved.setLocked(widgetId: M1SeedConstants.quickNoteId, locked: true)
         let lockedBefore = captureLockedMeta(in: stateImproved)
         let diagnostics = DiagnosticsRecorder()
         let png = Data(LLMTestConstants.samplePNGBytes)
@@ -182,8 +184,9 @@ struct VisualCritiqueAndAILayoutTests {
         )
         let res1 = try await improveSvc.designLayout(requestId: "r-improve", prompt: LLMTestConstants.layoutFullRearrangePrompt, onStatus: { _ in })
         #expect(res1.snapshot.widgets.first { $0.id == M1SeedConstants.projectPodsId }?.grid == GridRect(x: 8, y: 0, w: 4, h: 3))
+        #expect(res1.snapshot.widgets.allSatisfy { !$0.locked })
         #expect(diagnostics.snapshot().visualReviews.last?.rounds == 2)
-        try assertLockedMetaPreserved(lockedBefore, in: stateImproved)
+        try assertUnlockedAndContentPreserved(lockedBefore, in: stateImproved)
 
         let stateMonotonic = try makeStateService()
         let regressProvider = TaskScriptedProvider(
@@ -203,11 +206,13 @@ struct VisualCritiqueAndAILayoutTests {
         #expect(res2.snapshot.widgets.first { $0.id == M1SeedConstants.inboxDockId }?.grid == GridRect(x: 9, y: 2, w: 2, h: 2))
     }
 
-    /// 验证模型失败自动回退确定性 Bento 重排以及默认整理指令绝对保护已锁定锚点坐标。
+    /// 验证模型失败自动回退确定性 Bento 重排以及默认局部整理绝对保护已锁定锚点坐标与锁态。
     @Test
     @MainActor
     func aiLayoutDesignServiceFallsBackToDeterministicBentoAndProtectsLockedAnchors() async throws {
         let stateFallback = try makeStateService()
+        _ = try stateFallback.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: true)
+        let fallbackAnchorBefore = try #require(stateFallback.widget(id: M1SeedConstants.projectPodsId))
         let offlineGateway = makeCLIOnlyGateway(primary: TaskScriptedProvider(id: LLMConstants.providerIdAntigravity, queues: [:]))
         let fallbackSvc = AILayoutDesignService(
             store: stateFallback,
@@ -217,14 +222,18 @@ struct VisualCritiqueAndAILayoutTests {
         let collector = ReviewStatusCollector()
         let fallbackRes = try await fallbackSvc.designLayout(
             requestId: "r-fallback",
-            prompt: LLMTestConstants.layoutFullRearrangePrompt,
+            prompt: LLMTestConstants.layoutGentleTidyPrompt,
             onStatus: { collector.append($0) }
         )
         #expect(fallbackRes.widgetId == CoreConstants.layoutPlanTargetWidgetId)
         #expect(collector.events.last?.state == .ready)
+        let fallbackAnchorAfter = try #require(fallbackRes.snapshot.widgets.first { $0.id == M1SeedConstants.projectPodsId })
+        #expect(fallbackAnchorAfter.grid == fallbackAnchorBefore.grid && fallbackAnchorAfter.locked)
         #expect(LayoutAestheticEvaluator.evaluate(grid: fallbackRes.snapshot.grid, widgets: fallbackRes.snapshot.widgets).overallScore >= CoreConstants.aestheticPassThreshold)
 
         let stateProtected = try makeStateService()
+        _ = try stateProtected.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: true)
+        _ = try stateProtected.setLocked(widgetId: M1SeedConstants.quickNoteId, locked: true)
         let podsBefore = try #require(stateProtected.widget(id: M1SeedConstants.projectPodsId))
         let noteBefore = try #require(stateProtected.widget(id: M1SeedConstants.quickNoteId))
         let greedyGateway = makeCLIOnlyGateway(primary: TaskScriptedProvider(
@@ -241,11 +250,13 @@ struct VisualCritiqueAndAILayoutTests {
             prompt: LLMTestConstants.layoutGentleTidyPrompt,
             onStatus: { _ in }
         )
-        #expect(protectedRes.snapshot.widgets.first { $0.id == M1SeedConstants.projectPodsId }?.grid == podsBefore.grid)
-        #expect(protectedRes.snapshot.widgets.first { $0.id == M1SeedConstants.quickNoteId }?.grid == noteBefore.grid)
+        let podsAfter = try #require(protectedRes.snapshot.widgets.first { $0.id == M1SeedConstants.projectPodsId })
+        let noteAfter = try #require(protectedRes.snapshot.widgets.first { $0.id == M1SeedConstants.quickNoteId })
+        #expect(podsAfter.grid == podsBefore.grid && podsAfter.locked)
+        #expect(noteAfter.grid == noteBefore.grid && noteAfter.locked)
     }
 
-    /// 验证七组件五十八格全锁桌面重排时突破六十五分限制并在首轮达标收敛同时完整保留锁态。
+    /// 验证七组件五十八格全锁桌面重排时突破六十五分限制并在首轮达标收敛同时统一置为未锁定。
     @Test
     @MainActor
     func aiLayoutDesignServiceBreaksSixtyFiveCapAndConvergesRoundOneOnSevenLockedDesktop() async throws {
@@ -281,7 +292,7 @@ struct VisualCritiqueAndAILayoutTests {
         #expect(review.overallScore >= CoreConstants.aestheticPassThreshold)
         #expect(provider.requests().filter { $0.taskKind == .layoutPlan }.count == 1)
         #expect(result.snapshot.widgets.count == LLMTestConstants.sevenLockedWidgetCount)
-        #expect(result.snapshot.widgets.allSatisfy { $0.locked })
+        #expect(result.snapshot.widgets.allSatisfy { !$0.locked })
         #expect(result.snapshot.widgets.first { $0.id == LLMTestConstants.sevenLockedSecondLeftId }?.grid == GridRect(x: 0, y: 3, w: 4, h: 2))
         #expect(result.snapshot.widgets.first { $0.id == LLMTestConstants.sevenLockedSecondRightId }?.grid == GridRect(x: 8, y: 3, w: 4, h: 2))
         #expect(collector.events.last?.state == .ready)
@@ -401,15 +412,16 @@ struct VisualCritiqueAndAILayoutTests {
         )
     }
 
-    /// 断言全桌重排后所有原锁定组件的锁态标记、私有状态与提示词完全保持不变。
+    /// 断言全桌重排后所有原锁定组件均解除锁定且私有状态与用户提示词保持完整不变。
     @MainActor
-    private func assertLockedMetaPreserved(
+    private func assertUnlockedAndContentPreserved(
         _ expected: [String: (Bool, [String: JSONValue], String?)],
         in service: DesktopStateService
     ) throws {
+        #expect(!expected.isEmpty)
         for (id, meta) in expected {
             let current = try #require(service.widget(id: id))
-            #expect(current.locked == meta.0)
+            #expect(current.locked == false)
             #expect(current.state == meta.1)
             #expect(current.userPrompt == meta.2)
         }
