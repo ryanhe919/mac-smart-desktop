@@ -1,4 +1,4 @@
-// 实现活跃项目舱小组件模板子类，支持无框透明行、悬浮快捷按钮与双击直开 Finder。
+// 实现活跃项目舱小组件模板子类，支持彩色蓝文件夹单击按钮、常态可见快捷操作与双击直开 Finder。
 import type { ProjectSignalItem, SizeHint, WidgetInstance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
 import { FinderIcon, FolderCodeIcon, TerminalIcon } from "@design-system/Icons";
@@ -9,9 +9,9 @@ import {
   type WidgetRenderContext,
 } from "@widgets/core/BaseWidgetTemplate";
 import type { ReactNode } from "react";
-import { SCHEMA_WIDGET_CONSTANTS } from "./constants";
+import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
 
-/** 渲染单条活跃项目无边框行项、Git 微状态徽章与悬浮 Finder/iTerm2 微按钮。 */
+/** 渲染单条活跃项目无边框行项、左侧彩色蓝文件夹单击按钮与常态可见 Finder/iTerm2 按钮。 */
 function ProjectPodRow({
   project,
   showGitDiff,
@@ -39,7 +39,19 @@ function ProjectPodRow({
       }}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        <FolderCodeIcon size={14} className="shrink-0 sd-text-secondary" />
+        <button
+          type="button"
+          className="sd-folder-btn sd-focus-ring"
+          title={SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_LABEL}
+          aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_FOLDER_ARIA} ${project.name}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpenFinder(project.rootPath);
+          }}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          <FinderIcon size={14} />
+        </button>
         <div className="min-w-0 flex-1">
           <div className="sd-truncate text-[13px] leading-[18px] font-medium sd-text-primary">
             {project.name}
@@ -66,46 +78,58 @@ function ProjectPodRow({
       <div className="sd-widget-row-actions">
         <button
           type="button"
-          className="sd-row-action-btn sd-focus-ring"
+          className="sd-quick-btn sd-quick-btn--finder sd-focus-ring"
+          title={SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_LABEL}
           aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_ARIA} ${project.name}`}
           onClick={(event) => {
             event.stopPropagation();
             onOpenFinder(project.rootPath);
           }}
+          onDoubleClick={(event) => event.stopPropagation()}
         >
-          <FinderIcon size={12} />
-          <span>{SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_LABEL}</span>
+          <FinderIcon size={13} />
         </button>
         <button
           type="button"
-          className="sd-row-action-btn sd-focus-ring"
+          className="sd-quick-btn sd-quick-btn--iterm sd-focus-ring"
+          title={SCHEMA_WIDGET_CONSTANTS.ACTION_ITERM_LABEL}
           aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_ITERM_LABEL} ${project.name}`}
           onClick={(event) => {
             event.stopPropagation();
             onOpenITerm(project.rootPath);
           }}
+          onDoubleClick={(event) => event.stopPropagation()}
         >
-          <TerminalIcon size={12} />
-          <span>{SCHEMA_WIDGET_CONSTANTS.ACTION_ITERM_LABEL}</span>
+          <TerminalIcon size={13} />
         </button>
       </div>
     </li>
   );
 }
 
-/** 渲染活跃项目舱无外框透明列表并响应双击进 Finder 与快捷按钮动作。 */
+/** 渲染活跃项目舱无外框透明列表并响应单击蓝文件夹、双击进 Finder 与快捷按钮动作。 */
 export class ProjectPodsWidget extends BaseWidgetTemplate {
   readonly templateId = "project_pods" as const;
   override readonly defaultSizeHint: SizeHint = "L";
+
+  /** 返回活跃项目舱 Sapphire Blue 液态玻璃微染色。 */
+  override getGlassTintHex(): string {
+    return WIDGET_TINT_PALETTE.PROJECT_PODS;
+  }
+
+  /** 返回活跃项目舱 Sapphire Blue 强调主色。 */
+  override getAccentHex(): string {
+    return WIDGET_TINT_PALETTE.PROJECT_PODS;
+  }
 
   /** 返回活跃项目舱极轻 11px 语义微标文案。 */
   override getEyebrowLabel(_widget: WidgetInstance): string {
     return SCHEMA_WIDGET_CONSTANTS.EYEBROW_PROJECTS;
   }
 
-  /** 返回活跃项目舱语义微标左侧代码文件夹图标。 */
+  /** 返回活跃项目舱语义微标左侧蓝色代码文件夹图标。 */
   override renderEyebrowIcon(): ReactNode {
-    return <FolderCodeIcon size={12} className="shrink-0 sd-text-secondary" />;
+    return <FolderCodeIcon size={12} className="sd-eyebrow-icon-projects shrink-0" />;
   }
 
   /** 向右键上下文菜单首项注入在 Finder 中打开主项目目录动作。 */

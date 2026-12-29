@@ -191,11 +191,11 @@
         },
         "--sd-radius-outer": {
           "$ref": "#/$defs/CssPxLength",
-          "description": "Concentric outer widget card and drawer corner radius (24px)."
+          "description": "Concentric outer widget card and drawer corner radius (22px, aligned with native NSGlassEffectView)."
         },
         "--sd-radius-inner": {
           "$ref": "#/$defs/CssPxLength",
-          "description": "Concentric nested sub-card corner radius (14px = 24px outer - 10px padding)."
+          "description": "Concentric context menu and nested sub-block corner radius (14px = 22px outer - 8px padding)."
         },
         "--sd-radius-pill": {
           "$ref": "#/$defs/CssPxLength",
@@ -226,7 +226,7 @@
           "--sd-success": "#32D74B",
           "--sd-warning": "#FFD60A",
           "--sd-danger": "#FF6961",
-          "--sd-radius-outer": "24px",
+          "--sd-radius-outer": "22px",
           "--sd-radius-inner": "14px",
           "--sd-radius-pill": "9999px",
           "--sd-font-sans": "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"SF Pro Display\", \"Helvetica Neue\", sans-serif",

@@ -75,8 +75,10 @@ public struct HitRegion: Codable, Sendable, Equatable {
     public let id: String?
     public let cornerRadius: Double?
     public let glassStyle: HitRegionGlassStyle?
+    public let tintColor: String?
+    public let isHovered: Bool?
 
-    /// 使用视口坐标、非负宽高及可选原生玻璃同步属性初始化交互热区。
+    /// 使用视口坐标、非负宽高及可选原生玻璃与悬浮同步属性初始化交互热区。
     public init(
         x: Double,
         y: Double,
@@ -84,7 +86,9 @@ public struct HitRegion: Codable, Sendable, Equatable {
         height: Double,
         id: String? = nil,
         cornerRadius: Double? = nil,
-        glassStyle: HitRegionGlassStyle? = nil
+        glassStyle: HitRegionGlassStyle? = nil,
+        tintColor: String? = nil,
+        isHovered: Bool? = nil
     ) {
         self.x = x
         self.y = y
@@ -93,9 +97,11 @@ public struct HitRegion: Codable, Sendable, Equatable {
         self.id = id
         self.cornerRadius = cornerRadius
         self.glassStyle = glassStyle
+        self.tintColor = tintColor
+        self.isHovered = isHovered
     }
 
-    /// 解码并校验交互热区的几何边界与可选原生玻璃同步属性。
+    /// 解码并校验交互热区的几何边界与可选原生玻璃及悬浮同步属性。
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let decodedX = try container.decode(Double.self, forKey: .x)
@@ -113,7 +119,13 @@ public struct HitRegion: Codable, Sendable, Equatable {
         }
         let decodedId = try container.decodeIfPresent(String.self, forKey: .id)
         let decodedRadius = try container.decodeIfPresent(Double.self, forKey: .cornerRadius)
-        try Self.validateOptionalAttributes(id: decodedId, cornerRadius: decodedRadius, in: container)
+        let decodedTintColor = try container.decodeIfPresent(String.self, forKey: .tintColor)
+        try Self.validateOptionalAttributes(
+            id: decodedId,
+            cornerRadius: decodedRadius,
+            tintColor: decodedTintColor,
+            in: container
+        )
         x = decodedX
         y = decodedY
         width = decodedWidth
@@ -121,12 +133,15 @@ public struct HitRegion: Codable, Sendable, Equatable {
         id = decodedId
         cornerRadius = decodedRadius
         glassStyle = try container.decodeIfPresent(HitRegionGlassStyle.self, forKey: .glassStyle)
+        tintColor = decodedTintColor
+        isHovered = try container.decodeIfPresent(Bool.self, forKey: .isHovered)
     }
 
-    /// 校验交互热区可选标识长度与可选圆角数值是否满足协议范围约束。
+    /// 校验交互热区可选标识长度、圆角范围与六位十六进制微染色值格式。
     private static func validateOptionalAttributes(
         id: String?,
         cornerRadius: Double?,
+        tintColor: String?,
         in container: KeyedDecodingContainer<CodingKeys>
     ) throws {
         if let id, id.isEmpty || id.count > CoreConstants.maxHitRegionIdLength {
@@ -144,6 +159,15 @@ public struct HitRegion: Codable, Sendable, Equatable {
                 debugDescription: "HitRegion cornerRadius out of bounds"
             )
         }
+        if let tintColor,
+           tintColor.count != CoreConstants.hexColorLength
+               || tintColor.range(of: CoreConstants.hexColorRegexPattern, options: .regularExpression) == nil {
+            throw DecodingError.dataCorruptedError(
+                forKey: .tintColor,
+                in: container,
+                debugDescription: "HitRegion tintColor must match #RRGGBB"
+            )
+        }
     }
 
     /// 定义交互热区编解码使用的 JSON 字段键名。
@@ -155,6 +179,8 @@ public struct HitRegion: Codable, Sendable, Equatable {
         case id
         case cornerRadius
         case glassStyle
+        case tintColor
+        case isHovered
     }
 }
 

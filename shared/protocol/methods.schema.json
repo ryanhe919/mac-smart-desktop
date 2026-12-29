@@ -48,6 +48,14 @@
           "type": "string",
           "enum": ["clear", "regular", "none"],
           "description": "Native glass backdrop style behind this hit region: 'clear' or 'regular' mounts NSGlassEffectView (or NSVisualEffectView fallback); 'none' intercepts clicks without glass."
+        },
+        "tintColor": {
+          "$ref": "../widget-schema/theme-tokens.schema.json#/$defs/HexColor",
+          "description": "Optional 6-digit sRGB hex color (e.g. #0A84FF) applied at low alpha to native NSGlassEffectView.tintColor for subtle colored Liquid Glass."
+        },
+        "isHovered": {
+          "type": "boolean",
+          "description": "Desktop-mode pointer hover flag; when true (not dragging and reducedMotion is false), Native smoothly scales the unscaled base rect around its center by 1.02x in sync with the Web card without double-scaling."
         }
       }
     },

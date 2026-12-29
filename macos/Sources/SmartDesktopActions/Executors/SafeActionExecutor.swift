@@ -59,30 +59,16 @@ public final class SafeActionExecutor: SafeActionExecuting {
         }
     }
 
-    /// 通过安全转义后的 AppleScript 在 iTerm2 中新建或激活标签页并切换至目标目录。
+    /// 在 iTerm2 中直接打开目标工作目录，未安装时回退系统终端。
     private func openInITerm2(at directoryURL: URL) throws {
         let workspace = NSWorkspace.shared
-        guard workspace.urlForApplication(withBundleIdentifier: ActionsConstants.iTerm2BundleId) != nil else {
+        guard let iTerm2URL = workspace.urlForApplication(
+            withBundleIdentifier: ActionsConstants.iTerm2BundleId
+        ) else {
             try openInFallbackTerminal(at: directoryURL)
             return
         }
-        let quotedPath = ActionPathGuard.posixShellSingleQuoted(directoryURL.path)
-        let cdCommand = "\(ActionsConstants.cdCommandPrefix)\(quotedPath)"
-        let escapedCommand = ActionPathGuard.appleScriptStringEscaped(cdCommand)
-        let scriptSource = ActionsConstants.iTerm2OpenScriptTemplate.replacingOccurrences(
-            of: ActionsConstants.iTerm2CommandPlaceholder,
-            with: escapedCommand
-        )
-        guard let script = NSAppleScript(source: scriptSource) else {
-            throw SmartDesktopError.actionFailed("Failed compiling iTerm2 AppleScript")
-        }
-        var errorInfo: NSDictionary?
-        script.executeAndReturnError(&errorInfo)
-        if let errorInfo {
-            let reason = (errorInfo[ActionsConstants.appleScriptErrorMessageKey] as? String) ?? "AppleScript error"
-            logger.warning("iTerm2 automation failed: \(reason, privacy: .public)")
-            throw SmartDesktopError.actionFailed("Failed opening directory in iTerm2: \(reason)")
-        }
+        workspace.open([directoryURL], withApplicationAt: iTerm2URL, configuration: NSWorkspace.OpenConfiguration())
         logger.info("Opened directory in iTerm2")
     }
 

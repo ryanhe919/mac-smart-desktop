@@ -6,6 +6,7 @@ import {
   BRIDGE_ERROR_CODES,
   BRIDGE_EVENT_TOPICS,
   BRIDGE_METHODS,
+  HIT_REGION_GLASS_STYLES,
   PLANNER_STATES,
   SIGNAL_TOPICS,
   WALLPAPER_TONES,
@@ -20,6 +21,7 @@ import type {
   EmptyObject,
   GridConfig,
   GridRect,
+  HitRegion,
   KnownBridgeEvent,
   PlannerStatusPayload,
   SafeAction,
@@ -123,15 +125,45 @@ export function isSafeAction(value: unknown): value is SafeAction {
   }
 }
 
+/** 校验任意值是否为合法的 6 位十六进制 sRGB 颜色字符串。 */
+export function isHexColor(value: unknown): value is string {
+  return typeof value === "string" && BRIDGE_CONSTANTS.HEX_COLOR_PATTERN.test(value);
+}
+
+/** 校验任意值是否为符合协议契约的原生交互热区与玻璃背板描述对象。 */
+export function isHitRegion(value: unknown): value is HitRegion {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const hasGeometry =
+    isFiniteNumber(value.x) &&
+    isFiniteNumber(value.y) &&
+    isFiniteNumber(value.width) &&
+    value.width >= 0 &&
+    isFiniteNumber(value.height) &&
+    value.height >= 0;
+  const hasId =
+    value.id === undefined ||
+    (isNonEmptyString(value.id) && value.id.length <= BRIDGE_CONSTANTS.MAX_ID_LENGTH);
+  const hasRadius =
+    value.cornerRadius === undefined ||
+    (isFiniteNumber(value.cornerRadius) &&
+      value.cornerRadius >= 0 &&
+      value.cornerRadius <= BRIDGE_CONSTANTS.MAX_CORNER_RADIUS_PX);
+  const hasStyle =
+    value.glassStyle === undefined || isOneOf(value.glassStyle, HIT_REGION_GLASS_STYLES);
+  const hasTint = value.tintColor === undefined || isHexColor(value.tintColor);
+  const hasHovered = value.isHovered === undefined || typeof value.isHovered === "boolean";
+  return hasGeometry && hasId && hasRadius && hasStyle && hasTint && hasHovered;
+}
+
 /** 校验任意值是否为合法的原生 ThemeState 载荷。 */
 export function isThemeState(value: unknown): value is ThemeState {
   if (!isRecord(value)) {
     return false;
   }
   const hasAppearance = isOneOf(value.appearance, APPEARANCES);
-  const hasAccent =
-    typeof value.accentColor === "string" &&
-    BRIDGE_CONSTANTS.HEX_COLOR_PATTERN.test(value.accentColor);
+  const hasAccent = isHexColor(value.accentColor);
   const hasTone = isOneOf(value.wallpaperTone, WALLPAPER_TONES);
   const hasLuminance =
     isFiniteNumber(value.wallpaperLuminance) &&

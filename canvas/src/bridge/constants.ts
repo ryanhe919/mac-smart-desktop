@@ -16,6 +16,7 @@ export const BRIDGE_CONSTANTS = {
   HEX_COLOR_PATTERN: /^#[0-9A-Fa-f]{6}$/, // 6 位十六进制 sRGB 颜色校验正则
   HTTP_URL_PATTERN: /^https?:\/\/.+/, // 允许在浏览器打开的 HTTP 或 HTTPS 地址校验正则
   MAX_ID_LENGTH: 128, // 协议标识符最大字符长度上限
+  MAX_CORNER_RADIUS_PX: 9999, // 热区圆角值最大允许像素上限
   MAX_URL_LENGTH: 2048, // 安全动作 URL 参数最大字符长度上限
   MAX_COPY_TEXT_LENGTH: 16384, // 剪贴板写入动作文本最大字符长度上限
   MAX_MOCK_ACTION_HISTORY: 100, // Mock 模式最多保留的安全动作历史记录条数

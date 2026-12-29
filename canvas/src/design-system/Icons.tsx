@@ -347,6 +347,70 @@ export function ArchiveIcon({ size = 14, className }: IconProps) {
   );
 }
 
+/** 渲染截图类文件彩色芯片使用的相框线性图标。 */
+export function ImageFileIcon({ size = 13, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="2" y="2.5" width="12" height="11" rx="2" />
+      <circle cx="5.6" cy="6" r="1.1" />
+      <path d="M2.5 11.5 6 8.2 8.8 10.6 10.8 8.8 13.5 11.5" />
+    </svg>
+  );
+}
+
+/** 渲染 PDF 文档类文件彩色芯片使用的折角文档线性图标。 */
+export function DocumentFileIcon({ size = 13, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M4 2.5h5.2L12.5 5.8v7.7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z" />
+      <path d="M9 2.5v3.5h3.5M5.5 8.5h5M5.5 11h3.5" />
+    </svg>
+  );
+}
+
+/** 渲染通用下载文件彩色芯片使用的文件线性图标。 */
+export function GenericFileIcon({ size = 13, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M4 2.5h5.2L12.5 5.8v7.7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z" />
+      <path d="M9 2.5v3.5h3.5" />
+    </svg>
+  );
+}
+
 /** 渲染编辑态小组件右下角贴合外圆角几何的 90 度同心圆弧缩放手柄图形。 */
 export function ResizeArcIcon({ className }: { className?: string }) {
   return (

@@ -57,6 +57,7 @@ interface DesktopCanvasContentProps {
   onOpenMenu: (widgetId: string, anchor: ContextMenuAnchor) => void;
   onCloseMenu: () => void;
   onSnapPreviewChange: (preview: GridRect | null) => void;
+  onHoverChange: (widgetId: string, isHovered: boolean) => void;
   onSyncHitRegions: () => void;
   onSetDragging: (isDragging: boolean) => void;
   onNotifyToast: (message: string) => void;
@@ -204,6 +205,7 @@ function WidgetGridLayer(props: DesktopCanvasContentProps) {
           onRefreshSignals={props.onRefreshSignals}
           onCommitPlacement={props.onCommitPlacement}
           onSnapPreviewChange={props.onSnapPreviewChange}
+          onHoverChange={props.onHoverChange}
           onSyncHitRegions={props.onSyncHitRegions}
           onSetDragging={props.onSetDragging}
           onNotifyToast={props.onNotifyToast}
@@ -297,6 +299,10 @@ export function App({ bridgeClient }: AppProps) {
     [state.setEditMode],
   );
 
+  const handleWidgetHoverChange = useCallback((): void => {
+    hitRegionSync.syncNow();
+  }, [hitRegionSync.syncNow]);
+
   useCanvasEscapeKey(
     state.isEditMode,
     state.snapshot?.windowMode === "hud",
@@ -345,6 +351,7 @@ export function App({ bridgeClient }: AppProps) {
           onOpenMenu={(widgetId, anchor) => setMenuState({ widgetId, anchor })}
           onCloseMenu={() => setMenuState(null)}
           onSnapPreviewChange={setSnapPreview}
+          onHoverChange={handleWidgetHoverChange}
           onSyncHitRegions={hitRegionSync.syncNow}
           onSetDragging={hitRegionSync.setDragging}
           onNotifyToast={showToast}

@@ -78,6 +78,8 @@ export interface HitRegion {
   id?: string;
   cornerRadius?: number;
   glassStyle?: HitRegionGlassStyle;
+  tintColor?: string;
+  isHovered?: boolean;
 }
 
 /** Mock Bridge 记录的单次安全动作执行快照。 */

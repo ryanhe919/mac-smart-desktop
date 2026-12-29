@@ -8,8 +8,12 @@ import {
   type PointerEventHandler,
   type ReactNode,
   type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { CANVAS_CONSTANTS } from "../../constants";
 import type { BaseWidgetTemplate, WidgetActionContext } from "./BaseWidgetTemplate";
@@ -40,6 +44,7 @@ export interface WidgetHostProps {
   onRefreshSignals: () => Promise<void>;
   onCommitPlacement: (widgetId: string, grid: GridRect, locked: boolean) => void;
   onSnapPreviewChange: (preview: GridRect | null) => void;
+  onHoverChange?: (widgetId: string, isHovered: boolean) => void;
   onSyncHitRegions: () => void;
   onSetDragging: (isDragging: boolean) => void;
   onNotifyToast: (message: string) => void;
@@ -179,11 +184,12 @@ function buildShellStyle(
   return base;
 }
 
-/** 计算玻璃卡片外壳在不同编辑与交互状态下的样式类名组合。 */
+/** 计算玻璃卡片外壳在不同编辑、悬浮与交互状态下的样式类名组合。 */
 function buildSurfaceClassName(
   isEditing: boolean,
   locked: boolean,
   isInteracting: boolean,
+  isHovered: boolean,
 ): string {
   const editClass = isEditing
     ? locked
@@ -196,27 +202,118 @@ function buildSurfaceClassName(
     "pointer-events-auto flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden p-[14px]",
     editClass,
     isInteracting ? "sd-widget-dragging" : "",
+    isHovered ? "sd-widget-hovered" : "",
   ]
     .filter(Boolean)
     .join(" ");
 }
 
-/** 渲染无冗余窗口标题栏的 Apple 原生桌面小组件通用宿主外壳。 */
-export function WidgetHost(props: WidgetHostProps) {
-  const { widget, signals, registry, isEditing, isPending } = props;
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  const actionContext: WidgetActionContext = useMemo(
+/** 管理桌面常态小组件指针悬浮状态并在变更后立即同步原生热区。 */
+function useDesktopHoverState(
+  widgetId: string,
+  isEditing: boolean,
+  isInteracting: boolean,
+  onHoverChange: ((widgetId: string, isHovered: boolean) => void) | undefined,
+  onSyncHitRegions: () => void,
+): {
+  isDesktopHovered: boolean;
+  handleMouseEnter: MouseEventHandler<HTMLDivElement>;
+  handleMouseLeave: MouseEventHandler<HTMLDivElement>;
+} {
+  const [isHovered, setIsHovered] = useState<boolean>(false);
+  const prevEffectiveRef = useRef<boolean>(false);
+  const isDesktopHovered = isHovered && !isEditing && !isInteracting;
+
+  useEffect(() => {
+    if (isEditing || isInteracting) {
+      setIsHovered(false);
+    }
+  }, [isEditing, isInteracting]);
+
+  useLayoutEffect(() => {
+    if (prevEffectiveRef.current === isDesktopHovered) {
+      return;
+    }
+    prevEffectiveRef.current = isDesktopHovered;
+    if (onHoverChange !== undefined) {
+      onHoverChange(widgetId, isDesktopHovered);
+    } else {
+      onSyncHitRegions();
+    }
+  }, [isDesktopHovered, widgetId, onHoverChange, onSyncHitRegions]);
+
+  const handleMouseEnter = useCallback(() => {
+    if (!isEditing && !isInteracting) {
+      setIsHovered(true);
+    }
+  }, [isEditing, isInteracting]);
+
+  const handleMouseLeave = useCallback(() => {
+    setIsHovered(false);
+  }, []);
+
+  return { isDesktopHovered, handleMouseEnter, handleMouseLeave };
+}
+
+/** 渲染编辑态小组件左上角锁定圆标与右下角缩放手柄组合控件。 */
+function WidgetEditControls({
+  title,
+  locked,
+  isEditing,
+  isPending,
+  isResizing,
+  onToggleLock,
+  onResizePointerDown,
+}: {
+  title: string;
+  locked: boolean;
+  isEditing: boolean;
+  isPending: boolean;
+  isResizing: boolean;
+  onToggleLock: () => void;
+  onResizePointerDown: PointerEventHandler<HTMLButtonElement>;
+}) {
+  if (!isEditing) {
+    return null;
+  }
+  return (
+    <>
+      <EditLockBadge locked={locked} disabled={isPending} onToggle={onToggleLock} />
+      {!locked ? (
+        <EditResizeHandle
+          title={title}
+          isResizing={isResizing}
+          onPointerDown={onResizePointerDown}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** 构造绑定当前小组件标识的模板动作与持久化回调上下文。 */
+function useWidgetActionContext(props: WidgetHostProps): WidgetActionContext {
+  const { widget, signals, onInvokeAction, onUpdateState, onRefreshSignals } = props;
+  return useMemo(
     () => ({
       widget,
       signals,
-      invokeAction: (action) => props.onInvokeAction(widget.id, action),
-      updateState: (statePatch) => props.onUpdateState(widget.id, statePatch),
-      refreshSignals: props.onRefreshSignals,
+      invokeAction: (action) => onInvokeAction(widget.id, action),
+      updateState: (statePatch) => onUpdateState(widget.id, statePatch),
+      refreshSignals: onRefreshSignals,
     }),
-    [widget, signals, props.onInvokeAction, props.onUpdateState, props.onRefreshSignals],
+    [widget, signals, onInvokeAction, onUpdateState, onRefreshSignals],
   );
+}
+
+/** 渲染无冗余窗口标题栏的 Apple 原生桌面小组件通用宿主外壳。 */
+export function WidgetHost(props: WidgetHostProps) {
+  const { widget, registry, isEditing, isPending } = props;
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const actionContext = useWidgetActionContext(props);
   const template =
     widget.renderMode === "schema" ? registry.resolve(widget.spec.template) : undefined;
+  const tintHex = template?.getGlassTintHex() ?? null;
+  const accentHex = template?.getAccentHex() ?? null;
   const gestures = useWidgetGestures({
     widget,
     allWidgets: props.allWidgets,
@@ -230,45 +327,61 @@ export function WidgetHost(props: WidgetHostProps) {
     onCommitPlacement: props.onCommitPlacement,
     onNotifyToast: props.onNotifyToast,
   });
-  const handleContextMenu: MouseEventHandler<HTMLElement> = (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    props.onOpenContextMenu(widget.id, { x: event.clientX, y: event.clientY });
-  };
-  const handleDoubleClick: MouseEventHandler<HTMLElement> = () => {
-    if (!isEditing) {
-      template?.handlePrimaryDoubleClick?.(actionContext);
-    }
-  };
+  const hover = useDesktopHoverState(
+    widget.id,
+    isEditing,
+    gestures.isInteracting,
+    props.onHoverChange,
+    props.onSyncHitRegions,
+  );
   const { eyebrowLabel, bodyNode } = resolveWidgetPresentation(
     widget,
     template,
     actionContext,
     isEditing,
   );
+  const glassStyle = gestures.isInteracting
+    ? WIDGET_CORE_CONSTANTS.GLASS_STYLE_DRAGGING
+    : WIDGET_CORE_CONSTANTS.GLASS_STYLE_IDLE;
 
   return (
     <div
       ref={cardRef}
       data-widget-id={widget.id}
       data-locked={String(widget.locked)}
+      data-hit-region="true"
+      data-hit-id={widget.id}
+      data-corner-radius={String(WIDGET_CORE_CONSTANTS.OUTER_CORNER_RADIUS_PX)}
+      data-glass-style={glassStyle}
+      data-tint-color={tintHex ?? undefined}
+      data-hovered={String(hover.isDesktopHovered)}
       className={gestures.isInteracting ? "sd-widget-shell sd-widget-dragging" : "sd-widget-shell"}
       style={buildShellStyle(widget.grid, gestures.dragOffset, gestures.resizeSize)}
+      onMouseEnter={hover.handleMouseEnter}
+      onMouseLeave={hover.handleMouseLeave}
     >
       <GlassSurface
         tier={gestures.isInteracting ? "regular" : "subtle"}
-        hitRegion={true}
-        hitId={widget.id}
-        cornerRadius={WIDGET_CORE_CONSTANTS.OUTER_CORNER_RADIUS_PX}
-        glassStyle={
-          gestures.isInteracting
-            ? WIDGET_CORE_CONSTANTS.GLASS_STYLE_DRAGGING
-            : WIDGET_CORE_CONSTANTS.GLASS_STYLE_IDLE
-        }
+        tintColor={tintHex}
+        accentColor={accentHex}
+        hitRegion={false}
         ariaLabel={widget.title}
-        className={buildSurfaceClassName(isEditing, widget.locked, gestures.isInteracting)}
-        onContextMenu={handleContextMenu}
-        onDoubleClick={handleDoubleClick}
+        className={buildSurfaceClassName(
+          isEditing,
+          widget.locked,
+          gestures.isInteracting,
+          hover.isDesktopHovered,
+        )}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          props.onOpenContextMenu(widget.id, { x: event.clientX, y: event.clientY });
+        }}
+        onDoubleClick={() => {
+          if (!isEditing) {
+            template?.handlePrimaryDoubleClick?.(actionContext);
+          }
+        }}
         onPointerDown={gestures.handleCardPointerDown}
       >
         {eyebrowLabel !== null ? (
@@ -284,20 +397,15 @@ export function WidgetHost(props: WidgetHostProps) {
           {bodyNode}
         </div>
       </GlassSurface>
-      {isEditing ? (
-        <EditLockBadge
-          locked={widget.locked}
-          disabled={isPending}
-          onToggle={() => props.onToggleLock(widget.id)}
-        />
-      ) : null}
-      {isEditing && !widget.locked ? (
-        <EditResizeHandle
-          title={widget.title}
-          isResizing={gestures.isResizing}
-          onPointerDown={gestures.handleResizePointerDown}
-        />
-      ) : null}
+      <WidgetEditControls
+        title={widget.title}
+        locked={widget.locked}
+        isEditing={isEditing}
+        isPending={isPending}
+        isResizing={gestures.isResizing}
+        onToggleLock={() => props.onToggleLock(widget.id)}
+        onResizePointerDown={gestures.handleResizePointerDown}
+      />
     </div>
   );
 }

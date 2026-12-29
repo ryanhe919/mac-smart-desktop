@@ -1,5 +1,5 @@
 // 采集画布中所有活跃交互元素的视口矩形与原生玻璃属性并以防抖方式同步至原生层。
-import { HIT_REGION_GLASS_STYLES } from "@bridge/constants";
+import { BRIDGE_CONSTANTS, HIT_REGION_GLASS_STYLES } from "@bridge/constants";
 import type { CanvasUpdateHitRegionsParams, HitRegion, HitRegionGlassStyle } from "@bridge/types";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { HIT_REGION_OBSERVED_ATTRIBUTES, LAYOUT_CONSTANTS } from "./constants";
@@ -38,6 +38,25 @@ function parseCornerRadius(raw: string | null): number | undefined {
   return parsed;
 }
 
+/** 解析热区元素声明的合法六位十六进制微染颜色属性值。 */
+function parseTintColor(raw: string | null): string | undefined {
+  if (raw === null || !BRIDGE_CONSTANTS.HEX_COLOR_PATTERN.test(raw)) {
+    return undefined;
+  }
+  return raw;
+}
+
+/** 解析热区元素声明的桌面常态悬浮布尔属性值。 */
+function parseHovered(raw: string | null): boolean | undefined {
+  if (raw === LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE) {
+    return true;
+  }
+  if (raw === LAYOUT_CONSTANTS.HOVERED_FALSE_VALUE) {
+    return false;
+  }
+  return undefined;
+}
+
 /** 从单个活跃热区 DOM 元素提取几何矩形与可选原生玻璃元数据。 */
 function buildHitRegionFromElement(element: HTMLElement, rect: DOMRect): HitRegion {
   const region: HitRegion = {
@@ -57,6 +76,14 @@ function buildHitRegionFromElement(element: HTMLElement, rect: DOMRect): HitRegi
   const glassStyle = parseGlassStyle(element.getAttribute(LAYOUT_CONSTANTS.GLASS_STYLE_ATTR));
   if (glassStyle !== undefined) {
     region.glassStyle = glassStyle;
+  }
+  const tintColor = parseTintColor(element.getAttribute(LAYOUT_CONSTANTS.TINT_COLOR_ATTR));
+  if (tintColor !== undefined) {
+    region.tintColor = tintColor;
+  }
+  const isHovered = parseHovered(element.getAttribute(LAYOUT_CONSTANTS.HOVERED_ATTR));
+  if (isHovered !== undefined) {
+    region.isHovered = isHovered;
   }
   return region;
 }
@@ -98,7 +125,9 @@ export function areHitRegionPayloadsEqual(
       region.height === other.height &&
       region.id === other.id &&
       region.cornerRadius === other.cornerRadius &&
-      region.glassStyle === other.glassStyle
+      region.glassStyle === other.glassStyle &&
+      region.tintColor === other.tintColor &&
+      region.isHovered === other.isHovered
     );
   });
 }

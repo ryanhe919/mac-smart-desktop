@@ -40,7 +40,8 @@ body,
   position: relative;
   border-radius: var(--sd-radius-outer);
   color: var(--sd-text-primary);
-  transition: transform 260ms cubic-bezier(0.2, 1.06, 0.32, 1), opacity 200ms
+  transform-origin: center center;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms
     cubic-bezier(0.4, 0, 1, 1);
 }
 
@@ -60,7 +61,7 @@ body,
 
 .sd-glass-subtle {
   --sd-specular-gradient: var(--sd-rt-subtle-specular);
-  background: var(--sd-glass-bg-subtle);
+  background-color: var(--sd-glass-bg-subtle);
   backdrop-filter: var(--sd-rt-subtle-backdrop);
   -webkit-backdrop-filter: var(--sd-rt-subtle-backdrop);
   box-shadow: var(--sd-rt-subtle-inner-glow), var(--sd-rt-subtle-shadow);
@@ -68,10 +69,48 @@ body,
 
 .sd-glass-regular {
   --sd-specular-gradient: var(--sd-rt-regular-specular);
-  background: var(--sd-glass-bg);
+  background-color: var(--sd-glass-bg);
   backdrop-filter: var(--sd-rt-regular-backdrop);
   -webkit-backdrop-filter: var(--sd-rt-regular-backdrop);
   box-shadow: var(--sd-glass-inner-glow), var(--sd-glass-shadow);
+}
+
+.sd-glass-subtle.sd-glass-tinted,
+.sd-glass-regular.sd-glass-tinted {
+  background-image: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--sd-widget-tint) 14%, transparent) 0%,
+    color-mix(in srgb, var(--sd-widget-tint) 5%, transparent) 56%,
+    transparent 100%
+  );
+}
+
+.sd-glass-subtle.sd-glass-tinted {
+  --sd-specular-gradient: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sd-widget-tint) 22%, rgba(255, 255, 255, 0.36)) 0%,
+    rgba(255, 255, 255, 0.1) 42%,
+    color-mix(in srgb, var(--sd-widget-tint) 14%, rgba(255, 255, 255, 0.16)) 100%
+  );
+}
+
+[data-appearance="light"] .sd-glass-subtle.sd-glass-tinted,
+[data-appearance="light"] .sd-glass-regular.sd-glass-tinted {
+  background-image: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--sd-widget-tint) 10%, transparent) 0%,
+    color-mix(in srgb, var(--sd-widget-tint) 3%, transparent) 56%,
+    transparent 100%
+  );
+}
+
+[data-appearance="light"] .sd-glass-subtle.sd-glass-tinted {
+  --sd-specular-gradient: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sd-widget-tint) 16%, rgba(255, 255, 255, 0.8)) 0%,
+    rgba(255, 255, 255, 0.26) 45%,
+    rgba(15, 23, 42, 0.1) 100%
+  );
 }
 
 .sd-glass-pill {
@@ -117,11 +156,14 @@ body,
 
 [data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-subtle,
 [data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-regular,
+[data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-subtle.sd-glass-tinted,
+[data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-regular.sd-glass-tinted,
 [data-render-surface="native"][data-reduced-transparency="false"]
   .sd-glass-pill:not(.sd-pill-accent-solid):not(.sd-pill-accent-tint):not(
     .sd-pill-success-tint
   ):not(.sd-pill-warning-tint):not(.sd-pill-danger-tint) {
-  background: transparent;
+  background-color: transparent;
+  background-image: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
@@ -130,6 +172,25 @@ body,
 [data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-subtle {
   --sd-specular-gradient: var(--sd-rt-native-subtle-specular);
   text-shadow: var(--sd-rt-native-text-shadow);
+}
+
+[data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-subtle.sd-glass-tinted {
+  --sd-specular-gradient: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sd-widget-tint) 18%, rgba(255, 255, 255, 0.24)) 0%,
+    rgba(255, 255, 255, 0.06) 45%,
+    color-mix(in srgb, var(--sd-widget-tint) 10%, rgba(255, 255, 255, 0.1)) 100%
+  );
+}
+
+[data-render-surface="native"][data-reduced-transparency="false"][data-appearance="light"]
+  .sd-glass-subtle.sd-glass-tinted {
+  --sd-specular-gradient: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sd-widget-tint) 18%, rgba(255, 255, 255, 0.56)) 0%,
+    rgba(255, 255, 255, 0.16) 45%,
+    rgba(15, 23, 42, 0.08) 100%
+  );
 }
 
 [data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-regular,
@@ -257,6 +318,26 @@ body,
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   text-shadow: none;
+}
+
+[data-reduced-transparency="true"] .sd-glass-subtle.sd-glass-tinted {
+  background-color: color-mix(in srgb, var(--sd-widget-tint) 6%, var(--sd-glass-bg-subtle));
+  background-image: none;
+}
+
+[data-reduced-transparency="true"] .sd-glass-regular.sd-glass-tinted {
+  background-color: color-mix(in srgb, var(--sd-widget-tint) 6%, var(--sd-glass-bg));
+  background-image: none;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-glass-subtle.sd-glass-tinted {
+  background-color: color-mix(in srgb, var(--sd-widget-tint) 5%, var(--sd-glass-bg-subtle));
+  background-image: none;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-glass-regular.sd-glass-tinted {
+  background-color: color-mix(in srgb, var(--sd-widget-tint) 5%, var(--sd-glass-bg));
+  background-image: none;
 }
 
 [data-reduced-motion="true"] .sd-glass-card,

@@ -48,13 +48,14 @@ public final class DesktopCanvasWindow: NSWindow {
         super.keyDown(with: event)
     }
 
-    /// 配置透明背景、跨桌面空间集合行为与初始桌面层属性。
+    /// 配置透明背景、跨桌面空间集合行为、悬停响应与初始桌面层属性。
     private func configureDesktopAppearance() {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
         isMovable = false
         isReleasedWhenClosed = false
+        acceptsMouseMovedEvents = true
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
         level = Self.desktopLayerLevel
         ignoresMouseEvents = true

@@ -1,6 +1,6 @@
 # SmartDesktop Apple Liquid Glass 视觉与交互设计规格书
 
-> **文档状态**：M0 真机体验迭代定稿（双层原生融合 + Apple 原生小组件骨架基线，前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
+> **文档状态**：M0 真机体验迭代定稿（双层原生融合 + Apple Tinted Liquid Glass 彩色模块色板 + 悬浮微光缩放与 Apple 原生小组件骨架基线，前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
 > **数据契约**：[theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json)（19 项 `--sd-*` 字段名与类型完全向后兼容）  
 > **关联文档**：[01-product-design.md](./01-product-design.md) · [02-architecture.md](./02-architecture.md) · [03-code-structure-and-standards.md](./03-code-structure-and-standards.md)
 
@@ -27,14 +27,14 @@
 
 | 表面角色 | 真机 macOS 26+ 原生底层 (`NSGlassEffectView`) | Web 画布 `native` 模式 (`data-render-surface="native"`) | 浏览器 / Playwright `mock` 模式 & macOS < 26 降级 |
 | :--- | :--- | :--- | :--- |
-| **桌面常态小组件**<br>(`Subtle Glass` / `.sd-glass-subtle`) | `NSGlassEffectView(style: .clear)`<br>`cornerRadius = 22px`，不叠加厚重 tint，由系统直接完成硬件折射与壁纸透光 | `background: transparent`<br>`backdrop-filter: none`<br>`box-shadow: none`<br>仅保留极轻 1px 高光描边 + 高对比文字/图标 + 极轻光学防淹没 `text-shadow` | 高通透清玻璃 CSS 拟真（亮色浅壁纸 `alpha = 0.16`，暗色深壁纸 `alpha = 0.28`），圆角 `22px` |
+| **桌面常态小组件**<br>(`Subtle Glass` / `.sd-glass-subtle`) | `NSGlassEffectView(style: .clear)`<br>`cornerRadius = 22px`，按模块可选挂载极低透 `tintColor`（`alpha 0.10(Light) / 0.14(Dark)`，见 §1.7），由系统直接完成硬件折射与壁纸透光；常态悬浮 `isHovered: true` 时同步以 `200ms` 居中放大 `1.02×` | `background: transparent`<br>`backdrop-filter: none`<br>`box-shadow: none`<br>仅保留极轻 1px 高光描边 + 高对比文字/彩色图标 + 极轻光学防淹没 `text-shadow`；常态悬浮围绕中心平滑缩放 `scale(1.02)` | 高通透清玻璃 CSS 拟真（亮色浅壁纸 `alpha = 0.16`，暗色深壁纸 `alpha = 0.28`），按 §1.7 叠加克制 `145deg` 模块语义微染渐变，圆角 `22px` |
 | **右键上下文菜单**<br>(`Regular Liquid Glass` / `.sd-glass-regular`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 14px`，跟随菜单弹出坐标同步挂载与销毁 | `background: transparent`<br>`backdrop-filter: none`<br>`box-shadow: none`<br>保留极轻 1px 高光描边 + 强调色菜单项高亮 | Regular 清玻璃 CSS 拟真（亮色 `0.34` / 暗色 `0.46`），圆角 `14px` |
 | **编辑模式「完成」胶囊 / HUD Prompt Bar**<br>(`Floating Pill Glass` / `.sd-glass-pill`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = height / 2`（全胶囊圆角） | `background: transparent`<br>`backdrop-filter: none`<br>`box-shadow: none`<br>保留极轻 1px 高光描边 | Floating Pill 清玻璃 CSS 拟真（亮色 `0.48` / 暗色 `0.58`），圆角 `9999px` |
 | **编辑态拖拽 / 悬浮激活小组件** | 原生背板实时切换至 `NSGlassEffectView(style: .regular)`，`cornerRadius = 22px`，逐帧同步拖拽坐标 | 保持透明底零 CSS 模糊，叠加编辑态强调微光轮廓（见第 5.3 节） | 临时升级至 Regular 清玻璃 + 强悬浮投影 |
 | **HUD 全屏轻虚化背板 (`Quick Peek Scrim`)** | 不单独创建 `NSGlassEffectView`，由 Web HUD 背板层统一承载 | 保持轻微半透明虚化背板（表 1.5），聚焦 HUD 浮层 | 同左（表 1.5） |
 
 **原生 ↔ Web 融合同步硬约束**：
-1. **1pt 坐标与圆角精确对齐**：原生侧玻璃背板池依据画布上报的活跃玻璃表面矩形（`id`、`x/y/width/height`、`cornerRadius: 22 | 14 | pill`、`style: clear | regular`）实时对齐 `NSGlassEffectView` frame；拖拽与缩放期间逐帧同步（延迟 ≤ 1 帧，零错位、零残影）。
+1. **1pt 坐标、微染色、悬浮态与圆角精确对齐**：原生侧玻璃背板池依据画布通过 `canvas.updateHitRegions` 上报的活跃玻璃表面矩形（`id`、未缩放基础 `x/y/width/height`、`cornerRadius: 22 | 14 | pill`、`glassStyle: clear | regular`、可选 6 位 Hex `tintColor` 及桌面悬浮标识 `isHovered`）实时对齐 `NSGlassEffectView` frame；拖拽与缩放期间逐帧同步（延迟 ≤ 1 帧，零错位、零残影）；桌面常态悬浮上报 `isHovered: true` 时，Web 仅上报**未缩放基准布局热区**，原生 `NSGlassEffectView` 与 Web 卡片各自以同等 `200ms` 围绕中心平滑缩放 `1.02×`，避免热区抖动与双重叠加放大。
 2. **macOS < 26 兜底策略**：系统低于 macOS 26 无 `NSGlassEffectView` API 时，优先自动降级为 `mock` 高通透清玻璃 CSS 拟真（或原生 `NSVisualEffectView(.hudWindow / .popover, blendingMode: .behindWindow)` 配合 Web 透明模式），确保任何受支持 macOS 版本均无「裸字无底」断层。
 3. **`native` 模式 Web 极轻高光描边与光学文字阴影精确值**（仅在 `data-render-surface="native"` 且 `reducedTransparency == false` 时生效）：
 
@@ -62,7 +62,7 @@
 
 | 参数项 | Subtle Glass（桌面小组件） | Regular Liquid Glass（菜单/抽屉/编辑提升） | Floating Pill Glass（完成胶囊/HUD Prompt Bar） |
 | :--- | :--- | :--- | :--- |
-| **`backdrop-filter`** | `blur(20px) saturate(180%) brightness(1.03)` | `blur(24px) saturate(185%) brightness(1.03)` | `blur(32px) saturate(195%) brightness(1.04)` |
+| **`backdrop-filter`** | `blur(20px) saturate(175%) brightness(1.03)` | `blur(24px) saturate(185%) brightness(1.03)` | `blur(32px) saturate(195%) brightness(1.04)` |
 | **底色填充 (`rgba`)** | `rgba(255, 255, 255, 0.16)` | `rgba(252, 253, 255, 0.34)` | `rgba(254, 254, 255, 0.48)` |
 | **基础描边 (`--sd-glass-specular-border`)** | `rgba(255, 255, 255, 0.58)` | `rgba(255, 255, 255, 0.68)` | `rgba(255, 255, 255, 0.78)` |
 | **镜面高光描边渐变 (`135deg`, 1px)** | `rgba(255,255,255,0.78)` 0% → `rgba(255,255,255,0.26)` 45% → `rgba(15,23,42,0.10)` 100% | `rgba(255,255,255,0.88)` 0% → `rgba(255,255,255,0.36)` 45% → `rgba(15,23,42,0.12)` 100% | `rgba(255,255,255,0.94)` 0% → `rgba(255,255,255,0.46)` 45% → `rgba(15,23,42,0.14)` 100% |
@@ -118,6 +118,29 @@
   box-shadow: none;
 }
 ```
+
+### 1.7 Apple Tinted Liquid Glass 彩色模块色板规范
+
+为打破全桌面单一灰白同质化、赋予每类高频模块直觉化的 Apple 原生彩色辨识度，同时保持液态玻璃通透高级感与严格可读性，5 大内置模块采用 **Apple Tinted Liquid Glass 低透语义微染 + 彩色图形芯片** 方案：
+
+#### 1.7.1 跨模式统一染层与可读性硬纪律
+
+| 渲染模式 | 模块微染实现方式 | 可读性守卫 |
+| :--- | :--- | :--- |
+| **真机 `native` 模式（macOS 26+）** | 通过 `canvas.updateHitRegions` 上报模块 6 位 Hex `tintColor`，原生侧将其以极低透明度赋给 **`NSGlassEffectView.tintColor`**：**Light `alpha = 0.10` / Dark `alpha = 0.14`**；Web 侧严守 `background: transparent; backdrop-filter: none`，仅在 1px 顶部镜面描边混入 `18%` 模块微色增强边缘光泽 | 系统硬件折射自动平衡明暗；Web 侧正文与次要元信息**一律使用中性高对比 `--sd-text-primary` / `--sd-text-secondary`**，配合 §1.1 光学防淹没 `text-shadow` |
+| **`mock` 清玻璃模式（Playwright / macOS < 26）** | 在清玻璃基准底色之上叠加克制的 `145deg` 语义微染渐变：<br>· **Dark**：`linear-gradient(145deg, rgba(R,G,B,0.14) 0%, rgba(R,G,B,0.05) 56%, rgba(R,G,B,0.00) 100%)`<br>· **Light**：`linear-gradient(145deg, rgba(R,G,B,0.10) 0%, rgba(R,G,B,0.03) 56%, rgba(R,G,B,0.00) 100%)` | 当 Dark 壁纸 `L > 0.22` 或 Light 遇深壁纸时，先按 §2.2 自适应抬升清玻璃底衬再叠微染；经逐色合成测算，暗/亮全壁纸下主文本对比度 **`5.3–13.5:1`**、次文本 **`4.6–6.9:1`**（100% **≥ 4.5:1**） |
+| **`reducedTransparency: true` 降级实面** | 在 §1.4 不透明实面底色（`#1C1C1F` / `#F5F5F7`）中仅混入极轻语义底色（Dark `6%` / Light `5%`），完整保留彩色图标芯片、顶部细饰条与框架微标签 | 关闭全部透明与渐变渗色，暗/亮正文与次要文本对比度稳居 **≥ 6:1** |
+| **通用 `blocks` / AI 沙箱微组件** | 默认省略 `tintColor`（呈现纯净无染色中性玻璃）；若按语义主题启用微染，必须严守 `Light alpha <= 0.10 / Dark alpha <= 0.14` 上限 | 禁止使用高饱和纯色背景或低对比彩色长文本 |
+
+#### 1.7.2 五大内置模块彩色微染与图形色板总表
+
+| 内置模块 (`template`) | 语义色名与主色 (`tintColor`) | 原生微染 (`NSGlassEffectView.tintColor`) / `mock` 柔染渐变 | 专属彩色图标、饰条与高可读微标签参数 |
+| :--- | :--- | :--- | :--- |
+| **常用项目**<br>(`project_pods`) | **Sapphire Blue**<br>`#0A84FF` | 原生：`#0A84FF` @ `alpha 0.10(Light) / 0.14(Dark)`<br>`mock`：柔蓝 `145deg` 渐变（Dark `0.14→0.05→0` / Light `0.10→0.03→0`） | · **左侧彩色 macOS 蓝文件夹单击按钮**：每行左侧 **`26×26px`、圆角 `8px`**，纵向苹果蓝渐变 `linear-gradient(180deg, #389BFF 0%, #0A84FF 55%, #006CE6 100%)` + `1px solid rgba(255,255,255,0.28)` + `inset 0 1px 0 rgba(255,255,255,0.45)` + 柔光 `0 2px 8px rgba(10,132,255,0.34)`，内嵌 `14×14px` 白色文件夹图标（`#FFFFFF`），单击直入 Finder；<br>· **右侧 Finder / iTerm2 快捷按钮**：`24×24px`（圆角 `7px`），**常态柔透可见（`opacity: 0.82`，`pointer-events: auto` 始终可单击）**，轻透底 Dark `rgba(255,255,255,0.08)` / Light `rgba(15,23,42,0.06)`，悬浮升至 `opacity: 1.0` + `scale(1.05)` + 蓝调微光底（Dark `rgba(10,132,255,0.22)` / Light `rgba(10,132,255,0.14)`） |
+| **快捷便签**<br>(`quick_note`) | **Warm Amber Gold**<br>`#FF9F0A` | 原生：`#FF9F0A` @ `alpha 0.10(Light) / 0.14(Dark)`<br>`mock`：暖琥珀金 `145deg` 渐变（Dark `0.14→0.05→0` / Light `0.10→0.03→0`） | · **顶部 `2px` 暖金微光细饰条**：贴合卡片内层顶缘（`height: 2px; border-radius: 2px`），渐变 `linear-gradient(90deg, rgba(255,159,10,0.10) 0%, rgba(255,179,64,0.88) 32%, rgba(255,214,10,0.92) 50%, rgba(255,159,10,0.84) 68%, rgba(255,159,10,0.10) 100%)`；<br>· **暖金顶标图标**：Dark `#FFB340` / Light `#B26000`；便签编辑正文严格保持 `--sd-text-primary`（光标色 `caret-color: #FF9F0A`） |
+| **本地端口**<br>(`dev_ports`) | **Emerald Mint**<br>`#30D158` | 原生：`#30D158` @ `alpha 0.10(Light) / 0.14(Dark)`<br>`mock`：翡翠绿 `145deg` 渐变（Dark `0.14→0.05→0` / Light `0.10→0.03→0`） | · **彩色动态指示点**：`7×7px` 翡翠绿实心点（Dark `#30D158` / Light `#157A34`），叠加 `2200ms ease-in-out infinite` 外圈微光扩散脉冲（`reducedMotion: true` 静态无脉冲）；<br>· **彩色框架微标签**：高 `18px` 胶囊（`padding: 1px 7px; border-radius: 9999px; 10.5px SF Mono font-medium`），Dark 底 `rgba(48,209,88,0.16)` + 描边 `rgba(48,209,88,0.34)` + 文本 `#7BF09A`（对比度 `4.64:1`）；Light 底 `rgba(48,209,88,0.14)` + 描边 `rgba(21,122,52,0.28)` + 文本 `#0A4A1D`（对比度 `5.14–8.82:1`） |
+| **上下文简报**<br>(`context_brief`) | **Nebula Indigo**<br>`#8944FF` | 原生：`#8944FF` @ `alpha 0.10(Light) / 0.14(Dark)`<br>`mock`：星云靛紫 `145deg` 渐变（Dark `0.14→0.05→0` / Light `0.10→0.03→0`） | · **彩色火花图标（Sparkles）**：顶标 `12×12px` 图标着色 Dark `#B78BFF` / Light `#6B2CE0` 配极轻靛紫微光；<br>· **主线圆点（Workstream Dots）**：`6×6px` 星云紫系圆点（主线 1 `#8944FF`、主线 2 `#BF5AF2`、其余 `#5E5CE6`，光晕 `0 0 6px rgba(137,68,255,0.40)`），简报正文与主线文案维持 `--sd-text-primary` / `--sd-text-secondary` |
+| **最近文件**<br>(`inbox_dock`) | **Sky Coral**<br>`#32ADE6` | 原生：`#32ADE6` @ `alpha 0.10(Light) / 0.14(Dark)`<br>`mock`：天青 `145deg` 渐变（Dark `0.14→0.05→0` / Light `0.10→0.03→0`） | · **按类型区分彩色图标芯片（`24×24px`，圆角 `8px`，内嵌 `13×13px` 图标）**：<br>  - **截图（Screenshot）** 紫粉 **`#BF5AF2`**：Dark 底 `rgba(191,90,242,0.24)` / 描边 `0.42` / 图标 `#E6B8FF`；Light 底 `rgba(191,90,242,0.16)` / 描边 `rgba(147,51,234,0.28)` / 图标 `#7D1FB8`；<br>  - **PDF** 珊瑚红 **`#FF453A`**：Dark 底 `rgba(255,69,58,0.24)` / 描边 `0.42` / 图标 `#FF9A92`；Light 底 `rgba(255,69,58,0.15)` / 描边 `rgba(201,28,22,0.26)` / 图标 `#B81812`；<br>  - **通用文件（Generic）** 天蓝 **`#32ADE6`**：Dark 底 `rgba(50,173,230,0.24)` / 描边 `0.42` / 图标 `#82DAFF`；Light 底 `rgba(50,173,230,0.15)` / 描边 `rgba(0,108,158,0.26)` / 图标 `#005E8A` |
 
 ---
 
@@ -204,15 +227,16 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
    - 严禁使用 `flex-1` 的灰色/半透明 `GlassInset` 大方框包裹整张卡片内容区；
    - 列表行项默认完全透明（`background: transparent; border: none`），纵向排布采用 `padding: 5px 8px; margin-inline: -8px; border-radius: 8px;`（使行内文字左边缘与上方 `11px` 微标严格垂直对齐），行间距 `2px`；
    - 仅当指针 `hover` 或键盘聚焦时浮现极轻高亮底（Dark `rgba(255,255,255,0.08)` / Light `rgba(15,23,42,0.06)`），`active` 时加深（Dark `0.13` / Light `0.10`）并微缩 `scale(0.985)`；
-   - 行内快捷图标动作默认 `opacity: 0`，仅在对应行 `hover` / `focus-within` 时以 `120ms ease-out` 浮现。
-5. **四大内置核心组件无冗余骨架标准**：
+   - **常用高频行内快捷按钮严禁藏在 `pointer-events: none` / `opacity: 0` 后导致点不到**：如 `project_pods` 左侧 `26×26px` 彩色文件夹按钮常态完整显眼（`opacity: 1`），右侧 Finder / iTerm2 快捷按钮常态保持柔透可见（`opacity: 0.82`，`pointer-events: auto` 始终可单击）且悬浮升至 `1.0` + `scale(1.05)`；其余低频辅助动作按钮（如复制路径）同样须维持可点击语义，避免鼠标点击穿透或失灵。
+5. **五大内置核心组件无冗余骨架与彩色交互标准**：
 
-| 组件 | 顶标（11px 语义微标） | 核心内容排布（直接浮于玻璃上，无外包灰框） | 行项交互态 |
+| 组件 | 顶标（11px 语义微标）与微染 | 核心内容排布（直接浮于彩色液态玻璃上，无外包灰框） | 彩色图形与行项交互态 |
 | :--- | :--- | :--- | :--- |
-| **活跃项目舱 (`project_pods`)** | `FolderCode 12px` + `活跃项目` | 每行左侧 `13px font-medium` 项目名 + 下行 `11px SF Mono` 分支名；右侧仅在脏文件/待推 `> 0` 时展示紧凑等宽计数（`+3` / `↑2`） | Hover 浮现轻底 + 右侧 IDE / iTerm2 / Chrome `14px` 快捷按钮 |
-| **本地服务雷达 (`dev_ports`)** | `ServerPort 12px` + `本地端口` | 每行 `6px` `--sd-success` 运行点 + `12px SF Mono` `:3000` + 框架/项目名，单行紧凑对齐 | 整行点击直开 Chrome；Hover 右侧浮现复制地址按钮 |
-| **实时上下文简报 (`context_brief`)** | `Sparkles 12px` + `上下文简报` | 直接铺陈 `13px / 19px` 精炼摘要正文（`M` 限 3 行、`L` 限 4 行），底部以 `11px` 次要文字展示主线计数 | 右键菜单触发刷新摘要，常态不放多余按钮 |
-| **临时收件浮岛 (`inbox_dock`)** | `Inbox 12px` + `最近文件` | 每行单行省略文件名（`12px`）+ 右侧 `11px SF Mono` 文件大小 | 整行点击 Quick Look；Hover 浮现复制路径/Finder 定位图标 |
+| **常用项目 (`project_pods`)** | `FolderCode 12px`（蓝） + `常用项目`<br>微染：`#0A84FF` | 每行左侧 `26×26px` 圆角 `8px` 彩色 macOS 蓝文件夹单击按钮 + 中部 `13px font-medium` 项目名与下行 `11px SF Mono` 分支名（脏文件/待推 `> 0` 展示 `+3` / `↑2`）+ 右侧 Finder / iTerm2 快捷按钮 | 左侧蓝文件夹按钮单击进 Finder、悬浮 `scale(1.08)`；右侧 Finder / iTerm2 按钮常态柔透可见（`opacity: 0.82`，`pointer-events: auto`），悬浮升至 `1.0` + `scale(1.05)` |
+| **快捷便签 (`quick_note`)** | 顶部 `2px` 暖金微光细饰条 + 可选极轻 `Note 12px`（暖金）微标<br>微染：`#FF9F0A` | 无外包框、透明编辑区直接铺陈 `13px / 19px` 便签正文（支持 `monospace` 切换与自动防抖持久化） | 聚焦态保留柔和暖金光标与极轻外轮廓；顶部 `2px` 暖金微光饰条贯穿顶部边缘 |
+| **本地端口 (`dev_ports`)** | `ServerPort 12px`（翡翠） + `本地端口`<br>微染：`#30D158` | 每行 `7px` 翡翠动态运行指示点 + `12px SF Mono` `:3000` + 彩色框架微标签（如 `Vite` / `Next`）+ 项目名，单行紧凑对齐 | 整行点击直开 Chrome；Hover 浮现轻底并提亮右侧复制地址按钮（`pointer-events: auto`） |
+| **上下文简报 (`context_brief`)** | `Sparkles 12px`（星云紫） + `上下文简报`<br>微染：`#8944FF` | 直接铺陈 `13px / 19px` 精炼摘要正文（`M` 限 3 行、`L` 限 4 行），底部以星云紫系 `6px` 主线圆点配合 `11px` 次要文字展示当前主线 | 右键菜单触发刷新摘要，常态不放多余按钮 |
+| **最近文件 (`inbox_dock`)** | `Inbox 12px`（天青） + `最近文件`<br>微染：`#32ADE6` | 每行左侧 `24×24px` 按类型着色图标芯片（截图 `#BF5AF2` / PDF `#FF453A` / 通用 `#32ADE6`）+ 单行省略文件名（`12px`）+ 右侧 `11px SF Mono` 文件大小 | 整行点击 Quick Look；Hover 提亮 Finder 定位 / 复制路径按钮（`pointer-events: auto`） |
 
 ---
 
@@ -251,7 +275,7 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 | `sm` | `14×14px` | `1.6px` | 右键菜单操作图标、行内 Hover 快捷按钮（编辑器 / iTerm2 / Chrome / 复制 / 预览）、编辑「完成」胶囊图标 |
 | `md` | `16×16px` | `1.75px` | Smart Prompt Bar 输入/发送图标、历史抽屉控制图标（空态大图标为 `24×24px`，线宽 `1.5px`） |
 
-- **图标着色**：默认态 `--sd-text-secondary`，Hover/激活态 `--sd-text-primary`；右键菜单高亮行图标与文字同步切为 `--sd-rt-accent-ink`。
+- **图标着色**：常规工具栏与右键菜单单色图标默认态 `--sd-text-secondary`，Hover/激活态 `--sd-text-primary`（菜单高亮行同步切为 `--sd-rt-accent-ink`）；5 大内置模块的语义徽章、左侧 macOS 蓝文件夹单击按钮、按类型着色文件芯片、翡翠动态指示点与星云紫火花图标按第 1.7 节 Apple Tinted Liquid Glass 色板着色，兼顾彩色辨识度与暗/亮可读性。
 
 ---
 
@@ -261,8 +285,10 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 
 | 交互态 | 触发场景 | 视觉变化规格 |
 | :--- | :--- | :--- |
-| **Hover（悬浮）** | 指针悬停卡片、行项或按钮 | 卡片外沿 Specular 顶部高光透明度 `+0.06`；无边框列表行浮现极轻高亮底（Dark `0.08` / Light `0.06`）；行内快捷动作组 `opacity: 0 → 1`（`120ms ease-out`） |
-| **Active（按压）** | 按钮或可点击行按下瞬间 | 按钮 `scale(0.97)`、列表行 `scale(0.985)`（`80ms ease-out`），释放后回弹至 `1` |
+| **桌面小组件悬浮放大与微光层次（Card Hover Lift）** | 桌面常态指针悬停任意小组件（非拖拽 `!isDragging`、非编辑 `!isEditMode`、未开减弱动效 `!reducedMotion`） | · **Web 卡片居中平滑放大**：围绕几何中心（`transform-origin: center center`）缩放 **`scale(1.02)`**（进 `200ms cubic-bezier(0.22, 1.12, 0.36, 1)`，出 `200ms cubic-bezier(0.22, 1, 0.36, 1)`），拒绝生硬跳变；<br>· **原生 `NSGlassEffectView` 严丝合缝同步**：外层**未缩放基础布局热区**保持原始尺寸不变，向原生 `canvas.updateHitRegions` 上报未缩放矩形与 **`isHovered: true`**，驱动原生 `NSGlassEffectView` 以同等 **`200ms`** 围绕中心放大 **`1.02×`**，杜绝热区抖动与双重缩放重影；<br>· **微光边缘层次提升**：叠加更清透的 1px 镜面边缘高光（顶部 Specular Rim 透明度 `+0.10` + 模块语义微光提亮）；`mock` 态同步轻度加深柔和外投影，`native` 态维持零 CSS 填充与零模糊 |
+| **彩色文件夹按钮 & 常态快捷按钮 Hover** | 悬停 `project_pods` 左侧蓝文件夹按钮或右侧 Finder / iTerm2 按钮 | · **左侧 `26×26px` 彩色文件夹按钮**：常态完整显眼（`opacity: 1; pointer-events: auto`），悬浮 **`scale(1.08)`**（`150ms cubic-bezier(0.22, 1.12, 0.36, 1)`）+ 蓝调柔光增强（`0 4px 12px rgba(10,132,255,0.44)`），单击即开 Finder；<br>· **右侧 Finder / iTerm2 快捷按钮**：常态保持柔透可见（**`opacity: 0.82`**，**`pointer-events: auto`** 始终可单击，严禁隐藏在 `pointer-events: none` 后），悬浮升至 **`opacity: 1.0`** + **`scale(1.05)`**（`140ms ease-out`）并浮现柔蓝玻璃底衬 |
+| **列表行 Hover（Row Hover）** | 指针悬停无边框列表行项 | 列表行浮现极轻高亮底（Dark `rgba(255,255,255,0.08)` / Light `rgba(15,23,42,0.06)`），不干扰行内常驻可点击按钮的直接命中 |
+| **Active（按压）** | 按钮或可点击行按下瞬间 | 彩色文件夹按钮 `scale(0.95)`、右侧快捷按钮 `scale(0.96)`、常规按钮 `scale(0.97)`、列表行 `scale(0.985)`（`80ms ease-out`），释放后回弹至目标态 |
 | **Focus-Visible（键盘聚焦）** | 键盘 Tab 导航或 HUD 聚焦 Smart Prompt Bar | 常规元素 `outline: 2px solid var(--sd-accent); outline-offset: 2px;`；Prompt Bar 增加外光晕 `0 0 0 3px color-mix(in srgb, var(--sd-accent) 28%, transparent)` |
 | **Locked（已锁定锚点）** | 用户通过右键菜单、编辑模式圆标或拖拽自动锁定后 | **桌面常态不裸露常驻锁图标**，保持壁纸与卡片零视觉噪点；锁定状态在「右键上下文菜单（显示解除锁定/勾选）」与「编辑模式（左上角实心强调色锁圆标 + 强化轮廓）」中清晰呈现 |
 
@@ -324,6 +350,9 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 
 | 动效场景 | 时长 | CSS 缓动曲线 | 等效弹簧参数 (`stiffness / damping / mass`) | 关键帧属性变化 |
 | :--- | :--- | :--- | :--- | :--- |
+| **桌面小组件悬浮放大（Card Hover Lift）** | 进 `200ms` / 出 `200ms` | 进 `cubic-bezier(0.22, 1.12, 0.36, 1)`；出 `cubic-bezier(0.22, 1, 0.36, 1)` | `380 / 28 / 0.9` | 桌面非拖拽非编辑态：Web 卡片与原生 `NSGlassEffectView`（由未缩放热区上报 `isHovered: true` 驱动）同步居中 `scale(1) ↔ scale(1.02)`，并提亮 1px 镜面边缘高光 |
+| **彩色文件夹按钮 & 常态快捷按钮悬浮** | 文件夹 `150ms`；快捷钮 `140ms` | 文件夹 `cubic-bezier(0.22, 1.12, 0.36, 1)`；快捷钮 `ease-out` | 文件夹 `440 / 30 / 0.85` | 文件夹按钮 `scale(1) → scale(1.08)`；右侧 Finder / iTerm2 按钮 `opacity: 0.82 → 1.0, scale(1) → scale(1.05)`（始终 `pointer-events: auto`） |
+| **本地端口运行指示点微光呼吸（Port Pulse）** | `2200ms` 周期循环 | `ease-in-out infinite` | N/A | 外圈光晕 `scale(1) → scale(2.1), opacity: 0.45 → 0`（仅 GPU `transform`/`opacity`） |
 | **右键菜单弹出 / 收起** | 进 `130ms` / 出 `90ms` | 进 `cubic-bezier(0.2, 1.04, 0.32, 1)`；出 `ease-in` | `520 / 36 / 0.8` | 进 `opacity: 0 → 1, scale(0.96) → scale(1)`（原点锚定光标侧）；出纯 `opacity: 1 → 0` |
 | **编辑模式进出 &「完成」胶囊** | 进 `160ms` / 出 `120ms` | 进 `cubic-bezier(0.22, 1.08, 0.36, 1)`；出 `ease-out` | `460 / 34 / 0.85` | 「完成」胶囊 `opacity: 0 → 1, translateY(-8px) scale(0.95) → translateY(0) scale(1)`；圆标与缩放柄 `opacity: 0 → 1, scale(0.85) → scale(1)` |
 | **HUD 浮现（Enter）** | `150ms` | `cubic-bezier(0.22, 1.08, 0.36, 1)` | `480 / 34 / 0.8` | Scrim `opacity: 0 → 1`；Prompt Bar `opacity: 0 → 1, translateY(10px) scale(0.97) → translateY(0) scale(1)` |
@@ -337,9 +366,9 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 ### 5.5 `reducedMotion == true` 无障碍降级规则
 
 当 `ThemeState.reducedMotion === true` 或 `@media (prefers-reduced-motion: reduce)` 成立时，强制执行：
-1. **零位移与零弹簧缩放**：取消右键菜单、编辑模式「完成」胶囊、锁圆标、HUD 与组件重排的一切 `scale`、`translate` 与弹性过冲。
-2. **统一柔和淡入淡出**：所有进退场与提示统一改为纯 `opacity` 过渡，固定 `120ms linear`（右键菜单 `100ms linear`）。
-3. **关闭 AI 扫光动画**：停止思考态微光平移循环，改以静态高亮细描边（`border-color: color-mix(in srgb, var(--sd-accent) 55%, transparent)`）+ 明确文字状态（「思考中…」「生成中…」）指示进度。
+1. **零位移与零弹簧缩放**：严格关闭所有缩放与位移变换——包括桌面小组件悬浮 `scale(1.02)`（Web 与原生 `NSGlassEffectView` 同步禁用缩放）、左侧文件夹按钮 `scale(1.08)`、右侧快捷按钮 `scale(1.05)`、按压缩放、右键菜单、编辑模式「完成」胶囊、锁圆标、HUD 与组件重排的一切 `scale`/`translate` 与弹性过冲（统一锁定 `transform: none`）。
+2. **统一柔和淡入淡出与静态边框反馈**：所有进退场、悬浮按钮提亮（如右侧按钮 `opacity: 0.82 → 1.0`）与卡片悬浮反馈仅保留柔和边框高光加强及纯 `opacity` 过渡，固定 `120ms linear`（右键菜单 `100ms linear`）。
+3. **关闭 AI 扫光与端口呼吸脉冲动画**：停止思考态微光平移循环与 `dev_ports` 运行指示点呼吸扩散动画，改以静态高亮细描边（`border-color: color-mix(in srgb, var(--sd-accent) 55%, transparent)`）、静态翡翠绿圆点与明确文字状态（「思考中…」「生成中…」）指示进度。
 
 ---
 
@@ -377,16 +406,18 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 
 ## 7. 视觉验收红线清单（QA `tests/visual/` 与真机验收核验标准）
 
-QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心矩阵：**2 套外观（Dark / Light） × 3 类壁纸（Dark / Light / Vibrant） × 3 种分辨率（1440×900 / 1728×1117 / 2560×1440）** + **2 种交互态（右键菜单展开 / 编辑模式）** + **2 项无障碍降级态（`reducedTransparency` / `reducedMotion`）**，逐项核对以下 11 条红线（任意一条不通过即判定视觉验收失败）：
+QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心矩阵：**2 套外观（Dark / Light） × 3 类壁纸（Dark / Light / Vibrant） × 3 种分辨率（1440×900 / 1728×1117 / 2560×1440）** + **3 种交互态（桌面卡片悬浮放大 / 右键菜单展开 / 编辑模式）** + **2 项无障碍降级态（`reducedTransparency` / `reducedMotion`）**，逐项核对以下 13 条红线（任意一条不通过即判定视觉验收失败）：
 
-1. **[双层原生融合零重影 & 清玻璃通透度]** 真机 `native` 模式（`reducedTransparency: false`）下，DOM 计算样式中所有玻璃卡片与右键菜单容器满足 `background-color: rgba(0, 0, 0, 0)` 且 `backdrop-filter: none`，由底层 `NSGlassEffectView` 呈现真实折射无双重发灰；浏览器 `mock` 亮色浅壁纸场景下，桌面卡片背景不透明度 `<= 0.20`，壁纸纹理清晰可见、不呈乳白网页卡。
+1. **[双层原生融合零重影 & 清玻璃通透度]** 真机 `native` 模式（`reducedTransparency: false`）下，DOM 计算样式中所有玻璃卡片与右键菜单容器满足 `background-color: rgba(0, 0, 0, 0)` 且 `backdrop-filter: none`，由底层 `NSGlassEffectView` 呈现真实折射无双重发灰；浏览器 `mock` 亮色浅壁纸场景下，桌面卡片清玻璃基色不透明度 `<= 0.20`（饱和度统一 `175%`），壁纸纹理清晰可见、不呈乳白网页卡。
 2. **[桌面态极度纯净]** 桌面常态（`desktop`）画布除小组件本身外，**零调试状态条、零亮度/模式遥测胶囊、零全局刷新条**；真机模式不出现 `MockPreviewBar`。
-3. **[Apple 原生无冗余骨架]** 桌面常态小组件**零窗口式标题栏、零网格坐标文字、零常态裸露锁图标、零整卡包裹的灰色 `GlassInset` 大方框**；内容以 `14px` 内边距直接排布，顶标仅保留极轻 `11px` 语义微标（或直接展示内容），列表行常态透明、Hover 浮现极轻高亮底。
-4. **[三层材质层级分明]** 同一画面出现桌面卡片（`.clear` / Subtle）、右键菜单（`.regular` / Regular）与悬浮胶囊（`.regular` / Floating Pill）时，通透度、轮廓锐度与层级关系清晰递增。
-5. **[镜面高光与同心圆角几何]** Retina `@2x` 截图放大核验：外层小组件 `22px`、右键菜单 `14px`（内边距 `6px`）、行项 `8px`、胶囊 `9999px` 严格共圆心，1px 镜面描边无锯齿断角；亮色配纯白壁纸时 `0.5px` 冷灰微环清晰可见、边缘不融化。
-6. **[全壁纸对比度 ≥ 4.5:1]** Dark/Light × Dark/Light/Vibrant 全部 6 组壁纸场景下，主文本与次文本经合成区域取色计算对比度均 **≥ 4.5:1**，无荧光渗色与吞字现象。
-7. **[右键上下文菜单达标]** 菜单宽度严格为 `188px`、圆角 `14px`、项高 `26px`、内边距 `6px`，包含「编辑桌面…」「锁定/解除锁定」「小/中/大（带激活勾选）」「专属动作」「收纳」分组与清晰 `1px` 分割线；Hover 呈系统强调色高亮；在屏幕四角右键触发时自动向内翻转不裁切出屏。
-8. **[编辑模式视觉与交互达标]** 进入编辑模式后无全屏黑幕；卡片呈现柔和强调轮廓；左上角出现未被裁切的 `24×24px` 锁定/解锁圆标（锁定态实心强调色）；右下角出现贴合 `22px` 弧度的精致圆弧缩放手柄（`28×28px` 热区）；顶部居中 `top: 16px` 显示高度 `34px` 的极简「完成」胶囊；拖拽/缩放时仅显示 `22px` 圆角吸附虚框；退出编辑态后所有编辑控件瞬间归零恢复纯净桌面。
-9. **[排版截断与等宽防抖]** Git 变更数、端口号、文件体积与时间戳均渲染为 `SF Mono` + `tabular-nums`，数值位数变动时相邻元素零水平跳动；超长文本严格单行省略或限行截断，不撑破卡片边界。
-10. **[沙箱微组件视觉融合]** 沙箱 `iframe` 渲染的自定义微组件与内置组件同源消费 19 项 Token，透明承接底层液态玻璃，无异质纯色网页框或暗/亮切换滞后残留。
-11. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为 100% 不透明实面且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时所有菜单/编辑态/HUD 无 `scale`/`translate` 弹性变化、AI 思考态无扫光动画；全 DOM 巡检确认任意玻璃卡片内部子元素零嵌套 `backdrop-filter`。
+3. **[Apple Tinted Liquid Glass 彩色模块与可读性]** 5 大内置模块准确落地对应微染色与专属图形（`project_pods` `#0A84FF`、`quick_note` `#FF9F0A` + 顶部 `2px` 暖金细饰条、`dev_ports` `#30D158` + 动态指示点 + 框架微标签、`context_brief` `#8944FF` + 彩色火花与主线圆点、`inbox_dock` `#32ADE6` + 截图 `#BF5AF2` / PDF `#FF453A` / 通用 `#32ADE6` 彩色芯片）；真机 `NSGlassEffectView.tintColor` 严格控制 `Light 0.10 / Dark 0.14` 低透，全壁纸下主/次文本对比度 **≥ 4.5:1**。
+4. **[Apple 原生无冗余骨架与常态可单击按钮]** 桌面常态小组件**零窗口式标题栏、零网格坐标文字、零常态裸露锁图标、零整卡包裹的灰色 `GlassInset` 大方框**；内容以 `14px` 内边距直接排布，列表行常态透明、Hover 浮现轻底；`project_pods` 每行左侧 `26×26px`（圆角 `8px`）彩色蓝文件夹按钮显眼且单次点击直达 Finder（悬浮 `scale(1.08)`），右侧 Finder / iTerm2 按钮常态柔透可见（`opacity: 0.82`，`pointer-events: auto` 严禁遮断点击），悬浮升至 `1.0` + `scale(1.05)`。
+5. **[桌面常态悬浮放大与原生零重影同步]** 桌面常态悬浮任意小组件（非拖拽、非编辑、`reducedMotion: false`）时，Web 卡片以 `200ms cubic-bezier(0.22, 1.12, 0.36, 1)` 围绕中心平滑缩放至 `scale(1.02)` 并提亮 1px 镜面边缘高光；外层热区维持未缩放基准矩形上报 `isHovered: true`，真机原生 `NSGlassEffectView` 以同等 `200ms` 居中放大 `1.02×` 严丝合缝贴合、零错位零闪烁。
+6. **[三层材质层级分明]** 同一画面出现桌面卡片（`.clear` / Subtle）、右键菜单（`.regular` / Regular）与悬浮胶囊（`.regular` / Floating Pill）时，通透度、轮廓锐度与层级关系清晰递增。
+7. **[镜面高光与同心圆角几何]** Retina `@2x` 截图放大核验：外层小组件 `22px`、右键菜单 `14px`（内边距 `6px`）、行项 `8px`、胶囊 `9999px` 严格共圆心，1px 镜面描边无锯齿断角；亮色配纯白壁纸时 `0.5px` 冷灰微环清晰可见、边缘不融化。
+8. **[全壁纸对比度 ≥ 4.5:1]** Dark/Light × Dark/Light/Vibrant 全部 6 组壁纸场景下，5 类彩色微染模块与中性卡片的主文本、次文本及彩色框架微标签经合成区域取色计算对比度均 **≥ 4.5:1**，无荧光渗色与吞字现象。
+9. **[右键上下文菜单达标]** 菜单宽度严格为 `188px`、圆角 `14px`、项高 `26px`、内边距 `6px`，包含「编辑桌面…」「锁定/解除锁定」「小/中/大（带激活勾选）」「专属动作」「收纳」分组与清晰 `1px` 分割线；Hover 呈系统强调色高亮；在屏幕四角右键触发时自动向内翻转不裁切出屏。
+10. **[编辑模式视觉与交互达标]** 进入编辑模式后无全屏黑幕；卡片呈现柔和强调轮廓；左上角出现未被裁切的 `24×24px` 锁定/解锁圆标（锁定态实心强调色）；右下角出现贴合 `22px` 弧度的精致圆弧缩放手柄（`28×28px` 热区）；顶部居中 `top: 16px` 显示高度 `34px` 的极简「完成」胶囊；拖拽/缩放时仅显示 `22px` 圆角吸附虚框；退出编辑态后所有编辑控件瞬间归零恢复纯净桌面。
+11. **[排版截断与等宽防抖]** Git 变更数、端口号、文件体积与时间戳均渲染为 `SF Mono` + `tabular-nums`，数值位数变动时相邻元素零水平跳动；超长文本严格单行省略或限行截断，不撑破卡片边界。
+12. **[沙箱微组件视觉融合]** 沙箱 `iframe` 渲染的自定义微组件与内置组件同源消费 19 项 Token，透明承接底层液态玻璃，无异质纯色网页框或暗/亮切换滞后残留。
+13. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为 100% 不透明微染实面且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时关闭一切缩放变换（含小组件悬浮 `1.02×`、文件夹按钮 `1.08×`、快捷按钮 `1.05×` 及原生缩放同步）与端口呼吸/AI 扫光动画，仅保留柔和边框与透明度变化；全 DOM 巡检确认任意玻璃卡片内部子元素零嵌套 `backdrop-filter`。

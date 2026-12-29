@@ -1,4 +1,4 @@
-// 定义 SmartDesktopActions 受控安全动作模块的白名单、编辑器映射与脚本模板常量。
+// 定义 SmartDesktopActions 受控安全动作模块的白名单、编辑器映射与转义常量。
 import Foundation
 
 /// 受控安全动作执行模块使用的统一常量集合。
@@ -32,25 +32,4 @@ public enum ActionsConstants {
     public static let appleScriptEscapedBackslash: String = "\\\\" // AppleScript 字符串中转义后的反斜杠
     public static let appleScriptDoubleQuote: String = "\"" // AppleScript 字符串中的双引号字符
     public static let appleScriptEscapedDoubleQuote: String = "\\\"" // AppleScript 字符串中转义后的双引号
-    public static let cdCommandPrefix: String = "cd -- " // 终端安全切换工作目录的命令前缀
-    public static let iTerm2CommandPlaceholder: String = "__SD_CD_COMMAND__" // iTerm2 脚本模板中目录切换命令占位符
-    public static let iTerm2OpenScriptTemplate: String = """
-    tell application "iTerm2"
-        activate
-        if (count of windows) = 0 then
-            create window with default profile
-            tell current session of current window
-                write text "__SD_CD_COMMAND__"
-            end tell
-        else
-            tell current window
-                create tab with default profile
-                tell current session
-                    write text "__SD_CD_COMMAND__"
-                end tell
-            end tell
-        end if
-    end tell
-    """ // 激活或新建 iTerm2 标签页并安全切换工作目录的 AppleScript 模板
-    public static let appleScriptErrorMessageKey: String = "NSAppleScriptErrorMessage" // AppleScript 报错字典描述键名
 }

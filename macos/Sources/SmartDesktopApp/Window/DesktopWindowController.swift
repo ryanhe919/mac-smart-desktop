@@ -148,8 +148,13 @@ public final class DesktopWindowController {
     public func updateHitRegions(_ regions: [HitRegion], isDragging: Bool) {
         hitRegions = regions
         isDraggingWidget = isDragging
-        layeredContentView.glassBackdropView.updateRegions(regions)
+        layeredContentView.glassBackdropView.updateRegions(regions, isDragging: isDragging)
         refreshMouseCapture(forScreenPoint: NSEvent.mouseLocation)
+    }
+
+    /// 同步系统明暗外观、减弱动效与降低透明度状态至底层原生玻璃底座。
+    public func updateThemeState(_ theme: ThemeState) {
+        layeredContentView.glassBackdropView.updateThemeState(theme)
     }
 
     /// 同步系统降低透明度无障碍开关以控制原生透明玻璃底座显隐。

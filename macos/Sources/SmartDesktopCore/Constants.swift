@@ -31,6 +31,8 @@ public enum CoreConstants {
     public static let maxPromptLength: Int = 1000 // 用户提交小需求文本最大长度
     public static let maxHitRegionIdLength: Int = 128 // 交互热区稳定标识允许的最大字符长度
     public static let maxHitRegionCornerRadius: Double = 9999.0 // 交互热区同步圆角允许的最大数值
+    public static let hexColorLength: Int = 7 // 带井号前缀的六位十六进制色值固定字符长度
+    public static let hexColorRegexPattern: String = "^#[0-9A-Fa-f]{6}$" // 六位 sRGB 十六进制色值格式校验正则
     public static let bridgeMethodRegexPattern: String = "^[a-z]+\\.[a-zA-Z0-9]+$" // Bridge 方法与主题格式正则
     public static let isoDateFormat: String = "yyyy-MM-dd" // 系统时间信号使用的 ISO 日期格式
     public static let posixLocaleIdentifier: String = "en_US_POSIX" // 确定性日期格式化区域标识

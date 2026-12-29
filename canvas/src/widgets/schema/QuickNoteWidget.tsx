@@ -1,5 +1,6 @@
-// 实现无标题栏直接内联编辑并防抖持久化保存的原生速记便签小组件子类。
+// 实现暖琥珀金柔染、顶部微光细饰条且支持单击内联编辑防抖保存的速记便签子类。
 import type { SizeHint, WidgetInstance } from "@bridge/types";
+import { NoteIcon } from "@design-system/Icons";
 import {
   BaseWidgetTemplate,
   type WidgetActionContext,
@@ -7,7 +8,7 @@ import {
   type WidgetRenderContext,
 } from "@widgets/core/BaseWidgetTemplate";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { SCHEMA_WIDGET_CONSTANTS } from "./constants";
+import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
 
 /** 便签内联编辑组件输入属性定义。 */
 interface QuickNoteEditorProps {
@@ -19,12 +20,22 @@ interface QuickNoteEditorProps {
   onPersist: (content: string) => Promise<void>;
 }
 
-/** 渲染省略冗余微标、支持直接点击编辑与防抖持久化的极简便签小组件模板。 */
+/** 渲染暖金微染、顶部 2px 微光细饰条与直接点击编辑防抖持久化的极简便签模板。 */
 export class QuickNoteWidget extends BaseWidgetTemplate {
   readonly templateId = "quick_note" as const;
   override readonly defaultSizeHint: SizeHint = "S";
 
-  /** 便签内容高度自解释，直接省略顶部语义微标。 */
+  /** 返回快捷便签 Warm Amber Gold 液态玻璃微染色。 */
+  override getGlassTintHex(): string {
+    return WIDGET_TINT_PALETTE.QUICK_NOTE;
+  }
+
+  /** 返回快捷便签 Warm Amber Gold 强调主色。 */
+  override getAccentHex(): string {
+    return WIDGET_TINT_PALETTE.QUICK_NOTE;
+  }
+
+  /** 便签内容高度自解释，省略宿主层标准顶标而由主体承载暖金细饰条与极轻微标。 */
   override getEyebrowLabel(_widget: WidgetInstance): string | null {
     return null;
   }
@@ -53,7 +64,7 @@ export class QuickNoteWidget extends BaseWidgetTemplate {
     ];
   }
 
-  /** 渲染直接铺于玻璃上的无框内联文本编辑器。 */
+  /** 渲染顶部 2px 暖金微光细饰条、极轻微标与直接铺于玻璃上的无框内联编辑器。 */
   renderBody(context: WidgetRenderContext): ReactNode {
     if (
       context.widget.renderMode !== "schema" ||
@@ -63,15 +74,22 @@ export class QuickNoteWidget extends BaseWidgetTemplate {
     }
     const { placeholder, monospace } = context.widget.spec.config;
     return (
-      <QuickNoteEditor
-        key={context.widget.id}
-        ariaLabel={context.widget.title}
-        persistedContent={readPersistedNoteContent(context.widget)}
-        placeholder={placeholder}
-        monospace={monospace}
-        isEditingDesktop={context.isEditing}
-        onPersist={(content) => context.updateState({ content })}
-      />
+      <div className="flex h-full min-h-0 flex-col gap-1.5">
+        <div aria-hidden="true" className="sd-note-accent-bar shrink-0" />
+        <div className="flex shrink-0 items-center gap-1 text-[11px] leading-[14px] font-semibold tracking-[0.02em] sd-text-secondary">
+          <NoteIcon size={12} className="sd-note-eyebrow-icon shrink-0" />
+          <span className="sd-truncate">{SCHEMA_WIDGET_CONSTANTS.EYEBROW_NOTE}</span>
+        </div>
+        <QuickNoteEditor
+          key={context.widget.id}
+          ariaLabel={context.widget.title}
+          persistedContent={readPersistedNoteContent(context.widget)}
+          placeholder={placeholder}
+          monospace={monospace}
+          isEditingDesktop={context.isEditing}
+          onPersist={(content) => context.updateState({ content })}
+        />
+      </div>
     );
   }
 }
@@ -140,7 +158,7 @@ function QuickNoteEditor({
   return (
     <textarea
       aria-label={ariaLabel}
-      className={`sd-note-textarea ${fontClass}`}
+      className={`sd-note-textarea sd-note-textarea--warm min-h-0 flex-1 ${fontClass}`}
       value={draft}
       placeholder={placeholder}
       readOnly={isEditingDesktop}

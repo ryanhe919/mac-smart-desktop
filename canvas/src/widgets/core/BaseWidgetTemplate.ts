@@ -47,6 +47,16 @@ export abstract class BaseWidgetTemplate {
     return null;
   }
 
+  /** 返回上报至原生玻璃与微染渐变的模块六位十六进制主色，默认返回 null 保持中性玻璃。 */
+  getGlassTintHex(): string | null {
+    return null;
+  }
+
+  /** 返回供模块微标、细饰条与彩色图标芯片使用的六位十六进制强调色，默认返回 null。 */
+  getAccentHex(): string | null {
+    return null;
+  }
+
   /** 返回子类按需注入右键上下文菜单的专属业务操作项列表。 */
   getExtraMenuItems(_context: WidgetActionContext): WidgetMenuItem[] {
     return [];

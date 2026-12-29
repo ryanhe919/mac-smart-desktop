@@ -101,9 +101,11 @@ flowchart TD
    - 状态变化时通过 Bridge 推送 `theme.updated` 事件，驱动前端毫秒级切换玻璃明暗参数与系统强调色。
 2. **原生 `NSGlassEffectView` 同步底座机制（双层内容视图合成）**：
    - **突破 WebKit 平台限制**：透明 `WKWebView` 内的 CSS `backdrop-filter` 仅作用于 WebView 自身渲染树，无法实时模糊或折射窗口背后的真实 macOS 桌面壁纸。为此，`DesktopCanvasWindow` 内容层拆分为 **下层原生玻璃承载视图** + **上层全透明 `WKWebView` 交互层**，主窗口底板保持全透明以透出真实壁纸。
-   - **像素级热区驱动同步**：复用 `canvas.updateHitRegions` 上报的 `HitRegion`（除几何 `x/y/width/height` 外携带可选 `id`、`cornerRadius`、`glassStyle`），由原生 `NativeGlassBackdropManager` 实时驱动下层视图：
+   - **像素级热区驱动同步**：复用 `canvas.updateHitRegions` 上报的 `HitRegion`（除几何 `x/y/width/height` 外携带可选 `id`、`cornerRadius`、`glassStyle`、`tintColor`、`isHovered`），由原生 `NativeGlassBackdropManager` 实时驱动下层视图：
      - `glassStyle` 为 `"clear"` / `"regular"` 时，在对应组件、右键菜单或胶囊正下方精准挂载并同步 `NSGlassEffectView`（macOS 26+，对应 `.clear` / `.regular` 样式与 `cornerRadius`，如小组件 `22`、右键菜单 `14`、胶囊 `height/2`），在旧版 macOS（14/15）平滑回退至 `NSVisualEffectView`（`.hudWindow` / `.behindWindow`）；
      - `glassStyle` 为 `"none"` 或省略时，仅作为点击拦截热区，不挂载原生玻璃底座；
+     - 携带可选 `tintColor`（6 位 sRGB 十六进制色值，如 `#0A84FF`）时，原生层按低透明度微染至 `NSGlassEffectView.tintColor`（省略时保持无染色透明液态玻璃）；
+     - 悬浮同频微放大：Web 侧由**外层未缩放宿主容器**上报基础未缩放矩形与 `isHovered: true`（避免上报已被 CSS 缩放的矩形引发双重缩放）；原生层在非拖拽（`isDragging == false`）且未开启减弱动效（`reducedMotion == false`）时，围绕该基础矩形中心对原生玻璃底座平滑缩放 `1.02×`，与 Web 内层卡片悬浮动画 100% 同频对齐；
      - 借助稳定 `HitRegion.id` 复用已有原生玻璃视图实例，在拖拽/缩放帧中仅更新几何 `frame` 与圆角，杜绝频繁创建与销毁；
    - SwiftUI 设置页与原生弹窗在 macOS 26+ 上同样优先使用系统原生 `NSGlassEffectView` / `.glassEffect()`，旧版平滑回退至 `NSVisualEffectView`。
 3. **Web 画布镜面高光与语义表面层**：
@@ -148,7 +150,7 @@ type BridgeEvent = {
 | 方向 | 方法 / 主题 | 说明 |
 | :--- | :--- | :--- |
 | Web → Native | `canvas.ready` | 画布初始化完成，请求全量状态快照（返回 `StateSnapshot`） |
-| Web → Native | `canvas.updateHitRegions` | 同步活跃组件矩形热区 `regions`（含可选 `id`/`cornerRadius`/`glassStyle`）与拖拽态 `isDragging`（驱动空白穿透、拖拽保护与原生 `NSGlassEffectView` 底座同步） |
+| Web → Native | `canvas.updateHitRegions` | 同步活跃组件矩形热区 `regions`（含可选 `id`/`cornerRadius`/`glassStyle`/`tintColor`/`isHovered`）与拖拽态 `isDragging`（驱动空白穿透、拖拽保护与原生 `NSGlassEffectView` 底座同步） |
 | Web → Native | `canvas.dismissHUD` | 请求退出 HUD 态回归桌面层 |
 | Web → Native | `widget.submitPrompt` | 提交用户一句话小需求（新建或指定 `targetWidgetId` 微调） |
 | Web → Native | `widget.updatePlacement` | 拖拽/缩放后提交新网格坐标 `grid` 与 `locked` 状态 |

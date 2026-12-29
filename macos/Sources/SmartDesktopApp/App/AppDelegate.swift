@@ -53,7 +53,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let host = WKWebViewHost(router: router)
         router.messageSink = host
         let controller = DesktopWindowController(contentView: host.webView)
-        controller.updateReducedTransparency(initialTheme.reducedTransparency)
+        controller.updateThemeState(initialTheme)
 
         appearanceMonitor = monitor
         store = snapshotStore
@@ -128,7 +128,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 将系统主题与壁纸变化同步至状态存储、窗口玻璃背板、设置窗与 Web 画布。
     private func handleThemeChanged(_ theme: ThemeState) {
         store?.updateTheme(theme)
-        windowController?.updateReducedTransparency(theme.reducedTransparency)
+        windowController?.updateThemeState(theme)
         settingsWindowController?.updateTheme(theme)
         bridgeRouter?.pushThemeUpdated(theme)
     }
