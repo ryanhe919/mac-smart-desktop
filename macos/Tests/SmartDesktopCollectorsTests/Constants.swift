@@ -61,4 +61,65 @@ enum CollectorsTestConstants {
     static let busExpectedDeliveredCount: Int = 2 // 事件总线恢复后预期送达单订阅者的信号条数
     static let sampleBundleId: String = "com.apple.dt.Xcode" // 事件总线活跃应用信号样例包标识
     static let sampleAppName: String = "Xcode" // 事件总线活跃应用信号样例名称
+
+    static let chromeSmartDesktopId: String = "proj-smartdesktop" // Chrome 关联测试主项目标识
+    static let chromeSmartDesktopName: String = "SmartDesktop" // Chrome 关联测试主项目名称
+    static let chromeSmartDesktopRoot: String = "/Users/dev/Projects/SmartDesktop" // Chrome 关联测试主项目路径
+    static let chromeTelemetryId: String = "proj-telemetry" // Chrome 关联测试次项目标识
+    static let chromeTelemetryName: String = "telemetry-api" // Chrome 关联测试次项目名称
+    static let chromeTelemetryRoot: String = "/Users/dev/Projects/telemetry-api" // Chrome 关联测试次项目路径
+    static let chromeShortNameId: String = "proj-go" // 验证标题最小长度门槛的两字符项目标识
+    static let chromeShortName: String = "go" // 验证标题最小长度门槛的两字符项目名
+    static let chromeShortNameRoot: String = "/Users/dev/Projects/go" // 验证标题最小长度门槛的项目路径
+    static let chromeBlockedHosts: [String] = [
+        "chase.com",
+        "online.chase.com",
+        "icbc.com.cn",
+        "paypal.com",
+        "stripe.com",
+        "alipay.com",
+        "pay.weixin.qq.com",
+        "1password.com",
+        "vault.1password.com",
+        "bitwarden.com",
+        "accounts.google.com",
+        "login.internal.dev",
+        "auth.company.io",
+        "sso.enterprise.org",
+        "oauth.service.net",
+        "ebank.demo.cn",
+        "checkout.shop.example",
+        "wallet.crypto.example",
+        "passwords.browser.example",
+    ] // 验证银行、支付、密码管理器与登录鉴权子域全部被拦截的黑名单主机列表
+    static let chromeAllowedHosts: [String] = [
+        "github.com",
+        "docs.swift.org",
+        "localhost",
+        "developer.apple.com",
+    ] // 验证正常开发与文档主机放行的白名单主机列表
+    static let chromeBlockedSchemeURLs: [String] = [
+        "chrome://extensions",
+        "chrome-extension://abcdef/popup.html",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "about:blank",
+        "ftp://files.example.com/archive.tar.gz",
+    ] // 验证非 http/https 非法协议全部被拦截的标签链接列表
+    static let chromeLocalhostTabURL: String = "http://user:pass@localhost:5173/canvas?token=secret#panel" // 含凭据、查询串与片段的本地端口标签链接
+    static let chromeExpectedLocalhostURL: String = "http://localhost:5173/canvas" // 脱敏规范化后的本地端口标签链接
+    static let chromeLoopbackTabURL: String = "http://127.0.0.1:8080/health?verbose=1" // 验证 127.0.0.1 端口归属的本地标签链接
+    static let chromeExpectedLoopbackURL: String = "http://127.0.0.1:8080/health" // 脱敏规范化后的 127.0.0.1 标签链接
+    static let chromeGitHubTabURL: String = "https://github.com/org/SmartDesktop/pull/42?w=1" // 验证 GitHub 仓库路径归属项目的标签链接
+    static let chromeExpectedGitHubURL: String = "https://github.com/org/SmartDesktop/pull/42" // 脱敏规范化后的 GitHub 标签链接
+    static let chromeGitLabTabURL: String = "https://gitlab.com/team/telemetry-api/-/issues/9" // 验证 GitLab 仓库路径归属项目的标签链接
+    static let chromeDocsTabTitle: String = "SmartDesktop Architecture Guide" // 验证技术文档标题归属项目的标签标题
+    static let chromeDocsTabURL: String = "https://docs.swift.org/swift-book/guide" // 验证技术文档标题归属项目的标签链接
+    static let chromeUnrelatedTitle: String = "Going Forward With Swift 6" // 验证短项目名不误匹配且无关页面返回空归属的标题
+    static let chromeUnrelatedURL: String = "https://developer.apple.com/documentation/swift" // 无项目归属的常规文档标签链接
+    static let chromeBulkTabCount: Int = 16 // 验证去重后最多截断 12 条时构造的唯一标签总数
+    static let chromeDuplicateURLA: String = "https://DOCS.swift.org/guide?page=1" // 验证规范化去重的首个重复链接样本
+    static let chromeDuplicateURLB: String = "https://docs.swift.org/guide#section2" // 验证规范化去重的次个重复链接样本
+    static let chromeExpectedDedupURL: String = "https://docs.swift.org/guide" // 规范化去重后预期唯一保留的链接
+    static let chromeExpectedCapCount: Int = 12 // Chrome 标签解析最多去重保留的条数上限
 }

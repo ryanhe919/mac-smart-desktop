@@ -1,127 +1,77 @@
-// 执行 10 组 Apple Liquid Glass 亮暗壁纸、无障碍、菜单编辑、抽屉、悬浮与三分辨率视觉回归测试。
+// 执行 Apple Liquid Glass 亮暗壁纸、无障碍、菜单编辑、抽屉、悬浮、浮层磨砂遮蔽与三分辨率视觉回归测试。
 import { type Page, expect, test } from "@playwright/test";
 import { VISUAL_CONSTANTS } from "../constants";
+import {
+  assertGlassGeometryAndSingleBlur,
+  assertNativeSubtleCardsTransparent,
+  assertNestedPillsHaveNoBackdropFilter,
+  assertOverlayShieldComputedStyle,
+  assertReducedContextMenuSolid,
+  assertReducedTransparencyOpaque,
+  extractCssAlpha,
+  openProjectContextMenu,
+  parseTransformScale,
+  prepareVisualScene,
+  setRenderSurfaceMode,
+  switchVisualWindowMode,
+} from "../visualHelpers";
 
-/** 打开指定视觉验收预设与分辨率视口并等待字体、布局与 5 张小组件稳定渲染。 */
-async function prepareVisualScene(
-  page: Page,
-  presetUrl: string,
-  width: number = VISUAL_CONSTANTS.VIEWPORT_WIDTH,
-  height: number = VISUAL_CONSTANTS.VIEWPORT_HEIGHT,
-): Promise<void> {
-  await page.setViewportSize({ width, height });
-  await page.goto(presetUrl);
-  await expect(page.locator("[data-widget-id]")).toHaveCount(
-    VISUAL_CONSTANTS.EXPECTED_WIDGET_COUNT,
+/** 在 native 模式下核验历史抽屉、编辑完成胶囊与 HUD 智能输入条的磨砂遮蔽及嵌套零模糊。 */
+async function assertNativeSecondaryOverlays(page: Page): Promise<void> {
+  await page.getByRole("menuitem", { name: VISUAL_CONSTANTS.VIEW_DRAWER_MENU_LABEL }).click();
+  const drawer = page.getByRole("dialog", { name: VISUAL_CONSTANTS.DRAWER_ARIA });
+  await expect(drawer).toBeVisible();
+  await assertOverlayShieldComputedStyle(drawer, {
+    minAlpha: VISUAL_CONSTANTS.DRAWER_OVERLAY_MIN_ALPHA,
+    exactAlpha: VISUAL_CONSTANTS.DRAWER_OVERLAY_EXACT_ALPHA,
+  });
+  await drawer.getByRole("button", { name: VISUAL_CONSTANTS.DRAWER_CLOSE_ARIA }).click();
+  await expect(drawer).toBeHidden();
+
+  await openProjectContextMenu(page);
+  await page.getByRole("menuitem", { name: VISUAL_CONSTANTS.EDIT_DESKTOP_MENU_LABEL }).click();
+  const donePill = page.locator(VISUAL_CONSTANTS.EDIT_DONE_PILL_SELECTOR).first();
+  await expect(donePill).toBeVisible();
+  await assertOverlayShieldComputedStyle(donePill, {
+    minAlpha: VISUAL_CONSTANTS.PILL_OVERLAY_MIN_ALPHA,
+    exactAlpha: VISUAL_CONSTANTS.PILL_OVERLAY_EXACT_ALPHA,
+  });
+  await page.keyboard.press(VISUAL_CONSTANTS.ESCAPE_KEY);
+
+  await switchVisualWindowMode(page, "hud");
+  await setRenderSurfaceMode(
+    page,
+    VISUAL_CONSTANTS.RENDER_SURFACE_NATIVE,
+    VISUAL_CONSTANTS.REDUCED_TRANSPARENCY_FALSE,
   );
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await new Promise<void>((resolve) => {
-      window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
-    });
+  await assertOverlayShieldComputedStyle(page.locator(VISUAL_CONSTANTS.PROMPT_BAR_SELECTOR), {
+    minAlpha: VISUAL_CONSTANTS.PILL_OVERLAY_MIN_ALPHA,
+    exactAlpha: VISUAL_CONSTANTS.PILL_OVERLAY_EXACT_ALPHA,
   });
+  await assertNestedPillsHaveNoBackdropFilter(page, VISUAL_CONSTANTS.NESTED_PILL_IN_PILL_SELECTOR);
 }
 
-/** 核验当前画面全部外层玻璃卡片均满足 22px 圆角、无越界无重叠且内部零嵌套 backdrop-filter。 */
-async function assertGlassGeometryAndSingleBlur(
-  page: Page,
-  viewportWidth: number = VISUAL_CONSTANTS.VIEWPORT_WIDTH,
-  viewportHeight: number = VISUAL_CONSTANTS.VIEWPORT_HEIGHT,
-): Promise<void> {
-  const result = await page.evaluate(() => {
-    const cards = Array.from(document.querySelectorAll<HTMLElement>(".sd-glass-subtle"));
-    const radii = cards.map((card) => window.getComputedStyle(card).borderRadius);
-    const rects = Array.from(document.querySelectorAll<HTMLElement>("[data-widget-id]")).map(
-      (el) => {
-        const box = el.getBoundingClientRect();
-        return { x: box.x, y: box.y, width: box.width, height: box.height };
-      },
-    );
-    let nestedBlur = 0;
-    for (const card of cards) {
-      for (const child of Array.from(card.querySelectorAll("*"))) {
-        const filter = window.getComputedStyle(child).backdropFilter;
-        if (filter && filter !== "none") {
-          nestedBlur += 1;
-        }
-      }
-    }
-    return { count: cards.length, radii, rects, nestedBlur };
+/** 核验指定主题预设在 mock 与模拟 native 渲染通道下的浮层磨砂遮蔽、底层透明隔离与零嵌套模糊红线。 */
+async function assertOverlayShieldAcrossModes(page: Page, presetUrl: string): Promise<void> {
+  await prepareVisualScene(page, presetUrl);
+  const menu = await openProjectContextMenu(page);
+  await assertOverlayShieldComputedStyle(menu, {
+    minAlpha: VISUAL_CONSTANTS.MENU_OVERLAY_MIN_ALPHA,
+    exactAlpha: VISUAL_CONSTANTS.MENU_OVERLAY_EXACT_ALPHA,
   });
-  expect(result.count).toBe(VISUAL_CONSTANTS.EXPECTED_WIDGET_COUNT);
-  for (const radius of result.radii) {
-    expect(radius).toBe(VISUAL_CONSTANTS.OUTER_CORNER_RADIUS_CSS);
-  }
-  expect(result.nestedBlur).toBe(0);
-  assertNonOverlappingInBounds(result.rects, viewportWidth, viewportHeight);
-}
 
-/** 核验全部小组件矩形均位于当前视口边界内且两两互不重叠。 */
-function assertNonOverlappingInBounds(
-  rects: readonly { x: number; y: number; width: number; height: number }[],
-  viewportWidth: number,
-  viewportHeight: number,
-): void {
-  for (const rect of rects) {
-    expect(rect.x).toBeGreaterThanOrEqual(0);
-    expect(rect.y).toBeGreaterThanOrEqual(0);
-    expect(rect.x + rect.width).toBeLessThanOrEqual(viewportWidth);
-    expect(rect.y + rect.height).toBeLessThanOrEqual(viewportHeight);
-  }
-  for (let i = 0; i < rects.length; i += 1) {
-    for (let j = i + 1; j < rects.length; j += 1) {
-      const a = rects[i];
-      const b = rects[j];
-      if (a !== undefined && b !== undefined) {
-        const overlaps =
-          a.x < b.x + b.width &&
-          a.x + a.width > b.x &&
-          a.y < b.y + b.height &&
-          a.y + a.height > b.y;
-        expect(overlaps).toBe(false);
-      }
-    }
-  }
-}
-
-/** 核验开启降低透明度时全部玻璃表面关闭实时模糊并切为不透明实面。 */
-async function assertReducedTransparencyOpaque(page: Page): Promise<void> {
-  const surfaces = await page.evaluate(() => {
-    const cards = Array.from(document.querySelectorAll<HTMLElement>(".sd-glass-subtle"));
-    return cards.map((card) => {
-      const style = window.getComputedStyle(card);
-      return { bg: style.backgroundColor, blur: style.backdropFilter };
-    });
+  await setRenderSurfaceMode(
+    page,
+    VISUAL_CONSTANTS.RENDER_SURFACE_NATIVE,
+    VISUAL_CONSTANTS.REDUCED_TRANSPARENCY_FALSE,
+  );
+  await assertNativeSubtleCardsTransparent(page);
+  await assertOverlayShieldComputedStyle(menu, {
+    minAlpha: VISUAL_CONSTANTS.MENU_OVERLAY_MIN_ALPHA,
+    exactAlpha: VISUAL_CONSTANTS.MENU_OVERLAY_EXACT_ALPHA,
   });
-  expect(surfaces).toHaveLength(VISUAL_CONSTANTS.EXPECTED_WIDGET_COUNT);
-  for (const surface of surfaces) {
-    expect(surface.blur).toBe("none");
-    expect(extractCssAlpha(surface.bg)).toBe(1);
-  }
-}
-
-/** 解析 CSS rgba、rgb 或 color(srgb ...) 背景字符串中的不透明度数值。 */
-function extractCssAlpha(cssColor: string): number {
-  const rgbaMatch = /^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)$/.exec(cssColor);
-  if (rgbaMatch !== null && rgbaMatch[1] !== undefined) {
-    return Number(rgbaMatch[1]);
-  }
-  const slashAlphaMatch = /\/\s*([0-9.]+)\s*\)$/.exec(cssColor);
-  if (slashAlphaMatch !== null && slashAlphaMatch[1] !== undefined) {
-    return Number(slashAlphaMatch[1]);
-  }
-  return 1;
-}
-
-/** 从计算样式 matrix 字符串解析水平与垂直缩放系数。 */
-function parseTransformScale(transform: string): { scaleX: number; scaleY: number } | null {
-  const match = /^matrix\(([^,]+),\s*([^,]+),\s*([^,]+),\s*([^,]+),/.exec(transform);
-  if (match === null || match[1] === undefined || match[4] === undefined) {
-    return null;
-  }
-  const scaleX = Number(match[1]);
-  const scaleY = Number(match[4]);
-  return Number.isFinite(scaleX) && Number.isFinite(scaleY) ? { scaleX, scaleY } : null;
+  await assertNestedPillsHaveNoBackdropFilter(page, VISUAL_CONSTANTS.NESTED_CARD_PILL_SELECTOR);
+  await assertNativeSecondaryOverlays(page);
 }
 
 test.describe("Apple Liquid Glass visual regression baselines", () => {
@@ -132,7 +82,7 @@ test.describe("Apple Liquid Glass visual regression baselines", () => {
     await assertGlassGeometryAndSingleBlur(page);
 
     const firstCardBg = await page
-      .locator(".sd-glass-subtle")
+      .locator(VISUAL_CONSTANTS.SUBTLE_CARD_SELECTOR)
       .first()
       .evaluate((el) => window.getComputedStyle(el).backgroundColor);
     expect(extractCssAlpha(firstCardBg)).toBeLessThanOrEqual(
@@ -180,17 +130,7 @@ test.describe("Apple Liquid Glass visual regression baselines", () => {
 
   test("captures light-warm native 188px context menu expanded baseline", async ({ page }) => {
     await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.LIGHT_WARM);
-    const projectCard = page.getByLabel(VISUAL_CONSTANTS.PROJECT_WIDGET_ARIA);
-    await projectCard.click({
-      button: "right",
-      position: {
-        x: VISUAL_CONSTANTS.MENU_ANCHOR_OFFSET_X,
-        y: VISUAL_CONSTANTS.MENU_ANCHOR_OFFSET_Y,
-      },
-    });
-
-    const menu = page.getByRole("menu");
-    await expect(menu).toBeVisible();
+    const menu = await openProjectContextMenu(page);
     const menuBox = await menu.boundingBox();
     expect(menuBox).not.toBeNull();
     if (menuBox !== null) {
@@ -212,6 +152,10 @@ test.describe("Apple Liquid Glass visual regression baselines", () => {
     });
     expect(menuStyle.borderRadius).toBe(VISUAL_CONSTANTS.MENU_CORNER_RADIUS_CSS);
     expect(menuStyle.position).toBe(VISUAL_CONSTANTS.MENU_POSITION_CSS);
+    await assertOverlayShieldComputedStyle(menu, {
+      minAlpha: VISUAL_CONSTANTS.MENU_OVERLAY_MIN_ALPHA,
+      exactAlpha: VISUAL_CONSTANTS.MENU_OVERLAY_EXACT_ALPHA,
+    });
 
     await expect(page).toHaveScreenshot(VISUAL_CONSTANTS.BASELINES.CONTEXT_MENU, {
       maxDiffPixelRatio: VISUAL_CONSTANTS.MAX_DIFF_PIXEL_RATIO,
@@ -219,18 +163,30 @@ test.describe("Apple Liquid Glass visual regression baselines", () => {
     });
   });
 
+  test("verifies Web Frosted Occlusion Shield and native surface isolation across light and dark themes", async ({
+    page,
+  }) => {
+    await assertOverlayShieldAcrossModes(page, VISUAL_CONSTANTS.PRESETS.LIGHT_WARM);
+    await assertOverlayShieldAcrossModes(page, VISUAL_CONSTANTS.PRESETS.DARK_WAVE);
+  });
+
+  test("verifies reducedTransparency context menu falls back to opaque solid surface without blur", async ({
+    page,
+  }) => {
+    await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.LIGHT_REDUCED);
+    const lightMenu = await openProjectContextMenu(page);
+    await assertReducedContextMenuSolid(lightMenu, VISUAL_CONSTANTS.LIGHT_REDUCED_MENU_RGB);
+
+    await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.DARK_REDUCED);
+    const darkMenu = await openProjectContextMenu(page);
+    await assertReducedContextMenuSolid(darkMenu, VISUAL_CONSTANTS.DARK_REDUCED_MENU_RGB);
+  });
+
   test("captures light-warm desktop edit mode baseline with done pill, lock badges, and arc handles", async ({
     page,
   }) => {
     await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.LIGHT_WARM);
-    const projectCard = page.getByLabel(VISUAL_CONSTANTS.PROJECT_WIDGET_ARIA);
-    await projectCard.click({
-      button: "right",
-      position: {
-        x: VISUAL_CONSTANTS.MENU_ANCHOR_OFFSET_X,
-        y: VISUAL_CONSTANTS.MENU_ANCHOR_OFFSET_Y,
-      },
-    });
+    await openProjectContextMenu(page);
     await page.getByRole("menuitem", { name: VISUAL_CONSTANTS.EDIT_DESKTOP_MENU_LABEL }).click();
 
     const donePill = page.getByRole("button", { name: VISUAL_CONSTANTS.EDIT_DONE_ARIA });
@@ -303,14 +259,7 @@ test.describe("Apple Liquid Glass visual regression baselines", () => {
 
   test("captures light-warm history drawer expanded baseline", async ({ page }) => {
     await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.LIGHT_WARM);
-    const projectCard = page.getByLabel(VISUAL_CONSTANTS.PROJECT_WIDGET_ARIA);
-    await projectCard.click({
-      button: "right",
-      position: {
-        x: VISUAL_CONSTANTS.MENU_ANCHOR_OFFSET_X,
-        y: VISUAL_CONSTANTS.MENU_ANCHOR_OFFSET_Y,
-      },
-    });
+    await openProjectContextMenu(page);
     await page.getByRole("menuitem", { name: VISUAL_CONSTANTS.VIEW_DRAWER_MENU_LABEL }).click();
 
     const drawer = page.getByRole("dialog", { name: VISUAL_CONSTANTS.DRAWER_ARIA });

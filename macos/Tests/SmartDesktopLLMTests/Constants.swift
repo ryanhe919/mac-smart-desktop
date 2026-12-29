@@ -202,4 +202,44 @@ enum LLMTestConstants {
     static let fullLockWidgetTitle: String = "Full Lock" // 占满整屏网格的锁定锚点测试组件标题
     static let fullLockPriority: Double = 1.0 // 占满整屏锁定锚点测试组件的优先级分数
     static let initialWidgetVersion: Int = 1 // 构造测试小组件实例使用的初始版本号
+
+    static let briefProjectId: String = "proj-brief-main" // 上下文简报测试主活跃项目标识
+    static let briefProjectName: String = "SmartDesktop" // 上下文简报测试主活跃项目名称
+    static let briefProjectRoot: String = "/Users/alice/Projects/SmartDesktop" // 上下文简报测试含主目录路径的项目根路径
+    static let briefInboxFilePath: String = "/Users/alice/Downloads/release-notes.pdf" // 上下文简报测试合法收件箱文件路径
+    static let briefUnauthorizedPath: String = "/etc/passwd" // 验证工作主线过滤越权路径的非法路径样本
+    static let briefValidJSON: String = """
+        {
+          "summary": "当前聚焦 SmartDesktop M3 验收与稳定性压测。",
+          "workstreams": [
+            {
+              "title": "SmartDesktop 验收",
+              "detail": "正在补齐 M3 单测与压测指标",
+              "projectId": "proj-brief-main",
+              "filePath": "/etc/passwd"
+            },
+            {
+              "title": "收件文档审阅",
+              "detail": "待核对 release-notes.pdf",
+              "projectId": "proj-unknown",
+              "filePath": "/Users/alice/Downloads/release-notes.pdf"
+            },
+            {
+              "title": "主线三",
+              "detail": "常规验证",
+              "projectId": null,
+              "filePath": null
+            },
+            {
+              "title": "超上限主线四",
+              "detail": "应被截断丢弃",
+              "projectId": null,
+              "filePath": null
+            }
+          ]
+        }
+        """ // 含四条主线与非法路径的上下文简报结构化响应 JSON 样本
+    static let briefBlankSummaryJSON: String = #"{"summary":"   ","workstreams":[]}"# // 空摘要应触发规则回退的畸形响应样本
+    static let briefExpectedSummary: String = "当前聚焦 SmartDesktop M3 验收与稳定性压测。" // 合法模型简报预期摘要正文
+    static let briefExpectedLatencyMs: Int = 18 // 简报测试桩返回固定模拟耗时毫秒数
 }

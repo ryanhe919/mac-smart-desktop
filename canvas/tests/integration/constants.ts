@@ -183,4 +183,13 @@ export const SANDBOX_PROMPT_TEST_CONSTANTS = {
   TWEAK_NOTE_PROMPT: "微调便签内容为 M2 验收命令", // 右键微调已锁定便签组件使用的自然语言需求
   INITIAL_WIDGET_COUNT: 5, // 共享夹具初始桌面活跃小组件总数
   AFTER_CREATE_WIDGET_COUNT: 6, // 提交新建需求后桌面预期活跃小组件总数
+  PRIMARY_PROJECT_LINK_BADGE_TEXT: "github.com", // 含外部链接的 SmartDesktop 行预期渲染的精简域名微标文案
+  PRIMARY_PROJECT_LINK_BADGE_ARIA: "在 Chrome 中打开关联网页 SmartDesktop github.com", // 外部域名微标单击按钮的无障碍标签
+  PRIMARY_PROJECT_LINK_URL: "https://github.com/smartdesktop/smartdesktop", // 点击外部域名微标或右键打开关联网页预期跳转地址
+  LOCALHOST_ONLY_PROJECT_ID: "proj-telemetry-api", // 仅含 localhost 链接不应渲染外部域名微标的项目标识
+  NO_LINKS_PROJECT_ID: "proj-design-tokens", // 不含任何关联链接的项目标识
+  LINK_BADGE_SELECTOR: ".sd-project-link-badge", // 项目行外部域名微标胶囊的 CSS 选择器
+  SANDBOX_PILL_NOWRAP_RULE: ".sd-glass-pill {", // 沙箱注入样式中玻璃胶囊基础规则选择器前缀
+  SANDBOX_NOWRAP_DECLARATION: "white-space: nowrap;", // 防止沙箱日期与徽章胶囊折行的关键 CSS 声明
+  SANDBOX_WRAP_CHANNEL_TOKEN: "sd-sb-wrap-check-01", // 验证沙箱胶囊防折行规则使用的信道令牌
 } as const;

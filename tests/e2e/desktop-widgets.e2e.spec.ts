@@ -313,7 +313,7 @@ test.describe("SmartDesktop real desktop widgets E2E", () => {
     await waitForProjectHitRegion(page, false);
   });
 
-  test("clicks active :5173 port badge inside project pod to trigger open_in_chrome", async ({
+  test("clicks active :5173 port badge and github.com link badge inside project pod to trigger open_in_chrome", async ({
     page,
   }) => {
     await openLightWarmDesktop(page);
@@ -332,6 +332,27 @@ test.describe("SmartDesktop real desktop widgets E2E", () => {
         action: {
           type: "open_in_chrome",
           url: E2E_CONSTANTS.PRIMARY_PORT_URL,
+        },
+      });
+
+    const linkBadge = projectShell.getByRole("button", {
+      name: E2E_CONSTANTS.PRIMARY_LINK_BADGE_ARIA,
+    });
+    await expect(linkBadge).toBeVisible();
+    await expect(linkBadge).toContainText(E2E_CONSTANTS.PRIMARY_LINK_BADGE_TEXT);
+    const telemetryRow = projectShell.locator(
+      `[data-project-id="${E2E_CONSTANTS.LOCALHOST_ONLY_PROJECT_ID}"]`,
+    );
+    await expect(telemetryRow.locator(E2E_CONSTANTS.PROJECT_LINK_BADGE_SELECTOR)).toHaveCount(0);
+
+    await linkBadge.click();
+    await expect
+      .poll(() => readLastMockAction(page))
+      .toMatchObject({
+        widgetId: E2E_CONSTANTS.PROJECT_WIDGET_ID,
+        action: {
+          type: "open_in_chrome",
+          url: E2E_CONSTANTS.PRIMARY_LINK_URL,
         },
       });
   });

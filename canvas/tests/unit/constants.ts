@@ -158,6 +158,86 @@ export const EXPECTED_TOKEN_VALUES = {
   RENDER_SURFACE_MOCK: "mock", // 浏览器或降级清玻璃通道标记值
 } as const;
 
+/** 浮层磨砂遮蔽层四个运行时变量在暗亮与降透明态下的预期精确值常量集合。 */
+export const EXPECTED_OVERLAY_SHIELD_VALUES = {
+  DARK_NORMAL: {
+    backdrop: "blur(28px) saturate(185%)", // 暗色正常透明态浮层磨砂遮蔽滤镜预期值
+    menuBg: "rgba(30, 32, 40, 0.84)", // 暗色模式右键上下文菜单磨砂遮蔽预期底色
+    surfaceBg: "rgba(28, 30, 38, 0.78)", // 暗色模式历史抽屉与拖拽面板磨砂遮蔽预期底色
+    pillBg: "rgba(30, 32, 40, 0.76)", // 暗色模式顶层悬浮胶囊磨砂遮蔽预期底色
+  },
+  LIGHT_NORMAL: {
+    backdrop: "blur(28px) saturate(185%)", // 亮色正常透明态浮层磨砂遮蔽滤镜预期值
+    menuBg: "rgba(246, 247, 251, 0.84)", // 亮色模式右键上下文菜单磨砂遮蔽预期底色
+    surfaceBg: "rgba(246, 247, 251, 0.78)", // 亮色模式历史抽屉与拖拽面板磨砂遮蔽预期底色
+    pillBg: "rgba(248, 249, 253, 0.76)", // 亮色模式顶层悬浮胶囊磨砂遮蔽预期底色
+  },
+  DARK_REDUCED: {
+    backdrop: "none", // 暗色降透明态浮层磨砂遮蔽关闭预期值
+    menuBg: "#242428", // 暗色降透明态右键上下文菜单不透明实面预期底色
+    surfaceBg: "#242428", // 暗色降透明态抽屉与拖拽面板不透明实面预期底色
+    pillBg: "#2C2C32", // 暗色降透明态顶层悬浮胶囊不透明实面预期底色
+  },
+  LIGHT_REDUCED: {
+    backdrop: "none", // 亮色降透明态浮层磨砂遮蔽关闭预期值
+    menuBg: "#FAFAFC", // 亮色降透明态右键上下文菜单不透明实面预期底色
+    surfaceBg: "#FAFAFC", // 亮色降透明态抽屉与拖拽面板不透明实面预期底色
+    pillBg: "#FFFFFF", // 亮色降透明态顶层悬浮胶囊不透明实面预期底色
+  },
+} as const;
+
+/** 覆盖暗亮、降透明及原生融合通道的浮层遮蔽矩阵测试场景表。 */
+export const OVERLAY_SHIELD_SCENARIOS = [
+  {
+    theme: THEME_TEST_CASES.DARK_DARK,
+    mode: "mock" as const,
+    surface: EXPECTED_TOKEN_VALUES.RENDER_SURFACE_MOCK,
+    overlay: EXPECTED_OVERLAY_SHIELD_VALUES.DARK_NORMAL,
+  }, // 暗色 Mock 通道正常浮层磨砂遮蔽场景
+  {
+    theme: THEME_TEST_CASES.DARK_DARK,
+    mode: "native" as const,
+    surface: EXPECTED_TOKEN_VALUES.RENDER_SURFACE_NATIVE,
+    overlay: EXPECTED_OVERLAY_SHIELD_VALUES.DARK_NORMAL,
+  }, // 暗色 Native 通道正常浮层磨砂遮蔽场景
+  {
+    theme: THEME_TEST_CASES.LIGHT_LIGHT,
+    mode: "mock" as const,
+    surface: EXPECTED_TOKEN_VALUES.RENDER_SURFACE_MOCK,
+    overlay: EXPECTED_OVERLAY_SHIELD_VALUES.LIGHT_NORMAL,
+  }, // 亮色 Mock 通道正常浮层磨砂遮蔽场景
+  {
+    theme: THEME_TEST_CASES.LIGHT_LIGHT,
+    mode: "native" as const,
+    surface: EXPECTED_TOKEN_VALUES.RENDER_SURFACE_NATIVE,
+    overlay: EXPECTED_OVERLAY_SHIELD_VALUES.LIGHT_NORMAL,
+  }, // 亮色 Native 通道正常浮层磨砂遮蔽场景
+  {
+    theme: THEME_TEST_CASES.DARK_REDUCED,
+    mode: "mock" as const,
+    surface: EXPECTED_TOKEN_VALUES.RENDER_SURFACE_MOCK,
+    overlay: EXPECTED_OVERLAY_SHIELD_VALUES.DARK_REDUCED,
+  }, // 暗色降透明 Mock 通道实面降级场景
+  {
+    theme: THEME_TEST_CASES.DARK_REDUCED,
+    mode: "native" as const,
+    surface: EXPECTED_TOKEN_VALUES.RENDER_SURFACE_MOCK,
+    overlay: EXPECTED_OVERLAY_SHIELD_VALUES.DARK_REDUCED,
+  }, // 暗色降透明 Native 通道回退实面场景
+  {
+    theme: THEME_TEST_CASES.LIGHT_REDUCED,
+    mode: "mock" as const,
+    surface: EXPECTED_TOKEN_VALUES.RENDER_SURFACE_MOCK,
+    overlay: EXPECTED_OVERLAY_SHIELD_VALUES.LIGHT_REDUCED,
+  }, // 亮色降透明 Mock 通道实面降级场景
+  {
+    theme: THEME_TEST_CASES.LIGHT_REDUCED,
+    mode: "native" as const,
+    surface: EXPECTED_TOKEN_VALUES.RENDER_SURFACE_MOCK,
+    overlay: EXPECTED_OVERLAY_SHIELD_VALUES.LIGHT_REDUCED,
+  }, // 亮色降透明 Native 通道回退实面场景
+] as const;
+
 /** 验证连续亮度细调公式的暗/亮中间亮度主题测试样本集合。 */
 export const CONTINUOUS_LUMINANCE_CASES = {
   DARK_MID: {

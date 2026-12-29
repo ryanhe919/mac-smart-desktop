@@ -1,5 +1,5 @@
 // 验证 Apple Liquid Glass 19 项主题 Token 解析算法、无障碍降级与根节点挂载逻辑。
-import type { LiquidGlassTokenMap, ThemeState } from "@bridge/types";
+import type { BridgeMode, LiquidGlassTokenMap, ThemeState } from "@bridge/types";
 import { RUNTIME_CSS_VARS } from "@design-system/constants";
 import {
   applyThemeTokensToRoot,
@@ -11,6 +11,7 @@ import {
   ALL_LIQUID_GLASS_TOKEN_NAMES,
   CONTINUOUS_LUMINANCE_CASES,
   EXPECTED_TOKEN_VALUES,
+  OVERLAY_SHIELD_SCENARIOS,
   THEME_TEST_CASES,
   TOKEN_SCHEMA_PATTERNS,
 } from "./constants";
@@ -51,6 +52,41 @@ function resetRootElement(): void {
   document.documentElement.removeAttribute("data-reduced-transparency");
   document.documentElement.removeAttribute("data-reduced-motion");
   document.documentElement.removeAttribute("data-render-surface");
+}
+
+/** 校验浮层磨砂遮蔽四项运行时变量与十九项契约变量同步写入根节点且契约零漂移。 */
+function assertOverlayShieldAndContractTokens(
+  theme: ThemeState,
+  bridgeMode: BridgeMode,
+  expectedRenderSurface: string,
+  expectedOverlay: {
+    backdrop: string;
+    menuBg: string;
+    surfaceBg: string;
+    pillBg: string;
+  },
+): void {
+  const root = document.documentElement;
+  const baselineTokens = resolveLiquidGlassTokens(theme);
+  const appliedTokens = applyThemeTokensToRoot(theme, root, bridgeMode);
+  expect(Object.keys(appliedTokens)).toHaveLength(EXPECTED_TOKEN_VALUES.TOKEN_COUNT);
+  expect(appliedTokens).toEqual(baselineTokens);
+  for (const tokenName of ALL_LIQUID_GLASS_TOKEN_NAMES) {
+    expect(root.style.getPropertyValue(tokenName)).toBe(baselineTokens[tokenName]);
+  }
+  expect(root.dataset.renderSurface).toBe(expectedRenderSurface);
+  expect(root.style.getPropertyValue(RUNTIME_CSS_VARS.OVERLAY_BACKDROP)).toBe(
+    expectedOverlay.backdrop,
+  );
+  expect(root.style.getPropertyValue(RUNTIME_CSS_VARS.OVERLAY_MENU_BG)).toBe(
+    expectedOverlay.menuBg,
+  );
+  expect(root.style.getPropertyValue(RUNTIME_CSS_VARS.OVERLAY_SURFACE_BG)).toBe(
+    expectedOverlay.surfaceBg,
+  );
+  expect(root.style.getPropertyValue(RUNTIME_CSS_VARS.OVERLAY_PILL_BG)).toBe(
+    expectedOverlay.pillBg,
+  );
 }
 
 describe("resolveLiquidGlassTokens", () => {
@@ -198,5 +234,11 @@ describe("resolveLiquidGlassTokens", () => {
 
     applyThemeTokensToRoot(THEME_TEST_CASES.DARK_REDUCED, root, "native");
     expect(root.dataset.renderSurface).toBe(EXPECTED_TOKEN_VALUES.RENDER_SURFACE_MOCK);
+  });
+
+  it("writes exact overlay shield runtime vars across dark, light, reduced, and native modes without mutating the 19 contract tokens", () => {
+    for (const item of OVERLAY_SHIELD_SCENARIOS) {
+      assertOverlayShieldAndContractTokens(item.theme, item.mode, item.surface, item.overlay);
+    }
   });
 });

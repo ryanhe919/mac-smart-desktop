@@ -50,6 +50,11 @@ export const E2E_CONSTANTS = {
   PROJECT_RESIZE_HANDLE_ARIA: "缩放小组件尺寸：活跃项目", // 项目舱右下角缩放手柄无障碍标签
   PRIMARY_PORT_BADGE_ARIA: "在浏览器打开端口 SmartDesktop :5173", // 项目舱首行活跃端口微标无障碍标签
   PRIMARY_PORT_URL: "http://localhost:5173", // 点击项目舱活跃端口微标预期跳转的本地地址
+  PRIMARY_LINK_BADGE_ARIA: "在 Chrome 中打开关联网页 SmartDesktop github.com", // 项目舱首行外部关联域名微标无障碍标签
+  PRIMARY_LINK_BADGE_TEXT: "github.com", // 项目舱首行外部关联域名微标预期精简文本
+  PRIMARY_LINK_URL: "https://github.com/smartdesktop/smartdesktop", // 点击项目舱 github.com 微标预期跳转地址
+  LOCALHOST_ONLY_PROJECT_ID: "proj-telemetry-api", // 仅含 localhost 关联链接的次条项目标识
+  PROJECT_LINK_BADGE_SELECTOR: ".sd-project-link-badge", // 项目行外部关联域名微标胶囊的 CSS 选择器
   EDIT_DRAWER_ARIA: "切换历史收纳抽屉", // 编辑模式顶部历史收纳抽屉切换胶囊无障碍标签
   HISTORY_DRAWER_ARIA: "历史收纳抽屉", // 右侧历史收纳抽屉对话框无障碍标签
   HISTORY_DRAWER_HIT_ID: "sd-history-drawer", // 历史收纳抽屉同步原生玻璃背板池的热区标识

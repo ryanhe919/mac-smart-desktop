@@ -188,4 +188,63 @@ enum CoreTestConstants {
     static let briefSamplePortNumber: Int = 5173 // 上下文简报测试项目关联端口
     static let briefUnlinkedPortNumber: Int = 11_434 // 上下文简报测试无归属项目端口
     static let briefInboxFileSize: Int64 = 524_288 // 上下文简报测试收件箱文件字节大小
+
+    static let autoPlanBaseTimeMs: Int64 = 1_798_516_800_000 // 自动规划状态机与热度衰减测试基准毫秒时间戳
+    static let autoPlanOneDayMs: Int64 = 86_400_000 // 自动规划单日毫秒偏移量
+    static let autoPlanShortSleepMs: Int64 = 7_199_999 // 低于两小时阈值应拦截的长休眠毫秒数
+    static let autoPlanLongSleepMs: Int64 = 7_200_000 // 恰好达到两小时阈值应放行的长休眠毫秒数
+    static let autoPlanUnderStabilityMs: Int64 = 299_999 // 低于五分钟稳定期应抑制抖动的毫秒数
+    static let autoPlanUnderCooldownMs: Int64 = 1_799_999 // 低于三十分钟冷却窗应拦截的毫秒数
+    static let autoPlanExtremeDirtyCount: Int = 999 // 验证项目热度上界钳制的极端未提交改动数
+    static let autoPlanExtremeInteractions: Int = 999 // 验证项目热度上界钳制的极端交互次数
+    static let autoPlanOverflowUnlockedCount: Int = 10 // 验证全自动重排溢出退入历史抽屉时注入的未锁定组件总数
+    static let autoPlanProjectAId: String = "proj-auto-a" // 自动规划主项目切换测试原主项目标识
+    static let autoPlanProjectBId: String = "proj-auto-b" // 自动规划主项目切换测试新候选项目标识
+    static let autoPlanProjectCId: String = "proj-auto-c" // 自动规划主项目切换测试抖动打断候选标识
+    static let chromeLinkedURLBatch: [String] = [
+        "https://github.com/smartdesktop/SmartDesktop",
+        "https://github.com/smartdesktop/SmartDesktop/pulls",
+        "https://docs.swift.org/swift-book",
+        "https://developer.apple.com/documentation/appkit",
+        "https://webkit.org/blog",
+        "https://github.com/smartdesktop/SmartDesktop",
+    ] // 验证每项目最多关联四条去重链接时输入的六条含重复 Chrome 链接
+    static let diagnosticsBridgeOverflowCount: Int = 72 // 验证 Bridge 50 条环形缓冲裁剪写入的消息总数
+    static let diagnosticsLLMOverflowCount: Int = 48 // 验证 LLM 30 条环形缓冲裁剪写入的路由总数
+    static let diagnosticsLayoutOverflowCount: Int = 46 // 验证 Layout 30 条环形缓冲裁剪写入的决策总数
+    static let diagnosticsConcurrentTasks: Int = 8 // 诊断记录器多线程并发写入安全测试协程数
+    static let diagnosticsConcurrentOpsPerTask: Int = 25 // 诊断记录器单协程并发写入循环次数
+    static let legacyM1PrefsJSON: String = """
+        {
+          "workspaceRoots": ["/tmp/sd-legacy-m1"],
+          "preferredEditorId": "com.microsoft.VSCode",
+          "enableProjectGit": true,
+          "enableDevPorts": true,
+          "enableInbox": true,
+          "enableActiveApp": false,
+          "enableITerm2": false,
+          "hudHotKeyPreset": "option_space"
+        }
+        """ // 缺失 ai、enableChrome 与 hasCompletedOnboarding 的旧版 M1 偏好 JSON 夹具
+    static let legacyM2PrefsJSON: String = """
+        {
+          "workspaceRoots": ["/tmp/sd-legacy-m2"],
+          "preferredEditorId": "cursor",
+          "enableProjectGit": true,
+          "enableDevPorts": false,
+          "enableInbox": true,
+          "enableActiveApp": true,
+          "enableITerm2": true,
+          "hudHotKeyPreset": "command_shift_space",
+          "ai": {
+            "routeMode": "local_only",
+            "primaryCLI": "codex",
+            "localProtocol": "ollama",
+            "localBaseURL": "http://127.0.0.1:11434",
+            "localModel": "qwen2.5-coder:7b",
+            "geminiFastModel": "gemini-2.5-flash",
+            "geminiProModel": "gemini-2.5-pro"
+          }
+        }
+        """ // 含 ai 但缺失 enableChrome 与 hasCompletedOnboarding 的旧版 M2 偏好 JSON 夹具
 }

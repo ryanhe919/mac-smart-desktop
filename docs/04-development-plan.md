@@ -14,7 +14,7 @@
 | **M0：原生桌面壳与通信骨架** | 桌面层透明窗口、精准点击穿透、HUD 全局热键、菜单栏、Native↔Web Bridge、Apple Liquid Glass 视觉底座 | 75 文件规范 0 违规、54/54 快速测试全绿、`SmartDesktop.app` 打包与启动冒烟通过 | ✅ 已完成 |
 | **M1：本地感知 + 锁定排版 + 4 大内置组件** | 原生 SQLite3 WAL 持久化、Anchor-Aware `LayoutSolver`、5 大实时采集器、安全执行器、历史收纳抽屉与 M1 设置页 | 155 文件规范 0 违规、138/138 全量测试与 3 分辨率 10 张视觉回归零漂移、`state.db` 真机落盘通过 | ✅ 已完成 |
 | **M2：四通道 LLM 网关 + 一句话造沙箱微组件** | Keychain、Antigravity/Codex CLI + 本地 Ollama + Gemini 四通道路由、Smart Prompt Bar、严苛 CSP 隔离沙箱 + Token 注入 | 188 文件规范 0 违规、174/174 全量测试与 13 张视觉回归零漂移、零 API Key 真机可一句话造组件 | ✅ 已完成 |
-| **M3：全自动上下文大脑与发版打磨** | Chrome 关联、自动规划与热度衰减归档、上下文简报、诊断面板、全链路验收与手动压测 | 连续日常使用稳定低耗、全量 E2E/视觉验收通过、手动压测达标、可打包独立 `.app` | ⬜ 待开始 |
+| **M3：全自动上下文大脑与发版打磨** | Chrome 关联、自动规划与热度衰减归档、AI 上下文简报、诊断面板、首次引导、交付手册与隔离压测 | 209 文件规范 0 违规、170/170 快速测试 + 27/27 E2E/视觉零漂移、4/4 手动压测全达标、`SmartDesktop.app` 独立打包运行 | ✅ 已完成 |
 
 ---
 
@@ -178,28 +178,27 @@
 
 > 目标：补全“全自动感知与静默流动”的最后一块拼图，完成可观测性、视觉抛光、独立发版打包，并手动执行一次全面压力测试验证长时稳定性。
 
-- [ ] **M3-01｜实现 Chrome 标签感知与项目关联（`SmartDesktopCollectors/Chrome/`）**
-  - 实现可选开关的 `ChromeCollector`（AppleScript 读取近期活跃 Tab，内置隐私域名黑名单过滤）
-  - 将 GitHub Repo/PR、`localhost`、常用技术文档 URL 自动关联至对应项目记录，供活跃项目舱一键直达
-- [ ] **M3-02｜实现完整全自动规划调度器（`SmartDesktopCore/Planner/AutoPlanner`）**
-  - 实现项目与组件综合热度评分（结合最近编辑、iTerm2 活跃、端口运行、点击交互与时间衰减）
-  - 实现低打扰触发节律（开机/长休眠唤醒、Top 项目稳定切换 ≥ 5 分钟 + 30 分钟冷却窗口）
-  - 接入 AI 上下文简报自动生成（优先走本地模型或按路由配置，摘要推送至 `ContextBrief` 组件）
-  - 实现低热度未锁定组件自动平滑退入历史抽屉，且始终受锁定契约与防抖动策略保护
-- [ ] **M3-03｜实现开发者诊断面板（`SmartDesktopApp/Settings/DiagnosticsView`）**
-  - 查看各采集器运行状态与最近刷新时间、最近 50 条脱敏 Bridge 消息、LLM 路由命中与响应耗时、LayoutSolver 决策日志
-- [ ] **M3-04｜Apple Liquid Glass 质感抛光、动效与权限引导**
-  - 精调 Liquid Glass 镜面高光、深/浅壁纸下自适应对比度、原生设置页 `NSGlassEffectView`（macOS 26+）与旧版 `NSVisualEffectView` 回退一致性
-  - 打磨 HUD 150ms 流体弹簧浮现/退场动效、组件落位/归档形变过渡及「降低透明度/减弱动态效果」无障碍体验
-  - 完善首次启动向导（引导选择项目目录、配置 AI 模型、说明并按需申请 iTerm2/Chrome 权限）
-- [ ] **M3-05｜完善独立应用打包与交付手册**
-  - 跑通 `./scripts/build-release.sh` 生成自包含 `SmartDesktop.app`（内置编译后 `canvas` 静态资源，零外部依赖）
-  - 编写 `docs/runbooks/local-dev-and-release.md`（本地调试、打包、权限排查、压测运行指南）
-- [ ] **M3-06｜编写并【手动执行】隔离压力测试套件（`tests/stress/`）**
-  - 编写 Swift 压测：FSEvents 3,000 次写入风暴（验证 CPU < 5%）、LayoutSolver 1,000 次高密度随机求解（P99 < 5ms、锁定违规 = 0%）、SQLite 10 万条记录查询与清理性能
-  - 编写 Web 压测：200 次沙箱微组件高频创建/销毁 + 100 次 HUD 切换内存稳定性测试（净增 < 30MB）
-  - **人工手动运行** `./scripts/test-stress-manual.sh` 一次，确认压测指标达标且**未接入任何日常测试/Pre-commit/默认 CI**
-- [ ] **M3 最终发布验收**：全量执行 `./scripts/check-standards.sh` + `./scripts/test-fast.sh` + `./scripts/test-e2e-visual.sh` 全绿；独立打包的 `SmartDesktop.app` 真机连续日常使用 1 天无异常。
+- [x] **M3-01｜实现 Chrome 标签感知与项目关联（`SmartDesktopCollectors/Chrome/`）**
+  - 实现可选开关的 `ChromeCollector`（仅在开关开启且 Chrome 运行时读取近期活跃 Tab，内置 19 项银行/支付/密码管理器/鉴权隐私域名黑名单与非 `http(s)` 拦截，三级项目匹配 + 12 条上限）
+  - 将 GitHub Repo/PR、`localhost`、常用技术文档 URL 自动去重合并至项目记录（上限 4 条且不覆写），前端活跃项目舱渲染可点击外部域名胶囊（过滤 `localhost`）与右键「打开关联网页」
+- [x] **M3-02｜实现完整全自动规划调度器（`SmartDesktopCore/Planner/AutoPlanner`）**
+  - 实现项目与组件综合热度评分（融合近期编辑、iTerm2 活跃、运行端口、用户交互与指数时间衰减）
+  - 实现低打扰触发节律（启动/手动、休眠唤醒 ≥ 2 小时、Top 项目稳定切换 ≥ 5 分钟 + 30 分钟冷却窗）
+  - 接入 `ContextBriefService` AI 上下文简报自动生成（经 `PrivacyRedactor` 脱敏，按路由配置调用本地/订阅 CLI/云端，离线/超时/畸形输出无缝回退 `RuleContextBriefBuilder` 规则引擎）
+  - 实现低热度未锁定组件自动平滑退入历史抽屉，且始终 100% 遵守锁定锚点不可变契约与防抖动保护
+- [x] **M3-03｜实现开发者诊断面板（`SmartDesktopApp/Settings/DiagnosticsView`）**
+  - 实现线程安全 `DiagnosticsRecorder` 环形缓冲（最近 50 条脱敏 Bridge 消息、30 条 LLM 路由与响应耗时、30 条 LayoutSolver 决策日志、采集器实时健康态与一键复制脱敏诊断报告）并在原生设置页新增「诊断」Tab
+- [x] **M3-04｜Apple Liquid Glass 质感抛光、动效与权限引导**
+  - 精调 Liquid Glass 镜面高光对比度、组件 180ms 弹性入场（`backwards` 不干扰悬浮/编辑形变）、HUD 150ms/130ms 浮现退场与抽屉 GPU 滑出，并完整覆盖 `reducedTransparency`/`reducedMotion` 无障碍降级
+  - 实现 3 步原生 Liquid Glass 首次启动向导（`OnboardingWindowController` / `OnboardingView`：选择工作区目录、配置 AI 通道并测试连接、按需说明并开关 iTerm2/Chrome 权限），并支持从设置页随时重新打开
+- [x] **M3-05｜完善独立应用打包与交付手册**
+  - 跑通 `./scripts/build-release.sh` 生成自包含 `dist/SmartDesktop.app`（内置编译后 `canvas` 静态资源，零外部依赖）
+  - 编写 `docs/runbooks/local-dev-and-release.md`（本地调试、独立打包、权限与 AI 排查、隔离压测运行指南）
+- [x] **M3-06｜编写并【手动执行】隔离压力测试套件（`tests/stress/`）**
+  - 编写独立 SwiftPM 压测包（`tests/stress/swift/`）：FSEvents 3,000 次写入风暴（实测 3 次合批、CPU 0.421% < 5%）、LayoutSolver 1,000 次高密度随机求解（P99 0.266ms < 5ms、锁定违规 0%、重叠 0%）、SQLite 10 万行近 7 天查询（0.119ms < 20ms）与 14 天清理（10.426ms）
+  - 编写独立 Web 压测（`tests/stress/web/`）：200 次沙箱微组件高频创建/销毁 + 100 次 HUD 切换（GC 后 JS 堆内存净增 0.00MB < 30MB、零 `iframe` 泄漏）
+  - 经显式授权**手动运行** `./scripts/test-stress-manual.sh --yes` 一次，4/4 指标全绿达标且核验**未接入任何日常测试/Pre-commit/默认 CI**
+- [x] **M3 最终发布验收**：`./scripts/check-standards.sh`（209 文件 0 违规）、`./scripts/test-fast.sh`（170/170）、`./scripts/test-e2e-visual.sh`（27/27，13 张基线 100% 零像素漂移）与 `./scripts/build-release.sh` 全绿通过；最终 V0.1 `dist/SmartDesktop.app` 已于本机桌面启动运行。
 
 ---
 

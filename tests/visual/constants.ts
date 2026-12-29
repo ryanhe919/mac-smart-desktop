@@ -21,6 +21,7 @@ export const VISUAL_CONSTANTS = {
   DRAWER_WIDTH_PX: 320, // 右侧历史收纳抽屉预期固定宽度像素值
   DRAWER_EDGE_OFFSET_PX: 16, // 历史收纳抽屉距离视口边缘的预期安全留白像素值
   DRAWER_ARIA: "历史收纳抽屉", // 右侧历史收纳抽屉对话框无障碍标签
+  DRAWER_CLOSE_ARIA: "关闭历史收纳抽屉", // 右侧历史收纳抽屉头部关闭按钮无障碍标签
   VIEW_DRAWER_MENU_LABEL: "查看历史收纳 (2)", // 右键菜单展开历史收纳抽屉项文案
   HOVER_OFFSET_X: 200, // 悬停常用项目卡片时相对左上角的水平偏移像素
   HOVER_OFFSET_Y: 20, // 悬停常用项目卡片顶部微标区以清晰呈现整卡缩放的垂直偏移像素
@@ -47,6 +48,31 @@ export const VISUAL_CONSTANTS = {
   EXPECTED_SANDBOX_DATE: "2026-12-29", // 确定性时间下沙箱微组件日期徽章预期展示文案
   EXPECTED_WITH_SANDBOX_COUNT: 6, // 生成沙箱微组件后桌面预期小组件总数
   PROMPT_BAR_MAX_WIDTH_PX: 682, // 底部悬浮输入条容器最大允许宽度像素
+  RENDER_SURFACE_NATIVE: "native", // 真机原生玻璃融合通道根属性标记值
+  RENDER_SURFACE_MOCK: "mock", // 浏览器或降级清玻璃通道根属性标记值
+  REDUCED_TRANSPARENCY_FALSE: "false", // 正常透明态根属性标记值
+  REDUCED_TRANSPARENCY_TRUE: "true", // 系统降低透明度根属性标记值
+  OVERLAY_BLUR_TOKEN: "blur(28px)", // 浮层磨砂遮蔽层计算 backdropFilter 必须包含的模糊半径片段
+  TRANSPARENT_BG_CSS: "rgba(0, 0, 0, 0)", // 真机 native 模式下桌面底层卡片预期完全透明背景值
+  STYLE_NONE: "none", // 关闭模糊滤镜或文字阴影时的标准计算样式值
+  OVERLAY_ALPHA_PRECISION_DIGITS: 2, // 校验 8 位量化 CSS 透明度的小数精度位数
+  MENU_OVERLAY_MIN_ALPHA: 0.8, // 右键上下文菜单磨砂遮蔽最低允许不透明度红线
+  MENU_OVERLAY_EXACT_ALPHA: 0.84, // 右键上下文菜单磨砂遮蔽精确预期不透明度
+  DRAWER_OVERLAY_MIN_ALPHA: 0.74, // 历史收纳抽屉磨砂遮蔽最低允许不透明度红线
+  DRAWER_OVERLAY_EXACT_ALPHA: 0.78, // 历史收纳抽屉磨砂遮蔽精确预期不透明度
+  PILL_OVERLAY_MIN_ALPHA: 0.74, // 顶层悬浮胶囊磨砂遮蔽最低允许不透明度红线
+  PILL_OVERLAY_EXACT_ALPHA: 0.76, // 顶层悬浮胶囊磨砂遮蔽精确预期不透明度
+  OPAQUE_ALPHA: 1, // 降透明实面模式下的完全不透明度数值
+  LIGHT_REDUCED_MENU_RGB: "rgb(250, 250, 252)", // 亮色降透明右键菜单不透明实面计算背景色（#FAFAFC）
+  DARK_REDUCED_MENU_RGB: "rgb(36, 36, 40)", // 暗色降透明右键菜单不透明实面计算背景色（#242428）
+  SUBTLE_CARD_SELECTOR: ".sd-glass-subtle", // 桌面底层清玻璃小组件选择器
+  CONTEXT_MENU_SELECTOR: ".sd-context-menu", // 右键上下文菜单容器选择器
+  HISTORY_DRAWER_SELECTOR: ".sd-history-drawer", // 历史收纳抽屉容器选择器
+  EDIT_DONE_PILL_SELECTOR: ".sd-edit-done-pill", // 编辑模式顶部悬浮胶囊选择器
+  PROMPT_BAR_SELECTOR: ".sd-prompt-bar", // HUD 底部 Smart Prompt Bar 顶层悬浮胶囊选择器
+  NESTED_CARD_PILL_SELECTOR: ".sd-glass-card .sd-glass-pill", // 玻璃卡片内部嵌套次级胶囊选择器
+  NESTED_PILL_IN_PILL_SELECTOR: ".sd-glass-pill .sd-glass-pill", // 顶层悬浮胶囊内部嵌套次级胶囊选择器
+  ESCAPE_KEY: "Escape", // 关闭抽屉或退出编辑态使用的按键名称
   PRESETS: {
     LIGHT_WARM: "/?visualPreset=light-warm", // 亮色外观配温暖米色波浪壁纸预设路由
     DARK_WAVE: "/?visualPreset=dark-wave", // 暗色外观配深邃夜色波浪壁纸预设路由
