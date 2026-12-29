@@ -6,7 +6,7 @@ import SmartDesktopCollectors
 import SmartDesktopCore
 import SmartDesktopLLM
 
-/// 封装启动期初始化完成的 AI 凭据库、大模型网关、可视化审校与布局生成服务集合。
+/// 封装启动期初始化完成的 AI 凭据库、大模型网关、可视化审校、布局生成与对话助手服务集合。
 struct AIRuntimeComponents {
     let credentialStore: KeychainCredentialStore
     let gateway: LLMGateway
@@ -14,12 +14,13 @@ struct AIRuntimeComponents {
     let critiqueService: VisualCritiqueService
     let layoutDesignService: AILayoutDesignService
     let generationService: WidgetGenerationService
+    let agentService: DesktopAgentService
     let contextBriefService: ContextBriefService
 }
 
 /// 为 AppDelegate 扩展四通道 AI 网关装配、设置面板回调连接与配置热重载能力。
 extension AppDelegate {
-    /// 构建隔离 Keychain 凭据存储、四通道 LLMGateway、离屏可视化审校与组件生成服务。
+    /// 构建隔离 Keychain 凭据存储、四通道 LLMGateway、离屏可视化审校与组件及对话助手服务。
     func buildAIRuntime(
         service: DesktopStateService,
         preferences: AIProviderPreferences,
@@ -32,11 +33,7 @@ extension AppDelegate {
             credentialStore: keyStore,
             diagnosticsRecorder: diagnosticsRecorder
         )
-        let ownedVerifier: OffscreenVisualVerifier? = (visualVerifierOverride == nil
-            && !Self.isRunningInHeadlessTestEnvironment())
-            ? OffscreenVisualVerifier()
-            : nil
-        let activeVerifier: (any VisualVerifying)? = visualVerifierOverride ?? ownedVerifier
+        let (ownedVerifier, activeVerifier) = resolveVisualVerifiers(override: visualVerifierOverride)
         let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: activeVerifier)
         let layoutDesignService = AILayoutDesignService(
             store: service,
@@ -44,7 +41,36 @@ extension AppDelegate {
             critiqueService: critiqueService,
             diagnosticsRecorder: diagnosticsRecorder
         )
-        let generationService = WidgetGenerationService(
+        let services = buildGenerationAndAgentServices(
+            service: service,
+            gateway: gateway,
+            activeVerifier: activeVerifier,
+            critiqueService: critiqueService,
+            layoutDesignService: layoutDesignService,
+            diagnosticsRecorder: diagnosticsRecorder
+        )
+        return AIRuntimeComponents(
+            credentialStore: keyStore,
+            gateway: gateway,
+            visualVerifier: ownedVerifier,
+            critiqueService: critiqueService,
+            layoutDesignService: layoutDesignService,
+            generationService: services.generation,
+            agentService: services.agent,
+            contextBriefService: ContextBriefService(gateway: gateway)
+        )
+    }
+
+    /// 组装传统单轮组件生成服务与对话式桌面 Agent 服务实例对。
+    private func buildGenerationAndAgentServices(
+        service: DesktopStateService,
+        gateway: LLMGateway,
+        activeVerifier: (any VisualVerifying)?,
+        critiqueService: VisualCritiqueService,
+        layoutDesignService: AILayoutDesignService,
+        diagnosticsRecorder: DiagnosticsRecorder?
+    ) -> (generation: WidgetGenerationService, agent: DesktopAgentService) {
+        let generation = WidgetGenerationService(
             store: service,
             gateway: gateway,
             visualVerifier: activeVerifier,
@@ -52,16 +78,60 @@ extension AppDelegate {
             layoutDesignService: layoutDesignService,
             diagnosticsRecorder: diagnosticsRecorder
         )
-        let briefService = ContextBriefService(gateway: gateway)
-        return AIRuntimeComponents(
-            credentialStore: keyStore,
+        let agent = DesktopAgentService(
+            store: service,
             gateway: gateway,
-            visualVerifier: ownedVerifier,
-            critiqueService: critiqueService,
+            visualVerifier: activeVerifier,
             layoutDesignService: layoutDesignService,
-            generationService: generationService,
-            contextBriefService: briefService
+            diagnosticsRecorder: diagnosticsRecorder
         )
+        return (generation, agent)
+    }
+
+    /// 装配 Bridge、WebView、双态窗口及辅助控制器并将全部运行时模块保存至组合根。
+    func assembleShellAndStoreModules(
+        service: DesktopStateService,
+        monitor: AppearanceMonitor,
+        initialTheme: ThemeState,
+        guardChecker: ActionPathGuard,
+        executor: SafeActionExecutor,
+        aiRuntime: AIRuntimeComponents,
+        diagnostics: DiagnosticsRecorder,
+        preferences: UserPreferences
+    ) {
+        let router = BridgeRouter(
+            store: service,
+            actionGuard: guardChecker,
+            actionExecutor: executor,
+            promptHandler: aiRuntime.generationService,
+            assistantHandler: aiRuntime.agentService,
+            diagnosticsRecorder: diagnostics
+        )
+        let host = WKWebViewHost(router: router)
+        router.messageSink = host
+        let controller = DesktopWindowController(contentView: host.webView)
+        controller.updateThemeState(initialTheme)
+        diagnosticsRecorder = diagnostics
+        autoPlanner = AutoPlanner(diagnosticsRecorder: diagnostics)
+        storeCoreModules(service: service, executor: executor, aiRuntime: aiRuntime)
+        storeShellModules(monitor: monitor, router: router, host: host, controller: controller)
+        assembleControllers(
+            service: service,
+            preferences: preferences,
+            initialTheme: initialTheme,
+            hasGeminiAPIKey: aiRuntime.credentialStore.hasGeminiAPIKey(),
+            diagnosticsRecorder: diagnostics
+        )
+    }
+
+    /// 按运行环境与可选测试覆盖决议原生离屏视觉验证器实例。
+    private func resolveVisualVerifiers(
+        override: (any VisualVerifying)?
+    ) -> (owned: OffscreenVisualVerifier?, active: (any VisualVerifying)?) {
+        let owned: OffscreenVisualVerifier? = (override == nil && !Self.isRunningInHeadlessTestEnvironment())
+            ? OffscreenVisualVerifier()
+            : nil
+        return (owned, override ?? owned)
     }
 
     /// 连接设置窗口中的 Keychain 密钥读写删、通道连通性检测与本地模型拉取回调。
@@ -161,6 +231,7 @@ extension AppDelegate {
         llmGateway = aiRuntime.gateway
         visualVerifier = aiRuntime.visualVerifier
         widgetGenerationService = aiRuntime.generationService
+        desktopAgentService = aiRuntime.agentService
         contextBriefService = aiRuntime.contextBriefService
     }
 

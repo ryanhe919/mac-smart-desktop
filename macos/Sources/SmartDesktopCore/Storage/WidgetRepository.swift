@@ -49,6 +49,17 @@ public struct WidgetRepository: Sendable {
         _ = try database.runStatement(Self.deleteSQL, bindings: [.text(id)])
     }
 
+    /// 在单个原子事务内以指定完整组件集合替换 widgets 表全部记录。
+    public func replaceAll(with widgets: [WidgetInstance]) throws {
+        try database.inTransaction { connection in
+            _ = try connection.runStatement(Self.deleteAllSQL)
+            for widget in widgets {
+                let bindings = try makeBindings(for: widget)
+                _ = try connection.runStatement(Self.upsertSQL, bindings: bindings)
+            }
+        }
+    }
+
     /// 将小组件强类型模型编码为与 upsert 语句列顺序一一对应的参数数组。
     private func makeBindings(for widget: WidgetInstance) throws -> [SQLiteValue] {
         let encoder = JSONEncoder()
@@ -172,6 +183,7 @@ public struct WidgetRepository: Sendable {
     private static let selectAllSQL = "SELECT \(selectColumns) FROM widgets ORDER BY created_at ASC, id ASC;"
     private static let selectByIdSQL = "SELECT \(selectColumns) FROM widgets WHERE id = ?;"
     private static let deleteSQL = "DELETE FROM widgets WHERE id = ?;"
+    private static let deleteAllSQL = "DELETE FROM widgets;"
     private static let upsertSQL = """
         INSERT INTO widgets (
             \(selectColumns)

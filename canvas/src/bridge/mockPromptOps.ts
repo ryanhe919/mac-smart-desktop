@@ -52,7 +52,7 @@ function publishPlannerStatus(
 }
 
 /** 根据用户自然语言描述提炼简洁的小组件标题文本。 */
-function derivePromptTitle(prompt: string, fallback: string): string {
+export function derivePromptTitle(prompt: string, fallback: string): string {
   const cleaned = prompt
     .replace(/^(请帮我|帮我|给我|请|做一个|建一个|新建一个|创建一个|改为|调整为|改成)/, "")
     .replace(/[。！!？?，,]+$/g, "")
@@ -90,7 +90,10 @@ function matchesAnyKeyword(prompt: string, keywords: readonly string[]): boolean
 }
 
 /** 在严格绕开全部已锁定锚点前提下为新组件求解落位并计算需归档的低分未锁定组件。 */
-function allocateMockPromptSlot(snapshot: StateSnapshot, sizeHint: SizeHint): PromptSlotAllocation {
+export function allocateMockPromptSlot(
+  snapshot: StateSnapshot,
+  sizeHint: SizeHint,
+): PromptSlotAllocation {
   const rawSize = resolveGridSizeForHint(sizeHint);
   const w = Math.min(rawSize.w, snapshot.grid.columns);
   const h = Math.min(rawSize.h, snapshot.grid.rows);
@@ -117,7 +120,7 @@ function allocateMockPromptSlot(snapshot: StateSnapshot, sizeHint: SizeHint): Pr
 }
 
 /** 将锚点落位求解确定的低分未锁定组件安全移入历史收纳列表。 */
-function archiveEvictedWidgets(
+export function archiveEvictedWidgets(
   snapshot: StateSnapshot,
   evictedIds: readonly string[],
   now: TimestampMs,
@@ -211,7 +214,7 @@ function buildNewSchemaWidget(
 }
 
 /** 根据关键词路由构造全新隔离沙箱或声明式 Schema 小组件实例。 */
-function buildNewPromptWidget(
+export function buildNewPromptWidget(
   id: string,
   prompt: string,
   grid: GridRect,
@@ -240,7 +243,7 @@ function buildNewPromptWidget(
 }
 
 /** 严格保持原坐标与锁定状态不变的前提下按微调需求原位更新目标组件内容与版本。 */
-function applyInPlacePromptTweak(
+export function applyInPlacePromptTweak(
   target: WidgetInstance,
   prompt: string,
   now: TimestampMs,
@@ -278,7 +281,7 @@ function applyInPlacePromptTweak(
 }
 
 /** 根据需求关键词决定新建小组件使用的默认语义尺寸档位。 */
-function resolveNewPromptSizeHint(prompt: string): SizeHint {
+export function resolveNewPromptSizeHint(prompt: string): SizeHint {
   if (matchesAnyKeyword(prompt, MOCK_NOTE_KEYWORDS)) {
     return "S";
   }

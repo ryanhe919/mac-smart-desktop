@@ -32,8 +32,13 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         super.init()
     }
 
-    /// 在严格总时长预算内完成离屏画布渲染、DOM 缺陷扫描与真实 PNG 截图捕获。
+    /// 在严格总时长预算内完成整桌离屏画布渲染、DOM 缺陷扫描与真实 PNG 截图捕获。
     public func verify(snapshot: StateSnapshot) async -> VisualCaptureResult {
+        await verify(snapshot: snapshot, targetWidgetId: nil)
+    }
+
+    /// 在严格总时长预算内按可选目标组件完成整桌或单组件特写离屏渲染、DOM 体检与真图捕获。
+    public func verify(snapshot: StateSnapshot, targetWidgetId: String?) async -> VisualCaptureResult {
         let startMs = clock.nowTimestampMs()
         guard let entryURL = resolveCanvasEntryURL(),
               case .success = schemeHandler.resolveAssetURL(for: entryURL) else {
@@ -50,6 +55,7 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         }
         return await executeCapturePipeline(
             snapshot: snapshot,
+            targetWidgetId: targetWidgetId,
             webView: activeWebView,
             startMs: startMs,
             loadMs: loadMs
@@ -279,39 +285,5 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         components.host = CoreConstants.customSchemeHost
         components.path = CoreConstants.canvasEntryPath
         return components.url
-    }
-}
-
-/// 保证挂起的离屏异步回调至多兑现一次并可由超时定时器安全中止的防重入句柄。
-@MainActor
-final class OnceContinuationBox<T: Sendable> {
-    private var continuation: CheckedContinuation<T, Never>?
-    private var timeoutTask: Task<Void, Never>?
-
-    /// 使用待兑现协程续体初始化一次性防重入句柄。
-    init(continuation: CheckedContinuation<T, Never>) {
-        self.continuation = continuation
-    }
-
-    /// 启动毫秒级超时倒计时并在到期未取消时触发统一中止回调。
-    func armTimeout(milliseconds: UInt64, onTimeout: @escaping @MainActor () -> Void) {
-        timeoutTask = Task { @MainActor in
-            let nanos = milliseconds * AppConstants.nanosecondsPerMillisecond
-            do {
-                try await Task.sleep(nanoseconds: nanos)
-                onTimeout()
-            } catch {}
-        }
-    }
-
-    /// 一次性以结果值唤醒等待协程并立即取消残留超时任务。
-    func resolve(with value: T) {
-        guard let active = continuation else {
-            return
-        }
-        continuation = nil
-        timeoutTask?.cancel()
-        timeoutTask = nil
-        active.resume(returning: value)
     }
 }

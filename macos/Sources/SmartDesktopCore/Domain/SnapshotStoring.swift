@@ -41,6 +41,9 @@ public protocol SnapshotStoring: AnyObject, Sendable {
         updatedAtMs: Int64
     ) throws -> StateSnapshot
 
+    /// 原子恢复指定检查点中的活跃与历史抽屉全部组件并同步落盘与更新内存快照。
+    func restoreCheckpoint(_ checkpoint: DesktopCheckpoint, updatedAtMs: Int64) throws -> StateSnapshot
+
     /// 更新快照中的主题与无障碍状态并返回生效的主题模型。
     @discardableResult
     func updateTheme(_ theme: ThemeState) -> ThemeState

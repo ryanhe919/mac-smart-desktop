@@ -2,24 +2,27 @@
 import Foundation
 import SmartDesktopCore
 
-/// 封装驱动一次组件新建或微调提示词拼装所需的桌面上下文与可选重试纠错反馈。
+/// 封装驱动一次组件新建或微调提示词拼装所需的桌面上下文、重试纠错与可选视觉附件。
 public struct WidgetPromptContext: Sendable, Equatable {
     public let userPrompt: String
     public let targetWidget: WidgetInstance?
     public let snapshot: StateSnapshot
     public let retryFeedback: String?
+    public let attachments: [LLMImageAttachment]
 
-    /// 使用用户自然语言需求、可选微调目标组件、当前快照与重试反馈初始化提示词上下文。
+    /// 使用用户自然语言需求、可选微调目标组件、当前快照、重试反馈与可选截图附件初始化上下文。
     public init(
         userPrompt: String,
         targetWidget: WidgetInstance? = nil,
         snapshot: StateSnapshot,
-        retryFeedback: String? = nil
+        retryFeedback: String? = nil,
+        attachments: [LLMImageAttachment] = []
     ) {
         self.userPrompt = userPrompt
         self.targetWidget = targetWidget
         self.snapshot = snapshot
         self.retryFeedback = retryFeedback
+        self.attachments = attachments
     }
 
     /// 返回追加模型自修正错误反馈后的新提示词上下文副本。
@@ -28,7 +31,8 @@ public struct WidgetPromptContext: Sendable, Equatable {
             userPrompt: userPrompt,
             targetWidget: targetWidget,
             snapshot: snapshot,
-            retryFeedback: feedback
+            retryFeedback: feedback,
+            attachments: attachments
         )
     }
 }
@@ -65,7 +69,8 @@ public struct PromptTemplateBuilder: Sendable {
             systemPrompt: LLMConstants.widgetGeneratorSystemPrompt,
             userPrompt: buildUserPrompt(context: context),
             jsonSchema: GeneratedWidgetDraft.compactJSONSchema,
-            timeoutSeconds: timeoutSeconds
+            timeoutSeconds: timeoutSeconds,
+            attachments: context.attachments
         )
     }
 

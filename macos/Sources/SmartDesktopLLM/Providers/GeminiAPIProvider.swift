@@ -87,7 +87,7 @@ public struct GeminiAPIProvider: LLMProvider {
         switch request.taskKind {
         case .widgetSandboxCodeGen:
             return proModel.trimmingCharacters(in: .whitespacesAndNewlines)
-        case .contextSummarize, .layoutPlan, .widgetSchemaGen, .visualReview:
+        case .contextSummarize, .layoutPlan, .widgetSchemaGen, .visualReview, .agentStep:
             return fastModel.trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }

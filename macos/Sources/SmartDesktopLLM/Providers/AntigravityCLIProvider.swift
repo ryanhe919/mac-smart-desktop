@@ -216,7 +216,7 @@ public struct AntigravityCLIProvider: LLMProvider {
     /// 根据任务复杂度选择对应的推理力度档位。
     private func effortLevel(for taskKind: LLMTaskKind) -> String {
         switch taskKind {
-        case .contextSummarize, .layoutPlan:
+        case .contextSummarize, .layoutPlan, .agentStep:
             LLMConstants.agyEffortLow
         case .widgetSchemaGen, .widgetSandboxCodeGen, .visualReview:
             LLMConstants.agyEffortMedium

@@ -187,6 +187,14 @@ public final class M0SnapshotStore: SnapshotStoring {
         return snapshot
     }
 
+    /// 原子恢复检查点中的全部活跃与历史抽屉组件并更新内存快照。
+    public func restoreCheckpoint(_ checkpoint: DesktopCheckpoint, updatedAtMs: Int64) throws -> StateSnapshot {
+        snapshot.widgets = checkpoint.activeWidgets
+        snapshot.archivedWidgets = checkpoint.archivedWidgets
+        snapshot.generatedAt = max(snapshot.generatedAt, updatedAtMs)
+        return snapshot
+    }
+
     /// 为新建生成组件求解绕开锁定锚点的合法空位并写入内存快照。
     private func insertNewGeneratedWidget(_ widget: WidgetInstance, timestampMs: Int64) throws -> StateSnapshot {
         let resolution = try LayoutSolver().findPlacement(

@@ -148,6 +148,112 @@ export interface ActionInvokeParams {
   action: SafeAction;
 }
 
+/** 对话式桌面助手可调用的 12 个正交原子工具名称联合类型。 */
+export type AssistantToolName =
+  | "list_widgets"
+  | "get_widget_detail"
+  | "capture_widget_snapshot"
+  | "capture_desktop_snapshot"
+  | "archive_widgets"
+  | "restore_widgets"
+  | "delete_widgets"
+  | "set_widget_lock"
+  | "move_resize_widgets"
+  | "arrange_desktop_layout"
+  | "design_widget"
+  | "beautify_or_edit_widget";
+
+/** 对话式桌面助手实时进度事件执行阶段 7 态联合类型。 */
+export type AssistantProgressPhase =
+  | "thinking"
+  | "tool_running"
+  | "tool_done"
+  | "tool_skipped"
+  | "tool_error"
+  | "ready"
+  | "error";
+
+/** 原生向画布实时推送的对话助手执行进度事件载荷。 */
+export interface AssistantProgressPayload {
+  sessionId: string;
+  turnId: string;
+  phase: AssistantProgressPhase;
+  stepIndex: number;
+  tool: AssistantToolName | null;
+  callId: string | null;
+  message: string;
+  errorCode: BridgeErrorCode | null;
+}
+
+/** 单次桌面助手工具调用的终态枚举类型。 */
+export type AssistantToolCallStatus = "completed" | "skipped_locked" | "failed";
+
+/** 单次桌面助手工具调用的结构化摘要。 */
+export interface AssistantToolCallSummary {
+  callId: string;
+  tool: AssistantToolName;
+  status: AssistantToolCallStatus;
+  summary: string;
+  affectedWidgetIds: string[];
+}
+
+/** 涉锁组件二次确认允许的操作类别联合类型。 */
+export type AssistantLockedOperation = "archive" | "delete" | "move_resize" | "arrange_layout";
+
+/** 涉及已锁定组件时由服务端返回的二次确认请求对象。 */
+export interface AssistantLockedConfirmation {
+  operation: AssistantLockedOperation;
+  widgetIds: string[];
+  widgetTitles: string[];
+  promptText: string;
+}
+
+/** 发送一轮桌面对话助手消息的 RPC 请求参数。 */
+export interface AssistantSendMessageParams {
+  sessionId: string;
+  message: string;
+  focusedWidgetId?: string;
+  confirmLockedIds?: string[];
+}
+
+/** 桌面对话助手完成一轮回复后返回的权威结果载荷。 */
+export interface AssistantSendMessageResult {
+  sessionId: string;
+  turnId: string;
+  reply: string;
+  toolCalls: AssistantToolCallSummary[];
+  canUndo: boolean;
+  visualScore: number | null;
+  pendingConfirmation: AssistantLockedConfirmation | null;
+  snapshot: StateSnapshot;
+}
+
+/** 撤销指定或最近一轮桌面调整的 RPC 请求参数。 */
+export interface AssistantUndoTurnParams {
+  sessionId: string;
+  turnId?: string;
+}
+
+/** 撤销桌面调整后返回的回滚快照与状态结果载荷。 */
+export interface AssistantUndoTurnResult {
+  sessionId: string;
+  undoneTurnId: string;
+  reply: string;
+  canUndo: boolean;
+  snapshot: StateSnapshot;
+}
+
+/** 清空桌面对话助手会话上下文与撤销栈的 RPC 请求参数。 */
+export interface AssistantResetSessionParams {
+  sessionId: string;
+}
+
+/** 重置桌面对话助手会话后返回的确认结果载荷。 */
+export interface AssistantResetSessionResult {
+  sessionId: string;
+  cleared: true;
+}
+
 /** 全部 Web -> Native RPC 方法参数与返回值的强类型映射表。 */
 export interface BridgeMethodMap {
   "canvas.ready": { params: EmptyObject; result: StateSnapshot };
@@ -192,6 +298,18 @@ export interface BridgeMethodMap {
     params: ActionInvokeParams;
     result: { executed: true };
   };
+  "assistant.sendMessage": {
+    params: AssistantSendMessageParams;
+    result: AssistantSendMessageResult;
+  };
+  "assistant.undoTurn": {
+    params: AssistantUndoTurnParams;
+    result: AssistantUndoTurnResult;
+  };
+  "assistant.resetSession": {
+    params: AssistantResetSessionParams;
+    result: AssistantResetSessionResult;
+  };
 }
 
 /** 全部标准 RPC 方法名称联合类型。 */
@@ -204,6 +322,7 @@ export interface BridgeEventMap {
   "planner.status": PlannerStatusPayload;
   "window.modeChanged": WindowModeChangedPayload;
   "theme.updated": ThemeState;
+  "assistant.progress": AssistantProgressPayload;
 }
 
 /** 全部标准事件主题名称联合类型。 */

@@ -211,7 +211,8 @@ body,
   :is(
     .sd-glass-regular:not(.sd-context-menu),
     .sd-glass-regular.sd-glass-tinted,
-    .sd-glass-card.sd-context-menu
+    .sd-glass-card.sd-context-menu,
+    .sd-assistant-thread
   ) {
   --sd-specular-gradient: var(--sd-rt-native-regular-specular);
   background-color: var(--sd-rt-overlay-surface-bg);
@@ -233,10 +234,15 @@ body,
 
 .sd-glass-card :is(.sd-glass-pill, .sd-glass-inset, .sd-glass-card),
 .sd-glass-pill .sd-glass-pill,
+.sd-assistant-thread
+  :is(.sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-locked-confirm-card, button),
 [data-render-surface="native"][data-reduced-transparency="false"]
   .sd-glass-card
   :is(.sd-glass-pill, .sd-glass-inset, .sd-glass-card),
-[data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-pill .sd-glass-pill {
+[data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-pill .sd-glass-pill,
+[data-render-surface="native"][data-reduced-transparency="false"]
+  .sd-assistant-thread
+  :is(.sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-locked-confirm-card, button) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
@@ -376,6 +382,7 @@ body,
 [data-reduced-transparency="true"] .sd-glass-regular,
 [data-reduced-transparency="true"] .sd-glass-card.sd-context-menu,
 [data-reduced-transparency="true"] .sd-glass-card.sd-history-drawer,
+[data-reduced-transparency="true"] .sd-glass-card.sd-assistant-thread,
 [data-reduced-transparency="true"] .sd-glass-pill,
 [data-reduced-transparency="true"] .sd-hud-backdrop {
   backdrop-filter: none;

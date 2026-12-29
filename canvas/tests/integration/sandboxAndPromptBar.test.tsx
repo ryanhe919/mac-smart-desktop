@@ -351,8 +351,11 @@ describe("SmartPromptBar integration and 5-layer Escape priority chain", () => {
         );
       });
       expect(calls).toContainEqual({
-        method: BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT,
-        params: { prompt: SANDBOX_PROMPT_TEST_CONSTANTS.CREATE_SANDBOX_PROMPT },
+        method: BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE,
+        params: expect.objectContaining({
+          sessionId: expect.any(String),
+          message: SANDBOX_PROMPT_TEST_CONSTANTS.CREATE_SANDBOX_PROMPT,
+        }),
       });
 
       act(() => controls.setWindowMode("desktop"));
@@ -368,11 +371,12 @@ describe("SmartPromptBar integration and 5-layer Escape priority chain", () => {
       await submitPromptText(SANDBOX_PROMPT_TEST_CONSTANTS.TWEAK_NOTE_PROMPT);
       await waitFor(() => {
         expect(calls).toContainEqual({
-          method: BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT,
-          params: {
-            prompt: SANDBOX_PROMPT_TEST_CONSTANTS.TWEAK_NOTE_PROMPT,
-            targetWidgetId: BRIDGE_INTEGRATION_CONSTANTS.QUICK_NOTE_WIDGET_ID,
-          },
+          method: BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE,
+          params: expect.objectContaining({
+            sessionId: expect.any(String),
+            message: SANDBOX_PROMPT_TEST_CONSTANTS.TWEAK_NOTE_PROMPT,
+            focusedWidgetId: BRIDGE_INTEGRATION_CONSTANTS.QUICK_NOTE_WIDGET_ID,
+          }),
         });
       });
 

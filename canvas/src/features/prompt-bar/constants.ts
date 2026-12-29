@@ -1,4 +1,5 @@
-// 定义 Smart Prompt Bar 长度上限、热区标识、四阶段审校进度阈值、提示文案与快捷建议常量。
+// 定义 Smart Prompt Bar 与 Liquid Glass 悬浮对话助手面板的热区属性、文案、审校阈值与 12 工具标签常量。
+import type { AssistantToolName } from "@bridge/types";
 
 /** 快捷示例建议芯片单条数据结构定义。 */
 export interface PromptSuggestionItem {
@@ -19,15 +20,15 @@ export const PROMPT_BAR_CONSTANTS = {
   LAYOUT_PLAN_WIDGET_ID: "layout-plan", // 整桌 AI 布局设计结果使用的稳定哨兵组件标识
   BAR_ARIA_LABEL: "Smart Prompt Bar 智能需求输入条", // 智能输入条整体容器的无障碍名称
   INPUT_ARIA_LABEL: "输入你想新建或微调的小组件需求", // 文本输入框的无障碍标签
-  DEFAULT_PLACEHOLDER: "一句话造个小组件，例如：做一个发布倒计时或端口监控卡片…", // 新建模式下的输入框占位文案
+  DEFAULT_PLACEHOLDER: "描述你想做的调整：移除多余组件、整理布局、设计或美化小组件…", // 多意图默认输入框占位文案
   TWEAK_PLACEHOLDER_PREFIX: "微调需求（原需求：", // 微调模式回显原组件需求时的占位前缀
   TWEAK_PLACEHOLDER_SUFFIX: "）", // 微调模式回显原组件需求时的占位后缀
   TWEAK_FALLBACK_PLACEHOLDER: "描述你想如何调整当前小组件的样式、内容或交互…", // 目标组件无历史需求时的微调占位文案
-  TWEAK_CHIP_PREFIX: "微调：", // 微调胶囊标签标题前缀文案
+  TWEAK_CHIP_PREFIX: "🎯 ", // 右键微调焦点锚定胶囊的靶心前缀文案
   TWEAK_CLEAR_ARIA_LABEL: "取消微调目标小组件", // 微调胶囊右侧关闭按钮无障碍标签
-  SUBMIT_CREATE_LABEL: "生成", // 新建小组件模式下的发送按钮文案
-  SUBMIT_TWEAK_LABEL: "应用", // 原位微调小组件模式下的发送按钮文案
-  SUBMIT_BUSY_LABEL: "生成中", // 规划或生成进行中的按钮状态文案
+  SUBMIT_CREATE_LABEL: "发送", // 对话输入条默认发送按钮文案
+  SUBMIT_TWEAK_LABEL: "发送", // 锚定微调目标时的发送按钮文案
+  SUBMIT_BUSY_LABEL: "处理中", // 规划或助手执行中的按钮状态文案
   SUBMIT_ARIA_LABEL: "提交小组件需求", // 发送按钮无障碍标签
   CANCEL_LABEL: "取消", // 桌面态独立呼出微调条时的右侧取消按钮文案
   CANCEL_ARIA_LABEL: "取消微调并关闭输入条", // 桌面态取消微调按钮的无障碍标签
@@ -52,32 +53,76 @@ export const PROMPT_BAR_CONSTANTS = {
   REVIEW_SCORE_DENOMINATOR: "/100", // 美学评分微胶囊展示的满分后缀
 } as const;
 
+/** Liquid Glass 悬浮对话助手面板的热区标识、按钮文案与交互状态常量集合。 */
+export const ASSISTANT_THREAD_CONSTANTS = {
+  HIT_REGION_ID: "sd-assistant-thread", // 悬浮对话流面板同步原生 NSGlassEffectView 的稳定热区标识
+  CORNER_RADIUS_PX: 22, // 悬浮对话流面板同步原生层的同心外圆角像素值
+  GLASS_STYLE: "regular", // 悬浮对话流面板挂载的原生液态玻璃风格
+  EXPAND_HIT_REGION_ID: "sd-assistant-expand", // 对话流收起态快捷重展轻胶囊的稳定热区标识
+  PANEL_ARIA_LABEL: "AI 桌面助手对话流", // 悬浮对话流面板无障碍区域名称
+  HEADER_TITLE: "AI 桌面助手", // 悬浮对话流紧凑顶栏标题文案
+  NEW_CHAT_LABEL: "新对话", // 紧凑顶栏清空当前会话并收起面板的按钮文案
+  NEW_CHAT_ARIA_LABEL: "开启新对话并清空历史", // 新对话按钮的无障碍标签
+  COLLAPSE_LABEL: "收起", // 紧凑顶栏折叠对话面板并保留会话的按钮文案
+  COLLAPSE_ARIA_LABEL: "收起对话流面板", // 收起按钮的无障碍标签
+  EXPAND_LABEL_PREFIX: "对话 (", // 对话面板折叠后重展轻胶囊的计数前缀
+  EXPAND_LABEL_SUFFIX: ")", // 对话面板折叠后重展轻胶囊的计数后缀
+  EXPAND_ARIA_LABEL: "展开 AI 桌面助手对话流", // 折叠态重展轻胶囊的无障碍标签
+  CONFIRM_LOCKED_LABEL: "确认一并处理", // 锁定组件二次确认卡实心主按钮文案
+  KEEP_LOCKED_LABEL: "保持锁定", // 锁定组件二次确认卡次操作按钮文案
+  LOCKED_CONFIRMED_STATUS: "已确认一并处理", // 锁定组件二次确认卡确认执行后的收敛状态文案
+  LOCKED_KEPT_STATUS: "已保持锁定", // 锁定组件二次确认卡选择保持锁定后的收敛状态文案
+  UNDO_LABEL: "↩ 撤销此次调整", // 助手气泡底栏一键撤销轮次调整的胶囊按钮文案
+  UNDO_ARIA_LABEL: "撤销此次桌面调整", // 一键撤销按钮的无障碍标签
+  UNDONE_LABEL: "已撤销", // 已完成回滚轮次的禁用状态标签文案
+  THINKING_FALLBACK_LABEL: "正在分析桌面状态并规划工具步骤…", // 助手首步思考尚未产出工具胶囊时的占位提示
+  LIVE_TOOL_LIST_ARIA_LABEL: "桌面助手工具执行轨迹", // 工具步骤胶囊行的无障碍列表名称
+  COLLAPSED_BUSY_REQUEST_ID: "assistant-live", // 面板收起且助手仍在执行时复用状态胶囊的请求标识
+  TOOL_SUMMARY_MAX_LENGTH: 28, // 单个工具胶囊内嵌摘要的最大展示字符数
+} as const;
+
+/** 12 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */
+export const ASSISTANT_TOOL_LABELS: Readonly<Record<AssistantToolName, string>> = {
+  list_widgets: "读取桌面组件", // 查询当前活跃与归档小组件清单
+  get_widget_detail: "查看组件详情", // 读取单个小组件配置与源码细节
+  capture_widget_snapshot: "组件视觉自检", // 截取单组件渲染视图并执行视觉评审
+  capture_desktop_snapshot: "整桌美学检视", // 截取整桌画布并评估排版覆盖率与美学分
+  archive_widgets: "收纳组件", // 将多余小组件安全移入历史抽屉
+  restore_widgets: "恢复组件", // 从历史抽屉恢复小组件至桌面空位
+  delete_widgets: "删除组件", // 永久移除指定小组件实例
+  set_widget_lock: "更新锁定状态", // 切换指定小组件的锁定锚点保护
+  move_resize_widgets: "移动与缩放", // 调整指定小组件的网格坐标与尺寸
+  arrange_desktop_layout: "整理桌面布局", // 按 4-4-4 Bento 规则重排桌面小组件
+  design_widget: "设计新组件", // 生成全新 Apple Liquid Glass 小组件
+  beautify_or_edit_widget: "美化与微调", // 原地升级或微调目标小组件样式与功能
+} as const;
+
 /** 四阶段可视化审校圆点序号固定列表。 */
 export const REVIEW_STEP_INDICES: readonly number[] = [1, 2, 3, 4] as const; // 四阶段节点圆点顺序
 
 /** 判定当前 generating 状态已进入第 3 阶段自动精修的中文关键词集合。 */
 export const REVIEW_REFINE_KEYWORDS: readonly string[] = ["精修", "2/2", "偏低", "二次"] as const; // 命中任意关键词时进度条推进至 82% 精修阶段
 
-/** HUD 新建模式下展示的快捷示例建议芯片列表。 */
+/** HUD 态未展开对话流时展示的 4 类多意图高频快捷建议芯片列表。 */
 export const PROMPT_SUGGESTIONS: readonly PromptSuggestionItem[] = [
   {
-    id: "beautify",
-    label: "美观整理布局",
-    prompt: "帮我重新排布并美化整个桌面小组件布局",
+    id: "keep-clock-clean",
+    label: "仅保留时钟/清理",
+    prompt: "移除多余的组件，只保留带表盘的时钟",
   },
   {
-    id: "countdown",
-    label: "发布倒计时",
-    prompt: "做一个 V1.0 发布倒计时卡片",
+    id: "beautify-layout",
+    label: "美化整理布局",
+    prompt: "帮我美化并整理整个桌面小组件布局",
   },
   {
-    id: "note",
-    label: "命令速记便签",
-    prompt: "建一个速记便签记录常用调试命令",
+    id: "design-clock",
+    label: "设计模拟时钟",
+    prompt: "设计一个 Apple Liquid Glass 极简模拟时钟小组件",
   },
   {
-    id: "monitor",
-    label: "自定义监控卡片",
-    prompt: "做一个本机工作流自定义监控卡片",
+    id: "inspect-layout",
+    label: "检查桌面排版",
+    prompt: "检查当前桌面排版、覆盖率并给出美学建议",
   },
-] as const; // 覆盖一键美化布局、沙箱倒计时、便签与自定义监控四类高频示例需求
+] as const; // 覆盖清理精简、美化布局、新建时钟与只读排版诊断四类多意图高频入口

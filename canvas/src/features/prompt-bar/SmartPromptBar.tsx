@@ -1,245 +1,156 @@
-// 渲染 Apple Floating Pill Glass 风格的 Smart Prompt Bar，支持一句话新建、组件原位微调与审校反馈。
+// 渲染 Apple Floating Pill Glass 底部输入条并联动上方 Liquid Glass 悬浮对话助手面板与多意图建议芯片。
 import type { PlannerStatusPayload, WidgetInstance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
-import { ArchiveIcon, CloseIcon, RefreshIcon, SparklesIcon } from "@design-system/Icons";
-import { type FormEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { CANVAS_CONSTANTS } from "../../constants";
-import { PromptStatusPill, usePromptStatusVisible } from "./PromptStatusPill";
-import { PROMPT_BAR_CONSTANTS, PROMPT_SUGGESTIONS } from "./constants";
+import type {
+  AssistantLiveToolStep,
+  AssistantThreadMessage,
+  SendAssistantMessageOptions,
+} from "@store/assistantState";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AssistantThreadPanel } from "./AssistantThreadPanel";
+import {
+  ExpandAssistantPill,
+  PromptBarTrailingControls,
+  PromptErrorBanner,
+  PromptInputForm,
+  PromptSuggestionRow,
+} from "./PromptBarControls";
+import {
+  PromptStatusPill,
+  resolveAssistantStatusPayload,
+  usePromptStatusVisible,
+} from "./PromptStatusPill";
+import { PROMPT_BAR_CONSTANTS } from "./constants";
 
-/** Smart Prompt Bar 智能需求输入条组件属性契约。 */
+/** Smart Prompt Bar 智能对话与微调输入条组件属性契约。 */
 export interface SmartPromptBarProps {
   isHudMode: boolean;
+  reducedMotion: boolean;
   targetWidget: WidgetInstance | null;
   plannerStatus: PlannerStatusPayload;
   isSubmitting: boolean;
   errorMessage: string | null;
   archivedCount: number;
   isDrawerOpen: boolean;
-  onSubmitPrompt: (prompt: string, targetWidgetId?: string) => Promise<boolean>;
+  assistantMessages: readonly AssistantThreadMessage[];
+  liveToolProgress: readonly AssistantLiveToolStep[];
+  liveThinkingMessage: string | null;
+  isAssistantBusy: boolean;
+  isAssistantExpanded: boolean;
+  assistantErrorMessage: string | null;
+  onSendAssistantMessage: (
+    message: string,
+    options?: SendAssistantMessageOptions,
+  ) => Promise<boolean>;
+  onConfirmLocked: (turnId: string) => Promise<boolean>;
+  onKeepLocked: (turnId: string) => void;
+  onUndoTurn: (turnId?: string) => Promise<boolean>;
+  onResetSession: () => Promise<void>;
+  onSetAssistantExpanded: (expanded: boolean) => void;
   onClearTarget: () => void;
   onToggleDrawer: () => void;
   onDismissHUD: () => void;
 }
 
-/** 根据微调目标与原需求文案计算当前输入框展示的占位提示。 */
-function resolvePlaceholder(targetWidget: WidgetInstance | null): string {
-  if (targetWidget === null) {
-    return PROMPT_BAR_CONSTANTS.DEFAULT_PLACEHOLDER;
-  }
-  const previousPrompt = targetWidget.userPrompt?.trim();
-  if (previousPrompt !== undefined && previousPrompt.length > 0) {
-    return `${PROMPT_BAR_CONSTANTS.TWEAK_PLACEHOLDER_PREFIX}${previousPrompt}${PROMPT_BAR_CONSTANTS.TWEAK_PLACEHOLDER_SUFFIX}`;
-  }
-  return PROMPT_BAR_CONSTANTS.TWEAK_FALLBACK_PLACEHOLDER;
-}
-
-/** 渲染规划失败时的脱敏错误反馈条与一键重试按钮。 */
-function PromptErrorBanner({
-  errorText,
-  canRetry,
-  onRetry,
-}: {
-  errorText: string;
-  canRetry: boolean;
-  onRetry: () => void;
-}) {
-  return (
-    <div
-      role="alert"
-      data-hit-region="true"
-      data-hit-id={PROMPT_BAR_CONSTANTS.ERROR_HIT_REGION_ID}
-      data-corner-radius={String(PROMPT_BAR_CONSTANTS.ERROR_CORNER_RADIUS_PX)}
-      data-glass-style={PROMPT_BAR_CONSTANTS.GLASS_STYLE}
-      className="sd-prompt-error-banner pointer-events-auto"
-    >
-      <span className="sd-truncate text-[12px] leading-[16px]">{errorText}</span>
-      {canRetry ? (
-        <button
-          type="button"
-          aria-label={PROMPT_BAR_CONSTANTS.RETRY_ARIA_LABEL}
-          className="sd-prompt-retry-btn sd-focus-ring"
-          onClick={onRetry}
-        >
-          <RefreshIcon size={12} />
-          <span>{PROMPT_BAR_CONSTANTS.RETRY_LABEL}</span>
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
-/** 渲染 HUD 新建模式下用于快速填充示例需求的建议芯片行。 */
-function PromptSuggestionRow({ onSelect }: { onSelect: (prompt: string) => void }) {
-  return (
-    <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
-      {PROMPT_SUGGESTIONS.map((item) => (
-        <GlassPill
-          key={item.id}
-          size="sm"
-          tone="default"
-          ariaLabel={`${PROMPT_BAR_CONSTANTS.SUGGESTION_ARIA_PREFIX}${item.label}`}
-          title={item.prompt}
-          className="sd-prompt-suggestion-chip"
-          onClick={() => onSelect(item.prompt)}
-        >
-          <span>{item.label}</span>
-        </GlassPill>
-      ))}
-    </div>
-  );
-}
-
-/** 渲染输入条左侧的彩色微调目标胶囊标签与取消微调按钮。 */
-function PromptTweakTargetChip({ title, onClear }: { title: string; onClear: () => void }) {
-  return (
-    <span className="sd-prompt-tweak-chip">
-      <span className="sd-truncate max-w-[140px]">
-        {PROMPT_BAR_CONSTANTS.TWEAK_CHIP_PREFIX}
-        {title}
-      </span>
-      <button
-        type="button"
-        aria-label={PROMPT_BAR_CONSTANTS.TWEAK_CLEAR_ARIA_LABEL}
-        className="sd-prompt-tweak-clear sd-focus-ring"
-        onClick={onClear}
-      >
-        <CloseIcon size={10} />
-      </button>
-    </span>
-  );
-}
-
-/** 渲染智能需求文本输入框、微调目标标签与发送胶囊按钮表单。 */
-function PromptInputForm({
-  inputRef,
-  value,
-  isBusy,
-  targetWidget,
-  onChange,
-  onClearTarget,
-  onSubmit,
-}: {
-  inputRef: RefObject<HTMLInputElement | null>;
-  value: string;
-  isBusy: boolean;
-  targetWidget: WidgetInstance | null;
-  onChange: (next: string) => void;
-  onClearTarget: () => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-}) {
-  const submitLabel = isBusy
-    ? PROMPT_BAR_CONSTANTS.SUBMIT_BUSY_LABEL
-    : targetWidget !== null
-      ? PROMPT_BAR_CONSTANTS.SUBMIT_TWEAK_LABEL
-      : PROMPT_BAR_CONSTANTS.SUBMIT_CREATE_LABEL;
-  const submitDisabled = value.trim().length === 0 || isBusy;
-
-  return (
-    <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={onSubmit}>
-      <SparklesIcon size={16} className="shrink-0 text-[var(--sd-accent)]" />
-      {targetWidget !== null ? (
-        <PromptTweakTargetChip title={targetWidget.title} onClear={onClearTarget} />
-      ) : null}
-      <input
-        ref={inputRef}
-        type="text"
-        value={value}
-        maxLength={PROMPT_BAR_CONSTANTS.MAX_PROMPT_LENGTH}
-        disabled={isBusy}
-        aria-label={PROMPT_BAR_CONSTANTS.INPUT_ARIA_LABEL}
-        placeholder={resolvePlaceholder(targetWidget)}
-        className="sd-prompt-input"
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <button
-        type="submit"
-        disabled={submitDisabled}
-        aria-label={PROMPT_BAR_CONSTANTS.SUBMIT_ARIA_LABEL}
-        className="sd-glass-pill sd-glass-pill--interactive sd-pill-accent-solid sd-focus-ring min-h-[32px] shrink-0 px-3.5 text-[12px] leading-[16px] font-medium disabled:cursor-not-allowed disabled:opacity-45"
-      >
-        {submitLabel}
-      </button>
-    </form>
-  );
-}
-
-/** 渲染 HUD 态抽屉与返回桌面胶囊或桌面微调态取消胶囊。 */
-function PromptBarTrailingControls({
-  isHudMode,
-  archivedCount,
-  isDrawerOpen,
-  onToggleDrawer,
-  onDismissHUD,
-  onClearTarget,
-}: {
-  isHudMode: boolean;
-  archivedCount: number;
-  isDrawerOpen: boolean;
-  onToggleDrawer: () => void;
-  onDismissHUD: () => void;
-  onClearTarget: () => void;
-}) {
-  if (!isHudMode) {
-    return (
-      <GlassPill
-        size="md"
-        tone="default"
-        ariaLabel={PROMPT_BAR_CONSTANTS.CANCEL_ARIA_LABEL}
-        className="min-h-[32px] shrink-0 px-3"
-        onClick={onClearTarget}
-      >
-        <span>{PROMPT_BAR_CONSTANTS.CANCEL_LABEL}</span>
-        <span className="sd-mono-tabular text-[11px] opacity-80">Esc</span>
-      </GlassPill>
-    );
-  }
-  return (
-    <div className="flex shrink-0 items-center gap-1.5">
-      <GlassPill
-        size="md"
-        tone={isDrawerOpen ? "accent" : "default"}
-        ariaLabel={CANVAS_CONSTANTS.HUD_DRAWER_ARIA_LABEL}
-        ariaPressed={isDrawerOpen}
-        className="min-h-[32px] shrink-0 px-3"
-        onClick={onToggleDrawer}
-      >
-        <ArchiveIcon size={13} />
-        <span>{CANVAS_CONSTANTS.HUD_DRAWER_LABEL}</span>
-        {archivedCount > 0 ? (
-          <span className="sd-mono-tabular text-[11px] opacity-80">({archivedCount})</span>
-        ) : null}
-      </GlassPill>
-      <GlassPill
-        size="md"
-        tone="default"
-        ariaLabel={CANVAS_CONSTANTS.HUD_DISMISS_LABEL}
-        className="min-h-[32px] shrink-0 px-3"
-        onClick={onDismissHUD}
-      >
-        <span>{CANVAS_CONSTANTS.HUD_DISMISS_LABEL}</span>
-        <span className="sd-mono-tabular text-[11px] opacity-80">Esc</span>
-      </GlassPill>
-    </div>
-  );
-}
-
-/** 记录最近一次提交的需求文本与目标组件编号，供错误重试按钮安全复用。 */
+/** 记录最近一次提交的指令与目标组件编号，供错误重试按钮复用。 */
 interface LastPromptAttempt {
   prompt: string;
   targetWidgetId: string | null;
 }
 
-/** 渲染 HUD 模式底部或右键微调呼出的 Floating Pill Glass 智能需求输入条。 */
+/** 渲染输入条正上方的互斥浮层：对话流面板、折叠态状态胶囊、重展胶囊、错误条或建议芯片行。 */
+function PromptBarUpperSlot({
+  props,
+  showThreadPanel,
+  showCollapsedStatus,
+  collapsedStatusPayload,
+  activeError,
+  canRetry,
+  onRetry,
+  onSelectSuggestion,
+}: {
+  props: SmartPromptBarProps;
+  showThreadPanel: boolean;
+  showCollapsedStatus: boolean;
+  collapsedStatusPayload: PlannerStatusPayload;
+  activeError: string | null;
+  canRetry: boolean;
+  onRetry: () => void;
+  onSelectSuggestion: (promptText: string) => void;
+}) {
+  if (showThreadPanel) {
+    return (
+      <>
+        <AssistantThreadPanel
+          messages={props.assistantMessages}
+          liveToolProgress={props.liveToolProgress}
+          liveThinkingMessage={props.liveThinkingMessage}
+          isBusy={props.isAssistantBusy}
+          reducedMotion={props.reducedMotion}
+          focusedWidgetTitle={props.targetWidget?.title ?? null}
+          onConfirmLocked={(turnId) => void props.onConfirmLocked(turnId)}
+          onKeepLocked={props.onKeepLocked}
+          onUndoTurn={(turnId) => void props.onUndoTurn(turnId)}
+          onResetSession={() => void props.onResetSession()}
+          onCollapse={() => props.onSetAssistantExpanded(false)}
+        />
+        {activeError !== null && !props.isAssistantBusy ? (
+          <PromptErrorBanner errorText={activeError} canRetry={canRetry} onRetry={onRetry} />
+        ) : null}
+      </>
+    );
+  }
+  if (showCollapsedStatus) {
+    return (
+      <PromptStatusPill
+        plannerStatus={collapsedStatusPayload}
+        isSubmitting={props.isSubmitting || props.isAssistantBusy}
+      />
+    );
+  }
+  if (activeError !== null) {
+    return <PromptErrorBanner errorText={activeError} canRetry={canRetry} onRetry={onRetry} />;
+  }
+  if (props.assistantMessages.length > 0) {
+    return (
+      <ExpandAssistantPill
+        count={props.assistantMessages.length}
+        onExpand={() => props.onSetAssistantExpanded(true)}
+      />
+    );
+  }
+  if (props.isHudMode && props.targetWidget === null) {
+    return <PromptSuggestionRow onSelect={onSelectSuggestion} />;
+  }
+  return null;
+}
+
+/** 渲染 HUD 模式底部或右键微调呼出的 Floating Pill Glass 对话助手与智能需求输入条。 */
 export function SmartPromptBar(props: SmartPromptBarProps) {
   const { isHudMode, targetWidget, plannerStatus, isSubmitting, errorMessage } = props;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [value, setValue] = useState<string>("");
   const [lastAttempt, setLastAttempt] = useState<LastPromptAttempt | null>(null);
   const isBusy =
-    isSubmitting || plannerStatus.state === "thinking" || plannerStatus.state === "generating";
-  const showStatusPill = usePromptStatusVisible(plannerStatus, isSubmitting);
+    props.isAssistantBusy ||
+    isSubmitting ||
+    plannerStatus.state === "thinking" ||
+    plannerStatus.state === "generating";
+  const hasThreadContent = props.assistantMessages.length > 0 || props.isAssistantBusy;
+  const showThreadPanel = props.isAssistantExpanded && hasThreadContent;
+  const collapsedStatusPayload = resolveAssistantStatusPayload(
+    plannerStatus,
+    props.isAssistantBusy,
+    props.liveToolProgress,
+    props.liveThinkingMessage,
+  );
+  const statusPillVisible = usePromptStatusVisible(
+    collapsedStatusPayload,
+    isSubmitting || props.isAssistantBusy,
+  );
+  const showCollapsedStatus = !showThreadPanel && statusPillVisible;
   const activeError =
+    props.assistantErrorMessage ??
     errorMessage ??
     (plannerStatus.state === "error"
       ? (plannerStatus.message ?? PROMPT_BAR_CONSTANTS.STATUS_ERROR_FALLBACK)
@@ -263,12 +174,13 @@ export function SmartPromptBar(props: SmartPromptBarProps) {
         return;
       }
       setLastAttempt({ prompt: normalized, targetWidgetId: currentTargetId });
-      const ok = await props.onSubmitPrompt(normalized, targetWidget?.id);
+      const options = targetWidget === null ? undefined : { focusedWidgetId: targetWidget.id };
+      const ok = await props.onSendAssistantMessage(normalized, options);
       if (ok) {
         setValue("");
       }
     },
-    [isBusy, props.onSubmitPrompt, targetWidget?.id, currentTargetId],
+    [isBusy, props.onSendAssistantMessage, targetWidget, currentTargetId],
   );
 
   const barClassName = isBusy
@@ -277,26 +189,23 @@ export function SmartPromptBar(props: SmartPromptBarProps) {
 
   return (
     <div className="pointer-events-none flex w-full max-w-[680px] flex-col items-center gap-2.5">
-      {showStatusPill ? (
-        <PromptStatusPill plannerStatus={plannerStatus} isSubmitting={isSubmitting} />
-      ) : activeError !== null ? (
-        <PromptErrorBanner
-          errorText={activeError}
-          canRetry={canRetry}
-          onRetry={() => {
-            if (lastAttempt !== null) {
-              void executeSubmit(lastAttempt.prompt);
-            }
-          }}
-        />
-      ) : isHudMode && targetWidget === null ? (
-        <PromptSuggestionRow
-          onSelect={(promptText) => {
-            setValue(promptText);
-            inputRef.current?.focus();
-          }}
-        />
-      ) : null}
+      <PromptBarUpperSlot
+        props={props}
+        showThreadPanel={showThreadPanel}
+        showCollapsedStatus={showCollapsedStatus}
+        collapsedStatusPayload={collapsedStatusPayload}
+        activeError={activeError}
+        canRetry={canRetry}
+        onRetry={() => {
+          if (lastAttempt !== null) {
+            void executeSubmit(lastAttempt.prompt);
+          }
+        }}
+        onSelectSuggestion={(promptText) => {
+          setValue(promptText);
+          inputRef.current?.focus();
+        }}
+      />
       <GlassPill
         size="lg"
         hitRegion={true}

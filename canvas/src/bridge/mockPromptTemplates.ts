@@ -49,6 +49,32 @@ export function buildMockSandboxHtml(title: string, prompt: string, targetEpochM
   ].join("");
 }
 
+/** 生成严格遵循 Apple Liquid Glass 变量与表盘指针的极简模拟时钟沙箱 HTML。 */
+export function buildMockAnalogClockHtml(title: string): string {
+  const safeTitle = escapeHtml(title);
+  return [
+    '<div style="height:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px;">',
+    '<svg viewBox="0 0 120 120" style="width:96px;height:96px;flex-shrink:0;" aria-label="模拟时钟表盘">',
+    '<circle cx="60" cy="60" r="54" fill="color-mix(in srgb, var(--sd-accent) 8%, transparent)" stroke="var(--sd-glass-specular-border)" stroke-width="1.5"/>',
+    '<g stroke="var(--sd-text-secondary)" stroke-width="1.6" stroke-linecap="round">',
+    '<line x1="60" y1="12" x2="60" y2="20"/><line x1="60" y1="100" x2="60" y2="108"/>',
+    '<line x1="12" y1="60" x2="20" y2="60"/><line x1="100" y1="60" x2="108" y2="60"/>',
+    "</g>",
+    '<line id="sd-hour" x1="60" y1="60" x2="60" y2="34" stroke="var(--sd-text-primary)" stroke-width="3.2" stroke-linecap="round"/>',
+    '<line id="sd-min" x1="60" y1="60" x2="60" y2="22" stroke="var(--sd-text-primary)" stroke-width="2.2" stroke-linecap="round"/>',
+    '<line id="sd-sec" x1="60" y1="64" x2="60" y2="18" stroke="var(--sd-accent)" stroke-width="1.3" stroke-linecap="round"/>',
+    '<circle cx="60" cy="60" r="3" fill="var(--sd-accent)"/>',
+    "</svg>",
+    '<div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">',
+    `<span class="sd-sub-label sd-truncate">${safeTitle}</span>`,
+    '<span id="sd-clock-digital" class="sd-hero-value sd-mono-tabular" style="font-size:22px;line-height:26px;">10:09</span>',
+    '<span id="sd-clock-date" class="sd-sub-label sd-mono-tabular">--</span>',
+    "</div>",
+    "</div>",
+    '<script>(function(){var hEl=document.getElementById("sd-hour");var mEl=document.getElementById("sd-min");var sEl=document.getElementById("sd-sec");var dEl=document.getElementById("sd-clock-digital");var dateEl=document.getElementById("sd-clock-date");function paint(ms,iso){var dt=new Date(ms);var h=dt.getHours();var m=dt.getMinutes();var s=dt.getSeconds();if(hEl){hEl.setAttribute("transform","rotate("+(((h%12)*30)+(m*0.5))+" 60 60)");}if(mEl){mEl.setAttribute("transform","rotate("+(m*6)+" 60 60)");}if(sEl){sEl.setAttribute("transform","rotate("+(s*6)+" 60 60)");}if(dEl){dEl.textContent=String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");}if(dateEl&&iso){dateEl.textContent=iso;}}if(window.SmartDesktop){window.SmartDesktop.subscribe("system.time",function(t){paint(t.now,t.isoDate);});}paint(Date.now(),"");})();</script>',
+  ].join("");
+}
+
 /** 构造声明式 BlocksSpec 通用积木组件规格。 */
 export function buildMockBlocksSpec(title: string, prompt: string): BlocksSpec {
   return {

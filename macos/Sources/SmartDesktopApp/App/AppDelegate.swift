@@ -16,6 +16,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public internal(set) var llmGateway: LLMGateway?
     public internal(set) var visualVerifier: OffscreenVisualVerifier?
     public internal(set) var widgetGenerationService: WidgetGenerationService?
+    public internal(set) var desktopAgentService: DesktopAgentService?
     public internal(set) var contextBriefService: ContextBriefService?
     public internal(set) var autoPlanner: AutoPlanner?
     public internal(set) var diagnosticsRecorder: DiagnosticsRecorder?
@@ -87,27 +88,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences: preferences.ai,
             diagnosticsRecorder: diagnostics
         )
-        let router = BridgeRouter(
-            store: service,
-            actionGuard: guardChecker,
-            actionExecutor: executor,
-            promptHandler: aiRuntime.generationService,
-            diagnosticsRecorder: diagnostics
-        )
-        let host = WKWebViewHost(router: router)
-        router.messageSink = host
-        let controller = DesktopWindowController(contentView: host.webView)
-        controller.updateThemeState(initialTheme)
-        diagnosticsRecorder = diagnostics
-        autoPlanner = AutoPlanner(diagnosticsRecorder: diagnostics)
-        storeCoreModules(service: service, executor: executor, aiRuntime: aiRuntime)
-        storeShellModules(monitor: monitor, router: router, host: host, controller: controller)
-        assembleControllers(
+        assembleShellAndStoreModules(
             service: service,
-            preferences: preferences,
+            monitor: monitor,
             initialTheme: initialTheme,
-            hasGeminiAPIKey: aiRuntime.credentialStore.hasGeminiAPIKey(),
-            diagnosticsRecorder: diagnostics
+            guardChecker: guardChecker,
+            executor: executor,
+            aiRuntime: aiRuntime,
+            diagnostics: diagnostics,
+            preferences: preferences
         )
     }
 

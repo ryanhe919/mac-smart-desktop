@@ -21,6 +21,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     public var onRefreshSignals: (([SignalTopic]?) -> [SignalTopic])?
     public var onActionExecuted: ((String, SafeAction) -> Void)?
     public var promptHandler: (any WidgetPromptHandling)?
+    public var assistantHandler: (any DesktopAssistantHandling)?
     public var diagnosticsRecorder: DiagnosticsRecorder?
 
     let store: any SnapshotStoring
@@ -31,12 +32,13 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
-    /// 使用状态存储、安全动作守卫与执行器、提示词处理器、时钟与可选诊断记录器初始化路由器。
+    /// 使用状态存储、安全动作守卫与执行器、提示词与对话助手处理器、时钟与诊断记录器初始化路由器。
     public init(
         store: any SnapshotStoring,
         actionGuard: ActionPathGuard = ActionPathGuard(),
         actionExecutor: any SafeActionExecuting = SafeActionExecutor(),
         promptHandler: (any WidgetPromptHandling)? = nil,
+        assistantHandler: (any DesktopAssistantHandling)? = nil,
         nowProvider: @escaping @Sendable () -> Date = Date.init,
         diagnosticsRecorder: DiagnosticsRecorder? = nil
     ) {
@@ -44,6 +46,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         self.actionGuard = actionGuard
         self.actionExecutor = actionExecutor
         self.promptHandler = promptHandler
+        self.assistantHandler = assistantHandler
         self.nowProvider = nowProvider
         self.diagnosticsRecorder = diagnosticsRecorder
         super.init()
@@ -77,18 +80,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         do {
             request = try decoder.decode(BridgeRequest.self, from: data)
         } catch {
-            logger.warning("Rejected invalid bridge request: \(error.localizedDescription, privacy: .public)")
-            diagnosticsRecorder?.recordBridgeMessage(
-                direction: .incoming,
-                kind: CoreConstants.bridgeEnvelopeRequestKind,
-                name: AppConstants.diagnosticsInvalidBridgeName,
-                ok: false,
-                timestampMs: startMs
-            )
-            if let fallbackId = extractRequestId(from: data) {
-                let errorPayload = SmartDesktopError.invalidParams("Invalid request envelope").bridgeError
-                sendResponse(.failure(id: fallbackId, error: errorPayload))
-            }
+            handleInvalidIncomingEnvelope(error: error, data: data, startMs: startMs)
             return
         }
         diagnosticsRecorder?.recordBridgeMessage(
@@ -98,8 +90,32 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
             ok: true,
             timestampMs: startMs
         )
+        dispatchValidatedRequest(request, startMs: startMs)
+    }
+
+    /// 记录非法入站请求封包诊断并在可提取关联标识时返回参数错误响应。
+    private func handleInvalidIncomingEnvelope(error: any Error, data: Data, startMs: Int64) {
+        logger.warning("Rejected invalid bridge request: \(error.localizedDescription, privacy: .public)")
+        diagnosticsRecorder?.recordBridgeMessage(
+            direction: .incoming,
+            kind: CoreConstants.bridgeEnvelopeRequestKind,
+            name: AppConstants.diagnosticsInvalidBridgeName,
+            ok: false,
+            timestampMs: startMs
+        )
+        if let fallbackId = extractRequestId(from: data) {
+            let errorPayload = SmartDesktopError.invalidParams("Invalid request envelope").bridgeError
+            sendResponse(.failure(id: fallbackId, error: errorPayload))
+        }
+    }
+
+    /// 将已通过信封校验的入站请求按同步或异步 RPC 路径分发执行。
+    private func dispatchValidatedRequest(_ request: BridgeRequest, startMs: Int64) {
         if request.method == BridgeMethod.widgetSubmitPrompt.rawValue {
             handleSubmitPromptAsync(request, startMs: startMs)
+            return
+        }
+        if handleAssistantMethodAsync(request, startMs: startMs) {
             return
         }
         let response = route(request)
@@ -129,6 +145,11 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     /// 向画布推送规划器执行进度状态事件。
     public func pushPlannerStatus(_ status: PlannerStatusPayload) {
         sendEvent(topic: .plannerStatus, payload: status)
+    }
+
+    /// 向画布推送对话式桌面助手步级与工具级实时进度事件。
+    public func pushAssistantProgress(_ payload: AssistantProgressPayload) {
+        sendEvent(topic: .assistantProgress, payload: payload)
     }
 
     /// 对 JSON 字符串转义 U+2028 与 U+2029 后生成安全的前端接收调用脚本。

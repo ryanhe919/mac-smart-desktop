@@ -7,35 +7,31 @@ import WebKit
 
 /// 为 OffscreenVisualVerifier 扩展受超时守卫的快照注入、渲染等待、DOM 体检与 PNG 编码能力。
 extension OffscreenVisualVerifier {
-    /// 顺序执行候选快照注入、壁纸着色、非阻塞挂载等待、DOM 体检与 PNG 真图捕获。
+    /// 顺序执行候选快照注入、壁纸着色、非阻塞挂载等待、DOM 体检与整桌或单组件特写 PNG 捕获。
     func executeCapturePipeline(
         snapshot: StateSnapshot,
+        targetWidgetId: String?,
         webView: WKWebView,
         startMs: Int64,
         loadMs: Int
     ) async -> VisualCaptureResult {
-        let injectStartMs = clock.nowTimestampMs()
-        let injected = await injectCandidateSnapshot(snapshot, into: webView, timestampMs: startMs, startMs: startMs)
-        guard injected else {
-            return makeDegradedResult(stage: "inject", startMs: startMs)
-        }
-        let styled = await applyOffscreenWallpaper(theme: snapshot.theme, to: webView, startMs: startMs)
-        guard styled else {
-            return makeDegradedResult(stage: "wallpaper", startMs: startMs)
-        }
-        let injectMs = elapsedMs(since: injectStartMs)
-        let settled = await waitForRenderSettle(
-            on: webView,
-            expectWidgets: !snapshot.widgets.isEmpty,
+        guard let injectMs = await prepareSnapshotSurface(
+            snapshot: snapshot,
+            webView: webView,
             startMs: startMs
-        )
-        guard settled else {
-            return makeDegradedResult(stage: "settle", startMs: startMs)
+        ) else {
+            return makeDegradedResult(stage: "prepare", startMs: startMs)
         }
-        guard let domIssues = await inspectDOMIssues(on: webView, startMs: startMs) else {
+        guard let allDOMIssues = await inspectDOMIssues(on: webView, startMs: startMs) else {
             return makeDegradedResult(stage: "dom_inspect", startMs: startMs)
         }
-        let pngData = await capturePNG(on: webView, startMs: startMs)
+        let domIssues = Self.filterDOMIssues(allDOMIssues, for: targetWidgetId)
+        let cropRect: CGRect = if let targetWidgetId {
+            await resolveWidgetCropRect(widgetId: targetWidgetId, on: webView, startMs: startMs)
+        } else {
+            fullViewportRect()
+        }
+        let pngData = await capturePNG(on: webView, cropRect: cropRect, startMs: startMs)
         let totalMs = elapsedMs(since: startMs)
         logCaptureMetrics(
             widgetsCount: snapshot.widgets.count,
@@ -46,6 +42,30 @@ extension OffscreenVisualVerifier {
             totalMs: totalMs
         )
         return VisualCaptureResult(pngData: pngData, domIssues: domIssues, captureLatencyMs: totalMs)
+    }
+
+    /// 注入候选快照、渲染模拟渐变壁纸并轮询等待组件节点挂载稳定，失败时返回空耗时。
+    private func prepareSnapshotSurface(
+        snapshot: StateSnapshot,
+        webView: WKWebView,
+        startMs: Int64
+    ) async -> Int? {
+        let injectStartMs = clock.nowTimestampMs()
+        let injected = await injectCandidateSnapshot(snapshot, into: webView, timestampMs: startMs, startMs: startMs)
+        guard injected else {
+            return nil
+        }
+        let styled = await applyOffscreenWallpaper(theme: snapshot.theme, to: webView, startMs: startMs)
+        guard styled else {
+            return nil
+        }
+        let injectMs = elapsedMs(since: injectStartMs)
+        let settled = await waitForRenderSettle(
+            on: webView,
+            expectWidgets: !snapshot.widgets.isEmpty,
+            startMs: startMs
+        )
+        return settled ? injectMs : nil
     }
 
     /// 通过既有 state.snapshot Bridge 事件将候选快照注入离屏画布并施加单步硬超时。
@@ -136,8 +156,8 @@ extension OffscreenVisualVerifier {
         return (try? decoder.decode([DOMVisualIssue].self, from: data)) ?? []
     }
 
-    /// 调用 WKWebView 离屏快照接口捕获真实画面并附带单步与总预算双超时保护返回 PNG 字节数据。
-    func capturePNG(on webView: WKWebView, startMs: Int64) async -> Data? {
+    /// 调用 WKWebView 离屏快照接口按目标裁剪矩形捕获真实画面并施加双超时保护返回 PNG 数据。
+    func capturePNG(on webView: WKWebView, cropRect: CGRect, startMs: Int64) async -> Data? {
         guard let timeoutMs = remainingStepTimeoutMs(
             maxStepMs: AppConstants.offscreenSnapshotTimeoutMs,
             startMs: startMs
@@ -145,12 +165,7 @@ extension OffscreenVisualVerifier {
             return nil
         }
         let config = WKSnapshotConfiguration()
-        config.rect = CGRect(
-            x: 0,
-            y: 0,
-            width: AppConstants.offscreenVerifierWidth,
-            height: AppConstants.offscreenVerifierHeight
-        )
+        config.rect = cropRect
         return await runWithTimeout(timeoutMs: timeoutMs, fallback: nil) { [weak self] finish in
             webView.takeSnapshot(with: config) { image, error in
                 let reason = error?.localizedDescription
@@ -263,28 +278,5 @@ extension OffscreenVisualVerifier {
         return theme.appearance == .light
             ? AppConstants.offscreenWallpaperLightGradient
             : AppConstants.offscreenWallpaperDarkGradient
-    }
-}
-
-/// 以弱引用代理转发离屏脚本消息，避免 WKUserContentController 循环强引用。
-@MainActor
-final class OffscreenBridgeMessageProxy: NSObject, WKScriptMessageHandler {
-    private weak var owner: OffscreenVisualVerifier?
-
-    /// 使用所属离屏验证器实例初始化弱引用脚本消息代理。
-    init(owner: OffscreenVisualVerifier) {
-        self.owner = owner
-        super.init()
-    }
-
-    /// 将离屏画布发来的文本消息安全转发至验证器处理。
-    func userContentController(
-        _ userContentController: WKUserContentController,
-        didReceive message: WKScriptMessage
-    ) {
-        guard let raw = message.body as? String else {
-            return
-        }
-        owner?.handleBridgeScriptMessage(raw)
     }
 }

@@ -15,6 +15,9 @@ public enum BridgeMethod: String, Codable, Sendable, CaseIterable, Equatable {
     case widgetDelete = "widget.delete"
     case signalRefresh = "signal.refresh"
     case actionInvoke = "action.invoke"
+    case assistantSendMessage = "assistant.sendMessage"
+    case assistantUndoTurn = "assistant.undoTurn"
+    case assistantResetSession = "assistant.resetSession"
 }
 
 /// 枚举跨端 Bridge 协议定义的全部 Native 到 Web 事件主题名。
@@ -24,6 +27,7 @@ public enum BridgeEventTopic: String, Codable, Sendable, CaseIterable, Equatable
     case plannerStatus = "planner.status"
     case windowModeChanged = "window.modeChanged"
     case themeUpdated = "theme.updated"
+    case assistantProgress = "assistant.progress"
 }
 
 /// 表示成功与失败严格互斥的 Bridge RPC 响应封包。

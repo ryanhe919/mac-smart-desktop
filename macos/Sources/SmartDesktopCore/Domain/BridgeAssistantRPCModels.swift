@@ -1,0 +1,127 @@
+// 定义 assistant.sendMessage、assistant.undoTurn 与 assistant.resetSession 的 RPC 参数与结果模型。
+import Foundation
+
+/// 封装 assistant.sendMessage 方法携带的会话标识、用户消息与可选上下文及锁定确认项。
+public struct AssistantSendMessageParams: Codable, Sendable, Equatable {
+    public let sessionId: String
+    public let message: String
+    public let focusedWidgetId: String?
+    public let confirmLockedIds: [String]?
+
+    /// 使用会话标识、自然语言消息、可选聚焦组件标识与显式锁定确认列表初始化消息参数。
+    public init(
+        sessionId: String,
+        message: String,
+        focusedWidgetId: String? = nil,
+        confirmLockedIds: [String]? = nil
+    ) {
+        self.sessionId = sessionId
+        self.message = message
+        self.focusedWidgetId = focusedWidgetId
+        self.confirmLockedIds = confirmLockedIds
+    }
+}
+
+/// 封装 assistant.sendMessage 收敛后返回的回复文本、工具摘要、视觉分、锁定确认与最新快照。
+public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
+    public let sessionId: String
+    public let turnId: String
+    public let reply: String
+    public let toolCalls: [AssistantToolCallSummary]
+    public let canUndo: Bool
+    public let visualScore: Int?
+    public let pendingConfirmation: AssistantLockedConfirmation?
+    public let snapshot: StateSnapshot
+
+    /// 使用会话轮次、回复文案、工具执行列表、撤销标志、视觉分、待确认锁定项与快照初始化结果。
+    public init(
+        sessionId: String,
+        turnId: String,
+        reply: String,
+        toolCalls: [AssistantToolCallSummary],
+        canUndo: Bool,
+        visualScore: Int?,
+        pendingConfirmation: AssistantLockedConfirmation?,
+        snapshot: StateSnapshot
+    ) {
+        self.sessionId = sessionId
+        self.turnId = turnId
+        self.reply = reply
+        self.toolCalls = toolCalls
+        self.canUndo = canUndo
+        self.visualScore = visualScore
+        self.pendingConfirmation = pendingConfirmation
+        self.snapshot = snapshot
+    }
+
+    /// 将对话响应编码为显式保留 visualScore 与 pendingConfirmation 可空键的 JSON 对象。
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(sessionId, forKey: .sessionId)
+        try container.encode(turnId, forKey: .turnId)
+        try container.encode(reply, forKey: .reply)
+        try container.encode(toolCalls, forKey: .toolCalls)
+        try container.encode(canUndo, forKey: .canUndo)
+        try container.encode(visualScore, forKey: .visualScore)
+        try container.encode(pendingConfirmation, forKey: .pendingConfirmation)
+        try container.encode(snapshot, forKey: .snapshot)
+    }
+}
+
+/// 封装 assistant.undoTurn 方法携带的会话标识与可选目标撤销轮次标识。
+public struct AssistantUndoTurnParams: Codable, Sendable, Equatable {
+    public let sessionId: String
+    public let turnId: String?
+
+    /// 使用会话标识与可选轮次标识初始化整轮撤销请求参数。
+    public init(sessionId: String, turnId: String? = nil) {
+        self.sessionId = sessionId
+        self.turnId = turnId
+    }
+}
+
+/// 封装 assistant.undoTurn 原子恢复检查点后返回的撤销结果与权威快照。
+public struct AssistantUndoTurnResult: Codable, Sendable, Equatable {
+    public let sessionId: String
+    public let undoneTurnId: String
+    public let reply: String
+    public let canUndo: Bool
+    public let snapshot: StateSnapshot
+
+    /// 使用会话标识、已撤销轮次标识、中文反馈文案、剩余可撤销标记与权威快照初始化结果。
+    public init(
+        sessionId: String,
+        undoneTurnId: String,
+        reply: String,
+        canUndo: Bool,
+        snapshot: StateSnapshot
+    ) {
+        self.sessionId = sessionId
+        self.undoneTurnId = undoneTurnId
+        self.reply = reply
+        self.canUndo = canUndo
+        self.snapshot = snapshot
+    }
+}
+
+/// 封装 assistant.resetSession 方法携带的目标会话标识参数。
+public struct AssistantResetSessionParams: Codable, Sendable, Equatable {
+    public let sessionId: String
+
+    /// 使用待清空的会话标识初始化会话重置请求参数。
+    public init(sessionId: String) {
+        self.sessionId = sessionId
+    }
+}
+
+/// 封装 assistant.resetSession 成功清空上下文与撤销栈后的确认结果。
+public struct AssistantResetSessionResult: Codable, Sendable, Equatable {
+    public let sessionId: String
+    public let cleared: Bool
+
+    /// 使用已重置会话标识初始化会话清空结果。
+    public init(sessionId: String, cleared: Bool = true) {
+        self.sessionId = sessionId
+        self.cleared = cleared
+    }
+}

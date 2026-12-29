@@ -1,5 +1,6 @@
 // 提供 Bento 组件、AI 美化布局与桌面常态状态浮标集成测试共用的桥接与夹具辅助函数。
 import {
+  type AssistantProgressPayload,
   BRIDGE_CONSTANTS,
   BRIDGE_EVENT_TOPICS,
   BRIDGE_METHODS,
@@ -29,16 +30,17 @@ export interface RecordedPromptCall {
   result?: unknown;
 }
 
-/** 提交自然语言需求 RPC 的权威返回载荷类型。 */
-type PromptSubmitResult = BridgeMethodMap[typeof BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT]["result"];
+/** 发送对话助手消息 RPC 的权威返回载荷类型。 */
+type AssistantSendResult = BridgeMethodMap[typeof BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE]["result"];
 
-/** 封装可挂起 widget.submitPrompt 并手动推送规划器状态的测试桥接句柄。 */
+/** 封装可挂起 assistant.sendMessage 并手动推送助手实时进度事件的测试桥接句柄。 */
 export interface DeferredPromptBridgeHandle {
   client: BridgeClient;
   controls: MockBridgeControls;
-  emitPlannerStatus: (payload: PlannerStatusPayload) => void;
-  resolvePrompt: (result: PromptSubmitResult) => void;
-  rejectPrompt: (error: Error) => void;
+  getLastSessionId: () => string;
+  emitAssistantProgress: (payload: AssistantProgressPayload) => void;
+  resolveAssistant: (result: AssistantSendResult) => void;
+  rejectAssistant: (error: Error) => void;
 }
 
 /** 构造独立加载的共享夹具桌面状态快照深拷贝。 */
@@ -178,25 +180,26 @@ export function createObservableNativeBridge(): {
   return { client, controls, calls, statuses };
 }
 
-/** 创建可挂起自然语言任务并主动向画布推送 planner.status 的可控桥接客户端。 */
+/** 创建可挂起 assistant.sendMessage 并主动向画布推送 assistant.progress 的可控桥接客户端。 */
 export function createDeferredPromptBridge(): DeferredPromptBridgeHandle {
   const inner = createMockBridge();
   const controls = inner.mockControls;
   if (controls === undefined) {
     throw new Error("Expected mockControls on createMockBridge()");
   }
-  const plannerListeners = new Set<(payload: PlannerStatusPayload) => void>();
-  let pendingResolve: ((result: PromptSubmitResult) => void) | null = null;
+  const progressListeners = new Set<(payload: AssistantProgressPayload) => void>();
+  let lastSessionId = "";
+  let pendingResolve: ((result: AssistantSendResult) => void) | null = null;
   let pendingReject: ((error: Error) => void) | null = null;
   const subscribe: BridgeClient["subscribe"] = (topic, listener) => {
     const unsubInner = inner.subscribe(topic, listener);
-    if (topic !== BRIDGE_EVENT_TOPICS.PLANNER_STATUS) {
+    if (topic !== BRIDGE_EVENT_TOPICS.ASSISTANT_PROGRESS) {
       return unsubInner;
     }
-    const typed = listener as (payload: PlannerStatusPayload) => void;
-    plannerListeners.add(typed);
+    const typed = listener as (payload: AssistantProgressPayload) => void;
+    progressListeners.add(typed);
     return () => {
-      plannerListeners.delete(typed);
+      progressListeners.delete(typed);
       unsubInner();
     };
   };
@@ -206,8 +209,9 @@ export function createDeferredPromptBridge(): DeferredPromptBridgeHandle {
       method: M,
       params: BridgeMethodMap[M]["params"],
     ): Promise<BridgeMethodMap[M]["result"]> => {
-      if (method === BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT) {
-        return (await new Promise<PromptSubmitResult>((resolve, reject) => {
+      if (method === BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE) {
+        lastSessionId = (params as { sessionId: string }).sessionId;
+        return (await new Promise<AssistantSendResult>((resolve, reject) => {
           pendingResolve = resolve;
           pendingReject = reject;
         })) as BridgeMethodMap[M]["result"];
@@ -216,20 +220,21 @@ export function createDeferredPromptBridge(): DeferredPromptBridgeHandle {
     },
     subscribe,
     dispose: () => {
-      plannerListeners.clear();
+      progressListeners.clear();
       inner.dispose();
     },
   };
   return {
     client,
     controls,
-    emitPlannerStatus: (payload) => {
-      for (const listener of plannerListeners) {
+    getLastSessionId: () => lastSessionId,
+    emitAssistantProgress: (payload) => {
+      for (const listener of progressListeners) {
         listener(payload);
       }
     },
-    resolvePrompt: (result) => pendingResolve?.(result),
-    rejectPrompt: (error) => pendingReject?.(error),
+    resolveAssistant: (result) => pendingResolve?.(result),
+    rejectAssistant: (error) => pendingReject?.(error),
   };
 }
 

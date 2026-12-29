@@ -342,3 +342,40 @@ export const SANDBOX_DOC_TEST_CONSTANTS = {
     '"sd:action"',
   ] as const, // 沙箱注入脚本必须包含的受控 SDK 定义与双向消息主题常量
 } as const;
+
+/** 对话助手入站事件与三项 RPC 响应校验器单元测试使用的合法与畸形边界常量集合。 */
+export const ASSISTANT_VALIDATOR_TEST_CONSTANTS = {
+  SESSION_ID: "sess-unit-01", // 合法测试会话标识
+  TURN_ID: "turn-unit-01", // 合法测试轮次标识
+  CALL_ID: "call-unit-01", // 合法测试工具调用标识
+  PROGRESS_MSG: "正在整理桌面组件", // 合法实时进度提示文案
+  REPLY_TEXT: "已按要求完成桌面整理。", // 合法对话回复正文
+  UNDO_REPLY_TEXT: "已撤回上一轮调整。", // 合法整轮撤销提示文案
+  TOOL_SUMMARY: "已收纳 3 个未锁定组件", // 合法工具调用摘要文本
+  CONFIRM_PROMPT: "涉及 2 个已锁定组件，是否确认一并处理？", // 合法涉锁确认提示文本
+  LOCKED_ID_A: "w-project-pods", // 合法涉锁组件标识甲
+  LOCKED_ID_B: "w-quick-note", // 合法涉锁组件标识乙
+  LOCKED_TITLE_A: "活跃项目", // 合法涉锁组件标题甲
+  LOCKED_TITLE_B: "调试命令速记", // 合法涉锁组件标题乙
+  VALID_TS_MS: 1_798_516_900_000, // 合法事件封包毫秒时间戳
+  VALID_STEP_INDEX: 2, // 合法步骤索引正例
+  MAX_STEP_INDEX: 20, // 协议允许的最大步骤索引上界
+  OVER_MAX_STEP_INDEX: 21, // 超出上界的非法步骤索引负例
+  NEGATIVE_STEP_INDEX: -1, // 负值非法步骤索引负例
+  FLOAT_STEP_INDEX: 1.5, // 非整数非法步骤索引负例
+  VALID_VISUAL_SCORE: 94, // 合法百分制视觉评分正例
+  OVER_MAX_VISUAL_SCORE: 101, // 超出 100 分上界的非法视觉评分负例
+  NEGATIVE_VISUAL_SCORE: -1, // 负值非法视觉评分负例
+  FLOAT_VISUAL_SCORE: 88.5, // 非整数非法视觉评分负例
+  FORBIDDEN_TOOL_NAME: "run_shell", // 不在十二工具白名单中的危险工具名负例
+  INVALID_PHASE: "streaming", // 不在七态进度阶段枚举中的非法阶段负例
+  INVALID_STATUS: "pending", // 不在三态工具终态枚举中的非法状态负例
+  INVALID_OPERATION: "format_disk", // 不在四类涉锁操作枚举中的非法操作负例
+  INVALID_ERROR_CODE: "NOT_AN_ERROR_CODE", // 不在错误码白名单中的非法错误码负例
+  OVERLONG_ID_LEN: 129, // 超过 128 字符上限的非法标识长度
+  OVERLONG_CALL_ID_LEN: 65, // 超过 64 字符上限的非法调用标识长度
+  OVERLONG_SUMMARY_LEN: 201, // 超过 200 字符上限的非法摘要长度
+  OVERLONG_UNDO_REPLY_LEN: 241, // 超过 240 字符上限的非法撤销回复长度
+  OVERLONG_REPLY_LEN: 2001, // 超过 2000 字符上限的非法对话回复长度
+  OVERLONG_TITLE_LEN: 81, // 超过 80 字符上限的非法组件标题长度
+} as const;

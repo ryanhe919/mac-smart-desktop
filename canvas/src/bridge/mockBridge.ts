@@ -8,6 +8,7 @@ import {
   SIGNAL_TOPICS,
 } from "./constants";
 import { canvasLogger } from "./logger";
+import { createMockAssistantController } from "./mockAssistantOps";
 import {
   archiveMockWidget,
   deleteMockWidget,
@@ -83,6 +84,7 @@ function createMockListenersMap(): MockListenersMap {
     "planner.status": new Set(),
     "window.modeChanged": new Set(),
     "theme.updated": new Set(),
+    "assistant.progress": new Set(),
   };
 }
 
@@ -166,6 +168,7 @@ function handleMockActionInvoke(
 /** 构建 Mock Bridge 支持的强类型 RPC 处理函数表。 */
 function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
   const { snapshot, emit, onUpdateHitRegions, onRecordAction } = deps;
+  const assistantController = createMockAssistantController(snapshot, emit);
   let promptSequence = 0;
   return {
     [BRIDGE_METHODS.CANVAS_READY]: () => structuredClone(snapshot),
@@ -207,6 +210,9 @@ function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
     [BRIDGE_METHODS.WIDGET_RESTORE]: (params) =>
       restoreMockWidget(snapshot, params.widgetId, params.locked),
     [BRIDGE_METHODS.WIDGET_DELETE]: (params) => deleteMockWidget(snapshot, params.widgetId),
+    [BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE]: (params) => assistantController.sendMessage(params),
+    [BRIDGE_METHODS.ASSISTANT_UNDO_TURN]: (params) => assistantController.undoTurn(params),
+    [BRIDGE_METHODS.ASSISTANT_RESET_SESSION]: (params) => assistantController.resetSession(params),
   };
 }
 

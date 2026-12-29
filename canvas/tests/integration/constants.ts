@@ -248,7 +248,8 @@ export const BENTO_AI_TEST_CONSTANTS = {
     "sd-port-framework-badge--fastapi",
     "sd-port-framework-badge--ollama",
   ] as const, // 共享夹具三项监听服务预期匹配的差异化框架彩色微标签类名
-  HUD_BEAUTIFY_CHIP_ARIA: "填充示例需求：美观整理布局", // HUD 态美观整理布局快捷建议芯片无障碍标签
+  HUD_BEAUTIFY_CHIP_ARIA: "填充示例需求：美化整理布局", // HUD 态美化整理布局快捷建议芯片无障碍标签
+  HUD_BEAUTIFY_PROMPT_TEXT: "帮我美化并整理整个桌面小组件布局", // 点击美化整理布局建议芯片填入的自然语言需求文案
   EXPECTED_LAYOUT_SCORE_BADGE: "94/100", // Mock AI 美化布局完成后状态胶囊预期展示的视觉评分微胶囊文案
   EXPECTED_LAYOUT_READY_STAGE: "4", // 四阶段可视化审校完成态在状态胶囊上的预期阶段序号属性
   WIDE_INBOX_GRID: { x: 8, y: 2, w: 3, h: 2 }, // 验证最近文件宽卡双形态使用的 3x2 网格坐标
@@ -258,8 +259,33 @@ export const BENTO_AI_TEST_CONSTANTS = {
   BLOCKS_METRIC_B_VALUE: "12ms", // 声明式水平双列 Bento 网格次枚大数字瓷砖数值
   BLOCKS_PROGRESS_LABEL: "视觉评分达成率", // 声明式流光渐变进度条测试标签文案
   DESKTOP_OVERLAY_REQUEST_ID: "req-desktop-status-1", // 桌面常态状态浮标回归测试使用的请求标识
-  DESKTOP_OVERLAY_THINKING_MSG: "AI 正在分析桌面布局与美学构图…", // 切回桌面态后顶部进度胶囊预期展示的思考阶段文案
-  DESKTOP_OVERLAY_GENERATING_MSG: "正在离屏渲染并进行多模态视觉审校…", // 切回桌面态后顶部进度胶囊预期展示的离屏审校阶段文案
+  DESKTOP_OVERLAY_THINKING_MSG: "正在分析桌面组件与用户意图…", // 切回桌面态后顶部进度胶囊预期展示的助手思考阶段文案
+  DESKTOP_OVERLAY_TOOL_SUMMARY: "正在按 4-4-4 Bento 规则重排桌面布局…", // 切回桌面态后顶部进度胶囊预期展示的工具执行阶段文案
   DESKTOP_OVERLAY_ERROR_MSG: "AI 布局规划超时，请稍后重试", // 桌面常态顶部报错浮标预期展示的失败提示文案
-  DESKTOP_OVERLAY_VERIFYING_STAGE: "2", // 离屏审校阶段在顶部状态胶囊上的预期阶段序号属性
+  DESKTOP_OVERLAY_VERIFYING_STAGE: "2", // 工具执行阶段在顶部状态胶囊上的预期阶段序号属性
+  DESKTOP_OVERLAY_TURN_ID: "turn-desktop-status-1", // 桌面常态后台助手进度回归测试使用的轮次标识
+  DESKTOP_OVERLAY_CALL_ID: "call-desktop-status-1", // 桌面常态后台助手进度回归测试使用的工具调用标识
+} as const;
+
+/** 悬浮对话助手多轮交互、涉锁二次确认、撤销、重置、六级 Esc 与热区同步集成测试常量集合。 */
+export const ASSISTANT_DIALOG_TEST_CONSTANTS = {
+  DESIGN_CLOCK_CHIP_ARIA: "填充示例需求：设计模拟时钟", // HUD 设计模拟时钟建议芯片无障碍标签
+  KEEP_CLOCK_CHIP_ARIA: "填充示例需求：仅保留时钟/清理", // HUD 仅保留时钟/清理建议芯片无障碍标签
+  INSPECT_CHIP_ARIA: "填充示例需求：检查桌面排版", // HUD 检查桌面排版建议芯片无障碍标签
+  KEEP_ONLY_CLOCK_PROMPT: "移除多余的组件，只保留带表盘的时钟", // 仅保留时钟清理多余组件测试指令
+  INSPECT_LAYOUT_PROMPT: "检查当前桌面排版、覆盖率并给出美学建议", // 只读桌面排版检查测试指令
+  CLOCK_WIDGET_TITLE: "极简模拟时钟", // 新建模拟时钟组件预期标题
+  LOCKED_PROJECT_TITLE: "活跃项目", // 共享夹具已锁定活跃项目舱预期标题
+  LOCKED_NOTE_TITLE: "调试命令速记", // 共享夹具已锁定速记便签预期标题
+  EXPECTED_LOCKED_IDS: ["w-project-pods", "w-quick-note"] as const, // 共享夹具默认已锁定的两张组件标识
+  EXPECTED_COUNT_AFTER_CLOCK: 6, // 新建模拟时钟后的预期桌面活跃组件总数
+  EXPECTED_COUNT_AFTER_UNLOCKED_CLEANUP: 3, // 收纳未锁定项后保留时钟与两张锁定组件的活跃总数
+  EXPECTED_COUNT_ONLY_CLOCK: 1, // 确认一并处理锁定项后仅余模拟时钟的活跃总数
+  EXPECTED_INSPECT_SCORE_TEXT: "91/100", // 只读检查桌面排版预期返回的视觉评分微胶囊文案
+  EXPECTED_SUGGESTION_CHIP_COUNT: 4, // 新对话重置后恢复展示的四类多意图建议芯片总数
+  THREAD_RECT_LEFT_PX: 380, // 热区测试模拟悬浮对话面板左偏移像素
+  THREAD_RECT_TOP_PX: 420, // 热区测试模拟悬浮对话面板顶偏移像素
+  THREAD_RECT_WIDTH_PX: 680, // 热区测试模拟悬浮对话面板宽度像素
+  THREAD_RECT_HEIGHT_PX: 280, // 热区测试模拟悬浮对话面板高度像素
+  EXPECTED_EXPANDED_MSG_COUNT_TEXT: "对话 (2)", // 单轮问答收起后重展轻胶囊预期展示的消息计数文案
 } as const;

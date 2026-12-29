@@ -237,13 +237,9 @@ test.describe("SmartDesktop Smart Prompt Bar and Sandbox Micro-Widgets E2E", () 
     await setMockWindowMode(page, "hud");
     await submitPromptInBar(page, E2E_CONSTANTS.AI_REARRANGE_PROMPT);
 
-    const hudStatus = page.getByRole("status");
-    await expect(hudStatus).toBeVisible();
-    await expect(hudStatus).toHaveAttribute(
-      "data-review-stage",
-      E2E_CONSTANTS.EXPECTED_REVIEW_STAGE_READY,
-    );
-    await expect(hudStatus).toContainText(E2E_CONSTANTS.EXPECTED_REVIEW_SCORE_TEXT);
+    const threadPanel = page.getByLabel(E2E_CONSTANTS.ASSISTANT_THREAD_ARIA);
+    await expect(threadPanel).toBeVisible();
+    await expect(threadPanel).toContainText(E2E_CONSTANTS.EXPECTED_REVIEW_SCORE_TEXT);
     await setMockWindowMode(page, "desktop");
     await assertCleanBentoLayout(page, lockMapBefore);
 

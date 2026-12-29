@@ -82,6 +82,16 @@ test.describe("M2 Smart Prompt Bar and Sandbox Micro-Widget visual baselines", (
 
     const promptBar = page.getByLabel(VISUAL_CONSTANTS.PROMPT_BAR_ARIA);
     await expect(promptBar).toBeVisible();
+    await expect(page.getByLabel(VISUAL_CONSTANTS.PROMPT_INPUT_ARIA)).toHaveAttribute(
+      "placeholder",
+      VISUAL_CONSTANTS.ASSISTANT_PLACEHOLDER,
+    );
+    await expect(page.locator(".sd-prompt-suggestion-chip")).toHaveCount(
+      VISUAL_CONSTANTS.ASSISTANT_SUGGESTION_LABELS.length,
+    );
+    for (const label of VISUAL_CONSTANTS.ASSISTANT_SUGGESTION_LABELS) {
+      await expect(page.getByRole("button", { name: `填充示例需求：${label}` })).toBeVisible();
+    }
     const box = await promptBar.boundingBox();
     expect(box).not.toBeNull();
     if (box !== null) {

@@ -86,6 +86,7 @@ function createTopicListenersMap(): TopicListenersMap {
     "planner.status": new Set(),
     "window.modeChanged": new Set(),
     "theme.updated": new Set(),
+    "assistant.progress": new Set(),
   };
 }
 
@@ -114,6 +115,11 @@ function dispatchValidatedEvent(listeners: TopicListenersMap, event: KnownBridge
       return;
     case "theme.updated":
       for (const fn of listeners["theme.updated"]) {
+        fn(event.payload, event.ts);
+      }
+      return;
+    case "assistant.progress":
+      for (const fn of listeners["assistant.progress"]) {
         fn(event.payload, event.ts);
       }
       return;
@@ -168,7 +174,10 @@ function resolveRpcTimeoutMs(
   defaultTimeoutMs: number,
   promptTimeoutMs: number,
 ): number {
-  return method === BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT ? promptTimeoutMs : defaultTimeoutMs;
+  return method === BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT ||
+    method === BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE
+    ? promptTimeoutMs
+    : defaultTimeoutMs;
 }
 
 /** 创建带分级超时保护的原生 WKWebView 异步 RPC 发送函数。 */

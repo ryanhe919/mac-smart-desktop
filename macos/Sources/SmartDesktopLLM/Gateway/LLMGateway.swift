@@ -113,7 +113,7 @@ public actor LLMGateway {
                 return [providers.local] + cliPair + [providers.gemini]
             case .layoutPlan:
                 return cliPair + [providers.local, providers.gemini]
-            case .widgetSchemaGen, .widgetSandboxCodeGen, .visualReview:
+            case .widgetSchemaGen, .widgetSandboxCodeGen, .visualReview, .agentStep:
                 return cliPair + [providers.gemini, providers.local]
             }
         }

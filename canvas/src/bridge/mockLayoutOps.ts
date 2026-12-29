@@ -110,6 +110,30 @@ function arrangeWidgetsIntoBentoGrid(snapshot: StateSnapshot, now: TimestampMs):
   }
 }
 
+/** 保持指定已锁定锚点位置不动的前提下将其余活跃组件整理为 4-4-4 黄金 Bento 布局。 */
+export function arrangeWidgetsRespectingLocks(
+  snapshot: StateSnapshot,
+  now: TimestampMs,
+  includeLockedIds: ReadonlySet<string>,
+): string[] {
+  const fixed = snapshot.widgets.filter((item) => item.locked && !includeLockedIds.has(item.id));
+  const movable = snapshot.widgets.filter((item) => !item.locked || includeLockedIds.has(item.id));
+  const occupied: GridRect[] = fixed.map((item) => item.grid);
+  const movedIds: string[] = [];
+  for (const widget of movable) {
+    const nextGrid = allocateBentoSlot(widget, snapshot.grid, occupied);
+    occupied.push(nextGrid);
+    if (!areGridRectsEqual(widget.grid, nextGrid)) {
+      widget.grid = nextGrid;
+      widget.version += 1;
+      widget.updatedAt = now;
+      movedIds.push(widget.id);
+    }
+  }
+  snapshot.generatedAt = now;
+  return movedIds;
+}
+
 /** 执行 Mock 模式整桌 4-4-4 Bento 美化重排并依序推送四阶段可视化审校状态。 */
 export function executeMockLayoutBeautify(
   snapshot: StateSnapshot,

@@ -1,7 +1,6 @@
 // 渲染编辑模式完成胶囊、右键上下文菜单、HUD 控制胶囊与轻提示悬浮覆盖层。
 import type {
   GridRect,
-  MockBridgeControls,
   PlannerStatusPayload,
   SafeAction,
   SizeHint,
@@ -11,10 +10,15 @@ import type {
 import { GlassPill } from "@design-system/GlassPill";
 import { ArchiveIcon, CheckIcon, CloseIcon, SparklesIcon } from "@design-system/Icons";
 import { WidgetContextMenu } from "@features/context-menu/WidgetContextMenu";
-import { PromptStatusPill, usePromptStatusVisible } from "@features/prompt-bar/PromptStatusPill";
+import {
+  PromptStatusPill,
+  resolveAssistantStatusPayload,
+  usePromptStatusVisible,
+} from "@features/prompt-bar/PromptStatusPill";
 import { SmartPromptBar } from "@features/prompt-bar/SmartPromptBar";
 import { PROMPT_BAR_CONSTANTS } from "@features/prompt-bar/constants";
 import { computeSizePresetGrid } from "@layout/gridGeometry";
+import type { DesktopStateHandle } from "@store/useDesktopState";
 import { resolveActiveSizeTier } from "@widgets/core/BaseWidgetTemplate";
 import type { ContextMenuAnchor } from "@widgets/core/WidgetHost";
 import { SIZE_PRESET_GRID, SUPPORTED_SIZES_ALL } from "@widgets/core/constants";
@@ -45,20 +49,25 @@ export interface ActiveWidgetContextMenuProps {
   onClose: () => void;
 }
 
-/** 桌面常态轻量 AI 审校状态浮标属性契约。 */
+/** 桌面常态轻量 AI 审校与后台助手状态浮标属性契约。 */
 export interface DesktopPlannerStatusOverlayProps {
   isActive: boolean;
   plannerStatus: PlannerStatusPayload;
   isSubmittingPrompt: boolean;
   promptErrorMessage: string | null;
+  state: DesktopStateHandle;
   onDismissError: () => void;
 }
 
-/** 解析桌面常态下需展示的规划器或 RPC 错误文案，无报错时返回空值。 */
+/** 解析桌面常态下需展示的规划器、助手或 RPC 错误文案，无报错时返回空值。 */
 function resolveDesktopPromptError(
   plannerStatus: PlannerStatusPayload,
   promptErrorMessage: string | null,
+  assistantErrorMessage: string | null,
 ): string | null {
+  if (assistantErrorMessage !== null) {
+    return assistantErrorMessage;
+  }
   if (promptErrorMessage !== null) {
     return promptErrorMessage;
   }
@@ -101,16 +110,28 @@ function DesktopPromptErrorPill({
   );
 }
 
-/** 渲染桌面常态下仅在 AI 审校进行中、评分就绪或报错时浮现的顶部居中轻量状态浮标。 */
+/** 渲染桌面常态下仅在 AI 审校或助手进行中、评分就绪或报错时浮现的顶部居中轻量状态浮标。 */
 export function DesktopPlannerStatusOverlay({
   isActive,
   plannerStatus,
   isSubmittingPrompt,
   promptErrorMessage,
+  state,
   onDismissError,
 }: DesktopPlannerStatusOverlayProps) {
-  const isStatusVisible = usePromptStatusVisible(plannerStatus, isSubmittingPrompt);
-  const activeError = resolveDesktopPromptError(plannerStatus, promptErrorMessage);
+  const effectiveStatus = resolveAssistantStatusPayload(
+    plannerStatus,
+    state.isAssistantBusy,
+    state.liveToolProgress,
+    state.liveThinkingMessage,
+  );
+  const effectiveSubmitting = isSubmittingPrompt || state.isAssistantBusy;
+  const isStatusVisible = usePromptStatusVisible(effectiveStatus, effectiveSubmitting);
+  const activeError = resolveDesktopPromptError(
+    plannerStatus,
+    promptErrorMessage,
+    state.assistantErrorMessage,
+  );
   if (!isActive || (!isStatusVisible && activeError === null)) {
     return null;
   }
@@ -120,7 +141,7 @@ export function DesktopPlannerStatusOverlay({
       style={{ top: `${CANVAS_CONSTANTS.DESKTOP_STATUS_TOP_OFFSET_PX}px` }}
     >
       {isStatusVisible ? (
-        <PromptStatusPill plannerStatus={plannerStatus} isSubmitting={isSubmittingPrompt} />
+        <PromptStatusPill plannerStatus={effectiveStatus} isSubmitting={effectiveSubmitting} />
       ) : activeError !== null ? (
         <DesktopPromptErrorPill errorText={activeError} onDismiss={onDismissError} />
       ) : null}
@@ -275,28 +296,18 @@ export function ActiveWidgetContextMenu(props: ActiveWidgetContextMenuProps) {
 /** 渲染视口底部居中悬浮的自动锁定轻提示、Smart Prompt Bar 与浏览器 Mock 预览条。 */
 export function BottomFloatingDock({
   snapshot,
-  mockControls,
+  state,
   hideMockBar,
   toastMessage,
-  isDrawerOpen,
   tweakTargetWidget,
-  isSubmittingPrompt,
-  promptErrorMessage,
-  onSubmitPrompt,
-  onClearPromptTarget,
   onToggleDrawer,
   onDismissHUD,
 }: {
   snapshot: StateSnapshot;
-  mockControls?: MockBridgeControls;
+  state: DesktopStateHandle;
   hideMockBar: boolean;
   toastMessage: string | null;
-  isDrawerOpen: boolean;
   tweakTargetWidget: WidgetInstance | null;
-  isSubmittingPrompt: boolean;
-  promptErrorMessage: string | null;
-  onSubmitPrompt: (prompt: string, targetWidgetId?: string) => Promise<boolean>;
-  onClearPromptTarget: () => void;
   onToggleDrawer: () => void;
   onDismissHUD: () => void;
 }) {
@@ -320,23 +331,35 @@ export function BottomFloatingDock({
       {showPromptBar ? (
         <SmartPromptBar
           isHudMode={isHudMode}
+          reducedMotion={snapshot.theme.reducedMotion}
           targetWidget={tweakTargetWidget}
           plannerStatus={snapshot.plannerStatus}
-          isSubmitting={isSubmittingPrompt}
-          errorMessage={promptErrorMessage}
+          isSubmitting={state.isSubmittingPrompt}
+          errorMessage={state.promptErrorMessage}
           archivedCount={snapshot.archivedWidgets.length}
-          isDrawerOpen={isDrawerOpen}
-          onSubmitPrompt={onSubmitPrompt}
-          onClearTarget={onClearPromptTarget}
+          isDrawerOpen={state.isDrawerOpen}
+          assistantMessages={state.assistantMessages}
+          liveToolProgress={state.liveToolProgress}
+          liveThinkingMessage={state.liveThinkingMessage}
+          isAssistantBusy={state.isAssistantBusy}
+          isAssistantExpanded={state.isAssistantExpanded}
+          assistantErrorMessage={state.assistantErrorMessage}
+          onSendAssistantMessage={state.sendAssistantMessage}
+          onConfirmLocked={state.confirmPendingLocked}
+          onKeepLocked={state.keepPendingLocked}
+          onUndoTurn={state.undoAssistantTurn}
+          onResetSession={state.resetAssistantSession}
+          onSetAssistantExpanded={state.setAssistantExpanded}
+          onClearTarget={state.closePromptTweak}
           onToggleDrawer={onToggleDrawer}
           onDismissHUD={onDismissHUD}
         />
       ) : null}
-      {!hideMockBar && mockControls !== undefined ? (
+      {!hideMockBar && state.mockControls !== undefined ? (
         <MockPreviewBar
           theme={snapshot.theme}
           windowMode={snapshot.windowMode}
-          controls={mockControls}
+          controls={state.mockControls}
         />
       ) : null}
     </div>
