@@ -304,7 +304,8 @@ export const WIDGET_REGISTRY_TEST_CONSTANTS = {
     dev_ports: "#30D158",
     context_brief: "#8944FF",
     inbox_dock: "#32ADE6",
-  } as const, // 五大内置 Apple Tinted Liquid Glass 模块预期六位十六进制微染色板
+    blocks: "#5E5CE6",
+  } as const, // 六大内置 Apple Tinted Liquid Glass 模块预期六位十六进制微染色板
   CUSTOM_EYEBROW_LABEL: "自定义扩展卡", // 自定义子类覆写返回的语义微标文案
   CUSTOM_BODY_TEXT: "零侵入扩展内容", // 自定义子类渲染的业务正文内容
   CUSTOM_MENU_ID: "custom-copy-metric", // 自定义子类注入右键菜单的专属项标识

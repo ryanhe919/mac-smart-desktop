@@ -247,4 +247,28 @@ enum CoreTestConstants {
           }
         }
         """ // 含 ai 但缺失 enableChrome 与 hasCompletedOnboarding 的旧版 M2 偏好 JSON 夹具
+
+    static let aestheticGoldenMinScore: Int = 90 // 4-4-4 黄金 Bento 基准布局预期的最低五维美学总分
+    static let aestheticHardBlockerCap: Int = 65 // 命中越界重叠超覆屏或重度侵中硬缺陷时的总分上限
+    static let aestheticRightRailX: Int = 8 // 12 列网格 4-4-4 黄金右轨标准起始列索引
+    static let aestheticRightHalfX: Int = 10 // 12 列网格右轨双联方砖右半起始列索引
+    static let aestheticSawtoothMidX: Int = 9 // 构造右轨锯齿错位用例的中间卡片起始列
+    static let aestheticCenterInvadeX: Int = 4 // 构造中央呼吸区重度侵入用例的起始列
+    static let aestheticCenterInvadeY: Int = 2 // 构造中央呼吸区重度侵入用例的起始行
+    static let aestheticSlitX: Int = 1 // 距离画布左缘留出一格不可用孤缝的起始列
+    static let aestheticSlenderWidth: Int = 6 // 构造细长宽高比超过 2.5 倍测试卡片的网格宽度
+    static let aestheticSlenderHeight: Int = 2 // 构造细长宽高比超过 2.5 倍测试卡片的网格高度
+    static let aestheticOverCoverageWidth: Int = 5 // 构造超覆屏预算测试组合的单卡网格宽度
+    static let aestheticOverCoverageHeight: Int = 4 // 构造超覆屏预算测试组合的单卡网格高度
+    static let aiLayoutUpdatedAtMs: Int64 = 1_798_520_000_000 // AI 布局原子持久化测试使用的目标毫秒时间戳
+    static let aiLayoutSQLiteDirPrefix: String = "smartdesktop-ai-layout-test-" // AI 布局持久化测试临时目录前缀
+    static let aiLayoutSQLiteFileName: String = "ai-layout.db" // AI 布局持久化测试磁盘数据库文件名
+    static let visualReviewOverflowCount: Int = 28 // 验证可视化审校 20 条环形缓冲裁剪写入的总条数
+    static let visualReviewSampleGeoScore: Int = 92 // 可视化审校诊断测试样本确定性几何得分
+    static let visualReviewSampleVisionScore: Int = 94 // 可视化审校诊断测试样本多模态视觉得分
+    static let visualReviewSampleOverallScore: Int = 93 // 可视化审校诊断测试样本综合融合得分
+    static let visualReviewSampleRounds: Int = 2 // 可视化审校诊断测试样本精修迭代轮次
+    static let visualReviewProviderTag: String = "antigravity_cli" // 可视化审校诊断测试样本通道标识
+    static let visualReviewSummaryPrefix: String = "visual-review-summary-" // 可视化审校诊断测试摘要前缀
+    static let visualReviewRedactedHeader: String = "[Visual Reviews (20)]" // 脱敏诊断摘要中可视化审校分段标题预期值
 }

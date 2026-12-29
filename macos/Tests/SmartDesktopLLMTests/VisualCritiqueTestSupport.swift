@@ -1,0 +1,203 @@
+// 提供多模态通道、离屏视觉审校与 AI 布局闭环测试共用的线程安全测试桩与辅助构造器。
+import Foundation
+import SmartDesktopCore
+import SmartDesktopLLM
+
+/// 记录单次多模态 CLI 子进程调用参数与运行期临时目录状态的快照。
+struct CapturedMultimodalCall: Sendable {
+    let arguments: [String]
+    let workingDirectory: URL?
+    let imageFilesDuringRun: [String]
+}
+
+/// 替代系统子进程并观测临时目录附件生成及输出文件写入的测试桩。
+final class MultimodalProcessRunner: ProcessRunnerProtocol, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [CapturedMultimodalCall] = []
+    private let handler: @Sendable ([String], URL?) throws -> ProcessOutput
+
+    /// 使用可定制子进程行为的处理闭包初始化测试桩。
+    init(handler: @escaping @Sendable ([String], URL?) throws -> ProcessOutput) {
+        self.handler = handler
+    }
+
+    /// 转发四参数接口至完整子进程执行方法。
+    func run(
+        executablePath: String,
+        arguments: [String],
+        currentDirectoryURL: URL?,
+        timeoutSeconds: TimeInterval
+    ) async throws -> ProcessOutput {
+        try await run(
+            executablePath: executablePath,
+            arguments: arguments,
+            workingDirectory: currentDirectoryURL,
+            stdinData: nil,
+            environment: nil,
+            timeoutSeconds: timeoutSeconds
+        )
+    }
+
+    /// 记录入参与运行期临时目录内 PNG 文件列表后执行测试桩处理闭包。
+    func run(
+        executablePath: String,
+        arguments: [String],
+        workingDirectory: URL?,
+        stdinData: Data?,
+        environment: [String: String]?,
+        timeoutSeconds: TimeInterval
+    ) async throws -> ProcessOutput {
+        let entries = workingDirectory.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) } ?? []
+        let pngs = entries.filter { $0.hasSuffix(".\(LLMConstants.visualPreviewFileExtension)") }
+        lock.withLock {
+            recorded.append(
+                CapturedMultimodalCall(
+                    arguments: arguments,
+                    workingDirectory: workingDirectory,
+                    imageFilesDuringRun: pngs
+                )
+            )
+        }
+        return try handler(arguments, workingDirectory)
+    }
+
+    /// 返回迄今捕获的全部子进程调用记录。
+    func calls() -> [CapturedMultimodalCall] {
+        lock.withLock { recorded }
+    }
+}
+
+/// 替代网络传输并捕获全部 HTTP 请求体的线程安全测试桩。
+final class MultimodalHTTPTransport: HTTPTransportProtocol, @unchecked Sendable {
+    private let lock = NSLock()
+    private var captured: [URLRequest] = []
+    private let handler: @Sendable (URLRequest) throws -> HTTPResponsePayload
+
+    /// 使用响应构造闭包初始化 HTTP 测试桩。
+    init(handler: @escaping @Sendable (URLRequest) throws -> HTTPResponsePayload) {
+        self.handler = handler
+    }
+
+    /// 记录请求对象并返回测试桩模拟的 HTTP 响应载荷。
+    func send(_ request: URLRequest) async throws -> HTTPResponsePayload {
+        lock.withLock { captured.append(request) }
+        return try handler(request)
+    }
+
+    /// 返回迄今捕获的全部 HTTP 请求对象。
+    func requests() -> [URLRequest] {
+        lock.withLock { captured }
+    }
+}
+
+/// 在内存中提供模拟 Keychain 密钥读取的测试凭据库。
+final class StaticCredentialStore: CredentialStoring, @unchecked Sendable {
+    private let key: String?
+
+    /// 使用可选模拟 API Key 初始化内存凭据库。
+    init(key: String?) {
+        self.key = key
+    }
+
+    /// 读取测试用 API Key。
+    func loadAPIKey(for account: String) throws -> String? {
+        key
+    }
+
+    /// 忽略测试用写入请求。
+    func saveAPIKey(_ apiKey: String, for account: String) throws {}
+
+    /// 忽略测试用删除请求。
+    func deleteAPIKey(for account: String) throws {}
+}
+
+/// 按任务类型队列返回预设结果并记录全部请求的脚本化提供者桩。
+final class TaskScriptedProvider: LLMProvider, @unchecked Sendable {
+    let id: String
+    let displayName: String
+
+    private let lock = NSLock()
+    private var queues: [LLMTaskKind: [Result<String, SmartDesktopError>]]
+    private var captured: [LLMRequest] = []
+
+    /// 使用通道标识与按任务分类的预设结果字典初始化提供者桩。
+    init(id: String, queues: [LLMTaskKind: [Result<String, SmartDesktopError>]]) {
+        self.id = id
+        displayName = id
+        self.queues = queues
+    }
+
+    /// 记录请求并按任务类型弹出下一条预设输出或抛出领域错误。
+    func complete(_ request: LLMRequest) async throws -> LLMResponse {
+        let outcome = lock.withLock { () -> Result<String, SmartDesktopError> in
+            captured.append(request)
+            var list = queues[request.taskKind] ?? []
+            guard !list.isEmpty else {
+                return .failure(.llmUnavailable("\(id) exhausted for \(request.taskKind.rawValue)"))
+            }
+            let first = list.removeFirst()
+            queues[request.taskKind] = list
+            return first
+        }
+        switch outcome {
+        case let .success(content):
+            return LLMResponse(
+                providerId: id,
+                modelName: "\(id)-vision",
+                content: content,
+                latencyMs: LLMTestConstants.scriptedLatencyMs
+            )
+        case let .failure(error):
+            throw error
+        }
+    }
+
+    /// 返回固定就绪的健康状态。
+    func healthCheck() async -> ProviderHealth {
+        ProviderHealth(id: id, displayName: displayName, status: .ready, detail: "ready")
+    }
+
+    /// 返回迄今捕获的全部推理请求列表。
+    func requests() -> [LLMRequest] {
+        lock.withLock { captured }
+    }
+}
+
+/// 按调用次数依次返回预设离屏截图与 DOM 缺陷结果的测试验证器桩。
+final class ScriptedVisualVerifier: VisualVerifying, @unchecked Sendable {
+    private let lock = NSLock()
+    private var results: [VisualCaptureResult]
+    private var snapshots: [StateSnapshot] = []
+
+    /// 使用按序消费的离屏捕获结果数组初始化测试验证器。
+    init(results: [VisualCaptureResult]) {
+        self.results = results
+    }
+
+    /// 记录待审校快照并弹出下一条模拟捕获结果。
+    func verify(snapshot: StateSnapshot) async -> VisualCaptureResult {
+        lock.withLock {
+            snapshots.append(snapshot)
+            guard !results.isEmpty else {
+                return .unavailable
+            }
+            return results.count == 1 ? results[0] : results.removeFirst()
+        }
+    }
+
+    /// 返回迄今接收到的离屏审校快照次数。
+    func callCount() -> Int {
+        lock.withLock { snapshots.count }
+    }
+}
+
+/// 收集规划器实时广播状态的轻量主线程记录器。
+@MainActor
+final class ReviewStatusCollector {
+    private(set) var events: [PlannerStatusPayload] = []
+
+    /// 追加单条规划器阶段状态载荷。
+    func append(_ status: PlannerStatusPayload) {
+        events.append(status)
+    }
+}

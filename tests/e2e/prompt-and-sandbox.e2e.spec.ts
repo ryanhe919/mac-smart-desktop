@@ -3,7 +3,9 @@ import { type Page, expect, test } from "@playwright/test";
 import { E2E_CONSTANTS } from "./constants";
 import {
   type BoxRect,
+  boxesOverlap,
   openLightWarmDesktop,
+  performMouseDrag,
   readLastMockAction,
   requireBoundingBox,
   setMockWindowMode,
@@ -225,4 +227,152 @@ test.describe("SmartDesktop Smart Prompt Bar and Sandbox Micro-Widgets E2E", () 
     await expect(promptBar).toHaveCount(0);
     await expect(page.locator(".sd-prompt-suggestion-chip")).toHaveCount(0);
   });
+
+  test("rearranges desktop via HUD prompt and edit beautify button with score feedback, lock retention, and 4-4-4 alignment", async ({
+    page,
+  }) => {
+    await openLightWarmDesktop(page);
+    const lockMapBefore = await readWidgetLockMap(page);
+
+    await setMockWindowMode(page, "hud");
+    await submitPromptInBar(page, E2E_CONSTANTS.AI_REARRANGE_PROMPT);
+
+    const hudStatus = page.getByRole("status");
+    await expect(hudStatus).toBeVisible();
+    await expect(hudStatus).toHaveAttribute(
+      "data-review-stage",
+      E2E_CONSTANTS.EXPECTED_REVIEW_STAGE_READY,
+    );
+    await expect(hudStatus).toContainText(E2E_CONSTANTS.EXPECTED_REVIEW_SCORE_TEXT);
+    await setMockWindowMode(page, "desktop");
+    await assertCleanBentoLayout(page, lockMapBefore);
+
+    await page.getByLabel(E2E_CONSTANTS.PROJECT_WIDGET_ARIA).click({ button: "right" });
+    await page.getByRole("menuitem", { name: E2E_CONSTANTS.EDIT_DESKTOP_MENU_LABEL }).click();
+    const portsShell = page.locator(`[data-widget-id="${E2E_CONSTANTS.DEV_PORTS_WIDGET_ID}"]`);
+    const portsBox = await requireBoundingBox(portsShell);
+    await performMouseDrag(
+      page,
+      portsBox.x + portsBox.width / 2,
+      portsBox.y + portsBox.height / 2,
+      portsBox.x - 320,
+      portsBox.y + 320,
+    );
+    await portsShell.getByRole("button", { name: E2E_CONSTANTS.UNLOCK_BADGE_ARIA }).click();
+    await expect(portsShell).toHaveAttribute("data-locked", "false");
+
+    await page.getByRole("button", { name: E2E_CONSTANTS.EDIT_BEAUTIFY_ARIA }).click();
+    const editStatus = page.getByRole("status");
+    await expect(editStatus).toBeVisible();
+    await expect(editStatus).toContainText(E2E_CONSTANTS.EXPECTED_REVIEW_SCORE_TEXT);
+    await page.getByRole("button", { name: E2E_CONSTANTS.EDIT_DONE_ARIA }).click();
+    await assertCleanBentoLayout(page, lockMapBefore);
+  });
+
+  test("supports smooth Quick Look, Finder, and Copy clicks on 2x2 narrow InboxDockWidget", async ({
+    page,
+  }) => {
+    await openLightWarmDesktop(page);
+    const inboxShell = page.locator(`[data-widget-id="${E2E_CONSTANTS.INBOX_DOCK_WIDGET_ID}"]`);
+    const firstCard = inboxShell.locator(`[data-inbox-id="${E2E_CONSTANTS.INBOX_FIRST_FILE_ID}"]`);
+    await expect(firstCard).toBeVisible();
+
+    await firstCard.getByRole("button", { name: E2E_CONSTANTS.INBOX_QUICK_LOOK_BTN_ARIA }).click();
+    await expect
+      .poll(() => readLastMockAction(page))
+      .toMatchObject({
+        widgetId: E2E_CONSTANTS.INBOX_DOCK_WIDGET_ID,
+        action: { type: "quick_look_file", filePath: E2E_CONSTANTS.INBOX_FIRST_FILE_PATH },
+      });
+
+    await firstCard.hover();
+    const finderBtn = firstCard.getByRole("button", { name: E2E_CONSTANTS.INBOX_FINDER_BTN_ARIA });
+    const copyBtn = firstCard.getByRole("button", { name: E2E_CONSTANTS.INBOX_COPY_BTN_ARIA });
+    await expect(finderBtn).toBeVisible();
+    await finderBtn.click();
+    await expect
+      .poll(() => readLastMockAction(page))
+      .toMatchObject({
+        widgetId: E2E_CONSTANTS.INBOX_DOCK_WIDGET_ID,
+        action: { type: "reveal_in_finder", filePath: E2E_CONSTANTS.INBOX_FIRST_FILE_PATH },
+      });
+
+    await firstCard.hover();
+    await copyBtn.click();
+    await expect
+      .poll(() => readLastMockAction(page))
+      .toMatchObject({
+        widgetId: E2E_CONSTANTS.INBOX_DOCK_WIDGET_ID,
+        action: { type: "copy_text" },
+      });
+  });
 });
+
+/** 读取当前桌面全部活跃小组件的锁定状态字典供重排前后比对。 */
+async function readWidgetLockMap(page: Page): Promise<Record<string, string>> {
+  return page.evaluate(() => {
+    const map: Record<string, string> = {};
+    for (const el of Array.from(document.querySelectorAll("[data-widget-id]"))) {
+      const id = el.getAttribute("data-widget-id");
+      if (id !== null) {
+        map[id] = el.getAttribute("data-locked") ?? "false";
+      }
+    }
+    return map;
+  });
+}
+
+/** 断言桌面保持 5 张无重复组件、全部锁态不变、零像素重叠且双轨符合 4-4-4 齐平基准。 */
+async function assertCleanBentoLayout(
+  page: Page,
+  expectedLockMap: Record<string, string>,
+): Promise<void> {
+  const shells = page.locator("[data-widget-id]");
+  await expect(shells).toHaveCount(E2E_CONSTANTS.EXPECTED_WIDGET_COUNT);
+  expect(await page.locator("body").innerText()).not.toContain(
+    E2E_CONSTANTS.FORBIDDEN_DUPLICATE_OVERVIEW_TEXT,
+  );
+  expect(await readWidgetLockMap(page)).toEqual(expectedLockMap);
+
+  const boxes: BoxRect[] = [];
+  for (let idx = 0; idx < E2E_CONSTANTS.EXPECTED_WIDGET_COUNT; idx += 1) {
+    boxes.push(await requireBoundingBox(shells.nth(idx)));
+  }
+  for (let i = 0; i < boxes.length; i += 1) {
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      const first = boxes[i];
+      const second = boxes[j];
+      if (first !== undefined && second !== undefined) {
+        expect(boxesOverlap(first, second)).toBe(false);
+      }
+    }
+  }
+
+  const podsBox = await requireBoundingBox(
+    page.locator(`[data-widget-id="${E2E_CONSTANTS.PROJECT_WIDGET_ID}"]`),
+  );
+  const briefBox = await requireBoundingBox(
+    page.locator(`[data-widget-id="${E2E_CONSTANTS.CONTEXT_BRIEF_WIDGET_ID}"]`),
+  );
+  const portsBox = await requireBoundingBox(
+    page.locator(`[data-widget-id="${E2E_CONSTANTS.DEV_PORTS_WIDGET_ID}"]`),
+  );
+  const inboxBox = await requireBoundingBox(
+    page.locator(`[data-widget-id="${E2E_CONSTANTS.INBOX_DOCK_WIDGET_ID}"]`),
+  );
+  const noteBox = await requireBoundingBox(
+    page.locator(`[data-widget-id="${E2E_CONSTANTS.QUICK_NOTE_WIDGET_ID}"]`),
+  );
+  expect(Math.abs(podsBox.x - briefBox.x)).toBeLessThanOrEqual(
+    E2E_CONSTANTS.RAIL_ALIGN_TOLERANCE_PX,
+  );
+  expect(Math.abs(podsBox.width - briefBox.width)).toBeLessThanOrEqual(
+    E2E_CONSTANTS.RAIL_ALIGN_TOLERANCE_PX,
+  );
+  expect(Math.abs(portsBox.x - inboxBox.x)).toBeLessThanOrEqual(
+    E2E_CONSTANTS.RAIL_ALIGN_TOLERANCE_PX,
+  );
+  expect(Math.abs(portsBox.x + portsBox.width - (noteBox.x + noteBox.width))).toBeLessThanOrEqual(
+    E2E_CONSTANTS.RAIL_ALIGN_TOLERANCE_PX,
+  );
+}

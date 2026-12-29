@@ -115,15 +115,28 @@ export const INVALID_BRIDGE_RESPONSES: readonly unknown[] = [
     kind: "response",
     id: "1",
     ok: false,
-    error: { code: BRIDGE_INTEGRATION_CONSTANTS.UNKNOWN_ERROR_CODE, message: "x" },
+    error: {
+      code: BRIDGE_INTEGRATION_CONSTANTS.UNKNOWN_ERROR_CODE,
+      message: "x",
+    },
   },
-  { kind: "response", id: "1", ok: false, error: { code: "INTERNAL_ERROR", message: "" } },
+  {
+    kind: "response",
+    id: "1",
+    ok: false,
+    error: { code: "INTERNAL_ERROR", message: "" },
+  },
   { kind: "response", id: "1", ok: "yes", result: {} },
 ]; // 覆盖空值、错类型、越界标识与非法错误对象的响应负例列表
 
 /** 验证 parseBridgeEvent 边界拦截使用的畸形事件封包负例集合。 */
 export const INVALID_BRIDGE_EVENTS: readonly unknown[] = [
-  { kind: "response", topic: "window.modeChanged", payload: { mode: "hud" }, ts: 1 },
+  {
+    kind: "response",
+    topic: "window.modeChanged",
+    payload: { mode: "hud" },
+    ts: 1,
+  },
   {
     kind: "event",
     topic: "window.modeChanged",
@@ -136,7 +149,12 @@ export const INVALID_BRIDGE_EVENTS: readonly unknown[] = [
     payload: { mode: "hud" },
     ts: BRIDGE_INTEGRATION_CONSTANTS.FLOAT_TS_MS,
   },
-  { kind: "event", topic: BRIDGE_INTEGRATION_CONSTANTS.UNKNOWN_TOPIC, payload: {}, ts: 1 },
+  {
+    kind: "event",
+    topic: BRIDGE_INTEGRATION_CONSTANTS.UNKNOWN_TOPIC,
+    payload: {},
+    ts: 1,
+  },
   {
     kind: "event",
     topic: "window.modeChanged",
@@ -161,7 +179,12 @@ export const INVALID_BRIDGE_EVENTS: readonly unknown[] = [
     },
     ts: 1,
   },
-  { kind: "event", topic: "signal.updated", payload: { signal: "invalid.topic", data: {} }, ts: 1 },
+  {
+    kind: "event",
+    topic: "signal.updated",
+    payload: { signal: "invalid.topic", data: {} },
+    ts: 1,
+  },
 ]; // 覆盖错封包、非法时间戳、未知主题与非法主题载荷的事件负例列表
 
 /** 沙箱安全攻防与 Smart Prompt Bar 集成测试使用的载荷、消息与需求常量集合。 */
@@ -192,4 +215,46 @@ export const SANDBOX_PROMPT_TEST_CONSTANTS = {
   SANDBOX_PILL_NOWRAP_RULE: ".sd-glass-pill {", // 沙箱注入样式中玻璃胶囊基础规则选择器前缀
   SANDBOX_NOWRAP_DECLARATION: "white-space: nowrap;", // 防止沙箱日期与徽章胶囊折行的关键 CSS 声明
   SANDBOX_WRAP_CHANNEL_TOKEN: "sd-sb-wrap-check-01", // 验证沙箱胶囊防折行规则使用的信道令牌
+} as const;
+
+/** Apple WidgetKit Bento 组件、沙箱壳清洗与 AI 美化布局集成测试使用的常量集合。 */
+export const BENTO_AI_TEST_CONSTANTS = {
+  EXPECTED_PROJECTS_TRAILING: "3 项目 · 2 改动", // 共享夹具项目舱顶标右侧状态胶囊预期文案
+  EXPECTED_PORTS_ONLINE_TRAILING: "3 在线", // 共享夹具端口雷达顶标右侧在线计数胶囊预期文案
+  EXPECTED_BRIEF_AI_LABEL: "AI 聚焦", // 上下文简报为大模型生成模式时的来源胶囊预期文案
+  EXPECTED_BRIEF_RULE_LABEL: "规则摘要", // 上下文简报为规则引擎模式时的来源胶囊预期文案
+  EXPECTED_INBOX_COUNT_LABEL: "2 项", // 最近文件顶标右侧数量微胶囊预期文案
+  FIRST_INBOX_NAME: "Screenshot 2026-12-29 at 11.42.10.png", // 共享夹具首条截图收件条目文件名
+  FIRST_INBOX_PATH: "/Users/developer/Desktop/Screenshot 2026-12-29 at 11.42.10.png", // 共享夹具首条截图文件路径
+  FIRST_WORKSTREAM_TITLE: "SmartDesktop 契约与画布", // 共享夹具首条上下文工作流主线标题
+  EXPECTED_BLOCKS_TINT: "#5E5CE6", // 通用积木组件 AI Indigo 默认液态玻璃微染色值
+  SANDBOX_SHELL_CHANNEL_TOKEN: "sd-sb-shell-strip-01", // 验证 HTML 文档壳清洗使用的信道令牌
+  SANDBOX_WRAPPED_HTML:
+    '<!DOCTYPE html><html><head><title>Ignored</title><style>.custom-badge{color:var(--sd-accent);}</style></head><body><div class="sd-bento-grid"><div class="sd-bento-tile"><span class="sd-hero-value">42</span></div></div></body><script>window.__sdTail=1;</script></html>', // 含冗余完整 HTML 文档壳的 AI 沙箱微组件样本
+  SANDBOX_EXPECTED_CUSTOM_CSS: ".custom-badge{color:var(--sd-accent);}", // 文档壳清洗后必须保留的头部内联自定义样式片段
+  SANDBOX_EXPECTED_TAIL_SCRIPT: "window.__sdTail=1;", // 文档壳清洗后必须保留的尾部脚本片段
+  SANDBOX_REQUIRED_BENTO_CLASSES: [
+    ".sd-bento-grid",
+    ".sd-bento-tile",
+    ".sd-hero-value",
+    ".sd-sub-label",
+    ".sd-accent-pill",
+    ".sd-status-dot",
+    ".sd-progress-track",
+    ".sd-progress-fill",
+  ] as const, // 沙箱文档必须自动注入的全部 8 个 Apple WidgetKit Bento 工具类选择器
+  EXPECTED_FRAMEWORK_MODIFIERS: [
+    "sd-port-framework-badge--vite",
+    "sd-port-framework-badge--fastapi",
+    "sd-port-framework-badge--ollama",
+  ] as const, // 共享夹具三项监听服务预期匹配的差异化框架彩色微标签类名
+  HUD_BEAUTIFY_CHIP_ARIA: "填充示例需求：美观整理布局", // HUD 态美观整理布局快捷建议芯片无障碍标签
+  EXPECTED_LAYOUT_SCORE_BADGE: "94/100", // Mock AI 美化布局完成后状态胶囊预期展示的视觉评分微胶囊文案
+  EXPECTED_LAYOUT_READY_STAGE: "4", // 四阶段可视化审校完成态在状态胶囊上的预期阶段序号属性
+  WIDE_INBOX_GRID: { x: 8, y: 2, w: 3, h: 2 }, // 验证最近文件宽卡双形态使用的 3x2 网格坐标
+  BLOCKS_WIDGET_ID: "w-bento-blocks", // 声明式 Bento 积木测试组件唯一标识
+  BLOCKS_WIDGET_TITLE: "Bento 指标看板", // 声明式 Bento 积木测试组件标题
+  BLOCKS_METRIC_A_VALUE: "96", // 声明式水平双列 Bento 网格首枚大数字瓷砖数值
+  BLOCKS_METRIC_B_VALUE: "12ms", // 声明式水平双列 Bento 网格次枚大数字瓷砖数值
+  BLOCKS_PROGRESS_LABEL: "视觉评分达成率", // 声明式流光渐变进度条测试标签文案
 } as const;

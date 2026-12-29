@@ -242,4 +242,68 @@ enum LLMTestConstants {
     static let briefBlankSummaryJSON: String = #"{"summary":"   ","workstreams":[]}"# // 空摘要应触发规则回退的畸形响应样本
     static let briefExpectedSummary: String = "当前聚焦 SmartDesktop M3 验收与稳定性压测。" // 合法模型简报预期摘要正文
     static let briefExpectedLatencyMs: Int = 18 // 简报测试桩返回固定模拟耗时毫秒数
+
+    static let samplePNGBytes: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] // 多模态图像附件测试使用的标准 PNG 魔数头字节
+    static let sampleAttachmentName: String = "desktop-review.png" // 多模态图像附件测试使用的文件名
+    static let httpStatusBadRequest: Int = 400 // 模拟纯文本本地模型不支持图像输入返回的 HTTP 400 状态码
+    static let plainTextModelRejectBody: String = #"{"error":"model does not support images"}"# // 纯文本本地模型拒绝图像输入错误体
+    static let visionScoreHigh: Int = 92 // 多模态视觉评审高分融合测试样本得分
+    static let visionScoreLow: Int = 60 // 多模态视觉评审触发二轮精修的低分样本得分
+    static let visionScoreMid: Int = 76 // 单调择优测试首轮居中未达标视觉得分样本
+    static let visionScoreRegressed: Int = 40 // 单调择优测试次轮劣化更低视觉得分样本
+    static let visionHighJSON: String = """
+        {"overallScore":92,"passed":true,"summary":"四四四轨道齐平且中央呼吸留白通透","defects":[]}
+        """ // 视觉评审高分通过响应 JSON 样本
+    static let visionLowJSON: String = """
+        {"overallScore":60,"passed":false,"summary":"右侧轨道错位建议精修对齐","defects":[{"widgetId":"w-dev-ports","severity":"P1","category":"alignment","description":"右轨锯齿","suggestion":"贴齐第八列"}]}
+        """ // 视觉评审低分触发精修响应 JSON 样本
+    static let visionMidJSON: String = """
+        {"overallScore":76,"passed":false,"summary":"首轮视觉基本可用但有优化空间","defects":[{"widgetId":null,"severity":"P1","category":"balance","description":"略微偏左","suggestion":"平衡右轨"}]}
+        """ // 单调择优测试首轮视觉审校响应 JSON 样本
+    static let visionRegressedJSON: String = """
+        {"overallScore":40,"passed":false,"summary":"次轮方案破坏视觉节奏","defects":[{"widgetId":null,"severity":"P1","category":"cohesion","description":"出现孤岛","suggestion":"恢复原位"}]}
+        """ // 单调择优测试次轮劣化视觉审校响应 JSON 样本
+    static let layoutFullRearrangePrompt: String = "帮我重新排布一下整个桌面小组件" // 触发整桌全量重排并保留锁态的指令样本
+    static let layoutGentleTidyPrompt: String = "帮我整理布局" // 触发绕开已锁定锚点局部整理的指令样本
+    static let countdownCreatePrompt: String = "做一个倒计时" // 触发单组件新建而非整桌重排的指令样本
+    static let layoutSawtoothJSON: String = """
+        {"placements":[
+          {"widgetId":"w-project-pods","x":0,"y":0,"w":4,"h":3},
+          {"widgetId":"w-context-brief","x":0,"y":3,"w":4,"h":2},
+          {"widgetId":"w-dev-ports","x":8,"y":0,"w":4,"h":2},
+          {"widgetId":"w-inbox-dock","x":9,"y":2,"w":2,"h":2},
+          {"widgetId":"w-quick-note","x":10,"y":4,"w":2,"h":2}
+        ],"rationale":"round 1 sawtooth candidate"}
+        """ // 首轮存在锯齿错位与一格孤缝的合法 36 格 AI 布局候选 JSON 样本
+    static let layoutMirroredBentoJSON: String = """
+        {"placements":[
+          {"widgetId":"w-project-pods","x":8,"y":0,"w":4,"h":3},
+          {"widgetId":"w-context-brief","x":8,"y":3,"w":4,"h":2},
+          {"widgetId":"w-dev-ports","x":0,"y":0,"w":4,"h":2},
+          {"widgetId":"w-inbox-dock","x":0,"y":2,"w":2,"h":2},
+          {"widgetId":"w-quick-note","x":2,"y":2,"w":2,"h":2}
+        ],"rationale":"round 2 mirrored 4-4-4 Bento"}
+        """ // 次轮左右镜像对齐的 4-4-4 黄金 Bento 候选 JSON 样本
+    static let layoutLockedPreserveAttemptJSON: String = """
+        {"placements":[
+          {"widgetId":"w-project-pods","x":4,"y":0,"w":4,"h":3},
+          {"widgetId":"w-context-brief","x":0,"y":4,"w":4,"h":2},
+          {"widgetId":"w-dev-ports","x":8,"y":0,"w":4,"h":2},
+          {"widgetId":"w-inbox-dock","x":8,"y":4,"w":2,"h":2},
+          {"widgetId":"w-quick-note","x":4,"y":4,"w":2,"h":2}
+        ],"rationale":"attempts to move locked anchors"}
+        """ // 试图移动已锁定锚点用于校验 allowMovingLocked=false 硬拦截的候选 JSON 样本
+    static let refinedSafeSandboxDraftJSON: String = """
+        {
+          "title": "发布倒计时精修版",
+          "renderMode": "sandbox",
+          "sizeHint": "S",
+          "capabilities": { "subscriptions": ["system.time"], "actions": ["copy_text"], "storage": false },
+          "spec": null,
+          "sandboxHtml": "<div class=\\"sd-bento-tile\\"><span id=\\"t\\" class=\\"sd-hero-value\\">7d</span></div>\
+        <script>window.SmartDesktop.subscribe('system.time',function(d){document.getElementById('t').textContent=d.isoDate;});</script>",
+          "rationale": "Refined compact bento layout without clipping."
+        }
+        """ // 单组件视觉自精修后通过二次沙箱审计的安全草稿 JSON 样本
+    static let refinedSandboxExpectedTitle: String = "发布倒计时精修版" // 单组件视觉精修落盘后的预期组件标题
 }

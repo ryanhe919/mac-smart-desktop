@@ -96,7 +96,7 @@ describe("BaseWidgetTemplate and WidgetRegistry", () => {
     );
   });
 
-  it("returns expected 5 Apple Tinted Liquid Glass hex colors for built-in subclasses and null by default", () => {
+  it("returns expected 6 Apple Tinted Liquid Glass hex colors for built-in subclasses and null by default", () => {
     for (const [templateId, expectedHex] of Object.entries(
       WIDGET_REGISTRY_TEST_CONSTANTS.EXPECTED_GLASS_TINTS,
     )) {
@@ -105,7 +105,6 @@ describe("BaseWidgetTemplate and WidgetRegistry", () => {
       );
       expect(resolved?.getGlassTintHex()).toBe(expectedHex);
     }
-    expect(defaultWidgetRegistry.resolve("blocks")?.getGlassTintHex()).toBeNull();
 
     const customTemplate = new CustomExtensionTemplate();
     expect(customTemplate.getGlassTintHex()).toBeNull();
@@ -120,15 +119,24 @@ describe("BaseWidgetTemplate and WidgetRegistry", () => {
       return;
     }
 
-    expect(resolveActiveSizeTier({ ...sample, grid: { x: 0, y: 0, ...SIZE_PRESET_GRID.S } })).toBe(
-      "S",
-    );
-    expect(resolveActiveSizeTier({ ...sample, grid: { x: 0, y: 0, ...SIZE_PRESET_GRID.M } })).toBe(
-      "M",
-    );
-    expect(resolveActiveSizeTier({ ...sample, grid: { x: 0, y: 0, ...SIZE_PRESET_GRID.L } })).toBe(
-      "L",
-    );
+    expect(
+      resolveActiveSizeTier({
+        ...sample,
+        grid: { x: 0, y: 0, ...SIZE_PRESET_GRID.S },
+      }),
+    ).toBe("S");
+    expect(
+      resolveActiveSizeTier({
+        ...sample,
+        grid: { x: 0, y: 0, ...SIZE_PRESET_GRID.M },
+      }),
+    ).toBe("M");
+    expect(
+      resolveActiveSizeTier({
+        ...sample,
+        grid: { x: 0, y: 0, ...SIZE_PRESET_GRID.L },
+      }),
+    ).toBe("L");
     expect(
       resolveActiveSizeTier({
         ...sample,
@@ -163,7 +171,10 @@ describe("BaseWidgetTemplate and WidgetRegistry", () => {
     expect(extraItems).toHaveLength(1);
     extraItems?.[0]?.onSelect();
     expect(invokedActions).toEqual([
-      { type: "copy_text", text: WIDGET_REGISTRY_TEST_CONSTANTS.CUSTOM_COPY_PAYLOAD },
+      {
+        type: "copy_text",
+        text: WIDGET_REGISTRY_TEST_CONSTANTS.CUSTOM_COPY_PAYLOAD,
+      },
     ]);
 
     const gridContainerRef = { current: null };

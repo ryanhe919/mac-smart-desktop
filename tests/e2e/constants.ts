@@ -30,7 +30,7 @@ export const E2E_CONSTANTS = {
   HIT_REGION_HEIGHT_TOLERANCE_PX: 2.5, // 尺寸切换后热区高度同步允许像素误差
   MIN_RESIZE_HEIGHT_SHRINK_PX: 40, // 项目舱由大切换至中预期高度最小缩减像素
   DRAG_MOVE_DELTA_X_PX: 460, // 编辑态拖拽移动卡片的水平位移像素
-  DRAG_MOVE_DELTA_Y_PX: 120, // 编辑态拖拽移动卡片的垂直位移像素
+  DRAG_MOVE_DELTA_Y_PX: 420, // 编辑态拖拽移动卡片至中下部开阔区的垂直位移像素
   DRAG_MOVE_MIN_SHIFT_X_PX: 200, // 拖拽移动落位后预期的最小水平位移像素
   DRAG_MOVE_MIN_SHIFT_Y_PX: 50, // 拖拽移动落位后预期的最小垂直位移像素
   RESIZE_HANDLE_DELTA_X_PX: 140, // 拖拽右下角缩放手柄的水平扩展像素
@@ -91,4 +91,18 @@ export const E2E_CONSTANTS = {
   ] as const, // E2E 场景 2 触发多轮新增排布与腾挪的连续需求列表
   TWEAK_NOTE_NEW_CONTENT: "pnpm --dir canvas build && ./scripts/test-e2e-visual.sh", // E2E 场景 3 右键微调已锁定便签的新正文
   LOCK_GEOMETRY_TOLERANCE_PX: 0.5, // 验证锁定锚点绝对纹丝不动允许的像素浮点误差
+  AI_REARRANGE_PROMPT: "帮我重新排布一下整个桌面小组件", // E2E 验证整桌重排走 layout-plan 的自然语言指令
+  EDIT_BEAUTIFY_ARIA: "AI 美化布局", // 编辑模式顶部居中 AI 美化布局胶囊无障碍标签
+  EXPECTED_REVIEW_STAGE_READY: "4", // 可视化审校状态胶囊完成态的阶段属性预期值
+  EXPECTED_REVIEW_SCORE_TEXT: "94/100", // Mock 整桌美化布局完成后的视觉评分微胶囊预期文本
+  FORBIDDEN_DUPLICATE_OVERVIEW_TEXT: "桌面总览", // 整桌重排后严禁误建重复桌面总览组件的文案
+  CONTEXT_BRIEF_WIDGET_ID: "w-context-brief", // 左轨下方上下文简报组件标识
+  INBOX_DOCK_WIDGET_ID: "w-inbox-dock", // 右轨窄方砖最近文件组件标识
+  INBOX_FIRST_FILE_ID: "inbox-shot-01", // 共享夹具首条截图收件条目标识
+  INBOX_FIRST_FILE_NAME: "Screenshot 2026-12-29 at 11.42.10.png", // 共享夹具首条截图文件名
+  INBOX_FIRST_FILE_PATH: "/Users/developer/Desktop/Screenshot 2026-12-29 at 11.42.10.png", // 共享夹具首条截图绝对路径
+  INBOX_QUICK_LOOK_BTN_ARIA: "快速预览 Screenshot 2026-12-29 at 11.42.10.png", // 窄方砖首条文件快速预览按钮无障碍标签
+  INBOX_FINDER_BTN_ARIA: "在 Finder 中打开 Screenshot 2026-12-29 at 11.42.10.png", // 窄方砖首条文件浮囊 Finder 按钮无障碍标签
+  INBOX_COPY_BTN_ARIA: "复制 Screenshot 2026-12-29 at 11.42.10.png", // 窄方砖首条文件浮囊复制路径按钮无障碍标签
+  RAIL_ALIGN_TOLERANCE_PX: 2.0, // 验证 4-4-4 双轨左右边缘齐平允许的亚像素误差
 } as const;
