@@ -9,6 +9,7 @@ public enum AppConstants {
     public static let defaultWindowHeight: CGFloat = 900 // 缺少屏幕信息时的默认窗口高度
     public static let defaultWidgetCornerRadius: CGFloat = 22 // 原生液态玻璃小组件底座默认连续圆角半径
     public static let hitRegionFallbackKeyPrefix: String = "region-" // 无显式标识热区复用玻璃视图的键前缀
+    public static let promptBarHitRegionId: String = "sd-prompt-bar" // 智能需求输入条上报的稳定热区标识
     public static let glassTintAlphaLight: CGFloat = 0.10 // 亮色外观下原生液态玻璃模块微染透明度
     public static let glassTintAlphaDark: CGFloat = 0.14 // 暗色外观下原生液态玻璃模块微染透明度
     public static let hexColorPrefix: String = "#" // 六位十六进制色值前缀字符

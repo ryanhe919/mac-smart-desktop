@@ -20,9 +20,10 @@ export const PROMPT_BAR_CONSTANTS = {
   BAR_ARIA_LABEL: "Smart Prompt Bar 智能需求输入条", // 智能输入条整体容器的无障碍名称
   INPUT_ARIA_LABEL: "输入你想新建或微调的小组件需求", // 文本输入框的无障碍标签
   DEFAULT_PLACEHOLDER: "一句话造个小组件，例如：做一个发布倒计时或端口监控卡片…", // 新建模式下的输入框占位文案
-  TWEAK_PLACEHOLDER_PREFIX: "微调需求（原需求：", // 微调模式回显原组件需求时的占位前缀
+  TWEAK_PLACEHOLDER_PREFIX: "输入微调要求，回车应用（原：", // 微调模式回显原组件需求时的占位前缀
   TWEAK_PLACEHOLDER_SUFFIX: "）", // 微调模式回显原组件需求时的占位后缀
-  TWEAK_FALLBACK_PLACEHOLDER: "描述你想如何调整当前小组件的样式、内容或交互…", // 目标组件无历史需求时的微调占位文案
+  TWEAK_FALLBACK_PLACEHOLDER: "输入微调要求，回车应用（如调整样式、内容或交互）…", // 目标组件无历史需求时的微调占位文案
+  FORM_IGNORE_FOCUS_SELECTOR: "button, input", // 点击表单空白区自动聚焦输入框时需跳过的原生交互子元素选择器
   TWEAK_CHIP_PREFIX: "微调：", // 微调胶囊标签标题前缀文案
   TWEAK_CLEAR_ARIA_LABEL: "取消微调目标小组件", // 微调胶囊右侧关闭按钮无障碍标签
   SUBMIT_CREATE_LABEL: "生成", // 新建小组件模式下的发送按钮文案

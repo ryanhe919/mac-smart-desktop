@@ -2,7 +2,16 @@
 import type { PlannerStatusPayload, WidgetInstance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
 import { ArchiveIcon, CloseIcon, RefreshIcon, SparklesIcon } from "@design-system/Icons";
-import { type FormEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { CANVAS_CONSTANTS } from "../../constants";
 import { PromptStatusPill, usePromptStatusVisible } from "./PromptStatusPill";
 import { PROMPT_BAR_CONSTANTS, PROMPT_SUGGESTIONS } from "./constants";
@@ -110,6 +119,42 @@ function PromptTweakTargetChip({ title, onClear }: { title: string; onClear: () 
   );
 }
 
+/** 智能需求输入表单子组件属性契约。 */
+interface PromptInputFormProps {
+  inputRef: RefObject<HTMLInputElement | null>;
+  value: string;
+  isBusy: boolean;
+  targetWidget: WidgetInstance | null;
+  onChange: (next: string) => void;
+  onClearTarget: () => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}
+
+/** 点击表单非按钮空白区域时主动将输入光标拉入文本框。 */
+function focusPromptInputOnBlankClick(
+  event: MouseEvent<HTMLFormElement>,
+  inputRef: RefObject<HTMLInputElement | null>,
+): void {
+  const target = event.target;
+  if (
+    target instanceof Element &&
+    target.closest(PROMPT_BAR_CONSTANTS.FORM_IGNORE_FOCUS_SELECTOR) !== null
+  ) {
+    return;
+  }
+  inputRef.current?.focus();
+}
+
+/** 表单容器自身响应键盘事件时将焦点同步转入输入框。 */
+function focusPromptInputOnFormKeyDown(
+  event: KeyboardEvent<HTMLFormElement>,
+  inputRef: RefObject<HTMLInputElement | null>,
+): void {
+  if (event.target === event.currentTarget) {
+    inputRef.current?.focus();
+  }
+}
+
 /** 渲染智能需求文本输入框、微调目标标签与发送胶囊按钮表单。 */
 function PromptInputForm({
   inputRef,
@@ -119,15 +164,7 @@ function PromptInputForm({
   onChange,
   onClearTarget,
   onSubmit,
-}: {
-  inputRef: RefObject<HTMLInputElement | null>;
-  value: string;
-  isBusy: boolean;
-  targetWidget: WidgetInstance | null;
-  onChange: (next: string) => void;
-  onClearTarget: () => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-}) {
+}: PromptInputFormProps) {
   const submitLabel = isBusy
     ? PROMPT_BAR_CONSTANTS.SUBMIT_BUSY_LABEL
     : targetWidget !== null
@@ -136,7 +173,12 @@ function PromptInputForm({
   const submitDisabled = value.trim().length === 0 || isBusy;
 
   return (
-    <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={onSubmit}>
+    <form
+      className="flex min-w-0 flex-1 items-center gap-2"
+      onClick={(event) => focusPromptInputOnBlankClick(event, inputRef)}
+      onKeyDown={(event) => focusPromptInputOnFormKeyDown(event, inputRef)}
+      onSubmit={onSubmit}
+    >
       <SparklesIcon size={16} className="shrink-0 text-[var(--sd-accent)]" />
       {targetWidget !== null ? (
         <PromptTweakTargetChip title={targetWidget.title} onClear={onClearTarget} />
@@ -230,6 +272,28 @@ interface LastPromptAttempt {
   targetWidgetId: string | null;
 }
 
+/** 在输入条处于激活态期间持续确保输入光标稳定落入需求文本框。 */
+function usePromptAutoFocus(
+  inputRef: RefObject<HTMLInputElement | null>,
+  focusKey: string | null,
+): void {
+  useEffect(() => {
+    if (focusKey === null) {
+      return;
+    }
+    const focusInput = (): void => {
+      inputRef.current?.focus();
+    };
+    focusInput();
+    const frameId = window.requestAnimationFrame(focusInput);
+    window.addEventListener("focus", focusInput);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.removeEventListener("focus", focusInput);
+    };
+  }, [inputRef, focusKey]);
+}
+
 /** 渲染 HUD 模式底部或右键微调呼出的 Floating Pill Glass 智能需求输入条。 */
 export function SmartPromptBar(props: SmartPromptBarProps) {
   const { isHudMode, targetWidget, plannerStatus, isSubmitting, errorMessage } = props;
@@ -245,16 +309,14 @@ export function SmartPromptBar(props: SmartPromptBarProps) {
       ? (plannerStatus.message ?? PROMPT_BAR_CONSTANTS.STATUS_ERROR_FALLBACK)
       : null);
   const currentTargetId = targetWidget?.id ?? null;
+  const focusKey =
+    isHudMode || currentTargetId !== null ? `${String(isHudMode)}:${currentTargetId ?? ""}` : null;
   const canRetry =
     lastAttempt !== null &&
     lastAttempt.prompt.length > 0 &&
     lastAttempt.targetWidgetId === currentTargetId;
 
-  useEffect(() => {
-    if (isHudMode || targetWidget !== null) {
-      inputRef.current?.focus();
-    }
-  }, [isHudMode, targetWidget]);
+  usePromptAutoFocus(inputRef, focusKey);
 
   const executeSubmit = useCallback(
     async (promptText: string): Promise<void> => {
