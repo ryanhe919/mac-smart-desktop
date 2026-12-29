@@ -6,7 +6,7 @@
 --importgrouping testable-bottom
 --enable sortImports
 --enable isEmpty
---disable wrap,wrapArguments,wrapMultilineStatementBraces,numberFormatting,redundantSwiftTestingSuite,conditionalAssignment,repeatedGuard
+--disable wrap,wrapArguments,wrapMultilineStatementBraces,numberFormatting,redundantSwiftTestingSuite,conditionalAssignment,repeatedGuard,docComments
 --self remove
 --semicolons never
 --commas always
