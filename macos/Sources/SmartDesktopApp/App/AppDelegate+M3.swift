@@ -18,6 +18,21 @@ extension AppDelegate {
         settingsWindowController?.onReopenOnboarding = { [weak self] in
             self?.presentOnboardingWindow()
         }
+        settingsWindowController?.onRefreshSignals = { [weak self] in
+            guard let coordinator = self?.collectorCoordinator else {
+                return
+            }
+            Task {
+                _ = await coordinator.refreshAllNow(topics: nil)
+            }
+        }
+        settingsWindowController?.onRefreshAppearance = { [weak self] in
+            guard let self, let monitor = self.appearanceMonitor else {
+                return
+            }
+            monitor.refreshAndEmitIfNeeded()
+            self.settingsWindowController?.updateTheme(monitor.currentTheme)
+        }
         onboardingWindowController?.onCompleteOnboarding = { [weak self] finalized in
             self?.handlePreferencesChanged(finalized)
         }

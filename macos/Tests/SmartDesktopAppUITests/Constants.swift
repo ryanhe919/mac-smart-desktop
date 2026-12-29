@@ -171,4 +171,75 @@ enum AppUITestConstants {
     static let offscreenPNGMagicHeader: [UInt8] = [0x89, 0x50, 0x4E, 0x47] // 标准 PNG 文件头部四字节魔数签名
     static let offscreenEmptyDirPrefix: String = "smartdesktop-offscreen-empty-" // 无效空资源目录回归测试临时文件夹前缀
     static let ciEnvironmentKey: String = "CI" // 识别无窗口服务 CI 环境的标准环境变量键名
+
+    static let downloadsFolderUsageKey: String = "NSDownloadsFolderUsageDescription" // 下载目录权限描述 Info.plist 键名
+    static let desktopFolderUsageKey: String = "NSDesktopFolderUsageDescription" // 桌面目录权限描述 Info.plist 键名
+    static let documentsFolderUsageKey: String = "NSDocumentsFolderUsageDescription" // 文稿目录权限描述 Info.plist 键名
+    static let permSnapshotTimestampMs: Int64 = 1_798_516_800_123 // 权限快照测试使用的固定毫秒时间戳
+    static let permFDASentinelTempPrefix: String = "smartdesktop-fda-sentinel-" // 完全磁盘访问哨兵临时主目录前缀
+    static let permFDASentinelBody: String = "fda-ok" // 模拟可读哨兵文件的测试占位内容
+    static let permTotalAllInstalled: Int = 10 // 十项系统权限全部安装时的总计数量
+    static let permTotalWithOneMissing: Int = 9 // 存在一项未安装应用时纳入统计的权限总数
+    static let permTotalWithTwoMissing: Int = 8 // 存在两项未安装应用时纳入统计的权限总数
+    static let settingsTabCount: Int = 6 // 设置窗口侧边栏六大分页总数
+    static let settingsPrimaryTabCount: Int = 5 // 设置窗口侧边栏主分组分页数量
+    static let settingsAdvancedTabCount: Int = 1 // 设置窗口侧边栏高级分组分页数量
+    static let settingsAllCollectorsCount: Int = 6 // 本地感知模块全部启用的采集器数量
+    static let settingsFakeHomePath: String = "/Users/developer" // 工作区路径缩写测试使用的固定虚拟主目录
+    static let settingsWorkspaceOne: String = "/Users/developer/Projects/SmartDesktop" // 测试工作区路径一
+    static let settingsWorkspaceTwo: String = "/Users/developer/Projects/swift-agent-kit" // 测试工作区路径二
+    static let settingsWorkspaceDuplicate: String = "/Users/developer/Projects/SmartDesktop/." // 含当前目录段的重复工作区路径
+    static let settingsWorkspaceOutside: String = "/opt/shared/repos/demo" // 主目录外部不缩写的工作区路径
+    static let settingsAbbrevHome: String = "~" // 精确匹配主目录后的波浪号缩写结果
+    static let settingsAbbrevWorkspaceOne: String = "~/Projects/SmartDesktop" // 主目录子路径缩写后的预期展示文本
+    static let settingsEditorCursorTag: String = "cursor" // 默认编辑器偏好测试选中的 Cursor 标识
+    static let settingsRedactedDiagSummary: String = "SmartDesktop Redacted Diagnostics Summary" // 脱敏诊断摘要测试输出
+    static let settingsTestAPIKey: String = "AIzaSyTestRedactedKeyValue" // 钥匙串保存回调测试使用的占位密钥
+    static let settingsAntigravityPath: String = "/opt/homebrew/bin/agy" // 预览夹具展示的 Antigravity CLI 探测路径
+    static let settingsLocalModelSelected: String = "qwen2.5-coder:14b" // 预览与偏好测试选中的本地模型名
+    static let settingsLocalModelsFixture: [String] = [
+        "qwen2.5-coder:14b", "llama3.2:latest", "deepseek-r1:8b", "gemma3:12b",
+    ] // 本地离线模型胶囊标签栏预览测试夹具列表
+    static let settingsDiagDurationMs: Int = 184 // 诊断日志夹具模拟的模型路由耗时毫秒数
+    static let settingsDiagBridgeDurationMs: Int = 12 // 诊断日志夹具模拟的 Bridge 通信耗时毫秒数
+    static let settingsDiagOverallScore: Int = 92 // 诊断审校日志夹具最新综合美学得分
+    static let settingsDiagGeometryScore: Int = 94 // 诊断审校日志夹具几何评分
+    static let settingsDiagVisionScore: Int = 90 // 诊断审校日志夹具视觉评分
+    static let settingsDiagReviewRounds: Int = 1 // 诊断审校日志夹具审校轮次
+    static let settingsDiagCollectorItems: Int = 8 // 诊断采集器夹具模拟采集条目数
+    static let settingsDiagActiveCount: Int = 5 // 排版决策夹具活跃组件数
+    static let settingsDiagArchivedCount: Int = 1 // 排版决策夹具历史归档组件数
+    static let settingsDiagLockedCount: Int = 2 // 排版决策夹具已锁定锚点组件数
+    static let settingsDiagProviders = (
+        agyId: "cli_antigravity", agyName: "Antigravity CLI", agyDetail: "ready · v1.4.2",
+        codexId: "cli_codex", codexName: "Codex CLI", codexDetail: "not found in PATH",
+        localId: "local_ollama", localName: "Ollama Local", localDetail: "4 models · 18 ms",
+        cloudId: "cloud_gemini", cloudName: "Google AI Studio", cloudDetail: "Keychain ready"
+    ) // 预览夹具四通道 AI 健康状态标识与诊断文案
+    static let settingsDiagSamples = (
+        colGit: "project-git", colPort: "dev-port", colInbox: "inbox", colApp: "active-app",
+        colTerm: "iterm2", colChrome: "chrome", bridgeKind: "request", bridgeMethod: "signal.refresh",
+        taskKind: "layout_plan", target: "layout-plan", trigger: "user_beautify",
+        reviewSummary: "4-4-4 Bento 双轨齐平，中央净空完整", layoutSummary: "保留 2 枚锚点，重排 3 枚自动组件"
+    ) // 诊断快照预览测试使用的脱敏日志样本字段
+    static let settingsPreviewEnvKey: String = "SD_EXPORT_SETTINGS_PREVIEWS" // 触发设置窗口离屏截图导出的环境变量键名
+    static let settingsPreviewScale: CGFloat = 2.0 // 设置窗口预览图导出的 Retina 像素缩放倍率
+    static let settingsPreviewOffscreenOrigin: CGFloat = -20_000.0 // 离屏截图宿主窗口放置于屏幕外的坐标偏移
+    static let settingsPreviewRunLoopSeconds: TimeInterval = 0.08 // 等待 SwiftUI 图层树落稳的主循环泵送秒数
+    static let settingsPreviewDarkLuminance: Double = 0.24 // 暗色外观预览夹具模拟壁纸相对亮度
+    static let settingsPreviewLightLuminance: Double = 0.78 // 亮色外观预览夹具模拟壁纸相对亮度
+    static let settingsPreviewAccentHex: String = "#0A84FF" // 预览夹具使用的系统强调色十六进制值
+    static let settingsPreviewMinPNGBytes: Int = 5_000 // 导出 2x PNG 截图的合理最小字节数下限
+    static let settingsPreviewDarkSuffix: String = "dark" // 暗色外观导出截图文件名后缀
+    static let settingsPreviewLightSuffix: String = "light" // 亮色外观导出截图文件名后缀
+    static let settingsPreviewReducedTransFile: String = "07-permissions-reduced-transparency-light.png" // 降透样本文件名
+    static let settingsPreviewFullPermDarkFile: String = "03b-permissions-full-dark.png" // 权限页完整高度暗色截图文件名
+    static let settingsPreviewFullPermLightFile: String = "03b-permissions-full-light.png" // 权限页完整高度亮色截图文件名
+    static let settingsPreviewFullAIDarkFile: String = "04b-ai-full-dark.png" // AI 页完整高度暗色截图文件名
+    static let settingsPreviewFullAILightFile: String = "04b-ai-full-light.png" // AI 页完整高度亮色截图文件名
+    static let settingsPreviewFullHeight: CGFloat = 1080.0 // 展示长分页折叠下方完整内容的加高预览窗口高度
+    static let settingsPreviewPNGExt: String = "png" // 导出截图文件扩展名
+    static let settingsPreviewExpectedCount: Int = 17 // 12 张默认双外观加 1 张降透加 4 张长页全景的预期总数
+    static let settingsWindowZeroWaitNanos: UInt64 = 10_000_000 // 等待单步异步权限回调完成的轮询间隔纳秒数
+    static let settingsAsyncPollLimit: Int = 100 // 等待异步权限状态更新的最大轮询次数
 }

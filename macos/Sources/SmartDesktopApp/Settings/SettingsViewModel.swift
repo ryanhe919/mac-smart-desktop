@@ -1,34 +1,109 @@
-// 定义原生设置面板分页枚举及包含工作区、采集器、热键与 AI 通道的可观察视图模型。
+// 定义设置窗口六大分页、诊断分类及原生设置视图模型的核心可观察状态与派生属性。
 import Foundation
 import Observation
 import SmartDesktopCore
 import SmartDesktopLLM
 
-/// 标识原生设置窗口顶部控制栏支持切换的三个主功能分页。
+/// 标识原生设置窗口左侧边栏支持切换的六大功能分页。
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case general = "general"
+    case sensing = "sensing"
+    case permissions = "permissions"
     case ai = "ai"
+    case appearance = "appearance"
     case diagnostics = "diagnostics"
+
+    /// 返回用于列表与视图切换绑定的稳定唯一标识。
+    public var id: String {
+        rawValue
+    }
+
+    /// 返回当前分页是否归属侧边栏底部高级分组。
+    public var isAdvanced: Bool {
+        self == .diagnostics
+    }
+
+    /// 返回侧边栏主分组展示的前五项功能分页。
+    public static var primaryTabs: [SettingsTab] {
+        allCases.filter { !$0.isAdvanced }
+    }
+
+    /// 返回侧边栏分割线下方的高级诊断分页列表。
+    public static var advancedTabs: [SettingsTab] {
+        allCases.filter(\.isAdvanced)
+    }
+
+    /// 返回面向原生设置侧边栏与顶栏展示的中文分页标题。
+    public var displayName: String {
+        switch self {
+        case .general: AppConstants.settingsTabGeneral
+        case .sensing: SettingsText.tabTitles.sensing
+        case .permissions: SettingsText.tabTitles.permissions
+        case .ai: AppConstants.settingsTabAI
+        case .appearance: SettingsText.tabTitles.appearance
+        case .diagnostics: AppConstants.settingsTabDiagnostics
+        }
+    }
+
+    /// 返回顶栏标题下方展示的一句话功能副标题。
+    public var subtitle: String {
+        switch self {
+        case .general: SettingsText.tabSubtitles.general
+        case .sensing: SettingsText.tabSubtitles.sensing
+        case .permissions: SettingsText.tabSubtitles.permissions
+        case .ai: SettingsText.tabSubtitles.ai
+        case .appearance: SettingsText.tabSubtitles.appearance
+        case .diagnostics: SettingsText.tabSubtitles.diagnostics
+        }
+    }
+
+    /// 返回该分页在侧边栏与顶栏方标使用的 SF Symbol 名称。
+    public var sfSymbol: String {
+        switch self {
+        case .general: SettingsText.tabSymbols.general
+        case .sensing: SettingsText.tabSymbols.sensing
+        case .permissions: SettingsText.tabSymbols.permissions
+        case .ai: SettingsText.tabSymbols.ai
+        case .appearance: SettingsText.tabSymbols.appearance
+        case .diagnostics: SettingsText.tabSymbols.diagnostics
+        }
+    }
+
+    /// 返回该分页对应的 Apple 渐变彩色方标色对。
+    public var badgeGradient: SettingsBadgeGradient {
+        switch self {
+        case .general: SettingsBadgeGradient(SettingsColors.grads.general)
+        case .sensing: SettingsBadgeGradient(SettingsColors.grads.sensing)
+        case .permissions: SettingsBadgeGradient(SettingsColors.grads.perm)
+        case .ai: SettingsBadgeGradient(SettingsColors.grads.ai)
+        case .appearance: SettingsBadgeGradient(SettingsColors.grads.appear)
+        case .diagnostics: SettingsBadgeGradient(SettingsColors.grads.diag)
+        }
+    }
+}
+
+/// 标识开发者诊断分页三段式日志筛选器支持的分类。
+public enum DiagnosticsCategory: String, CaseIterable, Identifiable, Sendable {
+    case overviewAndReview = "overview_and_review"
+    case bridgeAndLLM = "bridge_and_llm"
+    case layout = "layout"
 
     /// 返回用于分段选择器绑定的稳定唯一标识。
     public var id: String {
         rawValue
     }
 
-    /// 返回面向原生设置界面展示的中文分页名称。
+    /// 返回三段式筛选器展示的中文标签文本。
     public var displayName: String {
         switch self {
-        case .general:
-            AppConstants.settingsTabGeneral
-        case .ai:
-            AppConstants.settingsTabAI
-        case .diagnostics:
-            AppConstants.settingsTabDiagnostics
+        case .overviewAndReview: SettingsText.diag.cOver
+        case .bridgeAndLLM: SettingsText.diag.cComm
+        case .layout: SettingsText.diag.cLay
         }
     }
 }
 
-/// 为原生设置面板提供可观察的实时主题、窗口模式、感知状态、用户偏好、AI 与诊断状态模型。
+/// 为原生设置面板提供可观察的实时主题、窗口模式、系统权限、偏好、AI 与诊断状态模型。
 @MainActor
 @Observable
 public final class SettingsViewModel {
@@ -47,6 +122,12 @@ public final class SettingsViewModel {
     public var aiStatusNotice: String?
     public var diagnostics: DiagnosticsSnapshot = .empty
     public var diagnosticsNotice: String?
+    public var diagnosticsCategory: DiagnosticsCategory = .overviewAndReview
+    public var isDiagnosticsCopied: Bool = false
+    public var permissions: SystemPermissionSnapshot = .empty
+    public var isRefreshingPermissions: Bool = false
+    public var requestingPermissionId: SystemPermissionID?
+    public var permissionGuideNotice: String?
 
     public var onCommitPreferences: ((UserPreferences) -> Void)?
     public var onPickWorkspaceDirectories: (() -> Void)?
@@ -58,179 +139,94 @@ public final class SettingsViewModel {
     public var onExportDiagnosticsSummary: (() -> String)?
     public var onCopyToClipboard: ((String) -> Void)?
     public var onReopenOnboarding: (() -> Void)?
+    public var onRefreshSignals: (() -> Void)?
+    public var onRefreshAppearance: (() -> Void)?
 
-    /// 使用初始主题、窗口模式、感知状态、用户偏好与密钥状态创建设置视图模型。
+    let permissionService: any SystemPermissionProviding
+    let homeDirectoryPath: String
+    var probedFolderStates: [SystemPermissionID: SystemPermissionState] = [:]
+    var copyResetTask: Task<Void, Never>?
+
+    /// 使用初始主题、窗口模式、感知状态、偏好、密钥状态及可注入权限服务创建设置视图模型。
     public init(
         theme: ThemeState,
         windowMode: WindowMode,
         isSensingPaused: Bool = false,
         preferences: UserPreferences = .defaultPreferences(),
-        hasGeminiAPIKey: Bool = false
+        hasGeminiAPIKey: Bool = false,
+        permissionService: any SystemPermissionProviding = SystemPermissionService(),
+        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path
     ) {
         self.theme = theme
         self.windowMode = windowMode
         self.isSensingPaused = isSensingPaused
         self.preferences = preferences
         self.hasGeminiAPIKey = hasGeminiAPIKey
+        self.permissionService = permissionService
+        self.homeDirectoryPath = homeDirectoryPath
         refreshDetectedCLIPaths()
+        refreshPermissions()
     }
 
-    /// 重新探测本机 Antigravity 与 Codex CLI 可执行文件的实际绝对路径。
-    public func refreshDetectedCLIPaths(locator: CLIBinaryLocator = CLIBinaryLocator()) {
-        resolvedAntigravityPath = locator.locate(
-            binaryName: LLMConstants.antigravityBinaryName,
-            customPath: preferences.ai.antigravityPath
-        )
-        resolvedCodexPath = locator.locate(
-            binaryName: LLMConstants.codexBinaryName,
-            customPath: preferences.ai.codexPath
-        )
+    /// 返回当前已启用的本地感知采集器总数（最大为六项）。
+    public var enabledCollectorCount: Int {
+        [
+            preferences.enableProjectGit,
+            preferences.enableDevPorts,
+            preferences.enableInbox,
+            preferences.enableActiveApp,
+            preferences.enableITerm2,
+            preferences.enableChrome,
+        ].filter { $0 }.count
     }
 
-    /// 添加不重复的规范化工作区路径并立即提交偏好变更。
-    public func addWorkspacePaths(_ paths: [String]) {
-        var next = preferences
-        var changed = false
-        for rawPath in paths {
-            let normalized = URL(fileURLWithPath: rawPath).standardizedFileURL.path
-            if !normalized.isEmpty && !next.workspaceRoots.contains(normalized) {
-                next.workspaceRoots.append(normalized)
-                changed = true
-            }
+    /// 返回诊断快照中处于运行态的采集器数量，若暂无快照则回退为当前启用数。
+    public var onlineCollectorCount: Int {
+        guard !diagnostics.collectors.isEmpty else {
+            return isSensingPaused ? 0 : enabledCollectorCount
         }
-        if changed {
-            commitPreferences(next)
+        return diagnostics.collectors.filter { $0.status == .running }.count
+    }
+
+    /// 返回从主包读取的应用短版本号，读取失败时回退至默认常量。
+    public var appVersionString: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            ?? SettingsText.defaultAppVersion
+    }
+
+    /// 返回通用页 Hero 卡与侧边栏感知状态点共用的实时运行状态文本与语义色档。
+    public var sensingHeroStatus: (text: String, tone: StatusPillTone, dotHex: UInt32) {
+        if isSensingPaused {
+            return (SettingsText.sensing.paused, .neutral, SettingsColors.statusDot.gray)
         }
-    }
-
-    /// 从工作区列表中移除指定路径并立即提交偏好变更。
-    public func removeWorkspacePath(_ path: String) {
-        var next = preferences
-        next.workspaceRoots.removeAll { $0 == path }
-        commitPreferences(next)
-    }
-
-    /// 更新默认代码编辑器偏好并将空标记映射为自动探测空值。
-    public func setPreferredEditorTag(_ tag: String) {
-        var next = preferences
-        next.preferredEditorId = tag.isEmpty ? nil : tag
-        commitPreferences(next)
-    }
-
-    /// 更新全局 HUD 快捷键预设并立即提交偏好变更。
-    public func setHotKeyPreset(_ preset: HUDHotKeyPreset) {
-        var next = preferences
-        next.hudHotKeyPreset = preset
-        commitPreferences(next)
-    }
-
-    /// 更新单项本地采集器开关并立即提交偏好变更。
-    public func setCollectorFlag(_ keyPath: WritableKeyPath<UserPreferences, Bool>, enabled: Bool) {
-        var next = preferences
-        next[keyPath: keyPath] = enabled
-        commitPreferences(next)
-    }
-
-    /// 更新 AI 路由偏好字段、刷新 CLI 路径探测并立即提交持久化与网关热重载。
-    public func updateAIPreferences(_ mutate: (inout AIProviderPreferences) -> Void) {
-        var next = preferences
-        mutate(&next.ai)
-        commitPreferences(next)
-        refreshDetectedCLIPaths()
-    }
-
-    /// 将用户输入的新 API Key 写入 macOS Keychain 并更新非明文就绪状态提示。
-    public func saveGeminiAPIKey(_ rawKey: String) -> Bool {
-        let trimmed = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return false
+        if permissions.hasCriticalMissing {
+            return (SettingsText.sensing.limited, .warning, SettingsColors.statusDot.amber)
         }
-        do {
-            try onSaveGeminiAPIKey?(trimmed)
-            hasGeminiAPIKey = true
-            aiStatusNotice = AppConstants.settingsAIKeySavedNotice
-            return true
-        } catch {
-            aiStatusNotice = error.localizedDescription
-            return false
-        }
+        return (SettingsText.sensing.running, .granted, SettingsColors.statusDot.green)
     }
 
-    /// 从 macOS Keychain 清除已保存的 Google AI Studio API Key 并刷新状态提示。
-    public func deleteGeminiAPIKey() {
-        do {
-            try onDeleteGeminiAPIKey?()
-            hasGeminiAPIKey = false
-            aiStatusNotice = AppConstants.settingsAIKeyClearedNotice
-        } catch {
-            aiStatusNotice = error.localizedDescription
+    /// 将当前用户主目录前缀替换为波浪号以紧凑展示工作区路径。
+    public func abbreviatedHomePath(_ rawPath: String) -> String {
+        guard !homeDirectoryPath.isEmpty else {
+            return rawPath
         }
+        if rawPath == homeDirectoryPath {
+            return "~"
+        }
+        let prefix = homeDirectoryPath.hasSuffix("/") ? homeDirectoryPath : "\(homeDirectoryPath)/"
+        if rawPath.hasPrefix(prefix) {
+            return "~/" + rawPath.dropFirst(prefix.count)
+        }
+        return rawPath
     }
 
-    /// 异步触发全部四个 AI 通道连通性检测并更新实时健康状态列表。
-    public func runConnectionTests() {
-        guard !isCheckingHealth else {
+    /// 按方向键偏移量在六大侧边栏分页间安全切换当前选中页。
+    public func selectAdjacentTab(offset: Int) {
+        let all = SettingsTab.allCases
+        guard let currentIndex = all.firstIndex(of: selectedTab) else {
             return
         }
-        isCheckingHealth = true
-        aiStatusNotice = nil
-        refreshDetectedCLIPaths()
-        Task { @MainActor [weak self] in
-            guard let self else {
-                return
-            }
-            let results = await self.onTestConnections?() ?? []
-            self.providerHealths = results
-            self.isCheckingHealth = false
-        }
-    }
-
-    /// 异步从当前配置的本地模型端点拉取已安装模型列表供用户点选。
-    public func fetchLocalModels() {
-        guard !isLoadingLocalModels else {
-            return
-        }
-        isLoadingLocalModels = true
-        aiStatusNotice = nil
-        let currentAI = preferences.ai
-        Task { @MainActor [weak self] in
-            guard let self else {
-                return
-            }
-            do {
-                let models = try await self.onFetchLocalModels?(currentAI) ?? []
-                self.availableLocalModels = models
-                self.aiStatusNotice = models.isEmpty
-                    ? AppConstants.settingsAILocalModelsEmptyNotice
-                    : String(format: AppConstants.settingsAILocalModelsLoadedFormat, models.count)
-            } catch let error as SmartDesktopError {
-                self.aiStatusNotice = error.userMessage
-            } catch {
-                self.aiStatusNotice = error.localizedDescription
-            }
-            self.isLoadingLocalModels = false
-        }
-    }
-
-    /// 立即拉取最新开发者诊断快照供诊断分页展示。
-    public func refreshDiagnostics() {
-        diagnostics = onFetchDiagnostics?() ?? .empty
-        diagnosticsNotice = nil
-    }
-
-    /// 导出脱敏诊断排查摘要并复制到剪贴板，同时显示确认反馈提示。
-    public func copyRedactedDiagnosticsSummary() {
-        let summary = onExportDiagnosticsSummary?() ?? ""
-        onCopyToClipboard?(summary)
-        diagnosticsNotice = AppConstants.diagnosticsCopiedNotice
-    }
-
-    /// 应用最新偏好配置到观察状态并通知外部持久化与网关热更新回调。
-    private func commitPreferences(_ next: UserPreferences) {
-        guard next != preferences else {
-            return
-        }
-        preferences = next
-        onCommitPreferences?(next)
+        let targetIndex = max(0, min(all.count - 1, currentIndex + offset))
+        selectedTab = all[targetIndex]
     }
 }
