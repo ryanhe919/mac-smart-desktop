@@ -1,6 +1,7 @@
 // 执行 M2 HUD 智能输入条与亮/暗双主题隔离沙箱微组件同屏融合三组 Apple Liquid Glass 视觉基线回归测试。
 import { type Page, expect, test } from "@playwright/test";
 import { VISUAL_CONSTANTS } from "../constants";
+import { assertSandboxNoDuplicateEyebrow } from "../visualHelpers";
 
 /** 浏览器 Mock 控制对象最小窗口模式切换契约。 */
 interface VisualMockControls {
@@ -60,6 +61,7 @@ async function generateSandboxWidgetOnPreset(
   await switchWindowMode(page, "desktop");
   const sandboxShell = page.locator(`[data-widget-id="${VISUAL_CONSTANTS.SANDBOX_WIDGET_ID}"]`);
   await expect(sandboxShell).toBeVisible();
+  await assertSandboxNoDuplicateEyebrow(sandboxShell);
   const frame = sandboxShell.frameLocator("iframe");
   await expect(frame.locator("#sd-metric")).toHaveText(VISUAL_CONSTANTS.EXPECTED_SANDBOX_COUNTDOWN);
   await expect(frame.locator("#sd-date")).toHaveText(VISUAL_CONSTANTS.EXPECTED_SANDBOX_DATE);
@@ -73,13 +75,17 @@ async function generateSandboxWidgetOnPreset(
   await settleFrames(page);
 }
 
-/** 读取智能输入框当前的背景模糊、边框色与阴影计算样式用于聚焦与单层模糊核验。 */
-async function readPromptInputVisualStyle(
-  page: Page,
-): Promise<{ backdropFilter: string; borderColor: string; boxShadow: string }> {
+/** 读取智能输入框当前的背景色、背景模糊、边框色与阴影计算样式用于聚焦与单层模糊核验。 */
+async function readPromptInputVisualStyle(page: Page): Promise<{
+  backgroundColor: string;
+  backdropFilter: string;
+  borderColor: string;
+  boxShadow: string;
+}> {
   return page.getByLabel(VISUAL_CONSTANTS.PROMPT_INPUT_ARIA).evaluate((el) => {
     const style = window.getComputedStyle(el);
     return {
+      backgroundColor: style.backgroundColor,
       backdropFilter: style.backdropFilter,
       borderColor: style.borderColor,
       boxShadow: style.boxShadow,
@@ -91,10 +97,7 @@ async function readPromptInputVisualStyle(
 async function assertHudPromptAssistantAndFocusStyles(page: Page): Promise<void> {
   const promptInput = page.getByLabel(VISUAL_CONSTANTS.PROMPT_INPUT_ARIA);
   await expect(promptInput).toBeFocused();
-  await expect(promptInput).toHaveAttribute(
-    "placeholder",
-    VISUAL_CONSTANTS.ASSISTANT_PLACEHOLDER,
-  );
+  await expect(promptInput).toHaveAttribute("placeholder", VISUAL_CONSTANTS.ASSISTANT_PLACEHOLDER);
   await expect(page.locator(".sd-prompt-suggestion-chip")).toHaveCount(
     VISUAL_CONSTANTS.ASSISTANT_SUGGESTION_LABELS.length,
   );
@@ -103,7 +106,7 @@ async function assertHudPromptAssistantAndFocusStyles(page: Page): Promise<void>
   }
 }
 
-/** 核验输入框无嵌套模糊滤镜且聚焦与失焦状态的边框色和外环阴影具备清晰区分。 */
+/** 核验红线 #22：Spotlight 输入框失焦透明无框、零嵌套模糊且聚焦失焦差异清晰可辨。 */
 async function assertPromptInputFocusStyleDistinction(page: Page): Promise<void> {
   const promptInput = page.getByLabel(VISUAL_CONSTANTS.PROMPT_INPUT_ARIA);
   await page.waitForTimeout(VISUAL_CONSTANTS.PROMPT_FOCUS_SETTLE_MS);
@@ -112,8 +115,13 @@ async function assertPromptInputFocusStyleDistinction(page: Page): Promise<void>
   await promptInput.blur();
   await page.waitForTimeout(VISUAL_CONSTANTS.PROMPT_FOCUS_SETTLE_MS);
   const blurredStyle = await readPromptInputVisualStyle(page);
+  expect(blurredStyle.backdropFilter).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+  expect(blurredStyle.backgroundColor).toBe(VISUAL_CONSTANTS.TRANSPARENT_BG_CSS);
+  expect(blurredStyle.borderColor).toBe(VISUAL_CONSTANTS.TRANSPARENT_BG_CSS);
+  expect(blurredStyle.boxShadow).toBe(VISUAL_CONSTANTS.STYLE_NONE);
   expect(focusedStyle.borderColor).not.toBe(blurredStyle.borderColor);
   expect(focusedStyle.boxShadow).not.toBe(blurredStyle.boxShadow);
+  expect(focusedStyle.backgroundColor).not.toBe(blurredStyle.backgroundColor);
 }
 
 test.describe("M2 Smart Prompt Bar and Sandbox Micro-Widget visual baselines", () => {

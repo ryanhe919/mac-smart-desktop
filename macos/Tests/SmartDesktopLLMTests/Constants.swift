@@ -357,6 +357,8 @@ enum LLMTestConstants {
     static let legacySandboxClosingShell: String = "</body></html>" // 旧版含完整文档壳沙箱 HTML 样本尾部闭合标签
     static let legacyWrapperNoteMarker: String = "Legacy wrapper note:" // 检测旧版文档壳时提示词预期包含的去壳重写指引标记
     static let compactOutputPromptMarker: String = "Keep sandboxHtml concise and compact" // 沙箱系统提示词预期包含的紧凑输出约束片段
+    static let singleHeadingBentoPromptMarker: String = "compact single-heading Bento layout" // 沙箱系统提示词预期包含的单标题紧凑版式指引
+    static let autoHideDuplicateEyebrowMarker: String = "host auto-hides duplicate" // 沙箱系统提示词预期包含的宿主自动去重顶标说明
     static let tweakSandboxWidgetId: String = "w-sandbox-tweak-01" // 微调预算守卫与提示词测试使用的既有沙箱小组件标识
     static let tweakSandboxWidgetTitle: String = "旧版倒计时" // 待微调既有沙箱小组件的初始标题
     static let tweakSandboxPromptText: String = "把字体调大一点" // 不含沙箱关键词但微调沙箱组件时触发沙箱档位的提示词

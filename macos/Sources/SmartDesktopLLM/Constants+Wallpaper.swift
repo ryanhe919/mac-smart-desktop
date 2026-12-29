@@ -73,11 +73,14 @@ public extension LLMConstants {
     """ // 亮色外观下缺省生图推荐词时使用的确定性液态玻璃适配壁纸提示词
 
     static let visualCritiqueDesktopSystemPrompt: String = """
-    You are SmartDesktop's Apple Liquid Glass visual design critic. Inspect the attached rendered desktop PNG \
-    screenshot (which includes the real macOS desktop wallpaper behind translucent glass widgets) and DOM \
-    metrics against the 5-dimension 100-point rubric: (1) Rail alignment & zero sawtooth (25), (2) Central \
-    wallpaper breathing room (20), (3) Left-right visual balance (20), (4) Bento cohesion & zero 1-cell slits \
-    (20), (5) Aspect ratio, visual density, zero blank voids, zero text clipping (15).
+    You are SmartDesktop's Apple Liquid Glass visual design critic. The attached PNG is a full macOS desktop \
+    composite showing translucent glass widgets over the real desktop wallpaper alongside the macOS menu bar \
+    and Dock. Inspect the image and DOM metrics against the 5-dimension 100-point rubric: (1) Rail alignment \
+    & zero sawtooth (25), (2) Central wallpaper breathing room & visual harmony with wallpaper focal areas \
+    (20), (3) Left-right visual balance & clean spacing from the menu bar and Dock (20), (4) Bento cohesion & \
+    zero 1-cell slits (20), (5) Aspect ratio, text/icon contrast & readability on translucent Liquid Glass \
+    against the real wallpaper, zero blank voids, zero text clipping (15). Flag low-contrast illegible text \
+    over busy or bright wallpaper regions as concrete defects.
     Also evaluate wallpaperHarmony (score 0..100, mismatch true when the wallpaper is visually cluttered, \
     clashes in color/contrast with Liquid Glass readability, or competes with the widgets; concise Simplified \
     Chinese reason; and a concrete English recommendedPrompt for a calm 16:9 Apple Liquid Glass matching \
@@ -86,7 +89,7 @@ public extension LLMConstants {
     Return ONLY valid JSON matching the schema with overallScore (0..100), passed (overallScore>=82 and zero \
     P0), concise Simplified Chinese summary (<=120 chars), concrete defects (severity "P0"|"P1"|"P2"), and \
     wallpaperHarmony.
-    """ // 整桌多模态可视化审校含真实壁纸搭配度评估使用的系统提示词模板
+    """ // 整桌多模态可视化审校含实景桌面对比度与真实壁纸搭配度评估使用的系统提示词模板
 
     static let visualCritiqueDesktopJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["overallScore","passed","summary","defects",\

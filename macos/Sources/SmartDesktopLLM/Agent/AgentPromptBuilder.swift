@@ -47,8 +47,11 @@ public struct AgentPromptBuilder: Sendable {
         }
         if !attachments.isEmpty {
             let names = attachments.map(\.filename).joined(separator: ", ")
-            let note = "Attached visual snapshot(s) for THIS step only: \(names). "
-                + "Inspect rendering quality, alignment, clipping, and readability before choosing next action."
+            let note = "Attached real macOS desktop composite image(s) for THIS step only: \(names) "
+                + "(composited with real desktop wallpaper, menu bar, and Dock, or close-up with "
+                + "real wallpaper context). Inspect glass text/icon contrast against the real wallpaper, "
+                + "readability, wallpaper harmony, alignment, spacing from menu bar/Dock, and clipping "
+                + "before choosing next action."
             sections.append(note)
         }
         return LLMRequest(
@@ -73,14 +76,14 @@ public struct AgentPromptBuilder: Sendable {
         let occupiedCells = snapshot.widgets.reduce(0) { $0 + $1.grid.w * $1.grid.h }
         let focusText = focusedWidgetId ?? "none"
         let theme = snapshot.theme
-        let lumText = String(format: "%.2f", theme.wallpaperLuminance)
+        let luminanceText = String(format: LLMConstants.wallpaperLuminanceFormat, theme.wallpaperLuminance)
         var lines: [String] = [
             "Desktop overview (date=\(snapshot.signals.systemTime.isoDate)):",
             "Grid=\(grid.columns)x\(grid.rows), occupiedCells=\(occupiedCells)/\(totalCells), "
                 + "idealBudgetCells=\(idealMaxCells), archivedCount=\(snapshot.archivedWidgets.count), "
                 + "focusedWidgetId=\(focusText)",
             "Theme: appearance=\(theme.appearance.rawValue), accentColor=\(theme.accentColor), "
-                + "wallpaperTone=\(theme.wallpaperTone.rawValue), wallpaperLuminance=\(lumText), "
+                + "wallpaperTone=\(theme.wallpaperTone.rawValue), wallpaperLuminance=\(luminanceText), "
                 + "autoReplaceWallpaper=\(autoReplaceWallpaper)",
             "Active widgets (\(snapshot.widgets.count)):",
         ]

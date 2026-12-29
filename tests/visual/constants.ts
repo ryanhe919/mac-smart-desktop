@@ -101,6 +101,27 @@ export const VISUAL_CONSTANTS = {
   ASSISTANT_CLEANUP_PROMPT: "移除多余的组件，只保留带表盘的时钟", // 触发工具步骤与锁定二次确认卡视觉验收的指令
   NESTED_CARD_PILL_SELECTOR: ".sd-glass-card .sd-glass-pill", // 玻璃卡片内部嵌套次级胶囊选择器
   NESTED_PILL_IN_PILL_SELECTOR: ".sd-glass-pill .sd-glass-pill", // 顶层悬浮胶囊内部嵌套次级胶囊选择器
+  QUICK_NOTE_WIDGET_ID: "w-quick-note", // 快捷便签全出血视觉校验目标组件标识
+  CONTEXT_BRIEF_META_SELECTOR: ".sd-brief-meta", // 上下文简报紧凑元信息行选择器
+  BRIEF_META_REGEX: /更新 \d{2}:\d{2}/, // 上下文简报元信息行更新时刻正则
+  ZERO_PX_CSS: "0px", // 全出血便签外层宿主卡片预期零内边距样式值
+  POINTER_ACTIVE_ATTR: "data-pointer-active", // 指针跟随高光激活数据属性名
+  POINTER_ACTIVE_TRUE: "true", // 指针跟随高光激活属性值
+  PTR_X_CSS_VAR: "--sd-ptr-x", // 指针高光水平相对坐标运行时 CSS 变量名
+  PTR_Y_CSS_VAR: "--sd-ptr-y", // 指针高光垂直相对坐标运行时 CSS 变量名
+  SANDBOX_EYEBROW_ICON_SELECTOR: ".sd-eyebrow-icon-sandbox", // 沙箱外层顶标图标选择器
+  WIDGET_EYEBROW_SELECTOR: '[data-widget-eyebrow="true"]', // 小组件外层语义微标显式属性选择器
+  WIDGET_BODY_SELECTOR: "[data-widget-body]", // 小组件主体容器选择器
+  ASSISTANT_TOOL_SUMMARY_SELECTOR: 'button[data-tool-summary="completed"]', // 对话助手已完成多步折叠摘要胶囊选择器
+  ASSISTANT_SKIPPED_CHIP_SELECTOR: '[data-tool-status="skipped_locked"]', // 对话助手涉锁跳过警示胶囊选择器
+  ASSISTANT_UNDO_BTN_SELECTOR: ".sd-assistant-undo-btn", // 对话助手底栏左侧撤销按钮选择器
+  ASSISTANT_SCORE_BADGE_SELECTOR: ".sd-assistant-msg-score", // 对话助手底栏右侧视觉评分徽章选择器
+  EDIT_BEAUTIFY_PILL_SELECTOR: ".sd-edit-beautify-pill", // 编辑态顶部左侧 AI 美化布局胶囊选择器
+  EDIT_DONE_PRIMARY_SELECTOR: ".sd-edit-done-pill--primary", // 编辑态顶部中间主视觉完成胶囊选择器
+  EDIT_DRAWER_PILL_SELECTOR: ".sd-edit-drawer-pill", // 编辑态顶部右侧轻量化抽屉胶囊选择器
+  DEV_PORT_FIRST_COPY_ARIA: "复制 http://localhost:5173", // 本地端口雷达首行复制按钮无障碍标签
+  DATA_COPIED_ATTR: "data-copied", // 复制微确认生效时按钮挂载的数据属性名
+  COPIED_BTN_CLASS: "sd-quick-btn--copied", // 复制微确认生效时快捷按钮挂载的翡翠样式类名
   ESCAPE_KEY: "Escape", // 关闭抽屉或退出编辑态使用的按键名称
   PRESETS: {
     LIGHT_WARM: "/?visualPreset=light-warm", // 亮色外观配温暖米色波浪壁纸预设路由

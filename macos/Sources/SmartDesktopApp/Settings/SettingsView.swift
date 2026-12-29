@@ -6,6 +6,7 @@ import SwiftUI
 struct SettingsRootView: View {
     let viewModel: SettingsViewModel
 
+    @Namespace private var sidebarSelectionNamespace
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var systemReducedTransparency
     @Environment(\.accessibilityReduceMotion) private var systemReducedMotion
@@ -15,7 +16,7 @@ struct SettingsRootView: View {
         let reducedTrans = systemReducedTransparency || viewModel.theme.reducedTransparency
         let reducedMot = systemReducedMotion || viewModel.theme.reducedMotion
         HStack(spacing: 0) {
-            sidebarColumn
+            sidebarColumn(reducedMotion: reducedMot)
                 .frame(width: SettingsMetrics.sidebar.width)
                 .background(SettingsSidebarBackdrop())
             verticalDivider(reducedTransparency: reducedTrans)
@@ -43,7 +44,7 @@ struct SettingsRootView: View {
     }
 
     /// 渲染带交通灯安全留白、品牌微头、五项主导航与高级诊断分组的左侧边栏。
-    private var sidebarColumn: some View {
+    private func sidebarColumn(reducedMotion: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer().frame(height: SettingsMetrics.sidebar.topInset)
             brandMicroHeader
@@ -63,6 +64,7 @@ struct SettingsRootView: View {
             Spacer(minLength: 0)
         }
         .frame(maxHeight: .infinity, alignment: .topLeading)
+        .animation(tabSelectionAnimation(reducedMotion: reducedMotion), value: viewModel.selectedTab)
     }
 
     /// 渲染侧边栏顶部 24pt 品牌方标、应用名、等宽版本号与 7pt 实时运行状态点。
@@ -118,10 +120,39 @@ struct SettingsRootView: View {
             tab: tab,
             isSelected: viewModel.selectedTab == tab,
             badgeCount: badgeCount,
-            badgeIsCritical: viewModel.permissions.hasCriticalMissing
+            badgeIsCritical: viewModel.permissions.hasCriticalMissing,
+            selectionNamespace: sidebarSelectionNamespace
         ) {
             viewModel.selectedTab = tab
         }
+    }
+
+    /// 返回侧边栏选中指示切换使用的弹簧滑移或减弱动效线性淡变动画。
+    private func tabSelectionAnimation(reducedMotion: Bool) -> Animation {
+        reducedMotion
+            ? .linear(duration: SettingsMetrics.timing.fade)
+            : .spring(
+                response: SettingsMetrics.sidebarSpringResponse,
+                dampingFraction: SettingsMetrics.sidebarSpringDamping
+            )
+    }
+
+    /// 返回右侧详情页切换使用的柔和淡出或减弱动效线性淡变动画。
+    private func tabContentAnimation(reducedMotion: Bool) -> Animation {
+        reducedMotion
+            ? .linear(duration: SettingsMetrics.timing.fade)
+            : .easeOut(duration: SettingsMetrics.tabTransitionDuration)
+    }
+
+    /// 返回右侧详情页内容切换使用的极轻透明度纵移或减弱动效纯透明度过渡。
+    private func tabContentTransition(reducedMotion: Bool) -> AnyTransition {
+        if reducedMotion {
+            return .opacity
+        }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: SettingsMetrics.tabTransitionOffsetY)),
+            removal: .opacity
+        )
     }
 
     /// 渲染主导航与高级诊断分组之间的 0.5pt 横向细分割线。
@@ -137,22 +168,25 @@ struct SettingsRootView: View {
             .padding(.vertical, 8)
     }
 
-    /// 渲染右侧固定 52pt 分页标题栏与居中收束的可滚动详情视图区。
+    /// 渲染右侧固定 52pt 分页标题栏与居中收束的独立滚动详情视图区。
     private func detailColumn(reducedTransparency: Bool, reducedMotion: Bool) -> some View {
         VStack(spacing: 0) {
             detailHeaderBar(reducedTransparency: reducedTransparency)
-            ScrollView {
-                activeTabContent
-                    .frame(maxWidth: SettingsMetrics.detail.maxW, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.horizontal, SettingsMetrics.detail.hPad)
-                    .padding(.top, SettingsMetrics.detail.topPad)
-                    .padding(.bottom, SettingsMetrics.detail.botPad)
+            ZStack {
+                ScrollView {
+                    activeTabContent
+                        .frame(maxWidth: SettingsMetrics.detail.maxW, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.horizontal, SettingsMetrics.detail.hPad)
+                        .padding(.top, SettingsMetrics.detail.topPad)
+                        .padding(.bottom, SettingsMetrics.detail.botPad)
+                }
+                .id(viewModel.selectedTab)
+                .transition(tabContentTransition(reducedMotion: reducedMotion))
             }
-            .animation(
-                reducedMotion ? .linear(duration: SettingsMetrics.timing.fade) : .easeInOut(duration: 0.16),
-                value: viewModel.selectedTab
-            )
+            .clipped()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(tabContentAnimation(reducedMotion: reducedMotion), value: viewModel.selectedTab)
         }
     }
 
@@ -191,37 +225,37 @@ struct SettingsRootView: View {
         case .general:
             EmptyView()
         case .sensing:
-            Button {
+            toolbarActionButton(SettingsText.toolbar.refreshSig, symbol: "arrow.clockwise") {
                 viewModel.refreshSignalsNow()
-            } label: {
-                Label(SettingsText.toolbar.refreshSig, systemImage: "arrow.clockwise")
             }
-            .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
         case .permissions:
-            Button {
+            toolbarActionButton(SettingsText.toolbar.recheckPerm, symbol: "arrow.clockwise") {
                 viewModel.refreshPermissions()
-            } label: {
-                Label(SettingsText.toolbar.recheckPerm, systemImage: "arrow.clockwise")
             }
-            .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
         case .ai:
-            Button {
+            toolbarActionButton(SettingsText.toolbar.testAI, symbol: "bolt.horizontal") {
                 viewModel.runConnectionTests()
-            } label: {
-                Label(SettingsText.toolbar.testAI, systemImage: "bolt.horizontal")
             }
-            .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
             .disabled(viewModel.isCheckingHealth)
         case .appearance:
-            Button {
+            toolbarActionButton(SettingsText.toolbar.refreshApp, symbol: "arrow.clockwise") {
                 viewModel.refreshAppearanceNow()
-            } label: {
-                Label(SettingsText.toolbar.refreshApp, systemImage: "arrow.clockwise")
             }
-            .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
         case .diagnostics:
             diagnosticsCopyToolbarButton
         }
+    }
+
+    /// 渲染统一风格的顶栏右侧次级玻璃胶囊快捷按钮。
+    private func toolbarActionButton(
+        _ title: String,
+        symbol: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+        }
+        .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
     }
 
     /// 渲染开发者诊断顶栏右侧常驻的一键复制脱敏摘要及翡翠绿已复制反馈胶囊按钮。
@@ -274,104 +308,5 @@ struct SettingsRootView: View {
             return Color(rgbHex: colorScheme == .dark ? SettingsColors.surfaceD.canSol : SettingsColors.surfaceL.canSol)
         }
         return Color(rgbHex: colorScheme == .dark ? SettingsColors.surfaceD.can : SettingsColors.surfaceL.can)
-    }
-}
-
-/// 渲染侧边栏单条支持悬停、窗口焦点切换与红琥珀数字微徽章的导航行。
-private struct SettingsSidebarRow: View {
-    let tab: SettingsTab
-    let isSelected: Bool
-    let badgeCount: Int
-    let badgeIsCritical: Bool
-    let action: () -> Void
-
-    @State private var isHovered: Bool = false
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.controlActiveState) private var controlActiveState
-
-    /// 排布 22pt 彩色方标、分页标题及右侧可选未授权数字微徽章。
-    var body: some View {
-        let isActiveSelected = isSelected && controlActiveState == .key
-        Button(action: action) {
-            HStack(spacing: 9) {
-                SettingsIconBadge(
-                    symbol: tab.sfSymbol,
-                    gradient: tab.badgeGradient,
-                    size: .sidebar,
-                    isSelectedOnAccent: isActiveSelected
-                )
-                Text(tab.displayName)
-                    .font(.system(size: SettingsMetrics.font.body, weight: .medium))
-                    .foregroundStyle(isActiveSelected ? Color.white : Color.primary)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if badgeCount > 0 {
-                    numericBadge(isOnAccent: isActiveSelected)
-                }
-            }
-            .padding(.horizontal, SettingsMetrics.sidebarRow.hPad)
-            .frame(height: SettingsMetrics.sidebarRow.height)
-            .background(
-                rowBackground(isActiveSelected: isActiveSelected),
-                in: RoundedRectangle(cornerRadius: SettingsMetrics.sidebarRow.radius, style: .continuous)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: SettingsMetrics.sidebarRow.radius, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            isHovered = hovering
-        }
-        .accessibilityLabel(badgeCount > 0 ? "\(tab.displayName)，\(badgeCount) 项待授权" : tab.displayName)
-    }
-
-    /// 计算选中、非激活选中、悬停与常态下的侧边栏行背景色。
-    private func rowBackground(isActiveSelected: Bool) -> Color {
-        if isActiveSelected {
-            return .accentColor
-        }
-        if isSelected {
-            return colorScheme == .dark
-                ? Color.white.opacity(0.12)
-                : Color(rgbHex: SettingsColors.slateInk, opacity: 0.10)
-        }
-        if isHovered {
-            return colorScheme == .dark
-                ? Color.white.opacity(0.07)
-                : Color(rgbHex: SettingsColors.slateInk, opacity: 0.05)
-        }
-        return .clear
-    }
-
-    /// 渲染系统权限导航行右侧的红/琥珀或选中反白等宽数字微徽章。
-    private func numericBadge(isOnAccent: Bool) -> some View {
-        let bg = badgeBackground(isOnAccent: isOnAccent)
-        let fg = badgeForeground(isOnAccent: isOnAccent)
-        return Text("\(badgeCount)")
-            .font(.system(size: SettingsMetrics.font.micro, weight: .semibold, design: .monospaced))
-            .monospacedDigit()
-            .foregroundStyle(fg)
-            .padding(.horizontal, SettingsMetrics.sidebarBadge.hPad)
-            .frame(minWidth: SettingsMetrics.sidebarBadge.minW, minHeight: SettingsMetrics.sidebarBadge.height)
-            .background(bg, in: Capsule())
-    }
-
-    /// 计算未授权数字徽章在激活强调底、缺失必需项与仅可选待授权时的背景色。
-    private func badgeBackground(isOnAccent: Bool) -> Color {
-        if isOnAccent {
-            return Color.white.opacity(0.24)
-        }
-        let alert = SettingsColors.badgeAlert
-        if badgeIsCritical {
-            return Color(rgbHex: colorScheme == .dark ? alert.redD : alert.redL)
-        }
-        return Color(rgbHex: colorScheme == .dark ? alert.ambD : alert.ambL)
-    }
-
-    /// 计算未授权数字徽章在暗亮色下满足 WCAG 4.5:1 的高对比前景色。
-    private func badgeForeground(isOnAccent: Bool) -> Color {
-        if isOnAccent || badgeIsCritical {
-            return .white
-        }
-        return colorScheme == .dark ? Color(rgbHex: SettingsColors.badgeAlert.ambTxt) : .white
     }
 }

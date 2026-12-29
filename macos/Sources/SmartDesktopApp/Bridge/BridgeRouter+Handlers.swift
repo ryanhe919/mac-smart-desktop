@@ -84,6 +84,7 @@ extension BridgeRouter {
                     self?.pushPlannerStatus(status)
                 }
                 try sendResponse(BridgeResponse.success(id: requestId, payload: result), methodName: methodName, startMs: startMs)
+                performHapticFeedback(.levelChange)
             } catch let domainError as SmartDesktopError {
                 self.sendResponse(.failure(id: requestId, error: domainError.bridgeError), methodName: methodName, startMs: startMs)
             } catch {
@@ -152,7 +153,9 @@ extension BridgeRouter {
         let params: WidgetSetLockedParams = try decodeRequiredParams(request.params)
         try validateWidgetId(params.widgetId)
         let updated = try store.setLocked(widgetId: params.widgetId, locked: params.locked)
-        return try .success(id: request.id, payload: WidgetMutationResult(widget: updated))
+        let response = try BridgeResponse.success(id: request.id, payload: WidgetMutationResult(widget: updated))
+        performHapticFeedback(.alignment)
+        return response
     }
 
     /// 处理 widget.updatePlacement 请求并回写组件网格位置与锁定状态。
@@ -164,7 +167,9 @@ extension BridgeRouter {
             grid: params.grid,
             locked: params.locked
         )
-        return try .success(id: request.id, payload: WidgetMutationResult(widget: updated))
+        let response = try BridgeResponse.success(id: request.id, payload: WidgetMutationResult(widget: updated))
+        performHapticFeedback(.alignment)
+        return response
     }
 
     /// 处理 widget.updateState 请求并校验存储权限后回写组件私有状态。
@@ -180,7 +185,9 @@ extension BridgeRouter {
         let params: WidgetArchiveParams = try decodeRequiredParams(request.params)
         try validateWidgetId(params.widgetId)
         let snapshot = try store.archiveWidget(widgetId: params.widgetId)
-        return try .success(id: request.id, payload: WidgetArchiveResult(snapshot: snapshot))
+        let response = try BridgeResponse.success(id: request.id, payload: WidgetArchiveResult(snapshot: snapshot))
+        performHapticFeedback(.generic)
+        return response
     }
 
     /// 处理 widget.restore 请求并将历史抽屉组件按目标锁定状态恢复至桌面。
@@ -188,10 +195,12 @@ extension BridgeRouter {
         let params: WidgetRestoreParams = try decodeRequiredParams(request.params)
         try validateWidgetId(params.widgetId)
         let snapshot = try store.restoreWidget(widgetId: params.widgetId, locked: params.locked)
-        return try .success(
+        let response = try BridgeResponse.success(
             id: request.id,
             payload: WidgetRestoreResult(widgetId: params.widgetId, snapshot: snapshot)
         )
+        performHapticFeedback(.generic)
+        return response
     }
 
     /// 处理 widget.delete 请求并永久删除指定组件。
@@ -210,6 +219,13 @@ extension BridgeRouter {
         let validated = try actionGuard.validate(action: params.action, capabilities: capabilities)
         try actionExecutor.execute(validated)
         onActionExecuted?(params.widgetId, params.action)
-        return try .success(id: request.id, payload: ActionInvokeResult())
+        let response = try BridgeResponse.success(id: request.id, payload: ActionInvokeResult())
+        performHapticFeedback(.generic)
+        return response
+    }
+
+    /// 读取当前主题减弱动效开关并按档位触发原生触控板微震反馈。
+    func performHapticFeedback(_ kind: NativeHapticKind) {
+        NativeHapticFeedback.perform(kind, reducedMotion: store.currentSnapshot().theme.reducedMotion)
     }
 }

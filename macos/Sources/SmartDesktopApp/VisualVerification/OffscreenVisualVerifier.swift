@@ -10,10 +10,14 @@ import WebKit
 public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigationDelegate {
     let schemeHandler: SmartDesktopSchemeHandler
     let clock: any ClockProtocol
+    let backdropCapturer: (any DesktopBackdropCapturing)?
     let wallpaperImageDataProvider: (@MainActor () -> Data?)?
     let logger = AppLogger.logger(for: .bridge)
     let encoder = JSONEncoder()
     let decoder = JSONDecoder()
+
+    public var liveDesktopContextProvider: (@MainActor () -> LiveDesktopCaptureContext?)?
+    public var liveDOMScriptEvaluator: (@MainActor (String) async -> String?)?
 
     var offscreenWindow: NSWindow?
     var webView: WKWebView?
@@ -23,26 +27,46 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
     var pendingCancelHandlers: [UUID: @MainActor () -> Void] = [:]
     var latestSnapshot: StateSnapshot?
 
-    /// 使用自定义资源协议处理器、时钟与可选壁纸图像提供器初始化原生离屏可视化验证器。
+    /// 使用自定义资源协议处理器、时钟、可选真实桌面背景捕获器与兼容壁纸数据提供器初始化视觉验证器。
     public init(
         schemeHandler: SmartDesktopSchemeHandler = SmartDesktopSchemeHandler(),
         clock: any ClockProtocol = SystemClock(),
+        backdropCapturer: (any DesktopBackdropCapturing)? = nil,
         wallpaperImageDataProvider: (@MainActor () -> Data?)? = nil
     ) {
         self.schemeHandler = schemeHandler
         self.clock = clock
         self.wallpaperImageDataProvider = wallpaperImageDataProvider
+        if let backdropCapturer {
+            self.backdropCapturer = backdropCapturer
+        } else if wallpaperImageDataProvider == nil, !AppDelegate.isRunningInHeadlessTestEnvironment() {
+            self.backdropCapturer = SystemDesktopBackdropCapturer(clock: clock)
+        } else {
+            self.backdropCapturer = nil
+        }
         super.init()
     }
 
-    /// 在严格总时长预算内完成整桌离屏画布渲染、DOM 缺陷扫描与真实 PNG 截图捕获。
+    /// 清除底层纯净桌面背景缓存以在壁纸或系统外观变化后立刻重新采样。
+    public func invalidateBackdropCache() {
+        backdropCapturer?.invalidateCache()
+    }
+
+    /// 在严格总时长预算内完成整桌视觉渲染、DOM 缺陷扫描与真实 PNG 截图捕获。
     public func verify(snapshot: StateSnapshot) async -> VisualCaptureResult {
         await verify(snapshot: snapshot, targetWidgetId: nil)
     }
 
-    /// 在严格总时长预算内按可选目标组件完成整桌或单组件特写离屏渲染、DOM 体检与真图捕获。
+    /// 在严格总时长预算内按可选目标组件完成实景直截或真实桌面背景离屏合成与 DOM 体检。
     public func verify(snapshot: StateSnapshot, targetWidgetId: String?) async -> VisualCaptureResult {
         let startMs = clock.nowTimestampMs()
+        if let liveResult = await tryCaptureLiveDesktop(
+            snapshot: snapshot,
+            targetWidgetId: targetWidgetId,
+            startMs: startMs
+        ) {
+            return liveResult
+        }
         guard let entryURL = resolveCanvasEntryURL(),
               case .success = schemeHandler.resolveAssetURL(for: entryURL) else {
             logger.info("Offscreen verify skipped: canvas entry asset unavailable")
@@ -50,7 +74,10 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         }
         let staticSnapshot = makeStaticOffscreenSnapshot(from: snapshot)
         latestSnapshot = staticSnapshot
-        let activeWebView = ensureWebView()
+        let backdrop = await fetchCleanBackdropIfAvailable(theme: staticSnapshot.theme, startMs: startMs)
+        let canvasSize = backdrop?.geometry.canvasRectInDesktop.size ?? defaultCanvasSize()
+        let activeWebView = ensureWebView(size: canvasSize)
+        resizeOffscreenSurfaceIfNeeded(webView: activeWebView, to: canvasSize)
         let loadStartMs = clock.nowTimestampMs()
         let loaded = await ensureLoaded(webView: activeWebView, url: entryURL, startMs: startMs)
         let loadMs = elapsedMs(since: loadStartMs)
@@ -60,15 +87,18 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         return await executeCapturePipeline(
             snapshot: staticSnapshot,
             targetWidgetId: targetWidgetId,
+            backdrop: backdrop,
+            canvasSize: canvasSize,
             webView: activeWebView,
             startMs: startMs,
             loadMs: loadMs
         )
     }
 
-    /// 停止离屏页面加载、中止全部挂起超时任务、释放离屏窗口并注销消息通道。
+    /// 停止离屏页面加载、中止全部挂起超时任务、清空背景缓存、释放离屏窗口并注销消息通道。
     public func teardown() {
         cancelAllPendingOperations()
+        invalidateBackdropCache()
         webView?.stopLoading()
         webView?.navigationDelegate = nil
         userContentController?.removeScriptMessageHandler(forName: CoreConstants.bridgeChannelName)
@@ -155,6 +185,33 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         }
     }
 
+    /// 在主线程以有限毫秒硬超时运行异步协程并在超时或销毁时取消任务返回回退值。
+    func runAsyncWithTimeout<T: Sendable>(
+        timeoutMs: UInt64,
+        fallback: T,
+        _ operation: @escaping @MainActor () async -> T
+    ) async -> T {
+        let token = UUID()
+        return await withCheckedContinuation { continuation in
+            let box = OnceContinuationBox(continuation: continuation)
+            var worker: Task<Void, Never>?
+            let finish: @MainActor (T) -> Void = { [weak self] value in
+                self?.pendingCancelHandlers.removeValue(forKey: token)
+                box.resolve(with: value)
+            }
+            let cancelAndFinish: @MainActor () -> Void = {
+                worker?.cancel()
+                finish(fallback)
+            }
+            pendingCancelHandlers[token] = cancelAndFinish
+            box.armTimeout(milliseconds: timeoutMs, onTimeout: cancelAndFinish)
+            worker = Task { @MainActor in
+                let value = await operation()
+                finish(value)
+            }
+        }
+    }
+
     /// 按总时长硬预算与单步超时上限计算当前步骤允许等待的最大毫秒数。
     func remainingStepTimeoutMs(maxStepMs: UInt64, startMs: Int64) -> UInt64? {
         let elapsed = UInt64(elapsedMs(since: startMs))
@@ -178,9 +235,11 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         Int(max(0, clock.nowTimestampMs() - startMs))
     }
 
-    /// 构造仅开启减弱动效的离屏静态快照副本以跳过入场淡入动画并保留全部玻璃主题参数。
-    private func makeStaticOffscreenSnapshot(from snapshot: StateSnapshot) -> StateSnapshot {
+    /// 构造强制桌面态、清空规划状态并开启减弱动效的离屏静态快照副本以消除遮罩与状态胶囊。
+    public func makeStaticOffscreenSnapshot(from snapshot: StateSnapshot) -> StateSnapshot {
         var copy = snapshot
+        copy.windowMode = .desktop
+        copy.plannerStatus = .idle
         let theme = snapshot.theme
         copy.theme = ThemeState(
             appearance: theme.appearance,
@@ -193,17 +252,53 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         return copy
     }
 
-    /// 懒初始化屏幕外可合成离屏宿主窗口与固定逻辑视口尺寸的 WKWebView。
-    private func ensureWebView() -> WKWebView {
-        if let existing = webView {
-            return existing
+    /// 在超时守卫内通过背景捕获器获取纯净真实桌面背景，不可用时返回空值退回渐变壁纸。
+    private func fetchCleanBackdropIfAvailable(
+        theme: ThemeState,
+        startMs: Int64
+    ) async -> DesktopBackdropSnapshot? {
+        guard let capturer = backdropCapturer,
+              let timeoutMs = remainingStepTimeoutMs(
+                  maxStepMs: AppConstants.desktopBackdropTimeoutMs,
+                  startMs: startMs
+              ) else {
+            return nil
         }
-        let contentFrame = CGRect(
-            x: 0,
-            y: 0,
+        let liveContext = liveDesktopContextProvider?()
+        return await runAsyncWithTimeout(timeoutMs: timeoutMs, fallback: nil) {
+            await capturer.captureCleanDesktopBackdrop(theme: theme, context: liveContext)
+        }
+    }
+
+    /// 返回缺少真实屏幕几何时的默认离屏逻辑画布尺寸。
+    private func defaultCanvasSize() -> CGSize {
+        CGSize(
             width: AppConstants.offscreenVerifierWidth,
             height: AppConstants.offscreenVerifierHeight
         )
+    }
+
+    /// 仅在目标画布逻辑尺寸发生变化时调整离屏宿主窗口与 WKWebView 尺寸。
+    private func resizeOffscreenSurfaceIfNeeded(webView: WKWebView, to targetSize: CGSize) {
+        let currentSize = webView.frame.size
+        guard currentSize.width != targetSize.width || currentSize.height != targetSize.height else {
+            return
+        }
+        let origin = CGPoint(
+            x: AppConstants.offscreenWindowOriginX,
+            y: AppConstants.offscreenWindowOriginY
+        )
+        offscreenWindow?.setContentSize(targetSize)
+        offscreenWindow?.setFrameOrigin(origin)
+        webView.frame = CGRect(origin: .zero, size: targetSize)
+    }
+
+    /// 懒初始化屏幕外可合成离屏宿主窗口与按目标画布尺寸配置的 WKWebView。
+    private func ensureWebView(size: CGSize) -> WKWebView {
+        if let existing = webView {
+            return existing
+        }
+        let contentFrame = CGRect(origin: .zero, size: size)
         let controller = WKUserContentController()
         let forceMockScript = WKUserScript(
             source: AppConstants.offscreenForceMockSurfaceScript,
@@ -219,7 +314,7 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         created.navigationDelegate = self
         created.setValue(false, forKey: AppConstants.webViewDrawsBackgroundKey)
         created.underPageBackgroundColor = .clear
-        let window = makeOffscreenHostWindow(contentView: created)
+        let window = makeOffscreenHostWindow(contentView: created, size: size)
         userContentController = controller
         offscreenWindow = window
         webView = created
@@ -227,14 +322,10 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
     }
 
     /// 构造位于屏幕外安全坐标、永不抢焦点且具备真实 GPU 合成表面的离屏宿主窗口。
-    private func makeOffscreenHostWindow(contentView: WKWebView) -> NSWindow {
+    private func makeOffscreenHostWindow(contentView: WKWebView, size: CGSize) -> NSWindow {
         let origin = CGPoint(
             x: AppConstants.offscreenWindowOriginX,
             y: AppConstants.offscreenWindowOriginY
-        )
-        let size = CGSize(
-            width: AppConstants.offscreenVerifierWidth,
-            height: AppConstants.offscreenVerifierHeight
         )
         let window = NSWindow(
             contentRect: CGRect(origin: origin, size: size),

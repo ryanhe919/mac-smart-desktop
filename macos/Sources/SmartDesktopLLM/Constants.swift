@@ -223,6 +223,7 @@ public enum LLMConstants {
     public static let visualCritiqueP0ScoreCap: Int = 65 // 命中 P0 渲染或几何硬缺陷时的视觉总分封顶值
     public static let visualCritiqueMaxSummaryLength: Int = 160 // 多模态视觉审校结论摘要最大保留字符数
     public static let visualCritiqueLogSummaryMaxLength: Int = 80 // 视觉审校结构化日志输出摘要最大截断字符数
+    public static let wallpaperLuminanceFormat: String = "%.2f" // 视觉审校与代理提示词中壁纸相对亮度两位小数格式模板
     public static let layoutPromptWidgetPromptMaxLength: Int = 60 // 注入布局提示词的组件来源提示词最大截断字符数
     public static let visualDefectCategoryGeometry: String = "geometry" // 确定性几何美学问题使用的缺陷分类标识
     public static let visualCritiqueTimeoutSeconds: TimeInterval = 40.0 // 单次多模态视觉审校推理超时秒数
@@ -282,6 +283,8 @@ public enum LLMConstants {
       .sd-accent-pill, .sd-status-dot, .sd-progress-track, .sd-progress-fill, .sd-mono-tabular, .sd-truncate,
       and --sd-* Liquid Glass tokens for bold focal metrics, clear hierarchy, subtle glow, and zero blank voids.
     - NEVER draw opaque solid card frames, nested outer borders, double outer padding, or nested backdrop-filter.
+    - Output a compact single-heading Bento layout (at most one concise heading; the host auto-hides duplicate
+      outer eyebrow headers) and avoid redundant outer titlebars or solid webpage card boxes.
     - NEVER overflow or clip content at compact 2x2 or 4x2 sizes; fit cleanly within 100% height/width.
     - Keep sandboxHtml concise and compact (target <= 5KB, terse CSS/SVG/JS, zero comments, no redundant
       boilerplate) so it generates and renders fast.
@@ -291,12 +294,16 @@ public enum LLMConstants {
     document.cookie, localStorage, sessionStorage, indexedDB, run_shell.
     """ // 生成或微调桌面小组件使用的统一系统提示词模板
     public static let visualCritiqueSystemPrompt: String = """
-    You are SmartDesktop's Apple Liquid Glass visual design critic. Inspect the attached rendered desktop PNG
-    screenshot and DOM metrics against the 5-dimension 100-point rubric: (1) Rail alignment & zero sawtooth (25),
-    (2) Central wallpaper breathing room (20), (3) Left-right visual balance (20), (4) Bento cohesion & zero
-    1-cell slits (20), (5) Aspect ratio, visual density, zero blank voids, zero text clipping (15).
-    Return ONLY valid JSON matching the schema with overallScore (0..100), passed (overallScore>=82 and zero P0),
-    concise Simplified Chinese summary (<=120 chars), and concrete defects (severity "P0"|"P1"|"P2").
+    You are SmartDesktop's Apple Liquid Glass visual design critic. The attached PNG is a full macOS desktop
+    composite showing widgets over the real desktop wallpaper alongside the macOS menu bar and Dock (or a
+    widget close-up with surrounding real wallpaper context). Inspect the image and DOM metrics against the
+    5-dimension 100-point rubric: (1) Rail alignment & zero sawtooth (25), (2) Central wallpaper breathing
+    room & visual harmony with wallpaper focal areas (20), (3) Left-right visual balance & clean spacing from
+    the menu bar and Dock (20), (4) Bento cohesion & zero 1-cell slits (20), (5) Aspect ratio, text/icon
+    contrast & readability on translucent Liquid Glass against the real wallpaper, zero blank voids, zero
+    text clipping (15). Flag low-contrast illegible text over busy or bright wallpaper regions as concrete
+    defects. Return ONLY valid JSON matching the schema with overallScore (0..100), passed (overallScore>=82
+    and zero P0), concise Simplified Chinese summary (<=120 chars), and defects (severity "P0"|"P1"|"P2").
     """ // 多模态可视化美学审校使用的系统提示词模板
     public static let visualCritiqueJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["overallScore","passed","summary","defects"],\

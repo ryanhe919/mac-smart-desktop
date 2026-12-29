@@ -53,4 +53,28 @@ extension LLMTestConstants {
     }
     """ // 美化时钟测试使用的合法沙箱改造草稿 JSON
     static let agentBeautifiedClockTitle: String = "极简模拟时钟 Pro" // 美化后模拟时钟预期标题
+    static let visualPromptAccentHex: String = "#0A84FF" // 视觉与代理提示词回归测试使用的强调色
+    static let visualPromptVibrantLuminance: Double = 0.78 // 视觉审校提示词测试使用的鲜艳壁纸亮度
+    static let visualPromptLightLuminance: Double = 0.84 // 代理提示词测试使用的浅色壁纸亮度
+    static let visualPromptExpectedToneFragment: String = "wallpaperTone: vibrant" // 视觉审校提示词预期携带的壁纸色调片段
+    static let visualPromptExpectedLuminanceFragment: String = "wallpaperLuminance: 0.78" // 视觉审校提示词预期携带的壁纸亮度片段
+    static let visualPromptExpectedAppearanceFragment: String = "appearance: light" // 视觉审校提示词预期携带的外观片段
+    static let visualPromptFocusWallpaperFragment: String = "real wallpaper" // 单组件视觉审校提示词预期携带的真实壁纸对比度片段
+    static let visualSystemWallpaperFragment: String = "real desktop wallpaper" // 视觉审校系统提示词预期携带的真实桌面壁纸评审要求
+    static let visualSystemMenuBarFragment: String = "menu bar" // 视觉审校系统提示词预期携带的顶栏评审要求
+    static let visualSystemDockFragment: String = "Dock" // 视觉审校系统提示词预期携带的程序坞评审要求
+    static let visualSystemContrastFragment: String = "contrast" // 视觉审校系统提示词预期携带的对比度评审要求
+    static let visualSystemReadabilityFragment: String = "readability" // 视觉审校系统提示词预期携带的可读性评审要求
+    static let visualSystemHarmonyFragment: String = "wallpaperHarmony" // 整桌视觉审校系统提示词预期携带的壁纸搭配评估字段
+    static let visualPromptToneKey: String = "wallpaperTone" // 校验整桌提示词零重复使用的壁纸色调键名
+    static let visualPromptLuminanceKey: String = "wallpaperLuminance" // 校验整桌提示词零重复使用的壁纸亮度键名
+    static let visualPromptAccentKey: String = "accentColor=" // 整桌视觉审校用户提示词预期携带的强调色上下文键名
+    static let visualPromptDesktopHarmonyFragment: String = "real desktop wallpaper" // 整桌用户提示词预期携带的真实壁纸协调性要求
+    static let agentOverviewAppearanceFragment: String = "appearance=light" // 代理桌面概览预期携带的外观字段
+    static let agentOverviewToneFragment: String = "wallpaperTone=light" // 代理桌面概览预期携带的壁纸色调字段
+    static let agentOverviewLuminanceFragment: String = "wallpaperLuminance=0.84" // 代理桌面概览预期携带的壁纸亮度字段
+    static let agentCompositeNoteFragment: String = "real macOS desktop composite" // 代理附带截图时预期携带的真实桌面合成评估指引
+    static let agentCompositeHarmonyFragment: String = "wallpaper harmony" // 代理附带截图时预期携带的壁纸协调性评估指引
+    static let agentSystemCompositeFragment: String = "real desktop composite" // 代理系统提示词预期携带的真实桌面合成图审校规则
+    static let agentPromptCheckMessage: String = "检查桌面对比度与视觉美感" // 代理提示词回归测试使用的用户消息样本
 }

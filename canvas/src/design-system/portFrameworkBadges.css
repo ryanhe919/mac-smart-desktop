@@ -1,0 +1,142 @@
+/* 定义本地开发服务端口雷达 8 档框架语义彩色微标签的暗亮与降透明样式。 */
+
+.sd-port-framework-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  border: 0.5px solid rgba(48, 209, 88, 0.38);
+  background: rgba(48, 209, 88, 0.18);
+  color: #7bf09a;
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  text-shadow: none;
+}
+
+.sd-port-framework-badge--vite {
+  background: rgba(139, 92, 246, 0.2);
+  border-color: rgba(167, 139, 250, 0.42);
+  color: #d8c3ff;
+}
+
+.sd-port-framework-badge--node {
+  background: rgba(148, 163, 184, 0.2);
+  border-color: rgba(148, 163, 184, 0.4);
+  color: #e2e8f0;
+}
+
+.sd-port-framework-badge--fastapi {
+  background: rgba(20, 184, 166, 0.2);
+  border-color: rgba(45, 212, 191, 0.4);
+  color: #7df3e4;
+}
+
+.sd-port-framework-badge--react {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #9ae6ff;
+}
+
+.sd-port-framework-badge--postgres {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(96, 165, 250, 0.4);
+  color: #b3d4ff;
+}
+
+.sd-port-framework-badge--python {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fde08d;
+}
+
+[data-appearance="light"] .sd-port-framework-badge {
+  background: rgba(22, 163, 74, 0.13);
+  border-color: rgba(21, 122, 52, 0.28);
+  color: #0e5a25;
+}
+
+[data-appearance="light"] .sd-port-framework-badge--vite {
+  background: rgba(124, 58, 237, 0.13);
+  border-color: rgba(109, 40, 217, 0.28);
+  color: #5b21b6;
+}
+
+[data-appearance="light"] .sd-port-framework-badge--node {
+  background: rgba(71, 85, 105, 0.12);
+  border-color: rgba(71, 85, 105, 0.28);
+  color: #334155;
+}
+
+[data-appearance="light"] .sd-port-framework-badge--fastapi {
+  background: rgba(13, 148, 136, 0.13);
+  border-color: rgba(15, 118, 110, 0.28);
+  color: #0f5e58;
+}
+
+[data-appearance="light"] .sd-port-framework-badge--react {
+  background: rgba(2, 132, 199, 0.13);
+  border-color: rgba(3, 105, 161, 0.28);
+  color: #035388;
+}
+
+[data-appearance="light"] .sd-port-framework-badge--postgres {
+  background: rgba(37, 99, 235, 0.13);
+  border-color: rgba(29, 78, 216, 0.28);
+  color: #1e40af;
+}
+
+[data-appearance="light"] .sd-port-framework-badge--python {
+  background: rgba(217, 119, 6, 0.14);
+  border-color: rgba(180, 83, 9, 0.28);
+  color: #8a4500;
+}
+
+[data-reduced-transparency="true"] .sd-port-framework-badge {
+  background: #1d3525;
+}
+[data-reduced-transparency="true"] .sd-port-framework-badge--vite {
+  background: #2e2545;
+}
+[data-reduced-transparency="true"] .sd-port-framework-badge--node {
+  background: #2c323b;
+}
+[data-reduced-transparency="true"] .sd-port-framework-badge--fastapi {
+  background: #1c3434;
+}
+[data-reduced-transparency="true"] .sd-port-framework-badge--react {
+  background: #1d3242;
+}
+[data-reduced-transparency="true"] .sd-port-framework-badge--postgres {
+  background: #1f2d45;
+}
+[data-reduced-transparency="true"] .sd-port-framework-badge--python {
+  background: #3a2f1c;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge {
+  background: #def4e4;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--vite {
+  background: #ede6fa;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--node {
+  background: #e6eaf0;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--fastapi {
+  background: #dcf3f0;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--react {
+  background: #dff1fa;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--postgres {
+  background: #e1ebfa;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--python {
+  background: #f8edd6;
+}

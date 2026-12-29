@@ -359,3 +359,17 @@ export const RUNTIME_CSS_VARS = {
   OVERLAY_PILL_BG: "--sd-rt-overlay-pill-bg", // 顶层悬浮胶囊磨砂遮蔽底色变量
   ACCENT_INK: "--sd-rt-accent-ink", // 实心强调色前景自适应文字颜色变量
 } as const;
+
+/** 指针跟随镜面高光运行时自定义属性与无障碍禁用检测常量表。 */
+export const POINTER_SPECULAR_CONSTANTS = {
+  PTR_X_VAR: "--sd-ptr-x", // 指针相对玻璃卡片左上角的水平坐标 CSS 变量名
+  PTR_Y_VAR: "--sd-ptr-y", // 指针相对玻璃卡片左上角的垂直坐标 CSS 变量名
+  POINTER_ACTIVE_ATTR: "data-pointer-active", // 标识玻璃卡片处于指针高光激活态的属性名
+  POINTER_ACTIVE_VALUE: "true", // 指针高光激活态属性值
+  DATASET_TRUE: "true", // 根节点无障碍降级状态启用时的字符串值
+  REDUCED_MOTION_MEDIA_QUERY: "(prefers-reduced-motion: reduce)", // 系统减弱动效媒体查询字符串
+  DRAGGING_CLASS_NAME: "sd-widget-dragging", // 拖拽或缩放交互期间跳过光标高光追踪的卡片样式类名
+  EDITING_CLASS_NAME: "sd-widget-editing", // 编辑态未锁定卡片跳过光标高光追踪的样式类名
+  EDITING_LOCKED_CLASS_NAME: "sd-widget-editing--locked", // 编辑态已锁定卡片跳过光标高光追踪的样式类名
+  EDIT_MODE_ANCESTOR_SELECTOR: '[data-edit-mode="true"]', // 检测卡片处于桌面编辑模式的祖先容器属性选择器
+} as const;

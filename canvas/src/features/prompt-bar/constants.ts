@@ -82,6 +82,12 @@ export const ASSISTANT_THREAD_CONSTANTS = {
   TOOL_SUMMARY_MAX_LENGTH: 28, // 单个工具胶囊内嵌摘要的最大展示字符数
   WALLPAPER_TOOL_NAME: "generate_and_apply_wallpaper", // 生成并替换壁纸原子工具名称标识
   TOOL_CHIP_ICON_SIZE_PX: 10, // 工具步骤胶囊内嵌线性语义图标尺寸像素值
+  TOOL_COLLAPSE_MIN_COMPLETED: 2, // 已完成工具步骤默认收束为单枚轻胶囊的最小数量阈值
+  TOOL_SUMMARY_CHECK_MARK: "✓", // 已完成工具步骤收束轻胶囊前置翡翠对勾符号
+  TOOL_SUMMARY_PREFIX: "已完成 ", // 已完成工具步骤收束轻胶囊的计数前缀文案
+  TOOL_SUMMARY_SUFFIX: " 步", // 已完成工具步骤收束轻胶囊的计数单位后缀文案
+  TOOL_SUMMARY_CARET_COLLAPSED: "▾", // 工具步骤收束轻胶囊处于折叠态时的展开指示箭头
+  TOOL_SUMMARY_CARET_EXPANDED: "▴", // 工具步骤收束轻胶囊处于展开态时的收起指示箭头
 } as const;
 
 /** 13 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */

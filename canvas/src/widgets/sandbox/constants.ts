@@ -28,7 +28,32 @@ export const SANDBOX_CONSTANTS = {
   BODY_BLOCK_PATTERN: /<body\b[^>]*>([\s\S]*?)<\/body>/i, // 提取冗余 body 壳内部业务主体的正则
   STYLE_TAG_PATTERN: /<style\b[^>]*>([\s\S]*?)<\/style>/gi, // 提取文档壳内联 style 标签样式内容的正则
   SCRIPT_TAG_PATTERN: /<script\b[^>]*>[\s\S]*?<\/script>/gi, // 提取文档壳尾部游离 script 标签的正则
+  HTML_COMMENT_PATTERN: /<!--[\s\S]*?-->/g, // 剥离沙箱 HTML 注释避免注释内标签或标题触发误判
   SHELL_TAG_STRIP_PATTERN: /<\/?(?:html|head|body)\b[^>]*>/gi, // 剥离残留 html、head 与 body 开闭标签的正则
+  EMBEDDED_HEADING_PATTERN: /<(?:h[1-3]|header)\b/i, // 检测沙箱片段是否包含标题或语义头部标签的正则
+  EMBEDDED_TITLE_CLASS_PATTERN: /\bclass\s*=\s*["'][^"']*\b(?:sd-sandbox-title|sd-widget-title)\b/i, // 检测沙箱片段是否标注标题语义类名的正则
+  HTML_TAG_STRIP_PATTERN: /<[^>]+>/g, // 剥离 HTML 标签以提取沙箱可见文本的正则
+  WHITESPACE_COLLAPSE_PATTERN: /\s+/g, // 折叠连续空白字符以便稳定比对标题文本的正则
+  TITLE_PREFIX_SEPARATOR_PATTERN: /[·\-—–(:（：]/, // 提取精简内嵌标题前缀的常见分隔符正则
+  HTML_ENTITY_PATTERN: /&(?:amp|lt|gt|quot|#39);/gi, // 匹配常见转义 HTML 实体字符的正则
+  ASCII_ONLY_PATTERN: /^[ -~]+$/, // 判断规范化候选题头是否仅含可打印 ASCII 字符的正则
+  ASCII_WORD_START_PATTERN: /^[a-z0-9_]/i, // 判断纯 ASCII 候选题头是否以单词字符开头的正则
+  ASCII_WORD_END_PATTERN: /[a-z0-9_]$/i, // 判断纯 ASCII 候选题头是否以单词字符结尾的正则
+  REGEX_META_CHAR_PATTERN: /[.*+?^${}()|[\]\\]/g, // 转义正则特殊元字符以安全构造词边界匹配模式的正则
+  WORD_BOUNDARY_TOKEN: "\\b", // 纯 ASCII 候选题头词边界正则锚点
+  MIN_TITLE_MATCH_LENGTH: 2, // 完整标题文本去重比对所需的最小有效字符数
+  MIN_ASCII_PREFIX_LENGTH: 4, // 纯 ASCII 标题前缀回退匹配所需的最小字符数
+  MIN_NON_ASCII_PREFIX_LENGTH: 3, // 含非 ASCII 字符标题前缀回退匹配所需的最小字符数
+  TITLE_HEADER_ZONE_MAX_OFFSET: 72, // 可见正文开头头部区域标题匹配允许的最大起始字符偏移量
+} as const;
+
+/** 常见 HTML 实体解码到原始文本字符的映射表。 */
+export const HTML_ENTITY_DECODE_MAP: Readonly<Record<string, string>> = {
+  "&amp;": "&", // 解码和号实体
+  "&lt;": "<", // 解码小于号实体
+  "&gt;": ">", // 解码大于号实体
+  "&quot;": '"', // 解码双引号实体
+  "&#39;": "'", // 解码单引号实体
 } as const;
 
 /** 宿主画布与沙箱 iframe 双向 postMessage 通信消息类型常量表。 */

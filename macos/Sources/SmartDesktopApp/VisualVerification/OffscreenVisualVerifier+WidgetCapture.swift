@@ -7,35 +7,50 @@ import WebKit
 
 /// 为 OffscreenVisualVerifier 扩展单组件特写裁剪计算与目标 DOM 缺陷过滤辅助能力。
 extension OffscreenVisualVerifier {
-    /// 查询目标小组件离屏渲染边界矩形、叠加四周留白并夹紧至离屏视口范围内。
-    func resolveWidgetCropRect(
+    /// 查询目标小组件在离屏画布坐标系中的原始边界矩形，未命中或失败时返回空值。
+    func queryWidgetRectInCanvas(
         widgetId: String,
         on webView: WKWebView,
         startMs: Int64
-    ) async -> CGRect {
-        let fullRect = fullViewportRect()
+    ) async -> CGRect? {
         guard let json = await queryWidgetBoundingRectJSON(widgetId: widgetId, on: webView, startMs: startMs),
               let data = json.data(using: .utf8),
               let box = try? decoder.decode(DOMBoundingBox.self, from: data) else {
+            return nil
+        }
+        return CGRect(x: box.x, y: box.y, width: box.width, height: box.height)
+    }
+
+    /// 查询目标小组件离屏渲染边界矩形、叠加四周留白并夹紧至指定离屏视口范围内。
+    func resolveWidgetCropRect(
+        widgetId: String,
+        viewportSize: CGSize = CGSize(
+            width: AppConstants.offscreenVerifierWidth,
+            height: AppConstants.offscreenVerifierHeight
+        ),
+        on webView: WKWebView,
+        startMs: Int64
+    ) async -> CGRect {
+        let fullRect = fullViewportRect(size: viewportSize)
+        guard let raw = await queryWidgetRectInCanvas(widgetId: widgetId, on: webView, startMs: startMs) else {
             return fullRect
         }
-        let raw = CGRect(x: box.x, y: box.y, width: box.width, height: box.height)
         return Self.clampedWidgetCropRect(
             from: raw,
-            viewportWidth: AppConstants.offscreenVerifierWidth,
-            viewportHeight: AppConstants.offscreenVerifierHeight,
+            viewportWidth: viewportSize.width,
+            viewportHeight: viewportSize.height,
             padding: AppConstants.offscreenWidgetCropPaddingPx
         ) ?? fullRect
     }
 
-    /// 返回离屏整桌捕获使用的默认完整逻辑视口矩形。
-    func fullViewportRect() -> CGRect {
-        CGRect(
-            x: 0,
-            y: 0,
+    /// 返回按目标尺寸构造的完整逻辑视口矩形。
+    func fullViewportRect(
+        size: CGSize = CGSize(
             width: AppConstants.offscreenVerifierWidth,
             height: AppConstants.offscreenVerifierHeight
         )
+    ) -> CGRect {
+        CGRect(origin: .zero, size: size)
     }
 
     /// 为原始组件边界矩形四周增加留白并严格夹紧到离屏视口范围内，尺寸坍塌时返回空值。
@@ -46,9 +61,9 @@ extension OffscreenVisualVerifier {
         padding: CGFloat
     ) -> CGRect? {
         guard rawRect.origin.x.isFinite, rawRect.origin.y.isFinite,
-              rawRect.width.isFinite, rawRect.height.isFinite,
-              rawRect.width >= AppConstants.offscreenMinCropDimensionPx,
-              rawRect.height >= AppConstants.offscreenMinCropDimensionPx else {
+              rawRect.size.width.isFinite, rawRect.size.height.isFinite,
+              rawRect.size.width >= AppConstants.offscreenMinCropDimensionPx,
+              rawRect.size.height >= AppConstants.offscreenMinCropDimensionPx else {
             return nil
         }
         let minX = max(0, rawRect.minX - padding)

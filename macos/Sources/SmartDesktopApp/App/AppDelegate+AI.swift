@@ -5,6 +5,7 @@ import SmartDesktopActions
 import SmartDesktopCollectors
 import SmartDesktopCore
 import SmartDesktopLLM
+import WebKit
 
 /// 封装启动期初始化完成的 AI 凭据库、大模型网关、可视化审校、壁纸管理、布局生成与对话助手服务集合。
 struct AIRuntimeComponents {
@@ -137,6 +138,7 @@ extension AppDelegate {
         autoPlanner = AutoPlanner(diagnosticsRecorder: diagnostics)
         storeCoreModules(service: service, executor: executor, aiRuntime: aiRuntime)
         storeShellModules(monitor: monitor, router: router, host: host, controller: controller)
+        bindVisualVerifierLiveHooks()
         assembleControllers(
             service: service,
             preferences: preferences,
@@ -151,7 +153,7 @@ extension AppDelegate {
         override: (any VisualVerifying)?
     ) -> (owned: OffscreenVisualVerifier?, active: (any VisualVerifying)?) {
         let owned: OffscreenVisualVerifier? = (override == nil && !Self.isRunningInHeadlessTestEnvironment())
-            ? OffscreenVisualVerifier()
+            ? OffscreenVisualVerifier(backdropCapturer: SystemDesktopBackdropCapturer())
             : nil
         return (owned, override ?? owned)
     }
@@ -167,6 +169,40 @@ extension AppDelegate {
             return nil
         }
         return DesktopWallpaperManager()
+    }
+
+    /// 将实机桌面上下文读取与在线画布只读 DOM 查询回调绑定至视觉验证器。
+    private func bindVisualVerifierLiveHooks() {
+        visualVerifier?.liveDesktopContextProvider = { [weak self] in
+            guard let self,
+                  let controller = windowController,
+                  let service = stateService else {
+                return nil
+            }
+            return controller.currentLiveCaptureContext(snapshot: service.currentSnapshot())
+        }
+        visualVerifier?.liveDOMScriptEvaluator = { [weak self] script in
+            guard let webView = self?.webViewHost?.webView else {
+                return nil
+            }
+            return await Self.evaluateLiveDOMScript(script, on: webView)
+        }
+    }
+
+    /// 在在线桌面 WKWebView 中以硬超时守卫执行只读 DOM 查询脚本并返回字符串结果。
+    private static func evaluateLiveDOMScript(_ script: String, on webView: WKWebView) async -> String? {
+        await withCheckedContinuation { continuation in
+            let box = OnceContinuationBox(continuation: continuation)
+            box.armTimeout(milliseconds: AppConstants.offscreenScriptTimeoutMs) {
+                box.resolve(with: nil)
+            }
+            webView.evaluateJavaScript(script) { raw, error in
+                let text = error == nil ? (raw as? String) : nil
+                Task { @MainActor in
+                    box.resolve(with: text)
+                }
+            }
+        }
     }
 
     /// 连接设置窗口中的 Keychain 密钥读写删、通道连通性检测与本地模型拉取回调。

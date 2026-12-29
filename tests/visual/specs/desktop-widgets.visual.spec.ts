@@ -3,9 +3,11 @@ import { type Page, expect, test } from "@playwright/test";
 import { VISUAL_CONSTANTS } from "../constants";
 import {
   assertGlassGeometryAndSingleBlur,
+  assertNativePointerSpecularIsolation,
   assertNativeSubtleCardsTransparent,
   assertNestedPillsHaveNoBackdropFilter,
   assertOverlayShieldComputedStyle,
+  assertQuickNoteFullBleedAndBriefMeta,
   assertReducedContextMenuSolid,
   assertReducedTransparencyOpaque,
   extractCssAlpha,
@@ -80,6 +82,7 @@ test.describe("Apple Liquid Glass visual regression baselines", () => {
   }) => {
     await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.LIGHT_WARM);
     await assertGlassGeometryAndSingleBlur(page);
+    await assertQuickNoteFullBleedAndBriefMeta(page);
 
     const firstCardBg = await page
       .locator(VISUAL_CONSTANTS.SUBTLE_CARD_SELECTOR)
@@ -98,6 +101,7 @@ test.describe("Apple Liquid Glass visual regression baselines", () => {
   test("captures dark-wave desktop baseline with dark clear glass", async ({ page }) => {
     await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.DARK_WAVE);
     await assertGlassGeometryAndSingleBlur(page);
+    await assertQuickNoteFullBleedAndBriefMeta(page);
     await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");
 
     await expect(page).toHaveScreenshot(VISUAL_CONSTANTS.BASELINES.DARK_WAVE, {
@@ -191,6 +195,9 @@ test.describe("Apple Liquid Glass visual regression baselines", () => {
 
     const donePill = page.getByRole("button", { name: VISUAL_CONSTANTS.EDIT_DONE_ARIA });
     await expect(donePill).toBeVisible();
+    await expect(page.locator(VISUAL_CONSTANTS.EDIT_BEAUTIFY_PILL_SELECTOR)).toBeVisible();
+    await expect(page.locator(VISUAL_CONSTANTS.EDIT_DONE_PRIMARY_SELECTOR)).toBeVisible();
+    await expect(page.locator(VISUAL_CONSTANTS.EDIT_DRAWER_PILL_SELECTOR)).toBeVisible();
     const doneBox = await donePill.boundingBox();
     expect(doneBox).not.toBeNull();
     if (doneBox !== null) {
@@ -321,5 +328,24 @@ test.describe("Apple Liquid Glass visual regression baselines", () => {
       maxDiffPixelRatio: VISUAL_CONSTANTS.MAX_DIFF_PIXEL_RATIO,
       animations: "disabled",
     });
+  });
+
+  test("verifies redlines #21-#23 native cursor specular isolation and live copy confirmation", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.LIGHT_WARM);
+    await assertNativePointerSpecularIsolation(page);
+
+    await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.DARK_WAVE);
+    await assertNativePointerSpecularIsolation(page);
+    await assertQuickNoteFullBleedAndBriefMeta(page);
+
+    const portCopyBtn = page.getByRole("button", {
+      name: VISUAL_CONSTANTS.DEV_PORT_FIRST_COPY_ARIA,
+    });
+    await portCopyBtn.click();
+    await expect(portCopyBtn).toHaveAttribute(VISUAL_CONSTANTS.DATA_COPIED_ATTR, "true");
+    await expect(portCopyBtn).toHaveClass(new RegExp(VISUAL_CONSTANTS.COPIED_BTN_CLASS));
   });
 });

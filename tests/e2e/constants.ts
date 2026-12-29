@@ -146,8 +146,10 @@ export const E2E_CONSTANTS = {
   ASSISTANT_AFTER_UNLOCKED_CLEANUP_COUNT: 3, // 收纳未锁定项后保留时钟与两锁定项的总数
   ASSISTANT_ONLY_CLOCK_COUNT: 1, // 确认一并收纳锁定项后仅保留模拟时钟的总数
   ASSISTANT_WALLPAPER_PROMPT: "帮我换一张深色液态玻璃风格壁纸替换当前桌面背景", // E2E 触发对话壁纸生成替换的指令
-  ASSISTANT_CAPTURE_DESKTOP_CHIP_SELECTOR: '[data-tool-name="capture_desktop_snapshot"]', // 整桌美学检视工具胶囊选择器
-  ASSISTANT_WALLPAPER_CHIP_SELECTOR: '[data-tool-name="generate_and_apply_wallpaper"]', // 生成并替换壁纸工具胶囊选择器
+  ASSISTANT_TOOL_SUMMARY_SELECTOR: 'button[data-tool-summary="completed"]', // 多步已完成工具步骤收束摘要按钮选择器
+  ASSISTANT_CAPTURE_DESKTOP_CHIP_SELECTOR: 'li[data-tool-name="capture_desktop_snapshot"]', // 整桌美学检视工具胶囊选择器
+  ASSISTANT_WALLPAPER_CHIP_SELECTOR: 'li[data-tool-name="generate_and_apply_wallpaper"]', // 生成并替换壁纸工具胶囊选择器
+  ASSISTANT_WALLPAPER_GLYPH_SELECTOR: 'li[data-tool-name="generate_and_apply_wallpaper"] svg', // 壁纸工具胶囊内嵌 ImageFileIcon 图标选择器
   ASSISTANT_WALLPAPER_CHIP_LABEL: "生成并替换壁纸", // 第十三工具胶囊预期展示的中文标签文案
   ASSISTANT_WALLPAPER_INITIAL_TONE: "light", // 亮色暖壁纸预设初始 data-wallpaper-tone 属性值
   ASSISTANT_WALLPAPER_REPLACED_TONE: "dark", // 替换深色壁纸后预期的 data-wallpaper-tone 属性值

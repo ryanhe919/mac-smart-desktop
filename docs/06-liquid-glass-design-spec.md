@@ -1,6 +1,6 @@
 # SmartDesktop Apple Liquid Glass 视觉与交互设计规格书
 
-> **文档状态**：M2 对话助手与美学定稿（双层原生融合 + 浮层 Web 磨砂遮蔽 + Liquid Glass 悬浮对话助手面板 + 4-4-4 黄金 Bento 网格构图 + 五维 100 分可视化美学评审标尺 + Apple WidgetKit 富质感组件规范 + HUD/编辑态「AI 美化布局」分阶段反馈；前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
+> **文档状态**：M2 对话助手与美学定稿 + P1/P2 视觉光学与活桌面微反馈升级（双层原生融合 + 浮层 Web 磨砂遮蔽 + Cursor-Reactive 1px 镜面高光 + `mock` 极轻光学质感 + 组件去套框版式精修 + Spotlight 无框 Prompt Bar + Liquid Glass 悬浮对话助手面板 + 4-4-4 黄金 Bento 网格构图 + 五维 100 分可视化美学评审标尺 + Apple WidgetKit 富质感组件规范 + HUD/编辑态三胶囊与「AI 美化布局」分阶段反馈 + 原生 Haptics 与设置窗口打磨；前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
 > **数据契约**：[theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json)（19 项 `--sd-*` 字段名与类型 100% 向后兼容）  
 > **关联文档**：[01-product-design.md](./01-product-design.md) · [02-architecture.md](./02-architecture.md) · [03-code-structure-and-standards.md](./03-code-structure-and-standards.md)
 
@@ -32,7 +32,7 @@
 | **桌面常态小组件**<br>(`Subtle Glass` / `.sd-glass-subtle`) | `NSGlassEffectView(style: .clear)`<br>`cornerRadius = 22px`，按模块可选挂载极低透 `tintColor`（`alpha 0.10(Light) / 0.14(Dark)`，见 §1.7），由系统直接完成硬件折射与壁纸透光；常态悬浮 `isHovered: true` 时同步以 `200ms` 居中放大 `1.02×` | `background: transparent`<br>`backdrop-filter: none`<br>`box-shadow: none`<br>仅保留极轻 1px 高光描边 + 高对比文字/彩色图标 + 极轻光学防淹没 `text-shadow`；常态悬浮围绕中心平滑缩放 `scale(1.02)` | 高通透清玻璃 CSS 拟真（亮色浅壁纸 `alpha = 0.16`，暗色深壁纸 `alpha = 0.28`），按 §1.7 叠加克制 `145deg` 模块语义微染渐变，圆角 `22px` |
 | **右键上下文菜单**<br>(`Regular Liquid Glass` / `.sd-context-menu`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 14px`，跟随菜单弹出坐标同步挂载与销毁（仅折射桌面壁纸） | **高可读菜单磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(246, 247, 251, 0.84)` / Dark：`rgba(30, 32, 40, 0.84)`<br>保留镜面描边、内发光斜角与多层环境投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none` + 强调色菜单项高亮；<br>`reducedTransparency == true` 降级为 100% 不透明实面（Light `#FAFAFC` / Dark `#242428`）且 `backdrop-filter: none` | **与 `native` 双模式统一**采用高可读菜单磨砂遮蔽层（`reducedTransparency == false`）：`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(246, 247, 251, 0.84)` / Dark `rgba(30, 32, 40, 0.84)`，圆角 `14px`，保留镜面描边、内发光与多层环境投影、`text-shadow: none`；`reducedTransparency == true` 降级为 Light `#FAFAFC` / Dark `#242428` 且 `backdrop-filter: none` |
 | **历史收纳抽屉 / 悬浮对话助手面板 / 编辑态拖拽提升小组件**<br>(`Regular Liquid Glass` / `.sd-history-drawer` · `.sd-assistant-thread` & 拖拽态 `.sd-glass-regular.sd-widget-dragging`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 22px`（历史抽屉与悬浮对话面板展开时按 `data-hit-id` 同步挂载与销毁；拖拽小组件实时由 `.clear` 切至 `.regular` 并逐帧同步坐标，松手恢复 `.clear`） | **浮层面板磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(246, 247, 251, 0.78)` / Dark：`rgba(28, 30, 38, 0.78)`<br>保留镜面描边、内发光斜角与多层悬浮投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`；<br>对话面板内部所有气泡、工具胶囊、确认卡与按钮一律 `backdrop-filter: none; box-shadow: none`（见第 5.5 节）；拖拽提升态 `.sd-glass-regular` 同步采用该磨砂遮蔽层并叠加编辑态强调微光轮廓（见第 5.3 节），防止拖过其他卡片/沙箱 `<iframe>` 时文字混叠，松手即恢复 `.sd-glass-subtle` 透明融合 | 历史抽屉与悬浮对话面板与 `native` **双模式统一**采用同等浮层面板磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(246, 247, 251, 0.78)` / Dark `rgba(28, 30, 38, 0.78)`，圆角 `22px`，保留内发光与悬浮投影、`text-shadow: none`）；拖拽提升态 `.sd-glass-regular.sd-widget-dragging` 同步升级至该浮层磨砂遮蔽层，松手恢复 `.sd-glass-subtle` 清玻璃；`reducedTransparency == true` 降级为 Light `#FAFAFC` / Dark `#242428` 且 `backdrop-filter: none` |
-| **顶层悬浮胶囊（编辑「AI 美化布局」/「完成」胶囊 / Smart Prompt Bar / 状态胶囊 / 轻提示 / 建议芯片）**<br>(`Floating Pill Glass` / 顶层 `.sd-glass-pill`：`.sd-edit-beautify-pill` · `.sd-edit-done-pill` · `.sd-prompt-bar` · `.sd-prompt-status-pill` · `.sd-floating-toast` · `.sd-prompt-suggestion-chip`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = height / 2`（全胶囊圆角） | **顶层胶囊磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(248, 249, 253, 0.76)` / Dark：`rgba(30, 32, 40, 0.76)`<br>保留镜面描边、胶囊内发光与多层悬浮投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`；<br>**严守单层模糊红线**：嵌套在 `.sd-glass-card` 或 `.sd-glass-pill` 内部的次级 `.sd-glass-pill` 强制 `backdrop-filter: none; box-shadow: none` | 叠加于画布/小组件之上的顶层悬浮胶囊**同步采用**高可读胶囊磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(248, 249, 253, 0.76)` / Dark `rgba(30, 32, 40, 0.76)`，圆角 `9999px`，保留胶囊内发光与悬浮投影、`text-shadow: none`）；`reducedTransparency == true` 降级为 Light `#FFFFFF` / Dark `#2C2C32` 且 `backdrop-filter: none`；嵌套次级 `.sd-glass-pill` 同左强制 `backdrop-filter: none; box-shadow: none` |
+| **顶层悬浮胶囊（编辑「AI 美化布局」/「完成」/「抽屉 (N)」三胶囊 / Smart Prompt Bar / 状态胶囊 / 轻提示 / 建议芯片）**<br>(`Floating Pill Glass` / 顶层 `.sd-glass-pill`：`.sd-edit-beautify-pill` · `.sd-edit-done-pill` · `.sd-edit-drawer-pill` · `.sd-prompt-bar` · `.sd-prompt-status-pill` · `.sd-floating-toast` · `.sd-prompt-suggestion-chip`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = height / 2`（全胶囊圆角） | **顶层胶囊磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(248, 249, 253, 0.76)` / Dark：`rgba(30, 32, 40, 0.76)`<br>保留镜面描边、胶囊内发光与多层悬浮投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`；<br>**严守单层模糊红线**：嵌套在 `.sd-glass-card` 或 `.sd-glass-pill` 内部的次级 `.sd-glass-pill` 强制 `backdrop-filter: none; box-shadow: none` | 叠加于画布/小组件之上的顶层悬浮胶囊**同步采用**高可读胶囊磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(248, 249, 253, 0.76)` / Dark `rgba(30, 32, 40, 0.76)`，圆角 `9999px`，保留胶囊内发光与悬浮投影、`text-shadow: none`）；`reducedTransparency == true` 降级为 Light `#FFFFFF` / Dark `#2C2C32` 且 `backdrop-filter: none`；嵌套次级 `.sd-glass-pill` 同左强制 `backdrop-filter: none; box-shadow: none` |
 | **HUD 全屏轻虚化背板 (`Quick Peek Scrim`)** | 不单独创建 `NSGlassEffectView`，由 Web HUD 背板层统一承载 | 保持轻微半透明虚化背板（表 1.5），聚焦 HUD 浮层 | 同左（表 1.5） |
 
 **原生 ↔ Web 融合同步硬约束**：
@@ -102,6 +102,7 @@
   content: "";
   position: absolute;
   inset: 0;
+  z-index: 2;
   border-radius: inherit;
   padding: 1px;
   background: var(--sd-specular-gradient);
@@ -176,6 +177,44 @@
 }
 ```
 
+#### 1.6.1 Cursor-Reactive Specular Rim（指针跟随 1px 镜面高光）
+
+为赋予液态玻璃边缘真实的光学反射质感，同时严格不破坏真机 `native` 底层融合与性能红线，`.sd-glass-card` 在指针悬停时启用克制的 **Cursor-Reactive Specular Rim**：
+
+- **触发与节流机制**：悬停 `.sd-glass-card` 时，前端通过 `requestAnimationFrame`（rAF）合帧更新该卡片上的局部运行时自定义属性 `--sd-ptr-x` / `--sd-ptr-y`（相对卡片左上角的指针坐标，单位 `px`），并在宿主节点标注 `data-pointer-active="true"`；指针离开卡片时清除或置为 `"false"` 并取消挂起的 rAF 回调（`--sd-ptr-x` / `--sd-ptr-y` 属局部交互运行时变量，不扩展 `theme-tokens.schema.json` 的 19 项 `--sd-*` 契约）。
+- **1px 边缘遮罩叠加**：仅在既有 `::before` 1px 镜面描边遮罩层（`padding: 1px` + `mask-composite: exclude`）上叠加一道局部径向高光，绝不渗入卡片正文内容区：
+  - **Dark 模式**：`radial-gradient(220px circle at var(--sd-ptr-x) var(--sd-ptr-y), rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.14) 48%, transparent 72%)` 叠于 `var(--sd-specular-gradient)` 之上；
+  - **Light 模式**：`radial-gradient(220px circle at var(--sd-ptr-x) var(--sd-ptr-y), rgba(255, 255, 255, 0.90) 0%, rgba(255, 255, 255, 0.30) 48%, transparent 72%)` 叠于 `var(--sd-specular-gradient)` 之上。
+- **双模式兼容与真机红线**：真机 `native` 与浏览器 `mock` 双模式通用；由于高光严格受限于 1px `::before` 遮罩环，**`native` 态桌面底层卡片（`.sd-glass-subtle`）继续 100% 严守 `background: transparent; backdrop-filter: none; box-shadow: none` 红线**，零 Web 底色、零二次模糊、零 Web 外投影。
+- **无障碍禁用规则**：当 `ThemeState.reducedMotion === true` 或 `ThemeState.reducedTransparency === true` 时**严格禁用**（不注册 rAF 指针跟踪、不置 `data-pointer-active="true"`、CSS 不叠加径向高光层）。
+
+```css
+/* Cursor-Reactive Specular Rim：仅作用于 1px ::before 边缘遮罩；reducedMotion / reducedTransparency 时禁用 */
+[data-reduced-motion="false"][data-reduced-transparency="false"]
+  .sd-glass-card[data-pointer-active="true"]::before {
+  background:
+    radial-gradient(
+      220px circle at var(--sd-ptr-x, 50%) var(--sd-ptr-y, 50%),
+      var(--sd-ptr-rim-peak, rgba(255, 255, 255, 0.48)) 0%,
+      var(--sd-ptr-rim-mid, rgba(255, 255, 255, 0.14)) 48%,
+      transparent 72%
+    ),
+    var(--sd-specular-gradient);
+}
+```
+
+#### 1.6.2 `mock` 态极轻光学质感（内联 SVG 微噪点纹理 + 微色环境辉）
+
+仅在 **`mock` 清玻璃与浮层遮蔽模式（`data-render-surface="mock"` 且 `data-reduced-transparency="false"`）**下叠加两项极轻光学微润饰，以贴近真机硬件玻璃的细腻颗粒与环境折射层次：
+
+1. **防色带内联 SVG 微噪点纹理（Anti-Banding Micro-Grain）**：
+   - 在玻璃表面叠加纯内联 `data:image/svg+xml`（`feTurbulence` 高频单色微噪点，零外部资源请求），严格控制 **`fill-opacity <= 0.03`**（推荐 `0.025–0.03`），`pointer-events: none; border-radius: inherit;`，消除清玻璃与平滑渐变壁纸合成时的 8-bit 渐变色带，同时保持正文极度通透无脏感。
+2. **模块微色环境辉（Subtle Tint Ambient Glow）**：
+   - 携带 `tintColor`（由卡片内部运行时变量 `--sd-widget-tint` 驱动）的 `mock` 态 Subtle 桌面卡片，在原有 `--sd-glass-shadow` 外投影基础上混入一道克制的模块微色环境辉：
+     - **常态**：叠加 `0 12px 30px -8px color-mix(in srgb, var(--sd-widget-tint) 10%, transparent)`；
+     - **悬停态**：环境辉柔和加强（如提升至 `color-mix(in srgb, var(--sd-widget-tint) 16%, transparent)`），与卡片悬浮轻抬协调呼应。
+3. **严格隔离边界**：真机 **`native` 模式**（由系统 `NSGlassEffectView` 独立承担硬件光学折射，严守桌面底层卡片零 Web 底色/模糊/阴影/噪点红线）以及 **`reducedTransparency: true` 降级态**一律**不生效**。
+
 ### 1.7 Apple Tinted Liquid Glass 彩色模块色板规范
 
 为打破全桌面单一灰白同质化、赋予每类高频模块直觉化的 Apple 原生彩色辨识度，同时保持液态玻璃通透高级感与严格可读性，5 大内置模块采用 **Apple Tinted Liquid Glass 低透语义微染 + 彩色图形芯片** 方案：
@@ -185,7 +224,7 @@
 | 渲染模式 | 模块微染实现方式 | 可读性守卫 |
 | :--- | :--- | :--- |
 | **真机 `native` 模式（macOS 26+）** | 通过 `canvas.updateHitRegions` 上报模块 6 位 Hex `tintColor`，原生侧将其以极低透明度赋给 **`NSGlassEffectView.tintColor`**：**Light `alpha = 0.10` / Dark `alpha = 0.14`**；Web 侧严守 `background: transparent; backdrop-filter: none`，仅在 1px 顶部镜面描边混入 `18%` 模块微色增强边缘光泽 | 系统硬件折射自动平衡明暗；Web 侧正文与次要元信息**一律使用中性高对比 `--sd-text-primary` / `--sd-text-secondary`**，配合 §1.1 光学防淹没 `text-shadow` |
-| **`mock` 清玻璃模式（Playwright / macOS < 26）** | 在清玻璃基准底色之上叠加克制的 `145deg` 语义微染渐变：<br>· **Dark**：`linear-gradient(145deg, rgba(R,G,B,0.14) 0%, rgba(R,G,B,0.05) 56%, rgba(R,G,B,0.00) 100%)`<br>· **Light**：`linear-gradient(145deg, rgba(R,G,B,0.10) 0%, rgba(R,G,B,0.03) 56%, rgba(R,G,B,0.00) 100%)` | 当 Dark 壁纸 `L > 0.22` 或 Light 遇深壁纸时，先按 §2.2 自适应抬升清玻璃底衬再叠微染；经逐色合成测算，暗/亮全壁纸下主文本对比度 **`5.3–13.5:1`**、次文本 **`4.6–6.9:1`**（100% **≥ 4.5:1**） |
+| **`mock` 清玻璃模式（Playwright / macOS < 26）** | 在清玻璃基准底色之上叠加克制的 `145deg` 语义微染渐变：<br>· **Dark**：`linear-gradient(145deg, rgba(R,G,B,0.14) 0%, rgba(R,G,B,0.05) 56%, rgba(R,G,B,0.00) 100%)`<br>· **Light**：`linear-gradient(145deg, rgba(R,G,B,0.10) 0%, rgba(R,G,B,0.03) 56%, rgba(R,G,B,0.00) 100%)`<br>同步按 §1.6.2 叠加极低透内联 SVG 微噪点（`fill-opacity <= 0.03`）并为带 `tintColor` 的 Subtle 卡片外投影混入克制微色环境辉（常态 `color-mix(in srgb, var(--sd-widget-tint) 10%, transparent)`、悬停柔和加强）；`native` 态与 `reducedTransparency: true` 不生效 | 当 Dark 壁纸 `L > 0.22` 或 Light 遇深壁纸时，先按 §2.2 自适应抬升清玻璃底衬再叠微染；经逐色合成测算，暗/亮全壁纸下主文本对比度 **`5.3–13.5:1`**、次文本 **`4.6–6.9:1`**（100% **≥ 4.5:1**） |
 | **`reducedTransparency: true` 降级实面** | 在 §1.4 不透明实面底色（`#1C1C1F` / `#F5F5F7`）中仅混入极轻语义底色（Dark `6%` / Light `5%`），完整保留彩色图标芯片、顶部细饰条与框架微标签 | 关闭全部透明与渐变渗色，暗/亮正文与次要文本对比度稳居 **≥ 6:1** |
 | **通用声明式积木 (`blocks`) / AI 沙箱微组件** | `blocks` 默认启用克制的 **AI Indigo `#5E5CE6`** 微染（原生 `Light alpha = 0.08 / Dark alpha = 0.12`，`mock` 态 `145deg` 极柔靛蓝渐变 Dark `0.12→0.04→0` / Light `0.08→0.025→0`）；AI 沙箱微组件默认省略 `tintColor` 保持纯净中性玻璃，按主题启用微染时必须严守 `Light alpha <= 0.10 / Dark alpha <= 0.14` 上限 | 禁止使用高饱和纯色背景或低对比彩色长文本 |
 
@@ -194,7 +233,7 @@
 | 内置模块 (`template`) | 语义色名与主色 (`tintColor`) | 原生微染 (`NSGlassEffectView.tintColor`) / `mock` 柔染渐变 | 专属彩色图标、内衬微光与高可读微标签参数（全员严格 `backdrop-filter: none`） |
 | :--- | :--- | :--- | :--- |
 | **活跃项目舱**<br>(`project_pods`) | **Sapphire Blue**<br>`#0A84FF` | 原生：`#0A84FF` @ `alpha 0.10(Light) / 0.14(Dark)`<br>`mock`：柔蓝 `145deg` 渐变（Dark `0.14→0.05→0` / Light `0.10→0.03→0`） | · **顶栏状态胶囊**：如 `3 项目 · 2 改动`，蓝调微透底 Dark `rgba(10,132,255,0.14)` 字 `#8CC8FF` / Light `rgba(10,132,255,0.11)` 字 `#0052AD`；<br>· **首条 Spotlight 英雄内衬**：`30×30px`（圆角 `9px`）立体渐变蓝文件夹徽标（`#42A5FF→#0A84FF→#0066DB`，单击直入 Finder）+ `14px font-semibold` 项目名 + 热度微条（`#0A84FF→#5AC8FA`）+ 内嵌端口/域名徽章与常态可见编辑器 / iTerm2 快捷钮；<br>· **次级行**：`24×24px`（圆角 `7px`）蓝文件夹徽标（单击直入 Finder）+ 柔和行内衬与常态柔透可单击编辑器 / iTerm2 按钮（`opacity: 0.82`，悬浮 `1.0` + `scale(1.05)`） |
-| **快捷便签**<br>(`quick_note`) | **Warm Amber Gold**<br>`#FF9F0A` | 原生：`#FF9F0A` @ `alpha 0.10(Light) / 0.14(Dark)`<br>`mock`：暖琥珀金 `145deg` 渐变（Dark `0.14→0.05→0` / Light `0.10→0.03→0`） | · **macOS Notes 风格暖金渐变顶带**：高 `28px`，Dark `linear-gradient(180deg, rgba(255,179,64,0.28), rgba(255,159,10,0.12))` / Light `linear-gradient(180deg, rgba(255,196,46,0.34), rgba(255,159,10,0.14))`，含暖金便签徽标（Dark `#FFD166` / Light `#9A5200`）与右上角一键复制微按钮；<br>· **极轻暖色内衬正文区**：Dark `rgba(255,195,80,0.045)` / Light `rgba(255,248,225,0.48)`，编辑正文保持 `--sd-text-primary`（光标 `caret-color: #FF9F0A`） |
+| **快捷便签**<br>(`quick_note`) | **Warm Amber Gold**<br>`#FF9F0A` | 原生：`#FF9F0A` @ `alpha 0.10(Light) / 0.14(Dark)`<br>`mock`：暖琥珀金 `145deg` 渐变（Dark `0.14→0.05→0` / Light `0.10→0.03→0`） | · **全出血 macOS Notes 暖金渐变顶带（豁免外层 `14px` 内边距，`p-0`）**：高 `32px`，水平内边距 `14px`，直接贴合外层 `22px` 圆角边缘，Dark `linear-gradient(180deg, rgba(255,179,64,0.28), rgba(255,159,10,0.12))` / Light `linear-gradient(180deg, rgba(255,196,46,0.34), rgba(255,159,10,0.14))`，含暖金便签徽标（Dark `#FFD166` / Light `#9A5200`）与右上角一键复制微按钮；<br>· **极轻暖色全出血正文区**：Dark `rgba(255,195,80,0.045)` / Light `rgba(255,248,225,0.48)` 直接承接外层 `22px` 底角，消除内外双重套框，编辑正文保持 `--sd-text-primary`（光标 `caret-color: #FF9F0A`） |
 | **本地端口雷达**<br>(`dev_ports`) | **Emerald Mint**<br>`#30D158` | 原生：`#30D158` @ `alpha 0.10(Light) / 0.14(Dark)`<br>`mock`：翡翠绿 `145deg` 渐变（Dark `0.14→0.05→0` / Light `0.10→0.03→0`） | · **顶栏在线计数胶囊**：内嵌 `6×6px` 呼吸翡翠绿点 + `N 在线` 文本（Dark `#7BF09A` / Light `#0A4A1D`）；<br>· **柔和端口行卡 + 大号等宽焦点 `:5173`**（`13.5px SF Mono font-semibold`）；<br>· **8 档框架差异化语义彩色微标签**（高 `18px`，Vite 紫靛、Next/Node 蓝灰、FastAPI 青绿、Ollama 翡翠、React 天蓝、Postgres 钴蓝、Python 琥珀、默认翡翠，全色组精确值见 §3.5.2，对比度均 **≥ 4.5:1**） |
 | **上下文简报**<br>(`context_brief`) | **Nebula Indigo**<br>`#8944FF` | 原生：`#8944FF` @ `alpha 0.10(Light) / 0.14(Dark)`<br>`mock`：星云靛紫 `145deg` 渐变（Dark `0.14→0.05→0` / Light `0.10→0.03→0`） | · **顶栏来源微光胶囊**：`AI 聚焦`（星云紫微光渐变底）或 `规则摘要`（中性柔透底）；<br>· **正文左侧 `2.5px` 渐变流光竖条**：Dark `#A86BFF→#BF5AF2→#5E5CE6` / Light `#7C3AED→#A21CAF→#4F46E5`；<br>· **底部常驻 2 列 Bento 工作流主线微卡芯片**（含 `h=2` 紧凑态）：`6×6px` 渐变发光圆点（`#8944FF` / `#BF5AF2` / `#5E5CE6` / `#32ADE6`）+ 单行主线标题 |
 | **最近文件**<br>(`inbox_dock`) | **Sky Coral**<br>`#32ADE6` | 原生：`#32ADE6` @ `alpha 0.10(Light) / 0.14(Dark)`<br>`mock`：天青 `145deg` 渐变（Dark `0.14→0.05→0` / Light `0.10→0.03→0`） | · **顶栏数量微标**：天青柔透胶囊（Dark `#82DAFF` / Light `#005E8A`）；<br>· **`26×26px`（圆角 `8px`）分类彩色渐变徽标**（内嵌 `13×13px` 白色图标 `#FFFFFF`）：截图紫粉渐变 `#D580FF→#BF5AF2→#9333EA`、PDF 珊瑚红渐变 `#FF6961→#FF453A→#D92D20`、通用天蓝渐变 `#5AC8FA→#32ADE6→#0284C7`；<br>· 紧凑富媒体内衬卡（粗体文件名 + `PNG · 472 KB` 等宽元信息），双形态自适应 `2×2` 与 `3×2+` |
@@ -252,7 +291,7 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 
 | 几何层级 | 组件对象 | 圆角值 / Token | 外侧容器内边距 `P` | 公式核验 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Level 0（外层卡片）** | 桌面小组件卡片、历史收纳抽屉、悬浮对话助手面板（`.sd-assistant-thread`） | **`22px`**（`--sd-radius-outer`，对齐原生 `NSGlassEffectView`） | 卡片内边距 **`14px`**；对话流内容区内边距 **`10px 12px`** | macOS 原生小组件标准外圆角 |
+| **Level 0（外层卡片）** | 桌面小组件卡片、历史收纳抽屉、悬浮对话助手面板（`.sd-assistant-thread`） | **`22px`**（`--sd-radius-outer`，对齐原生 `NSGlassEffectView`） | 常规卡片内边距 **`14px`**（全出血便签模板 `quick_note` 豁免外层内边距、采用 `p-0` 直接贴合 `22px` 边缘）；对话流内容区内边距 **`10px 12px`** | macOS 原生小组件标准外圆角 |
 | **Level 1（菜单 / 局部块）** | 右键上下文菜单、局部内嵌容器（`GlassInset`） | **`14px`**（`--sd-radius-inner`，对齐右键菜单原生 `NSGlassEffectView`） | 右键菜单内边距 **`6px`**；局部子块距外卡 `8px` | `22px - 8px = 14px` |
 | **Level 1.5（卡内 Bento 内衬 / 英雄卡 / 对话气泡）** | Spotlight 英雄卡片内衬、Bento 大数字瓷砖（`.sd-bento-tile`）、对话助手用户/助手气泡 | **`12px`**（紧凑行卡 / 微卡芯片 / 锁定二次确认卡 `.sd-locked-confirm-card` **`10px`**） | 距 `22px` 外卡 `12–14px`（保持 `>= 8px` 同心柔顺过渡，绝不尖锐折角） | 同心视觉递减 `22 → 12 → 10 → 8` |
 | **Level 2（交互行 / 菜单项 / 图标徽标）** | 无边框列表行 Hover 底、右键菜单项、分类彩色渐变徽标（`26×26px`）、紧凑输入框 | **`8px`**（英雄 `30×30px` 徽标 `9px`；次级 `24×24px` 按钮 `7px`） | 小组件内容区内 `14px`；右键菜单内 `6px` | `22px - 14px = 8px` 且 `14px - 6px = 8px` |
@@ -350,7 +389,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
   - 内部排布：
     - 左侧：**`30×30px` 圆角 `9px` 立体渐变蓝文件夹徽标**（`linear-gradient(180deg, #42A5FF 0%, #0A84FF 55%, #0066DB 100%)`，内顶光 `inset 0 1px 0 rgba(255,255,255,0.48)`，柔光 `0 3px 10px rgba(10,132,255,0.38)`，内嵌 `15×15px` `#FFFFFF` 文件夹图标），单击直入 Finder；
     - 中部两行：
-      - 首行：**`14px / 18px font-semibold`** 项目名（`--sd-text-primary`）+ **热度微条**（宽 `36px` × 高 `4px`，圆角 `9999px`，槽底 Dark `rgba(255,255,255,0.12)` / Light `rgba(15,23,42,0.10)`，填充按 `clamp(heatScore, 0.15, 1) * 100%` 呈现渐变 `linear-gradient(90deg, #0A84FF 0%, #5AC8FA 100%)`）+ 脏改/待推等宽微标（`+3` 琥珀 / `↑2` 蓝）；
+      - 首行：**`14px / 18px font-semibold`** 项目名（`--sd-text-primary`）+ **热度微条**（宽 `36px` × 高 `4px`，圆角 `9999px`，槽底 Dark `rgba(255,255,255,0.12)` / Light `rgba(15,23,42,0.10)`，填充条 `.sd-heat-fill` 按 `clamp(heatScore, 0.15, 1) * 100%` 呈现渐变 `linear-gradient(90deg, #0A84FF 0%, #5AC8FA 100%)`，并启用 **`360ms cubic-bezier(0.22, 1, 0.36, 1)`** 宽度缓动，`reducedMotion: true` 禁用）+ 脏改/待推等宽微标（`+3` 琥珀 / `↑2` 蓝）；
       - 次行（间距 `4px`）：`11px SF Mono` 分支名 + 内嵌可单击活跃端口微标（`:5173`）+ 外部域名微标（`github.com`）；
     - 右侧：`26×26px` 圆角 `8px` 常态可见编辑器与 iTerm2（含活跃翡翠点）快捷按钮（`opacity: 0.88`，悬浮 `1.0` + `scale(1.06)`）。
 - **第 2–N 条项目 → 精致紧凑次级行**：
@@ -361,7 +400,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 #### 3.5.2 `DevPortsWidget`（本地端口雷达 · Emerald Mint `#30D158` · 默认 `4×2`）
 
-- **顶栏**：左 `ServerPort 12px`（翡翠） + `本地端口`；右**带呼吸翡翠绿点在线计数胶囊**（`6×6px` 动态呼吸点 + `3 在线`；无服务时中性灰点 + `0 在线`）：
+- **顶栏**：左 `ServerPort 12px`（翡翠） + `本地端口`；右**带呼吸翡翠绿点在线计数胶囊**（`6×6px` 柔和动态呼吸点 + `3 在线`；呼吸周期调柔至 **`3200ms`**、外圈峰值透明度 **`0.35`** 以降低视觉焦虑与后台 GPU 重绘功耗，`reducedMotion: true` 停用呼吸展示静态实心圆点；无服务时中性灰点 + `0 在线`）：
   - Dark：底 `rgba(48,209,88,0.14)` + 描边 `0.5px solid rgba(48,209,88,0.34)` + 字色 `#7BF09A`；
   - Light：底 `rgba(48,209,88,0.13)` + 描边 `0.5px solid rgba(21,122,52,0.28)` + 字色 `#0A4A1D`；
   - `reducedTransparency: true`：Dark 底 `#1C3424` 字 `#8BF5A6` / Light 底 `#DDF4E4` 字 `#0A4A1D`。
@@ -369,7 +408,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
   - Dark 底 `rgba(255,255,255,0.05)` + 描边 `0.5px solid rgba(255,255,255,0.09)`（Hover 底 `rgba(48,209,88,0.10)` + 描边 `rgba(48,209,88,0.28)`）；
   - Light 底 `rgba(255,255,255,0.44)` + 描边 `0.5px solid rgba(15,23,42,0.08)`（Hover 底 `rgba(48,209,88,0.10)` + 描边 `rgba(21,122,52,0.24)`）；
   - `reducedTransparency: true`：Dark `#26262C` / Light `#EAECEF`；
-  - **大号等宽焦点端口号**：`:5173` 采用 **`13.5px / 18px font-semibold SF Mono tabular-nums`**（`min-width: 48px`，`--sd-text-primary`），一眼聚焦端口；右侧依次排布框架彩色微标签 + 单行省略项目名（`11px --sd-text-secondary`）+ 常态可单击的 Chrome 打开 / 复制地址 `22×22px` 按钮。
+  - **大号等宽焦点端口号**：`:5173` 采用 **`13.5px / 18px font-semibold SF Mono tabular-nums`**（`min-width: 48px`，`--sd-text-primary`），一眼聚焦端口；右侧依次排布框架彩色微标签 + 单行省略项目名（`11px --sd-text-secondary`）+ 常态可单击的 Chrome 打开 / 复制地址 `22×22px` 按钮（复制地址成功后按钮即时切换与 `quick_note` 一致的 **`1000ms` 翡翠绿对勾微确认反馈**，超时自动复原）。
 - **常见框架 8 档差异化语义彩色微标签色表**（高 `18px`，`padding: 0 7px`，圆角 `9999px`，`10.5px SF Mono font-medium`，大小写不敏感匹配关键词，全色组核验暗/亮对比度 **≥ 4.5:1**）：
 
 | 框架识别键 | 语义色调 | Dark（底色 / `0.5px` 描边 / 文本） | Light（底色 / `0.5px` 描边 / 文本） | `reducedTransparency`（暗底 / 亮底） |
@@ -389,8 +428,10 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
   - `local_llm` / `cloud_llm` → **`AI 聚焦`**：Dark 底 `linear-gradient(90deg, rgba(137,68,255,0.22), rgba(191,90,242,0.18))` + 描边 `0.5px solid rgba(183,139,255,0.38)` + 字色 `#DEC4FF`；Light 底 `rgba(137,68,255,0.12)` + 描边 `0.5px solid rgba(107,44,224,0.26)` + 字色 `#571FC2`；
   - `rule` → **`规则摘要`**：Dark 底 `rgba(255,255,255,0.08)` + 描边 `0.5px solid rgba(255,255,255,0.16)` + 字色 `--sd-text-secondary`；Light 底 `rgba(15,23,42,0.06)` + 描边 `rgba(15,23,42,0.12)` + 字色 `--sd-text-secondary`。
 - **正文左侧 `2.5px` 渐变流光竖条（杂志级阅读锚点）**：
-  - 摘要区块左侧配置宽 **`2.5px`**、圆角 `9999px`、纵向自适应正文高度的渐变流光竖条：Dark `linear-gradient(180deg, #A86BFF 0%, #BF5AF2 55%, #5E5CE6 100%)` / Light `linear-gradient(180deg, #7C3AED 0%, #A21CAF 55%, #4F46E5 100%)`；
+  - 摘要区块左侧配置宽 **`2.5px`**、圆角 `9999px`、纵向自适应正文高度的渐变流光竖条：Dark `linear-gradient(180deg, #A86BFF 0%, #BF5AF2 55%, #5E5CE6 100%)` / Light `linear-gradient(180deg, #7C3AED 0%, #A21CAF 55%, #4F46E5 100%)`；当 `sourceMode != "rule"`（即 `local_llm` / `cloud_llm` AI 聚焦）且摘要更新时，允许该 `2.5px` 渐变流光竖条触发**单次星云微光扫过**（仅单次播放不循环，且严格使用 GPU `transform`/`opacity` 合成层，**`reducedMotion: true` 严格禁用**）；
   - 正文距竖条 `10px`，字号 **`12.5px / 18px`**（`--sd-text-primary`）；**`h=2` 紧凑态固定限 2 行（`sd-clamp-2`），`h>=3` 大尺寸限 3 行（`sd-clamp-3`）**，避免正文挤占下方工作流芯片。
+- **紧凑上下文元信息行（消除 `4×2` 中段空白断层）**：
+  - 在摘要正文下方紧邻增加一行紧凑的元信息行（`display: flex; align-items: center; gap: 6px; margin-top: 6px; margin-bottom: 8px;`），采用 **`10.5px / 14px SF Mono tabular-nums --sd-text-secondary`** 呈现最近更新时间（如 `更新 14:32`）与主线数量微标（如 `2 条主线`，必要时配轻量分隔圆点 `·`），以自然垂直节奏衔接下方 2 列工作流主线芯片，彻底消除 `4×2` 中段视觉断层。
 - **底部全尺寸常驻 2 列 Bento 工作流主线微卡芯片（彻底消除 `h=2` 孤字空框痛点）**：
   - **强约束**：即使在 `h=2`（`4×2`）紧凑尺寸下，只要 `workstreams.length > 0` 也必须始终渲染底部 **2 列等宽 Bento 微卡网格**（`grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;`；仅 1 条主线时单列通栏展示；`h=2` 展示前 `2` 条，`h>=3` 至多展示 `4` 条即 2×2）；
   - 单枚芯片尺寸与交互：
@@ -413,22 +454,24 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
     - 第二行：**`10px / 13px SF Mono tabular-nums`** 精简元信息（大写扩展名 + 体积，如 `PNG · 472 KB`、`PDF · 1.8 MB`，`--sd-text-secondary`）。
 - **响应式双形态（`2×2` 窄方砖 vs `3×2+` 宽卡）**：
   - **窄方砖态（`grid.w <= 2`，基准内容宽 `~192px`）**：常态隐藏行尾双按钮，将水平宽度全部让给文件名，确保零裁切拥挤；整张内衬卡单击直接触发 Quick Look 预览；指针 `hover` 或键盘 `:focus-within` 时，在行卡右侧平滑浮现局部紧凑操作浮囊（Dark `rgba(24,26,34,0.92)` / Light `rgba(248,250,253,0.94)`，圆角 `8px`，内含 `22×22px` Finder 定位与复制路径按钮，`pointer-events: auto` 顺畅可点）；默认呈现前 `3` 条，刚好填满 `150px` 高度零溢出；
-  - **宽卡态（`grid.w >= 3`，基准内容宽 `>= 308px`）**：右侧常态柔透可见（`opacity: 0.82`，Hover `1.0`）Finder 定位与复制路径 `24×24px` 快捷按钮，直接单次点击零遮挡。
+  - **宽卡态（`grid.w >= 3`，基准内容宽 `>= 308px`）**：右侧常态柔透可见（`opacity: 0.82`，Hover `1.0`）Finder 定位与复制路径 `24×24px` 快捷按钮，直接单次点击零遮挡；
+  - **复制路径微确认闭环**：无论窄方砖浮囊或宽卡常驻按钮，单击「复制路径」成功后统一切换与 `quick_note`、`dev_ports` 一致的 **`1000ms` 翡翠绿对勾微确认反馈**。
 
-#### 3.5.5 `QuickNoteWidget`（快捷便签 · Warm Amber Gold `#FF9F0A` · 默认 `2×2`）
+#### 3.5.5 `QuickNoteWidget`（快捷便签 · Warm Amber Gold `#FF9F0A` · 默认 `2×2` · 全出血去套框）
 
-- 借鉴原生 macOS Notes 小组件标志性双段立体设计，由**暖金渐变顶带**与**温润暖色内衬正文区**拼合为一个完整便签页（圆角 `12px`，整体外描边 `0.5px`，零 `backdrop-filter`）：
-  - **顶部暖金渐变顶带（Notes Header Band）**：
-    - 高度 **`28px`**，水平内边距 `10px`，顶部圆角 `12px 12px 0 0`；
+- 采用原生 macOS Notes 风格 **全出血暖金便签页（Full-Bleed Notes Sheet）**：便签类全出血模板**豁免外层 `14px` 宿主内边距（`p-0`）**，暖金渐变顶带与温润暖色内衬正文区直接贴合外层卡片 **`22px`** 圆角边缘（由外层 `border-radius: 22px; overflow: hidden` 统一裁切，不再内套独立 `12px` 内框与双重边距），彻底消除内外双重套框、显著释放 `2×2` 窄卡片排版空间（内部全程严格零 `backdrop-filter`）：
+  - **顶部全出血暖金渐变顶带（Full-Bleed Notes Header Band，`.sd-note-header-band`）**：
+    - 高度 **`32px`**，水平内边距 **`14px`**，顶部直接贴合外层 `22px` 圆角（`border-radius: 22px 22px 0 0` 或继承外层裁切）；
+    - **编辑模式避让与镜面高光层叠**：进入编辑模式时，`.sd-note-header-band` 左侧须适当增加留白（如 `padding-left: 24px`）以避让左上角 `24×24px` 锁圆标（`top: -9px; left: -9px; z-index: 10`，含 `28×28px` 点击热区），防止锁圆标遮挡暖金图标与标题；同时外层 `.sd-glass-card::before` 置 **`z-index: 2`**，确保 1px Specular Rim 镜面高光边始终浮于全出血顶带之上不被遮盖（且仍位于 `z-index: 10` 的编辑态锁圆标下方）；
     - Dark 填充 `linear-gradient(180deg, rgba(255,179,64,0.28) 0%, rgba(255,159,10,0.12) 100%)`，底线 `0.5px solid rgba(255,179,64,0.28)`；
     - Light 填充 `linear-gradient(180deg, rgba(255,196,46,0.34) 0%, rgba(255,159,10,0.14) 100%)`，底线 `0.5px solid rgba(178,96,0,0.20)`；
     - `reducedTransparency: true`：Dark `#3A2D18` / Light `#FBE8C4`；
     - 左侧：`13×13px` 暖金便签徽标（Dark `#FFD166` / Light `#9A5200`）+ `11px font-semibold`「快捷便签」（Dark `#FFE3A3` / Light `#7C4000`，对比度 ≥ 6.2:1）；
-    - 右侧：**一键复制微按钮**（`config.copyable === true` 且正文非空时显示，`20×20px` 圆角 `6px`，单击复制后切换翡翠绿对勾 `1200ms`，始终 `pointer-events: auto`）。
-  - **极轻暖色内衬正文区**：
-    - 填满剩余高度（`flex: 1; min-height: 0`），内边距 `8px 10px`，底部圆角 `0 0 12px 12px`；
-    - Dark 底 `rgba(255,195,80,0.045)` + 左右底描边 `0.5px solid rgba(255,179,64,0.14)`；
-    - Light 底 `rgba(255,248,225,0.48)` + 左右底描边 `0.5px solid rgba(178,96,0,0.12)`；
+    - 右侧：**一键复制微按钮**（`config.copyable === true` 且正文非空时显示，`22×22px` 圆角 `6px`，单击复制后切换全站统一的 **`1000ms` 翡翠绿对勾微确认反馈**，始终 `pointer-events: auto`）。
+  - **全出血极轻暖色内衬正文区**：
+    - 填满剩余高度（`flex: 1; min-height: 0`），内边距 **`10px 14px 12px`**，底部直接贴合外层 `22px` 圆角边缘，无多余内层侧/底套框；
+    - Dark 底 `rgba(255,195,80,0.045)`；
+    - Light 底 `rgba(255,248,225,0.48)`；
     - `reducedTransparency: true`：Dark `#23201B` / Light `#FFFBF0`；
     - 无边框内联文本域：`12.5px / 18.5px`（`--sd-text-primary`，光标 `caret-color: #FF9F0A`），支持 `monospace` 切换与 `400ms` 自动防抖持久化。
 
@@ -438,7 +481,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 - **核心积木节点富质感规范（零 `backdrop-filter`）**：
   - **`header`（语义图标徽标）**：左侧配 `22×22px` 圆角 `7px` 语义图标徽标（Dark 底 `rgba(94,92,230,0.22)` 描边 `rgba(139,137,255,0.34)` 图标 `#B5B4FF`；Light 底 `rgba(94,92,230,0.13)` 描边 `rgba(79,70,229,0.24)` 图标 `#4338CA`，按 `node.icon` 映射 SF Symbols 风格线性图标，默认 `Sparkles`），右侧为 `13px font-semibold` 标题 + 可选 `11px` 副标题；
   - **`metric`（Bento 大数字瓷砖）**：升级为带柔光底衬的独立 Bento 瓷砖（圆角 `12px`，内边距 `9px 11px`，Dark 底 `rgba(255,255,255,0.055)` + 描边 `0.5px solid rgba(255,255,255,0.10)` + 内顶高光 `inset 0 1px 0 rgba(255,255,255,0.12)`；Light 底 `rgba(255,255,255,0.46)` + 描边 `0.5px solid rgba(15,23,42,0.08)`；携带 `tone` 时叠 `8%` 语义柔光角晕；`reducedTransparency: true` 实面 `#26262C` / `#EAECEF`）；数字采用 `24–26px / 28–30px font-semibold tabular-nums tracking-[-0.025em]` + 单位 `12px` 基线对齐；
-  - **`progress`（流光渐变进度条）**：轨道高 `6px`（圆角 `9999px`，Dark `rgba(255,255,255,0.10)` / Light `rgba(15,23,42,0.09)`），填充条按语义色呈现双色流光渐变（`accent`: `#5E5CE6→#409CFF`、`success`: `#30D158→#63E6BE`、`warning`: `#FF9F0A→#FFD60A`、`danger`: `#FF453A→#FF6961`，`reducedTransparency: true` 切纯色），标签行右侧展示 `11px SF Mono tabular-nums` 百分比数值；
+  - **`progress`（流光渐变进度条）**：轨道高 `6px`（圆角 `9999px`，Dark `rgba(255,255,255,0.10)` / Light `rgba(15,23,42,0.09)`），填充条 `.sd-block-progress-fill` 按语义色呈现双色流光渐变（`accent`: `#5E5CE6→#409CFF`、`success`: `#30D158→#63E6BE`、`warning`: `#FF9F0A→#FFD60A`、`danger`: `#FF453A→#FF6961`，`reducedTransparency: true` 切纯色），并启用 **`360ms cubic-bezier(0.22, 1, 0.36, 1)`** 平滑宽度缓动（`reducedMotion: true` 禁用），标签行右侧展示 `11px SF Mono tabular-nums` 百分比数值；
   - **`stack(direction: "horizontal")`（等宽 Bento 瓷砖网格）**：当水平栈包含 `2` 或 `3` 个子项（如多枚 `metric` 或紧凑子栈）时，强制渲染为等宽 CSS Grid（`grid-template-columns: repeat(N, minmax(0, 1fr)); gap: 8px;`），彻底消除 `flex` 子项不等宽造成的视觉参差。
 
 ---
@@ -488,12 +531,24 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 | 交互态 | 触发场景 | 视觉变化规格 |
 | :--- | :--- | :--- |
-| **桌面小组件悬浮放大与微光层次（Card Hover Lift）** | 桌面常态指针悬停任意小组件（非拖拽 `!isDragging`、非编辑 `!isEditMode`、未开减弱动效 `!reducedMotion`） | · **Web 卡片居中平滑放大**：围绕几何中心（`transform-origin: center center`）缩放 **`scale(1.02)`**（进 `200ms cubic-bezier(0.22, 1.12, 0.36, 1)`，出 `200ms cubic-bezier(0.22, 1, 0.36, 1)`），拒绝生硬跳变；<br>· **原生 `NSGlassEffectView` 严丝合缝同步**：外层**未缩放基础布局热区**保持原始尺寸不变，向原生 `canvas.updateHitRegions` 上报未缩放矩形与 **`isHovered: true`**，驱动原生 `NSGlassEffectView` 以同等 **`200ms`** 围绕中心放大 **`1.02×`**，杜绝热区抖动与双重缩放重影；<br>· **微光边缘层次提升**：叠加更清透的 1px 镜面边缘高光（顶部 Specular Rim 透明度 `+0.10` + 模块语义微光提亮）；`mock` 态同步轻度加深柔和外投影，`native` 态维持零 CSS 填充与零模糊 |
+| **桌面小组件悬浮放大与微光层次（Card Hover Lift）** | 桌面常态指针悬停任意小组件（非拖拽 `!isDragging`、非编辑 `!isEditMode`、未开减弱动效 `!reducedMotion`） | · **Web 卡片居中平滑放大**：围绕几何中心（`transform-origin: center center`）缩放 **`scale(1.02)`**（进 `200ms cubic-bezier(0.22, 1.12, 0.36, 1)`，出 `200ms cubic-bezier(0.22, 1, 0.36, 1)`），拒绝生硬跳变；<br>· **原生 `NSGlassEffectView` 严丝合缝同步**：外层**未缩放基础布局热区**保持原始尺寸不变，向原生 `canvas.updateHitRegions` 上报未缩放矩形与 **`isHovered: true`**，驱动原生 `NSGlassEffectView` 以同等 **`200ms`** 围绕中心放大 **`1.02×`**，杜绝热区抖动与双重缩放重影；<br>· **微光边缘与 Cursor-Reactive 镜面高光**：按 §1.6.1 在 1px `::before` 镜面遮罩层叠指针跟随径向高光（`--sd-ptr-x / --sd-ptr-y` + `data-pointer-active="true"`，`reducedMotion`/`reducedTransparency` 时禁用）并提亮顶部 Specular Rim；`mock` 态同步柔和加强微色环境辉，`native` 态维持零 CSS 填充、零模糊与零阴影 |
 | **彩色文件夹按钮 & 常态快捷按钮 Hover** | 悬停 `project_pods` 左侧蓝文件夹按钮或右侧编辑器 / iTerm2 按钮 | · **左侧彩色文件夹按钮（英雄卡 `30×30px` / 次级行 `24×24px`）**：常态完整显眼（`opacity: 1; pointer-events: auto`），悬浮 **`scale(1.08)`**（`150ms cubic-bezier(0.22, 1.12, 0.36, 1)`）+ 蓝调柔光增强（`0 4px 12px rgba(10,132,255,0.44)`），单击直入 Finder；<br>· **右侧编辑器 / iTerm2 快捷按钮**：常态保持柔透可见（英雄卡 `opacity: 0.88` / 次级行 `0.82`，**`pointer-events: auto`** 始终可单击，严禁隐藏在 `pointer-events: none` 后），悬浮升至 **`opacity: 1.0`** + **`scale(1.05–1.06)`**（`140ms ease-out`）并浮现柔蓝玻璃底衬 |
 | **列表行 Hover（Row Hover）** | 指针悬停无边框列表行项 | 列表行浮现极轻高亮底（Dark `rgba(255,255,255,0.08)` / Light `rgba(15,23,42,0.06)`），不干扰行内常驻可点击按钮的直接命中 |
 | **Active（按压）** | 按钮或可点击行按下瞬间 | 彩色文件夹按钮 `scale(0.95)`、右侧快捷按钮 `scale(0.96)`、常规按钮 `scale(0.97)`、列表行 `scale(0.985)`（`80ms ease-out`），释放后回弹至目标态 |
-| **Focus-Visible（键盘聚焦）** | 键盘 Tab 导航或 HUD 聚焦 Smart Prompt Bar | 常规元素 `outline: 2px solid var(--sd-accent); outline-offset: 2px;`；Prompt Bar 增加外光晕 `0 0 0 3px color-mix(in srgb, var(--sd-accent) 28%, transparent)` |
+| **Focus-Visible（键盘聚焦）** | 键盘 Tab 导航或 HUD 聚焦 Smart Prompt Bar | 常规元素 `outline: 2px solid var(--sd-accent); outline-offset: 2px;`；Smart Prompt Bar 采用 §5.5.6 Spotlight 风格无框融合聚焦态（`.sd-prompt-input` 轻强调柔井 + 强调色微边框 + 柔和 `inset` 内焦点微光，外层 `.sd-prompt-bar:focus-within` 呈现精致 `1.5px` 细光环 + 柔和强调光晕） |
 | **Locked（已锁定锚点）** | 用户通过右键菜单、编辑模式圆标或拖拽自动锁定后 | **桌面常态不裸露常驻锁图标**，保持壁纸与卡片零视觉噪点；锁定状态在「右键上下文菜单（显示解除锁定/勾选）」与「编辑模式（左上角实心强调色锁圆标 + 强化轮廓）」中清晰呈现 |
+| **错峰入场与活桌面微反馈闭环（P2 Live Micro-Feedback）** | 桌面初次渲染、一键复制、进度/热度变化、本地端口在线监测 | · **坐标错峰入场（按渲染面分层）**：仅 `data-render-surface="mock"` 模式下，桌面小组件初次入场按网格坐标设置极轻阶梯延迟 **`min((x + y) * 24ms, 240ms)`**；**`data-render-surface="native"` 真机模式下严格禁用入场错峰延迟（固定 `0ms`）**，避免原生 `NSGlassEffectView` 于 `0ms` 现身而 Web 文字晚至 `240ms` 淡入造成「空玻璃闪帧」；`reducedMotion: true` 同样严格归零（`0ms`）；<br>· **统一复制微确认**：`dev_ports`（复制地址）、`inbox_dock`（复制路径）与 `quick_note`（复制便签）统一执行 **`1000ms` 翡翠绿对勾微确认反馈**，超时自动复原；<br>· **数值条平滑缓动**：`.sd-heat-fill` 与 `.sd-block-progress-fill` 启用 **`360ms cubic-bezier(0.22, 1, 0.36, 1)`** 宽度缓动（`reducedMotion: true` 禁用，`transition: none`）；<br>· **低扰动端口呼吸**：`dev_ports` 运行指示点呼吸周期调柔至 **`3200ms`**、峰值透明度压低至 **`0.35`**，降低视觉焦虑与后台 GPU 重绘功耗（`reducedMotion: true` 切为静态实心圆点） |
+
+#### 5.1.1 macOS 原生 Force Touch Haptics 触觉微反馈规范（零协议膨胀）
+
+为让桌面锚点落锁、卡片排布与 AI 桌面操作拥有如 Apple 原生组件般的物理触感闭环，原生层在 Bridge 命令执行成功路径上通过 `NSHapticFeedbackManager.defaultPerformer` 触发克制微震，**不新增任何 Bridge RPC 或事件 Schema 字段（零协议膨胀）**：
+
+| 触觉反馈档位 (`NSHapticFeedbackManager.FeedbackPattern`) | 触发条件（原生 Bridge 命令成功处理后） | 交互体感定位 |
+| :--- | :--- | :--- |
+| **`.alignment`**（精密磁吸对齐微震） | · `widget.setLocked`（锁定 / 解锁桌面锚点成功）<br>· `widget.updatePlacement`（编辑态拖拽落位、缩放吸附或右键切换 S/M/L 尺寸成功） | 传达网格磁吸与锚点落锁的利落刻度感 |
+| **`.generic` / `.levelChange`**（轻柔操作确认微震） | · `widget.archive`（收纳至历史抽屉成功，建议 `.generic`）<br>· `widget.restore`（从历史抽屉恢复成功，建议 `.levelChange`）<br>· `action.invoke`（打开目录/终端/URL/复制等快捷动作成功，建议 `.generic`）<br>· AI 对话执行 / 撤销 / 美化布局成功（`assistant.sendMessage`、`assistant.undoTurn`、`widget.submitPrompt` 完成落地，建议 `.levelChange` 或 `.generic`） | 确认高价值桌面动作与 AI 重排已稳定落盘 |
+
+- **无障碍与无头环境静默护卫**：当 macOS 系统开启减弱动态效果（`accessibilityDisplayShouldReduceMotion == true`，对应 `ThemeState.reducedMotion == true`），或进程运行于无头 CI / 单元测试环境时，触觉管理器必须**静默跳过触发**，严禁抛错、阻塞主线程或污染测试输出。
 
 ---
 
@@ -524,8 +579,8 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
    - `大`（`L`：默认 `4×3` 网格）
    - 点击即通过 `widget.updatePlacement` 按锚点避让约束更新目标尺寸并同步自动锁定。
 4. *— 分割线（仅当存在专属动作时渲染）—*
-5. **组件专属业务动作组（≤ 3 项，按模板动态展示）**：
-   - 如 `刷新数据`、`打开项目目录`、`复制地址`、`一句话微调…`（M1+）。
+5. **组件专属业务动作组（按卡片或行级目标动态展示）**：
+   - 支持卡片级与行级右键上下文动作（如项目行在编辑器 / iTerm2 / Finder 打开、端口行打开或复制地址、文件行 Quick Look 预览 / Finder 定位 / 复制路径、工作流主线直达、以及 `刷新数据` / `一句话微调…`）。
 6. *— 分割线 —*
 7. **生命周期组**：
    - `收纳至历史抽屉`（归档移除出当前桌面，保留于历史抽屉可恢复）。
@@ -543,7 +598,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **左上角锁定 / 解锁圆标** | **仅在编辑模式显示**；挂载于小组件外层容器（外层容器必须设 `overflow: visible`，内层内容容器独立以 `border-radius: 22px; overflow: hidden` 裁切，防止圆标被裁断）：<br>· 位置：`top: -9px; left: -9px; z-index: 10`<br>· 尺寸：视觉直径 **`24×24px`** 正圆（`border-radius: 9999px`），透明点击热区 **`28×28px`**<br>· **已锁定态**：实心 `var(--sd-accent)` 填充 + `12×12px` 锁定图标（`var(--sd-rt-accent-ink)`）+ `1.5px solid rgba(255,255,255,0.45)` 外环 + `0 2px 8px rgba(0,0,0,0.24)`<br>· **未锁定态**：Dark `rgba(44,46,54,0.84)` / Light `rgba(250,251,255,0.88)` + `1px` 细描边（Dark `rgba(255,255,255,0.22)` / Light `rgba(15,23,42,0.14)`）+ `12×12px` 开锁图标（`--sd-text-secondary`，Hover 转 `--sd-text-primary`） |
 | **右下角精致圆弧缩放手柄** | **仅在编辑模式显示**，贴合 `22px` 外圆角几何的同心圆弧指示柄（严禁使用生硬三角形斜线）：<br>· 交互热区：**`28×28px`** 锚定卡片右下角（`right: 0; bottom: 0`），光标 `nwse-resize`<br>· 视觉形态：SVG 90° 右下同心圆弧，半径 `12px`（内缩边缘 `6px`），`stroke-width: 2.5px; stroke-linecap: round; fill: none`<br>· 颜色：默认 Dark `rgba(255,255,255,0.52)` / Light `rgba(15,23,42,0.36)`；Hover 或缩放激活时切换为 `var(--sd-accent)` 且 `stroke-width: 3px`<br>· 缩放约束：最小尺寸 `2×2` 网格单元，最大不超过画布边界且不侵入已锁定锚点；拖拽结束调用 `widget.updatePlacement` 并自动上锁 |
 | **拖拽移动与缩放吸附预览框** | **仅在拖拽位置或缩放尺寸进行中显示**（静止编辑态不画满屏杂乱网格线）：<br>· 落位预览框：`border-radius: 22px`，`1.5px dashed color-mix(in srgb, var(--sd-accent) 60%, transparent)`，填充 `color-mix(in srgb, var(--sd-accent) 10%, transparent)`<br>· 被拖拽组件（`.sd-glass-regular.sd-widget-dragging`）：`scale(1.02)`，原生背板升级为 `.regular` 且 Web 层同步启用 §1.1 浮层面板磨砂遮蔽层（`blur(28px) saturate(185%)`，Light `rgba(246, 247, 251, 0.78)` / Dark `rgba(28, 30, 38, 0.78)`，`text-shadow: none`，防拖过其他卡片/沙箱 `<iframe>` 时文字混叠），松手吸附整数网格、恢复 `.sd-glass-subtle` 透明融合并自动锁定 |
-| **顶部居中极简双胶囊控制组（「AI 美化布局」+「完成」）** | **仅在编辑模式显示**，画布顶部水平居中，距顶部安全边 **`16px`**（`top: 16px`），两枚顶层 `.sd-glass-pill` 横向并排、间距 **`8px`**（均挂载真机 `NSGlassEffectView(.regular, cornerRadius: height / 2)` + Web §1.1 顶层胶囊磨砂遮蔽层，`height: 34px`，圆角 `9999px`）：<br>· **左侧「AI 美化布局」胶囊（`.sd-edit-beautify-pill`）**：水平内边距 **`14px`**，左侧配 `13×13px` 星芒图标（`SparklesIcon`，AI 靛蓝 `#8B89FF` / Light `#4F46E5`）+ `13px / 18px font-medium` 文案 **`AI 美化布局`**（`--sd-text-primary`）；边缘叠极轻 AI 靛蓝微光描边（`color-mix(in srgb, #5E5CE6 36%, var(--sd-glass-specular-border))`）；单击触发全局未锁定组件 4-4-4 Bento 美化排布与可视化美学审校闭环（严格绕开全部已锁定锚点），执行中进入 `busy` 禁用态防重复触发；<br>· **右侧「完成」胶囊（`.sd-edit-done-pill`）**：水平内边距 **`18px`**，最小宽度 **`76px`**，极简单词 **`完成`**（可选左侧 `13px` 对勾图标，间距 `6px`），`13px / 18px font-semibold`（`--sd-text-primary`，Hover 轻提亮，Active `scale(0.97)`） |
+| **顶部居中三胶囊控制组与主次层次（「AI 美化布局」+「完成」+「抽屉 (N)」）** | **仅在编辑模式显示**，画布顶部水平居中，距顶部安全边 **`16px`**（`top: 16px`），三枚顶层 `.sd-glass-pill` 横向并排、间距 **`8px`**（均挂载真机 `NSGlassEffectView(.regular, cornerRadius: height / 2)` + Web §1.1 **顶层胶囊磨砂遮蔽层** `alpha = 0.76`、`backdrop-filter: blur(28px) saturate(185%)`、`text-shadow: none`，`height: 34px`，圆角 `9999px`），以清晰三档视觉权重区分主次：<br>· **左侧「AI 美化布局」胶囊（`.sd-edit-beautify-pill`，智能特色入口）**：水平内边距 **`14px`**，左侧配 `13×13px` 星芒图标（`SparklesIcon`，AI 靛蓝 `#8B89FF` / Light `#4F46E5`）+ `13px / 18px font-medium` 文案 **`AI 美化布局`**（`--sd-text-primary`）；叠加克制靛紫微光边缘（`color-mix(in srgb, #5E5CE6 36%, var(--sd-glass-specular-border))`）；单击触发全局未锁定组件 4-4-4 Bento 美化排布与可视化美学审校闭环（严格绕开全部已锁定锚点），执行中进入 `busy` 禁用态防重复触发；<br>· **中间「完成」胶囊（`.sd-edit-done-pill`，主视觉焦点）**：水平内边距 **`18px`**，最小宽度 **`84px`**，通过**强调色镜面高光边**（`color-mix(in srgb, var(--sd-accent) 52%, var(--sd-glass-specular-border))` 与极轻强调微底光）+ **左侧 `13×13px` 强调色对勾图标**（`color: var(--sd-accent)`，间距 `6px`）+ **`13px / 18px font-semibold`** 主文案 **`完成`**（`--sd-text-primary`）强化为主视觉焦点（Hover 轻提亮，Active `scale(0.97)`）；<br>· **右侧「抽屉 (N)」胶囊（`.sd-edit-drawer-pill`，轻量化次级胶囊）**：水平内边距 **`13px`**，左侧可选 `13×13px` 收纳图标 + `13px / 18px font-medium` 文案 **`抽屉 (N)`**（常态 `--sd-text-secondary`，Hover 转 `--sd-text-primary`，数量 `(N)` 启用 `SF Mono tabular-nums`），保持克制低权重视觉边界，单击展开/收起历史收纳抽屉 |
 
 ---
 
@@ -551,7 +606,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 当用户在 HUD Smart Prompt Bar 提交需求或在编辑态点击「AI 美化布局」后，前端通过顶层悬浮进度胶囊（`.sd-prompt-status-pill`，高 `32px`，`padding: 0 14px`，圆角 `9999px`，启用 §1.1 顶层胶囊磨砂遮蔽层，严禁内部二次 `backdrop-filter`）呈现**四阶段可视化审校流转**，让用户清晰感知 AI 正在执行版式规划、离屏渲染审图与美学自动精修：
 
-- **定位规则**：HUD 态悬浮于 Smart Prompt Bar 正上方 `10px` 居中；编辑态执行「AI 美化布局」时悬浮于顶部双胶囊控制组正下方 `10px` 居中（独立上报热区、不遮挡两侧轨道核心组件）。
+- **定位规则**：HUD 态悬浮于 Smart Prompt Bar 正上方 `10px` 居中；编辑态执行「AI 美化布局」时悬浮于顶部三胶囊控制组正下方 `10px` 居中（独立上报热区、不遮挡两侧轨道核心组件）。
 - **结构组成**：左侧 **4 枚微型阶段节点**（`5×5px` 圆点，间距 `4px`：已完成实心 `--sd-success`、进行中脉冲 `--sd-accent`、精修中脉冲 `--sd-warning`、未到达低透灰 `rgba(148,163,184,0.35)`） + 中部 `12px / 16px font-medium` 阶段状态文案（`--sd-text-primary`） + 右侧可选**美学评分微胶囊**（`10.5px SF Mono font-semibold tabular-nums`，高 `18px`，圆角 `9999px`） + 胶囊底缘内嵌 **`2px` 分阶段确定性进度细条**（随阶段平滑推进宽度）。
 
 | 阶段序号 | 阶段名称 | `planner.status` 协议映射 / 进度条宽度 | 节点点阵态 | 标准文案与评分微胶囊 | 动效与退场 |
@@ -589,7 +644,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 │            │ │ │ 🔒 涉及 1 个已锁定组件：快捷便签      │ │  │            │
 │            │ │ │ [确认一并处理]  [保持锁定]            │ │  │            │
 │            │ │ └──────────────────────────────────────┘ │  │            │
-│            │ │ [92/100]  [↩ 撤销此次调整]               │  │            │
+│            │ │ [↩ 撤销此次调整]               [92/100] │  │            │
 │            │ └──────────────────────────────────────────┘  │            │
 │            └───────────────────────────────────────────────┘            │
 │                                  ↕ 10px                                 │
@@ -632,11 +687,16 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | :--- | :--- | :--- | :--- | :--- |
 | **用户气泡**<br>(`.sd-assistant-msg--user`) | 右对齐（`align-self: flex-end`）；**`max-width: 82%`**；内边距 `7px 11px`；圆角 **`12px`** | 底色 **`rgba(0, 98, 204, 0.12)`**；描边 `0.5px solid rgba(0, 98, 204, 0.28)` | 底色 **`rgba(64, 156, 255, 0.20)`**；描边 `0.5px solid rgba(64, 156, 255, 0.36)` | 正文 `13px / 19px font-normal --sd-text-primary`（极限反色壁纸对比度 Light 7.86:1 / Dark 6.30:1），`user-select: text; white-space: pre-wrap;` |
 | **助手气泡**<br>(`.sd-assistant-msg--assistant`) | 左对齐（`align-self: flex-start`）；**`max-width: 92%`**；内边距 `9px 11px`；圆角 **`12px`**；内部纵向间距 `7px` | 底色 **`rgba(15, 23, 42, 0.045)`**；描边 `0.5px solid rgba(15, 23, 42, 0.09)` | 底色 **`rgba(255, 255, 255, 0.06)`**；描边 `0.5px solid rgba(255, 255, 255, 0.12)` | 内含 4 段可选结构：① 工具步骤轨迹胶囊行；② 自然语言回复正文（**`13px / 19px --sd-text-primary`**，极限对比度 Light 8.30:1 / Dark 6.64:1，`user-select: text`）；③ 锁定组件二次确认卡（有 `pendingConfirmation` 时）；④ 底部操作栏 |
-| **底部操作栏**<br>(`.sd-assistant-msg-footer`) | `display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 2px;` | 同气泡内衬体系 | 同气泡内衬体系 | · **可选视觉评分徽章**（`visualScore !== null`）：直接复用 `.sd-review-score-badge`（高 `18px`，圆角 `9999px`，`10.5px SF Mono font-semibold tabular-nums`：`>= 82` 翡翠绿，`< 82` 中性柔透）；<br>· **「↩ 撤销此次调整」交互胶囊**（仅当 `canUndo == true` 时显示）：高 **`24px`**，`padding: 0 10px`，圆角 **`9999px`**，`11.5px / 15px font-medium --sd-text-primary`；Light 底 `rgba(15,23,42,0.06)` 描边 `0.5px solid rgba(15,23,42,0.14)`（Hover `0.11`）/ Dark 底 `rgba(255,255,255,0.09)` 描边 `0.5px solid rgba(255,255,255,0.18)`（Hover `0.15`）；点击调用 `assistant.undoTurn` 回滚该轮桌面变更并切为禁用微标「已撤销」防重复回滚 |
+| **底部操作栏**<br>(`.sd-assistant-msg-footer`) | `width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding-top: 2px;`（左右均衡分布） | 同气泡内衬体系 | 同气泡内衬体系 | · **左侧 —「↩ 撤销此次调整」交互胶囊**（仅当 `canUndo == true` 时显示）：高 **`24px`**，`padding: 0 10px`，圆角 **`9999px`**，`11.5px / 15px font-medium --sd-text-primary`；Light 底 `rgba(15,23,42,0.06)` 描边 `0.5px solid rgba(15,23,42,0.14)`（Hover `0.11`）/ Dark 底 `rgba(255,255,255,0.09)` 描边 `0.5px solid rgba(255,255,255,0.18)`（Hover `0.15`）；点击调用 `assistant.undoTurn` 回滚该轮桌面变更并切为禁用微标「已撤销」防重复回滚；<br>· **右侧 — 可选视觉评分徽章**（`visualScore !== null`，无撤销按钮时通过 `margin-left: auto` 靠右锚定）：直接复用 `.sd-review-score-badge`（高 `18px`，圆角 `9999px`，`10.5px SF Mono font-semibold tabular-nums`：`>= 82` 翡翠绿，`< 82` 中性柔透） |
 
 **工具步骤轨迹胶囊行（`.sd-tool-chip-row` + `.sd-tool-chip`）精确规格**：
 - 容器布局：`display: flex; flex-wrap: wrap; align-items: center; gap: 5px;`；
 - 单枚胶囊尺寸：高 **`20px`**，`padding: 0 8px`，圆角 **`9999px`**，内部 `gap: 5px`，**`11px / 14px`**（动作标签使用 `--sd-font-sans font-medium`，目标 ID / 组件数 / 格数 / 评分等技术数据使用 `--sd-font-mono tabular-nums`），严禁 `backdrop-filter` 与 `box-shadow`；
+- **壁纸工具专属图标保留（`ToolStepGlyph` / `ImageFileIcon`）**：完整保留 `main` 的壁纸生成替换工具（`generate_and_apply_wallpaper`）图标规范——在该工具胶囊的状态指示符与动作标签之间渲染 `10×10px` 线性相框图标（`ToolStepGlyph` 渲染 `ImageFileIcon`，零独立底框与模糊），其余工具维持原有状态圆点或琥珀锁标视觉；
+- **轻量化收束与警示外显规则（避免多步调用胶囊刷屏）**：
+  - **`running` 执行态**：实时展开呈现所有进行中的工具胶囊（`data-tool-status="running"`），让用户即时感知当前执行动作（含壁纸生成替换时的 `ToolStepGlyph` / `ImageFileIcon`）；
+  - **完成后 `completed` 步骤默认收束**：当执行结束且存在 **`>= 2` 条 `completed` 步骤**时，默认收束为一枚 **`20px` 高的可交互轻胶囊**（如 **`✓ 已完成 N 步 ▾`**，`button` 语义 + `aria-expanded`，零 `backdrop-filter`，单击即可展开/收起完整步骤明细并完整呈现含壁纸工具图标在内的每步胶囊，展开时箭头切为 `▴`）；仅存在 `1` 条 `completed` 步骤时直接展示单枚胶囊，不增加无谓折叠；
+  - **警示步骤始终外显**：所有 **`skipped_locked`**（琥珀锁标）与 **`failed`**（珊瑚红）警示胶囊不受收束影响，始终直接外显于轨迹行中，严格维持 **`height: 20px`** 并完整保留 **`data-tool-status`** 契约属性；
 - **数据映射与 4 种语义状态精确色板**（执行中实时监听 `assistant.progress` 的 `tool_running` / `tool_done` / `tool_skipped` / `tool_error` 渲染进度，终态收敛为 `assistant.sendMessage` 返回的 `toolCalls[].status`：`completed` / `skipped_locked` / `failed`；全员最坏反色壁纸对比度 ≥ 4.79:1，常规同色壁纸 ≥ 7:1）：
 
 | 工具步骤状态 | 状态指示符 | Light（底色 / `0.5px` 描边 / 文本） | Dark（底色 / `0.5px` 描边 / 文本） | `reducedTransparency: true` 实面（Light 底 / 字 · Dark 底 / 字） |
@@ -661,6 +721,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 | 升级维度 | 精确视觉与交互规范 |
 | :--- | :--- |
+| **Spotlight 风格无框融合输入态** | 消除「悬浮胶囊套硬框输入框」的双框割裂感，并保证焦点态清晰可辨：<br>· **`.sd-prompt-input` 失焦常态**：保持透明背景（`background: transparent`）、透明 `1px` 边框（`border: 1px solid transparent`）与无阴影（`box-shadow: none`），自然直融外层 Floating Pill；<br>· **`.sd-prompt-input` 聚焦态**：呈现极轻强调色柔井背景（如 `color-mix(in srgb, var(--sd-accent) 7%, transparent)`）、细腻强调色微边框（`1px solid color-mix(in srgb, var(--sd-accent) 34%, transparent)`）与柔和 `inset` 内焦点微光（`inset 0 0 0 1px color-mix(in srgb, var(--sd-accent) 14%, transparent), inset 0 1px 2px color-mix(in srgb, var(--sd-accent) 10%, transparent)`）；<br>· **外层 `.sd-prompt-bar:focus-within`**：升级为精致 **`1.5px` 细光环 + 柔和强调光晕**（如 `0 0 0 1.5px color-mix(in srgb, var(--sd-accent) 52%, transparent), 0 0 18px -2px color-mix(in srgb, var(--sd-accent) 26%, transparent)` 叠于外层既有内发光与投影之上）；<br>· **单层模糊与可辨焦点红线**：`.sd-prompt-input` 严格保持**零 `backdrop-filter`**，且聚焦态与失焦态的 `borderColor` 与 `boxShadow` 计算样式值必须**清晰可辨**（`reducedTransparency: true` 同步维持高对比聚焦边界） |
 | **多意图默认占位提示** | 默认态（无焦点锚定）：**`描述你想做的调整：移除多余组件、整理布局、设计或美化小组件…`**；<br>右键组件锚定微调态：若组件含历史需求则回显原需求提示，否则显示 `描述你想如何调整当前小组件的样式、内容或交互…` |
 | **4 类高频多意图快捷建议芯片** | 仅在 HUD 默认态且对话流未展开、非执行中、无错误条时展示于输入条正上方（复用顶层 `.sd-prompt-suggestion-chip`，高 `24px`，`padding: 3px 10px`，`11.5px / 16px`）：<br>1. **`仅保留时钟/清理`**（清理多余未锁定组件，精简桌面）<br>2. **`美化整理布局`**（按 4-4-4 Bento 规则重排并执行可视化审校）<br>3. **`设计模拟时钟`**（新建 Apple Liquid Glass 极简模拟时钟微组件）<br>4. **`检查桌面排版`**（只读诊断当前覆盖率、对齐与美学评分建议） |
 | **右键组件锚定胶囊（保留）** | 延续 `.sd-prompt-tweak-chip`（高 `24px`，圆角 `9999px`，强调色低透底 + `0.5px` 强调描边），左侧呈现 **`🎯 <组件名>`**（最长 `140px` 单行省略）+ 右侧 `16×16px` 清除按钮 `×`；与对话面板顶栏焦点微标实时同步 |
@@ -749,10 +810,11 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 为确保 AI 生成的自定义沙箱微组件天然拥有与内置组件一致的 Apple WidgetKit 级质感、彻底告别「套娃网页框 + 双重留白 + 单调粗暴排版」，`SandboxWidgetHost` 与 `sandboxDocument.ts` 必须严格执行以下三项硬规范：
 
-#### 6.2.1 强制 HTML 壳清洗与禁止双重留白
+#### 6.2.1 强制 HTML 壳清洗、禁止双重留白与单标题去重约定
 
 1. **冗余文档壳强制剥离**：组装 `srcdoc` 前必须清洗 AI 输出片段——剥离任意冗余 `<!DOCTYPE ...>`、`<html>` / `</html>`、`<head>` / `</head>` 与 `<body>` / `</body>` 标签包裹（保留其中合法的内联 `<style>` 与业务主体节点并注入宿主唯一 `<head>` 与 `<body>`），杜绝嵌套 `<html>` 导致样式失效或布局撑破。
 2. **禁止双重留白与外框套娃**：外层宿主卡片已经统一承载液态玻璃外壳与 `14px` 安全内边距，沙箱 `iframe` 内的 `html, body` 强制保持 `margin: 0; padding: 0; width: 100%; height: 100%; background: transparent;`，严禁在沙箱根容器额外施加全卡实色背景、`border-radius: 22px` 外框或 `>= 12px` 二次外圈 `padding` 造成内容缩水与双重边距。
+3. **沙箱组件单标题去重约定**：当沙箱 HTML 内部已自带标题/头部元素（例如内部文案匹配组件 `title`，或包含 `<h1>`–`<h3>`、语义头部标题容器如 `<header>` / 标题类名节点）时，外层宿主层（`SandboxWidgetHost` / 外层卡片外壳）**自动隐藏外层重复的 `eyebrow` 顶标**，彻底避免「外层顶标 + 沙箱内标题」双标题堆叠浪费垂直空间；当沙箱 HTML 未自带标题时，仍保留标准极轻 `eyebrow` 顶标以维持桌面卡片辨识度。
 
 #### 6.2.2 即插即用 Apple WidgetKit Bento CSS 工具类全表（全员强制 `backdrop-filter: none`）
 
@@ -811,7 +873,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 ## 8. 视觉验收红线清单（QA `tests/visual/` 与真机验收核验标准）
 
-QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心矩阵：**2 套外观（Dark / Light） × 3 类壁纸（Dark / Light / Vibrant） × 3 种分辨率（1440×900 / 1728×1117 / 2560×1440）** + **6 种交互态（桌面卡片悬浮放大 / 右键菜单展开 / 编辑模式双胶囊 / AI 美化分阶段反馈 / 悬浮对话助手面板展开与工具轨迹 / 锁定组件二次确认卡）** + **2 项无障碍降级态（`reducedTransparency` / `reducedMotion`）**，逐项核对以下 **20 条红线**（任意一条不通过即判定视觉验收失败）：
+QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心矩阵：**2 套外观（Dark / Light） × 3 类壁纸（Dark / Light / Vibrant） × 3 种分辨率（1440×900 / 1728×1117 / 2560×1440）** + **6 种交互态（桌面卡片悬浮放大 / 右键菜单展开 / 编辑模式三胶囊 / AI 美化分阶段反馈 / 悬浮对话助手面板展开与工具轨迹 / 锁定组件二次确认卡）** + **2 项无障碍降级态（`reducedTransparency` / `reducedMotion`）**，逐项核对以下 **24 条红线**（任意一条不通过即判定视觉验收失败）：
 
 1. **[双层原生融合分层原则 & 浮层磨砂遮蔽]** 真机 `native` 模式（`reducedTransparency: false`）下，**仅桌面底层小组件卡片（`.sd-glass-subtle`）**在 DOM 计算样式中满足 `background-color: rgba(0, 0, 0, 0)` 且 `backdrop-filter: none`，由底层 `NSGlassEffectView(.clear)` 独立呈现真实硬件折射、零双重发灰；叠加于小组件之上的浮层——右键菜单（`.sd-context-menu`）、历史抽屉（`.sd-history-drawer`）、悬浮对话助手面板（`.sd-assistant-thread`）、拖拽提升态 `.sd-glass-regular` 与顶层悬浮胶囊（`.sd-glass-pill`）——在 **`native` 与 `mock` 模式下**（`reducedTransparency: false`）均具备有效 `backdrop-filter`（`blur(28px) saturate(185%)`）与高可读磨砂遮蔽底色（右键菜单 `alpha >= 0.80`，浮层抽屉/对话面板/拖拽提升卡/顶层胶囊 `alpha >= 0.74`）且 `text-shadow: none`，覆盖密集小组件文字或沙箱 `<iframe>` 时零文字穿透与混叠；全 DOM 巡检确认任意玻璃卡片、悬浮对话面板与悬浮胶囊内部子元素保持零嵌套 `backdrop-filter`；浏览器 `mock` 亮色浅壁纸场景下，桌面底层卡片清玻璃基色不透明度 `<= 0.20`（饱和度统一 `175%`），壁纸纹理清晰可见、不呈乳白网页卡。
 2. **[桌面态极度纯净]** 桌面常态（`desktop`）画布除小组件本身外，**零调试状态条、零亮度/模式遥测胶囊、零全局刷新条**；真机模式不出现 `MockPreviewBar`。
@@ -822,17 +884,21 @@ QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心
 7. **[镜面高光与同心圆角几何]** Retina `@2x` 截图放大核验：外层小组件 `22px`、右键菜单 `14px`（内边距 `6px`）、英雄内衬/Bento 瓷砖 `12px`、行卡 `10px`、行项/徽标 `8px`、胶囊 `9999px` 严格共圆心，1px 镜面描边无锯齿断角；亮色配纯白壁纸时 `0.5px` 冷灰微环清晰可见、边缘不融化。
 8. **[全壁纸对比度 ≥ 4.5:1]** Dark/Light × Dark/Light/Vibrant 全部 6 组壁纸场景下，六类微染模块与中性卡片的主文本、次文本、顶栏状态微胶囊及 8 档框架微标签经合成区域取色计算对比度均 **≥ 4.5:1**，无荧光渗色与吞字现象。
 9. **[右键上下文菜单达标与零穿透遮蔽]** 菜单（`.sd-context-menu`）宽度严格为 `188px`、圆角 `14px`、项高 `26px`、内边距 `6px`，包含「编辑桌面…」「锁定/解除锁定」「小/中/大（带激活勾选）」「专属动作」「收纳」分组与清晰 `1px` 分割线；在 `native` 与 `mock` 模式下（`reducedTransparency: false`）均具备有效 `backdrop-filter: blur(28px) saturate(185%)` 与高可读磨砂遮蔽底色（`alpha >= 0.80`），保留内发光斜角与多层环境投影且 `text-shadow: none`（`reducedTransparency: true` 降级为 Light `#FAFAFC` / Dark `#242428` 100% 不透明实面且 `backdrop-filter: none`），覆盖密集小组件文字或沙箱 `<iframe>` 时零文字穿透与混叠；Hover 呈系统强调色高亮；在屏幕四角右键触发时自动向内翻转不裁切出屏。
-10. **[编辑模式双胶囊与交互达标]** 进入编辑模式后无全屏黑幕；卡片呈现柔和强调轮廓；左上角出现未被裁切的 `24×24px` 锁定/解锁圆标（锁定态实心强调色）；右下角出现贴合 `22px` 弧度的精致圆弧缩放手柄（`28×28px` 热区）；顶部居中 `top: 16px` 并排显示高度 `34px` 的「AI 美化布局」与「完成」双胶囊（间距 `8px`，均启用顶层胶囊磨砂遮蔽层）；拖拽/缩放时仅显示 `22px` 圆角吸附虚框；退出编辑态后所有编辑控件瞬间归零恢复纯净桌面。
+10. **[编辑模式三胶囊主次层次与交互达标]** 进入编辑模式后无全屏黑幕；卡片呈现柔和强调轮廓；左上角出现未被裁切的 `24×24px` 锁定/解锁圆标（锁定态实心强调色）；右下角出现贴合 `22px` 弧度的精致圆弧缩放手柄（`28×28px` 热区）；顶部居中 `top: 16px` 并排显示高度 `34px` 的「AI 美化布局」「完成」「抽屉 (N)」三胶囊（间距 `8px`，统一启用顶层胶囊磨砂遮蔽层 `alpha = 0.76`），主次清晰：左「AI 美化布局」叠克制靛紫微光边缘、中「完成」强化为主视觉焦点（强调色镜面高光边 + 强调色对勾图标 + `font-semibold`）、右「抽屉 (N)」保持轻量化次级胶囊；拖拽/缩放时仅显示 `22px` 圆角吸附虚框；退出编辑态后所有编辑控件瞬间归零恢复纯净桌面。
 11. **[排版截断与等宽防抖]** Git 变更数、端口号、文件体积、美学评分与时间戳均渲染为 `SF Mono` + `tabular-nums`，数值位数变动时相邻元素零水平跳动；超长文本严格单行省略或限行截断，不撑破卡片边界。
-12. **[沙箱微组件 Bento 工具类注入与壳清洗]** 沙箱 `iframe` 自动消费 19 项 `--sd-*` Token 及 8 个 Bento CSS 工具类（`.sd-bento-grid` / `.sd-bento-tile` / `.sd-hero-value` / `.sd-sub-label` / `.sd-accent-pill` / `.sd-status-dot` / `.sd-progress-track` / `.sd-progress-fill`），强制剥离冗余 `<!DOCTYPE>/<html>/<body>` 嵌套，禁止双重留白与纯色网页框，暗/亮切换零滞后。
+12. **[沙箱微组件 Bento 工具类注入、壳清洗与单标题去重]** 沙箱 `iframe` 自动消费 19 项 `--sd-*` Token 及 8 个 Bento CSS 工具类（`.sd-bento-grid` / `.sd-bento-tile` / `.sd-hero-value` / `.sd-sub-label` / `.sd-accent-pill` / `.sd-status-dot` / `.sd-progress-track` / `.sd-progress-fill`），强制剥离冗余 `<!DOCTYPE>/<html>/<body>` 嵌套，禁止双重留白与纯色网页框，暗/亮切换零滞后；当沙箱 HTML 内部自带标题/头部元素时宿主层自动隐藏外层重复 `eyebrow` 顶标，未自带标题时仍保留标准 `eyebrow`。
 13. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为 100% 不透明微染实面（含对话面板 `#FAFAFC` / `#242428` 及内衬气泡/确认卡实面）且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时关闭一切缩放变换、端口呼吸、审校与对话工具脉冲、对话面板弹簧缩放及 AI 扫光动画，仅保留柔和边框与透明度变化；全 DOM 巡检确认任意玻璃卡片与对话面板内部子元素（含英雄内衬、行卡、微胶囊、Bento 瓷砖、消息气泡、`.sd-tool-chip`、`.sd-locked-confirm-card` 及嵌套 `.sd-glass-pill`）零嵌套 `backdrop-filter`。
 14. **[4-4-4 黄金 Bento 构图与反锯齿对齐]** 默认 12×8 布局总占位严格 `<= 36` 格（`<= 38%` 覆盖率），左轨 `w-project-pods (0,0,4×3)` + `w-context-brief (0,3,4×2)` 齐平 `col 0..3`，右轨 `w-dev-ports (8,0,4×2)` + 双联方砖 `w-inbox-dock (8,2,2×2)` & `w-quick-note (10,2,2×2)` 齐平 `col 8..11`，彻底无 `col 8→9→10` 锯齿错位、无 1 格孤缝，中央焦点区 `col 4..7 × row 2..5` 保持 100% 净空。
-15. **[五大组件与通用积木反单调富质感达标]** 在 `1440×900` 最小基准屏下核验：① `project_pods` 具备顶栏状态胶囊、首条 Spotlight 英雄卡（`30×30` 渐变蓝徽标 + `14px` 粗体 + 热度微条）与次级行且底部无大块空洞；② `dev_ports` 具备在线计数呼吸胶囊、大号等宽 `:5173`、柔和行卡与 8 档框架差异化彩色微标签；③ `context_brief` 具备来源微光胶囊、左侧 `2.5px` 渐变流光竖条，且在 `h=2` 紧凑态底部始终呈现 2 列可点击 Bento 主线微卡芯片；④ `inbox_dock` 具备数量微标、`26×26` 分类彩色渐变徽标与两行信息，在 `2×2` 窄宽下零裁切且悬浮顺畅显示操作浮囊；⑤ `quick_note` 具备暖金渐变顶带 + 便签徽标 + 一键复制微钮 + 暖色内衬正文区；⑥ `blocks` 具备 AI 靛蓝微染、图标标题、`metric` 柔光瓷砖、`progress` 流光进度条与 `horizontal` 等宽 Bento 网格。
+15. **[五大组件与通用积木反单调富质感达标]** 在 `1440×900` 最小基准屏下核验：① `project_pods` 具备顶栏状态胶囊、首条 Spotlight 英雄卡（`30×30` 渐变蓝徽标 + `14px` 粗体 + 热度微条）与次级行且底部无大块空洞；② `dev_ports` 具备在线计数呼吸胶囊（柔和 `3200ms` 周期、峰值透明度 `0.35`）、大号等宽 `:5173`、柔和行卡、8 档框架差异化彩色微标签及复制地址 `1000ms` 翡翠绿对勾微确认；③ `context_brief` 具备来源微光胶囊、左侧 `2.5px` 渐变流光竖条（AI 聚焦更新时触发单次星云微光扫过，`reducedMotion: true` 禁用）、摘要下方紧凑上下文元信息行（`SF Mono tabular-nums` 更新时间与主线数微标）衔接底部常驻 2 列 Bento 主线芯片，消除 `4×2` 中段断层；④ `inbox_dock` 具备数量微标、`26×26` 分类彩色渐变徽标与两行信息，在 `2×2` 窄宽下零裁切、悬浮顺畅显示操作浮囊，且复制路径具备 `1000ms` 翡翠绿对勾微确认；⑤ `quick_note` 采用全出血去套框设计（豁免外层 `14px` 宿主内边距 `p-0`），`32px` 高暖金渐变顶带（`.sd-note-header-band`，水平内边距 `14px`，编辑模式下左侧适当留白避让左上角 `24px` 锁圆标）与暖色内衬正文区直接贴合外层 `22px` 圆角边缘，外层 `.sd-glass-card::before` 置 `z-index: 2` 确保 1px 镜面高光边不被全出血顶带遮盖，一键复制微钮触发 `1000ms` 翡翠绿对勾确认；⑥ `blocks` 具备 AI 靛蓝微染、图标标题、`metric` 柔光瓷砖、`progress` 流光进度条与 `horizontal` 等宽 Bento 网格。
 16. **[五维 100 分美学评审门禁]** 确定性评分器（`LayoutAestheticEvaluator`）与多模态 `Vision Critic` 严格按 `25 / 20 / 20 / 20 / 15` 权重计算总分；默认 4-4-4 布局得分 `>= 90`；任何 `< 82` 分或命中 P0 缺陷的候选方案必须自动进入精修循环（最多 2 轮）且绝不侵犯已锁定锚点。
 17. **[HUD / 编辑态分阶段审校反馈]** 触发生成或点击「AI 美化布局」后，顶层状态胶囊清晰依次展示「构思版式 → 离屏渲染可视化审校 → （如触发）评分与自动精修 → 验证通过评分提示」四阶段节点、确定性进度条与 `SF Mono tabular-nums` 评分微胶囊，终态停留 `2400ms` 后平滑淡出。
 18. **[悬浮对话助手面板磨砂遮蔽、原生热区与空间视野]** `.sd-assistant-thread` 严格锚定于 `SmartPromptBar` 正上方 `10px` 居中，同宽 `max-width: 680px`、`max-height: min(44vh, 360px)` 且内部独立纵向滚动，桌面视口上方始终保留 ≥ 56% 净空视野让用户实时观察组件重排；启用 Web Frosted Occlusion Shield（Light `rgba(246,247,251,0.78)` / Dark `rgba(28,30,38,0.78)`，`backdrop-filter: blur(28px) saturate(185%)`，外圆角 `22px`，`text-shadow: none`），DOM 节点准确挂载 `data-hit-region="true"`、`data-hit-id="sd-assistant-thread"`、`data-corner-radius="22"`、`data-glass-style="regular"`；全面板内部所有气泡、`.sd-tool-chip`、`.sd-locked-confirm-card` 与按钮计算样式均满足 `backdrop-filter: none` 与 `box-shadow: none`。
-19. **[对话消息层次、4 态工具步骤胶囊、撤销与锁定二次确认卡]** 紧凑顶栏含 `SparklesIcon 13px` + `AI 桌面助手`（`12px semibold`）+ 可选焦点微标及右侧 `24px` 高「新对话」「收起」胶囊；用户气泡右对齐（`max-width: 82%`，圆角 `12px`，强调色低透底 Light `0.12` / Dark `0.20`），助手气泡左对齐（`max-width: 92%`，圆角 `12px`，中性柔透底 Light `0.045` / Dark `0.06`，正文 `13px / 19px`）；`.sd-tool-chip` 高 `20px`、`11px SF Pro + SF Mono` 准确区分 `running`（脉冲强调点）、`completed`（翡翠绿）、`skipped_locked`（琥珀锁标）、`failed`（珊瑚红）4 态且全壁纸对比度 ≥ 4.5:1；`canUndo == true` 时底部操作栏呈现 `24px` 高「↩ 撤销此次调整」胶囊并支持回滚；存在 `pendingConfirmation` 时展示圆角 `10px` 暖琥珀 `.sd-locked-confirm-card`（Light `rgba(255,159,10,0.10)` / Dark `rgba(255,159,10,0.14)`，描边 `0.5px solid rgba(255,159,10,0.34)`），内含锁图标、涉锁组件名列表与对比度 ≥ 4.5:1 的「确认一并处理」「保持锁定」双胶囊按钮。
+19. **[对话消息层次、4 态工具步骤轨迹轻量化、壁纸工具图标、撤销与锁定二次确认卡]** 紧凑顶栏含 `SparklesIcon 13px` + `AI 桌面助手`（`12px semibold`）+ 可选焦点微标及右侧 `24px` 高「新对话」「收起」胶囊；用户气泡右对齐（`max-width: 82%`，圆角 `12px`，强调色低透底 Light `0.12` / Dark `0.20`），助手气泡左对齐（`max-width: 92%`，圆角 `12px`，中性柔透底 Light `0.045` / Dark `0.06`，正文 `13px / 19px`）；`.sd-tool-chip` 高 `20px`、`11px SF Pro + SF Mono` 准确区分 `running`（脉冲强调点）、`completed`（翡翠绿）、`skipped_locked`（琥珀锁标）、`failed`（珊瑚红）4 态并完整保留 `data-tool-status` 属性与全壁纸对比度 ≥ 4.5:1，同时保留 `main` 的壁纸生成替换工具图标（`ToolStepGlyph` 渲染 `10×10px` `ImageFileIcon`）；其中 `running` 态实时展开、完成后 `>= 2` 条 `completed` 步骤默认收束为 `20px` 高可展开/收起轻胶囊（如 `✓ 已完成 N 步 ▾`，展开后完整展示含壁纸图标在内的步骤明细），`skipped_locked` 与 `failed` 警示胶囊始终直接外显；消息底栏 `.sd-assistant-msg-footer` 采用左右分布（`justify-content: space-between`），左放 `24px` 高「↩ 撤销此次调整」胶囊、右放美学评分徽章；存在 `pendingConfirmation` 时展示圆角 `10px` 暖琥珀 `.sd-locked-confirm-card`（Light `rgba(255,159,10,0.10)` / Dark `rgba(255,159,10,0.14)`，描边 `0.5px solid rgba(255,159,10,0.34)`），内含锁图标、涉锁组件名列表与对比度 ≥ 4.5:1 的「确认一并处理」「保持锁定」双胶囊按钮。
 20. **[多意图 SmartPromptBar、`Esc` 分层退出与对话无障碍降级]** `SmartPromptBar` 展示多意图默认占位文案与 4 类高频建议芯片（仅保留时钟/清理、美化整理布局、设计模拟时钟、检查桌面排版），右键微调保留 `🎯 <组件名>` 锚定胶囊；`Esc` 严格按「菜单 → 抽屉 → 收起对话面板 → 取消微调锚定 → 退出编辑态 → 退出 HUD」分层退出，绝不误清空会话；`reducedTransparency: true` 下对话面板切为 Light `#FAFAFC` / Dark `#242428` 实面且气泡、确认卡与工具胶囊实面对比度全员 **≥ 6:1**、零 `backdrop-filter`；`reducedMotion: true` 下取消面板展开弹簧缩放、气泡位移动画与 `running` 工具胶囊脉冲，仅保留 `120ms linear` 纯透明度淡入淡出。
+21. **[Cursor-Reactive Specular Rim 与 `mock` 态极轻光学质感]** 悬停 `.sd-glass-card` 时通过 rAF 更新 `--sd-ptr-x / --sd-ptr-y` 并标注 `data-pointer-active="true"`，在 1px `::before` 镜面遮罩层叠加克制局部径向高光（`radial-gradient(220px circle at ...)`），`native` 与 `mock` 双模式通用且绝不破坏 `native` 桌面底层卡片零 Web 底色/模糊/阴影红线；`reducedMotion: true` 或 `reducedTransparency: true` 时全面禁用。仅在 `mock` 且 `reducedTransparency: false` 下叠加内联 SVG 微噪点（`fill-opacity <= 0.03`）及带 `tintColor` 的 Subtle 卡片外投影微色环境辉（常态 `color-mix(in srgb, var(--sd-widget-tint) 10%, transparent)`、悬停柔和加强）；`native` 态与 `reducedTransparency: true` 严格不生效。
+22. **[Spotlight 无框融合 Smart Prompt Bar 焦点可辨性与零嵌套模糊]** `.sd-prompt-input` 失焦常态透明背景、透明 `1px` 边框与零阴影，直融外层 Floating Pill；聚焦时呈现极轻强调色柔井、细腻强调色微边框（`color-mix(in srgb, var(--sd-accent) 34%, transparent)`）与柔和 `inset` 内焦点微光，外层 `.sd-prompt-bar:focus-within` 升级为精致 `1.5px` 细光环 + 柔和强调光晕；DOM 计算样式核验 `.sd-prompt-input` 始终 `backdrop-filter: none`，且聚焦/失焦的 `borderColor` 与 `boxShadow` 明显不同、清晰可辨。
+23. **[P2 活桌面错峰入场、统一复制确认与平滑进度缓动]** 仅 `data-render-surface="mock"` 模式下，桌面小组件初次入场按网格坐标应用 `min((x + y) * 24ms, 240ms)` 阶梯延迟；**`data-render-surface="native"` 真机模式与 `reducedMotion: true` 均严格禁用卡片入场错峰延迟（固定 `0ms`）**，杜绝原生 `NSGlassEffectView` 0ms 现身而文字晚 240ms 淡入的空玻璃闪帧；`dev_ports`（复制地址）、`inbox_dock`（复制路径）与 `quick_note`（复制便签）统一具备 `1000ms` 翡翠绿对勾微确认反馈；`.sd-heat-fill` 与 `.sd-block-progress-fill` 启用 `360ms cubic-bezier(0.22, 1, 0.36, 1)` 宽度缓动（`reducedMotion: true` 禁用）；`dev_ports` 端口呼吸点周期为 `3200ms`、峰值透明度 `0.35`（`reducedMotion: true` 停用呼吸）。
+24. **[P2 macOS 原生 Force Touch Haptics 与设置窗口打磨]** 原生 Bridge 处理 `widget.setLocked` 与 `widget.updatePlacement` 成功时触发 `.alignment` 触控板微震，处理 `widget.archive`、`widget.restore`、`action.invoke` 及 AI 对话/美化布局成功时触发 `.generic` / `.levelChange` 微震（零新增协议字段；`reducedMotion: true` 或无头测试环境静默跳过）；原生设置窗口侧边栏选中指示采用 SwiftUI `matchedGeometryEffect` 平滑滑动（`reducedMotion: true` 切为 `120ms linear` 淡入淡出），系统权限页 Hero 进度环 `X/Y` 与标题数字启用 `.contentTransition(.numericText())` 平滑数字过渡。
 
 ---
 
@@ -864,7 +930,8 @@ QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心
    - 交互态：
      - 常态：`background: clear`，主文本色；
      - Hover：Light `rgba(15, 23, 42, 0.05)` / Dark `rgba(255, 255, 255, 0.07)`；
-     - 选中（Key Window 激活）：实心系统强调色 `Color.accentColor` 填充 + `#FFFFFF` 文本（方标外缘保留 `0.5pt rgba(255,255,255,0.35)` 高光边确保蓝底清晰分离）；窗口非激活态回退为中性柔灰（Light `rgba(15,23,42,0.10)` / Dark `rgba(255,255,255,0.12)`）+ 主文本色。
+     - 选中（Key Window 激活）：实心系统强调色 `Color.accentColor` 填充 + `#FFFFFF` 文本（方标外缘保留 `0.5pt rgba(255,255,255,0.35)` 高光边确保蓝底清晰分离）；窗口非激活态回退为中性柔灰（Light `rgba(15,23,42,0.10)` / Dark `rgba(255,255,255,0.12)`）+ 主文本色；
+     - **选中指示平滑滑动**：选中背景胶囊/圆角背板使用 SwiftUI **`matchedGeometryEffect`** 实现跨行平滑滑动切换；当开启 **`reducedMotion: true`** 时禁用几何位移动效，切换为 **`120ms linear`** 纯透明度淡入淡出。
 3. **系统权限未授权数字微徽章**（仅挂于「系统权限」导航行右侧，计数 `== 0` 时隐藏）：
    - 几何：最小宽 `18pt` × 高 `16pt`，水平内边距 `5pt`，圆角 `9999pt`，`10.5pt SF Mono semibold tabular-nums`；
    - 语义色：缺失必需/核心权限（如辅助功能或被拒绝权限）使用系统红（Light `#D92D20` / Dark `#FF453A`，字 `#FFFFFF`）；仅可选联动待授权使用琥珀色（Light `#D97706` 字 `#FFFFFF` / Dark `#FF9F0A` 字 `#1C1C1F`，保证对比度 ≥ 4.5:1）；选中行上统一使用反白高对比微徽章（底 `rgba(255,255,255,0.24)` + 字 `#FFFFFF`）。
@@ -954,6 +1021,13 @@ QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心
    - 行 1（默认编辑器）：`26×26pt` 靛蓝方标（`chevron.left.forwardslash.chevron.right`）+ 标题「默认编辑器」与副标题「从活跃项目舱一键打开代码目录」+ 右侧紧凑 `Picker`（宽 `156pt`）；
    - *`0.5pt` 内缩分割线（leading `52pt`）*
    - 行 2（HUD 全局快捷键）：`26×26pt` 石墨灰方标（`command`）+ 标题「HUD 快捷唤起」与副标题「在任意应用上方呼出智能指令栏」+ 右侧 **`HotKeyKeycapView`**（物理质感微凸键帽组如 `[⌥] [Space]`）。
+4. **启动与静默隐身控制卡片**（区块头：`启动与隐私控制`，`SettingsGroupCard`，行间 `0.5pt` 内缩分割线 `leading: 52pt`）：
+   - 行 1（登录时自动启动）：`26×26pt` 翡翠渐变方标 + 右侧 `.toggleStyle(.switch)` 开关（异常或需审批时于下方内联展示轻量状态提示行）；
+   - 行 2（一键静默隐身快捷键）：`26×26pt` 隐私方标 + 右侧 **`HotKeyKeycapView`** 键帽组合与自定义弹出配置；
+   - 行 3（屏幕镜像自动静默隐身）：`26×26pt` 方标 + 副标题「投屏或屏幕镜像时自动隐藏桌面画布保护隐私」+ 右侧 `.toggleStyle(.switch)` 开关。
+5. **多显示器布局卡片**（区块头：`多显示器布局`，`SettingsGroupCard`，行间 `0.5pt` 内缩分割线 `leading: 52pt`）：
+   - 行 1（桌面画布显示器）：`26×26pt` 蓝调显示器方标 + 右侧紧凑 `Picker` 选择画布锚定屏幕；
+   - 行 2（HUD 跟随鼠标所在屏幕）：`26×26pt` 方标 + 右侧 `.toggleStyle(.switch)` 开关。
 
 #### 9.3.2 分页 2：`本地感知`（Local Perception）
 
@@ -978,8 +1052,8 @@ QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心
 页面按以下 **1 枚 Hero 卡 + 4 大分区** 自上而下排布：
 
 1. **顶部「权限就绪度 Hero 卡」**（`SettingsGroupCard`，内边距 `16pt`，叠加隐私蓝柔光 `rgba(10,132,255,0.06)`）：
-   - 左侧：**`54×54pt` 环形进度指示器**（线宽 `5pt`，圆头 `lineCap: .round`，槽底 Light `rgba(15,23,42,0.08)` / Dark `rgba(255,255,255,0.10)`，进度弧线全部就绪 `#34C759` / 常规 `#0A84FF → #5AC8FA` / 缺核心项 `#FF9F0A`，环心 `13pt SF Mono semibold tabular-nums` 显示 `X/Y`；同步可配底部 `4pt` 横向细进度条或保持单环形焦点避免重复）；
-   - 中部：标题 `15pt semibold` **`已就绪 X / Y 项`**（全满时显示「系统权限已全部就绪」；数字 `SF Mono tabular-nums`）+ 次行 `11.5pt secondary` 简明说明「提前完成授权可避免自动感知、终端跳转与文件预览过程中频繁弹出 macOS 权限提示框」；
+   - 左侧：**`54×54pt` 环形进度指示器**（线宽 `5pt`，圆头 `lineCap: .round`，槽底 Light `rgba(15,23,42,0.08)` / Dark `rgba(255,255,255,0.10)`，进度弧线全部就绪 `#34C759` / 常规 `#0A84FF → #5AC8FA` / 缺核心项 `#FF9F0A`，环心 `13pt SF Mono semibold tabular-nums` 显示 `X/Y` 并启用 SwiftUI **`.contentTransition(.numericText())`** 平滑数字过渡；同步可配底部 `4pt` 横向细进度条或保持单环形焦点避免重复）；
+   - 中部：标题 `15pt semibold` **`已就绪 X / Y 项`**（全满时显示「系统权限已全部就绪」；动态数字采用 `SF Mono tabular-nums` 并同步启用 **`.contentTransition(.numericText())`** 平滑数字过渡，`reducedMotion: true` 禁用滚转改瞬时更新）+ 次行 `11.5pt secondary` 简明说明「提前完成授权可避免自动感知、终端跳转与文件预览过程中频繁弹出 macOS 权限提示框」；
    - 右侧操作按钮组（横向间距 `8pt`）：
      - 主按钮 **`一键引导授权`**（实心系统强调色胶囊，高 `28pt`，水平内边距 `14pt`，`12pt semibold`，`#FFFFFF` 字；全部就绪时切为禁用态「已全部就绪」；点击后按「必需 → 推荐 → 已运行联动应用」顺序逐步引导下一项未授权权限，单次仅引导 1 项）；
      - 次按钮 **`重新检测`**（高 `28pt`，玻璃/次级胶囊，`arrow.clockwise` 图标；检测中平滑旋转，`reducedMotion: true` 切换静态文案「检测中…」）。
@@ -1049,7 +1123,10 @@ QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心
    - **动态微缩壁纸层**：依据实时 `ThemeState`（`appearance` / `wallpaperTone` / `wallpaperLuminance` / `accentColor`）渲染匹配明暗与色温的多段渐变微缩壁纸（Dark 深海靛、Light 柔雾天青、Vibrant 鲜明霞光渐变，并随 `wallpaperLuminance` 动态叠加亮度调节）；
    - **顶部微缩菜单栏**（高 `14pt` 半透明横条）+ **中部 4-4-4 微缩 Liquid Glass 小组件群**（左 2 卡 + 右 2 卡，圆角 `8pt`，呈现蓝标项目舱、紫竖条简报、翡翠绿点端口与暖金顶带便签；实时联动 `accentColor` 高亮边及 `reducedTransparency` 透/实切换）；
    - **左下角实时主题角标胶囊**（高 `22pt`，`11pt SF Mono tabular-nums`）：如 `深色 · dark · L 0.24`，零额外配置即可肉眼校验系统联动效果。
-2. **实时外观与系统状态分组卡片**（区块头：`实时系统联动状态`）：
+2. **AI 智能壁纸搭配分组卡片（`AppearanceWallpaperCard`）**（`SettingsGroupCard`，位于 Hero 预览卡与实时系统联动状态卡之间，零嵌套重模糊）：
+   - 行 1（自动生图替换壁纸开关）：`26×26pt` AI 星云渐变方标（`wand.and.stars`）+ 标题与副标题「美化终检发现壁纸与桌面不搭配时自动生图替换」+ 右侧 `.toggleStyle(.switch)` 开关；
+   - 条件行 2（恢复上一张壁纸 / 状态提示）：存在可回滚的上一张壁纸记录时，以 `0.5pt` 内缩分割线衔接展示 `26×26pt` 天青方标（`arrow.uturn.backward.circle.fill`）+ 一键「恢复上一张」次级胶囊钮；无回滚记录但存在近期生图/恢复提示时展示轻量内联提示行。
+3. **实时外观与系统状态分组卡片**（区块头：`实时系统联动状态`）：
    - 行 1（外观模式）：`浅色` / `深色`（实时跟随 macOS 系统外观）+ 图标胶囊；
    - 行 2（壁纸色调与亮度）：语义色调标签（`深色` / `浅色` / `鲜艳`）+ **壁纸亮度可视化条**（宽 `110pt` × 高 `6pt`，圆角 `9999pt`，左黑右白渐变槽 + 当前 `wallpaperLuminance` 白色描边指示圆点）+ `SF Mono tabular-nums` 亮度值（如 `0.24`）；
    - 行 3（系统强调色）：`14×14pt` 圆形实色色块（带 `0.5pt` 对比微描边）+ `SF Mono` Hex 色值；
@@ -1094,8 +1171,8 @@ QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心
 ### 9.5 原生设置窗口视觉验收核验要点（衔接第 8 节）
 
 1. **[窗口尺寸与无标题栏融合]** 默认 `780 × 600pt`、最小 `700 × 520pt` 可缩放；隐藏原生标题文本且透明标题栏全高融入双栏内容区；左侧 `212pt` 顶部预留 `38pt` 不遮挡交通灯；空白处可顺畅拖动窗口。
-2. **[侧边栏与 6 分页色标]** 左侧展示品牌微头 + 实时状态点 + 主分组 5 项 + `0.5pt` 分割线 + `开发者诊断`；6 枚 `22×22pt` Apple 彩色渐变方标与顶栏 `28×28pt` 方标严格匹配 §9.1.3 色值；「系统权限」未授权数字徽章实时反映缺失数且全部就绪后自动隐藏。
+2. **[侧边栏与 6 分页色标及平滑滑动]** 左侧展示品牌微头 + 实时状态点 + 主分组 5 项 + `0.5pt` 分割线 + `开发者诊断`；6 枚 `22×22pt` Apple 彩色渐变方标与顶栏 `28×28pt` 方标严格匹配 §9.1.3 色值；「系统权限」未授权数字徽章实时反映缺失数且全部就绪后自动隐藏；侧边栏选中指示使用 SwiftUI `matchedGeometryEffect` 平滑滑动切换（`reducedMotion: true` 退化为 `120ms linear` 纯透明度淡入淡出）。
 3. **[单层材质与控件规范]** Grouped Inset 卡片（圆角 `12pt`、`0.5pt` 描边）内部零嵌套重模糊；`SettingsRow` 内缩分割线精确对齐文字起点（有 `26pt` 图标时 `52pt`）；`HotKeyKeycapView` 呈真实物理微凸键帽（圆角 `6pt`、底部 `1pt` 影）。
-4. **[系统权限页零弹窗轰炸与自动刷新]** 打开 `系统权限` 页绝不自动弹出任何系统确认框；具备 Hero 就绪度进度环 + 四大分区 + AppleEvents 五态胶囊及对应智能按钮 + 完全磁盘访问 3 步指引与目录覆盖联动；从 macOS 系统设置返回窗口时自动无感刷新全部状态。
-5. **[全六页核心视觉要素齐全]** `通用`（Hero 卡 + 蓝标工作区 + 键帽）、`本地感知`（状态条 + 4+2 分组 + 权限直达提示）、`AI 模型`（2×2 路由卡 + 健康卡 `ProgressView` + 折叠 CLI + 模型胶囊标签栏 + Keychain 卡）、`外观与状态`（实时迷你壁纸玻璃预览 + 亮度可视化条）、`开发者诊断`（4 枚 Bento KPI + 3 分段筛选 + 等宽日志 + 复制脱敏摘要）均完整落地。
+4. **[系统权限页零弹窗轰炸、数字过渡与自动刷新]** 打开 `系统权限` 页绝不自动弹出任何系统确认框；具备 Hero 就绪度进度环（环心 `X/Y` 与 Hero 标题数字启用 `.contentTransition(.numericText())` 平滑数字过渡，`reducedMotion: true` 瞬时切换）+ 四大分区 + AppleEvents 五态胶囊及对应智能按钮 + 完全磁盘访问 3 步指引与目录覆盖联动；从 macOS 系统设置返回窗口时自动无感刷新全部状态。
+5. **[全六页核心视觉要素齐全]** `通用`（Hero 卡 + 蓝标工作区 + 键帽 + 启动静默隐身与多显示器策略）、`本地感知`（状态条 + 4+2 分组 + 权限直达提示）、`AI 模型`（2×2 路由卡 + 健康卡 `ProgressView` + 折叠 CLI + 模型胶囊标签栏 + Keychain 卡）、`外观与状态`（实时迷你壁纸玻璃预览 + AI 智能壁纸搭配卡 + 亮度可视化条）、`开发者诊断`（4 枚 Bento KPI + 3 分段筛选 + 等宽日志 + 复制脱敏摘要）均完整落地。
 6. **[暗/亮色与无障碍达标]** Dark / Light、`reducedTransparency` 与 `reducedMotion` 四态下全文本与五态胶囊对比度 **≥ 4.5:1**（降级实面 **≥ 6:1**），无透明叠加残留与缩放抖动。

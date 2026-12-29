@@ -41,6 +41,8 @@ struct PermissionsSettingsView: View {
                     Text(title)
                         .font(.system(size: SettingsMetrics.font.hero, weight: .semibold))
                         .monospacedDigit()
+                        .contentTransition(reducedMotion ? .identity : .numericText())
+                        .animation(numericTextAnimation, value: snap.grantedCount)
                     Text(PermissionConstants.hero.sub)
                         .font(.system(size: SettingsMetrics.font.sub))
                         .foregroundStyle(.secondary)
@@ -86,9 +88,16 @@ struct PermissionsSettingsView: View {
             Text("\(snapshot.grantedCount)/\(snapshot.totalCount)")
                 .font(.system(size: SettingsMetrics.font.body, weight: .semibold, design: .monospaced))
                 .monospacedDigit()
+                .contentTransition(reducedMotion ? .identity : .numericText())
+                .animation(numericTextAnimation, value: snapshot.grantedCount)
         }
         .frame(width: SettingsMetrics.ctrl.ring, height: SettingsMetrics.ctrl.ring)
         .accessibilityLabel("\(snapshot.grantedCount) / \(snapshot.totalCount)")
+    }
+
+    /// 返回权限计数翻滚动画，在减弱动效模式下返回空值以立即静态刷新。
+    private var numericTextAnimation: Animation? {
+        reducedMotion ? nil : .snappy(duration: SettingsMetrics.numericCountSnappyDuration)
     }
 
     /// 渲染 Hero 卡右侧一键引导授权主按钮与重新检测次级按钮。

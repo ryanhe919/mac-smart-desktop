@@ -9,6 +9,7 @@ import {
 } from "@widgets/core/BaseWidgetTemplate";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
+import { useTransientFeedback } from "./useTransientFeedback";
 
 /** 暖金顶带与内联编辑区一体化便签视图属性定义。 */
 interface QuickNoteSheetProps {
@@ -39,10 +40,9 @@ function QuickNoteSheet({
   onCopy,
 }: QuickNoteSheetProps) {
   const [draft, setDraft] = useState<string>(persistedContent);
-  const [copied, setCopied] = useState<boolean>(false);
+  const { active: copied, trigger: triggerCopied } = useTransientFeedback();
   const lastSavedRef = useRef<string>(persistedContent);
   const saveTimerRef = useRef<number | null>(null);
-  const copyTimerRef = useRef<number | null>(null);
   const focusedRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -56,9 +56,6 @@ function QuickNoteSheet({
     return () => {
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
-      }
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
       }
     };
   }, []);
@@ -91,14 +88,7 @@ function QuickNoteSheet({
       return;
     }
     void onCopy(draft);
-    setCopied(true);
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-    }
-    copyTimerRef.current = window.setTimeout(() => {
-      copyTimerRef.current = null;
-      setCopied(false);
-    }, SCHEMA_WIDGET_CONSTANTS.QUICK_NOTE_COPIED_MS);
+    triggerCopied();
   };
 
   const fontClass = monospace
@@ -117,6 +107,7 @@ function QuickNoteSheet({
         {copyable && draft.length > 0 ? (
           <button
             type="button"
+            data-copied={copied ? "true" : undefined}
             className={
               copied
                 ? "sd-note-copy-btn sd-note-copy-btn--copied sd-focus-ring"
@@ -174,6 +165,11 @@ export class QuickNoteWidget extends BaseWidgetTemplate {
   /** 便签由内部暖金顶带承载标题标识，省略宿主层默认顶标避免重复。 */
   override getEyebrowLabel(_widget: WidgetInstance): string | null {
     return null;
+  }
+
+  /** 快捷便签采用全出血暖金顶带与正文区布局，豁免外层宿主卡片内边距。 */
+  override isFullBleed(): boolean {
+    return true;
   }
 
   /** 按配置向右键菜单注入一键复制便签内容动作。 */

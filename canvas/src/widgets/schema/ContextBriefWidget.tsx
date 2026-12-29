@@ -1,4 +1,4 @@
-// 实现实时上下文简报小组件子类，呈现来源胶囊、渐变流光竖条与直达编辑器的 2 列 Bento 主线芯片。
+// 实现实时上下文简报小组件子类，呈现来源胶囊、渐变流光竖条、更新元信息与直达编辑器的 2 列 Bento 主线芯片。
 import type {
   ContextWorkstreamItem,
   ProjectSignalItem,
@@ -7,7 +7,7 @@ import type {
   SizeHint,
   WidgetInstance,
 } from "@bridge/types";
-import { ChevronRightIcon, SparklesIcon } from "@design-system/Icons";
+import { SparklesIcon } from "@design-system/Icons";
 import {
   BaseWidgetTemplate,
   type WidgetActionContext,
@@ -15,13 +15,19 @@ import {
   type WidgetRenderContext,
 } from "@widgets/core/BaseWidgetTemplate";
 import type { ReactNode } from "react";
+import { ContextBriefSummaryLead, WorkstreamChipGrid } from "./ContextBriefParts";
 import { WidgetEmptyState } from "./WidgetEmptyState";
 import {
   CONTEXT_BRIEF_SUPPORTED_SIZES,
   SCHEMA_WIDGET_CONSTANTS,
   WIDGET_TINT_PALETTE,
-  WORKSTREAM_DOT_CLASSES,
 } from "./constants";
+
+/** 工作流主线解析后的本地项目与文件路径目标结构。 */
+interface WorkstreamTarget {
+  project: ProjectSignalItem | null;
+  filePath: string | null;
+}
 
 /** 渲染星云紫柔染的实时上下文简报并支持来源胶囊、流光竖条与 Bento 主线微卡交互。 */
 export class ContextBriefWidget extends BaseWidgetTemplate {
@@ -121,64 +127,39 @@ export class ContextBriefWidget extends BaseWidgetTemplate {
       );
     }
     const isLarge = context.widget.grid.h >= SCHEMA_WIDGET_CONSTANTS.LARGE_GRID_HEIGHT_THRESHOLD;
-    const chipLimit = isLarge
-      ? Math.min(
-          context.widget.spec.config.maxWorkstreams,
-          SCHEMA_WIDGET_CONSTANTS.LARGE_BRIEF_MAX_CHIPS,
-        )
-      : Math.min(
-          context.widget.spec.config.maxWorkstreams,
-          SCHEMA_WIDGET_CONSTANTS.COMPACT_BRIEF_MAX_CHIPS,
-        );
-    const visibleWorkstreams = brief.workstreams.slice(0, chipLimit);
-    const chipsGridClass =
-      visibleWorkstreams.length === 1 ? "sd-brief-chips sd-brief-chips--single" : "sd-brief-chips";
+    const chipLimit = resolveBriefChipLimit(context.widget.spec.config.maxWorkstreams, isLarge);
 
     return (
-      <div className="flex h-full min-h-0 flex-col justify-between gap-2">
-        <div className="sd-brief-lead min-h-0">
-          <span className="sd-brief-bar" aria-hidden="true" />
-          <p
-            className={`${isLarge ? "sd-clamp-3" : "sd-clamp-2"} m-0 min-w-0 flex-1 text-[12.5px] leading-[18px] sd-text-primary`}
-          >
-            {brief.summary}
-          </p>
-        </div>
-        {visibleWorkstreams.length > 0 ? (
-          <div className={chipsGridClass}>
-            {visibleWorkstreams.map((stream, index) => (
-              <WorkstreamChip
-                key={stream.title}
-                index={index}
-                item={stream}
-                dotClassName={resolveWorkstreamDotClass(index)}
-                primaryAction={buildWorkstreamPrimaryAction(
-                  resolveWorkstreamTarget(stream, context.signals),
-                )}
-                isLarge={isLarge}
-                isEditing={context.isEditing}
-                onSelectAction={(action) => {
-                  void context.invokeAction(action);
-                }}
-              />
-            ))}
-          </div>
-        ) : null}
+      <div className="flex h-full min-h-0 flex-col justify-between">
+        <ContextBriefSummaryLead
+          summary={brief.summary}
+          generatedAt={brief.generatedAt}
+          workstreamCount={brief.workstreams.length}
+          isAiFocused={brief.sourceMode !== "rule"}
+          isLarge={isLarge}
+        />
+        <WorkstreamChipGrid
+          workstreams={brief.workstreams.slice(0, chipLimit)}
+          resolveAction={(stream) =>
+            buildWorkstreamPrimaryAction(resolveWorkstreamTarget(stream, context.signals))
+          }
+          isLarge={isLarge}
+          isEditing={context.isEditing}
+          onSelectAction={(action) => {
+            void context.invokeAction(action);
+          }}
+        />
       </div>
     );
   }
 }
 
-/** 工作流主线解析后的本地项目与文件路径目标结构。 */
-interface WorkstreamTarget {
-  project: ProjectSignalItem | null;
-  filePath: string | null;
-}
-
-/** 根据主线索引解析对应的星云紫系发光圆点样式类名。 */
-function resolveWorkstreamDotClass(index: number): string {
-  const clamped = index % WORKSTREAM_DOT_CLASSES.length;
-  return WORKSTREAM_DOT_CLASSES[clamped] ?? WORKSTREAM_DOT_CLASSES[0];
+/** 依据卡片高度档位与模板上限计算可见工作流主线芯片数量上限。 */
+function resolveBriefChipLimit(maxWorkstreams: number, isLarge: boolean): number {
+  const heightCap = isLarge
+    ? SCHEMA_WIDGET_CONSTANTS.LARGE_BRIEF_MAX_CHIPS
+    : SCHEMA_WIDGET_CONSTANTS.COMPACT_BRIEF_MAX_CHIPS;
+  return Math.min(maxWorkstreams, heightCap);
 }
 
 /** 依据右键命中的工作流索引标识解析目标主线，未命中时回退至首条工作流。 */
@@ -270,87 +251,4 @@ function buildWorkstreamMenuItems(
     ];
   }
   return [];
-}
-
-/** 单个工作流主线芯片组件渲染与交互属性定义。 */
-interface WorkstreamChipProps {
-  index: number;
-  item: ContextWorkstreamItem;
-  dotClassName: string;
-  primaryAction: SafeAction | null;
-  isLarge: boolean;
-  isEditing: boolean;
-  onSelectAction: (action: SafeAction) => void;
-}
-
-/** 单个工作流主线芯片主体内容展示属性定义。 */
-interface WorkstreamChipBodyProps {
-  item: ContextWorkstreamItem;
-  dotClassName: string;
-  isLarge: boolean;
-  hasPrimaryAction: boolean;
-}
-
-/** 渲染单枚工作流主线芯片内部的圆点、标题、详情及可执行右箭头。 */
-function WorkstreamChipBody({
-  item,
-  dotClassName,
-  isLarge,
-  hasPrimaryAction,
-}: WorkstreamChipBodyProps) {
-  return (
-    <>
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <span className={dotClassName} aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <div className="sd-truncate text-[11.5px] leading-[15px] font-medium sd-text-primary">
-            {item.title}
-          </div>
-          {isLarge ? (
-            <div className="sd-truncate text-[10.5px] leading-[14px] sd-text-secondary">
-              {item.detail}
-            </div>
-          ) : null}
-        </div>
-      </div>
-      {hasPrimaryAction ? (
-        <ChevronRightIcon size={10} className="shrink-0 sd-text-secondary opacity-70" />
-      ) : null}
-    </>
-  );
-}
-
-/** 渲染单枚可点击直达关联项目编辑器或文件的 Bento 工作流主线微卡芯片。 */
-function WorkstreamChip(props: WorkstreamChipProps) {
-  const { index, item, dotClassName, primaryAction, isLarge, isEditing, onSelectAction } = props;
-  const isActionDisabled = primaryAction === null && !isEditing;
-  const chipClass = isLarge
-    ? "sd-brief-chip sd-brief-chip--large sd-focus-ring"
-    : "sd-brief-chip sd-focus-ring";
-
-  return (
-    <button
-      type="button"
-      data-menu-item-id={String(index)}
-      data-disabled={String(isActionDisabled)}
-      aria-disabled={isActionDisabled}
-      className={chipClass}
-      title={item.detail}
-      onClick={(event) => {
-        event.stopPropagation();
-        if (isEditing || primaryAction === null) {
-          return;
-        }
-        onSelectAction(primaryAction);
-      }}
-      onDoubleClick={(event) => event.stopPropagation()}
-    >
-      <WorkstreamChipBody
-        item={item}
-        dotClassName={dotClassName}
-        isLarge={isLarge}
-        hasPrimaryAction={primaryAction !== null}
-      />
-    </button>
-  );
 }

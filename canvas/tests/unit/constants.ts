@@ -343,6 +343,30 @@ export const SANDBOX_DOC_TEST_CONSTANTS = {
     '"sd:subscribe"',
     '"sd:action"',
   ] as const, // 沙箱注入脚本必须包含的受控 SDK 定义与双向消息主题常量
+  TITLE_SAMPLE_FULL: "V1.0 发布倒计时", // 沙箱单标题去重单测使用的标准组件标题
+  TITLE_SAMPLE_WITH_SUFFIX: "V1.0 发布倒计时 · 里程碑", // 含分隔符前缀匹配验证使用的复合标题
+  TITLE_SAMPLE_SHORT: "X", // 低于最小匹配字符数的单字符标题样本
+  TITLE_HTML_H1: "<div><h1>发布倒计时</h1><span>7d</span></div>", // 含 h1 标题标签的正例 HTML
+  TITLE_HTML_H2: "<div><h2>系统时钟</h2><span>12:00</span></div>", // 含 h2 标题标签的正例 HTML
+  TITLE_HTML_H3: "<div><h3>番茄钟</h3><span>25:00</span></div>", // 含 h3 标题标签的正例 HTML
+  TITLE_HTML_HEADER: "<div><header>实时指标</header><div>99%</div></div>", // 含语义 header 标签的正例 HTML
+  TITLE_HTML_SANDBOX_CLASS:
+    '<div class="sd-bento-tile"><span class="sd-sandbox-title">时钟</span></div>', // 含 sd-sandbox-title 语义类名的正例 HTML
+  TITLE_HTML_WIDGET_CLASS: '<div class="sd-widget-title">自定义标题</div>', // 含 sd-widget-title 语义类名的正例 HTML
+  TITLE_HTML_VISIBLE_TEXT:
+    '<div class="sd-bento-tile"><span>V1.0 发布倒计时</span><strong>7d 00h</strong></div>', // 可见正文直接包含完整组件标题的正例 HTML
+  TITLE_HTML_SCRIPT_STYLE_ONLY:
+    '<style>/* V1.0 发布倒计时 */ .x{content:"<h1>fake</h1>";}</style><div class="sd-hero-value">7d 00h</div><script>var label="V1.0 发布倒计时";</script>', // 仅在 script 与 style 中出现标题或标签的负例 HTML
+  TITLE_HTML_PURE_METRIC: '<div class="sd-bento-tile"><span class="sd-hero-value">42%</span></div>', // 纯指标无标题且不含标题文本的负例 HTML
+  TITLE_HTML_COMMENT_HEADING: '<!-- <h1>Clock</h1> --><div class="sd-hero-value">12:00</div>', // 仅在 HTML 注释内含 h1 标题的负例 HTML
+  TITLE_SAMPLE_SHORT_ASCII_PREFIX: "AI: 每日一句", // 含过短 ASCII 前缀不应误匹配正文的标题样本
+  TITLE_HTML_BODY_DAILY: '<div class="sd-bento-tile"><span>daily quote</span></div>', // 含 daily 正文测试短 ASCII 前缀防误判的负例 HTML
+  TITLE_HTML_BODY_MAIN: '<div class="sd-bento-tile"><span>main focus</span></div>', // 含 main 正文测试短 ASCII 前缀防误判的负例 HTML
+  TITLE_SAMPLE_ASCII_BOUNDARY: "Main · Stats", // 验证纯 ASCII 前缀词边界匹配的标题样本
+  TITLE_HTML_BODY_REMAINING: '<div class="sd-bento-tile"><span>remaining 42%</span></div>', // 含 remaining 子串验证词边界防误命中的负例 HTML
+  TITLE_HTML_BODY_MAIN_WORD: '<div class="sd-bento-tile"><span>Main dashboard</span></div>', // 开头含完整词 Main 验证词边界正常命中的正例 HTML
+  TITLE_HTML_TAIL_ONLY:
+    '<div class="sd-bento-tile"><p>01234567890123456789012345678901234567890123456789012345678901234567890123456789</p><span>V1.0 发布倒计时</span></div>', // 标题词仅出现在 72 字符头部区域之后正文尾段的负例 HTML
 } as const;
 
 /** 对话助手入站事件与三项 RPC 响应校验器单元测试使用的合法与畸形边界常量集合。 */

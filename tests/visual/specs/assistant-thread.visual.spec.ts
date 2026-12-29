@@ -4,6 +4,7 @@ import { VISUAL_CONSTANTS } from "../constants";
 import {
   assertNativeSubtleCardsTransparent,
   assertOverlayShieldComputedStyle,
+  assertSandboxNoDuplicateEyebrow,
   extractCssAlpha,
   prepareVisualScene,
   setRenderSurfaceMode,
@@ -107,6 +108,37 @@ async function assertThreadRedlines18And19(page: Page, thread: Locator): Promise
   ).toBeLessThanOrEqual(VISUAL_CONSTANTS.GEOMETRY_TOLERANCE_PX);
   expect(metrics.nestedBlurCount).toBe(0);
   expect(metrics.nestedShadowCount).toBe(0);
+  await assertToolSummaryFooterAndClockDedup(page, thread);
+}
+
+/** 核验红线 #12 与 #19：工具折叠摘要胶囊高 20px、警示胶囊外显、底栏左撤销右评分与时钟沙箱去重标题。 */
+async function assertToolSummaryFooterAndClockDedup(page: Page, thread: Locator): Promise<void> {
+  const summaryBtn = thread.locator(VISUAL_CONSTANTS.ASSISTANT_TOOL_SUMMARY_SELECTOR);
+  await expect(summaryBtn).toBeVisible();
+  await expect(summaryBtn).toHaveAttribute("aria-expanded", "false");
+  const summaryBox = await summaryBtn.boundingBox();
+  expect(summaryBox).not.toBeNull();
+  if (summaryBox !== null) {
+    expect(
+      Math.abs(summaryBox.height - VISUAL_CONSTANTS.ASSISTANT_TOOL_CHIP_HEIGHT_PX),
+    ).toBeLessThanOrEqual(VISUAL_CONSTANTS.GEOMETRY_TOLERANCE_PX);
+  }
+  const skippedChip = thread.locator(VISUAL_CONSTANTS.ASSISTANT_SKIPPED_CHIP_SELECTOR);
+  await expect(skippedChip).toBeVisible();
+
+  const undoBox = await thread.locator(VISUAL_CONSTANTS.ASSISTANT_UNDO_BTN_SELECTOR).boundingBox();
+  const scoreBox = await thread
+    .locator(VISUAL_CONSTANTS.ASSISTANT_SCORE_BADGE_SELECTOR)
+    .boundingBox();
+  expect(undoBox).not.toBeNull();
+  expect(scoreBox).not.toBeNull();
+  if (undoBox !== null && scoreBox !== null) {
+    expect(undoBox.x).toBeLessThan(scoreBox.x);
+  }
+
+  const clockSandbox = page.locator("[data-widget-id]:has(iframe)").first();
+  await expect(clockSandbox).toBeVisible();
+  await assertSandboxNoDuplicateEyebrow(clockSandbox);
 }
 
 /** 核验红线 #20：降透明实面背景色与零模糊，及减弱动效下的静态零动画与零位移变换。 */

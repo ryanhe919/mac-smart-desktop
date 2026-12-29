@@ -424,7 +424,7 @@ public enum PermissionConstants {
     public static let tags = (req: "必需", opt: "可选", rec: "推荐 · 一次免除所有目录弹窗") // 权限项微标签文案
     public static let items = (
         axT: "辅助功能", axS: "支持全局快捷键、窗口双态切换与快捷自动化操作",
-        scrT: "屏幕录制", scrS: "采样壁纸明暗与色调以优化 Liquid Glass 对比度",
+        scrT: "屏幕录制", scrS: "捕获真实桌面与壁纸合成效果，提升 Liquid Glass 对比度与 Agent 视觉判断准确度",
         itT: "iTerm2", itS: "读取终端工作目录与一键打开项目会话",
         chT: "Google Chrome", chS: "同步开发预览页签与本地端口直达",
         fiT: "访达（Finder）", fiS: "一键定位工作区目录与最近下载文件",

@@ -304,15 +304,17 @@ public final class VisualCritiqueService: Sendable {
         return (degraded, provider, buildDeterministicSummary(geometry: geometry, domDefects: domDefects))
     }
 
-    /// 构建包含网格维度、几何分项分与 DOM 缺陷摘要的多模态视觉评审提示词。
+    /// 构建包含网格维度、壁纸明暗、几何分项分与 DOM 缺陷摘要的多模态视觉评审提示词。
     private func buildVisionPrompt(
         snapshot: StateSnapshot,
         geometry: LayoutAestheticReport,
         domIssues: [DOMVisualIssue],
         focusWidgetId: String?
     ) -> String {
+        let luminanceText = String(format: LLMConstants.wallpaperLuminanceFormat, snapshot.theme.wallpaperLuminance)
         var lines = [
-            "Grid: \(snapshot.grid.columns)x\(snapshot.grid.rows), appearance: \(snapshot.theme.appearance.rawValue)",
+            "Grid: \(snapshot.grid.columns)x\(snapshot.grid.rows), appearance: \(snapshot.theme.appearance.rawValue), "
+                + "wallpaperTone: \(snapshot.theme.wallpaperTone.rawValue), wallpaperLuminance: \(luminanceText)",
             "Geometry score: \(geometry.overallScore)/100 (align \(geometry.alignmentScore)/25, "
                 + "breath \(geometry.breathingScore)/20, balance \(geometry.balanceScore)/20, "
                 + "cohesion \(geometry.cohesionScore)/20, proportion \(geometry.proportionScore)/15)",
@@ -321,7 +323,8 @@ public final class VisualCritiqueService: Sendable {
             let rect = widget.grid
             lines.append(
                 "Focus widget: \(widget.id) (\(widget.title), \(widget.renderMode.rawValue), "
-                    + "\(rect.x),\(rect.y),\(rect.w)x\(rect.h)). Check visual hierarchy, zero clipping, no blank void."
+                    + "\(rect.x),\(rect.y),\(rect.w)x\(rect.h)). Check glass contrast against real wallpaper, "
+                    + "visual hierarchy, zero clipping, and no blank void."
             )
         } else {
             lines.append(Self.wallpaperThemeContextLine(for: snapshot.theme))
