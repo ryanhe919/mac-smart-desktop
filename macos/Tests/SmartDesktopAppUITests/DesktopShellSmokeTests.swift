@@ -105,7 +105,7 @@ struct DesktopShellSmokeTests {
             method: AppUITestConstants.unknownMethodName
         )
         let unknownData = try JSONEncoder().encode(unknownRequest)
-        router.handleIncomingJSON(try #require(String(data: unknownData, encoding: .utf8)))
+        try router.handleIncomingJSON(#require(String(data: unknownData, encoding: .utf8)))
         try assertFailureCode(sink, expectedId: AppUITestConstants.reqErrorId, expectedCode: .unknownMethod)
 
         let rawJSON = "{\"text\":\"a\(AppConstants.jsLineSeparator)b\(AppConstants.jsParagraphSeparator)c\"}"
@@ -124,14 +124,14 @@ struct DesktopShellSmokeTests {
         defer { try? FileManager.default.removeItem(at: tempParent) }
         let handler = SmartDesktopSchemeHandler(rootDirectory: rootDir)
 
-        let rootResult = handler.resolveAssetURL(for: try #require(URL(string: AppUITestConstants.validRootURL)))
-        let indexResult = handler.resolveAssetURL(for: try #require(URL(string: AppUITestConstants.validIndexURL)))
-        let assetResult = handler.resolveAssetURL(for: try #require(URL(string: AppUITestConstants.validAssetURL)))
+        let rootResult = try handler.resolveAssetURL(for: #require(URL(string: AppUITestConstants.validRootURL)))
+        let indexResult = try handler.resolveAssetURL(for: #require(URL(string: AppUITestConstants.validIndexURL)))
+        let assetResult = try handler.resolveAssetURL(for: #require(URL(string: AppUITestConstants.validAssetURL)))
         #expect(try rootResult.get().lastPathComponent == AppUITestConstants.indexFileName)
         #expect(try indexResult.get().lastPathComponent == AppUITestConstants.indexFileName)
         #expect(try assetResult.get().lastPathComponent == AppUITestConstants.assetScriptFileName)
 
-        let missingResult = handler.resolveAssetURL(for: try #require(URL(string: AppUITestConstants.missingAssetURL)))
+        let missingResult = try handler.resolveAssetURL(for: #require(URL(string: AppUITestConstants.missingAssetURL)))
         #expect(missingResult == .failure(.notFound))
 
         let htmlURL = URL(fileURLWithPath: AppUITestConstants.htmlSamplePath)

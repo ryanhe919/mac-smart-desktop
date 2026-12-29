@@ -131,7 +131,7 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
                 return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
             }
             .prefix(CollectorsConstants.maxProjectsCount)
-            .map { $0 }
+            .map(\.self)
     }
 
     /// 发现所有授权工作区自身或其直接子目录中包含 .git 标记的去重仓库路径列表。
@@ -143,7 +143,7 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
             guard fileSystem.directoryExists(atPath: standardizedRoot.path) else {
                 continue
             }
-            if hasGitMarker(at: standardizedRoot) && seenPaths.insert(standardizedRoot.path).inserted {
+            if hasGitMarker(at: standardizedRoot), seenPaths.insert(standardizedRoot.path).inserted {
                 repositories.append(standardizedRoot)
                 continue
             }
@@ -216,7 +216,7 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
                 currentDirectoryURL: nil,
                 timeoutSeconds: CollectorsConstants.gitCommandTimeoutSeconds
             )
-            guard !output.timedOut && output.exitCode == 0 else {
+            guard !output.timedOut, output.exitCode == 0 else {
                 return nil
             }
             return output.stdout
@@ -235,7 +235,7 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
     /// 按最新工作区目录列表重建并启动带 3 秒去抖的 FSEvents 监听器。
     private func restartWatcher(for roots: [URL]) {
         let existingPaths = roots
-            .map { $0.standardizedFileURL.path }
+            .map(\.standardizedFileURL.path)
             .filter { fileSystem.directoryExists(atPath: $0) }
         let newWatcher = DirectoryWatcher(
             label: "project-git",

@@ -6,12 +6,12 @@ import SmartDesktopLLM
 
 /// 标识原生设置窗口左侧边栏支持切换的六大功能分页。
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
-    case general = "general"
-    case sensing = "sensing"
-    case permissions = "permissions"
-    case ai = "ai"
-    case appearance = "appearance"
-    case diagnostics = "diagnostics"
+    case general
+    case sensing
+    case permissions
+    case ai
+    case appearance
+    case diagnostics
 
     /// 返回用于列表与视图切换绑定的稳定唯一标识。
     public var id: String {
@@ -86,7 +86,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
 public enum DiagnosticsCategory: String, CaseIterable, Identifiable, Sendable {
     case overviewAndReview = "overview_and_review"
     case bridgeAndLLM = "bridge_and_llm"
-    case layout = "layout"
+    case layout
 
     /// 返回用于分段选择器绑定的稳定唯一标识。
     public var id: String {
@@ -177,7 +177,7 @@ public final class SettingsViewModel {
             preferences.enableActiveApp,
             preferences.enableITerm2,
             preferences.enableChrome,
-        ].filter { $0 }.count
+        ].filter(\.self).count
     }
 
     /// 返回诊断快照中处于运行态的采集器数量，若暂无快照则回退为当前启用数。

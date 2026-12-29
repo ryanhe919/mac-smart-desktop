@@ -191,11 +191,11 @@ struct AppearanceSettingsView: View {
     }
 
     /// 渲染单枚 8pt 圆角微缩液态玻璃小组件底座并实时响应降透实面降级。
-    private func miniSurface<Content: View>(
+    private func miniSurface(
         theme: ThemeState,
         borderColor: Color?,
         height: CGFloat,
-        @ViewBuilder content: () -> Content
+        @ViewBuilder content: () -> some View
     ) -> some View {
         let isDark = theme.appearance == .dark
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)

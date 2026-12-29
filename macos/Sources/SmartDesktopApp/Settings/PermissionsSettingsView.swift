@@ -67,8 +67,8 @@ struct PermissionsSettingsView: View {
         let ringColors: [Color] = snapshot.pendingBadgeCount == 0
             ? [Color(rgbHex: SettingsColors.statusDot.green), Color(rgbHex: SettingsColors.statusDot.green)]
             : snapshot.hasCriticalMissing
-                ? [Color(rgbHex: SettingsColors.statusDot.amber), Color(rgbHex: SettingsColors.statusDot.amber)]
-                : [Color(rgbHex: SettingsColors.grads.perm.0), Color(rgbHex: SettingsColors.grads.appear.0)]
+            ? [Color(rgbHex: SettingsColors.statusDot.amber), Color(rgbHex: SettingsColors.statusDot.amber)]
+            : [Color(rgbHex: SettingsColors.grads.perm.0), Color(rgbHex: SettingsColors.grads.appear.0)]
         return ZStack {
             Circle()
                 .stroke(trackColor, lineWidth: SettingsMetrics.ctrl.ringW)
@@ -107,7 +107,7 @@ struct PermissionsSettingsView: View {
                 }
                 viewModel.refreshPermissions()
             } label: {
-                if reducedMotion && viewModel.isRefreshingPermissions {
+                if reducedMotion, viewModel.isRefreshingPermissions {
                     Text(PermissionConstants.hero.checking)
                 } else {
                     HStack(spacing: 5) {

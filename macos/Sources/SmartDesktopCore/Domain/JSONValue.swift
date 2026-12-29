@@ -66,7 +66,7 @@ public enum JSONValue: Codable, Sendable, Equatable {
     }
 
     /// 将任意可编码对象转换为通用 JSON 对象字典。
-    public static func encodeToObject<T: Encodable>(_ value: T) throws -> JSONObject {
+    public static func encodeToObject(_ value: some Encodable) throws -> JSONObject {
         let data = try JSONEncoder().encode(value)
         let decoded = try JSONDecoder().decode(JSONValue.self, from: data)
         guard case let .object(object) = decoded else {

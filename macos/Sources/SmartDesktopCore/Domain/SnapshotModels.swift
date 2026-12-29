@@ -38,11 +38,11 @@ public struct GridConfig: Codable, Sendable, Equatable {
 
 /// 标识自动规划器与 AI 生成管线的当前执行阶段。
 public enum PlannerState: String, Codable, Sendable, Equatable {
-    case idle = "idle"
-    case thinking = "thinking"
-    case generating = "generating"
-    case ready = "ready"
-    case error = "error"
+    case idle
+    case thinking
+    case generating
+    case ready
+    case error
 }
 
 /// 封装同步给画布的规划器执行进度与可选错误诊断信息。

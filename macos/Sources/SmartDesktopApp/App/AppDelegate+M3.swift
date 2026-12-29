@@ -19,7 +19,7 @@ extension AppDelegate {
             self?.presentOnboardingWindow()
         }
         settingsWindowController?.onRefreshSignals = { [weak self] in
-            guard let self, let coordinator = self.collectorCoordinator else {
+            guard let self, let coordinator = collectorCoordinator else {
                 return
             }
             Task { [weak self] in
@@ -30,11 +30,11 @@ extension AppDelegate {
             }
         }
         settingsWindowController?.onRefreshAppearance = { [weak self] in
-            guard let self, let monitor = self.appearanceMonitor else {
+            guard let self, let monitor = appearanceMonitor else {
                 return
             }
             monitor.refreshAndEmitIfNeeded()
-            self.settingsWindowController?.updateTheme(monitor.currentTheme)
+            settingsWindowController?.updateTheme(monitor.currentTheme)
         }
         onboardingWindowController?.onCompleteOnboarding = { [weak self] finalized in
             self?.handlePreferencesChanged(finalized)
@@ -51,7 +51,7 @@ extension AppDelegate {
     func startM3Runtime(preferences: UserPreferences) {
         installWorkspaceSleepObservers()
         scheduleStartupAutoPlan()
-        if !preferences.hasCompletedOnboarding && !Self.isRunningInHeadlessTestEnvironment() {
+        if !preferences.hasCompletedOnboarding, !Self.isRunningInHeadlessTestEnvironment() {
             presentOnboardingWindow()
         }
     }
@@ -92,11 +92,11 @@ extension AppDelegate {
             guard !Task.isCancelled, let self else {
                 return
             }
-            let currentTop = self.stateService?.currentSnapshot().signals.projectsRecent.items.first?.id
+            let currentTop = stateService?.currentSnapshot().signals.projectsRecent.items.first?.id
             guard currentTop == topProjectId else {
                 return
             }
-            _ = self.triggerAutoPlanIfEligible(reason: .topProjectChanged, topProjectId: topProjectId)
+            _ = triggerAutoPlanIfEligible(reason: .topProjectChanged, topProjectId: topProjectId)
         }
     }
 
@@ -176,7 +176,7 @@ extension AppDelegate {
             guard !Task.isCancelled, let self else {
                 return
             }
-            _ = self.triggerAutoPlanIfEligible(reason: .startup)
+            _ = triggerAutoPlanIfEligible(reason: .startup)
         }
     }
 
@@ -208,11 +208,11 @@ extension AppDelegate {
                 return
             }
             await MainActor.run { [weak self] in
-                guard let self, let activeService = self.stateService else {
+                guard let self, let activeService = stateService else {
                     return
                 }
                 let persisted = activeService.updateContextBrief(brief)
-                self.bridgeRouter?.pushSignalUpdated(.contextBrief(persisted))
+                bridgeRouter?.pushSignalUpdated(.contextBrief(persisted))
             }
         }
     }

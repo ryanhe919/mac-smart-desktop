@@ -262,7 +262,7 @@ struct WidgetTweakPromptAndBudgetTests {
     @MainActor
     private func makeStateService() throws -> DesktopStateService {
         let tz = try #require(TimeZone(identifier: LLMTestConstants.utcTimeZoneIdentifier))
-        return try DesktopStateService(database: try SQLiteDatabase.inMemory(), timeZoneProvider: { tz })
+        return try DesktopStateService(database: SQLiteDatabase.inMemory(), timeZoneProvider: { tz })
     }
 
     /// 构造以指定脚本化提供者为主通道的 cli_only 测试网关。

@@ -111,9 +111,9 @@ public protocol VisualVerifying: Sendable {
 }
 
 /// 为仅实现整桌捕获接口的旧版测试桩或实现提供单组件参数向后兼容默认转发。
-extension VisualVerifying {
+public extension VisualVerifying {
     /// 默认忽略单组件裁剪参数并转发至整桌离屏渲染验证方法。
-    public func verify(snapshot: StateSnapshot, targetWidgetId: String?) async -> VisualCaptureResult {
+    func verify(snapshot: StateSnapshot, targetWidgetId: String?) async -> VisualCaptureResult {
         await verify(snapshot: snapshot)
     }
 }

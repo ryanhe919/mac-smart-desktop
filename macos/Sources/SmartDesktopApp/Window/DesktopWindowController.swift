@@ -213,9 +213,9 @@ public final class DesktopWindowController {
             return
         }
         let hasPromptBar = regions.contains { $0.id == AppConstants.promptBarHitRegionId }
-        if hasPromptBar && !isDesktopPromptFocused {
+        if hasPromptBar, !isDesktopPromptFocused {
             activateDesktopPromptFocus()
-        } else if !hasPromptBar && isDesktopPromptFocused {
+        } else if !hasPromptBar, isDesktopPromptFocused {
             dismissDesktopPromptFocus()
         }
     }

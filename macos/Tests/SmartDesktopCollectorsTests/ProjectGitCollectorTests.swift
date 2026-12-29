@@ -11,24 +11,24 @@ struct ProjectGitCollectorTests {
     @Test
     func parsesBranchDirtyAheadAndDetachedHeadFromGitStatus() {
         let regularOutput = """
-            # branch.oid \(CollectorsTestConstants.gitDetachedFullOid)
-            # branch.head \(CollectorsTestConstants.gitSampleStatusBranch)
-            # branch.upstream origin/\(CollectorsTestConstants.gitSampleStatusBranch)
-            # branch.ab +\(CollectorsTestConstants.gitSampleAheadCount) -1
-            1 .M N... 100644 100644 100644 abcdef0 abcdef1 Sources/A.swift
-            2 R. N... 100644 100644 100644 abcdef0 abcdef1 R100 Sources/B.swift\tSources/OldB.swift
-            u UU N... 100644 100644 100644 100644 abc def ghi Sources/Conflict.swift
-            ? Sources/Untracked.swift
-            """
+        # branch.oid \(CollectorsTestConstants.gitDetachedFullOid)
+        # branch.head \(CollectorsTestConstants.gitSampleStatusBranch)
+        # branch.upstream origin/\(CollectorsTestConstants.gitSampleStatusBranch)
+        # branch.ab +\(CollectorsTestConstants.gitSampleAheadCount) -1
+        1 .M N... 100644 100644 100644 abcdef0 abcdef1 Sources/A.swift
+        2 R. N... 100644 100644 100644 abcdef0 abcdef1 R100 Sources/B.swift\tSources/OldB.swift
+        u UU N... 100644 100644 100644 100644 abc def ghi Sources/Conflict.swift
+        ? Sources/Untracked.swift
+        """
         let regular = ProjectGitCollector.parseGitStatusOutput(regularOutput)
         #expect(regular.branch == CollectorsTestConstants.gitSampleStatusBranch)
         #expect(regular.dirtyCount == CollectorsTestConstants.gitSampleDirtyCount)
         #expect(regular.aheadCount == CollectorsTestConstants.gitSampleAheadCount)
 
         let detachedOutput = """
-            # branch.oid \(CollectorsTestConstants.gitDetachedFullOid)
-            # branch.head (detached)
-            """
+        # branch.oid \(CollectorsTestConstants.gitDetachedFullOid)
+        # branch.head (detached)
+        """
         let detached = ProjectGitCollector.parseGitStatusOutput(detachedOutput)
         #expect(detached.branch == CollectorsTestConstants.gitDetachedShortOid)
         #expect(detached.dirtyCount == 0)

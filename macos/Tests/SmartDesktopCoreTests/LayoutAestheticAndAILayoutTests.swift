@@ -194,7 +194,7 @@ struct LayoutAestheticAndAILayoutTests {
         let (tempDir, dbURL) = try makeTempSQLiteLocation()
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let service = try DesktopStateService(database: try SQLiteDatabase(url: dbURL))
+        let service = try DesktopStateService(database: SQLiteDatabase(url: dbURL))
         _ = try service.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: true)
         _ = try service.setLocked(widgetId: M1SeedConstants.quickNoteId, locked: true)
         let lockedNoteBefore = try #require(service.widget(id: M1SeedConstants.quickNoteId))
@@ -224,7 +224,7 @@ struct LayoutAestheticAndAILayoutTests {
             allowMovingLocked: true,
             updatedAtMs: CoreTestConstants.aiLayoutUpdatedAtMs + 100
         )
-        let reopened = try DesktopStateService(database: try SQLiteDatabase(url: dbURL))
+        let reopened = try DesktopStateService(database: SQLiteDatabase(url: dbURL))
         #expect(reopened.currentSnapshot().widgets.allSatisfy { !$0.locked })
         let persistedNote = try #require(reopened.widget(id: M1SeedConstants.quickNoteId))
         let persistedPods = try #require(reopened.widget(id: M1SeedConstants.projectPodsId))
@@ -304,7 +304,7 @@ struct LayoutAestheticAndAILayoutTests {
     /// 构造默认 M1 种子内存状态服务供布局评估与边界测试复用。
     @MainActor
     private func makeInMemoryStateService() throws -> DesktopStateService {
-        try DesktopStateService(database: try SQLiteDatabase.inMemory())
+        try DesktopStateService(database: SQLiteDatabase.inMemory())
     }
 
     /// 创建独立临时目录并返回 SQLite 磁盘持久化数据库文件地址。

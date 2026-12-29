@@ -3,20 +3,20 @@ import Foundation
 
 /// 标识桌面小组件的来源方式。
 public enum WidgetSource: String, Codable, Sendable, Equatable {
-    case auto = "auto"
+    case auto
     case userPrompt = "user_prompt"
 }
 
 /// 标识桌面小组件当前的生命周期挂载状态。
 public enum WidgetStatus: String, Codable, Sendable, Equatable {
-    case active = "active"
-    case archived = "archived"
+    case active
+    case archived
 }
 
 /// 标识桌面小组件的渲染运行时模式。
 public enum WidgetRenderMode: String, Codable, Sendable, Equatable {
-    case schema = "schema"
-    case sandbox = "sandbox"
+    case schema
+    case sandbox
 }
 
 /// 标识锚点感知排版器使用的语义尺寸档位。
@@ -257,7 +257,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
                     debugDescription: "Schema widget must not include sandbox"
                 )
             }
-            return .schema(try container.decode(SchemaSpec.self, forKey: .spec))
+            return try .schema(container.decode(SchemaSpec.self, forKey: .spec))
         case .sandbox:
             guard !container.contains(.spec) else {
                 throw DecodingError.dataCorruptedError(
@@ -266,7 +266,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
                     debugDescription: "Sandbox widget must not include spec"
                 )
             }
-            return .sandbox(try container.decode(SandboxMetadata.self, forKey: .sandbox))
+            return try .sandbox(container.decode(SandboxMetadata.self, forKey: .sandbox))
         }
     }
 

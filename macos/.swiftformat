@@ -3,12 +3,10 @@
 --indent 4
 --indentcase false
 --trimwhitespace always
---maxwidth 120
---wraparguments before-first
---wrapcollections before-first
 --importgrouping testable-bottom
 --enable sortImports
 --enable isEmpty
+--disable wrap,wrapArguments,wrapMultilineStatementBraces,numberFormatting,redundantSwiftTestingSuite,conditionalAssignment,repeatedGuard
 --self remove
 --semicolons never
 --commas always

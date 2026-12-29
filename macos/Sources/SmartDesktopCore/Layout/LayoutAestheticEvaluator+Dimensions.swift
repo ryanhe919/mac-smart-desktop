@@ -125,7 +125,7 @@ extension LayoutAestheticEvaluator {
             issues.append("检测到 \(islands) 个脱离轨道群组的悬浮孤岛组件")
         }
         let distinctAreas = Set(rects.map { $0.w * $0.h })
-        if active.count >= CoreConstants.aestheticMinHierarchyWidgets && distinctAreas.count < 2 {
+        if active.count >= CoreConstants.aestheticMinHierarchyWidgets, distinctAreas.count < 2 {
             score -= CoreConstants.aestheticUniformSizePenalty
             issues.append("组件尺幅过于单一，缺乏主次 Bento 层次")
         }
@@ -194,7 +194,7 @@ extension LayoutAestheticEvaluator {
             if rect.x == 1 || grid.columns - (rect.x + rect.w) == 1 {
                 slits += 1
             }
-            if rect.y == 1 && !hasWidgetDirectlyAbove(rect, in: rects) {
+            if rect.y == 1, !hasWidgetDirectlyAbove(rect, in: rects) {
                 slits += 1
             }
             for otherIndex in (index + 1) ..< rects.count where hasSingleCellGapBetween(rect, rects[otherIndex]) {
@@ -214,7 +214,7 @@ extension LayoutAestheticEvaluator {
     /// 判断两矩形在横向或纵向投影重叠时彼此间距是否恰好为一格。
     private func hasSingleCellGapBetween(_ lhs: GridRect, _ rhs: GridRect) -> Bool {
         let yOverlap = lhs.y < rhs.y + rhs.h && rhs.y < lhs.y + lhs.h
-        if yOverlap && max(rhs.x - (lhs.x + lhs.w), lhs.x - (rhs.x + rhs.w)) == 1 {
+        if yOverlap, max(rhs.x - (lhs.x + lhs.w), lhs.x - (rhs.x + rhs.w)) == 1 {
             return true
         }
         let xOverlap = lhs.x < rhs.x + rhs.w && rhs.x < lhs.x + lhs.w

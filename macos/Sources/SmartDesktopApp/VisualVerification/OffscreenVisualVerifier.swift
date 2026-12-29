@@ -123,10 +123,8 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
             }
             return
         }
-        if request.method == BridgeMethod.canvasUpdateHitRegions.rawValue {
-            if let response = try? BridgeResponse.success(id: request.id, payload: EmptyObject()) {
-                dispatchEncodable(response, to: activeWebView)
-            }
+        if request.method == BridgeMethod.canvasUpdateHitRegions.rawValue, let response = try? BridgeResponse.success(id: request.id, payload: EmptyObject()) {
+            dispatchEncodable(response, to: activeWebView)
         }
     }
 
@@ -291,7 +289,7 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
     }
 
     /// 将可编码 Bridge 封包异步投递至离屏画布全局接收器。
-    private func dispatchEncodable<T: Encodable>(_ payload: T, to webView: WKWebView) {
+    private func dispatchEncodable(_ payload: some Encodable, to webView: WKWebView) {
         guard let data = try? encoder.encode(payload),
               let json = String(data: data, encoding: .utf8) else {
             return

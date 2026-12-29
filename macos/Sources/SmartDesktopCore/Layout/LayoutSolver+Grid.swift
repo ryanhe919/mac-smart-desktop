@@ -129,7 +129,7 @@ extension LayoutSolver {
     /// 统计占用矩阵中已被标记占用的网格单元总数。
     func countOccupied(_ occupied: [[Bool]]) -> Int {
         occupied.reduce(0) { partial, column in
-            partial + column.filter { $0 }.count
+            partial + column.filter(\.self).count
         }
     }
 
@@ -161,7 +161,7 @@ extension LayoutSolver {
         centerCols: ClosedRange<Int>,
         centerRows: ClosedRange<Int>
     ) -> Double {
-        if centerCols.contains(col) && centerRows.contains(row) {
+        if centerCols.contains(col), centerRows.contains(row) {
             return CoreConstants.layoutCenterZoneScore
         }
         var score = CoreConstants.layoutEdgeBaseScore
@@ -170,7 +170,7 @@ extension LayoutSolver {
         if isOuterSide {
             score += CoreConstants.layoutOuterSideBonus
         }
-        if isOuterSide && isOuterVertical {
+        if isOuterSide, isOuterVertical {
             score += CoreConstants.layoutCornerBonus
         }
         if col == 0 || col == cols - 1 || row == 0 || row == rows - 1 {

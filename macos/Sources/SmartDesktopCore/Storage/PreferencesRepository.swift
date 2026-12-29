@@ -173,10 +173,10 @@ public struct PreferencesRepository: Sendable {
 
     private static let selectSQL = "SELECT value_json FROM user_preferences WHERE key = ?;"
     private static let upsertSQL = """
-        INSERT INTO user_preferences (key, value_json, updated_at)
-        VALUES (?, ?, ?)
-        ON CONFLICT(key) DO UPDATE SET
-            value_json = excluded.value_json,
-            updated_at = excluded.updated_at;
-        """
+    INSERT INTO user_preferences (key, value_json, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET
+        value_json = excluded.value_json,
+        updated_at = excluded.updated_at;
+    """
 }

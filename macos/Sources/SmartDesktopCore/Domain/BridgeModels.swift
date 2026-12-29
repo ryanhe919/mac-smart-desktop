@@ -3,28 +3,28 @@ import Foundation
 
 /// 标识桌面画布窗口当前所处的双态工作模式。
 public enum WindowMode: String, Codable, Sendable, Equatable {
-    case desktop = "desktop"
-    case hud = "hud"
+    case desktop
+    case hud
 }
 
 /// 标识 macOS 系统当前生效的明暗外观模式。
 public enum AppearanceMode: String, Codable, Sendable, Equatable {
-    case dark = "dark"
-    case light = "light"
+    case dark
+    case light
 }
 
 /// 标识桌面壁纸经采样分类后的视觉色调档位。
 public enum WallpaperTone: String, Codable, Sendable, Equatable {
-    case dark = "dark"
-    case light = "light"
-    case vibrant = "vibrant"
+    case dark
+    case light
+    case vibrant
 }
 
 /// 标识交互热区在原生玻璃背板层中映射的液态玻璃材质风格。
 public enum HitRegionGlassStyle: String, Codable, Sendable, Equatable {
-    case clear = "clear"
-    case regular = "regular"
-    case none = "none"
+    case clear
+    case regular
+    case none
 }
 
 /// 封装原生外观监听模块采集并同步给画布的主题与无障碍状态。
@@ -161,7 +161,7 @@ public struct HitRegion: Codable, Sendable, Equatable {
         }
         if let tintColor,
            tintColor.count != CoreConstants.hexColorLength
-               || tintColor.range(of: CoreConstants.hexColorRegexPattern, options: .regularExpression) == nil {
+           || tintColor.range(of: CoreConstants.hexColorRegexPattern, options: .regularExpression) == nil {
             throw DecodingError.dataCorruptedError(
                 forKey: .tintColor,
                 in: container,

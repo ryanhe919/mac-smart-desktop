@@ -370,10 +370,12 @@ struct ProvidersAndSecurityTests {
         #expect(requests[0].url?.query == nil)
         #expect(requests[0].url?.absoluteString.contains(LLMTestConstants.geminiFastModel) == true)
         #expect(requests[1].url?.absoluteString.contains(LLMTestConstants.geminiProModel) == true)
-        #expect((await provider.healthCheck()).status == .ready)
+        let readyHealth = await provider.healthCheck()
+        #expect(readyHealth.status == .ready)
 
         try store.deleteGeminiAPIKey()
-        #expect((await provider.healthCheck()).status == .misconfigured)
+        let misconfiguredHealth = await provider.healthCheck()
+        #expect(misconfiguredHealth.status == .misconfigured)
         do {
             _ = try await provider.complete(makeSampleRequest(taskKind: .contextSummarize))
             Issue.record("Expected llmUnavailable when Gemini API Key is missing")

@@ -4,14 +4,14 @@ import SmartDesktopCore
 
 /// 标识系统权限分页中的三大功能分组。
 public enum SystemPermissionGroup: String, CaseIterable, Sendable {
-    case core = "core"
-    case automation = "automation"
-    case files = "files"
+    case core
+    case automation
+    case files
 }
 
 /// 标识 SmartDesktop 涉及的十项 macOS 系统隐私与自动化权限。
 public enum SystemPermissionID: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case accessibility = "accessibility"
+    case accessibility
     case screenRecording = "screen_recording"
     case automationITerm2 = "automation_iterm2"
     case automationChrome = "automation_chrome"
@@ -178,10 +178,10 @@ public enum SystemPermissionID: String, CaseIterable, Identifiable, Hashable, Se
 
 /// 标识单项 macOS 系统权限经探测或授权后的六种强类型状态。
 public enum SystemPermissionState: String, Codable, Sendable, Equatable {
-    case granted = "granted"
+    case granted
     case coveredByFullDiskAccess = "covered_by_full_disk_access"
     case notDetermined = "not_determined"
-    case denied = "denied"
+    case denied
     case targetNotRunning = "target_not_running"
     case notInstalled = "not_installed"
 
@@ -212,7 +212,7 @@ public struct SystemPermissionSnapshot: Sendable, Equatable {
 
     /// 返回指定权限项的当前状态，完全磁盘访问已授权时自动派生受保护目录为已覆盖态。
     public func state(for id: SystemPermissionID) -> SystemPermissionState {
-        if id.isProtectedFolder && states[.fullDiskAccess] == .granted {
+        if id.isProtectedFolder, states[.fullDiskAccess] == .granted {
             return .coveredByFullDiskAccess
         }
         return states[id] ?? .notDetermined

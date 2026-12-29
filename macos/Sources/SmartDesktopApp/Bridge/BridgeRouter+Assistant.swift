@@ -116,8 +116,8 @@ extension BridgeRouter {
             }
             do {
                 let result = try await execute(handler, params)
-                self.sendResponse(
-                    try BridgeResponse.success(id: requestId, payload: result),
+                try sendResponse(
+                    BridgeResponse.success(id: requestId, payload: result),
                     methodName: methodName,
                     startMs: startMs
                 )
@@ -129,7 +129,7 @@ extension BridgeRouter {
                 )
             } catch {
                 let fallback = SmartDesktopError.internalError("Assistant request failed")
-                self.sendResponse(
+                sendResponse(
                     .failure(id: requestId, error: fallback.bridgeError),
                     methodName: methodName,
                     startMs: startMs

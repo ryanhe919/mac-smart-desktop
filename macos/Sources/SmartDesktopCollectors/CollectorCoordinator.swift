@@ -31,21 +31,21 @@ public final class CollectorCoordinator: @unchecked Sendable {
         diagnosticsRecorder: DiagnosticsRecorder? = nil
     ) {
         self.signalBus = signalBus
-        self.activePreferences = initialPreferences
+        activePreferences = initialPreferences
         self.clock = clock
         self.diagnosticsRecorder = diagnosticsRecorder
         let initialRoots = initialPreferences.workspaceRoots.map { URL(fileURLWithPath: $0, isDirectory: true) }
-        self.projectGitCollector = ProjectGitCollector(
+        projectGitCollector = ProjectGitCollector(
             workspaceRoots: initialRoots,
             processRunner: processRunner,
             fileSystem: fileSystem,
             clock: clock
         )
-        self.devPortCollector = DevPortCollector(processRunner: processRunner)
-        self.inboxCollector = InboxCollector(fileSystem: fileSystem, clock: clock)
-        self.activeAppCollector = ActiveAppCollector()
-        self.iTerm2Collector = ITerm2Collector(processRunner: processRunner)
-        self.chromeCollector = ChromeCollector(processRunner: processRunner, clock: clock)
+        devPortCollector = DevPortCollector(processRunner: processRunner)
+        inboxCollector = InboxCollector(fileSystem: fileSystem, clock: clock)
+        activeAppCollector = ActiveAppCollector()
+        iTerm2Collector = ITerm2Collector(processRunner: processRunner)
+        chromeCollector = ChromeCollector(processRunner: processRunner, clock: clock)
     }
 
     /// 按当前配置启动已启用的本地采集器并在热更新偏好时动态开关或重载工作区目录。
@@ -58,7 +58,7 @@ public final class CollectorCoordinator: @unchecked Sendable {
         let nextRoots = preferences.workspaceRoots.map { URL(fileURLWithPath: $0, isDirectory: true) }
         let rootsChanged = previous.workspaceRoots != preferences.workspaceRoots
         await reconcile(projectGitCollector, enabled: preferences.enableProjectGit)
-        if preferences.enableProjectGit && rootsChanged {
+        if preferences.enableProjectGit, rootsChanged {
             await projectGitCollector.updateWorkspaceRoots(nextRoots)
         }
         await reconcile(devPortCollector, enabled: preferences.enableDevPorts)
@@ -104,19 +104,19 @@ public final class CollectorCoordinator: @unchecked Sendable {
         let prefs = lock.withLock { activePreferences }
         let targets = requestedTopics ?? SignalTopic.allCases
         var topics: [SignalTopic] = []
-        if targets.contains(.projectsRecent) && prefs.enableProjectGit {
+        if targets.contains(.projectsRecent), prefs.enableProjectGit {
             topics.append(.projectsRecent)
         }
-        if targets.contains(.portsListening) && prefs.enableDevPorts {
+        if targets.contains(.portsListening), prefs.enableDevPorts {
             topics.append(.portsListening)
         }
-        if targets.contains(.inboxRecent) && prefs.enableInbox {
+        if targets.contains(.inboxRecent), prefs.enableInbox {
             topics.append(.inboxRecent)
         }
-        if targets.contains(.chromeRecent) && prefs.enableChrome {
+        if targets.contains(.chromeRecent), prefs.enableChrome {
             topics.append(.chromeRecent)
         }
-        if targets.contains(.contextBrief) && hasContextSource(prefs) {
+        if targets.contains(.contextBrief), hasContextSource(prefs) {
             topics.append(.contextBrief)
         }
         return topics
@@ -175,14 +175,14 @@ public final class CollectorCoordinator: @unchecked Sendable {
     /// 根据期望开关状态启动尚未运行的采集器或停止已被禁用的采集器并同步诊断状态。
     private func reconcile(_ collector: any SignalCollector, enabled: Bool) async {
         let state = lock.withLock { (running: runningIds.contains(collector.collectorId), paused: isPaused) }
-        if enabled && !state.running {
+        if enabled, !state.running {
             lock.withLock { _ = runningIds.insert(collector.collectorId) }
             reportHealth(collectorId: collector.collectorId, enabled: true, paused: state.paused)
             let collectorId = collector.collectorId
             await collector.start { [weak self] signal in
                 self?.handleEmittedSignal(signal, from: collectorId)
             }
-        } else if !enabled && state.running {
+        } else if !enabled, state.running {
             lock.withLock { _ = runningIds.remove(collector.collectorId) }
             await collector.stop()
             reportHealth(collectorId: collector.collectorId, enabled: false, paused: state.paused)

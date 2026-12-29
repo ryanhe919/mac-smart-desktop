@@ -41,13 +41,13 @@ public enum ProjectGitParser {
             if line.hasPrefix(CollectorsConstants.gitBranchHeadPrefix) {
                 let candidate = String(line.dropFirst(CollectorsConstants.gitBranchHeadPrefix.count))
                     .trimmingCharacters(in: .whitespaces)
-                if !candidate.isEmpty && candidate != CollectorsConstants.gitDetachedHeadToken {
+                if !candidate.isEmpty, candidate != CollectorsConstants.gitDetachedHeadToken {
                     branch = candidate
                 }
             } else if line.hasPrefix(CollectorsConstants.gitBranchOidPrefix) {
                 let oid = String(line.dropFirst(CollectorsConstants.gitBranchOidPrefix.count))
                     .trimmingCharacters(in: .whitespaces)
-                if !oid.isEmpty && oid != "(initial)" {
+                if !oid.isEmpty, oid != "(initial)" {
                     fallbackOid = String(oid.prefix(CoreConstants.gitDetachedShortHashLength))
                 }
             } else if line.hasPrefix(CollectorsConstants.gitBranchAbPrefix) {

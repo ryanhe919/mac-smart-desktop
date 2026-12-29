@@ -169,7 +169,7 @@ extension LayoutAestheticEvaluator {
         right: RailSummary,
         issues: inout [String]
     ) -> Int {
-        guard left.hasWidgets && right.hasWidgets else {
+        guard left.hasWidgets, right.hasWidgets else {
             return 0
         }
         var penalty = 0

@@ -150,7 +150,7 @@ public enum DevPortParser {
 
     /// 去除非根路径末尾斜杠以便统一进行目录前缀比对。
     private static func trimTrailingSlash(_ path: String) -> String {
-        if path.count > 1 && path.hasSuffix("/") {
+        if path.count > 1, path.hasSuffix("/") {
             return String(path.dropLast())
         }
         return path

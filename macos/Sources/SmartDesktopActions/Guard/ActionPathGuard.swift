@@ -46,7 +46,7 @@ public struct ActionPathGuard: Sendable {
             let resolved = try validatePath(directoryPath, expectedKind: .directory)
             return .openInITerm2(directoryURL: resolved.url)
         case let .openInChrome(rawURL):
-            return .openInChrome(url: try validateHTTPURL(rawURL))
+            return try .openInChrome(url: validateHTTPURL(rawURL))
         case let .revealInFinder(filePath):
             let resolved = try validatePath(filePath, expectedKind: .fileOrDirectory)
             return .revealInFinder(targetURL: resolved.url, isDirectory: resolved.isDirectory)
@@ -54,7 +54,7 @@ public struct ActionPathGuard: Sendable {
             let resolved = try validatePath(filePath, expectedKind: .regularFile)
             return .quickLookFile(fileURL: resolved.url)
         case let .copyText(text):
-            return .copyText(text: try validateClipboardText(text))
+            return try .copyText(text: validateClipboardText(text))
         }
     }
 
@@ -158,7 +158,7 @@ public struct ActionPathGuard: Sendable {
     /// 统一规范化并解析目录符号链接路径用于边界前缀匹配。
     private static func canonicalPath(for url: URL) -> String {
         let resolved = url.standardizedFileURL.resolvingSymlinksInPath().path
-        if resolved.count > 1 && resolved.hasSuffix(ActionsConstants.pathRootPrefix) {
+        if resolved.count > 1, resolved.hasSuffix(ActionsConstants.pathRootPrefix) {
             return String(resolved.dropLast())
         }
         return resolved

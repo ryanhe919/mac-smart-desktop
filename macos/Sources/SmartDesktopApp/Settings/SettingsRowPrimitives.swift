@@ -117,12 +117,18 @@ struct SettingsSidebarBackdrop: View {
     var body: some View {
         if reducedTransparency {
             Color(rgbHex: colorScheme == .dark ? SettingsColors.surfaceD.side : SettingsColors.surfaceL.side)
-        } else if #available(macOS 26.0, *) {
-            Rectangle()
-                .fill(.clear)
-                .glassEffect(.regular, in: Rectangle())
         } else {
-            SidebarVisualEffectView()
+            #if compiler(>=6.2)
+                if #available(macOS 26.0, *) {
+                    Rectangle()
+                        .fill(.clear)
+                        .glassEffect(.regular, in: Rectangle())
+                } else {
+                    SidebarVisualEffectView()
+                }
+            #else
+                SidebarVisualEffectView()
+            #endif
         }
     }
 }

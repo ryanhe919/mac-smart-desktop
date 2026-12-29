@@ -55,7 +55,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         params: WidgetSubmitPromptParams,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async throws -> WidgetSubmitPromptResult {
-        if params.targetWidgetId == nil && Self.isLayoutDesignIntent(params.prompt) {
+        if params.targetWidgetId == nil, Self.isLayoutDesignIntent(params.prompt) {
             return try await routeToLayoutDesign(requestId: requestId, prompt: params.prompt, onStatus: onStatus)
         }
         await emitStatus(
@@ -147,7 +147,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             ),
             onStatus: onStatus
         )
-        return WidgetSubmitPromptResult(widgetId: outcome.widget.id, snapshot: await currentAuthoritativeSnapshot())
+        return await WidgetSubmitPromptResult(widgetId: outcome.widget.id, snapshot: currentAuthoritativeSnapshot())
     }
 
     /// 发射进入生成与静态安全审计阶段的规划器状态事件。

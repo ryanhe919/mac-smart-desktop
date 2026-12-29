@@ -3,15 +3,15 @@ import OSLog
 
 /// 标识原生各业务模块使用的日志分类。
 public enum LogCategory: String, Sendable, CaseIterable {
-    case core = "core"
-    case window = "window"
-    case bridge = "bridge"
-    case appearance = "appearance"
-    case statusBar = "statusBar"
-    case settings = "settings"
-    case llm = "llm"
-    case collectors = "collectors"
-    case actions = "actions"
+    case core
+    case window
+    case bridge
+    case appearance
+    case statusBar
+    case settings
+    case llm
+    case collectors
+    case actions
 }
 
 /// 按模块分类创建统一子系统的结构化日志实例。

@@ -189,7 +189,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard !Task.isCancelled, let self else {
                     break
                 }
-                self.handleCollectorSignal(signal)
+                handleCollectorSignal(signal)
             }
         }
     }

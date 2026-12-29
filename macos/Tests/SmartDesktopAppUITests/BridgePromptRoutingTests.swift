@@ -107,7 +107,7 @@ struct BridgePromptRoutingTests {
         #expect(statuses.map(\.state) == [.thinking, .generating, .ready])
         #expect(statuses.allSatisfy { $0.requestId == AppUITestConstants.reqSubmitPromptId })
 
-        let response = try decodeResponse(from: try #require(sink.rawMessages.last))
+        let response = try decodeResponse(from: #require(sink.rawMessages.last))
         switch response {
         case let .success(id, result):
             #expect(id == AppUITestConstants.reqSubmitPromptId)
@@ -183,7 +183,7 @@ struct BridgePromptRoutingTests {
             params: params
         )
         let data = try JSONEncoder().encode(request)
-        router.handleIncomingJSON(try #require(String(data: data, encoding: .utf8)))
+        try router.handleIncomingJSON(#require(String(data: data, encoding: .utf8)))
     }
 
     /// 将原始事件封包数组逐条解码为强类型 PlannerStatusPayload 列表。
@@ -203,7 +203,7 @@ struct BridgePromptRoutingTests {
 
     /// 断言最新响应封包携带预期请求标识与领域失败错误码。
     private func assertFailureCode(_ sink: AsyncPromptBridgeSink, expected: BridgeErrorCode) throws {
-        let response = try decodeResponse(from: try #require(sink.rawMessages.last))
+        let response = try decodeResponse(from: #require(sink.rawMessages.last))
         switch response {
         case let .failure(id, error):
             #expect(id == AppUITestConstants.reqSubmitPromptId)

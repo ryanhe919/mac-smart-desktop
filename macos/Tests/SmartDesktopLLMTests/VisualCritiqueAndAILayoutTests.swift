@@ -77,7 +77,7 @@ struct VisualCritiqueAndAILayoutTests {
             geminiProvider: plainLocal
         )
         let verifier = ScriptedVisualVerifier(results: [VisualCaptureResult(pngData: pngData, domIssues: [], captureLatencyMs: 25)])
-        let degraded = await VisualCritiqueService(gateway: localGateway, visualVerifier: verifier).critique(snapshot: try makeStateService().currentSnapshot())
+        let degraded = try await VisualCritiqueService(gateway: localGateway, visualVerifier: verifier).critique(snapshot: makeStateService().currentSnapshot())
         #expect(degraded.visionScore == nil)
         #expect(degraded.providerUsed == LLMConstants.visualProviderDeterministicDOM)
         #expect(degraded.overallScore == degraded.geometryScore)
@@ -387,7 +387,7 @@ struct VisualCritiqueAndAILayoutTests {
     @MainActor
     private func makeStateService() throws -> DesktopStateService {
         let tz = try #require(TimeZone(identifier: LLMTestConstants.utcTimeZoneIdentifier))
-        return try DesktopStateService(database: try SQLiteDatabase.inMemory(), timeZoneProvider: { tz })
+        return try DesktopStateService(database: SQLiteDatabase.inMemory(), timeZoneProvider: { tz })
     }
 
     /// 构造以指定脚本化提供者为主通道的 cli_only 测试网关。

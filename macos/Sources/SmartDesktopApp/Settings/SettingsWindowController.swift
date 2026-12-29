@@ -238,10 +238,10 @@ public final class SettingsWindowController {
         let delayNanos = SettingsMetrics.timing.reactivateMs * AppConstants.nanosecondsPerMillisecond
         reactivationDebounceTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: delayNanos)
-            guard !Task.isCancelled, let self, self.window?.isVisible == true else {
+            guard !Task.isCancelled, let self, window?.isVisible == true else {
                 return
             }
-            self.viewModel.refreshPermissions()
+            viewModel.refreshPermissions()
         }
     }
 }

@@ -234,7 +234,7 @@ public final class AILayoutDesignService: Sendable {
             : LLMConstants.layoutStatusReadyBestFormat
         let readyMessage = String(format: format, outcome.report.overallScore)
         await emitPhase(.ready, requestId: requestId, targetId: targetId, message: readyMessage, onStatus: onStatus)
-        return WidgetSubmitPromptResult(widgetId: targetId, snapshot: await loadCurrentSnapshot())
+        return await WidgetSubmitPromptResult(widgetId: targetId, snapshot: loadCurrentSnapshot())
     }
 
     /// 在无活跃组件桌面场景下直接发射就绪状态并返回当前快照。
@@ -254,7 +254,7 @@ public final class AILayoutDesignService: Sendable {
             ),
             onStatus: onStatus
         )
-        return WidgetSubmitPromptResult(widgetId: targetId, snapshot: await loadCurrentSnapshot())
+        return await WidgetSubmitPromptResult(widgetId: targetId, snapshot: loadCurrentSnapshot())
     }
 
     /// 判定新候选审校报告是否严格优于当前已记录的最优方案。

@@ -104,17 +104,17 @@ struct DevPortAndInboxCollectorTests {
     @Test
     func devPortParserExtractsSocketsAndInfersFrameworks() {
         let lsofOutput = """
-            p\(CollectorsTestConstants.lsofOllamaPid)
-            collama
-            n127.0.0.1:\(CollectorsTestConstants.lsofOllamaPort)
-            p\(CollectorsTestConstants.lsofVitePid)
-            cnode
-            n127.0.0.1:\(CollectorsTestConstants.lsofVitePort)
-            n[::1]:\(CollectorsTestConstants.lsofVitePort)
-            p\(CollectorsTestConstants.lsofUvicornPid)
-            cPython\\x20Uvicorn
-            n*:\(CollectorsTestConstants.lsofUvicornPort)
-            """
+        p\(CollectorsTestConstants.lsofOllamaPid)
+        collama
+        n127.0.0.1:\(CollectorsTestConstants.lsofOllamaPort)
+        p\(CollectorsTestConstants.lsofVitePid)
+        cnode
+        n127.0.0.1:\(CollectorsTestConstants.lsofVitePort)
+        n[::1]:\(CollectorsTestConstants.lsofVitePort)
+        p\(CollectorsTestConstants.lsofUvicornPid)
+        cPython\\x20Uvicorn
+        n*:\(CollectorsTestConstants.lsofUvicornPort)
+        """
         let sockets = DevPortCollector.parseListeningSocketsOutput(lsofOutput)
         #expect(sockets.map(\.port) == [
             CollectorsTestConstants.lsofVitePort,

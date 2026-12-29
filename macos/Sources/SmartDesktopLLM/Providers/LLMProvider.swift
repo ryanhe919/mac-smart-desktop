@@ -86,9 +86,9 @@ public struct LLMResponse: Sendable, Equatable {
 
 /// 标识单个大模型通道经连通性探测后的可用状态档位。
 public enum ProviderHealthStatus: String, Codable, Sendable, Equatable {
-    case ready = "ready"
-    case unavailable = "unavailable"
-    case misconfigured = "misconfigured"
+    case ready
+    case unavailable
+    case misconfigured
 }
 
 /// 封装面向设置面板展示与网关诊断的单通道连通性检查结果。

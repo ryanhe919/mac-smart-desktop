@@ -3,10 +3,10 @@ import Foundation
 
 /// 标识单个本地感知采集器当前的诊断运行状态。
 public enum CollectorHealthStatus: String, Codable, Sendable, Equatable {
-    case running = "running"
-    case paused = "paused"
-    case disabled = "disabled"
-    case error = "error"
+    case running
+    case paused
+    case disabled
+    case error
 }
 
 /// 封装单个本地感知采集器的启用状态、最近刷新时间、条数与错误诊断快照。

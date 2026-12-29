@@ -3,7 +3,7 @@ import Foundation
 
 /// 标识 LLM 网关路由四类提供者时采用的调度与降级模式。
 public enum LLMRouteMode: String, Codable, Sendable, CaseIterable, Equatable, Identifiable {
-    case hybrid = "hybrid"
+    case hybrid
     case cliOnly = "cli_only"
     case localOnly = "local_only"
     case cloudOnly = "cloud_only"
@@ -16,8 +16,8 @@ public enum LLMRouteMode: String, Codable, Sendable, CaseIterable, Equatable, Id
 
 /// 标识本机零 API 费订阅代理 CLI 的优先提供者种类。
 public enum CLIProviderKind: String, Codable, Sendable, CaseIterable, Equatable, Identifiable {
-    case antigravity = "antigravity"
-    case codex = "codex"
+    case antigravity
+    case codex
 
     /// 返回用于选择器与列表绑定的稳定唯一标识。
     public var id: String {
@@ -27,7 +27,7 @@ public enum CLIProviderKind: String, Codable, Sendable, CaseIterable, Equatable,
 
 /// 标识本机离线大模型服务使用的 HTTP 接口协议类型。
 public enum LocalLLMProtocol: String, Codable, Sendable, CaseIterable, Equatable, Identifiable {
-    case ollama = "ollama"
+    case ollama
     case openAICompatible = "openai_compatible"
 
     /// 返回用于选择器与列表绑定的稳定唯一标识。

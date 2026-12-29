@@ -55,7 +55,7 @@ public struct RuleContextBriefBuilder: Sendable {
     /// 生成主活跃项目的分支与未提交/未推送状态简述。
     private func describePrimaryProject(_ project: ProjectSignalItem) -> String {
         let branchText = project.gitBranch.map { "（\($0)）" } ?? ""
-        if project.dirtyCount > 0 && project.aheadCount > 0 {
+        if project.dirtyCount > 0, project.aheadCount > 0 {
             return "当前聚焦 \(project.name)\(branchText)，\(project.dirtyCount) 项未提交、\(project.aheadCount) 笔待推送"
         }
         if project.dirtyCount > 0 {

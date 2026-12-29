@@ -243,7 +243,7 @@ struct BridgeAssistantRoutingTests {
     ) throws {
         let request = BridgeRequest(id: id, method: method.rawValue, params: params)
         let data = try JSONEncoder().encode(request)
-        router.handleIncomingJSON(try #require(String(data: data, encoding: .utf8)))
+        try router.handleIncomingJSON(#require(String(data: data, encoding: .utf8)))
     }
 
     /// 将多条原始 JSON 字符串解码为强类型 BridgeEvent 数组。

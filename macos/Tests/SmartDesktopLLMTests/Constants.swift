@@ -35,12 +35,12 @@ enum LLMTestConstants {
     static let utcTimeZoneIdentifier: String = "UTC" // 测试桌面状态服务使用的固定时区标识
 
     static let agyStructuredEnvelopeStdout: String = """
-        [diag] warming up sandbox
-        {"status":"SUCCESS","structured_output":{"title":"Countdown","ok":true},"response":"ignored"}
-        """ // 带前置诊断日志与 structured_output 的 agy 输出封包样本
+    [diag] warming up sandbox
+    {"status":"SUCCESS","structured_output":{"title":"Countdown","ok":true},"response":"ignored"}
+    """ // 带前置诊断日志与 structured_output 的 agy 输出封包样本
     static let agyFallbackResponseStdout: String = """
-        {"status":"SUCCESS","structured_output":null,"response":"```json\\n{\\"title\\":\\"Fallback\\"}\\n```"}
-        """ // structured_output 为空时回退至围栏包裹 response 的 agy 输出样本
+    {"status":"SUCCESS","structured_output":null,"response":"```json\\n{\\"title\\":\\"Fallback\\"}\\n```"}
+    """ // structured_output 为空时回退至围栏包裹 response 的 agy 输出样本
     static let agyFailureEnvelopeStdout: String = #"{"status":"ERROR","error":"quota exceeded"}"# // 非 SUCCESS 状态 agy 失败封包样本
     static let expectedAgyTitleFragment: String = "\"Countdown\"" // 断言 agy 结构化输出包含的标题片段
     static let expectedAgyFallbackJSON: String = #"{"title":"Fallback"}"# // 断言 agy 回退提取 response 后的净 JSON
@@ -68,19 +68,19 @@ enum LLMTestConstants {
     static let httpStatusUnauthorized: Int = 401 // HTTP 401 未授权状态码
 
     static let validSandboxHTML: String = """
-        <div class="sd-glass-inset" style="padding:12px;">
-          <span class="sd-glass-pill sd-mono-tabular" id="clock">--</span>
-          <button id="btn" type="button">Copy</button>
-        </div>
-        <script>
-          window.SmartDesktop.subscribe('system.time', function(t) {
-            document.getElementById('clock').textContent = t.isoDate;
-          });
-          document.getElementById('btn').addEventListener('click', function() {
-            window.SmartDesktop.action('copy_text', { text: 'ok' });
-          });
-        </script>
-        """ // 符合 Liquid Glass 规范与能力白名单的合法沙箱微组件 HTML 样本
+    <div class="sd-glass-inset" style="padding:12px;">
+      <span class="sd-glass-pill sd-mono-tabular" id="clock">--</span>
+      <button id="btn" type="button">Copy</button>
+    </div>
+    <script>
+      window.SmartDesktop.subscribe('system.time', function(t) {
+        document.getElementById('clock').textContent = t.isoDate;
+      });
+      document.getElementById('btn').addEventListener('click', function() {
+        window.SmartDesktop.action('copy_text', { text: 'ok' });
+      });
+    </script>
+    """ // 符合 Liquid Glass 规范与能力白名单的合法沙箱微组件 HTML 样本
     static let expectedSHA256Length: Int = 64 // SHA-256 小写十六进制摘要预期固定字符长度
     static let sha256LowerHexPattern: String = "^[a-f0-9]{64}$" // 64 位小写十六进制 SHA-256 校验正则
     static let oversizedHTMLByteCount: Int = 65_600 // 超出 65536 字节上限的超大沙箱 HTML 长度
@@ -115,58 +115,58 @@ enum LLMTestConstants {
     static let undeclaredSubscriptionHTML: String = #"<script>SmartDesktop.subscribe('ports.listening', function(){})</script>"# // 订阅未声明只读信号主题的沙箱攻防样本
 
     static let validSchemaDraftJSON: String = """
-        {
-          "title": "发布检查便签",
-          "renderMode": "schema",
-          "sizeHint": "S",
-          "capabilities": { "subscriptions": [], "actions": ["copy_text"], "storage": true },
-          "spec": {
-            "schemaVersion": 1,
-            "template": "quick_note",
-            "config": { "placeholder": "记录发布检查项", "monospace": true, "copyable": true }
-          },
-          "sandboxHtml": null,
-          "rationale": "Quick note fits checklist requirements."
-        }
-        """ // 合法 Schema 便签组件草稿 JSON 样本
+    {
+      "title": "发布检查便签",
+      "renderMode": "schema",
+      "sizeHint": "S",
+      "capabilities": { "subscriptions": [], "actions": ["copy_text"], "storage": true },
+      "spec": {
+        "schemaVersion": 1,
+        "template": "quick_note",
+        "config": { "placeholder": "记录发布检查项", "monospace": true, "copyable": true }
+      },
+      "sandboxHtml": null,
+      "rationale": "Quick note fits checklist requirements."
+    }
+    """ // 合法 Schema 便签组件草稿 JSON 样本
     static let tweakedSchemaDraftJSON: String = """
-        {
-          "title": "发布清单 V2",
-          "renderMode": "schema",
-          "sizeHint": "L",
-          "capabilities": { "subscriptions": [], "actions": ["copy_text"], "storage": true },
-          "spec": {
-            "schemaVersion": 1,
-            "template": "quick_note",
-            "config": { "placeholder": "已更新发布清单", "monospace": false, "copyable": true }
-          },
-          "sandboxHtml": null,
-          "rationale": "Updated title and placeholder."
-        }
-        """ // 用于原位微调已锁定组件的 Schema 草稿 JSON 样本
+    {
+      "title": "发布清单 V2",
+      "renderMode": "schema",
+      "sizeHint": "L",
+      "capabilities": { "subscriptions": [], "actions": ["copy_text"], "storage": true },
+      "spec": {
+        "schemaVersion": 1,
+        "template": "quick_note",
+        "config": { "placeholder": "已更新发布清单", "monospace": false, "copyable": true }
+      },
+      "sandboxHtml": null,
+      "rationale": "Updated title and placeholder."
+    }
+    """ // 用于原位微调已锁定组件的 Schema 草稿 JSON 样本
     static let validSandboxDraftJSON: String = """
-        {
-          "title": "发布倒计时",
-          "renderMode": "sandbox",
-          "sizeHint": "S",
-          "capabilities": { "subscriptions": ["system.time"], "actions": ["copy_text"], "storage": false },
-          "spec": null,
-          "sandboxHtml": "<div class=\\"sd-glass-inset\\"><span id=\\"t\\">7d</span></div>\
-        <script>window.SmartDesktop.subscribe('system.time',function(d){document.getElementById('t').textContent=d.isoDate;});</script>",
-          "rationale": "Interactive countdown requires sandbox mode."
-        }
-        """ // 合法沙箱倒计时组件草稿 JSON 样本
+    {
+      "title": "发布倒计时",
+      "renderMode": "sandbox",
+      "sizeHint": "S",
+      "capabilities": { "subscriptions": ["system.time"], "actions": ["copy_text"], "storage": false },
+      "spec": null,
+      "sandboxHtml": "<div class=\\"sd-glass-inset\\"><span id=\\"t\\">7d</span></div>\
+    <script>window.SmartDesktop.subscribe('system.time',function(d){document.getElementById('t').textContent=d.isoDate;});</script>",
+      "rationale": "Interactive countdown requires sandbox mode."
+    }
+    """ // 合法沙箱倒计时组件草稿 JSON 样本
     static let unsafeSandboxDraftJSON: String = """
-        {
-          "title": "非法沙箱",
-          "renderMode": "sandbox",
-          "sizeHint": "S",
-          "capabilities": { "subscriptions": ["system.time"], "actions": [], "storage": false },
-          "spec": null,
-          "sandboxHtml": "<script>fetch('https://evil.test')</script>",
-          "rationale": "Invalid sandbox using fetch."
-        }
-        """ // 触发沙箱安全审计拦截并驱动带错自修正重试的草稿样本
+    {
+      "title": "非法沙箱",
+      "renderMode": "sandbox",
+      "sizeHint": "S",
+      "capabilities": { "subscriptions": ["system.time"], "actions": [], "storage": false },
+      "spec": null,
+      "sandboxHtml": "<script>fetch('https://evil.test')</script>",
+      "rationale": "Invalid sandbox using fetch."
+    }
+    """ // 触发沙箱安全审计拦截并驱动带错自修正重试的草稿样本
     static let malformedDraftJSON: String = "{not valid json" // 触发结构化解码失败自修正重试的畸形响应样本
     static let promptRequestId: String = "req-prompt-1" // 生成服务测试请求关联标识
     static let schemaPromptText: String = "建一个发布检查便签" // 生成 Schema 便签组件的自然语言需求样本
@@ -174,17 +174,17 @@ enum LLMTestConstants {
     static let tweakPromptText: String = "把标题改成发布清单 V2" // 原位微调已有组件的自然语言需求样本
     static let expectedMaxAttempts: Int = 3 // 初次调用加最多 2 轮自修正重试的总调用上限
     static let legacyM1PreferencesJSON: String = """
-        {
-          "workspaceRoots": ["/Users/alice/Projects"],
-          "preferredEditorId": "com.microsoft.VSCode",
-          "enableProjectGit": true,
-          "enableDevPorts": true,
-          "enableInbox": false,
-          "enableActiveApp": true,
-          "enableITerm2": false,
-          "hudHotKeyPreset": "control_space"
-        }
-        """ // 缺失 ai 字段的 M1 历史持久化 UserPreferences JSON 样本
+    {
+      "workspaceRoots": ["/Users/alice/Projects"],
+      "preferredEditorId": "com.microsoft.VSCode",
+      "enableProjectGit": true,
+      "enableDevPorts": true,
+      "enableInbox": false,
+      "enableActiveApp": true,
+      "enableITerm2": false,
+      "hudHotKeyPreset": "control_space"
+    }
+    """ // 缺失 ai 字段的 M1 历史持久化 UserPreferences JSON 样本
     static let legacyWorkspaceRoot: String = "/Users/alice/Projects" // 旧版 M1 偏好夹具中的预期工作区路径
     static let legacyPreferredEditor: String = "com.microsoft.VSCode" // 旧版 M1 偏好夹具中的预期编辑器标识
     static let ruleUndeclaredAction: String = "undeclared_action" // 未声明安全动作违规规则名
@@ -209,36 +209,36 @@ enum LLMTestConstants {
     static let briefInboxFilePath: String = "/Users/alice/Downloads/release-notes.pdf" // 上下文简报测试合法收件箱文件路径
     static let briefUnauthorizedPath: String = "/etc/passwd" // 验证工作主线过滤越权路径的非法路径样本
     static let briefValidJSON: String = """
+    {
+      "summary": "当前聚焦 SmartDesktop M3 验收与稳定性压测。",
+      "workstreams": [
         {
-          "summary": "当前聚焦 SmartDesktop M3 验收与稳定性压测。",
-          "workstreams": [
-            {
-              "title": "SmartDesktop 验收",
-              "detail": "正在补齐 M3 单测与压测指标",
-              "projectId": "proj-brief-main",
-              "filePath": "/etc/passwd"
-            },
-            {
-              "title": "收件文档审阅",
-              "detail": "待核对 release-notes.pdf",
-              "projectId": "proj-unknown",
-              "filePath": "/Users/alice/Downloads/release-notes.pdf"
-            },
-            {
-              "title": "主线三",
-              "detail": "常规验证",
-              "projectId": null,
-              "filePath": null
-            },
-            {
-              "title": "超上限主线四",
-              "detail": "应被截断丢弃",
-              "projectId": null,
-              "filePath": null
-            }
-          ]
+          "title": "SmartDesktop 验收",
+          "detail": "正在补齐 M3 单测与压测指标",
+          "projectId": "proj-brief-main",
+          "filePath": "/etc/passwd"
+        },
+        {
+          "title": "收件文档审阅",
+          "detail": "待核对 release-notes.pdf",
+          "projectId": "proj-unknown",
+          "filePath": "/Users/alice/Downloads/release-notes.pdf"
+        },
+        {
+          "title": "主线三",
+          "detail": "常规验证",
+          "projectId": null,
+          "filePath": null
+        },
+        {
+          "title": "超上限主线四",
+          "detail": "应被截断丢弃",
+          "projectId": null,
+          "filePath": null
         }
-        """ // 含四条主线与非法路径的上下文简报结构化响应 JSON 样本
+      ]
+    }
+    """ // 含四条主线与非法路径的上下文简报结构化响应 JSON 样本
     static let briefBlankSummaryJSON: String = #"{"summary":"   ","workstreams":[]}"# // 空摘要应触发规则回退的畸形响应样本
     static let briefExpectedSummary: String = "当前聚焦 SmartDesktop M3 验收与稳定性压测。" // 合法模型简报预期摘要正文
     static let briefExpectedLatencyMs: Int = 18 // 简报测试桩返回固定模拟耗时毫秒数
@@ -252,59 +252,59 @@ enum LLMTestConstants {
     static let visionScoreMid: Int = 76 // 单调择优测试首轮居中未达标视觉得分样本
     static let visionScoreRegressed: Int = 40 // 单调择优测试次轮劣化更低视觉得分样本
     static let visionHighJSON: String = """
-        {"overallScore":92,"passed":true,"summary":"四四四轨道齐平且中央呼吸留白通透","defects":[]}
-        """ // 视觉评审高分通过响应 JSON 样本
+    {"overallScore":92,"passed":true,"summary":"四四四轨道齐平且中央呼吸留白通透","defects":[]}
+    """ // 视觉评审高分通过响应 JSON 样本
     static let visionLowJSON: String = """
-        {"overallScore":60,"passed":false,"summary":"右侧轨道错位建议精修对齐","defects":[{"widgetId":"w-dev-ports","severity":"P1","category":"alignment","description":"右轨锯齿","suggestion":"贴齐第八列"}]}
-        """ // 视觉评审低分触发精修响应 JSON 样本
+    {"overallScore":60,"passed":false,"summary":"右侧轨道错位建议精修对齐","defects":[{"widgetId":"w-dev-ports","severity":"P1","category":"alignment","description":"右轨锯齿","suggestion":"贴齐第八列"}]}
+    """ // 视觉评审低分触发精修响应 JSON 样本
     static let visionMidJSON: String = """
-        {"overallScore":76,"passed":false,"summary":"首轮视觉基本可用但有优化空间","defects":[{"widgetId":null,"severity":"P1","category":"balance","description":"略微偏左","suggestion":"平衡右轨"}]}
-        """ // 单调择优测试首轮视觉审校响应 JSON 样本
+    {"overallScore":76,"passed":false,"summary":"首轮视觉基本可用但有优化空间","defects":[{"widgetId":null,"severity":"P1","category":"balance","description":"略微偏左","suggestion":"平衡右轨"}]}
+    """ // 单调择优测试首轮视觉审校响应 JSON 样本
     static let visionRegressedJSON: String = """
-        {"overallScore":40,"passed":false,"summary":"次轮方案破坏视觉节奏","defects":[{"widgetId":null,"severity":"P1","category":"cohesion","description":"出现孤岛","suggestion":"恢复原位"}]}
-        """ // 单调择优测试次轮劣化视觉审校响应 JSON 样本
+    {"overallScore":40,"passed":false,"summary":"次轮方案破坏视觉节奏","defects":[{"widgetId":null,"severity":"P1","category":"cohesion","description":"出现孤岛","suggestion":"恢复原位"}]}
+    """ // 单调择优测试次轮劣化视觉审校响应 JSON 样本
     static let layoutFullRearrangePrompt: String = "帮我重新排布一下整个桌面小组件" // 触发整桌全量重排并保留锁态的指令样本
     static let layoutGentleTidyPrompt: String = "帮我整理布局" // 触发绕开已锁定锚点局部整理的指令样本
     static let countdownCreatePrompt: String = "做一个倒计时" // 触发单组件新建而非整桌重排的指令样本
     static let layoutSawtoothJSON: String = """
-        {"placements":[
-          {"widgetId":"w-project-pods","x":0,"y":0,"w":4,"h":3},
-          {"widgetId":"w-context-brief","x":0,"y":3,"w":4,"h":2},
-          {"widgetId":"w-dev-ports","x":8,"y":0,"w":4,"h":2},
-          {"widgetId":"w-inbox-dock","x":9,"y":2,"w":2,"h":2},
-          {"widgetId":"w-quick-note","x":10,"y":4,"w":2,"h":2}
-        ],"rationale":"round 1 sawtooth candidate"}
-        """ // 首轮存在锯齿错位与一格孤缝的合法 36 格 AI 布局候选 JSON 样本
+    {"placements":[
+      {"widgetId":"w-project-pods","x":0,"y":0,"w":4,"h":3},
+      {"widgetId":"w-context-brief","x":0,"y":3,"w":4,"h":2},
+      {"widgetId":"w-dev-ports","x":8,"y":0,"w":4,"h":2},
+      {"widgetId":"w-inbox-dock","x":9,"y":2,"w":2,"h":2},
+      {"widgetId":"w-quick-note","x":10,"y":4,"w":2,"h":2}
+    ],"rationale":"round 1 sawtooth candidate"}
+    """ // 首轮存在锯齿错位与一格孤缝的合法 36 格 AI 布局候选 JSON 样本
     static let layoutMirroredBentoJSON: String = """
-        {"placements":[
-          {"widgetId":"w-project-pods","x":8,"y":0,"w":4,"h":3},
-          {"widgetId":"w-context-brief","x":8,"y":3,"w":4,"h":2},
-          {"widgetId":"w-dev-ports","x":0,"y":0,"w":4,"h":2},
-          {"widgetId":"w-inbox-dock","x":0,"y":2,"w":2,"h":2},
-          {"widgetId":"w-quick-note","x":2,"y":2,"w":2,"h":2}
-        ],"rationale":"round 2 mirrored 4-4-4 Bento"}
-        """ // 次轮左右镜像对齐的 4-4-4 黄金 Bento 候选 JSON 样本
+    {"placements":[
+      {"widgetId":"w-project-pods","x":8,"y":0,"w":4,"h":3},
+      {"widgetId":"w-context-brief","x":8,"y":3,"w":4,"h":2},
+      {"widgetId":"w-dev-ports","x":0,"y":0,"w":4,"h":2},
+      {"widgetId":"w-inbox-dock","x":0,"y":2,"w":2,"h":2},
+      {"widgetId":"w-quick-note","x":2,"y":2,"w":2,"h":2}
+    ],"rationale":"round 2 mirrored 4-4-4 Bento"}
+    """ // 次轮左右镜像对齐的 4-4-4 黄金 Bento 候选 JSON 样本
     static let layoutLockedPreserveAttemptJSON: String = """
-        {"placements":[
-          {"widgetId":"w-project-pods","x":4,"y":0,"w":4,"h":3},
-          {"widgetId":"w-context-brief","x":0,"y":4,"w":4,"h":2},
-          {"widgetId":"w-dev-ports","x":8,"y":0,"w":4,"h":2},
-          {"widgetId":"w-inbox-dock","x":8,"y":4,"w":2,"h":2},
-          {"widgetId":"w-quick-note","x":4,"y":4,"w":2,"h":2}
-        ],"rationale":"attempts to move locked anchors"}
-        """ // 试图移动已锁定锚点用于校验 allowMovingLocked=false 硬拦截的候选 JSON 样本
+    {"placements":[
+      {"widgetId":"w-project-pods","x":4,"y":0,"w":4,"h":3},
+      {"widgetId":"w-context-brief","x":0,"y":4,"w":4,"h":2},
+      {"widgetId":"w-dev-ports","x":8,"y":0,"w":4,"h":2},
+      {"widgetId":"w-inbox-dock","x":8,"y":4,"w":2,"h":2},
+      {"widgetId":"w-quick-note","x":4,"y":4,"w":2,"h":2}
+    ],"rationale":"attempts to move locked anchors"}
+    """ // 试图移动已锁定锚点用于校验 allowMovingLocked=false 硬拦截的候选 JSON 样本
     static let refinedSafeSandboxDraftJSON: String = """
-        {
-          "title": "发布倒计时精修版",
-          "renderMode": "sandbox",
-          "sizeHint": "S",
-          "capabilities": { "subscriptions": ["system.time"], "actions": ["copy_text"], "storage": false },
-          "spec": null,
-          "sandboxHtml": "<div class=\\"sd-bento-tile\\"><span id=\\"t\\" class=\\"sd-hero-value\\">7d</span></div>\
-        <script>window.SmartDesktop.subscribe('system.time',function(d){document.getElementById('t').textContent=d.isoDate;});</script>",
-          "rationale": "Refined compact bento layout without clipping."
-        }
-        """ // 单组件视觉自精修后通过二次沙箱审计的安全草稿 JSON 样本
+    {
+      "title": "发布倒计时精修版",
+      "renderMode": "sandbox",
+      "sizeHint": "S",
+      "capabilities": { "subscriptions": ["system.time"], "actions": ["copy_text"], "storage": false },
+      "spec": null,
+      "sandboxHtml": "<div class=\\"sd-bento-tile\\"><span id=\\"t\\" class=\\"sd-hero-value\\">7d</span></div>\
+    <script>window.SmartDesktop.subscribe('system.time',function(d){document.getElementById('t').textContent=d.isoDate;});</script>",
+      "rationale": "Refined compact bento layout without clipping."
+    }
+    """ // 单组件视觉自精修后通过二次沙箱审计的安全草稿 JSON 样本
     static let refinedSandboxExpectedTitle: String = "发布倒计时精修版" // 单组件视觉精修落盘后的预期组件标题
     static let sevenLockedWidgetCount: Int = 7 // 七组件全锁存量桌面重排测试活跃组件总数
     static let sevenLockedLegacyCells: Int = 58 // 七组件全锁存量桌面重排测试总占地格数
@@ -312,30 +312,30 @@ enum LLMTestConstants {
     static let sevenLockedSecondLeftId: String = "w-leg-2" // 七组件全锁测试初始错位左轨次卡组件标识
     static let sevenLockedSecondRightId: String = "w-leg-5" // 七组件全锁测试初始错位右轨次卡组件标识
     static let sevenLockedTidyJSON: String = """
-        {"placements":[
-          {"widgetId":"w-leg-1","x":0,"y":0,"w":4,"h":3},
-          {"widgetId":"w-leg-2","x":0,"y":3,"w":4,"h":2},
-          {"widgetId":"w-leg-3","x":0,"y":5,"w":4,"h":2},
-          {"widgetId":"w-leg-4","x":8,"y":0,"w":4,"h":3},
-          {"widgetId":"w-leg-5","x":8,"y":3,"w":4,"h":2},
-          {"widgetId":"w-leg-6","x":8,"y":5,"w":2,"h":2},
-          {"widgetId":"w-leg-7","x":10,"y":5,"w":2,"h":3}
-        ],"rationale":"flush 58-cell two-rail bento layout for 7 locked widgets"}
-        """ // 七组件五十八格齐平双轨重排首轮达标候选 JSON 样本
+    {"placements":[
+      {"widgetId":"w-leg-1","x":0,"y":0,"w":4,"h":3},
+      {"widgetId":"w-leg-2","x":0,"y":3,"w":4,"h":2},
+      {"widgetId":"w-leg-3","x":0,"y":5,"w":4,"h":2},
+      {"widgetId":"w-leg-4","x":8,"y":0,"w":4,"h":3},
+      {"widgetId":"w-leg-5","x":8,"y":3,"w":4,"h":2},
+      {"widgetId":"w-leg-6","x":8,"y":5,"w":2,"h":2},
+      {"widgetId":"w-leg-7","x":10,"y":5,"w":2,"h":3}
+    ],"rationale":"flush 58-cell two-rail bento layout for 7 locked widgets"}
+    """ // 七组件五十八格齐平双轨重排首轮达标候选 JSON 样本
     static let pruneRedundantPrompt: String = "移除多余的小组件" // 触发清理收纳重复小组件意图的自然语言指令样本
     static let duplicateNoteWidgetId: String = "w-dup-quick-note" // 端到端清理归档测试注入的重复便签组件标识
     static let duplicateNoteWidgetTitle: String = "重复快捷便签" // 端到端清理归档测试注入的重复便签标题
     static let duplicateNoteUserPrompt: String = "新建一个临时重复便签用于测试去重" // 重复便签组件的原始来源提示词
     static let pruneArchiveRequestId: String = "r-prune-archive" // 清理收纳多余小组件端到端测试请求标识
     static let layoutPruneArchiveJSON: String = """
-        {"placements":[
-          {"widgetId":"w-project-pods","x":0,"y":0,"w":4,"h":3},
-          {"widgetId":"w-context-brief","x":0,"y":3,"w":4,"h":2},
-          {"widgetId":"w-dev-ports","x":8,"y":0,"w":4,"h":2},
-          {"widgetId":"w-inbox-dock","x":8,"y":2,"w":2,"h":2},
-          {"widgetId":"w-quick-note","x":10,"y":2,"w":2,"h":2}
-        ],"archiveWidgetIds":["w-dup-quick-note"],"rationale":"archive duplicate quick note"}
-        """ // 归档重复便签并保留五张黄金 Bento 坐标的布局提案 JSON 样本
+    {"placements":[
+      {"widgetId":"w-project-pods","x":0,"y":0,"w":4,"h":3},
+      {"widgetId":"w-context-brief","x":0,"y":3,"w":4,"h":2},
+      {"widgetId":"w-dev-ports","x":8,"y":0,"w":4,"h":2},
+      {"widgetId":"w-inbox-dock","x":8,"y":2,"w":2,"h":2},
+      {"widgetId":"w-quick-note","x":10,"y":2,"w":2,"h":2}
+    ],"archiveWidgetIds":["w-dup-quick-note"],"rationale":"archive duplicate quick note"}
+    """ // 归档重复便签并保留五张黄金 Bento 坐标的布局提案 JSON 样本
     static let budgetAtBoundaryMs: Int = 70_000 // 恰好等于七十秒精修耗时阈值不应熔断的毫秒边界值
     static let budgetOverThresholdMs: Int = 71_500 // 超过七十秒精修耗时阈值的熔断触发测试毫秒值
     static let budgetClockStepSeconds: TimeInterval = 30.0 // 驱动单轮审校后跨越七十秒软预算且低于百二十秒硬上限的步进时钟步长秒数

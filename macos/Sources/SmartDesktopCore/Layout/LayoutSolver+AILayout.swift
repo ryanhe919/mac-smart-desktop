@@ -23,7 +23,7 @@ extension LayoutSolver {
             guard let widget = activeById[id] else {
                 continue
             }
-            if widget.locked && !allowMovingLocked {
+            if widget.locked, !allowMovingLocked {
                 continue
             }
             selected.append(id)
@@ -109,7 +109,7 @@ extension LayoutSolver {
         allowMovingLocked: Bool,
         updatedAtMs: Int64
     ) -> WidgetInstance {
-        if widget.locked && !allowMovingLocked {
+        if widget.locked, !allowMovingLocked {
             return widget
         }
         guard let targetRect = placements[widget.id] else {

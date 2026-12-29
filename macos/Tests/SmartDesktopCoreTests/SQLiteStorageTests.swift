@@ -384,7 +384,7 @@ struct SQLiteStorageTests {
                 let second = rects[secondIdx]
                 let overlapsX = first.x < (second.x + second.w) && (first.x + first.w) > second.x
                 let overlapsY = first.y < (second.y + second.h) && (first.y + first.h) > second.y
-                if overlapsX && overlapsY {
+                if overlapsX, overlapsY {
                     return true
                 }
             }

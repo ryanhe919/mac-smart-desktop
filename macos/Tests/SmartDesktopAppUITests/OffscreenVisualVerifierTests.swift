@@ -52,7 +52,7 @@ struct OffscreenVisualVerifierTests {
     /// 校验离屏捕获结果在实机环境返回 1x 标准轻量化 PNG 且左右轨道均渲染出可见卡片内容。
     private func assertValidPNGCapture(_ result: VisualCaptureResult) throws {
         let isHeadlessCI = ProcessInfo.processInfo.environment[AppUITestConstants.ciEnvironmentKey] != nil
-        if isHeadlessCI && result.pngData == nil {
+        if isHeadlessCI, result.pngData == nil {
             return
         }
         let pngData = try #require(result.pngData)

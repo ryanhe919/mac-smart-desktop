@@ -193,17 +193,17 @@ public enum SignalUpdatedPayload: Codable, Sendable, Equatable {
         let topic = try container.decode(SignalTopic.self, forKey: .signal)
         switch topic {
         case .projectsRecent:
-            self = .projectsRecent(try container.decode(ProjectsRecentData.self, forKey: .data))
+            self = try .projectsRecent(container.decode(ProjectsRecentData.self, forKey: .data))
         case .portsListening:
-            self = .portsListening(try container.decode(PortsListeningData.self, forKey: .data))
+            self = try .portsListening(container.decode(PortsListeningData.self, forKey: .data))
         case .contextBrief:
-            self = .contextBrief(try container.decode(ContextBriefData.self, forKey: .data))
+            self = try .contextBrief(container.decode(ContextBriefData.self, forKey: .data))
         case .inboxRecent:
-            self = .inboxRecent(try container.decode(InboxRecentData.self, forKey: .data))
+            self = try .inboxRecent(container.decode(InboxRecentData.self, forKey: .data))
         case .chromeRecent:
-            self = .chromeRecent(try container.decode(ChromeRecentData.self, forKey: .data))
+            self = try .chromeRecent(container.decode(ChromeRecentData.self, forKey: .data))
         case .systemTime:
-            self = .systemTime(try container.decode(SystemTimeData.self, forKey: .data))
+            self = try .systemTime(container.decode(SystemTimeData.self, forKey: .data))
         }
     }
 

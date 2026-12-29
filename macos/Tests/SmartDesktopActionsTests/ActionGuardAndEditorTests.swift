@@ -45,8 +45,10 @@ struct ActionGuardAndEditorTests {
             action: .openInChrome(url: ActionsTestConstants.validHTTPSURL),
             capabilities: caps
         )
-        #expect(http == .openInChrome(url: try #require(URL(string: ActionsTestConstants.validHTTPURL))))
-        #expect(https == .openInChrome(url: try #require(URL(string: ActionsTestConstants.validHTTPSURL))))
+        let expectedHTTPURL = try #require(URL(string: ActionsTestConstants.validHTTPURL))
+        let expectedHTTPSURL = try #require(URL(string: ActionsTestConstants.validHTTPSURL))
+        #expect(http == .openInChrome(url: expectedHTTPURL))
+        #expect(https == .openInChrome(url: expectedHTTPSURL))
 
         let overlongURL = "https://example.com/" + String(
             repeating: ActionsTestConstants.urlOverflowPaddingChar,

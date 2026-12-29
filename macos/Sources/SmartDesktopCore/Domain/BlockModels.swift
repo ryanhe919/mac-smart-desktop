@@ -3,43 +3,43 @@ import Foundation
 
 /// 标识声明式组件通用的语义色彩倾向。
 public enum SemanticTone: String, Codable, Sendable, CaseIterable, Equatable {
-    case neutral = "neutral"
-    case accent = "accent"
-    case success = "success"
-    case warning = "warning"
-    case danger = "danger"
+    case neutral
+    case accent
+    case success
+    case warning
+    case danger
 }
 
 /// 标识堆叠容器积木的主轴排列方向。
 public enum BlockStackDirection: String, Codable, Sendable, Equatable {
-    case vertical = "vertical"
-    case horizontal = "horizontal"
+    case vertical
+    case horizontal
 }
 
 /// 标识堆叠容器积木内部元素间距档位。
 public enum BlockGap: String, Codable, Sendable, Equatable {
-    case xs = "xs"
-    case sm = "sm"
-    case md = "md"
+    case xs
+    case sm
+    case md
 }
 
 /// 标识按钮行积木中单个按钮的视觉层级样式。
 public enum BlockButtonVariant: String, Codable, Sendable, Equatable {
-    case primary = "primary"
-    case secondary = "secondary"
-    case ghost = "ghost"
+    case primary
+    case secondary
+    case ghost
 }
 
 /// 标识声明式积木节点的可编码类型判别值。
 public enum BlockNodeType: String, Codable, Sendable, Equatable {
-    case stack = "stack"
-    case header = "header"
-    case metric = "metric"
-    case list = "list"
-    case badge = "badge"
-    case progress = "progress"
+    case stack
+    case header
+    case metric
+    case list
+    case badge
+    case progress
     case buttonRow = "button_row"
-    case markdown = "markdown"
+    case markdown
 }
 
 /// 表示纵向或横向组合子积木的布局容器节点。
@@ -224,21 +224,21 @@ public enum BlockNode: Codable, Sendable, Equatable {
         let blockType = try container.decode(BlockNodeType.self, forKey: .type)
         switch blockType {
         case .stack:
-            self = .stack(try StackBlock(from: decoder))
+            self = try .stack(StackBlock(from: decoder))
         case .header:
-            self = .header(try HeaderBlock(from: decoder))
+            self = try .header(HeaderBlock(from: decoder))
         case .metric:
-            self = .metric(try MetricBlock(from: decoder))
+            self = try .metric(MetricBlock(from: decoder))
         case .list:
-            self = .list(try ListBlock(from: decoder))
+            self = try .list(ListBlock(from: decoder))
         case .badge:
-            self = .badge(try BadgeBlock(from: decoder))
+            self = try .badge(BadgeBlock(from: decoder))
         case .progress:
-            self = .progress(try ProgressBlock(from: decoder))
+            self = try .progress(ProgressBlock(from: decoder))
         case .buttonRow:
-            self = .buttonRow(try ButtonRowBlock(from: decoder))
+            self = try .buttonRow(ButtonRowBlock(from: decoder))
         case .markdown:
-            self = .markdown(try MarkdownBlock(from: decoder))
+            self = try .markdown(MarkdownBlock(from: decoder))
         }
     }
 

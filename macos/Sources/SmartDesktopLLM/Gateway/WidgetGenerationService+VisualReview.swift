@@ -144,8 +144,8 @@ extension WidgetGenerationService {
             )
             return true
         }
-        if elapsedSeconds >= LLMConstants.maxRefineElapsedBudgetSeconds
-            && !VisualCritiqueService.hasDOMHardDefect(in: report) {
+        if elapsedSeconds >= LLMConstants.maxRefineElapsedBudgetSeconds,
+           !VisualCritiqueService.hasDOMHardDefect(in: report) {
             let budget = Int(LLMConstants.maxRefineElapsedBudgetSeconds)
             logger.info(
                 """

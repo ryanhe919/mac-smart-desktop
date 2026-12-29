@@ -164,10 +164,10 @@ public struct ProjectRepository: Sendable {
     private func decodeProject(from row: SQLiteRow) throws -> ProjectRecord {
         let rawUrls = row.string(at: 11) ?? CoreConstants.sqliteEmptyJSONArray
         let linkedUrls = (try? JSONDecoder().decode([String].self, from: Data(rawUrls.utf8))) ?? []
-        return ProjectRecord(
-            id: try row.requiredString(at: 0),
-            name: try row.requiredString(at: 1),
-            rootPath: try row.requiredString(at: 2),
+        return try ProjectRecord(
+            id: row.requiredString(at: 0),
+            name: row.requiredString(at: 1),
+            rootPath: row.requiredString(at: 2),
             gitBranch: row.string(at: 3),
             dirtyCount: row.int(at: 4),
             aheadCount: row.int(at: 5),
@@ -181,31 +181,31 @@ public struct ProjectRepository: Sendable {
     }
 
     private static let selectColumns = """
-        id, name, root_path, git_branch, dirty_count, ahead_count,
-        last_commit_msg, last_commit_at, last_active_at, heat_score,
-        preferred_ide, linked_urls_json
-        """
+    id, name, root_path, git_branch, dirty_count, ahead_count,
+    last_commit_msg, last_commit_at, last_active_at, heat_score,
+    preferred_ide, linked_urls_json
+    """
 
     private static let selectSortedSQL = """
-        SELECT \(selectColumns) FROM projects
-        ORDER BY heat_score DESC, last_active_at DESC, name ASC;
-        """
+    SELECT \(selectColumns) FROM projects
+    ORDER BY heat_score DESC, last_active_at DESC, name ASC;
+    """
 
     private static let upsertSQL = """
-        INSERT INTO projects (
-            \(selectColumns)
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-            name = excluded.name,
-            root_path = excluded.root_path,
-            git_branch = excluded.git_branch,
-            dirty_count = excluded.dirty_count,
-            ahead_count = excluded.ahead_count,
-            last_commit_msg = excluded.last_commit_msg,
-            last_commit_at = excluded.last_commit_at,
-            last_active_at = excluded.last_active_at,
-            heat_score = excluded.heat_score,
-            preferred_ide = COALESCE(excluded.preferred_ide, projects.preferred_ide),
-            linked_urls_json = excluded.linked_urls_json;
-        """
+    INSERT INTO projects (
+        \(selectColumns)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        root_path = excluded.root_path,
+        git_branch = excluded.git_branch,
+        dirty_count = excluded.dirty_count,
+        ahead_count = excluded.ahead_count,
+        last_commit_msg = excluded.last_commit_msg,
+        last_commit_at = excluded.last_commit_at,
+        last_active_at = excluded.last_active_at,
+        heat_score = excluded.heat_score,
+        preferred_ide = COALESCE(excluded.preferred_ide, projects.preferred_ide),
+        linked_urls_json = excluded.linked_urls_json;
+    """
 }

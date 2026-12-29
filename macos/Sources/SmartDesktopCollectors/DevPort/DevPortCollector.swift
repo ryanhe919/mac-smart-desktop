@@ -28,7 +28,7 @@ public final class DevPortCollector: SignalCollector, @unchecked Sendable {
         pollIntervalSeconds: TimeInterval = CollectorsConstants.devPortPollIntervalSeconds
     ) {
         self.processRunner = processRunner
-        self.knownProjects = initialProjects
+        knownProjects = initialProjects
         self.pollIntervalSeconds = max(1.0, pollIntervalSeconds)
     }
 
@@ -166,7 +166,7 @@ public final class DevPortCollector: SignalCollector, @unchecked Sendable {
                 guard !Task.isCancelled, let self else {
                     break
                 }
-                await self.refreshNow()
+                await refreshNow()
             }
         }
         let previous = lock.withLock { () -> Task<Void, Never>? in

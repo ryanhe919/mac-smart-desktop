@@ -13,7 +13,7 @@ struct AILayoutArchiveTests {
         let (tempDir, dbURL) = try makeTempSQLiteLocation()
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let service = try DesktopStateService(database: try SQLiteDatabase(url: dbURL))
+        let service = try DesktopStateService(database: SQLiteDatabase(url: dbURL))
         _ = try service.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: true)
         let lockedBefore = try #require(service.widget(id: M1SeedConstants.projectPodsId))
         let devPortsBefore = try #require(service.widget(id: M1SeedConstants.devPortsId))
@@ -44,7 +44,7 @@ struct AILayoutArchiveTests {
         #expect(archivedPorts.version == devPortsBefore.version + 1)
         #expect(archivedPorts.updatedAt == CoreTestConstants.archiveUpdatedAtMs)
 
-        let reopened = try DesktopStateService(database: try SQLiteDatabase(url: dbURL))
+        let reopened = try DesktopStateService(database: SQLiteDatabase(url: dbURL))
         #expect(reopened.currentSnapshot().widgets.count == CoreTestConstants.archiveExpectedRetainedAfterTwoArchived)
         #expect(reopened.currentSnapshot().archivedWidgets.map(\.id).contains(M1SeedConstants.devPortsId))
         #expect(reopened.currentSnapshot().archivedWidgets.map(\.id).contains(M1SeedConstants.quickNoteId))
@@ -58,7 +58,7 @@ struct AILayoutArchiveTests {
     @Test
     @MainActor
     func applyAILayoutRetainsAtLeastOneActiveWidgetAndUnlocksArchivedLockedItem() throws {
-        let service = try DesktopStateService(database: try SQLiteDatabase.inMemory())
+        let service = try DesktopStateService(database: SQLiteDatabase.inMemory())
         _ = try service.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: true)
         let allIds = service.currentSnapshot().widgets.map(\.id)
 
@@ -84,7 +84,7 @@ struct AILayoutArchiveTests {
     @Test
     @MainActor
     func applyAILayoutRollsBackArchiveOnInvalidPlacementAndMatchesM0Store() throws {
-        let service = try DesktopStateService(database: try SQLiteDatabase.inMemory())
+        let service = try DesktopStateService(database: SQLiteDatabase.inMemory())
         let before = service.currentSnapshot()
 
         #expect {

@@ -77,7 +77,7 @@ public final class ContextBriefService: Sendable {
         inbox: [InboxSignalItem],
         chromeTabs: [ChromeTabSignalItem]
     ) -> String {
-        var sections: [String] = ["Current workspace signals:"]
+        var sections = ["Current workspace signals:"]
         appendProjectsSection(projects, to: &sections)
         appendPortsSection(ports, to: &sections)
         appendInboxSection(inbox, to: &sections)

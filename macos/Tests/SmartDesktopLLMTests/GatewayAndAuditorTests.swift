@@ -426,7 +426,7 @@ struct GatewayAndAuditorTests {
             for j in (i + 1) ..< rects.count {
                 let a = rects[i]
                 let b = rects[j]
-                if a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y {
+                if a.x < b.x + b.w, a.x + a.w > b.x, a.y < b.y + b.h, a.y + a.h > b.y {
                     return true
                 }
             }

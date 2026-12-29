@@ -40,17 +40,17 @@ extension LLMTestConstants {
     static let agentClockHTML: String =
         "<div class=\"sd-bento-tile\"><svg viewBox=\"0 0 100 100\"></svg></div>" // 模拟时钟沙箱 HTML
     static let agentBeautifiedClockDraftJSON: String = """
-        {
-          "title": "极简模拟时钟 Pro",
-          "renderMode": "sandbox",
-          "sizeHint": "S",
-          "capabilities": { "subscriptions": ["system.time"], "actions": [], "storage": false },
-          "spec": null,
-          "sandboxHtml": "<div class=\\"sd-bento-tile\\"><span id=\\"c\\">12:00</span></div>\
-        <script>window.SmartDesktop.subscribe('system.time',function(t){\
-        document.getElementById('c').textContent=t.isoDate;});</script>",
-          "rationale": "Refined analog clock dial contrast and typography."
-        }
-        """ // 美化时钟测试使用的合法沙箱改造草稿 JSON
+    {
+      "title": "极简模拟时钟 Pro",
+      "renderMode": "sandbox",
+      "sizeHint": "S",
+      "capabilities": { "subscriptions": ["system.time"], "actions": [], "storage": false },
+      "spec": null,
+      "sandboxHtml": "<div class=\\"sd-bento-tile\\"><span id=\\"c\\">12:00</span></div>\
+    <script>window.SmartDesktop.subscribe('system.time',function(t){\
+    document.getElementById('c').textContent=t.isoDate;});</script>",
+      "rationale": "Refined analog clock dial contrast and typography."
+    }
+    """ // 美化时钟测试使用的合法沙箱改造草稿 JSON
     static let agentBeautifiedClockTitle: String = "极简模拟时钟 Pro" // 美化后模拟时钟预期标题
 }

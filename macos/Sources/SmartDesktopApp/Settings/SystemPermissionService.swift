@@ -206,10 +206,10 @@ public final class SystemPermissionService: SystemPermissionProviding {
 
     /// 将目录读取错误映射为明确被拒或未确定权限状态。
     private static func mapFolderProbeError(_ error: NSError) -> SystemPermissionState {
-        if error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoPermissionError {
+        if error.domain == NSCocoaErrorDomain, error.code == NSFileReadNoPermissionError {
             return .denied
         }
-        if error.domain == NSPOSIXErrorDomain && (error.code == Int(EACCES) || error.code == Int(EPERM)) {
+        if error.domain == NSPOSIXErrorDomain, error.code == Int(EACCES) || error.code == Int(EPERM) {
             return .denied
         }
         return .notDetermined

@@ -129,11 +129,11 @@ struct DesktopAgentLockGuardTests {
             finishAfterTools: true,
             finalReply: "已按确认收纳。"
         )
-        let outputs: [Result<String, SmartDesktopError>] = [
-            .success(try encodeAgentStepJSON(toolCalls: [call])),
-            .success(try encodeAgentStepJSON(finalReply: "已跳过锁定组件，请确认。")),
-            .success(try encodeAgentStepJSON(toolCalls: [call])),
-            .success(try encodeAgentStepJSON(finalReply: "仍保持锁定未收纳。")),
+        let outputs: [Result<String, SmartDesktopError>] = try [
+            .success(encodeAgentStepJSON(toolCalls: [call])),
+            .success(encodeAgentStepJSON(finalReply: "已跳过锁定组件，请确认。")),
+            .success(encodeAgentStepJSON(toolCalls: [call])),
+            .success(encodeAgentStepJSON(finalReply: "仍保持锁定未收纳。")),
             .success(finalStep),
         ]
         let (gateway, _) = makeAgentGateway(stepOutputs: outputs)

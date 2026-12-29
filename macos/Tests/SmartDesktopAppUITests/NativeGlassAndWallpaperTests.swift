@@ -253,9 +253,11 @@ struct NativeGlassAndWallpaperTests {
 
     /// 读取原生 NSGlassEffectView 或降级 NSVisualEffectView 当前应用的微染透明度。
     private func resolvedSurfaceTintAlpha(for view: NSView) -> CGFloat? {
-        if #available(macOS 26.0, *), let glassView = view as? NSGlassEffectView {
-            return glassView.tintColor?.alphaComponent
-        }
+        #if compiler(>=6.2)
+            if #available(macOS 26.0, *), let glassView = view as? NSGlassEffectView {
+                return glassView.tintColor?.alphaComponent
+            }
+        #endif
         if let effectView = view as? NSVisualEffectView,
            let cgColor = effectView.layer?.backgroundColor {
             return cgColor.alpha
@@ -285,39 +287,6 @@ struct NativeGlassAndWallpaperTests {
         #expect(plainFlag == (plainWindow.responds(to: selector) ? false : nil))
     }
 
-    /// 验证 macOS 26+ 非激活桌面窗口在挂载及失活通知后仍维持活跃液态玻璃折射参数。
-    @Test
-    func desktopCanvasWindowPreservesActiveGlassRefractionWhenInactive() throws {
-        guard #available(macOS 26.0, *) else {
-            return
-        }
-        _ = NSApplication.shared
-        let controller = DesktopWindowController(contentView: NSView())
-        defer {
-            controller.stopMonitoring()
-            controller.window.orderOut(nil)
-        }
-
-        controller.showInitialDesktop()
-        controller.updateHitRegions([makeSampleWidgetRegion(tintColor: nil, isHovered: false)], isDragging: false)
-        controller.window.orderFront(nil)
-        RunLoop.main.run(until: Date().addingTimeInterval(AppUITestConstants.glassRunLoopPumpSeconds))
-
-        let glassView = try #require(
-            controller.glassBackdropView.glassSurfaceView(forKey: AppUITestConstants.glassWidgetId)
-                as? NSGlassEffectView
-        )
-        #expect(controller.window.isKeyWindow == false)
-        try assertActiveGlassBackgroundFilter(in: glassView)
-
-        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApplication.shared)
-        invokeVoidSelector(AppUITestConstants.windowChangedKeyStateSelectorName, on: glassView)
-        RunLoop.main.run(until: Date().addingTimeInterval(AppUITestConstants.glassRunLoopPumpSeconds))
-
-        #expect(controller.window.isKeyWindow == false)
-        try assertActiveGlassBackgroundFilter(in: glassView)
-    }
-
     /// 通过 Objective-C 选择器安全查询窗口是否忽略焦点维持活跃外观。
     private func activeAppearanceIgnoringKeyFocus(for window: NSWindow) -> Bool? {
         let selector = NSSelectorFromString(AppUITestConstants.activeGlassSelectorName)
@@ -327,39 +296,79 @@ struct NativeGlassAndWallpaperTests {
         return window.value(forKey: AppUITestConstants.activeGlassSelectorName) as? Bool
     }
 
-    /// 安全触发目标对象上的无参数无返回值 Objective-C 选择器。
-    private func invokeVoidSelector(_ selectorName: String, on target: NSObject) {
-        let selector = NSSelectorFromString(selectorName)
-        guard target.responds(to: selector) else {
-            return
-        }
-        let implementation = target.method(for: selector)
-        let function = unsafeBitCast(implementation, to: (@convention(c) (AnyObject, Selector) -> Void).self)
-        function(target, selector)
-    }
+    #if compiler(>=6.2)
+        /// 验证 macOS 26+ 非激活桌面窗口在挂载及失活通知后仍维持活跃液态玻璃折射参数。
+        @Test
+        func desktopCanvasWindowPreservesActiveGlassRefractionWhenInactive() throws {
+            guard #available(macOS 26.0, *) else {
+                return
+            }
+            _ = NSApplication.shared
+            let controller = DesktopWindowController(contentView: NSView())
+            defer {
+                controller.stopMonitoring()
+                controller.window.orderOut(nil)
+            }
 
-    /// 断言原生玻璃视图内部 CABackdropLayer 的 glassBackground 滤镜处于活跃清透折射状态。
-    private func assertActiveGlassBackgroundFilter(in glassView: NSView) throws {
-        let rootLayer = try #require(glassView.layer)
-        let filter = try #require(findGlassBackgroundFilter(in: rootLayer))
-        let outerRefraction = try #require(filter.value(forKey: AppUITestConstants.glassOuterRefractionKey) as? Double)
-        let blurRadius = try #require(filter.value(forKey: AppUITestConstants.glassBlurRadiusKey) as? Double)
-        #expect(outerRefraction > 0)
-        #expect(blurRadius >= 0)
-        #expect(blurRadius < AppUITestConstants.glassActiveMaxBlurRadius)
-    }
+            controller.showInitialDesktop()
+            controller.updateHitRegions([makeSampleWidgetRegion(tintColor: nil, isHovered: false)], isDragging: false)
+            controller.window.orderFront(nil)
+            RunLoop.main.run(until: Date().addingTimeInterval(AppUITestConstants.glassRunLoopPumpSeconds))
 
-    /// 递归检索图层子树中 CABackdropLayer 上挂载的 glassBackground 滤镜对象。
-    private func findGlassBackgroundFilter(in layer: CALayer) -> NSObject? {
-        if NSStringFromClass(type(of: layer)) == AppUITestConstants.glassBackdropLayerClassName,
-           let match = ((layer.filters as? [NSObject]) ?? []).first(where: {
-               ($0.value(forKey: AppUITestConstants.glassFilterNameKey) as? String)
-                   == AppUITestConstants.glassBackgroundFilterName
-           }) {
-            return match
+            let glassView = try #require(
+                controller.glassBackdropView.glassSurfaceView(forKey: AppUITestConstants.glassWidgetId)
+                    as? NSGlassEffectView
+            )
+            #expect(controller.window.isKeyWindow == false)
+            try assertActiveGlassBackgroundFilter(in: glassView)
+
+            NotificationCenter.default.post(
+                name: NSApplication.didResignActiveNotification,
+                object: NSApplication.shared
+            )
+            invokeVoidSelector(AppUITestConstants.windowChangedKeyStateSelectorName, on: glassView)
+            RunLoop.main.run(until: Date().addingTimeInterval(AppUITestConstants.glassRunLoopPumpSeconds))
+
+            #expect(controller.window.isKeyWindow == false)
+            try assertActiveGlassBackgroundFilter(in: glassView)
         }
-        return (layer.sublayers ?? []).lazy.compactMap { findGlassBackgroundFilter(in: $0) }.first
-    }
+
+        /// 安全触发目标对象上的无参数无返回值 Objective-C 选择器。
+        private func invokeVoidSelector(_ selectorName: String, on target: NSObject) {
+            let selector = NSSelectorFromString(selectorName)
+            guard target.responds(to: selector) else {
+                return
+            }
+            let implementation = target.method(for: selector)
+            let function = unsafeBitCast(implementation, to: (@convention(c) (AnyObject, Selector) -> Void).self)
+            function(target, selector)
+        }
+
+        /// 断言原生玻璃视图内部 CABackdropLayer 的 glassBackground 滤镜处于活跃清透折射状态。
+        private func assertActiveGlassBackgroundFilter(in glassView: NSView) throws {
+            let rootLayer = try #require(glassView.layer)
+            let filter = try #require(findGlassBackgroundFilter(in: rootLayer))
+            let outerRefraction = try #require(
+                filter.value(forKey: AppUITestConstants.glassOuterRefractionKey) as? Double
+            )
+            let blurRadius = try #require(filter.value(forKey: AppUITestConstants.glassBlurRadiusKey) as? Double)
+            #expect(outerRefraction > 0)
+            #expect(blurRadius >= 0)
+            #expect(blurRadius < AppUITestConstants.glassActiveMaxBlurRadius)
+        }
+
+        /// 递归检索图层子树中 CABackdropLayer 上挂载的 glassBackground 滤镜对象。
+        private func findGlassBackgroundFilter(in layer: CALayer) -> NSObject? {
+            if NSStringFromClass(type(of: layer)) == AppUITestConstants.glassBackdropLayerClassName,
+               let match = ((layer.filters as? [NSObject]) ?? []).first(where: {
+                   ($0.value(forKey: AppUITestConstants.glassFilterNameKey) as? String)
+                       == AppUITestConstants.glassBackgroundFilterName
+               }) {
+                return match
+            }
+            return (layer.sublayers ?? []).lazy.compactMap { findGlassBackgroundFilter(in: $0) }.first
+        }
+    #endif
 
     /// 验证 AppearanceMonitor 多帧动态壁纸选择逻辑对亮色选最亮帧、对暗色选最暗帧。
     @Test

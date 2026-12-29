@@ -190,7 +190,8 @@ struct CLIAndLocalProviderReliabilityTests {
             modelName: LLMTestConstants.localUntaggedModelName,
             transport: ollamaLatestTransport
         )
-        #expect((await ollamaLatest.healthCheck()).status == .ready)
+        let readyHealth = await ollamaLatest.healthCheck()
+        #expect(readyHealth.status == .ready)
 
         let missingTransport = MultimodalHTTPTransport { _ in
             HTTPResponsePayload(
@@ -223,7 +224,8 @@ struct CLIAndLocalProviderReliabilityTests {
             modelName: LLMTestConstants.localUntaggedModelName,
             transport: openAITransport
         )
-        #expect((await openAIProvider.healthCheck()).status == .misconfigured)
+        let openAIHealth = await openAIProvider.healthCheck()
+        #expect(openAIHealth.status == .misconfigured)
     }
 
     /// 断言 Antigravity 非零退出且空 stderr 时抛出包含预期原因片段的 llmUnavailable 错误。

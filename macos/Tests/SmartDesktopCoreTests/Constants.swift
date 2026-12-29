@@ -215,38 +215,38 @@ enum CoreTestConstants {
     static let diagnosticsConcurrentTasks: Int = 8 // 诊断记录器多线程并发写入安全测试协程数
     static let diagnosticsConcurrentOpsPerTask: Int = 25 // 诊断记录器单协程并发写入循环次数
     static let legacyM1PrefsJSON: String = """
-        {
-          "workspaceRoots": ["/tmp/sd-legacy-m1"],
-          "preferredEditorId": "com.microsoft.VSCode",
-          "enableProjectGit": true,
-          "enableDevPorts": true,
-          "enableInbox": true,
-          "enableActiveApp": false,
-          "enableITerm2": false,
-          "hudHotKeyPreset": "option_space"
-        }
-        """ // 缺失 ai、enableChrome 与 hasCompletedOnboarding 的旧版 M1 偏好 JSON 夹具
+    {
+      "workspaceRoots": ["/tmp/sd-legacy-m1"],
+      "preferredEditorId": "com.microsoft.VSCode",
+      "enableProjectGit": true,
+      "enableDevPorts": true,
+      "enableInbox": true,
+      "enableActiveApp": false,
+      "enableITerm2": false,
+      "hudHotKeyPreset": "option_space"
+    }
+    """ // 缺失 ai、enableChrome 与 hasCompletedOnboarding 的旧版 M1 偏好 JSON 夹具
     static let legacyM2PrefsJSON: String = """
-        {
-          "workspaceRoots": ["/tmp/sd-legacy-m2"],
-          "preferredEditorId": "cursor",
-          "enableProjectGit": true,
-          "enableDevPorts": false,
-          "enableInbox": true,
-          "enableActiveApp": true,
-          "enableITerm2": true,
-          "hudHotKeyPreset": "command_shift_space",
-          "ai": {
-            "routeMode": "local_only",
-            "primaryCLI": "codex",
-            "localProtocol": "ollama",
-            "localBaseURL": "http://127.0.0.1:11434",
-            "localModel": "qwen2.5-coder:7b",
-            "geminiFastModel": "gemini-2.5-flash",
-            "geminiProModel": "gemini-2.5-pro"
-          }
-        }
-        """ // 含 ai 但缺失 enableChrome 与 hasCompletedOnboarding 的旧版 M2 偏好 JSON 夹具
+    {
+      "workspaceRoots": ["/tmp/sd-legacy-m2"],
+      "preferredEditorId": "cursor",
+      "enableProjectGit": true,
+      "enableDevPorts": false,
+      "enableInbox": true,
+      "enableActiveApp": true,
+      "enableITerm2": true,
+      "hudHotKeyPreset": "command_shift_space",
+      "ai": {
+        "routeMode": "local_only",
+        "primaryCLI": "codex",
+        "localProtocol": "ollama",
+        "localBaseURL": "http://127.0.0.1:11434",
+        "localModel": "qwen2.5-coder:7b",
+        "geminiFastModel": "gemini-2.5-flash",
+        "geminiProModel": "gemini-2.5-pro"
+      }
+    }
+    """ // 含 ai 但缺失 enableChrome 与 hasCompletedOnboarding 的旧版 M2 偏好 JSON 夹具
 
     static let aestheticGoldenMinScore: Int = 90 // 4-4-4 黄金 Bento 基准布局预期的最低五维美学总分
     static let aestheticHardBlockerCap: Int = 65 // 命中越界重叠超覆屏或重度侵中硬缺陷时的总分上限

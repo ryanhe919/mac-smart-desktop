@@ -27,7 +27,7 @@ extension LayoutSolver {
             allowMovingLocked: allowMovingLocked,
             sortByAreaFirst: false
         )
-        let candidates = [baseline, byArea, byPriority].compactMap { $0 }
+        let candidates = [baseline, byArea, byPriority].compactMap(\.self)
         return pickHighestAestheticCandidate(
             candidates,
             grid: grid,
@@ -75,7 +75,7 @@ extension LayoutSolver {
     private func sharedRailEdgeBonus(_ rect: GridRect, _ other: GridRect) -> Double {
         let sharesLeft = rect.x == other.x
         let sharesRight = rect.x + rect.w == other.x + other.w
-        if sharesLeft && sharesRight {
+        if sharesLeft, sharesRight {
             return CoreConstants.layoutRailAlignBonus + CoreConstants.layoutRailBothEdgesBonus
         }
         return (sharesLeft || sharesRight) ? CoreConstants.layoutRailAlignBonus : 0.0
@@ -94,7 +94,7 @@ extension LayoutSolver {
         let hasTopCover = existingRects.contains { other in
             other.y == 0 && other.x < rect.x + rect.w && rect.x < other.x + other.w
         }
-        if rect.y == 1 && !hasTopCover {
+        if rect.y == 1, !hasTopCover {
             gapCount += 1
         }
         for other in existingRects where createsSingleCellSlit(rect, other) {
@@ -182,7 +182,7 @@ extension LayoutSolver {
         widgets.sorted { lhs, rhs in
             let leftArea = lhs.grid.w * lhs.grid.h
             let rightArea = rhs.grid.w * rhs.grid.h
-            if sortByAreaFirst && leftArea != rightArea {
+            if sortByAreaFirst, leftArea != rightArea {
                 return leftArea > rightArea
             }
             if lhs.priorityScore != rhs.priorityScore {
@@ -252,7 +252,7 @@ extension LayoutSolver {
     /// 判断两矩形在同向投影重叠时彼此是否留下一格不可用裂缝。
     private func createsSingleCellSlit(_ lhs: GridRect, _ rhs: GridRect) -> Bool {
         let yOverlap = lhs.y < rhs.y + rhs.h && rhs.y < lhs.y + lhs.h
-        if yOverlap && max(rhs.x - (lhs.x + lhs.w), lhs.x - (rhs.x + rhs.w)) == 1 {
+        if yOverlap, max(rhs.x - (lhs.x + lhs.w), lhs.x - (rhs.x + rhs.w)) == 1 {
             return true
         }
         let xOverlap = lhs.x < rhs.x + rhs.w && rhs.x < lhs.x + lhs.w

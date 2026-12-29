@@ -8,7 +8,7 @@ public enum SchemaTemplateKind: String, Codable, Sendable, Equatable {
     case contextBrief = "context_brief"
     case inboxDock = "inbox_dock"
     case quickNote = "quick_note"
-    case blocks = "blocks"
+    case blocks
 }
 
 /// 定义活跃项目舱模板的展示与动作配置。
@@ -116,17 +116,17 @@ public enum SchemaSpec: Codable, Sendable, Equatable {
         let template = try container.decode(SchemaTemplateKind.self, forKey: .template)
         switch template {
         case .projectPods:
-            self = .projectPods(try container.decode(ProjectPodsConfig.self, forKey: .config))
+            self = try .projectPods(container.decode(ProjectPodsConfig.self, forKey: .config))
         case .devPorts:
-            self = .devPorts(try container.decode(DevPortsConfig.self, forKey: .config))
+            self = try .devPorts(container.decode(DevPortsConfig.self, forKey: .config))
         case .contextBrief:
-            self = .contextBrief(try container.decode(ContextBriefConfig.self, forKey: .config))
+            self = try .contextBrief(container.decode(ContextBriefConfig.self, forKey: .config))
         case .inboxDock:
-            self = .inboxDock(try container.decode(InboxDockConfig.self, forKey: .config))
+            self = try .inboxDock(container.decode(InboxDockConfig.self, forKey: .config))
         case .quickNote:
-            self = .quickNote(try container.decode(QuickNoteConfig.self, forKey: .config))
+            self = try .quickNote(container.decode(QuickNoteConfig.self, forKey: .config))
         case .blocks:
-            self = .blocks(try container.decode(BlockNode.self, forKey: .root))
+            self = try .blocks(container.decode(BlockNode.self, forKey: .root))
         }
     }
 

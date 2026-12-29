@@ -32,7 +32,7 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
         self.processRunner = processRunner
         self.isChromeRunningProvider = isChromeRunningProvider
         self.clock = clock
-        self.knownProjects = initialProjects
+        knownProjects = initialProjects
         self.pollIntervalSeconds = max(CollectorsConstants.chromeMinIntervalSeconds, pollIntervalSeconds)
     }
 
@@ -155,7 +155,7 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
                 currentDirectoryURL: nil,
                 timeoutSeconds: CollectorsConstants.chromeAppleScriptTimeoutSeconds
             )
-            guard !output.timedOut && output.exitCode == 0 else {
+            guard !output.timedOut, output.exitCode == 0 else {
                 return []
             }
             return Self.parseTabsOutput(
@@ -178,7 +178,7 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
                 guard !Task.isCancelled, let self else {
                     break
                 }
-                await self.refreshNow()
+                await refreshNow()
             }
         }
         let previous = lock.withLock { () -> Task<Void, Never>? in

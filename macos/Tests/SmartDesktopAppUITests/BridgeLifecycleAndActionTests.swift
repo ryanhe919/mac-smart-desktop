@@ -187,7 +187,7 @@ struct BridgeLifecycleAndActionTests {
     ) throws {
         let request = BridgeRequest(id: id, method: method.rawValue, params: params)
         let data = try JSONEncoder().encode(request)
-        router.handleIncomingJSON(try #require(String(data: data, encoding: .utf8)))
+        try router.handleIncomingJSON(#require(String(data: data, encoding: .utf8)))
     }
 
     /// 断言最新响应为 action.invoke 成功执行封包。

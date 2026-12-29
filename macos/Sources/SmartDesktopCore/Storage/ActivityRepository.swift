@@ -57,11 +57,11 @@ public struct ActivityRepository: Sendable {
             Self.selectRecentSQL,
             bindings: [.integer(sinceMs), .integer(Int64(clampedLimit))]
         ) { row in
-            ActivityEventRecord(
+            try ActivityEventRecord(
                 id: row.requiredInt64(at: 0),
-                source: try row.requiredString(at: 1),
+                source: row.requiredString(at: 1),
                 entityKey: row.string(at: 2),
-                summary: try row.requiredString(at: 3),
+                summary: row.requiredString(at: 3),
                 createdAt: row.requiredInt64(at: 4)
             )
         }
@@ -122,29 +122,29 @@ public struct ActivityRepository: Sendable {
     }
 
     private static let insertEventSQL = """
-        INSERT INTO activity_events (source, entity_key, summary, created_at)
-        VALUES (?, ?, ?, ?);
-        """
+    INSERT INTO activity_events (source, entity_key, summary, created_at)
+    VALUES (?, ?, ?, ?);
+    """
 
     private static let selectRecentSQL = """
-        SELECT id, source, entity_key, summary, created_at
-        FROM activity_events
-        WHERE created_at >= ?
-        ORDER BY created_at DESC, id DESC
-        LIMIT ?;
-        """
+    SELECT id, source, entity_key, summary, created_at
+    FROM activity_events
+    WHERE created_at >= ?
+    ORDER BY created_at DESC, id DESC
+    LIMIT ?;
+    """
 
     private static let pruneEventsSQL = "DELETE FROM activity_events WHERE created_at < ?;"
 
     private static let insertSnapshotSQL = """
-        INSERT INTO context_snapshots (summary_text, workstreams_json, model_used, created_at)
-        VALUES (?, ?, ?, ?);
-        """
+    INSERT INTO context_snapshots (summary_text, workstreams_json, model_used, created_at)
+    VALUES (?, ?, ?, ?);
+    """
 
     private static let selectLatestSnapshotSQL = """
-        SELECT summary_text, workstreams_json, model_used, created_at
-        FROM context_snapshots
-        ORDER BY created_at DESC, id DESC
-        LIMIT 1;
-        """
+    SELECT summary_text, workstreams_json, model_used, created_at
+    FROM context_snapshots
+    ORDER BY created_at DESC, id DESC
+    LIMIT 1;
+    """
 }

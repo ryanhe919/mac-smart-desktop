@@ -36,8 +36,8 @@ public enum BridgeResponse: Codable, Sendable, Equatable {
     case failure(id: String, error: BridgeErrorPayload)
 
     /// 将任意可编码结果对象包装为成功的 Bridge 响应封包。
-    public static func success<T: Encodable>(id: String, payload: T) throws -> BridgeResponse {
-        .success(id: id, result: try JSONValue.encodeToObject(payload))
+    public static func success(id: String, payload: some Encodable) throws -> BridgeResponse {
+        try .success(id: id, result: JSONValue.encodeToObject(payload))
     }
 
     /// 从 JSON 容器解码并校验 ok 布尔值与 result 或 error 的互斥性。
@@ -61,7 +61,7 @@ public enum BridgeResponse: Codable, Sendable, Equatable {
                     debugDescription: "Success response must not contain error"
                 )
             }
-            self = .success(id: id, result: try container.decode(JSONObject.self, forKey: .result))
+            self = try .success(id: id, result: container.decode(JSONObject.self, forKey: .result))
         } else {
             guard !container.contains(.result) else {
                 throw DecodingError.dataCorruptedError(
@@ -70,7 +70,7 @@ public enum BridgeResponse: Codable, Sendable, Equatable {
                     debugDescription: "Error response must not contain result"
                 )
             }
-            self = .failure(id: id, error: try container.decode(BridgeErrorPayload.self, forKey: .error))
+            self = try .failure(id: id, error: container.decode(BridgeErrorPayload.self, forKey: .error))
         }
     }
 
@@ -116,12 +116,12 @@ public struct BridgeEvent: Codable, Sendable, Equatable {
     }
 
     /// 将强类型事件负载编码并构造标准 Bridge 事件封包。
-    public static func make<T: Encodable>(
+    public static func make(
         topic: BridgeEventTopic,
-        payload: T,
+        payload: some Encodable,
         ts: Int64
     ) throws -> BridgeEvent {
-        BridgeEvent(topic: topic.rawValue, payload: try JSONValue.encodeToObject(payload), ts: ts)
+        try BridgeEvent(topic: topic.rawValue, payload: JSONValue.encodeToObject(payload), ts: ts)
     }
 
     /// 解码并校验事件封包的类型标记与非负时间戳约束。

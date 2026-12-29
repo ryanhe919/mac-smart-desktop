@@ -3,10 +3,10 @@ import Foundation
 
 /// 标识触发全自动桌面排版规划的四类业务事件原因。
 public enum AutoPlanTrigger: String, Codable, Sendable, Equatable {
-    case startup = "startup"
+    case startup
     case wakeAfterLongSleep = "wake_after_long_sleep"
     case topProjectChanged = "top_project_changed"
-    case manual = "manual"
+    case manual
 }
 
 /// 封装单次全自动桌面规划求解后的排版方案、统计指标与可读决策摘要。
@@ -146,7 +146,7 @@ public final class AutoPlanner: @unchecked Sendable {
     ) -> AutoPlanOutcome {
         let previouslyActiveIds = Set(widgets.filter { $0.status == .active }.map(\.id))
         let scoredWidgets = widgets.map { widget -> WidgetInstance in
-            guard widget.status == .active && !widget.locked else {
+            guard widget.status == .active, !widget.locked else {
                 return widget
             }
             let hasActive = widget.capabilities.subscriptions.contains { activeSignalTopics.contains($0) }

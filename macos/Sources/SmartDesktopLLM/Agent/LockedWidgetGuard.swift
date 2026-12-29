@@ -72,7 +72,7 @@ public struct LockedWidgetGuard: Sendable, Equatable {
         var skippedTitles: [String] = []
         var seenIds: Set<String> = []
         for widget in targets where seenIds.insert(widget.id).inserted {
-            if isProtectedLocked(widget) && !isConfirmed(widgetId: widget.id, for: operation) {
+            if isProtectedLocked(widget), !isConfirmed(widgetId: widget.id, for: operation) {
                 skippedIds.append(widget.id)
                 skippedTitles.append(Self.sanitizedTitle(for: widget))
             } else {

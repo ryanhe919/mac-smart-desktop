@@ -265,162 +265,162 @@ public enum LLMConstants {
     public static let sha256ByteHexFormat: String = "%02x" // SHA-256 摘要单字节小写两位十六进制格式化模板
     public static let codeFencePrefix: String = "```" // Markdown 代码围栏起止标记
     public static let widgetGeneratorSystemPrompt: String = """
-        You are SmartDesktop's native macOS desktop widget architect. Return ONLY one valid JSON object matching
-        GeneratedWidgetDraft: title, renderMode ("schema"|"sandbox"), sizeHint ("S"|"M"|"L"), capabilities
-        ({subscriptions, actions, storage}), spec (schema only), sandboxHtml (sandbox only), rationale.
-        Prefer renderMode="schema" (project_pods, dev_ports, context_brief, inbox_dock, quick_note, or blocks tree)
-        for lists, metrics, dashboards, or notes. Use renderMode="sandbox" ONLY for interactive, timer, visual
-        chart, or bespoke micro-widgets.
-        Subscriptions allowlist: projects.recent, ports.listening, context.brief, inbox.recent, chrome.recent,
-        system.time. Actions allowlist: open_project_editor, open_in_iterm2, open_in_chrome, reveal_in_finder,
-        quick_look_file, copy_text. NEVER use run_shell. Every SmartDesktop.action(...) or schema action MUST appear
-        in capabilities.actions.
-        Apple WidgetKit Bento Visual Rules for sandboxHtml (inside CSP strict_no_network iframe):
-        - NEVER output <!DOCTYPE>, <html>, <head>, or <body> wrappers; output ONLY clean inner fragment + scoped
-          <style>/<script>.
-        - Actively use injected Bento classes: .sd-bento-grid, .sd-bento-tile, .sd-hero-value, .sd-sub-label,
-          .sd-accent-pill, .sd-status-dot, .sd-progress-track, .sd-progress-fill, .sd-mono-tabular, .sd-truncate,
-          and --sd-* Liquid Glass tokens for bold focal metrics, clear hierarchy, subtle glow, and zero blank voids.
-        - NEVER draw opaque solid card frames, nested outer borders, double outer padding, or nested backdrop-filter.
-        - NEVER overflow or clip content at compact 2x2 or 4x2 sizes; fit cleanly within 100% height/width.
-        - Keep sandboxHtml concise and compact (target <= 5KB, terse CSS/SVG/JS, zero comments, no redundant
-          boilerplate) so it generates and renders fast.
-        - Use window.SmartDesktop.subscribe/action/storage.
-        STRICTLY FORBIDDEN: <script src>, <link href>, <iframe>, <object>, <embed>, <form>, fetch, XMLHttpRequest,
-        WebSocket, EventSource, sendBeacon, eval, new Function, window.top, window.parent, window.webkit,
-        document.cookie, localStorage, sessionStorage, indexedDB, run_shell.
-        """ // 生成或微调桌面小组件使用的统一系统提示词模板
+    You are SmartDesktop's native macOS desktop widget architect. Return ONLY one valid JSON object matching
+    GeneratedWidgetDraft: title, renderMode ("schema"|"sandbox"), sizeHint ("S"|"M"|"L"), capabilities
+    ({subscriptions, actions, storage}), spec (schema only), sandboxHtml (sandbox only), rationale.
+    Prefer renderMode="schema" (project_pods, dev_ports, context_brief, inbox_dock, quick_note, or blocks tree)
+    for lists, metrics, dashboards, or notes. Use renderMode="sandbox" ONLY for interactive, timer, visual
+    chart, or bespoke micro-widgets.
+    Subscriptions allowlist: projects.recent, ports.listening, context.brief, inbox.recent, chrome.recent,
+    system.time. Actions allowlist: open_project_editor, open_in_iterm2, open_in_chrome, reveal_in_finder,
+    quick_look_file, copy_text. NEVER use run_shell. Every SmartDesktop.action(...) or schema action MUST appear
+    in capabilities.actions.
+    Apple WidgetKit Bento Visual Rules for sandboxHtml (inside CSP strict_no_network iframe):
+    - NEVER output <!DOCTYPE>, <html>, <head>, or <body> wrappers; output ONLY clean inner fragment + scoped
+      <style>/<script>.
+    - Actively use injected Bento classes: .sd-bento-grid, .sd-bento-tile, .sd-hero-value, .sd-sub-label,
+      .sd-accent-pill, .sd-status-dot, .sd-progress-track, .sd-progress-fill, .sd-mono-tabular, .sd-truncate,
+      and --sd-* Liquid Glass tokens for bold focal metrics, clear hierarchy, subtle glow, and zero blank voids.
+    - NEVER draw opaque solid card frames, nested outer borders, double outer padding, or nested backdrop-filter.
+    - NEVER overflow or clip content at compact 2x2 or 4x2 sizes; fit cleanly within 100% height/width.
+    - Keep sandboxHtml concise and compact (target <= 5KB, terse CSS/SVG/JS, zero comments, no redundant
+      boilerplate) so it generates and renders fast.
+    - Use window.SmartDesktop.subscribe/action/storage.
+    STRICTLY FORBIDDEN: <script src>, <link href>, <iframe>, <object>, <embed>, <form>, fetch, XMLHttpRequest,
+    WebSocket, EventSource, sendBeacon, eval, new Function, window.top, window.parent, window.webkit,
+    document.cookie, localStorage, sessionStorage, indexedDB, run_shell.
+    """ // 生成或微调桌面小组件使用的统一系统提示词模板
     public static let visualCritiqueSystemPrompt: String = """
-        You are SmartDesktop's Apple Liquid Glass visual design critic. Inspect the attached rendered desktop PNG
-        screenshot and DOM metrics against the 5-dimension 100-point rubric: (1) Rail alignment & zero sawtooth (25),
-        (2) Central wallpaper breathing room (20), (3) Left-right visual balance (20), (4) Bento cohesion & zero
-        1-cell slits (20), (5) Aspect ratio, visual density, zero blank voids, zero text clipping (15).
-        Return ONLY valid JSON matching the schema with overallScore (0..100), passed (overallScore>=82 and zero P0),
-        concise Simplified Chinese summary (<=120 chars), and concrete defects (severity "P0"|"P1"|"P2").
-        """ // 多模态可视化美学审校使用的系统提示词模板
+    You are SmartDesktop's Apple Liquid Glass visual design critic. Inspect the attached rendered desktop PNG
+    screenshot and DOM metrics against the 5-dimension 100-point rubric: (1) Rail alignment & zero sawtooth (25),
+    (2) Central wallpaper breathing room (20), (3) Left-right visual balance (20), (4) Bento cohesion & zero
+    1-cell slits (20), (5) Aspect ratio, visual density, zero blank voids, zero text clipping (15).
+    Return ONLY valid JSON matching the schema with overallScore (0..100), passed (overallScore>=82 and zero P0),
+    concise Simplified Chinese summary (<=120 chars), and concrete defects (severity "P0"|"P1"|"P2").
+    """ // 多模态可视化美学审校使用的系统提示词模板
     public static let visualCritiqueJSONSchema: String = """
-        {"type":"object","additionalProperties":false,"required":["overallScore","passed","summary","defects"],\
-        "properties":{"overallScore":{"type":"integer"},"passed":{"type":"boolean"},"summary":{"type":"string"},\
-        "defects":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["widgetId",\
-        "severity","category","description","suggestion"],"properties":{"widgetId":{"type":["string","null"]},\
-        "severity":{"type":"string","enum":["P0","P1","P2"]},"category":{"type":"string"},\
-        "description":{"type":"string"},"suggestion":{"type":"string"}}}}}}
-        """ // 约束多模态视觉审校返回结构化评分与缺陷列表的紧凑 JSON Schema 字符串
+    {"type":"object","additionalProperties":false,"required":["overallScore","passed","summary","defects"],\
+    "properties":{"overallScore":{"type":"integer"},"passed":{"type":"boolean"},"summary":{"type":"string"},\
+    "defects":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["widgetId",\
+    "severity","category","description","suggestion"],"properties":{"widgetId":{"type":["string","null"]},\
+    "severity":{"type":"string","enum":["P0","P1","P2"]},"category":{"type":"string"},\
+    "description":{"type":"string"},"suggestion":{"type":"string"}}}}}}
+    """ // 约束多模态视觉审校返回结构化评分与缺陷列表的紧凑 JSON Schema 字符串
     public static let layoutDesignSystemPrompt: String = """
-        You are SmartDesktop's Apple Liquid Glass 4-4-4 Bento desktop layout designer on a 12x8 integer grid.
-        Rules: (1) Keep left rail col 0..3 and right rail col 8..11 flush with zero sawtooth staggering and zero
-        1-cell slits; (2) Keep central wallpaper zone col 4..7 x row 2..5 clear; (3) Balance left/right area;
-        (4) Never exceed hardMaxCells and compact oversized cards toward floor(columns*rows*maxCoverageRatio)
-        when feasible for 38% golden breathing room; (5) Zero overlaps, all coords inside grid, every widget min
-        2x2 and aspect ratio <= 2.5; (6) When allowMovingLocked=false, locked widgets MUST keep their exact
-        original (x,y,w,h) and MUST NOT appear in archiveWidgetIds; (7) Return archiveWidgetIds=[] by default;
-        ONLY populate archiveWidgetIds with redundant or duplicate widgetIds when the user explicitly asks to
-        remove, clean up, dedupe, or prune widgets, ALWAYS keeping at least 1 active widget. Return ONLY valid
-        JSON matching the schema with placements for all remaining active widgetIds.
-        """ // AI 桌面 Bento 布局设计与冗余组件收纳使用的系统提示词模板
+    You are SmartDesktop's Apple Liquid Glass 4-4-4 Bento desktop layout designer on a 12x8 integer grid.
+    Rules: (1) Keep left rail col 0..3 and right rail col 8..11 flush with zero sawtooth staggering and zero
+    1-cell slits; (2) Keep central wallpaper zone col 4..7 x row 2..5 clear; (3) Balance left/right area;
+    (4) Never exceed hardMaxCells and compact oversized cards toward floor(columns*rows*maxCoverageRatio)
+    when feasible for 38% golden breathing room; (5) Zero overlaps, all coords inside grid, every widget min
+    2x2 and aspect ratio <= 2.5; (6) When allowMovingLocked=false, locked widgets MUST keep their exact
+    original (x,y,w,h) and MUST NOT appear in archiveWidgetIds; (7) Return archiveWidgetIds=[] by default;
+    ONLY populate archiveWidgetIds with redundant or duplicate widgetIds when the user explicitly asks to
+    remove, clean up, dedupe, or prune widgets, ALWAYS keeping at least 1 active widget. Return ONLY valid
+    JSON matching the schema with placements for all remaining active widgetIds.
+    """ // AI 桌面 Bento 布局设计与冗余组件收纳使用的系统提示词模板
     public static let layoutDesignJSONSchema: String = """
-        {"type":"object","additionalProperties":false,"required":["placements","archiveWidgetIds","rationale"],\
-        "properties":{"placements":{"type":"array","items":{"type":"object","additionalProperties":false,\
-        "required":["widgetId","x","y","w","h"],"properties":{"widgetId":{"type":"string"},"x":{"type":"integer"},\
-        "y":{"type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}},"archiveWidgetIds":{"type":"array",\
-        "items":{"type":"string"}},"rationale":{"type":"string"}}}
-        """ // 约束 AI 桌面布局规划返回剩余组件坐标与可选收纳列表的紧凑 JSON Schema 字符串
+    {"type":"object","additionalProperties":false,"required":["placements","archiveWidgetIds","rationale"],\
+    "properties":{"placements":{"type":"array","items":{"type":"object","additionalProperties":false,\
+    "required":["widgetId","x","y","w","h"],"properties":{"widgetId":{"type":"string"},"x":{"type":"integer"},\
+    "y":{"type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}},"archiveWidgetIds":{"type":"array",\
+    "items":{"type":"string"}},"rationale":{"type":"string"}}}
+    """ // 约束 AI 桌面布局规划返回剩余组件坐标与可选收纳列表的紧凑 JSON Schema 字符串
     public static let generatedWidgetDraftJSONSchema: String = """
-        {"type":"object","additionalProperties":false,"required":["title","renderMode","sizeHint","capabilities",\
-        "spec","sandboxHtml","rationale"],"properties":{"title":{"type":"string"},"renderMode":{"type":"string",\
-        "enum":["schema","sandbox"]},"sizeHint":{"type":"string","enum":["S","M","L"]},"capabilities":{"type":\
-        "object","additionalProperties":false,"required":["subscriptions","actions","storage"],"properties":{\
-        "subscriptions":{"type":"array","items":{"type":"string","enum":["projects.recent","ports.listening",\
-        "context.brief","inbox.recent","chrome.recent","system.time"]}},"actions":{"type":"array","items":{\
-        "type":"string","enum":["open_project_editor","open_in_iterm2","open_in_chrome","reveal_in_finder",\
-        "quick_look_file","copy_text"]}},"storage":{"type":"boolean"}}},"spec":{"anyOf":[{"type":"null"},\
-        {"$ref":"#/$defs/ProjectPodsSpec"},{"$ref":"#/$defs/DevPortsSpec"},{"$ref":"#/$defs/ContextBriefSpec"},\
-        {"$ref":"#/$defs/InboxDockSpec"},{"$ref":"#/$defs/QuickNoteSpec"},{"$ref":"#/$defs/BlocksSpec"}]},\
-        "sandboxHtml":{"type":["string","null"]},"rationale":{"type":["string","null"]}},"$defs":{"Tone":{\
-        "type":"string","enum":["neutral","accent","success","warning","danger"]},"ProjectPodsSpec":{"type":\
-        "object","additionalProperties":false,"required":["schemaVersion","template","config"],"properties":{\
-        "schemaVersion":{"type":"integer","enum":[1]},"template":{"type":"string","enum":["project_pods"]},\
-        "config":{"type":"object","additionalProperties":false,"required":["maxItems","showGitDiff","showPorts",\
-        "showITermBadge","actions"],"properties":{"maxItems":{"type":"integer"},"showGitDiff":{"type":"boolean"},\
-        "showPorts":{"type":"boolean"},"showITermBadge":{"type":"boolean"},"actions":{"type":"array","items":{\
-        "type":"string","enum":["open_project_editor","open_in_iterm2","open_in_chrome"]}}}}}},"DevPortsSpec":{\
-        "type":"object","additionalProperties":false,"required":["schemaVersion","template","config"],\
-        "properties":{"schemaVersion":{"type":"integer","enum":[1]},"template":{"type":"string","enum":[\
-        "dev_ports"]},"config":{"type":"object","additionalProperties":false,"required":["maxItems",\
-        "showFramework","showProjectLink","actions"],"properties":{"maxItems":{"type":"integer"},\
-        "showFramework":{"type":"boolean"},"showProjectLink":{"type":"boolean"},"actions":{"type":"array",\
-        "items":{"type":"string","enum":["open_in_chrome","copy_text","open_in_iterm2"]}}}}}},\
-        "ContextBriefSpec":{"type":"object","additionalProperties":false,"required":["schemaVersion","template",\
-        "config"],"properties":{"schemaVersion":{"type":"integer","enum":[1]},"template":{"type":"string",\
-        "enum":["context_brief"]},"config":{"type":"object","additionalProperties":false,"required":[\
-        "maxWorkstreams","showRefreshButton"],"properties":{"maxWorkstreams":{"type":"integer"},\
-        "showRefreshButton":{"type":"boolean"}}}}},"InboxDockSpec":{"type":"object","additionalProperties":false,\
-        "required":["schemaVersion","template","config"],"properties":{"schemaVersion":{"type":"integer",\
-        "enum":[1]},"template":{"type":"string","enum":["inbox_dock"]},"config":{"type":"object",\
-        "additionalProperties":false,"required":["maxItems","kinds","showThumbnails","actions"],"properties":{\
-        "maxItems":{"type":"integer"},"kinds":{"type":"array","items":{"type":"string","enum":["download",\
-        "screenshot"]}},"showThumbnails":{"type":"boolean"},"actions":{"type":"array","items":{"type":"string",\
-        "enum":["quick_look_file","reveal_in_finder","copy_text"]}}}}}},"QuickNoteSpec":{"type":"object",\
-        "additionalProperties":false,"required":["schemaVersion","template","config"],"properties":{\
-        "schemaVersion":{"type":"integer","enum":[1]},"template":{"type":"string","enum":["quick_note"]},\
-        "config":{"type":"object","additionalProperties":false,"required":["placeholder","monospace","copyable"],\
-        "properties":{"placeholder":{"type":"string"},"monospace":{"type":"boolean"},"copyable":{"type":\
-        "boolean"}}}}},"BlocksSpec":{"type":"object","additionalProperties":false,"required":["schemaVersion",\
-        "template","root"],"properties":{"schemaVersion":{"type":"integer","enum":[1]},"template":{"type":\
-        "string","enum":["blocks"]},"root":{"$ref":"#/$defs/BlockNode"}}},"SafeAction":{"anyOf":[{"type":\
-        "object","additionalProperties":false,"required":["type","projectPath","editorId"],"properties":{"type":{\
-        "type":"string","enum":["open_project_editor"]},"projectPath":{"type":"string"},"editorId":{"type":[\
-        "string","null"]}}},{"type":"object","additionalProperties":false,"required":["type","directoryPath"],\
-        "properties":{"type":{"type":"string","enum":["open_in_iterm2"]},"directoryPath":{"type":"string"}}},\
-        {"type":"object","additionalProperties":false,"required":["type","url"],"properties":{"type":{"type":\
-        "string","enum":["open_in_chrome"]},"url":{"type":"string"}}},{"type":"object","additionalProperties":\
-        false,"required":["type","filePath"],"properties":{"type":{"type":"string","enum":["reveal_in_finder"]},\
-        "filePath":{"type":"string"}}},{"type":"object","additionalProperties":false,"required":["type",\
-        "filePath"],"properties":{"type":{"type":"string","enum":["quick_look_file"]},"filePath":{"type":\
-        "string"}}},{"type":"object","additionalProperties":false,"required":["type","text"],"properties":{\
-        "type":{"type":"string","enum":["copy_text"]},"text":{"type":"string"}}}]},"BlockNode":{"anyOf":[{\
-        "type":"object","additionalProperties":false,"required":["type","direction","gap","children"],\
-        "properties":{"type":{"type":"string","enum":["stack"]},"direction":{"type":"string","enum":["vertical",\
-        "horizontal"]},"gap":{"anyOf":[{"type":"null"},{"type":"string","enum":["xs","sm","md"]}]},"children":{\
-        "type":"array","items":{"$ref":"#/$defs/BlockNode"}}}},{"type":"object","additionalProperties":false,\
-        "required":["type","title","subtitle","icon"],"properties":{"type":{"type":"string","enum":["header"]},\
-        "title":{"type":"string"},"subtitle":{"type":["string","null"]},"icon":{"type":["string","null"]}}},\
-        {"type":"object","additionalProperties":false,"required":["type","label","value","unit","tone"],\
-        "properties":{"type":{"type":"string","enum":["metric"]},"label":{"type":"string"},"value":{"type":\
-        "string"},"unit":{"type":["string","null"]},"tone":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/Tone"}]}}},\
-        {"type":"object","additionalProperties":false,"required":["type","emptyText","maxItems","items"],\
-        "properties":{"type":{"type":"string","enum":["list"]},"emptyText":{"type":["string","null"]},\
-        "maxItems":{"type":["integer","null"]},"items":{"type":"array","items":{"type":"object",\
-        "additionalProperties":false,"required":["id","title","subtitle","badge","badgeTone","action"],\
-        "properties":{"id":{"type":"string"},"title":{"type":"string"},"subtitle":{"type":["string","null"]},\
-        "badge":{"type":["string","null"]},"badgeTone":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/Tone"}]},\
-        "action":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/SafeAction"}]}}}}}},{"type":"object",\
-        "additionalProperties":false,"required":["type","text","tone"],"properties":{"type":{"type":"string",\
-        "enum":["badge"]},"text":{"type":"string"},"tone":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/Tone"}]}}},\
-        {"type":"object","additionalProperties":false,"required":["type","label","value","max","tone"],\
-        "properties":{"type":{"type":"string","enum":["progress"]},"label":{"type":["string","null"]},"value":{\
-        "type":"number"},"max":{"type":["number","null"]},"tone":{"anyOf":[{"type":"null"},\
-        {"$ref":"#/$defs/Tone"}]}}},{"type":"object","additionalProperties":false,"required":["type","buttons"],\
-        "properties":{"type":{"type":"string","enum":["button_row"]},"buttons":{"type":"array","items":{\
-        "type":"object","additionalProperties":false,"required":["label","icon","variant","action"],\
-        "properties":{"label":{"type":"string"},"icon":{"type":["string","null"]},"variant":{"anyOf":[{\
-        "type":"null"},{"type":"string","enum":["primary","secondary","ghost"]}]},"action":{"$ref":\
-        "#/$defs/SafeAction"}}}}}},{"type":"object","additionalProperties":false,"required":["type","content"],\
-        "properties":{"type":{"type":"string","enum":["markdown"]},"content":{"type":"string"}}}]}}}
-        """ // 供 agy 与 codex 强约束结构化输出的紧凑 JSON Schema 字符串
+    {"type":"object","additionalProperties":false,"required":["title","renderMode","sizeHint","capabilities",\
+    "spec","sandboxHtml","rationale"],"properties":{"title":{"type":"string"},"renderMode":{"type":"string",\
+    "enum":["schema","sandbox"]},"sizeHint":{"type":"string","enum":["S","M","L"]},"capabilities":{"type":\
+    "object","additionalProperties":false,"required":["subscriptions","actions","storage"],"properties":{\
+    "subscriptions":{"type":"array","items":{"type":"string","enum":["projects.recent","ports.listening",\
+    "context.brief","inbox.recent","chrome.recent","system.time"]}},"actions":{"type":"array","items":{\
+    "type":"string","enum":["open_project_editor","open_in_iterm2","open_in_chrome","reveal_in_finder",\
+    "quick_look_file","copy_text"]}},"storage":{"type":"boolean"}}},"spec":{"anyOf":[{"type":"null"},\
+    {"$ref":"#/$defs/ProjectPodsSpec"},{"$ref":"#/$defs/DevPortsSpec"},{"$ref":"#/$defs/ContextBriefSpec"},\
+    {"$ref":"#/$defs/InboxDockSpec"},{"$ref":"#/$defs/QuickNoteSpec"},{"$ref":"#/$defs/BlocksSpec"}]},\
+    "sandboxHtml":{"type":["string","null"]},"rationale":{"type":["string","null"]}},"$defs":{"Tone":{\
+    "type":"string","enum":["neutral","accent","success","warning","danger"]},"ProjectPodsSpec":{"type":\
+    "object","additionalProperties":false,"required":["schemaVersion","template","config"],"properties":{\
+    "schemaVersion":{"type":"integer","enum":[1]},"template":{"type":"string","enum":["project_pods"]},\
+    "config":{"type":"object","additionalProperties":false,"required":["maxItems","showGitDiff","showPorts",\
+    "showITermBadge","actions"],"properties":{"maxItems":{"type":"integer"},"showGitDiff":{"type":"boolean"},\
+    "showPorts":{"type":"boolean"},"showITermBadge":{"type":"boolean"},"actions":{"type":"array","items":{\
+    "type":"string","enum":["open_project_editor","open_in_iterm2","open_in_chrome"]}}}}}},"DevPortsSpec":{\
+    "type":"object","additionalProperties":false,"required":["schemaVersion","template","config"],\
+    "properties":{"schemaVersion":{"type":"integer","enum":[1]},"template":{"type":"string","enum":[\
+    "dev_ports"]},"config":{"type":"object","additionalProperties":false,"required":["maxItems",\
+    "showFramework","showProjectLink","actions"],"properties":{"maxItems":{"type":"integer"},\
+    "showFramework":{"type":"boolean"},"showProjectLink":{"type":"boolean"},"actions":{"type":"array",\
+    "items":{"type":"string","enum":["open_in_chrome","copy_text","open_in_iterm2"]}}}}}},\
+    "ContextBriefSpec":{"type":"object","additionalProperties":false,"required":["schemaVersion","template",\
+    "config"],"properties":{"schemaVersion":{"type":"integer","enum":[1]},"template":{"type":"string",\
+    "enum":["context_brief"]},"config":{"type":"object","additionalProperties":false,"required":[\
+    "maxWorkstreams","showRefreshButton"],"properties":{"maxWorkstreams":{"type":"integer"},\
+    "showRefreshButton":{"type":"boolean"}}}}},"InboxDockSpec":{"type":"object","additionalProperties":false,\
+    "required":["schemaVersion","template","config"],"properties":{"schemaVersion":{"type":"integer",\
+    "enum":[1]},"template":{"type":"string","enum":["inbox_dock"]},"config":{"type":"object",\
+    "additionalProperties":false,"required":["maxItems","kinds","showThumbnails","actions"],"properties":{\
+    "maxItems":{"type":"integer"},"kinds":{"type":"array","items":{"type":"string","enum":["download",\
+    "screenshot"]}},"showThumbnails":{"type":"boolean"},"actions":{"type":"array","items":{"type":"string",\
+    "enum":["quick_look_file","reveal_in_finder","copy_text"]}}}}}},"QuickNoteSpec":{"type":"object",\
+    "additionalProperties":false,"required":["schemaVersion","template","config"],"properties":{\
+    "schemaVersion":{"type":"integer","enum":[1]},"template":{"type":"string","enum":["quick_note"]},\
+    "config":{"type":"object","additionalProperties":false,"required":["placeholder","monospace","copyable"],\
+    "properties":{"placeholder":{"type":"string"},"monospace":{"type":"boolean"},"copyable":{"type":\
+    "boolean"}}}}},"BlocksSpec":{"type":"object","additionalProperties":false,"required":["schemaVersion",\
+    "template","root"],"properties":{"schemaVersion":{"type":"integer","enum":[1]},"template":{"type":\
+    "string","enum":["blocks"]},"root":{"$ref":"#/$defs/BlockNode"}}},"SafeAction":{"anyOf":[{"type":\
+    "object","additionalProperties":false,"required":["type","projectPath","editorId"],"properties":{"type":{\
+    "type":"string","enum":["open_project_editor"]},"projectPath":{"type":"string"},"editorId":{"type":[\
+    "string","null"]}}},{"type":"object","additionalProperties":false,"required":["type","directoryPath"],\
+    "properties":{"type":{"type":"string","enum":["open_in_iterm2"]},"directoryPath":{"type":"string"}}},\
+    {"type":"object","additionalProperties":false,"required":["type","url"],"properties":{"type":{"type":\
+    "string","enum":["open_in_chrome"]},"url":{"type":"string"}}},{"type":"object","additionalProperties":\
+    false,"required":["type","filePath"],"properties":{"type":{"type":"string","enum":["reveal_in_finder"]},\
+    "filePath":{"type":"string"}}},{"type":"object","additionalProperties":false,"required":["type",\
+    "filePath"],"properties":{"type":{"type":"string","enum":["quick_look_file"]},"filePath":{"type":\
+    "string"}}},{"type":"object","additionalProperties":false,"required":["type","text"],"properties":{\
+    "type":{"type":"string","enum":["copy_text"]},"text":{"type":"string"}}}]},"BlockNode":{"anyOf":[{\
+    "type":"object","additionalProperties":false,"required":["type","direction","gap","children"],\
+    "properties":{"type":{"type":"string","enum":["stack"]},"direction":{"type":"string","enum":["vertical",\
+    "horizontal"]},"gap":{"anyOf":[{"type":"null"},{"type":"string","enum":["xs","sm","md"]}]},"children":{\
+    "type":"array","items":{"$ref":"#/$defs/BlockNode"}}}},{"type":"object","additionalProperties":false,\
+    "required":["type","title","subtitle","icon"],"properties":{"type":{"type":"string","enum":["header"]},\
+    "title":{"type":"string"},"subtitle":{"type":["string","null"]},"icon":{"type":["string","null"]}}},\
+    {"type":"object","additionalProperties":false,"required":["type","label","value","unit","tone"],\
+    "properties":{"type":{"type":"string","enum":["metric"]},"label":{"type":"string"},"value":{"type":\
+    "string"},"unit":{"type":["string","null"]},"tone":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/Tone"}]}}},\
+    {"type":"object","additionalProperties":false,"required":["type","emptyText","maxItems","items"],\
+    "properties":{"type":{"type":"string","enum":["list"]},"emptyText":{"type":["string","null"]},\
+    "maxItems":{"type":["integer","null"]},"items":{"type":"array","items":{"type":"object",\
+    "additionalProperties":false,"required":["id","title","subtitle","badge","badgeTone","action"],\
+    "properties":{"id":{"type":"string"},"title":{"type":"string"},"subtitle":{"type":["string","null"]},\
+    "badge":{"type":["string","null"]},"badgeTone":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/Tone"}]},\
+    "action":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/SafeAction"}]}}}}}},{"type":"object",\
+    "additionalProperties":false,"required":["type","text","tone"],"properties":{"type":{"type":"string",\
+    "enum":["badge"]},"text":{"type":"string"},"tone":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/Tone"}]}}},\
+    {"type":"object","additionalProperties":false,"required":["type","label","value","max","tone"],\
+    "properties":{"type":{"type":"string","enum":["progress"]},"label":{"type":["string","null"]},"value":{\
+    "type":"number"},"max":{"type":["number","null"]},"tone":{"anyOf":[{"type":"null"},\
+    {"$ref":"#/$defs/Tone"}]}}},{"type":"object","additionalProperties":false,"required":["type","buttons"],\
+    "properties":{"type":{"type":"string","enum":["button_row"]},"buttons":{"type":"array","items":{\
+    "type":"object","additionalProperties":false,"required":["label","icon","variant","action"],\
+    "properties":{"label":{"type":"string"},"icon":{"type":["string","null"]},"variant":{"anyOf":[{\
+    "type":"null"},{"type":"string","enum":["primary","secondary","ghost"]}]},"action":{"$ref":\
+    "#/$defs/SafeAction"}}}}}},{"type":"object","additionalProperties":false,"required":["type","content"],\
+    "properties":{"type":{"type":"string","enum":["markdown"]},"content":{"type":"string"}}}]}}}
+    """ // 供 agy 与 codex 强约束结构化输出的紧凑 JSON Schema 字符串
     public static let contextBriefTimeoutSeconds: TimeInterval = 20.0 // 自动上下文简报生成的宽松超时秒数
     public static let maxContextChromeTabsInPrompt: Int = 6 // 注入上下文简报提示词的近期浏览器标签上限
     public static let contextBriefSystemPrompt: String = """
-        You summarize a macOS developer's current workspace signals into concise Simplified Chinese.
-        Return ONLY one JSON object: {"summary":"...","workstreams":[{"title":"...","detail":"...",
-        "projectId":null,"filePath":null}]}. Keep summary within 2 short sentences and at most 3 workstreams.
-        Only copy projectId or filePath verbatim from the provided context when clearly matched; otherwise null.
-        """ // 自动上下文简报生成使用的结构化系统提示词模板
+    You summarize a macOS developer's current workspace signals into concise Simplified Chinese.
+    Return ONLY one JSON object: {"summary":"...","workstreams":[{"title":"...","detail":"...",
+    "projectId":null,"filePath":null}]}. Keep summary within 2 short sentences and at most 3 workstreams.
+    Only copy projectId or filePath verbatim from the provided context when clearly matched; otherwise null.
+    """ // 自动上下文简报生成使用的结构化系统提示词模板
     public static let contextBriefJSONSchema: String = """
-        {"type":"object","additionalProperties":false,"required":["summary","workstreams"],"properties":{\
-        "summary":{"type":"string"},"workstreams":{"type":"array","items":{"type":"object",\
-        "additionalProperties":false,"required":["title","detail","projectId","filePath"],"properties":{\
-        "title":{"type":"string"},"detail":{"type":"string"},"projectId":{"type":["string","null"]},\
-        "filePath":{"type":["string","null"]}}}}}}
-        """ // 约束大模型输出结构化上下文简报的紧凑 JSON Schema 字符串
+    {"type":"object","additionalProperties":false,"required":["summary","workstreams"],"properties":{\
+    "summary":{"type":"string"},"workstreams":{"type":"array","items":{"type":"object",\
+    "additionalProperties":false,"required":["title","detail","projectId","filePath"],"properties":{\
+    "title":{"type":"string"},"detail":{"type":"string"},"projectId":{"type":["string","null"]},\
+    "filePath":{"type":["string","null"]}}}}}}
+    """ // 约束大模型输出结构化上下文简报的紧凑 JSON Schema 字符串
 }

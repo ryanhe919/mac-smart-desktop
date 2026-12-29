@@ -3,10 +3,10 @@ import Foundation
 import OSLog
 
 /// 为 DesktopStateService 扩展多源本地信号更新、系统状态同步与活动记录能力。
-extension DesktopStateService {
+public extension DesktopStateService {
     /// 更新快照中的主题与无障碍状态并返回生效主题模型。
     @discardableResult
-    public func updateTheme(_ theme: ThemeState) -> ThemeState {
+    func updateTheme(_ theme: ThemeState) -> ThemeState {
         snapshot.theme = theme
         snapshot.generatedAt = clock.nowTimestampMs()
         return theme
@@ -14,7 +14,7 @@ extension DesktopStateService {
 
     /// 更新快照中的窗口双态模式并返回生效窗口模式。
     @discardableResult
-    public func updateWindowMode(_ mode: WindowMode) -> WindowMode {
+    func updateWindowMode(_ mode: WindowMode) -> WindowMode {
         snapshot.windowMode = mode
         snapshot.generatedAt = clock.nowTimestampMs()
         return mode
@@ -22,7 +22,7 @@ extension DesktopStateService {
 
     /// 刷新系统时间信号负载并更新快照时间戳。
     @discardableResult
-    public func refreshSystemTime() -> SystemTimeData {
+    func refreshSystemTime() -> SystemTimeData {
         let systemTime = M0SnapshotStore.makeSystemTimeData(nowDate: clock.now(), timeZone: timeZoneProvider())
         snapshot.signals.systemTime = systemTime
         snapshot.generatedAt = systemTime.now
@@ -30,7 +30,7 @@ extension DesktopStateService {
     }
 
     /// 合并实时采集的项目信号、同步 SQLite 项目表并重算规则上下文简报。
-    public func updateProjectsSignal(
+    func updateProjectsSignal(
         _ items: [ProjectSignalItem]
     ) -> (projects: ProjectsRecentData, brief: ContextBriefData) {
         let timestampMs = clock.nowTimestampMs()
@@ -55,7 +55,7 @@ extension DesktopStateService {
     }
 
     /// 合并实时监听端口信号、回填项目关联端口并重算规则上下文简报。
-    public func updatePortsSignal(
+    func updatePortsSignal(
         _ items: [DevPortSignalItem]
     ) -> (ports: PortsListeningData, projects: ProjectsRecentData, brief: ContextBriefData) {
         let timestampMs = clock.nowTimestampMs()
@@ -77,7 +77,7 @@ extension DesktopStateService {
     }
 
     /// 更新临时收件箱信号并重算规则上下文简报。
-    public func updateInboxSignal(
+    func updateInboxSignal(
         _ items: [InboxSignalItem]
     ) -> (inbox: InboxRecentData, brief: ContextBriefData) {
         let timestampMs = clock.nowTimestampMs()
@@ -89,7 +89,7 @@ extension DesktopStateService {
     }
 
     /// 合并实时采集的 Chrome 标签并将关联项目链接去重回填至项目表 linked_urls_json。
-    public func updateChromeSignal(
+    func updateChromeSignal(
         _ items: [ChromeTabSignalItem]
     ) -> (chrome: ChromeRecentData, projects: ProjectsRecentData) {
         let timestampMs = clock.nowTimestampMs()
@@ -127,7 +127,7 @@ extension DesktopStateService {
     }
 
     /// 更新 iTerm2 活跃会话目录集合并在项目徽章状态变化时返回最新项目信号。
-    public func updateITermSessions(_ paths: Set<String>) -> ProjectsRecentData? {
+    func updateITermSessions(_ paths: Set<String>) -> ProjectsRecentData? {
         activeITermPaths = paths
         let previousItems = snapshot.signals.projectsRecent.items
         let enriched = Self.enrichProjects(
@@ -147,7 +147,7 @@ extension DesktopStateService {
     }
 
     /// 追加单条脱敏活动事件记录至 SQLite 供后续热度与上下文分析使用。
-    public func recordActivity(source: String, entityKey: String?, summary: String) {
+    func recordActivity(source: String, entityKey: String?, summary: String) {
         let timestampMs = clock.nowTimestampMs()
         do {
             _ = try activityRepository.append(
@@ -163,7 +163,7 @@ extension DesktopStateService {
 
     /// 清理超过 14 天保留窗口的历史活动事件并返回清理记录条数。
     @discardableResult
-    public func pruneExpiredActivities() -> Int {
+    func pruneExpiredActivities() -> Int {
         let retentionMs = Int64(CoreConstants.activityRetentionDays) * CoreConstants.millisecondsPerDay
         let cutoffMs = max(0, clock.nowTimestampMs() - retentionMs)
         do {
@@ -192,7 +192,7 @@ extension DesktopStateService {
     }
 
     /// 将监听端口、iTerm2 活跃路径与 Chrome 关联链接归属信息叠加到项目信号列表中。
-    static func enrichProjects(
+    internal static func enrichProjects(
         _ projects: [ProjectSignalItem],
         ports: [DevPortSignalItem],
         iTermPaths: Set<String>,
@@ -226,7 +226,7 @@ extension DesktopStateService {
     }
 
     /// 合并主备项目关联链接列表，按首次出现顺序去重并截断至最多四条。
-    static func mergeLinkedUrls(primary: [String], fallback: [String]) -> [String] {
+    internal static func mergeLinkedUrls(primary: [String], fallback: [String]) -> [String] {
         var result: [String] = []
         var seen: Set<String> = []
         for url in primary + fallback {
@@ -242,7 +242,7 @@ extension DesktopStateService {
     }
 
     /// 按最长目录前缀将实时监听端口的工作目录归属到已知代码项目。
-    static func correlatePorts(
+    internal static func correlatePorts(
         _ ports: [DevPortSignalItem],
         with projects: [ProjectSignalItem]
     ) -> [DevPortSignalItem] {

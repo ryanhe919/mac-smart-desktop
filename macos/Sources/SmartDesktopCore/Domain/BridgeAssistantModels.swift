@@ -19,13 +19,13 @@ public enum AssistantToolName: String, Codable, Sendable, CaseIterable, Equatabl
 
 /// 标识对话式桌面助手在单轮推理与工具执行过程中推送的七个实时阶段。
 public enum AssistantProgressPhase: String, Codable, Sendable, CaseIterable, Equatable {
-    case thinking = "thinking"
+    case thinking
     case toolRunning = "tool_running"
     case toolDone = "tool_done"
     case toolSkipped = "tool_skipped"
     case toolError = "tool_error"
-    case ready = "ready"
-    case error = "error"
+    case ready
+    case error
 }
 
 /// 封装通过 assistant.progress 事件推送给画布的步级与工具级执行进度负载。
@@ -76,9 +76,9 @@ public struct AssistantProgressPayload: Codable, Sendable, Equatable {
 
 /// 标识单次对话工具调用执行结束后的三种结果状态。
 public enum AssistantToolCallStatus: String, Codable, Sendable, CaseIterable, Equatable {
-    case completed = "completed"
+    case completed
     case skippedLocked = "skipped_locked"
-    case failed = "failed"
+    case failed
 }
 
 /// 封装单次对话工具调用的执行状态、可读摘要与受影响组件标识列表。
@@ -107,8 +107,8 @@ public struct AssistantToolCallSummary: Codable, Sendable, Equatable {
 
 /// 枚举受锁定组件二次确认代码守卫强制保护的四类写操作类型。
 public enum AssistantLockedOperation: String, Codable, Sendable, CaseIterable, Equatable {
-    case archive = "archive"
-    case delete = "delete"
+    case archive
+    case delete
     case moveResize = "move_resize"
     case arrangeLayout = "arrange_layout"
 }

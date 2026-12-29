@@ -249,7 +249,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     }
 
     /// 封装时间戳并向消息出口投递单条强类型 Bridge 事件封包。
-    private func sendEvent<T: Encodable>(topic: BridgeEventTopic, payload: T) {
+    private func sendEvent(topic: BridgeEventTopic, payload: some Encodable) {
         let ts = currentTimestampMs()
         do {
             let event = try BridgeEvent.make(topic: topic, payload: payload, ts: ts)
@@ -269,7 +269,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     }
 
     /// 将可编码封包序列化为 UTF-8 JSON 字符串并交给消息出口发送。
-    private func encodeAndDispatch<T: Encodable>(_ envelope: T) {
+    private func encodeAndDispatch(_ envelope: some Encodable) {
         do {
             let data = try encoder.encode(envelope)
             guard let json = String(data: data, encoding: .utf8) else {

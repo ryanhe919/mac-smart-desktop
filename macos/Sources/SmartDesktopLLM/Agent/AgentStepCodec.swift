@@ -66,25 +66,25 @@ public struct AgentStepCodec: Sendable {
         case .listWidgets:
             return .listWidgets(includeArchived: raw.includeArchived ?? true)
         case .getWidgetDetail:
-            return .getWidgetDetail(widgetId: try Self.requiredWidgetId(from: raw, tool: tool))
+            return try .getWidgetDetail(widgetId: Self.requiredWidgetId(from: raw, tool: tool))
         case .captureWidgetSnapshot:
-            return .captureWidgetSnapshot(widgetId: try Self.requiredWidgetId(from: raw, tool: tool))
+            return try .captureWidgetSnapshot(widgetId: Self.requiredWidgetId(from: raw, tool: tool))
         case .captureDesktopSnapshot:
             return .captureDesktopSnapshot
         case .archiveWidgets:
-            return .archiveWidgets(widgetIds: try Self.requiredWidgetIds(from: raw, tool: tool))
+            return try .archiveWidgets(widgetIds: Self.requiredWidgetIds(from: raw, tool: tool))
         case .restoreWidgets:
-            return .restoreWidgets(
-                widgetIds: try Self.requiredWidgetIds(from: raw, tool: tool),
+            return try .restoreWidgets(
+                widgetIds: Self.requiredWidgetIds(from: raw, tool: tool),
                 locked: raw.locked ?? false
             )
         case .deleteWidgets:
-            return .deleteWidgets(widgetIds: try Self.requiredWidgetIds(from: raw, tool: tool))
+            return try .deleteWidgets(widgetIds: Self.requiredWidgetIds(from: raw, tool: tool))
         case .setWidgetLock:
             guard let locked = raw.locked else {
                 throw SmartDesktopError.llmInvalidOutput("Tool 'set_widget_lock' requires boolean 'locked'")
             }
-            return .setWidgetLock(widgetIds: try Self.requiredWidgetIds(from: raw, tool: tool), locked: locked)
+            return try .setWidgetLock(widgetIds: Self.requiredWidgetIds(from: raw, tool: tool), locked: locked)
         default:
             return nil
         }
@@ -97,7 +97,7 @@ public struct AgentStepCodec: Sendable {
     ) throws -> AgentToolArguments {
         switch tool {
         case .moveResizeWidgets:
-            return .moveResizeWidgets(placements: try Self.requiredPlacements(from: raw))
+            return try .moveResizeWidgets(placements: Self.requiredPlacements(from: raw))
         case .arrangeDesktopLayout:
             let note = Self.optionalNonEmptyText(raw.instruction) ?? Self.optionalNonEmptyText(raw.prompt)
             return .arrangeDesktopLayout(instruction: note, includeLocked: raw.includeLocked ?? false)

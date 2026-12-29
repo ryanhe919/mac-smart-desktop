@@ -45,7 +45,7 @@ public final class OnboardingViewModel {
             return
         }
         currentStep = next
-        if next == .ai && providerHealths.isEmpty {
+        if next == .ai, providerHealths.isEmpty {
             runConnectionTests()
         }
     }
@@ -62,7 +62,7 @@ public final class OnboardingViewModel {
     public func addWorkspacePaths(_ paths: [String]) {
         for rawPath in paths {
             let normalized = URL(fileURLWithPath: rawPath).standardizedFileURL.path
-            if !normalized.isEmpty && !preferences.workspaceRoots.contains(normalized) {
+            if !normalized.isEmpty, !preferences.workspaceRoots.contains(normalized) {
                 preferences.workspaceRoots.append(normalized)
             }
         }
@@ -94,8 +94,8 @@ public final class OnboardingViewModel {
             guard let self else {
                 return
             }
-            self.providerHealths = await self.onTestConnections?() ?? []
-            self.isCheckingHealth = false
+            providerHealths = await onTestConnections?() ?? []
+            isCheckingHealth = false
         }
     }
 

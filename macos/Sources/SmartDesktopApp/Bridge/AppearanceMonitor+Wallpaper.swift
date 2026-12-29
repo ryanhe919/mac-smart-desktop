@@ -5,9 +5,9 @@ import ImageIO
 import SmartDesktopCore
 
 /// 为 AppearanceMonitor 扩展无状态的壁纸采样、色度分类与颜色格式化静态方法。
-extension AppearanceMonitor {
+public extension AppearanceMonitor {
     /// 根据 WCAG 相对亮度与平均饱和度将壁纸分类为深色、浅色或鲜艳档位。
-    public static func classifyWallpaper(luminance: Double, averageSaturation: Double) -> WallpaperTone {
+    static func classifyWallpaper(luminance: Double, averageSaturation: Double) -> WallpaperTone {
         if averageSaturation >= AppConstants.vibrantSaturationThreshold {
             return .vibrant
         }
@@ -21,7 +21,7 @@ extension AppearanceMonitor {
     }
 
     /// 计算单个 sRGB 像素的 WCAG 2.1 归一化相对亮度值。
-    public static func relativeLuminance(red: Double, green: Double, blue: Double) -> Double {
+    static func relativeLuminance(red: Double, green: Double, blue: Double) -> Double {
         let linearR = linearizeSRGBChannel(red)
         let linearG = linearizeSRGBChannel(green)
         let linearB = linearizeSRGBChannel(blue)
@@ -31,7 +31,7 @@ extension AppearanceMonitor {
     }
 
     /// 从单帧或多帧动态壁纸图像源采样各帧并按外观模式挑选代表帧。
-    public static func sampleWallpaper(
+    static func sampleWallpaper(
         from source: CGImageSource,
         appearance: AppearanceMode
     ) -> WallpaperSample? {
@@ -56,7 +56,7 @@ extension AppearanceMonitor {
     }
 
     /// 在多帧壁纸采样结果中按亮暗外观分别选择最高或最低亮度代表帧。
-    public static func selectRepresentativeSample(
+    static func selectRepresentativeSample(
         from samples: [WallpaperSample],
         appearance: AppearanceMode
     ) -> WallpaperSample? {
@@ -69,7 +69,7 @@ extension AppearanceMonitor {
     }
 
     /// 将位图缩放到采样尺寸并计算平均 WCAG 亮度与壁纸色调分类。
-    public static func sampleWallpaper(from cgImage: CGImage) -> WallpaperSample? {
+    static func sampleWallpaper(from cgImage: CGImage) -> WallpaperSample? {
         let size = AppConstants.wallpaperSampleSize
         let totalPixels = size * size
         var buffer = [UInt8](repeating: 0, count: totalPixels * AppConstants.bytesPerPixelRGBA)
@@ -90,7 +90,7 @@ extension AppearanceMonitor {
     }
 
     /// 将系统强调色转换为 6 位大写 sRGB 十六进制颜色字符串。
-    public static func hexString(from color: NSColor, fallback: String) -> String {
+    static func hexString(from color: NSColor, fallback: String) -> String {
         guard let rgb = color.usingColorSpace(.sRGB) else {
             return fallback
         }

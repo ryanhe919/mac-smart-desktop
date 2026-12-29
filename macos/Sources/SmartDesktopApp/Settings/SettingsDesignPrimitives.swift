@@ -1,29 +1,13 @@
 // 定义原生设置窗口复用的液态玻璃容器、Apple 彩色方标与 Grouped Inset 分组卡片原语。
 import SwiftUI
 
-/// 定义向设置视图树透传的降低透明度无障碍环境键。
-private struct SDReducedTransparencyKey: EnvironmentKey {
-    static let defaultValue: Bool = false
-}
-
-/// 定义向设置视图树透传的减弱动态效果无障碍环境键。
-private struct SDReducedMotionKey: EnvironmentKey {
-    static let defaultValue: Bool = false
-}
-
 /// 向 SwiftUI 环境值注册合并系统与 ThemeState 后的无障碍降级状态。
 extension EnvironmentValues {
-    /// 读取当前设置窗口生效的降低透明度状态。
-    var sdReducedTransparency: Bool {
-        get { self[SDReducedTransparencyKey.self] }
-        set { self[SDReducedTransparencyKey.self] = newValue }
-    }
+    // 读取当前设置窗口生效的降低透明度状态。
+    @Entry var sdReducedTransparency: Bool = false
 
-    /// 读取当前设置窗口生效的减弱动态效果状态。
-    var sdReducedMotion: Bool {
-        get { self[SDReducedMotionKey.self] }
-        set { self[SDReducedMotionKey.self] = newValue }
-    }
+    // 读取当前设置窗口生效的减弱动态效果状态。
+    @Entry var sdReducedMotion: Bool = false
 }
 
 /// 提供基于 24 位整数与十六进制字符串构造 SwiftUI 颜色的便捷初始化器。
@@ -70,21 +54,32 @@ struct SettingsGlassCardModifier: ViewModifier {
                 .padding(AppConstants.settingsCardPadding)
                 .background(Color(rgbHex: fillHex), in: shape)
                 .overlay(shape.strokeBorder(stroke, lineWidth: SettingsMetrics.divider.thickness))
-        } else if #available(macOS 26.0, *) {
-            content
-                .padding(AppConstants.settingsCardPadding)
-                .glassEffect(.regular, in: shape)
         } else {
-            content
-                .padding(AppConstants.settingsCardPadding)
-                .background(.ultraThinMaterial, in: shape)
-                .overlay(
-                    shape.strokeBorder(
-                        Color.white.opacity(AppConstants.settingsCardFallbackStrokeOpacity),
-                        lineWidth: AppConstants.settingsCardFallbackStrokeWidth
-                    )
-                )
+            #if compiler(>=6.2)
+                if #available(macOS 26.0, *) {
+                    content
+                        .padding(AppConstants.settingsCardPadding)
+                        .glassEffect(.regular, in: shape)
+                } else {
+                    fallbackGlassCard(content: content, shape: shape)
+                }
+            #else
+                fallbackGlassCard(content: content, shape: shape)
+            #endif
         }
+    }
+
+    /// 在旧版 macOS 或旧版 SDK 编译期构建超薄毛玻璃与细描边回退卡片。
+    private func fallbackGlassCard(content: Content, shape: RoundedRectangle) -> some View {
+        content
+            .padding(AppConstants.settingsCardPadding)
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape.strokeBorder(
+                    Color.white.opacity(AppConstants.settingsCardFallbackStrokeOpacity),
+                    lineWidth: AppConstants.settingsCardFallbackStrokeWidth
+                )
+            )
     }
 }
 

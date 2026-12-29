@@ -2,27 +2,27 @@
 import Foundation
 
 /// 扩展 LLMConstants 集中管理对话式桌面 Agent 编排、锁定守卫与十二工具提示词常量。
-extension LLMConstants {
-    public static let agentMaxSteps: Int = 6 // 单轮对话 ReAct 推理与工具调用最大步数上限
-    public static let agentMaxConsecutiveFailures: Int = 2 // 同一工具与错误类别连续失败熔断上限
-    public static let agentMaxHistoryTurns: Int = 12 // 单会话内存保留的最近对话轮次上下文上限
-    public static let agentMaxCheckpoints: Int = 10 // 单会话内存撤销栈保留的最近写操作检查点上限
-    public static let agentStepTimeoutSeconds: TimeInterval = 35.0 // 单步 Agent 结构化决策推理超时秒数
-    public static let agentMaxPromptSummaryChars: Int = 80 // 注入桌面索引的单组件提示词摘要最大字符数
-    public static let agentMaxDetailHTMLChars: Int = 4000 // 单组件详情返回沙箱源码的最大截断字符数
-    public static let agentMaxToolResultChars: Int = 3500 // 注入下一推理步的单条工具结果最大字符数
-    public static let agentTurnIdPrefix: String = "turn-" // 对话轮次唯一标识前缀
-    public static let agentTurnIdHexLength: Int = 12 // 对话轮次标识截取的随机十六进制长度
-    public static let agentCallIdPrefix: String = "c" // 模型省略 callId 时的确定性回退前缀
-    public static let agentQuickConfirmCallId: String = "confirm-1" // 显式二次确认快路径使用的调用标识
-    public static let agentWidgetSnapshotFilename: String = "widget-snapshot.png" // 单组件特写多模态附件建议文件名
-    public static let agentDesktopSnapshotFilename: String = "desktop-snapshot.png" // 整桌多模态附件建议文件名
-    public static let agentMaxTitleSeparator: String = "、" // 中文提示中拼接多个组件标题使用的顿号分隔符
-    public static let agentDecisionTrigger: String = "assistant_agent" // 对话助手执行写入诊断日志的触发标识
-    public static let agentReplyConfirmToken: String = "确认" // 检测回复是否已包含锁定二次确认语义的关键字
-    public static let agentReplyLockedToken: String = "锁定" // 检测回复是否已提及已锁定组件保护语义的关键字
+public extension LLMConstants {
+    static let agentMaxSteps: Int = 6 // 单轮对话 ReAct 推理与工具调用最大步数上限
+    static let agentMaxConsecutiveFailures: Int = 2 // 同一工具与错误类别连续失败熔断上限
+    static let agentMaxHistoryTurns: Int = 12 // 单会话内存保留的最近对话轮次上下文上限
+    static let agentMaxCheckpoints: Int = 10 // 单会话内存撤销栈保留的最近写操作检查点上限
+    static let agentStepTimeoutSeconds: TimeInterval = 35.0 // 单步 Agent 结构化决策推理超时秒数
+    static let agentMaxPromptSummaryChars: Int = 80 // 注入桌面索引的单组件提示词摘要最大字符数
+    static let agentMaxDetailHTMLChars: Int = 4000 // 单组件详情返回沙箱源码的最大截断字符数
+    static let agentMaxToolResultChars: Int = 3500 // 注入下一推理步的单条工具结果最大字符数
+    static let agentTurnIdPrefix: String = "turn-" // 对话轮次唯一标识前缀
+    static let agentTurnIdHexLength: Int = 12 // 对话轮次标识截取的随机十六进制长度
+    static let agentCallIdPrefix: String = "c" // 模型省略 callId 时的确定性回退前缀
+    static let agentQuickConfirmCallId: String = "confirm-1" // 显式二次确认快路径使用的调用标识
+    static let agentWidgetSnapshotFilename: String = "widget-snapshot.png" // 单组件特写多模态附件建议文件名
+    static let agentDesktopSnapshotFilename: String = "desktop-snapshot.png" // 整桌多模态附件建议文件名
+    static let agentMaxTitleSeparator: String = "、" // 中文提示中拼接多个组件标题使用的顿号分隔符
+    static let agentDecisionTrigger: String = "assistant_agent" // 对话助手执行写入诊断日志的触发标识
+    static let agentReplyConfirmToken: String = "确认" // 检测回复是否已包含锁定二次确认语义的关键字
+    static let agentReplyLockedToken: String = "锁定" // 检测回复是否已提及已锁定组件保护语义的关键字
 
-    public static let agentConfirmKeywords: [String] = [
+    static let agentConfirmKeywords: [String] = [
         "确认",
         "确定",
         "是的",
@@ -43,7 +43,7 @@ extension LLMConstants {
         "go ahead",
         "sure",
     ] // 自然语言回复确认继续处理上一轮跳过锁定项的肯定关键词表
-    public static let agentNegationKeywords: [String] = [
+    static let agentNegationKeywords: [String] = [
         "不要",
         "别",
         "取消",
@@ -66,26 +66,26 @@ extension LLMConstants {
         "never mind",
     ] // 自然语言否定或取消锁定组件二次确认的关键词表
 
-    public static let agentProgressThinking: String = "正在理解您的指令并规划执行步骤…" // 首步思考阶段进度提示
-    public static let agentProgressNextStepFormat: String = "正在结合工具结果规划第 %d 步…" // 后续步思考进度模板
-    public static let agentProgressReady: String = "已完成桌面操作" // 轮次正常收敛推送的终态进度提示
-    public static let agentProgressConfirmQuick: String = "正在按您的确认执行已锁定组件操作…" // 显式确认快路径进度提示
-    public static let agentUndoReply: String = "已撤回上一轮桌面改动，恢复至操作前状态。" // 整轮撤销成功返回文案
-    public static let agentFallbackReplyDone: String = "已完成相关桌面处理。" // 模型未输出正文时的兜底回复文案
-    public static let agentMaxStepsReply: String = "已达到单轮最大步数上限，已完成前面已执行的有效操作。" // 触发六步上限的收口回复
-    public static let agentCircuitBreakerReplyFormat: String =
+    static let agentProgressThinking: String = "正在理解您的指令并规划执行步骤…" // 首步思考阶段进度提示
+    static let agentProgressNextStepFormat: String = "正在结合工具结果规划第 %d 步…" // 后续步思考进度模板
+    static let agentProgressReady: String = "已完成桌面操作" // 轮次正常收敛推送的终态进度提示
+    static let agentProgressConfirmQuick: String = "正在按您的确认执行已锁定组件操作…" // 显式确认快路径进度提示
+    static let agentUndoReply: String = "已撤回上一轮桌面改动，恢复至操作前状态。" // 整轮撤销成功返回文案
+    static let agentFallbackReplyDone: String = "已完成相关桌面处理。" // 模型未输出正文时的兜底回复文案
+    static let agentMaxStepsReply: String = "已达到单轮最大步数上限，已完成前面已执行的有效操作。" // 触发六步上限的收口回复
+    static let agentCircuitBreakerReplyFormat: String =
         "工具 %@ 连续失败，已中止重试以避免无效循环。" // 触发两次同类失败熔断时的中文回复模板
-    public static let agentLockedPromptFormat: String =
+    static let agentLockedPromptFormat: String =
         "已跳过 %d 个已锁定组件（%@），如需一并%@，请点击确认或回复「确认」。" // 锁定守卫拦截后的中文确认提示模板
 
-    public static let agentOperationVerbMap: [String: String] = [
+    static let agentOperationVerbMap: [String: String] = [
         "archive": "收起至历史抽屉",
         "delete": "永久删除",
         "move_resize": "调整位置与尺寸",
         "arrange_layout": "参与桌面重排",
     ] // 四类锁定受保护操作对应的中文动作描述映射表
 
-    public static let agentToolRunningMessageMap: [String: String] = [
+    static let agentToolRunningMessageMap: [String: String] = [
         "list_widgets": "正在读取桌面与历史抽屉组件目录…",
         "get_widget_detail": "正在读取目标组件详细配置与源码…",
         "capture_widget_snapshot": "正在离屏渲染并截取单组件特写图…",
@@ -100,55 +100,55 @@ extension LLMConstants {
         "beautify_or_edit_widget": "正在美化并升级目标组件样式与功能…",
     ] // 十二个原子工具执行前推送给前端的中文进度提示文案表
 
-    public static let agentErrorKindNotFound: String = "widget_not_found" // 目标组件不存在的熔断错误类别
-    public static let agentErrorKindInvalidPlacement: String = "invalid_placement" // 坐标越界或小于最小尺寸的熔断错误类别
-    public static let agentErrorKindPlacementConflict: String = "placement_conflict" // 坐标重叠或无法落位的熔断错误类别
-    public static let agentErrorKindGenerationFailed: String = "generation_failed" // 专职组件生成或审计失败的熔断错误类别
-    public static let agentErrorKindStoreFailed: String = "store_failed" // 权威存储写入异常的熔断错误类别
+    static let agentErrorKindNotFound: String = "widget_not_found" // 目标组件不存在的熔断错误类别
+    static let agentErrorKindInvalidPlacement: String = "invalid_placement" // 坐标越界或小于最小尺寸的熔断错误类别
+    static let agentErrorKindPlacementConflict: String = "placement_conflict" // 坐标重叠或无法落位的熔断错误类别
+    static let agentErrorKindGenerationFailed: String = "generation_failed" // 专职组件生成或审计失败的熔断错误类别
+    static let agentErrorKindStoreFailed: String = "store_failed" // 权威存储写入异常的熔断错误类别
 
-    public static let agentSystemPrompt: String = """
-        You are SmartDesktop's conversational macOS desktop assistant. Respond to users in concise Simplified Chinese.
-        Return ONLY one valid JSON object matching the schema: thoughtSummary, toolCalls, finishAfterTools, finalReply.
-        You have 12 orthogonal atomic tools:
-        Read & visual: list_widgets, get_widget_detail, capture_widget_snapshot, capture_desktop_snapshot.
-        Lifecycle: archive_widgets (PREFERRED safe removal into history drawer), restore_widgets, delete_widgets \
-        (ONLY when user explicitly asks to permanently delete), set_widget_lock.
-        Layout: move_resize_widgets (exact grid x,y,w,h, min 2x2, zero overlap), arrange_desktop_layout \
-        (Bento auto-arrangement; set includeLocked=true ONLY when user asks to rearrange locked or all widgets).
-        Design: design_widget (create new widget, optional preferredGrid), beautify_or_edit_widget \
-        (upgrade existing widget style/content, optional targetGrid).
-        Rules:
-        1) For pure Q&A or inspection that needs no mutation, return toolCalls=[] with a direct finalReply, \
-        or call read-only tools only.
-        2) Batch independent actions in a single step's toolCalls and set finishAfterTools=true with a crisp \
-        finalReply to minimize latency when no follow-up inspection is needed.
-        3) NEVER try to bypass locked widgets by calling set_widget_lock(false) before archiving/deleting/moving \
-        them in the same turn; native guard blocks that automatically. If any tool reports skipped_locked, \
-        clearly tell the user which locked widgets were skipped and ask for confirmation.
-        4) When beautifying/debugging visual issues, call capture_widget_snapshot or capture_desktop_snapshot \
-        first (with finishAfterTools=false) so you can inspect the attached screenshot and DOM report in the next step.
-        5) Never invent widget IDs; use only IDs from the provided desktop index or tool results.
-        """ // 对话式桌面 Agent 结构化 ReAct 步进编排统一系统提示词
+    static let agentSystemPrompt: String = """
+    You are SmartDesktop's conversational macOS desktop assistant. Respond to users in concise Simplified Chinese.
+    Return ONLY one valid JSON object matching the schema: thoughtSummary, toolCalls, finishAfterTools, finalReply.
+    You have 12 orthogonal atomic tools:
+    Read & visual: list_widgets, get_widget_detail, capture_widget_snapshot, capture_desktop_snapshot.
+    Lifecycle: archive_widgets (PREFERRED safe removal into history drawer), restore_widgets, delete_widgets \
+    (ONLY when user explicitly asks to permanently delete), set_widget_lock.
+    Layout: move_resize_widgets (exact grid x,y,w,h, min 2x2, zero overlap), arrange_desktop_layout \
+    (Bento auto-arrangement; set includeLocked=true ONLY when user asks to rearrange locked or all widgets).
+    Design: design_widget (create new widget, optional preferredGrid), beautify_or_edit_widget \
+    (upgrade existing widget style/content, optional targetGrid).
+    Rules:
+    1) For pure Q&A or inspection that needs no mutation, return toolCalls=[] with a direct finalReply, \
+    or call read-only tools only.
+    2) Batch independent actions in a single step's toolCalls and set finishAfterTools=true with a crisp \
+    finalReply to minimize latency when no follow-up inspection is needed.
+    3) NEVER try to bypass locked widgets by calling set_widget_lock(false) before archiving/deleting/moving \
+    them in the same turn; native guard blocks that automatically. If any tool reports skipped_locked, \
+    clearly tell the user which locked widgets were skipped and ask for confirmation.
+    4) When beautifying/debugging visual issues, call capture_widget_snapshot or capture_desktop_snapshot \
+    first (with finishAfterTools=false) so you can inspect the attached screenshot and DOM report in the next step.
+    5) Never invent widget IDs; use only IDs from the provided desktop index or tool results.
+    """ // 对话式桌面 Agent 结构化 ReAct 步进编排统一系统提示词
 
-    public static let agentStepDecisionJSONSchema: String = """
-        {"type":"object","additionalProperties":false,"required":["thoughtSummary","toolCalls","finishAfterTools",\
-        "finalReply"],"properties":{"thoughtSummary":{"type":"string"},"toolCalls":{"type":"array","items":{\
-        "type":"object","additionalProperties":false,"required":["callId","tool","arguments"],"properties":{\
-        "callId":{"type":"string"},"tool":{"type":"string","enum":["list_widgets","get_widget_detail",\
-        "capture_widget_snapshot","capture_desktop_snapshot","archive_widgets","restore_widgets","delete_widgets",\
-        "set_widget_lock","move_resize_widgets","arrange_desktop_layout","design_widget",\
-        "beautify_or_edit_widget"]},"arguments":{"type":"object","additionalProperties":false,"required":[\
-        "widgetId","widgetIds","includeArchived","locked","includeLocked","prompt","instruction","placements",\
-        "preferredGrid","targetGrid"],"properties":{"widgetId":{"type":["string","null"]},"widgetIds":{"anyOf":[\
-        {"type":"null"},{"type":"array","items":{"type":"string"}}]},"includeArchived":{"type":["boolean","null"]},\
-        "locked":{"type":["boolean","null"]},"includeLocked":{"type":["boolean","null"]},"prompt":{"type":[\
-        "string","null"]},"instruction":{"type":["string","null"]},"placements":{"anyOf":[{"type":"null"},\
-        {"type":"array","items":{"type":"object","additionalProperties":false,"required":["widgetId","x","y",\
-        "w","h"],"properties":{"widgetId":{"type":"string"},"x":{"type":"integer"},"y":{"type":"integer"},\
-        "w":{"type":"integer"},"h":{"type":"integer"}}}}]},"preferredGrid":{"anyOf":[{"type":"null"},\
-        {"$ref":"#/$defs/GridRect"}]},"targetGrid":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/GridRect"}]}}}}}},\
-        "finishAfterTools":{"type":"boolean"},"finalReply":{"type":["string","null"]}},"$defs":{"GridRect":{\
-        "type":"object","additionalProperties":false,"required":["x","y","w","h"],"properties":{"x":{"type":\
-        "integer"},"y":{"type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}}}
-        """ // 强约束四通道 Agent 单步决策结构化输出的紧凑 JSON Schema 字符串
+    static let agentStepDecisionJSONSchema: String = """
+    {"type":"object","additionalProperties":false,"required":["thoughtSummary","toolCalls","finishAfterTools",\
+    "finalReply"],"properties":{"thoughtSummary":{"type":"string"},"toolCalls":{"type":"array","items":{\
+    "type":"object","additionalProperties":false,"required":["callId","tool","arguments"],"properties":{\
+    "callId":{"type":"string"},"tool":{"type":"string","enum":["list_widgets","get_widget_detail",\
+    "capture_widget_snapshot","capture_desktop_snapshot","archive_widgets","restore_widgets","delete_widgets",\
+    "set_widget_lock","move_resize_widgets","arrange_desktop_layout","design_widget",\
+    "beautify_or_edit_widget"]},"arguments":{"type":"object","additionalProperties":false,"required":[\
+    "widgetId","widgetIds","includeArchived","locked","includeLocked","prompt","instruction","placements",\
+    "preferredGrid","targetGrid"],"properties":{"widgetId":{"type":["string","null"]},"widgetIds":{"anyOf":[\
+    {"type":"null"},{"type":"array","items":{"type":"string"}}]},"includeArchived":{"type":["boolean","null"]},\
+    "locked":{"type":["boolean","null"]},"includeLocked":{"type":["boolean","null"]},"prompt":{"type":[\
+    "string","null"]},"instruction":{"type":["string","null"]},"placements":{"anyOf":[{"type":"null"},\
+    {"type":"array","items":{"type":"object","additionalProperties":false,"required":["widgetId","x","y",\
+    "w","h"],"properties":{"widgetId":{"type":"string"},"x":{"type":"integer"},"y":{"type":"integer"},\
+    "w":{"type":"integer"},"h":{"type":"integer"}}}}]},"preferredGrid":{"anyOf":[{"type":"null"},\
+    {"$ref":"#/$defs/GridRect"}]},"targetGrid":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/GridRect"}]}}}}}},\
+    "finishAfterTools":{"type":"boolean"},"finalReply":{"type":["string","null"]}},"$defs":{"GridRect":{\
+    "type":"object","additionalProperties":false,"required":["x","y","w","h"],"properties":{"x":{"type":\
+    "integer"},"y":{"type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}}}
+    """ // 强约束四通道 Agent 单步决策结构化输出的紧凑 JSON Schema 字符串
 }

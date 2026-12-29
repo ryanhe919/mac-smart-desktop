@@ -160,7 +160,7 @@ public final class InboxCollector: SignalCollector, @unchecked Sendable {
                 return lhs.path < rhs.path
             }
             .prefix(max(0, maxItems))
-            .map { $0 }
+            .map(\.self)
     }
 
     /// 启动 1 秒去抖 FSEvents 目录监听并立即执行一次收件箱扫描。
@@ -213,7 +213,7 @@ public final class InboxCollector: SignalCollector, @unchecked Sendable {
     /// 启动监听全部存在目标目录的带去抖目录监视器。
     private func startWatcher() {
         let paths = directories
-            .map { $0.url.standardizedFileURL.path }
+            .map(\.url.standardizedFileURL.path)
             .filter { fileSystem.directoryExists(atPath: $0) }
         let newWatcher = DirectoryWatcher(
             label: "inbox",

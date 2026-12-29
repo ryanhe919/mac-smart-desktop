@@ -23,7 +23,7 @@ final class DirectoryWatcher: @unchecked Sendable {
         ignoredSegments: [String] = CollectorsConstants.defaultIgnoredDirectories,
         onChange: @escaping @Sendable () -> Void
     ) {
-        self.queue = DispatchQueue(label: CollectorsConstants.fsWatcherQueuePrefix + label, qos: .utility)
+        queue = DispatchQueue(label: CollectorsConstants.fsWatcherQueuePrefix + label, qos: .utility)
         self.debounceSeconds = max(0, debounceSeconds)
         self.ignoredSegments = ignoredSegments
         self.onChange = onChange

@@ -83,12 +83,12 @@ extension BridgeRouter {
                 ) { [weak self] status in
                     self?.pushPlannerStatus(status)
                 }
-                self.sendResponse(try BridgeResponse.success(id: requestId, payload: result), methodName: methodName, startMs: startMs)
+                try sendResponse(BridgeResponse.success(id: requestId, payload: result), methodName: methodName, startMs: startMs)
             } catch let domainError as SmartDesktopError {
                 self.sendResponse(.failure(id: requestId, error: domainError.bridgeError), methodName: methodName, startMs: startMs)
             } catch {
                 let fallback = SmartDesktopError.internalError("Widget generation failed")
-                self.sendResponse(.failure(id: requestId, error: fallback.bridgeError), methodName: methodName, startMs: startMs)
+                sendResponse(.failure(id: requestId, error: fallback.bridgeError), methodName: methodName, startMs: startMs)
             }
         }
     }

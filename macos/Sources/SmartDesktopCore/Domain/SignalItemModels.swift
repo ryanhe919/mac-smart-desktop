@@ -143,7 +143,7 @@ public struct PortsListeningData: Codable, Sendable, Equatable {
 
 /// 标识上下文简报的生成来源模式。
 public enum ContextSourceMode: String, Codable, Sendable, Equatable {
-    case rule = "rule"
+    case rule
     case localLLM = "local_llm"
     case cloudLLM = "cloud_llm"
 }

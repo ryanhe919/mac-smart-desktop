@@ -128,12 +128,14 @@ extension NativeGlassBackdropView {
 
     /// 按当前系统版本构造原生 NSGlassEffectView 或旧版 NSVisualEffectView 玻璃底座。
     func makeGlassView(spec: GlassSurfaceSpec) -> NSView {
-        if #available(macOS 26.0, *) {
-            let glassView = NSGlassEffectView(frame: spec.frame)
-            glassView.wantsLayer = true
-            applyNativeGlassStyle(glassView, spec: spec)
-            return glassView
-        }
+        #if compiler(>=6.2)
+            if #available(macOS 26.0, *) {
+                let glassView = NSGlassEffectView(frame: spec.frame)
+                glassView.wantsLayer = true
+                applyNativeGlassStyle(glassView, spec: spec)
+                return glassView
+            }
+        #endif
         let effectView = NSVisualEffectView(frame: spec.frame)
         effectView.blendingMode = .behindWindow
         effectView.state = .active
@@ -147,20 +149,26 @@ extension NativeGlassBackdropView {
     /// 将最新几何坐标与材质微染规格瞬时应用至已复用的玻璃视图。
     func updateGlassView(_ view: NSView, spec: GlassSurfaceSpec) {
         view.frame = spec.frame
-        if #available(macOS 26.0, *), let glassView = view as? NSGlassEffectView {
-            applyNativeGlassStyle(glassView, spec: spec)
-        } else if let effectView = view as? NSVisualEffectView {
+        #if compiler(>=6.2)
+            if #available(macOS 26.0, *), let glassView = view as? NSGlassEffectView {
+                applyNativeGlassStyle(glassView, spec: spec)
+                return
+            }
+        #endif
+        if let effectView = view as? NSVisualEffectView {
             applyFallbackGlassStyle(effectView, spec: spec)
         }
     }
 
-    /// 更新 macOS 26 原生 NSGlassEffectView 的风格、圆角与可选低透明彩色微染。
-    @available(macOS 26.0, *)
-    private func applyNativeGlassStyle(_ view: NSGlassEffectView, spec: GlassSurfaceSpec) {
-        view.style = spec.style == .clear ? .clear : .regular
-        view.cornerRadius = spec.cornerRadius
-        view.tintColor = spec.tintColor
-    }
+    #if compiler(>=6.2)
+        /// 更新 macOS 26 原生 NSGlassEffectView 的风格、圆角与可选低透明彩色微染。
+        @available(macOS 26.0, *)
+        private func applyNativeGlassStyle(_ view: NSGlassEffectView, spec: GlassSurfaceSpec) {
+            view.style = spec.style == .clear ? .clear : .regular
+            view.cornerRadius = spec.cornerRadius
+            view.tintColor = spec.tintColor
+        }
+    #endif
 
     /// 更新 macOS 14 与 15 降级 NSVisualEffectView 的材质、连续圆角与轻量背景微染。
     private func applyFallbackGlassStyle(_ view: NSVisualEffectView, spec: GlassSurfaceSpec) {

@@ -96,13 +96,13 @@ extension OffscreenVisualVerifier {
     func applyOffscreenWallpaper(theme: ThemeState, to webView: WKWebView, startMs: Int64) async -> Bool {
         let gradient = wallpaperGradient(for: theme)
         let script = """
-            (function(){
-              \(AppConstants.offscreenForceMockSurfaceScript)
-              document.documentElement.style.background='\(gradient)';
-              document.body.style.background='\(gradient)';
-              return true;
-            })()
-            """
+        (function(){
+          \(AppConstants.offscreenForceMockSurfaceScript)
+          document.documentElement.style.background='\(gradient)';
+          document.body.style.background='\(gradient)';
+          return true;
+        })()
+        """
         return await evaluateBoolScript(
             script,
             on: webView,
@@ -272,9 +272,9 @@ extension OffscreenVisualVerifier {
         _ result: Result<Any, any Error>
     ) -> (settled: Bool, errorReason: String?) {
         switch result {
-        case .success(let value):
+        case let .success(value):
             ((value as? Bool) ?? false, nil)
-        case .failure(let error):
+        case let .failure(error):
             (false, error.localizedDescription)
         }
     }
@@ -286,7 +286,7 @@ extension OffscreenVisualVerifier {
         }
         let targetWidth = max(1, Int(targetSize.width.rounded()))
         let targetHeight = max(1, Int(targetSize.height.rounded()))
-        if cgImage.width == targetWidth && cgImage.height == targetHeight {
+        if cgImage.width == targetWidth, cgImage.height == targetHeight {
             return NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:])
         }
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()

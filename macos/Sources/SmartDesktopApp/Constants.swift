@@ -204,45 +204,45 @@ public enum AppConstants {
             + "document.documentElement.dataset.renderSurface='mock';"
             + "document.documentElement.dataset.reducedMotion='true';}" // 离屏审校预置清玻璃表面与静态减弱动效标记并阻断 native 覆写的注入脚本
     public static let offscreenDOMInspectScript: String = """
-        (function(){const issues=[],vw=window.innerWidth||1280,vh=window.innerHeight||800;
-        const cards=Array.from(document.querySelectorAll('[data-widget-id]')),rects=[];
-        for(const el of cards){const id=el.getAttribute('data-widget-id')||'unknown',r=el.getBoundingClientRect();
-        rects.push({id,r});
-        if(r.left<-2||r.top<-2||r.right>vw+2||r.bottom>vh+2){
-        issues.push({widgetId:id,kind:'out_of_bounds',detail:'Widget extends outside viewport'});}
-        if(r.width<24||r.height<24){
-        issues.push({widgetId:id,kind:'blank_render',detail:'Widget dimensions collapsed'});continue;}
-        const iframe=el.querySelector('iframe');
-        if(iframe){const ir=iframe.getBoundingClientRect();
-        if(ir.width<20||ir.height<20){
-        issues.push({widgetId:id,kind:'blank_render',detail:'Sandbox iframe collapsed'});}
-        try{const doc=iframe.contentDocument;if(doc&&doc.body){
-        const txt=(doc.body.innerText||'').trim(),vis=Boolean(doc.body.querySelector('svg,canvas,img,input,button'));
-        if(!txt&&!vis){issues.push({widgetId:id,kind:'blank_render',detail:'Sandbox rendered empty body'});}
-        if(doc.body.scrollHeight>doc.body.clientHeight+8||doc.body.scrollWidth>doc.body.clientWidth+8){
-        issues.push({widgetId:id,kind:'overflow_clipping',detail:'Sandbox content overflows card'});}}}catch(_e){}
-        }else{const txt=(el.innerText||'').trim(),med=Boolean(el.querySelector('svg,canvas,img,textarea,input'));
-        if(!txt&&!med){issues.push({widgetId:id,kind:'blank_render',detail:'Widget body rendered blank'});}
-        const boxes=Array.from(el.querySelectorAll('.overflow-hidden'));
-        const hit=boxes.some(b=>!b.querySelector('textarea')
-        &&(b.scrollHeight>b.clientHeight+8||b.scrollWidth>b.clientWidth+8));
-        if(hit){issues.push({widgetId:id,kind:'overflow_clipping',detail:'Widget content overflows clipped area'});}}}
-        for(let i=0;i<rects.length;i++){for(let j=i+1;j<rects.length;j++){const a=rects[i].r,b=rects[j].r;
-        const ow=Math.min(a.right,b.right)-Math.max(a.left,b.left),oh=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
-        if(ow>4&&oh>4){issues.push({widgetId:rects[i].id,kind:'dom_overlap',detail:'Overlaps with '+rects[j].id});}}}
-        return JSON.stringify(issues);})()
-        """ // 离屏扫描全部桌面小组件越界、重叠、裁切溢出与空白渲染的 DOM 体检脚本
+    (function(){const issues=[],vw=window.innerWidth||1280,vh=window.innerHeight||800;
+    const cards=Array.from(document.querySelectorAll('[data-widget-id]')),rects=[];
+    for(const el of cards){const id=el.getAttribute('data-widget-id')||'unknown',r=el.getBoundingClientRect();
+    rects.push({id,r});
+    if(r.left<-2||r.top<-2||r.right>vw+2||r.bottom>vh+2){
+    issues.push({widgetId:id,kind:'out_of_bounds',detail:'Widget extends outside viewport'});}
+    if(r.width<24||r.height<24){
+    issues.push({widgetId:id,kind:'blank_render',detail:'Widget dimensions collapsed'});continue;}
+    const iframe=el.querySelector('iframe');
+    if(iframe){const ir=iframe.getBoundingClientRect();
+    if(ir.width<20||ir.height<20){
+    issues.push({widgetId:id,kind:'blank_render',detail:'Sandbox iframe collapsed'});}
+    try{const doc=iframe.contentDocument;if(doc&&doc.body){
+    const txt=(doc.body.innerText||'').trim(),vis=Boolean(doc.body.querySelector('svg,canvas,img,input,button'));
+    if(!txt&&!vis){issues.push({widgetId:id,kind:'blank_render',detail:'Sandbox rendered empty body'});}
+    if(doc.body.scrollHeight>doc.body.clientHeight+8||doc.body.scrollWidth>doc.body.clientWidth+8){
+    issues.push({widgetId:id,kind:'overflow_clipping',detail:'Sandbox content overflows card'});}}}catch(_e){}
+    }else{const txt=(el.innerText||'').trim(),med=Boolean(el.querySelector('svg,canvas,img,textarea,input'));
+    if(!txt&&!med){issues.push({widgetId:id,kind:'blank_render',detail:'Widget body rendered blank'});}
+    const boxes=Array.from(el.querySelectorAll('.overflow-hidden'));
+    const hit=boxes.some(b=>!b.querySelector('textarea')
+    &&(b.scrollHeight>b.clientHeight+8||b.scrollWidth>b.clientWidth+8));
+    if(hit){issues.push({widgetId:id,kind:'overflow_clipping',detail:'Widget content overflows clipped area'});}}}
+    for(let i=0;i<rects.length;i++){for(let j=i+1;j<rects.length;j++){const a=rects[i].r,b=rects[j].r;
+    const ow=Math.min(a.right,b.right)-Math.max(a.left,b.left),oh=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
+    if(ow>4&&oh>4){issues.push({widgetId:rects[i].id,kind:'dom_overlap',detail:'Overlaps with '+rects[j].id});}}}
+    return JSON.stringify(issues);})()
+    """ // 离屏扫描全部桌面小组件越界、重叠、裁切溢出与空白渲染的 DOM 体检脚本
     public static let offscreenWaitSettleScript: String = """
-        return await new Promise(function(resolve){
-        var deadline=Date.now()+maxWaitMs,done=false;
-        function finish(ok){if(!done){done=true;resolve(ok);}}
-        function poll(){
-        var count=document.querySelectorAll('[data-widget-id]').length;
-        if(!expectWidgets||count>0){setTimeout(function(){finish(true);},extraDelayMs);return;}
-        if(Date.now()>=deadline){finish(false);return;}
-        setTimeout(poll,pollIntervalMs);}
-        setTimeout(poll,0);});
-        """ // 轮询等待组件挂载并稳定的异步脚本
+    return await new Promise(function(resolve){
+    var deadline=Date.now()+maxWaitMs,done=false;
+    function finish(ok){if(!done){done=true;resolve(ok);}}
+    function poll(){
+    var count=document.querySelectorAll('[data-widget-id]').length;
+    if(!expectWidgets||count>0){setTimeout(function(){finish(true);},extraDelayMs);return;}
+    if(Date.now()>=deadline){finish(false);return;}
+    setTimeout(poll,pollIntervalMs);}
+    setTimeout(poll,0);});
+    """ // 轮询等待组件挂载并稳定的异步脚本
 }
 
 /// 定义原生 Apple System Settings 双栏窗口、分组卡片、键帽与胶囊尺寸及动效常量。
@@ -295,15 +295,15 @@ public enum SettingsColors {
         docs: (UInt32(0x6366F1), UInt32(0x4338CA))
     ) // 全设置页 Apple 彩色圆角方标顶亮至底饱和渐变色对表
     public static let pillGranted: PillPalette = (0x34C759, 0x157A34, 0x248A3D, 0x0F5C24, 0x30D158, 0x30D158,
-        0x32D74B, 0x7BF09A, 0xDCF4E2, 0x0A4A1D, 0x1C3424, 0x96F7AE) // 已授权绿胶囊四态色板
+                                                  0x32D74B, 0x7BF09A, 0xDCF4E2, 0x0A4A1D, 0x1C3424, 0x96F7AE) // 已授权绿胶囊四态色板
     public static let pillWarning: PillPalette = (0xFF9F0A, 0xB45309, 0xD97706, 0x8A4500, 0xFF9F0A, 0xFFB340,
-        0xFF9F0A, 0xFFD580, 0xFBEBD0, 0x7A3C00, 0x3A2D18, 0xFFE09E) // 待授权琥珀胶囊四态色板
+                                                  0xFF9F0A, 0xFFD580, 0xFBEBD0, 0x7A3C00, 0x3A2D18, 0xFFE09E) // 待授权琥珀胶囊四态色板
     public static let pillDanger: PillPalette = (0xFF3B30, 0xC90016, 0xD92D20, 0xA60D19, 0xFF453A, 0xFF6961,
-        0xFF453A, 0xFF9B94, 0xFCE0DE, 0x990A15, 0x3D1F21, 0xFFB0AA) // 已拒绝红胶囊四态色板
+                                                 0xFF453A, 0xFF9B94, 0xFCE0DE, 0x990A15, 0x3D1F21, 0xFFB0AA) // 已拒绝红胶囊四态色板
     public static let pillNeutral: PillPalette = (0x64748B, 0x475569, 0x64748B, 0x334155, 0x94A3B8, 0x94A3B8,
-        0x94A3B8, 0xCBD5E1, 0xE6E9EE, 0x283548, 0x2C3038, 0xD8E0EA) // 未运行灰胶囊四态色板
+                                                  0x94A3B8, 0xCBD5E1, 0xE6E9EE, 0x283548, 0x2C3038, 0xD8E0EA) // 未运行灰胶囊四态色板
     public static let pillMuted: PillPalette = (0x94A3B8, 0x94A3B8, 0x94A3B8, 0x475569, 0x94A3B8, 0x94A3B8,
-        0x94A3B8, 0x94A3B8, 0xEEEFF2, 0x475569, 0x26272C, 0xA5B1C2) // 未安装淡灰胶囊四态色板
+                                                0x94A3B8, 0x94A3B8, 0xEEEFF2, 0x475569, 0x26272C, 0xA5B1C2) // 未安装淡灰胶囊四态色板
     public static let destructiveBtn = (lightTxt: UInt32(0xB40E1A), darkTxt: UInt32(0xFF7B74)) // 清除密钥危险按钮高对比字色
     public static let wallpaperBg = (
         darkA: UInt32(0x162447), darkB: UInt32(0x0B0F1A), lightA: UInt32(0xCFE4FA), lightB: UInt32(0xEEF4FC),

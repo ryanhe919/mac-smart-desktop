@@ -52,7 +52,7 @@ struct StatusPillBadge: View {
     var body: some View {
         let colors = resolvedColors
         HStack(spacing: SettingsMetrics.pill.dotGap) {
-            if showDot && tone.showsDot {
+            if showDot, tone.showsDot {
                 Circle()
                     .fill(colors.dot)
                     .frame(width: SettingsMetrics.pill.dot, height: SettingsMetrics.pill.dot)
@@ -256,7 +256,7 @@ struct SettingsGlassPillButtonStyle: ButtonStyle {
 
     /// 为按钮应用主色实底、顶栏柔和悬浮、卡片行零模糊或危险态胶囊表面。
     @ViewBuilder
-    private func applySurface<V: View>(to view: V, isPressed: Bool) -> some View {
+    private func applySurface(to view: some View, isPressed: Bool) -> some View {
         switch variant {
         case .prominent:
             view.background(Color.accentColor.opacity(isPressed ? 0.85 : 1.0), in: Capsule())
@@ -276,7 +276,7 @@ struct SettingsGlassPillButtonStyle: ButtonStyle {
 
     /// 渲染顶栏与 Hero 次级胶囊按钮在暗亮及降透四态下的清晰表面。
     @ViewBuilder
-    private func secondaryPillSurface<V: View>(for view: V, isPressed: Bool) -> some View {
+    private func secondaryPillSurface(for view: some View, isPressed: Bool) -> some View {
         let isDark = colorScheme == .dark
         if reducedTransparency {
             let fill = Color(rgbHex: isDark ? SettingsColors.surfaceD.btn : SettingsColors.surfaceL.btn)
@@ -301,7 +301,7 @@ struct SettingsGlassPillButtonStyle: ButtonStyle {
 
     /// 渲染分组卡片内部零模糊行内次级胶囊按钮表面。
     @ViewBuilder
-    private func compactSecondarySurface<V: View>(for view: V, isPressed: Bool) -> some View {
+    private func compactSecondarySurface(for view: some View, isPressed: Bool) -> some View {
         let isDark = colorScheme == .dark
         let fill: Color = reducedTransparency
             ? Color(rgbHex: isDark ? SettingsColors.surfaceD.btn : SettingsColors.surfaceL.btn)
@@ -318,7 +318,7 @@ struct SettingsGlassPillButtonStyle: ButtonStyle {
 
     /// 渲染清除密钥等破坏性操作的柔和危险态高对比胶囊表面。
     @ViewBuilder
-    private func destructiveSurface<V: View>(for view: V, isPressed: Bool) -> some View {
+    private func destructiveSurface(for view: some View, isPressed: Bool) -> some View {
         let isDark = colorScheme == .dark
         let pal = SettingsColors.pillDanger
         let fill: Color = reducedTransparency
@@ -392,7 +392,7 @@ struct SettingsFlowLayout: Layout {
         var totalWidth: CGFloat = 0
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
-            if cursorX > 0 && cursorX + size.width > maxWidth {
+            if cursorX > 0, cursorX + size.width > maxWidth {
                 cursorX = 0
                 cursorY += rowHeight + spacing
                 rowHeight = 0

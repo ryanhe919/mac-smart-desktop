@@ -105,9 +105,9 @@ public struct WidgetRepository: Sendable {
         )
         let state: JSONObject = try decodeJSONString(row.requiredString(at: 14), using: decoder)
         let payload = try decodePayload(mode: renderMode, row: row, decoder: decoder)
-        return WidgetInstance(
-            id: try row.requiredString(at: 0),
-            title: try row.requiredString(at: 1),
+        return try WidgetInstance(
+            id: row.requiredString(at: 0),
+            title: row.requiredString(at: 1),
             source: source,
             status: status,
             locked: row.bool(at: 5),
@@ -139,10 +139,10 @@ public struct WidgetRepository: Sendable {
         switch mode {
         case .schema:
             let specRaw = try row.requiredString(at: 15)
-            return .schema(try decodeJSONString(specRaw, using: decoder))
+            return try .schema(decodeJSONString(specRaw, using: decoder))
         case .sandbox:
             let sandboxRaw = try row.requiredString(at: 16)
-            return .sandbox(try decodeJSONString(sandboxRaw, using: decoder))
+            return try .sandbox(decodeJSONString(sandboxRaw, using: decoder))
         }
     }
 
@@ -160,7 +160,7 @@ public struct WidgetRepository: Sendable {
     }
 
     /// 将可编码值序列化为 UTF-8 JSON 字符串。
-    private func encodeJSONString<T: Encodable>(_ value: T, using encoder: JSONEncoder) throws -> String {
+    private func encodeJSONString(_ value: some Encodable, using encoder: JSONEncoder) throws -> String {
         let data = try encoder.encode(value)
         guard let json = String(data: data, encoding: .utf8) else {
             throw SmartDesktopError.internalError("Failed encoding JSON payload to UTF-8")
@@ -174,40 +174,40 @@ public struct WidgetRepository: Sendable {
     }
 
     private static let selectColumns = """
-        id, title, render_mode, source, status, locked, size_hint,
-        grid_x, grid_y, grid_w, grid_h, priority_score, user_prompt,
-        capabilities_json, state_json, spec_json, sandbox_bundle,
-        version, created_at, updated_at, last_interacted_at
-        """
+    id, title, render_mode, source, status, locked, size_hint,
+    grid_x, grid_y, grid_w, grid_h, priority_score, user_prompt,
+    capabilities_json, state_json, spec_json, sandbox_bundle,
+    version, created_at, updated_at, last_interacted_at
+    """
 
     private static let selectAllSQL = "SELECT \(selectColumns) FROM widgets ORDER BY created_at ASC, id ASC;"
     private static let selectByIdSQL = "SELECT \(selectColumns) FROM widgets WHERE id = ?;"
     private static let deleteSQL = "DELETE FROM widgets WHERE id = ?;"
     private static let deleteAllSQL = "DELETE FROM widgets;"
     private static let upsertSQL = """
-        INSERT INTO widgets (
-            \(selectColumns)
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-            title = excluded.title,
-            render_mode = excluded.render_mode,
-            source = excluded.source,
-            status = excluded.status,
-            locked = excluded.locked,
-            size_hint = excluded.size_hint,
-            grid_x = excluded.grid_x,
-            grid_y = excluded.grid_y,
-            grid_w = excluded.grid_w,
-            grid_h = excluded.grid_h,
-            priority_score = excluded.priority_score,
-            user_prompt = excluded.user_prompt,
-            capabilities_json = excluded.capabilities_json,
-            state_json = excluded.state_json,
-            spec_json = excluded.spec_json,
-            sandbox_bundle = excluded.sandbox_bundle,
-            version = excluded.version,
-            created_at = excluded.created_at,
-            updated_at = excluded.updated_at,
-            last_interacted_at = excluded.last_interacted_at;
-        """
+    INSERT INTO widgets (
+        \(selectColumns)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+        title = excluded.title,
+        render_mode = excluded.render_mode,
+        source = excluded.source,
+        status = excluded.status,
+        locked = excluded.locked,
+        size_hint = excluded.size_hint,
+        grid_x = excluded.grid_x,
+        grid_y = excluded.grid_y,
+        grid_w = excluded.grid_w,
+        grid_h = excluded.grid_h,
+        priority_score = excluded.priority_score,
+        user_prompt = excluded.user_prompt,
+        capabilities_json = excluded.capabilities_json,
+        state_json = excluded.state_json,
+        spec_json = excluded.spec_json,
+        sandbox_bundle = excluded.sandbox_bundle,
+        version = excluded.version,
+        created_at = excluded.created_at,
+        updated_at = excluded.updated_at,
+        last_interacted_at = excluded.last_interacted_at;
+    """
 }

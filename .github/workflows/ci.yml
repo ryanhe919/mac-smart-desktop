@@ -38,6 +38,12 @@ jobs:
             pnpm --dir canvas install --frozen-lockfile
           fi
 
+      - name: Build canvas production bundle
+        run: pnpm --dir canvas build
+
+      - name: Install Playwright Chromium browser
+        run: pnpm --dir canvas exec playwright install chromium
+
       - name: Run standards check and fast test pipeline
         run: ./scripts/test-fast.sh
 

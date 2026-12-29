@@ -85,7 +85,7 @@ struct AISettingsView: View {
     /// 渲染单条通道健康行，本地模型待配置时附带一键拉取模型按钮与就地切换胶囊栏。
     @ViewBuilder
     private func providerHealthEntryView(for health: ProviderHealth) -> some View {
-        if health.id == LLMConstants.providerIdLocal && health.status == .misconfigured {
+        if health.id == LLMConstants.providerIdLocal, health.status == .misconfigured {
             VStack(alignment: .leading, spacing: AppConstants.settingsAISmallSpacing) {
                 AIProviderHealthRow(
                     health: health,

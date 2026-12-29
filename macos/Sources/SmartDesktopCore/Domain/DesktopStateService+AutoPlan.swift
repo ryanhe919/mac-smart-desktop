@@ -3,10 +3,10 @@ import Foundation
 import OSLog
 
 /// 为 DesktopStateService 扩展自动规划原子落库、上下文简报落库与活跃信号主题提取能力。
-extension DesktopStateService {
+public extension DesktopStateService {
     /// 原子提交 AutoPlanner 求解结果至 SQLite，严格保证全部锁定组件零修改并持久化变动项。
     @discardableResult
-    public func applyAutoPlan(_ outcome: AutoPlanOutcome) throws -> StateSnapshot {
+    func applyAutoPlan(_ outcome: AutoPlanOutcome) throws -> StateSnapshot {
         let previousById = Dictionary(
             uniqueKeysWithValues: (snapshot.widgets + snapshot.archivedWidgets).map { ($0.id, $0) }
         )
@@ -31,7 +31,7 @@ extension DesktopStateService {
 
     /// 原子校验并持久化 AI 布局坐标变更与冗余组件收纳至 SQLite，保护未授权锁定锚点。
     @discardableResult
-    public func applyAILayout(
+    func applyAILayout(
         placements: [String: GridRect],
         archiveWidgetIds: [String],
         allowMovingLocked: Bool,
@@ -59,7 +59,7 @@ extension DesktopStateService {
 
     /// 持久化并推送 AI 或规则引擎生成的最新上下文简报至 context_snapshots 表与权威快照。
     @discardableResult
-    public func updateContextBrief(
+    func updateContextBrief(
         _ brief: ContextBriefData,
         modelUsed: String? = nil
     ) -> ContextBriefData {
@@ -75,7 +75,7 @@ extension DesktopStateService {
     }
 
     /// 提取当前存在实时数据的活跃信号主题集合供 AutoPlanner 计算组件信号活跃加权。
-    public func activeSignalTopics() -> Set<SignalTopic> {
+    func activeSignalTopics() -> Set<SignalTopic> {
         var active: Set<SignalTopic> = [.systemTime]
         if !snapshot.signals.projectsRecent.items.isEmpty {
             active.insert(.projectsRecent)

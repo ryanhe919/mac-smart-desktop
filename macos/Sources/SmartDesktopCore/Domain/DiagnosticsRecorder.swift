@@ -150,7 +150,7 @@ public final class DiagnosticsRecorder: @unchecked Sendable {
     /// 将当前诊断快照格式化为不含密钥与敏感正文的可复制排查摘要文本。
     public func exportRedactedSummary() -> String {
         let snap = snapshot()
-        var lines: [String] = ["SmartDesktop Diagnostics Summary"]
+        var lines = ["SmartDesktop Diagnostics Summary"]
         lines.append(contentsOf: formatCollectorLines(snap.collectors))
         lines.append(contentsOf: formatBridgeLines(snap.bridgeMessages))
         lines.append(contentsOf: formatLLMLines(snap.llmRoutes))

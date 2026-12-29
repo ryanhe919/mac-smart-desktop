@@ -149,13 +149,13 @@ extension AgentToolExecutor {
         let geoIssues = report.issues.isEmpty ? "none" : report.issues.joined(separator: "; ")
         let imageStatus = attachment == nil ? "unavailable(geometry-only)" : "attached(\(capture.pngData?.count ?? 0)B)"
         let observation = """
-            [capture_desktop_snapshot] visualScore=\(report.overallScore)/100 passed=\(report.passed) \
-            align=\(report.alignmentScore) breathe=\(report.breathingScore) balance=\(report.balanceScore) \
-            cohesion=\(report.cohesionScore) proportion=\(report.proportionScore) \
-            image=\(imageStatus) latencyMs=\(capture.captureLatencyMs)
-            Geometry issues: \(geoIssues)
-            DOM issues (\(capture.domIssues.count)): \(domReport)
-            """
+        [capture_desktop_snapshot] visualScore=\(report.overallScore)/100 passed=\(report.passed) \
+        align=\(report.alignmentScore) breathe=\(report.breathingScore) balance=\(report.balanceScore) \
+        cohesion=\(report.cohesionScore) proportion=\(report.proportionScore) \
+        image=\(imageStatus) latencyMs=\(capture.captureLatencyMs)
+        Geometry issues: \(geoIssues)
+        DOM issues (\(capture.domIssues.count)): \(domReport)
+        """
         let summaryText = "已评估当前桌面视觉（评分 \(report.overallScore)/100，DOM 缺陷 \(capture.domIssues.count) 项）"
         return AgentToolExecutionOutput(
             summary: makeSummary(
@@ -196,14 +196,14 @@ extension AgentToolExecutor {
         }
         let rect = widget.grid
         return """
-            id=\(widget.id) title="\(redactor.redactText(widget.title))" status=\(widget.status.rawValue) \
-            locked=\(widget.locked) mode=\(widget.renderMode.rawValue) size=\(widget.sizeHint.rawValue) \
-            grid=(\(rect.x),\(rect.y),\(rect.w),\(rect.h))
-            userPrompt=\(safePrompt)
-            capabilities=\(capsJSON)
-            state=\(stateJSON)
-            \(payloadBody)
-            """
+        id=\(widget.id) title="\(redactor.redactText(widget.title))" status=\(widget.status.rawValue) \
+        locked=\(widget.locked) mode=\(widget.renderMode.rawValue) size=\(widget.sizeHint.rawValue) \
+        grid=(\(rect.x),\(rect.y),\(rect.w),\(rect.h))
+        userPrompt=\(safePrompt)
+        capabilities=\(capsJSON)
+        state=\(stateJSON)
+        \(payloadBody)
+        """
     }
 
     /// 将离屏 DOM 缺陷数组格式化为紧凑单行诊断描述。
@@ -215,7 +215,7 @@ extension AgentToolExecutor {
     }
 
     /// 将任意可编码对象序列化为紧凑 UTF-8 JSON 字符串。
-    private func encodeCompactJSON<T: Encodable>(_ value: T, using encoder: JSONEncoder) -> String {
+    private func encodeCompactJSON(_ value: some Encodable, using encoder: JSONEncoder) -> String {
         guard let data = try? encoder.encode(value),
               let text = String(data: data, encoding: .utf8) else {
             return "{}"

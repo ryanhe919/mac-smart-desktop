@@ -37,8 +37,10 @@ struct ActionPathGuardTests {
             action: .openInChrome(url: AppUITestConstants.validHTTPSURL),
             capabilities: caps
         )
-        #expect(httpAction == .openInChrome(url: try #require(URL(string: AppUITestConstants.validHTTPURL))))
-        #expect(httpsAction == .openInChrome(url: try #require(URL(string: AppUITestConstants.validHTTPSURL))))
+        let expectedHTTPURL = try #require(URL(string: AppUITestConstants.validHTTPURL))
+        let expectedHTTPSURL = try #require(URL(string: AppUITestConstants.validHTTPSURL))
+        #expect(httpAction == .openInChrome(url: expectedHTTPURL))
+        #expect(httpsAction == .openInChrome(url: expectedHTTPSURL))
 
         let blockedURLs = [
             AppUITestConstants.forbiddenFileURL,

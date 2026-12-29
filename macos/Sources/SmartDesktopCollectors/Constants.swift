@@ -100,44 +100,44 @@ public enum CollectorsConstants {
         "passwords",
     ] // Chrome 标签采集过滤银行支付与登录鉴权子域名标签集合
     public static let chromeAppleScript: String = """
-        tell application "Google Chrome"
-            set sep to character id 31
-            set outputLines to {}
-            repeat with w in windows
-                repeat with t in tabs of w
+    tell application "Google Chrome"
+        set sep to character id 31
+        set outputLines to {}
+        repeat with w in windows
+            repeat with t in tabs of w
+                try
+                    set tabTitle to title of t
+                    if tabTitle is missing value then set tabTitle to ""
+                    set tabURL to URL of t
+                    if tabURL is not missing value and tabURL is not "" then
+                        set end of outputLines to (tabTitle & sep & tabURL)
+                    end if
+                end try
+            end repeat
+        end repeat
+        set AppleScript's text item delimiters to linefeed
+        return outputLines as text
+    end tell
+    """ // 只读查询运行中 Google Chrome 各窗口标签标题与链接的轻量 AppleScript 模板
+    public static let iTerm2AppleScript: String = """
+    tell application "iTerm2"
+        set outputLines to {}
+        repeat with w in windows
+            repeat with t in tabs of w
+                repeat with s in sessions of t
                     try
-                        set tabTitle to title of t
-                        if tabTitle is missing value then set tabTitle to ""
-                        set tabURL to URL of t
-                        if tabURL is not missing value and tabURL is not "" then
-                            set end of outputLines to (tabTitle & sep & tabURL)
+                        set p to variable named "path" of s
+                        if p is not missing value and p is not "" then
+                            set end of outputLines to p
                         end if
                     end try
                 end repeat
             end repeat
-            set AppleScript's text item delimiters to linefeed
-            return outputLines as text
-        end tell
-        """ // 只读查询运行中 Google Chrome 各窗口标签标题与链接的轻量 AppleScript 模板
-    public static let iTerm2AppleScript: String = """
-        tell application "iTerm2"
-            set outputLines to {}
-            repeat with w in windows
-                repeat with t in tabs of w
-                    repeat with s in sessions of t
-                        try
-                            set p to variable named "path" of s
-                            if p is not missing value and p is not "" then
-                                set end of outputLines to p
-                            end if
-                        end try
-                    end repeat
-                end repeat
-            end repeat
-            set AppleScript's text item delimiters to linefeed
-            return outputLines as text
-        end tell
-        """ // 查询 iTerm2 各活跃会话当前目录的轻量 AppleScript 模板
+        end repeat
+        set AppleScript's text item delimiters to linefeed
+        return outputLines as text
+    end tell
+    """ // 查询 iTerm2 各活跃会话当前目录的轻量 AppleScript 模板
 
     public static let defaultIgnoredDirectories: [String] = [
         ".git/objects",

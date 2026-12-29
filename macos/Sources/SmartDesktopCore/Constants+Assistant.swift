@@ -2,16 +2,16 @@
 import Foundation
 
 /// 扩展 CoreConstants 定义对话式桌面助手 RPC 与事件字段的长度及数值边界常量。
-extension CoreConstants {
-    public static let assistantMaxSessionIdLength: Int = 128 // 对话会话与轮次标识最大允许字符长度
-    public static let assistantMaxMessageLength: Int = 1000 // 用户单轮对话消息最大允许字符长度
-    public static let assistantMaxCallIdLength: Int = 64 // 工具调用关联标识最大允许字符长度
-    public static let assistantMaxToolSummaryLength: Int = 200 // 单条工具调用摘要最大允许字符长度
-    public static let assistantMaxProgressMessageLength: Int = 200 // 助手实时进度提示文案最大字符长度
-    public static let assistantMaxPromptTextLength: Int = 240 // 锁定确认提示与撤销回复最大字符长度
-    public static let assistantMaxReplyLength: Int = 2000 // 助手最终中文回复最大允许字符长度
-    public static let assistantMaxWidgetTitleLength: Int = 80 // 锁定确认展示的单组件标题最大字符长度
-    public static let assistantMaxStepIndex: Int = 20 // 助手进度事件协议允许的最大步骤索引上限
-    public static let assistantMinVisualScore: Int = 0 // 桌面与组件视觉评分闭区间下界
-    public static let assistantMaxVisualScore: Int = 100 // 桌面与组件视觉评分闭区间上界
+public extension CoreConstants {
+    static let assistantMaxSessionIdLength: Int = 128 // 对话会话与轮次标识最大允许字符长度
+    static let assistantMaxMessageLength: Int = 1000 // 用户单轮对话消息最大允许字符长度
+    static let assistantMaxCallIdLength: Int = 64 // 工具调用关联标识最大允许字符长度
+    static let assistantMaxToolSummaryLength: Int = 200 // 单条工具调用摘要最大允许字符长度
+    static let assistantMaxProgressMessageLength: Int = 200 // 助手实时进度提示文案最大字符长度
+    static let assistantMaxPromptTextLength: Int = 240 // 锁定确认提示与撤销回复最大字符长度
+    static let assistantMaxReplyLength: Int = 2000 // 助手最终中文回复最大允许字符长度
+    static let assistantMaxWidgetTitleLength: Int = 80 // 锁定确认展示的单组件标题最大字符长度
+    static let assistantMaxStepIndex: Int = 20 // 助手进度事件协议允许的最大步骤索引上限
+    static let assistantMinVisualScore: Int = 0 // 桌面与组件视觉评分闭区间下界
+    static let assistantMaxVisualScore: Int = 100 // 桌面与组件视觉评分闭区间上界
 }

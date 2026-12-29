@@ -103,7 +103,7 @@ public final class ITerm2Collector: SignalCollector, @unchecked Sendable {
                 currentDirectoryURL: nil,
                 timeoutSeconds: CollectorsConstants.iTermAppleScriptTimeoutSeconds
             )
-            guard !output.timedOut && output.exitCode == 0 else {
+            guard !output.timedOut, output.exitCode == 0 else {
                 return []
             }
             return Self.parseSessionPathsOutput(output.stdout)
@@ -122,7 +122,7 @@ public final class ITerm2Collector: SignalCollector, @unchecked Sendable {
                 guard !Task.isCancelled, let self else {
                     break
                 }
-                await self.refreshNow()
+                await refreshNow()
             }
         }
         let previous = lock.withLock { () -> Task<Void, Never>? in

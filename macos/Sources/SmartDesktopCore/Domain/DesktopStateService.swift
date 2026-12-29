@@ -33,10 +33,10 @@ public final class DesktopStateService: SnapshotStoring {
         briefBuilder: RuleContextBriefBuilder = RuleContextBriefBuilder()
     ) throws {
         self.database = database
-        self.widgetRepository = WidgetRepository(database: database)
-        self.projectRepository = ProjectRepository(database: database)
-        self.activityRepository = ActivityRepository(database: database)
-        self.preferencesRepository = PreferencesRepository(database: database)
+        widgetRepository = WidgetRepository(database: database)
+        projectRepository = ProjectRepository(database: database)
+        activityRepository = ActivityRepository(database: database)
+        preferencesRepository = PreferencesRepository(database: database)
         self.layoutSolver = layoutSolver
         self.briefBuilder = briefBuilder
         self.clock = clock
@@ -46,7 +46,7 @@ public final class DesktopStateService: SnapshotStoring {
         let timestampMs = SystemClock.timestampMs(from: nowDate)
         let loadedPreferences = try preferencesRepository.load(defaultWorkspaceRoot: defaultWorkspaceRoot)
         try preferencesRepository.save(loadedPreferences, updatedAt: timestampMs)
-        self.preferences = loadedPreferences
+        preferences = loadedPreferences
         let initialSnapshot = try Self.bootstrapSnapshot(
             widgetRepository: widgetRepository,
             projectRepository: projectRepository,
@@ -58,8 +58,8 @@ public final class DesktopStateService: SnapshotStoring {
             timeZone: timeZoneProvider(),
             timestampMs: timestampMs
         )
-        self.snapshot = initialSnapshot
-        self.linkedUrlsByProjectId = Dictionary(
+        snapshot = initialSnapshot
+        linkedUrlsByProjectId = Dictionary(
             uniqueKeysWithValues: initialSnapshot.signals.projectsRecent.items
                 .filter { !$0.linkedUrls.isEmpty }
                 .map { ($0.id, Array($0.linkedUrls.prefix(CoreConstants.maxProjectLinkedUrls))) }

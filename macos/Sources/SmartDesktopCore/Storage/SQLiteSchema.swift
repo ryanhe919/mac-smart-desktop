@@ -11,12 +11,12 @@ public enum SQLiteValue: Sendable, Equatable {
 
     /// 根据可选字符串构造文本或空值绑定项。
     public static func optionalText(_ value: String?) -> SQLiteValue {
-        value.map(Self.text) ?? .null
+        value.map(text) ?? .null
     }
 
     /// 根据可选 64 位整数构造整型或空值绑定项。
     public static func optionalInteger(_ value: Int64?) -> SQLiteValue {
-        value.map(Self.integer) ?? .null
+        value.map(integer) ?? .null
     }
 }
 
@@ -125,7 +125,7 @@ public struct SQLiteConnection {
         while true {
             let status = sqlite3_step(statement)
             if status == SQLITE_ROW {
-                rows.append(try mapRow(SQLiteRow(statement: statement)))
+                try rows.append(mapRow(SQLiteRow(statement: statement)))
             } else if status == SQLITE_DONE {
                 return rows
             } else {

@@ -41,7 +41,7 @@ struct SettingsPreviewExportTests {
         let reducedURL = outputDir.appendingPathComponent(AppUITestConstants.settingsPreviewReducedTransFile)
         try renderPreview(tab: .permissions, isDark: false, reducedTransparency: true, destination: reducedURL)
         exportedURLs.append(reducedURL)
-        exportedURLs.append(contentsOf: try exportFullHeightPreviews(to: outputDir))
+        try exportedURLs.append(contentsOf: exportFullHeightPreviews(to: outputDir))
         #expect(exportedURLs.count == AppUITestConstants.settingsPreviewExpectedCount)
     }
 

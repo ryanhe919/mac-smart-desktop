@@ -23,8 +23,8 @@ public enum ActionType: String, Codable, Sendable, CaseIterable, Equatable, Hash
 
 /// 标识临时收件浮岛支持的本地文件来源分类。
 public enum InboxItemKind: String, Codable, Sendable, CaseIterable, Equatable, Hashable {
-    case download = "download"
-    case screenshot = "screenshot"
+    case download
+    case screenshot
 }
 
 /// 声明单个小组件被授权的信号订阅、动作白名单与持久化存储能力。
