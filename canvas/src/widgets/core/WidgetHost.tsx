@@ -1,4 +1,4 @@
-// 通用小组件宿主容器，结合模板注册表统一承载液态玻璃外壳、右键菜单与编辑态拖拽缩放。
+// 通用小组件宿主容器，结合模板注册表统一承载液态玻璃外壳、FLIP 布局动效、右键菜单与编辑态拖拽缩放。
 import type {
   GridConfig,
   GridRect,
@@ -8,6 +8,7 @@ import type {
   WidgetInstance,
 } from "@bridge/types";
 import { GlassSurface } from "@design-system/GlassSurface";
+import { type WidgetLayoutMotionState, useWidgetLayoutMotion } from "@layout/useWidgetLayoutMotion";
 import { DEFAULT_SANDBOX_THEME } from "@widgets/sandbox/constants";
 import { hasEmbeddedSandboxTitle } from "@widgets/sandbox/sandboxDocument";
 import {
@@ -20,10 +21,13 @@ import {
   useRef,
   useState,
 } from "react";
-import type { WidgetActionContext } from "./BaseWidgetTemplate";
+import type { BaseWidgetTemplate, WidgetActionContext } from "./BaseWidgetTemplate";
 import { WidgetEditControls } from "./WidgetEditControls";
 import {
+  type WidgetPresentation,
   WidgetSurfaceContent,
+  type WidgetSurfaceStyle,
+  buildShellClassName,
   buildShellStyle,
   buildSurfaceClassName,
   buildSurfaceEnterStyle,
@@ -33,7 +37,7 @@ import {
 } from "./WidgetHostPresentation";
 import type { WidgetRegistry } from "./WidgetRegistry";
 import { WIDGET_CORE_CONSTANTS } from "./constants";
-import { useWidgetGestures } from "./useWidgetGestures";
+import { type WidgetGestureHandle, useWidgetGestures } from "./useWidgetGestures";
 
 /** 右键菜单展开锚点视口坐标与可选命中的行级条目标识。 */
 export interface ContextMenuAnchor {
@@ -64,6 +68,23 @@ export interface WidgetHostProps {
   onSyncHitRegions: () => void;
   onSetDragging: (isDragging: boolean) => void;
   onNotifyToast: (message: string) => void;
+}
+
+/** 小组件动效内壳与玻璃卡片组合子组件属性契约。 */
+interface WidgetHostSurfaceProps {
+  props: WidgetHostProps;
+  template: BaseWidgetTemplate | undefined;
+  actionContext: WidgetActionContext;
+  presentation: WidgetPresentation;
+  tintHex: string | null;
+  accentHex: string | null;
+  isFullBleed: boolean;
+  surfaceEnterStyle: WidgetSurfaceStyle;
+  gestures: WidgetGestureHandle;
+  layoutMotion: WidgetLayoutMotionState;
+  isDesktopHovered: boolean;
+  motionRef: RefObject<HTMLDivElement | null>;
+  contentRef: RefObject<HTMLDivElement | null>;
 }
 
 /** 管理桌面常态小组件指针悬浮状态并在变更后立即同步原生热区。 */
@@ -128,34 +149,6 @@ function useWidgetActionContext(props: WidgetHostProps): WidgetActionContext {
   );
 }
 
-/** 计算小组件宿主壳与玻璃表面所需的实时玻璃样式、几何定位和状态类名集合。 */
-function buildWidgetHostStyles(
-  widget: WidgetInstance,
-  isEditing: boolean,
-  isFullBleed: boolean,
-  reducedMotion: boolean,
-  isHovered: boolean,
-  gestures: ReturnType<typeof useWidgetGestures>,
-) {
-  return {
-    glassStyle: gestures.isInteracting
-      ? WIDGET_CORE_CONSTANTS.GLASS_STYLE_DRAGGING
-      : WIDGET_CORE_CONSTANTS.GLASS_STYLE_IDLE,
-    shellClassName: gestures.isInteracting
-      ? "sd-widget-shell sd-widget-dragging"
-      : "sd-widget-shell",
-    shellStyle: buildShellStyle(widget.grid, gestures.dragOffset, gestures.resizeSize),
-    surfaceEnterStyle: buildSurfaceEnterStyle(widget.grid, reducedMotion),
-    surfaceClassName: buildSurfaceClassName(
-      isEditing,
-      widget.locked,
-      gestures.isInteracting,
-      isHovered,
-      isFullBleed,
-    ),
-  };
-}
-
 /** 缓存隔离沙箱微组件的内嵌标题检测结果，避免高频交互重渲染重复扫描 HTML。 */
 function useEmbeddedSandboxTitle(widget: WidgetInstance): boolean {
   const sandboxHtml = widget.renderMode === "sandbox" ? widget.sandbox.html : null;
@@ -165,7 +158,7 @@ function useEmbeddedSandboxTitle(widget: WidgetInstance): boolean {
   );
 }
 
-/** 构造小组件玻璃卡片右键菜单打开回调并附带命中的行级条目标识。 */
+/** 构造小组件玻璃卡片右键菜单打开回调并透传命中的行级条目标识。 */
 function buildContextMenuHandler(
   widgetId: string,
   onOpenContextMenu: (widgetId: string, anchor: ContextMenuAnchor) => void,
@@ -182,31 +175,94 @@ function buildContextMenuHandler(
   };
 }
 
-/** 封装小组件拖拽与缩放手势钩子调用以精简宿主模型组装逻辑。 */
-function useHostGestures(props: WidgetHostProps, cardRef: RefObject<HTMLDivElement | null>) {
-  return useWidgetGestures({
-    widget: props.widget,
+/** 渲染承载 FLIP 动效内壳、液态玻璃卡片主体、内容反缩放框与编辑态控件的内部层。 */
+function WidgetHostSurface(surfaceProps: WidgetHostSurfaceProps) {
+  const { props, template, actionContext, presentation, gestures, layoutMotion } = surfaceProps;
+  const { widget, isEditing, isPending } = props;
+  const surfaceClassName = buildSurfaceClassName({
+    isEditing,
+    locked: widget.locked,
+    isInteracting: gestures.isInteracting,
+    isHovered: surfaceProps.isDesktopHovered,
+    isFullBleed: surfaceProps.isFullBleed,
+    isRelocating: layoutMotion.isRelocating,
+  });
+
+  return (
+    <div
+      ref={surfaceProps.motionRef}
+      className="sd-widget-motion"
+      data-widget-motion={layoutMotion.motionKind}
+    >
+      <GlassSurface
+        tier={gestures.isInteracting ? "regular" : "subtle"}
+        tintColor={surfaceProps.tintHex}
+        accentColor={surfaceProps.accentHex}
+        hitRegion={false}
+        ariaLabel={widget.title}
+        style={surfaceProps.surfaceEnterStyle}
+        className={surfaceClassName}
+        onContextMenu={buildContextMenuHandler(widget.id, props.onOpenContextMenu)}
+        onDoubleClick={() =>
+          !isEditing ? template?.handlePrimaryDoubleClick?.(actionContext) : undefined
+        }
+        onPointerDown={gestures.handleCardPointerDown}
+      >
+        <WidgetSurfaceContent
+          contentRef={surfaceProps.contentRef}
+          presentation={presentation}
+          isEditing={isEditing}
+        />
+      </GlassSurface>
+      <WidgetEditControls
+        title={widget.title}
+        locked={widget.locked}
+        isEditing={isEditing}
+        isPending={isPending}
+        isResizing={gestures.isResizing}
+        onToggleLock={() => props.onToggleLock(widget.id)}
+        onResizePointerDown={gestures.handleResizePointerDown}
+      />
+    </div>
+  );
+}
+
+/** 驱动单个小组件宿主的手势、布局动效与悬浮状态聚合控制器 Hook。 */
+function useWidgetHostInteractions(
+  props: WidgetHostProps,
+  resolvedTheme: ThemeState,
+  cardRef: RefObject<HTMLDivElement | null>,
+  motionRef: RefObject<HTMLDivElement | null>,
+  contentRef: RefObject<HTMLDivElement | null>,
+) {
+  const { widget, isEditing } = props;
+  const gestures = useWidgetGestures({
+    widget,
     allWidgets: props.allWidgets,
     grid: props.grid,
     gridContainerRef: props.gridContainerRef,
     cardRef,
-    isEditing: props.isEditing,
+    isEditing,
     onSyncHitRegions: props.onSyncHitRegions,
     onSetDragging: props.onSetDragging,
     onSnapPreviewChange: props.onSnapPreviewChange,
     onCommitPlacement: props.onCommitPlacement,
     onNotifyToast: props.onNotifyToast,
   });
-}
-
-/** 汇总小组件宿主所需的模板解析、手势、悬浮、缓存去重标题与交互样式状态。 */
-function useWidgetHostModel(props: WidgetHostProps, cardRef: RefObject<HTMLDivElement | null>) {
-  const { widget, registry, isEditing } = props;
-  const actionContext = useWidgetActionContext(props);
-  const template =
-    widget.renderMode === "schema" ? registry.resolve(widget.spec.template) : undefined;
-  const { tintHex, accentHex } = resolveWidgetColors(widget, template);
-  const gestures = useHostGestures(props, cardRef);
+  const layoutMotion = useWidgetLayoutMotion({
+    grid: widget.grid,
+    gridContainerRef: props.gridContainerRef,
+    shellRef: cardRef,
+    motionRef,
+    contentRef,
+    isInteracting: gestures.isInteracting,
+    isResizing: gestures.isResizing,
+    dragOffset: gestures.dragOffset,
+    resizeSize: gestures.resizeSize,
+    reducedMotion: resolvedTheme.reducedMotion,
+    onSyncHitRegions: props.onSyncHitRegions,
+    onSetDragging: props.onSetDragging,
+  });
   const hover = useDesktopHoverState(
     widget.id,
     isEditing,
@@ -214,40 +270,65 @@ function useWidgetHostModel(props: WidgetHostProps, cardRef: RefObject<HTMLDivEl
     props.onHoverChange,
     props.onSyncHitRegions,
   );
+  return { gestures, layoutMotion, hover };
+}
+
+/** 汇总小组件宿主所需的模板、配色、去重标题、错峰入场与交互句柄模型。 */
+function useWidgetHostModel(
+  props: WidgetHostProps,
+  cardRef: RefObject<HTMLDivElement | null>,
+  motionRef: RefObject<HTMLDivElement | null>,
+  contentRef: RefObject<HTMLDivElement | null>,
+) {
+  const { widget, registry, isEditing } = props;
+  const resolvedTheme = props.theme ?? DEFAULT_SANDBOX_THEME;
+  const actionContext = useWidgetActionContext(props);
+  const template =
+    widget.renderMode === "schema" ? registry.resolve(widget.spec.template) : undefined;
+  const { tintHex, accentHex } = resolveWidgetColors(widget, template);
+  const { gestures, layoutMotion, hover } = useWidgetHostInteractions(
+    props,
+    resolvedTheme,
+    cardRef,
+    motionRef,
+    contentRef,
+  );
   const embeddedTitle = useEmbeddedSandboxTitle(widget);
-  const effectiveTheme = props.theme ?? DEFAULT_SANDBOX_THEME;
   const presentation = resolveWidgetPresentation({
     widget,
     template,
     actionContext,
-    theme: effectiveTheme,
+    theme: resolvedTheme,
     embeddedTitle,
     isEditing,
     isInteracting: gestures.isInteracting,
     onInvokeAction: props.onInvokeAction,
     onUpdateState: props.onUpdateState,
   });
-  const styles = buildWidgetHostStyles(
-    widget,
-    isEditing,
-    template?.isFullBleed() ?? false,
-    effectiveTheme.reducedMotion,
-    hover.isDesktopHovered,
+  return {
+    template,
+    actionContext,
+    tintHex,
+    accentHex,
+    isFullBleed: template?.isFullBleed() ?? false,
+    surfaceEnterStyle: buildSurfaceEnterStyle(widget.grid, resolvedTheme.reducedMotion),
     gestures,
-  );
-  const handleDoubleClick = () => {
-    if (!isEditing) {
-      template?.handlePrimaryDoubleClick?.(actionContext);
-    }
+    layoutMotion,
+    hover,
+    presentation,
   };
-  return { tintHex, accentHex, gestures, hover, presentation, handleDoubleClick, ...styles };
 }
 
 /** 渲染无冗余窗口标题栏的 Apple 原生桌面小组件通用宿主外壳。 */
 export function WidgetHost(props: WidgetHostProps) {
-  const { widget, isEditing, isPending } = props;
+  const { widget } = props;
   const cardRef = useRef<HTMLDivElement | null>(null);
-  const model = useWidgetHostModel(props, cardRef);
+  const motionRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const model = useWidgetHostModel(props, cardRef, motionRef, contentRef);
+  const glassStyle = model.gestures.isInteracting
+    ? WIDGET_CORE_CONSTANTS.GLASS_STYLE_DRAGGING
+    : WIDGET_CORE_CONSTANTS.GLASS_STYLE_IDLE;
 
   return (
     <div
@@ -257,36 +338,28 @@ export function WidgetHost(props: WidgetHostProps) {
       data-hit-region="true"
       data-hit-id={widget.id}
       data-corner-radius={String(WIDGET_CORE_CONSTANTS.OUTER_CORNER_RADIUS_PX)}
-      data-glass-style={model.glassStyle}
+      data-glass-style={glassStyle}
       data-tint-color={model.tintHex ?? undefined}
       data-hovered={String(model.hover.isDesktopHovered)}
-      className={model.shellClassName}
-      style={model.shellStyle}
+      className={buildShellClassName(model.gestures.isInteracting, model.layoutMotion.isAnimating)}
+      style={buildShellStyle(widget.grid, model.gestures.dragOffset, model.gestures.resizeSize)}
       onMouseEnter={model.hover.handleMouseEnter}
       onMouseLeave={model.hover.handleMouseLeave}
     >
-      <GlassSurface
-        tier={model.gestures.isInteracting ? "regular" : "subtle"}
-        tintColor={model.tintHex}
-        accentColor={model.accentHex}
-        hitRegion={false}
-        ariaLabel={widget.title}
-        style={model.surfaceEnterStyle}
-        className={model.surfaceClassName}
-        onContextMenu={buildContextMenuHandler(widget.id, props.onOpenContextMenu)}
-        onDoubleClick={model.handleDoubleClick}
-        onPointerDown={model.gestures.handleCardPointerDown}
-      >
-        <WidgetSurfaceContent presentation={model.presentation} isEditing={isEditing} />
-      </GlassSurface>
-      <WidgetEditControls
-        title={widget.title}
-        locked={widget.locked}
-        isEditing={isEditing}
-        isPending={isPending}
-        isResizing={model.gestures.isResizing}
-        onToggleLock={() => props.onToggleLock(widget.id)}
-        onResizePointerDown={model.gestures.handleResizePointerDown}
+      <WidgetHostSurface
+        props={props}
+        template={model.template}
+        actionContext={model.actionContext}
+        presentation={model.presentation}
+        tintHex={model.tintHex}
+        accentHex={model.accentHex}
+        isFullBleed={model.isFullBleed}
+        surfaceEnterStyle={model.surfaceEnterStyle}
+        gestures={model.gestures}
+        layoutMotion={model.layoutMotion}
+        isDesktopHovered={model.hover.isDesktopHovered}
+        motionRef={motionRef}
+        contentRef={contentRef}
       />
     </div>
   );

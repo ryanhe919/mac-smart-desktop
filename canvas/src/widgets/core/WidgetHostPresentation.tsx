@@ -1,4 +1,4 @@
-// 提供小组件宿主外壳的顶标微标渲染、颜色与内容解析以及网格和表面样式计算工具。
+// 提供小组件宿主外壳的顶标微标渲染、颜色与内容解析以及网格、动效和表面样式计算工具。
 import type {
   GridRect,
   SafeAction,
@@ -8,7 +8,7 @@ import type {
 } from "@bridge/types";
 import { CubeIcon } from "@design-system/Icons";
 import { SandboxWidgetHost } from "@widgets/sandbox/SandboxWidgetHost";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import type { BaseWidgetTemplate, WidgetActionContext } from "./BaseWidgetTemplate";
 import { WIDGET_CORE_CONSTANTS } from "./constants";
 import type { DragPixelOffset, ResizePixelSize } from "./useWidgetGestures";
@@ -39,6 +39,16 @@ export interface ResolvePresentationParams {
   onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
 }
 
+/** 计算玻璃卡片外壳样式类名所需的状态参数集合。 */
+export interface SurfaceClassNameParams {
+  isEditing: boolean;
+  locked: boolean;
+  isInteracting: boolean;
+  isHovered: boolean;
+  isFullBleed: boolean;
+  isRelocating: boolean;
+}
+
 /** 渲染顶部 11px 极轻语义微标行及右侧可选状态微胶囊槽位（无底色无分割线）。 */
 function WidgetEyebrow({
   label,
@@ -63,16 +73,21 @@ function WidgetEyebrow({
   );
 }
 
-/** 渲染玻璃表面内部的可选语义微标行与主业务内容容器。 */
+/** 渲染玻璃表面内部的反缩放内容框、可选语义微标行与主业务内容容器。 */
 export function WidgetSurfaceContent({
+  contentRef,
   presentation,
   isEditing,
 }: {
+  contentRef: RefObject<HTMLDivElement | null>;
   presentation: WidgetPresentation;
   isEditing: boolean;
 }) {
+  const bodyClass = isEditing
+    ? "pointer-events-none min-h-0 flex-1 overflow-hidden"
+    : "min-h-0 flex-1 overflow-hidden";
   return (
-    <>
+    <div ref={contentRef} className="sd-widget-content-frame">
       {presentation.eyebrowLabel !== null ? (
         <WidgetEyebrow
           label={presentation.eyebrowLabel}
@@ -80,17 +95,10 @@ export function WidgetSurfaceContent({
           trailing={presentation.eyebrowTrailing}
         />
       ) : null}
-      <div
-        data-widget-body={WIDGET_CORE_CONSTANTS.WIDGET_BODY_ATTR_VALUE}
-        className={
-          isEditing
-            ? "pointer-events-none min-h-0 flex-1 overflow-hidden"
-            : "min-h-0 flex-1 overflow-hidden"
-        }
-      >
+      <div data-widget-body={WIDGET_CORE_CONSTANTS.WIDGET_BODY_ATTR_VALUE} className={bodyClass}>
         {presentation.bodyNode}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -191,6 +199,14 @@ export function buildShellStyle(
   return base;
 }
 
+/** 计算外层权威网格宿主容器在拖拽交互与 FLIP 动效期间的样式类名。 */
+export function buildShellClassName(isInteracting: boolean, isAnimating: boolean): string {
+  if (isInteracting) {
+    return "sd-widget-shell sd-widget-dragging";
+  }
+  return isAnimating ? "sd-widget-shell sd-widget-shell--animating" : "sd-widget-shell";
+}
+
 /** 计算玻璃卡片按网格坐标错峰入场的内联延迟样式对象。 */
 export function buildSurfaceEnterStyle(grid: GridRect, reducedMotion: boolean): WidgetSurfaceStyle {
   const delayMs = reducedMotion
@@ -202,14 +218,15 @@ export function buildSurfaceEnterStyle(grid: GridRect, reducedMotion: boolean): 
   return { "--sd-enter-delay": `${delayMs}ms` };
 }
 
-/** 计算玻璃卡片外壳在不同编辑、悬浮、全出血与交互状态下的样式类名组合。 */
-export function buildSurfaceClassName(
-  isEditing: boolean,
-  locked: boolean,
-  isInteracting: boolean,
-  isHovered: boolean,
-  isFullBleed: boolean,
-): string {
+/** 计算玻璃卡片外壳在不同编辑、悬浮、全出血、重排与交互状态下的样式类名组合。 */
+export function buildSurfaceClassName({
+  isEditing,
+  locked,
+  isInteracting,
+  isHovered,
+  isFullBleed,
+  isRelocating,
+}: SurfaceClassNameParams): string {
   const editClass = isEditing
     ? locked
       ? "sd-widget-editing--locked cursor-default"
@@ -224,6 +241,7 @@ export function buildSurfaceClassName(
     editClass,
     isInteracting ? "sd-widget-dragging" : "",
     isHovered ? "sd-widget-hovered" : "",
+    isRelocating ? "sd-widget-relocating" : "",
   ]
     .filter(Boolean)
     .join(" ");

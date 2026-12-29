@@ -27,7 +27,6 @@ public enum AppConstants {
     public static let hexChannelMask: UInt32 = 0xFF // 24 位 RGB 整数中单通道提取掩码
     public static let hoverScaleHalfExpansion: CGFloat = 0.01 // 1.02 倍居中外扩的单边比例增量
     public static let hoverAnimationDuration: TimeInterval = 0.20 // 桌面小组件悬浮同频缩放动画时长秒数
-    public static let hoverScaleAnimationKey: String = "sdHoverScale" // 玻璃底座悬浮缩放动画注册键名
     public static let transformAnimationKeyPath: String = "transform" // Core Animation 图层变换动画属性键路径
     public static let hoverEnterCurveC1X: Float = 0.22 // 悬浮放大缓动曲线控制点一横坐标
     public static let hoverEnterCurveC1Y: Float = 1.12 // 悬浮放大缓动曲线控制点一纵坐标

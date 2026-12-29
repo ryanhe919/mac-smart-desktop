@@ -155,6 +155,7 @@ public final class DesktopWindowController {
         window.ignoresMouseEvents = false
         NSApplication.shared.activate()
         window.makeKeyAndOrderFront(nil)
+        animateHUDEnterTransitionIfNeeded()
         if !wasVisible {
             onCanvasVisibilityChanged?(true)
         }
@@ -167,6 +168,7 @@ public final class DesktopWindowController {
         guard windowMode != .desktop else {
             return
         }
+        removeHUDEnterTransition()
         let wasVisible = isCanvasVisible
         let shouldRestoreHidden = shouldRestoreHiddenOnHUDExit
         shouldRestoreHiddenOnHUDExit = false
@@ -245,6 +247,9 @@ public final class DesktopWindowController {
     /// 同步系统明暗外观、减弱动效与降低透明度状态至底层原生玻璃底座。
     public func updateThemeState(_ theme: ThemeState) {
         layeredContentView.glassBackdropView.updateThemeState(theme)
+        if theme.reducedMotion {
+            removeHUDEnterTransition()
+        }
     }
 
     /// 同步系统降低透明度无障碍开关以控制原生透明玻璃底座显隐。

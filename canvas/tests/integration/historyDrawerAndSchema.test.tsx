@@ -157,18 +157,24 @@ async function openDrawerViaContextMenu(
   return screen.findByRole("dialog", { name: DRAWER_CONSTANTS.DRAWER_ARIA_LABEL });
 }
 
-/** 校验历史抽屉 DOM 属性及上报至原生层的 regular 22px 热区元数据。 */
+/** 校验历史抽屉外层无变换定位壳体 DOM 属性及上报至原生层的 regular 22px 热区元数据。 */
 async function expectDrawerHitRegion(
   drawer: HTMLElement,
   controls: MockBridgeControls,
 ): Promise<void> {
-  expect(drawer.getAttribute(LAYOUT_CONSTANTS.HIT_ID_ATTR)).toBe(
+  const hitShell = drawer.closest(LAYOUT_CONSTANTS.HIT_REGION_SELECTOR);
+  expect(hitShell).not.toBeNull();
+  expect(hitShell?.classList.contains(BRIDGE_INTEGRATION_CONSTANTS.OVERLAY_HIT_SHELL_CLASS)).toBe(
+    true,
+  );
+  expect(drawer.getAttribute(LAYOUT_CONSTANTS.HIT_REGION_ATTR)).toBeNull();
+  expect(hitShell?.getAttribute(LAYOUT_CONSTANTS.HIT_ID_ATTR)).toBe(
     BRIDGE_INTEGRATION_CONSTANTS.DRAWER_HIT_ID,
   );
-  expect(drawer.getAttribute(LAYOUT_CONSTANTS.CORNER_RADIUS_ATTR)).toBe(
+  expect(hitShell?.getAttribute(LAYOUT_CONSTANTS.CORNER_RADIUS_ATTR)).toBe(
     String(BRIDGE_INTEGRATION_CONSTANTS.DRAWER_CORNER_RADIUS),
   );
-  expect(drawer.getAttribute(LAYOUT_CONSTANTS.GLASS_STYLE_ATTR)).toBe("regular");
+  expect(hitShell?.getAttribute(LAYOUT_CONSTANTS.GLASS_STYLE_ATTR)).toBe("regular");
   await waitFor(() => {
     const hit = controls
       .getLastHitRegions()

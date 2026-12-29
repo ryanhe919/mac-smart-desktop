@@ -70,6 +70,7 @@ export const BRIDGE_INTEGRATION_CONSTANTS = {
   INITIAL_ARCHIVED_COUNT: 2, // 共享夹具初始历史抽屉归档小组件总数
   DRAWER_HIT_ID: "sd-history-drawer", // 历史收纳抽屉上报原生玻璃背板池的稳定标识
   DRAWER_CORNER_RADIUS: 22, // 历史收纳抽屉预期圆角像素值
+  OVERLAY_HIT_SHELL_CLASS: "sd-overlay-hit-shell", // 无变换外层浮层热区定位壳体类名
   LAYOUT_NO_SPACE_ERROR_MSG: "桌面空间不足，请先解锁或收纳其他小组件", // 模拟恢复无空位错误提示文案
   PRIMARY_PROJECT_PORT_ARIA: "在浏览器打开端口 SmartDesktop :5173", // 项目舱首条项目活跃端口微标无障碍标签
   PRIMARY_PROJECT_PORT_URL: "http://localhost:5173", // 项目舱点击活跃端口微标预期打开的本地网址

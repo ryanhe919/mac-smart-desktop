@@ -2,12 +2,15 @@
 import type { CanvasUpdateHitRegionsParams, HitRegion } from "@bridge/types";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import {
+  type DOMRectLike,
   areHitRegionPayloadsEqual,
   collectHitRegions,
   createHitRegionReporter,
+  resolveUntransformedRect,
 } from "@layout/hitRegionSync";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HIT_REGION_TEST_CONSTANTS } from "./constants";
+import { HIT_UNTRANSFORMED_CONSTANTS as UC } from "./motionConstants";
 
 /** 构造模拟元素几何矩形返回值对象。 */
 function makeDomRect(rect: HitRegion): DOMRect {
@@ -39,6 +42,22 @@ function appendRegionElement(
   return element;
 }
 
+/** 断言逆变换还原后的矩形四角坐标与预期目标矩形在浮点精度内完全一致。 */
+function expectRectCloseTo(actual: DOMRectLike, expected: DOMRectLike): void {
+  expect(actual.left).toBeCloseTo(expected.left, UC.PRECISION_DIGITS);
+  expect(actual.top).toBeCloseTo(expected.top, UC.PRECISION_DIGITS);
+  expect(actual.width).toBeCloseTo(expected.width, UC.PRECISION_DIGITS);
+  expect(actual.height).toBeCloseTo(expected.height, UC.PRECISION_DIGITS);
+}
+
+/** 安装返回指定计算变换矩阵与变换原点的 window.getComputedStyle 测试桩。 */
+function stubComputedTransform(transform: string, transformOrigin: string): void {
+  vi.spyOn(window, "getComputedStyle").mockReturnValue({
+    transform,
+    transformOrigin,
+  } as CSSStyleDeclaration);
+}
+
 describe("hitRegionSync", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -46,6 +65,7 @@ describe("hitRegionSync", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     document.body.innerHTML = "";
   });
 
@@ -373,5 +393,45 @@ describe("hitRegionSync", () => {
     reporter.flush(container);
     expect(reports).toHaveLength(4);
     expect(reports[3]?.regions[0]?.tintColor).toBeUndefined();
+  });
+
+  it("resolveUntransformedRect restores 2D matrix and 3D matrix3d rects across transformOrigin modes", () => {
+    const el = document.createElement("div");
+    for (const item of UC.TRANSFORM_CASES) {
+      stubComputedTransform(item.transform, item.origin);
+      expectRectCloseTo(resolveUntransformedRect(el, item.visual), item.target);
+    }
+    const container = document.createElement("div");
+    const { left: x, top: y, width, height } = UC.ASSISTANT_VISUAL_RECT;
+    const node = appendRegionElement(
+      container,
+      { x, y, width, height },
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    node.setAttribute(
+      LAYOUT_CONSTANTS.HIT_UNTRANSFORMED_ATTR,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    node.setAttribute(LAYOUT_CONSTANTS.HIT_ID_ATTR, UC.COLLECT_UNTRANSFORMED_HIT_ID);
+    stubComputedTransform(UC.ASSISTANT_TRANSFORM_3D, UC.ASSISTANT_ORIGIN_BOTTOM_CENTER);
+    const [hit] = collectHitRegions(container);
+    expect(hit?.id).toBe(UC.COLLECT_UNTRANSFORMED_HIT_ID);
+    expectRectCloseTo(
+      {
+        left: hit?.x ?? 0,
+        top: hit?.y ?? 0,
+        width: hit?.width ?? 0,
+        height: hit?.height ?? 0,
+      },
+      UC.ASSISTANT_TARGET_RECT,
+    );
+  });
+
+  it("resolveUntransformedRect returns original rect unchanged for none or degenerate matrices", () => {
+    const el = document.createElement("div");
+    for (const transform of UC.DEGENERATE_TRANSFORMS) {
+      stubComputedTransform(transform, UC.DRAWER_ORIGIN_CENTER);
+      expect(resolveUntransformedRect(el, UC.MENU_VISUAL_RECT)).toEqual(UC.MENU_VISUAL_RECT);
+    }
   });
 });

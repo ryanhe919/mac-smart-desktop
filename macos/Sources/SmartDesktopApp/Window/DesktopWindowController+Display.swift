@@ -110,6 +110,8 @@ extension DesktopWindowController {
     func applyWindowFrame(for descriptor: ScreenDescriptor?) {
         let frame = descriptor.map { Self.nsRect(from: $0.visibleFrame) } ?? Self.fallbackWindowFrame()
         if window.frame != frame {
+            removeHUDEnterTransition()
+            layeredContentView.glassBackdropView.clearTransientAnimations()
             window.setFrame(frame, display: true)
         }
         refreshMouseCapture(forScreenPoint: mouseLocationProvider())
@@ -126,6 +128,10 @@ extension DesktopWindowController {
     /// 将画布窗口边界同步对齐至目标显示器的工作区可用矩形。
     public func updateWindowFrame(for screen: NSScreen? = NSScreen.main) {
         let frame = Self.targetFrame(for: screen)
+        if window.frame != frame {
+            removeHUDEnterTransition()
+            layeredContentView.glassBackdropView.clearTransientAnimations()
+        }
         window.setFrame(frame, display: true)
         refreshMouseCapture(forScreenPoint: mouseLocationProvider())
     }
@@ -138,6 +144,8 @@ extension DesktopWindowController {
             window.orderFront(nil)
             refreshMouseCapture(forScreenPoint: mouseLocationProvider())
         } else {
+            removeHUDEnterTransition()
+            layeredContentView.glassBackdropView.clearTransientAnimations()
             if windowMode == .hud {
                 exitHUDMode()
             } else if isDesktopPromptFocused {
@@ -164,6 +172,8 @@ extension DesktopWindowController {
                 isHiddenByMirroring = true
             }
             isCanvasVisible = false
+            removeHUDEnterTransition()
+            layeredContentView.glassBackdropView.clearTransientAnimations()
             window.orderOut(nil)
             if wasVisible || shouldRestoreHidden {
                 onCanvasVisibilityChanged?(false)
@@ -173,6 +183,8 @@ extension DesktopWindowController {
         if isCanvasVisible {
             window.orderFront(nil)
         } else {
+            removeHUDEnterTransition()
+            layeredContentView.glassBackdropView.clearTransientAnimations()
             window.orderOut(nil)
         }
     }
