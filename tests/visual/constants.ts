@@ -42,6 +42,7 @@ export const VISUAL_CONSTANTS = {
   PROMPT_BAR_ARIA: "Smart Prompt Bar 智能需求输入条", // Smart Prompt Bar 外层容器无障碍标签
   PROMPT_INPUT_ARIA: "输入你想新建或微调的小组件需求", // Smart Prompt Bar 输入框无障碍标签
   PROMPT_SUBMIT_ARIA: "提交小组件需求", // Smart Prompt Bar 提交按钮无障碍标签
+  PROMPT_FOCUS_SETTLE_MS: 220, // 等待输入框 140ms 聚焦边框与阴影过渡动画落稳的毫秒数
   SANDBOX_COUNTDOWN_PROMPT: "做一个 V1.0 发布倒计时卡片", // 视觉基线生成倒计时沙箱微组件的需求文案
   SANDBOX_WIDGET_ID: "w-prompt-1", // 视觉用例首个生成沙箱微组件的确定性标识
   EXPECTED_SANDBOX_COUNTDOWN: "7d 00h", // 确定性时间下沙箱微组件倒计时预期展示文案

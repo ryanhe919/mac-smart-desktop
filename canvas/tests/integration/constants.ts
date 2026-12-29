@@ -215,6 +215,9 @@ export const SANDBOX_PROMPT_TEST_CONSTANTS = {
   SANDBOX_PILL_NOWRAP_RULE: ".sd-glass-pill {", // 沙箱注入样式中玻璃胶囊基础规则选择器前缀
   SANDBOX_NOWRAP_DECLARATION: "white-space: nowrap;", // 防止沙箱日期与徽章胶囊折行的关键 CSS 声明
   SANDBOX_WRAP_CHANNEL_TOKEN: "sd-sb-wrap-check-01", // 验证沙箱胶囊防折行规则使用的信道令牌
+  TWEAK_DRAFT_BEFORE_CANCEL: "尚未提交的微调草稿文本", // 点击微调胶囊关闭按钮前键入以验证不会误触提交的草稿文本
+  PROMPT_FORM_SELECTOR: "form", // 定位微调输入条内表单容器用于测试空白区点击聚焦的标签选择器
+  WINDOW_FOCUS_EVENT_NAME: "focus", // 模拟原生桌面画布窗口重获焦点时向 window 派发的事件名称
 } as const;
 
 /** Apple WidgetKit Bento 组件、沙箱壳清洗与 AI 美化布局集成测试使用的常量集合。 */

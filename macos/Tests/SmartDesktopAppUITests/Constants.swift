@@ -93,6 +93,11 @@ enum AppUITestConstants {
     static let hitRegionY: Double = 60.0 // 冒烟测试热区左上角 Y 坐标
     static let hitRegionWidth: Double = 200.0 // 冒烟测试热区宽度
     static let hitRegionHeight: Double = 120.0 // 冒烟测试热区高度
+    static let promptBarRegionX: Double = 380.0 // 桌面微调输入条测试热区左上角 X 坐标
+    static let promptBarRegionY: Double = 780.0 // 桌面微调输入条测试热区左上角 Y 坐标
+    static let promptBarRegionWidth: Double = 680.0 // 桌面微调输入条测试热区宽度
+    static let promptBarRegionHeight: Double = 46.0 // 桌面微调输入条测试热区高度
+    static let expectedPromptBarHitRegionId: String = "sd-prompt-bar" // 契约约定的微调输入条热区稳定标识
     static let insideOffsetX: CGFloat = 100.0 // 落在测试热区内部的水平视口偏移
     static let insideOffsetY: CGFloat = 100.0 // 落在测试热区内部的垂直视口偏移
     static let outsideOffsetX: CGFloat = 500.0 // 落在测试热区外空白区的水平视口偏移

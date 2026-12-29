@@ -73,6 +73,20 @@ async function generateSandboxWidgetOnPreset(
   await settleFrames(page);
 }
 
+/** 读取智能输入框当前的背景模糊、边框色与阴影计算样式用于聚焦与单层模糊核验。 */
+async function readPromptInputVisualStyle(
+  page: Page,
+): Promise<{ backdropFilter: string; borderColor: string; boxShadow: string }> {
+  return page.getByLabel(VISUAL_CONSTANTS.PROMPT_INPUT_ARIA).evaluate((el) => {
+    const style = window.getComputedStyle(el);
+    return {
+      backdropFilter: style.backdropFilter,
+      borderColor: style.borderColor,
+      boxShadow: style.boxShadow,
+    };
+  });
+}
+
 test.describe("M2 Smart Prompt Bar and Sandbox Micro-Widget visual baselines", () => {
   test("captures HUD mode baseline with centered Floating Pill Glass Smart Prompt Bar", async ({
     page,
@@ -82,6 +96,8 @@ test.describe("M2 Smart Prompt Bar and Sandbox Micro-Widget visual baselines", (
 
     const promptBar = page.getByLabel(VISUAL_CONSTANTS.PROMPT_BAR_ARIA);
     await expect(promptBar).toBeVisible();
+    const promptInput = page.getByLabel(VISUAL_CONSTANTS.PROMPT_INPUT_ARIA);
+    await expect(promptInput).toBeFocused();
     const box = await promptBar.boundingBox();
     expect(box).not.toBeNull();
     if (box !== null) {
@@ -96,6 +112,15 @@ test.describe("M2 Smart Prompt Bar and Sandbox Micro-Widget visual baselines", (
       maxDiffPixelRatio: VISUAL_CONSTANTS.MAX_DIFF_PIXEL_RATIO,
       animations: "disabled",
     });
+
+    await page.waitForTimeout(VISUAL_CONSTANTS.PROMPT_FOCUS_SETTLE_MS);
+    const focusedStyle = await readPromptInputVisualStyle(page);
+    expect(focusedStyle.backdropFilter).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+    await promptInput.blur();
+    await page.waitForTimeout(VISUAL_CONSTANTS.PROMPT_FOCUS_SETTLE_MS);
+    const blurredStyle = await readPromptInputVisualStyle(page);
+    expect(focusedStyle.borderColor).not.toBe(blurredStyle.borderColor);
+    expect(focusedStyle.boxShadow).not.toBe(blurredStyle.boxShadow);
   });
 
   test("captures light-warm desktop baseline with generated sandbox micro-widget", async ({
