@@ -208,11 +208,11 @@ extension AppDelegate {
                 return
             }
             await MainActor.run { [weak self] in
-                guard let self, let activeService = stateService else {
+                guard let self, let activeService = self.stateService else {
                     return
                 }
                 let persisted = activeService.updateContextBrief(brief)
-                bridgeRouter?.pushSignalUpdated(.contextBrief(persisted))
+                self.bridgeRouter?.pushSignalUpdated(.contextBrief(persisted))
             }
         }
     }
