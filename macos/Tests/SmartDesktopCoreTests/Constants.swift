@@ -287,14 +287,10 @@ enum CoreTestConstants {
     static let errorSampleInvalidOutputMsg: String = "JSON schema mismatch" // 验证 llmInvalidOutput 本地化描述的测试文案
     static let errorSampleWidgetNotFoundMsg: String = "Widget 'w-missing' not found" // 验证 widgetNotFound 本地化描述的测试文案
     static let errorSampleLayoutNoSpaceMsg: String = "No free grid cells available" // 验证 layoutNoSpace 本地化描述的测试文案
-    static let pythonExecutablePath: String = "/usr/bin/python3" // 验证子进程强杀兜底使用的系统 Python3 绝对路径
-    static let pythonInlineFlag: String = "-c" // 执行内联脚本的 Python3 命令行参数标识
-    static let pythonWarmupScript: String = "pass" // 预热系统 Python3 启动垫片的空脚本
-    static let pythonIgnoreSigtermScript: String = "import signal,sys,time; "
-        + "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
-        + "sys.stdout.write('armed\\n'); sys.stdout.flush(); time.sleep(30)" // 忽略 SIGTERM 并阻塞 30 秒用于验证 SIGKILL 兜底回收的脚本
+    static let shellExecutablePath: String = "/bin/sh" // 验证子进程强杀兜底使用的系统 Shell 绝对路径
+    static let shellCommandFlag: String = "-c" // 执行内联命令的系统 Shell 参数标识
+    static let shellIgnoreSigtermScript: String = "trap '' TERM; printf 'armed\\n'; exec /bin/sleep 30" // 忽略 SIGTERM 并以 exec 阻塞 30 秒用于验证 SIGKILL 兜底回收的脚本
     static let processArmedStdoutMarker: String = "armed" // 确认子进程已注册 SIGTERM 忽略处理器后输出的标准输出标记
-    static let processWarmupTimeoutSeconds: TimeInterval = 5.0 // 预热 Python3 进程使用的宽裕超时秒数
-    static let processShortTimeoutSeconds: TimeInterval = 0.2 // 验证子进程超时强杀使用的极短超时秒数
+    static let processShortTimeoutSeconds: TimeInterval = 0.8 // 验证子进程超时强杀使用的宽裕短超时秒数
     static let processForceKillMaxElapsedSeconds: TimeInterval = 8.0 // 忽略 SIGTERM 子进程被 SIGKILL 强杀回收的总耗时上限秒数
 }

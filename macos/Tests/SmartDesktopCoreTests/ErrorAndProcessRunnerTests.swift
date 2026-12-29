@@ -27,15 +27,10 @@ struct ErrorAndProcessRunnerTests {
     @Test
     func localProcessRunnerForceKillsProcessIgnoringSigterm() async throws {
         let runner = LocalProcessRunner()
-        _ = try await runner.run(
-            executablePath: CoreTestConstants.pythonExecutablePath,
-            arguments: [CoreTestConstants.pythonInlineFlag, CoreTestConstants.pythonWarmupScript],
-            timeoutSeconds: CoreTestConstants.processWarmupTimeoutSeconds
-        )
         let start = Date()
         let output = try await runner.run(
-            executablePath: CoreTestConstants.pythonExecutablePath,
-            arguments: [CoreTestConstants.pythonInlineFlag, CoreTestConstants.pythonIgnoreSigtermScript],
+            executablePath: CoreTestConstants.shellExecutablePath,
+            arguments: [CoreTestConstants.shellCommandFlag, CoreTestConstants.shellIgnoreSigtermScript],
             timeoutSeconds: CoreTestConstants.processShortTimeoutSeconds
         )
         let elapsed = Date().timeIntervalSince(start)
