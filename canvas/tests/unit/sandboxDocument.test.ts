@@ -1,0 +1,68 @@
+// 验证隔离沙箱 srcdoc 组装器输出的严苛 CSP、19 项 Liquid Glass 变量、工具类与受控 SDK 脚手架。
+import { resolveLiquidGlassTokens } from "@design-system/themeTokens";
+import { SANDBOX_CONSTANTS } from "@widgets/sandbox/constants";
+import { assembleSandboxDocument } from "@widgets/sandbox/sandboxDocument";
+import { describe, expect, it } from "vitest";
+import {
+  ALL_LIQUID_GLASS_TOKEN_NAMES,
+  SANDBOX_DOC_TEST_CONSTANTS,
+  THEME_TEST_CASES,
+} from "./constants";
+
+describe("assembleSandboxDocument", () => {
+  it("injects strict no-network CSP meta tag and theme data attributes", () => {
+    const doc = assembleSandboxDocument({
+      html: SANDBOX_DOC_TEST_CONSTANTS.SAMPLE_HTML,
+      channelToken: SANDBOX_DOC_TEST_CONSTANTS.CHANNEL_TOKEN,
+      theme: THEME_TEST_CASES.DARK_DARK,
+    });
+
+    expect(doc).toContain(
+      `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CONSTANTS.STRICT_CSP}" />`,
+    );
+    for (const directive of SANDBOX_DOC_TEST_CONSTANTS.REQUIRED_CSP_DIRECTIVES) {
+      expect(doc).toContain(directive);
+    }
+    expect(doc).toContain('data-appearance="dark"');
+    expect(doc).toContain('data-wallpaper-tone="dark"');
+    expect(doc).toContain('data-reduced-transparency="false"');
+    expect(doc).toContain('data-reduced-motion="false"');
+    expect(doc).toContain(`<body>${SANDBOX_DOC_TEST_CONSTANTS.SAMPLE_HTML}</body>`);
+  });
+
+  it("injects all 19 Liquid Glass CSS variables and required glass utility classes", () => {
+    const theme = THEME_TEST_CASES.LIGHT_LIGHT;
+    const expectedTokens = resolveLiquidGlassTokens(theme);
+    const doc = assembleSandboxDocument({
+      html: SANDBOX_DOC_TEST_CONSTANTS.SAMPLE_HTML,
+      channelToken: SANDBOX_DOC_TEST_CONSTANTS.CHANNEL_TOKEN,
+      theme,
+    });
+
+    for (const tokenName of ALL_LIQUID_GLASS_TOKEN_NAMES) {
+      expect(doc).toContain(`${tokenName}: ${expectedTokens[tokenName]};`);
+    }
+    for (const selector of SANDBOX_DOC_TEST_CONSTANTS.REQUIRED_UTILITY_SELECTORS) {
+      expect(doc).toContain(selector);
+    }
+    expect(doc).toContain('data-appearance="light"');
+  });
+
+  it("injects frozen SmartDesktop SDK with sd:theme listener and escapes script-closing state", () => {
+    const doc = assembleSandboxDocument({
+      html: SANDBOX_DOC_TEST_CONSTANTS.SAMPLE_HTML,
+      channelToken: SANDBOX_DOC_TEST_CONSTANTS.CHANNEL_TOKEN,
+      theme: THEME_TEST_CASES.DARK_REDUCED,
+      initialState: { note: SANDBOX_DOC_TEST_CONSTANTS.INJECTION_STATE_VALUE },
+    });
+
+    for (const marker of SANDBOX_DOC_TEST_CONSTANTS.REQUIRED_SDK_MARKERS) {
+      expect(doc).toContain(marker);
+    }
+    expect(doc).toContain(SANDBOX_DOC_TEST_CONSTANTS.CHANNEL_TOKEN);
+    expect(doc).toContain(SANDBOX_DOC_TEST_CONSTANTS.ESCAPED_SCRIPT_TAG_SUBSTRING);
+    expect(doc).not.toContain(SANDBOX_DOC_TEST_CONSTANTS.INJECTION_STATE_VALUE);
+    expect(doc).toContain('data-reduced-transparency="true"');
+    expect(doc).toContain('data-reduced-motion="true"');
+  });
+});

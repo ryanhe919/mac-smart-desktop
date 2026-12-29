@@ -63,4 +63,27 @@ export const E2E_CONSTANTS = {
   DRAWER_EMPTY_TITLE: "暂无已收纳小组件", // 历史收纳抽屉清空后的预期空态提示文案
   ESCAPE_KEY: "Escape", // 逐层关闭浮层与编辑模式的键盘按键名
   FORBIDDEN_IDLE_TEXTS: ["桌面态", "刷新信号", "L 0.", "Mock 预览", "0,0", "4×3"] as const, // 纯净桌面常态严禁出现的调试文案与网格坐标列表
+  PROMPT_BAR_ARIA: "Smart Prompt Bar 智能需求输入条", // Smart Prompt Bar 外层容器无障碍标签
+  PROMPT_INPUT_ARIA: "输入你想新建或微调的小组件需求", // Smart Prompt Bar 输入框无障碍标签
+  PROMPT_SUBMIT_ARIA: "提交小组件需求", // Smart Prompt Bar 提交按钮无障碍标签
+  TWEAK_PROMPT_MENU_LABEL: "微调需求…", // 右键菜单微调组件需求入口文案
+  LOCK_POSITION_MENU_LABEL: "锁定位置", // 右键菜单锁定未锁定小组件文案
+  DEV_PORTS_WIDGET_ID: "w-dev-ports", // 本地端口雷达小组件标识
+  QUICK_NOTE_WIDGET_ID: "w-quick-note", // 已锁定速记便签小组件标识
+  PROMPT_NOTE_TEXT: "建一个发布前检查便签", // E2E 场景 1 生成便签 Schema 组件的需求文本
+  PROMPT_BLOCKS_TEXT: "做一个交付里程碑清单卡片", // E2E 场景 1 生成通用积木 Schema 组件的需求文本
+  PROMPT_SANDBOX_TEXT: "做一个 V1.0 发布倒计时卡片", // E2E 场景 1 生成隔离沙箱微组件的需求文本
+  PROMPT_SANDBOX_WIDGET_ID: "w-prompt-3", // E2E 场景 1 第三条生成沙箱组件的确定性标识
+  EXPECTED_COUNTDOWN_TEXT: "7d 00h", // 确定性夹具时间戳下沙箱倒计时预期展示文本
+  EXPECTED_SANDBOX_DATE: "2026-12-29", // 确定性夹具时间戳下沙箱订阅系统日期预期文本
+  EXPECTED_SANDBOX_ATTR: "allow-scripts", // 隔离沙箱 iframe 预期唯一 sandbox 属性值
+  SANDBOX_BLOCKED_FETCH_URL: "https://example.com/blocked", // 验证严苛 CSP connect-src none 拦截的外网请求地址
+  LOCK_STRESS_PROMPTS: [
+    "做一个发布监控自定义卡片",
+    "建一个回归排查便签",
+    "做一个构建指标积木卡片",
+    "做一个版本倒计时卡片",
+  ] as const, // E2E 场景 2 触发多轮新增排布与腾挪的连续需求列表
+  TWEAK_NOTE_NEW_CONTENT: "pnpm --dir canvas build && ./scripts/test-e2e-visual.sh", // E2E 场景 3 右键微调已锁定便签的新正文
+  LOCK_GEOMETRY_TOLERANCE_PX: 0.5, // 验证锁定锚点绝对纹丝不动允许的像素浮点误差
 } as const;

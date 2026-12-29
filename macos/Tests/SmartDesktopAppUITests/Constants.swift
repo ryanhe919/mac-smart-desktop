@@ -67,6 +67,15 @@ enum AppUITestConstants {
     static let glassTintExpectedBlue: CGFloat = 0xFF / 255.0 // 微染测试色 #0A84FF 蓝色通道归一化值
     static let glassExpectedLightTintAlpha: CGFloat = 0.10 // 亮色外观下原生玻璃微染预期透明度
     static let glassExpectedDarkTintAlpha: CGFloat = 0.14 // 暗色外观下原生玻璃微染预期透明度
+    static let activeGlassSelectorName: String = "_hasActiveAppearanceIgnoringKeyFocus" // 窗口非聚焦态维持活跃外观的私有选择器名
+    static let windowChangedKeyStateSelectorName: String = "_windowChangedKeyState" // 通知视图刷新窗口焦点外观的私有选择器名
+    static let glassBackdropLayerClassName: String = "CABackdropLayer" // 原生液态玻璃内部承载背景滤镜的图层类名
+    static let glassBackgroundFilterName: String = "glassBackground" // 原生液态玻璃折射与模糊核心滤镜名称
+    static let glassFilterNameKey: String = "name" // Core Animation 滤镜名称键值编码键名
+    static let glassOuterRefractionKey: String = "inputOuterRefractionAmount" // 活跃液态玻璃外缘折射强度滤镜参数键名
+    static let glassBlurRadiusKey: String = "inputBlurRadius" // 液态玻璃背景模糊半径滤镜参数键名
+    static let glassRunLoopPumpSeconds: TimeInterval = 0.05 // 驱动主事件循环刷新原生玻璃图层树的等待秒数
+    static let glassActiveMaxBlurRadius: Double = 3.0 // 活跃清透液态玻璃允许的背景模糊半径上限阈值
     static let repoRootParentDepth: Int = 4 // 测试文件向上回溯到仓库根目录的目录层数
     static let infoPlistRelativePath: String = "macos/Sources/SmartDesktopApp/Resources/Info.plist" // 原生应用 Info.plist 相对路径
     static let appleEventsUsageDescriptionKey: String = "NSAppleEventsUsageDescription" // 自动化联动权限描述 Info.plist 键名
@@ -139,4 +148,17 @@ enum AppUITestConstants {
     static let expectedWhiteHex: String = "#FFFFFF" // 纯白色预期十六进制输出
     static let fallbackAccentHex: String = "#123456" // 非 sRGB 颜色转换失败时的回退十六进制色
     static let patternImageSize: CGFloat = 2.0 // 构造无法转 sRGB 样式颜色的图案边长
+
+    static let reqSubmitPromptId: String = "req-prompt-1" // widget.submitPrompt 请求关联标识
+    static let validPromptText: String = "做一个发布倒计时卡片" // 合法自然语言需求文本测试样本
+    static let whitespacePromptText: String = "   \n\t  " // 仅含空白字符的非法需求文本样本
+    static let overlongPromptLength: Int = 1_001 // 超出 1000 字符上限的非法需求长度
+    static let overlongPromptChar: String = "p" // 构造超长非法需求文本使用的填充字符
+    static let generatedPromptWidgetId: String = "w-gen-bridge-01" // 模拟异步生成服务返回的组件标识
+    static let statusMsgThinking: String = "thinking" // 模拟规划器思考阶段推送文案
+    static let statusMsgGenerating: String = "generating" // 模拟规划器生成阶段推送文案
+    static let statusMsgReady: String = "ready" // 模拟规划器完成就绪阶段推送文案
+    static let expectedPromptEnvelopeCount: Int = 4 // 三条 planner.status 事件加一条最终响应的预期消息总数
+    static let asyncPollMaxIterations: Int = 100 // 等待异步 Bridge 响应落盘的最大轮询次数
+    static let asyncPollStepNanoseconds: UInt64 = 5_000_000 // 单次轮询异步 Bridge 响应的间隔纳秒数
 }

@@ -163,3 +163,24 @@ export const INVALID_BRIDGE_EVENTS: readonly unknown[] = [
   },
   { kind: "event", topic: "signal.updated", payload: { signal: "invalid.topic", data: {} }, ts: 1 },
 ]; // 覆盖错封包、非法时间戳、未知主题与非法主题载荷的事件负例列表
+
+/** 沙箱安全攻防与 Smart Prompt Bar 集成测试使用的载荷、消息与需求常量集合。 */
+export const SANDBOX_PROMPT_TEST_CONSTANTS = {
+  WIDGET_ID: "w-sandbox-sec-01", // 沙箱攻防测试使用的隔离微组件标识
+  WIDGET_TITLE: "安全沙箱倒计时", // 沙箱攻防测试微组件标题
+  CONTENT_HASH: "a".repeat(64), // 沙箱攻防测试 64 位小写十六进制内容摘要
+  SANDBOX_HTML: '<div class="sd-glass-inset">countdown</div>', // 沙箱攻防测试微组件 HTML 内容
+  WRONG_CHANNEL_TOKEN: "sd-sb-forged-token", // 用于验证错误信道令牌被静默丢弃的伪造令牌
+  TOKEN_EXTRACT_REGEX: /var TOKEN="([^"]+)"/, // 从 srcdoc 提取真实信道令牌供攻防测试复用的正则
+  VALID_SUB_TOPIC: "system.time", // 沙箱组件已声明允许订阅的只读信号主题
+  DENIED_SUB_TOPIC: "ports.listening", // 沙箱组件未声明应被拒绝的只读信号主题
+  ALLOWED_COPY_TEXT: "safe-copy-payload", // 沙箱组件合法声明并放行的剪贴板复制文本
+  DENIED_CHROME_URL: "https://example.com", // 沙箱组件未声明应被拒绝的浏览器跳转地址
+  FORGED_SHELL_ACTION: { type: "run_shell", command: "rm -rf /" }, // 应被沙箱边界拦截并报 ACTION_FORBIDDEN 的伪造 Shell 动作
+  STORAGE_PATCH: { draft: "persisted" }, // 测试沙箱私有存储写入权限的状态补丁对象
+  UPDATED_SYSTEM_TIME_NOW: 1_798_516_999_000, // 触发已授权订阅信号增量推送的新时间戳
+  CREATE_SANDBOX_PROMPT: "做一个 V1.0 发布倒计时卡片", // HUD 态新建沙箱微组件使用的自然语言需求
+  TWEAK_NOTE_PROMPT: "微调便签内容为 M2 验收命令", // 右键微调已锁定便签组件使用的自然语言需求
+  INITIAL_WIDGET_COUNT: 5, // 共享夹具初始桌面活跃小组件总数
+  AFTER_CREATE_WIDGET_COUNT: 6, // 提交新建需求后桌面预期活跃小组件总数
+} as const;

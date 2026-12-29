@@ -38,6 +38,15 @@ export const VISUAL_CONSTANTS = {
   PROJECT_WIDGET_ARIA: "活跃项目", // 右键菜单与编辑模式视觉用例触发的目标项目舱卡片
   EDIT_DESKTOP_MENU_LABEL: "编辑桌面…", // 右键菜单进入桌面编辑模式项文案
   EDIT_DONE_ARIA: "完成桌面编辑", // 编辑模式顶部完成胶囊无障碍标签
+  PROMPT_BAR_ARIA: "Smart Prompt Bar 智能需求输入条", // Smart Prompt Bar 外层容器无障碍标签
+  PROMPT_INPUT_ARIA: "输入你想新建或微调的小组件需求", // Smart Prompt Bar 输入框无障碍标签
+  PROMPT_SUBMIT_ARIA: "提交小组件需求", // Smart Prompt Bar 提交按钮无障碍标签
+  SANDBOX_COUNTDOWN_PROMPT: "做一个 V1.0 发布倒计时卡片", // 视觉基线生成倒计时沙箱微组件的需求文案
+  SANDBOX_WIDGET_ID: "w-prompt-1", // 视觉用例首个生成沙箱微组件的确定性标识
+  EXPECTED_SANDBOX_COUNTDOWN: "7d 00h", // 确定性时间下沙箱微组件倒计时预期展示文案
+  EXPECTED_SANDBOX_DATE: "2026-12-29", // 确定性时间下沙箱微组件日期徽章预期展示文案
+  EXPECTED_WITH_SANDBOX_COUNT: 6, // 生成沙箱微组件后桌面预期小组件总数
+  PROMPT_BAR_MAX_WIDTH_PX: 682, // 底部悬浮输入条容器最大允许宽度像素
   PRESETS: {
     LIGHT_WARM: "/?visualPreset=light-warm", // 亮色外观配温暖米色波浪壁纸预设路由
     DARK_WAVE: "/?visualPreset=dark-wave", // 暗色外观配深邃夜色波浪壁纸预设路由
@@ -55,5 +64,8 @@ export const VISUAL_CONSTANTS = {
     HISTORY_DRAWER: "desktop-history-drawer.png", // 亮色温暖壁纸下右侧历史收纳抽屉展开态基线文件名
     MBP16_1728: "desktop-1728x1117.png", // MacBook Pro 16 英寸 1728×1117 分辨率视觉基线文件名
     DISPLAY_2K_2560: "desktop-2560x1440.png", // 外接 2K 显示器 2560×1440 分辨率视觉基线文件名
+    HUD_PROMPT_BAR: "desktop-hud-prompt-bar.png", // HUD 浮现态与底部 Floating Pill Glass 智能输入条基线文件名
+    SANDBOX_LIGHT: "desktop-sandbox-light.png", // 亮色暖壁纸下新生成沙箱微组件与原生组件同屏融合基线文件名
+    SANDBOX_DARK: "desktop-sandbox-dark.png", // 暗色波浪壁纸下新生成沙箱微组件与原生组件暗色融合基线文件名
   },
 } as const;

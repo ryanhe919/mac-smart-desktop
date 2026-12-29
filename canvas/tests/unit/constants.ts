@@ -232,3 +232,32 @@ export const WIDGET_REGISTRY_TEST_CONSTANTS = {
   CUSTOM_COPY_PAYLOAD: "metric:99%", // 自定义子类触发剪贴板动作传递的测试文本
   FALLBACK_SIZE_GRID: { x: 0, y: 0, w: 5, h: 4 }, // 非标准宽高用于验证尺寸回退至 sizeHint 的网格矩形
 } as const;
+
+/** 隔离沙箱 srcdoc 文档拼装单元测试使用的载荷、CSP 片段与 SDK 标记常量集合。 */
+export const SANDBOX_DOC_TEST_CONSTANTS = {
+  CHANNEL_TOKEN: "sd-sb-unit-token-01", // 沙箱文档组装单元测试使用的信道令牌
+  SAMPLE_HTML: '<div class="sd-glass-inset"><span class="sd-mono-tabular">7d 00h</span></div>', // 沙箱文档单元测试使用的合法微组件片段
+  INJECTION_STATE_VALUE: '</script><img src=x onerror="alert(1)">&test', // 验证内联脚本转义防闭合注入的恶意状态载荷
+  ESCAPED_SCRIPT_TAG_SUBSTRING: "\\u003c/script\\u003e", // 期望在序列化初始状态中出现的转义结束标签片段
+  REQUIRED_CSP_DIRECTIVES: [
+    "default-src 'none'",
+    "connect-src 'none'",
+    "script-src 'unsafe-inline'",
+    "style-src 'unsafe-inline'",
+  ] as const, // 沙箱 CSP meta 必须严格包含的核心零网络隔离指令列表
+  REQUIRED_UTILITY_SELECTORS: [
+    ".sd-glass-card",
+    ".sd-glass-inset",
+    ".sd-glass-pill",
+    ".sd-mono-tabular",
+    "background: transparent",
+  ] as const, // 沙箱自动注入样式必须包含的 Liquid Glass 工具类与透明背景规则
+  REQUIRED_SDK_MARKERS: [
+    'Object.defineProperty(window,"SmartDesktop"',
+    '"sd:theme"',
+    '"sd:signal"',
+    '"sd:storage:sync"',
+    '"sd:subscribe"',
+    '"sd:action"',
+  ] as const, // 沙箱注入脚本必须包含的受控 SDK 定义与双向消息主题常量
+} as const;

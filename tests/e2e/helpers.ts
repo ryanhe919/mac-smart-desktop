@@ -31,6 +31,7 @@ export interface BrowserMockBridge {
   getLastAction: () => MockActionRecord | null;
   getLastHitRegions: () => { regions: MockHitRegion[]; isDragging: boolean };
   setTheme: (patch: Record<string, unknown>) => void;
+  setWindowMode: (mode: "desktop" | "hud") => "desktop" | "hud";
 }
 
 /** 边界框平面矩形结构。 */
@@ -127,4 +128,22 @@ export async function performMouseDrag(
   await page.mouse.down();
   await page.mouse.move(endX, endY, { steps: E2E_CONSTANTS.MOUSE_DRAG_STEPS });
   await page.mouse.up();
+}
+
+/** 切换浏览器 Mock Bridge 窗口双态模式并等待根节点属性同步。 */
+export async function setMockWindowMode(page: Page, mode: "desktop" | "hud"): Promise<void> {
+  await page.evaluate((nextMode) => {
+    const controls = (window as unknown as { __SD_MOCK_BRIDGE__?: BrowserMockBridge })
+      .__SD_MOCK_BRIDGE__;
+    controls?.setWindowMode(nextMode);
+  }, mode);
+  await expect(page.locator(`[data-window-mode="${mode}"]`)).toBeVisible();
+}
+
+/** 在当前可见的 Smart Prompt Bar 中输入自然语言需求并点击提交。 */
+export async function submitPromptInBar(page: Page, promptText: string): Promise<void> {
+  const input = page.getByLabel(E2E_CONSTANTS.PROMPT_INPUT_ARIA);
+  await expect(input).toBeVisible();
+  await input.fill(promptText);
+  await page.getByRole("button", { name: E2E_CONSTANTS.PROMPT_SUBMIT_ARIA }).click();
 }

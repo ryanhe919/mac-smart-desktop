@@ -13,7 +13,7 @@
 | **P0：工程基座与规范门禁** | 团队角色治理、`AGENTS.md`、Monorepo 骨架、共享 Schema & Liquid Glass 契约、Lint/规范巡检、契约验证与 CI | `check-standards.sh`、`test-fast.sh`（契约+门禁回归 15/15）与 QA 验收全绿 | ✅ 已完成 |
 | **M0：原生桌面壳与通信骨架** | 桌面层透明窗口、精准点击穿透、HUD 全局热键、菜单栏、Native↔Web Bridge、Apple Liquid Glass 视觉底座 | 75 文件规范 0 违规、54/54 快速测试全绿、`SmartDesktop.app` 打包与启动冒烟通过 | ✅ 已完成 |
 | **M1：本地感知 + 锁定排版 + 4 大内置组件** | 原生 SQLite3 WAL 持久化、Anchor-Aware `LayoutSolver`、5 大实时采集器、安全执行器、历史收纳抽屉与 M1 设置页 | 155 文件规范 0 违规、138/138 全量测试与 3 分辨率 10 张视觉回归零漂移、`state.db` 真机落盘通过 | ✅ 已完成 |
-| **M2：双模型网关 + 一句话造沙箱微组件** | Keychain、Gemini + 本地模型三模式路由、Smart Prompt Bar、隔离沙箱微组件 + Token 注入 | 一句话生成并落位自定义组件、右键微调、锁定后重排纹丝不动、沙箱越权拦截 | ⬜ 待开始 |
+| **M2：四通道 LLM 网关 + 一句话造沙箱微组件** | Keychain、Antigravity/Codex CLI + 本地 Ollama + Gemini 四通道路由、Smart Prompt Bar、严苛 CSP 隔离沙箱 + Token 注入 | 188 文件规范 0 违规、174/174 全量测试与 13 张视觉回归零漂移、零 API Key 真机可一句话造组件 | ✅ 已完成 |
 | **M3：全自动上下文大脑与发版打磨** | Chrome 关联、自动规划与热度衰减归档、上下文简报、诊断面板、全链路验收与手动压测 | 连续日常使用稳定低耗、全量 E2E/视觉验收通过、手动压测达标、可打包独立 `.app` | ⬜ 待开始 |
 
 ---
@@ -132,47 +132,45 @@
 
 ---
 
-## M2：双模型 LLM 网关、一句话定制与沙箱化生成式微组件
+## M2：四通道 LLM 网关、一句话定制与沙箱化生成式微组件
 
-> 目标：注入 AI 灵魂——接入 Google AI Studio（Gemini）与本地模型，跑通「一句话提小需求 → 自动造组件并绕开锁定锚点落位 → 顺手一键锁定」的完整核心闭环。
+> 目标：注入 AI 灵魂——接入本机订阅 CLI（Antigravity `agy` / Codex `codex`）、本地模型（Ollama / OpenAI 兼容）与可选 Google AI Studio（Gemini），跑通「一句话提小需求 → 自动造组件并绕开锁定锚点落位 → 顺手一键锁定」的完整核心闭环。
 
-### 2.1 双模型网关与安全存储（`SmartDesktopLLM`）
-- [ ] **M2-01｜实现 Keychain 凭据存储与隐私脱敏器**
-  - Google AI Studio API Key 安全读写 macOS Keychain（绝不落盘明文、绝不下发 WebView）
-  - 实现外发上下文脱敏器（过滤绝对隐私路径敏感段、隐藏域名黑名单与凭证模式）
-- [ ] **M2-02｜实现 `GeminiProvider` 与 `LocalLLMProvider`**
-  - `GeminiProvider`：直连 Google AI Studio REST API，支持 Structured Outputs（`responseSchema`）与轻量/高性能双档模型配置
-  - `LocalLLMProvider`：支持 Ollama `/api/chat` 与 OpenAI 兼容端点 `/v1/chat/completions`（LM Studio / MLX Server），含在线健康检测与模型列表拉取
-- [ ] **M2-03｜实现三模式任务路由与容错降级（`LLMGateway`）**
-  - 支持 `hybrid`（默认混合）、`local_only`、`cloud_only` 三种模式动态切换
-  - 实现结构化输出校验失败自动自修正重试（最多 2 轮）与云端超时/断网优雅降级策略
-- [ ] **M2-04｜完善 Prompt 模板与安全静态审计器（`SmartDesktopLLM/Prompts/`）**
-  - 编写意图分类与规划 Prompt（自动判断复用/微调 Schema 组件还是生成沙箱微组件）
-  - 编写沙箱 HTML/CSS/JS 生成 Prompt（强约束复用注入的 Apple Liquid Glass CSS Tokens / `.sd-glass-*` 工具类与 `window.SmartDesktop` SDK，禁止硬编码纯色网页背景框）
-  - 编写生成代码静态审计器（拦截外链脚本、内联 `fetch`/`XMLHttpRequest`、`eval`、越权动作调用）
-- [ ] **M2-05｜扩展 SwiftUI 设置面板 AI 配置页**
-  - 配置模式切换、Gemini Key 与模型选择、本地模型协议/地址/模型名与一键「测试连接」按钮
+### 2.1 四通道 LLM 网关与安全存储（`SmartDesktopLLM`）
+- [x] **M2-01｜实现 Keychain 凭据存储与隐私脱敏器**
+  - 实现 `KeychainCredentialStore`（macOS `Security` 框架安全存 Google AI Studio API Key，绝不落盘明文、绝不下发 WebView）
+  - 实现 `PrivacyRedactor` 外发上下文脱敏器（主目录替换为 `~`、屏蔽 API Key/Bearer/密码模式与隐私域名黑名单）
+- [x] **M2-02｜实现四类统一 `LLMProvider`（`AntigravityCLI` / `CodexCLI` / `LocalLLM` / `GeminiAPI`）**
+  - `AntigravityCLIProvider`：独立空临时目录沙箱直调 `agy --output-format json --json-schema ... --print`，零 API Key 复用订阅
+  - `CodexCLIProvider`：独立空临时目录只读沙箱直调 `codex exec --ephemeral -s read-only --output-schema ... -o ...`，零 API Key 复用订阅
+  - `LocalLLMProvider`：支持 Ollama `/api/chat` + `/api/tags` 与 OpenAI 兼容 `/v1/chat/completions` + `/v1/models`，含健康检测与模型拉取
+  - `GeminiAPIProvider`：直连 Google AI Studio REST API（`x-goog-api-key` + Structured Outputs + Flash/Pro 双档）
+- [x] **M2-03｜实现四模式任务路由与容错降级（`LLMGateway`）**
+  - 支持 `hybrid`（默认零费混合）、`cli_only`、`local_only`、`cloud_only` 四模式动态热切换与自动降级链
+  - 实现结构化输出与沙箱审计失败最多 2 轮带错自修正重试机制
+- [x] **M2-04｜完善 Prompt 模板与安全静态审计器（`SmartDesktopLLM/Prompts/`）**
+  - 实现 `WidgetGenerationModels`、`PromptTemplateBuilder`（强约束复用 19 项 `--sd-*` Liquid Glass Tokens 与 `window.SmartDesktop` SDK）
+  - 实现 `SandboxCodeAuditor` 静态安全审计器（拦截 22 类外链/网络/`eval`/宿主逃逸/`run_shell`/越权动作与订阅）及 `CryptoKit.SHA256` 签名
+- [x] **M2-05｜扩展 SwiftUI 设置面板「AI 模型」配置页**
+  - 分段 Tab（「通用与感知」+「AI 模型」），支持路由模式、首选订阅 CLI + 自动路径探测、本地模型 URL/拉取模型列表、Keychain `SecureField` 密钥管理与一键「测试连接」实时健康面板
 
 ### 2.2 沙箱微组件运行时与 Smart Prompt Bar（`canvas/`）
-- [ ] **M2-06｜实现隔离沙箱微组件宿主（`canvas/src/widgets/sandbox/`）**
-  - 以 `sandbox="allow-scripts"` + 严苛 CSP `<meta>` 挂载 `srcdoc` 隔离 `iframe`
-  - 自动注入随 `theme.updated` 实时联动的 **Apple Liquid Glass** CSS Design Tokens、基础排版 reset 与 `.sd-glass-card` / `.sd-glass-pill` / `.sd-glass-inset` 玻璃工具类
-  - 实现轻量 `window.SmartDesktop` SDK 注入与 `postMessage` 双向转发（`subscribe`、`storage.get/set`、白名单 `action`），并执行画布与原生双重 `capabilities` 校验
-- [ ] **M2-07｜实现 Smart Prompt Bar 与组件对话微调（`canvas/src/features/prompt-bar/`）**
-  - 在 HUD 态底部展现极简需求输入条，展示实时 `planner.status`（思考中/生成中/落位/错误重试）
-  - 支持一句话新建小组件，生成后经 `LayoutSolver` 绕开所有锁定组件自动落位并平滑入场
-  - 支持在任意已有组件右键选择「微调需求」，保留 `user_prompt` 上下文增量迭代改版（若已锁定，仅在用户显式主动微调该组件时允许更新其内容，位置保持不动）
+- [x] **M2-06｜实现隔离沙箱微组件宿主（`canvas/src/widgets/sandbox/`）**
+  - `sandboxDocument.ts` & `SandboxWidgetHost.tsx`：严格 `sandbox="allow-scripts"` + `default-src 'none'; connect-src 'none'` CSP `<meta>` 挂载隔离 `iframe`
+  - 自动注入全量 19 项 `--sd-*` Apple Liquid Glass Token 与工具类，收到 `theme.updated` 免重载实时热更新
+  - 注入冻结版 `window.SmartDesktop` SDK，在宿主唯一信任边界执行 `event.source` + `channelToken` + `capabilities` 双重白名单校验
+- [x] **M2-07｜实现 Smart Prompt Bar 与组件对话微调（`canvas/src/features/prompt-bar/`）**
+  - 桌面常态保持零杂讯；HUD 底部展示 Apple Floating Pill Glass `SmartPromptBar`（自动聚焦、建议芯片、实时 `thinking`/`generating` 扫光进度与错误重试），专用 90s 长超时适配 CLI 推理
+  - 支持右键任意小组件点击「微调需求…」，保留 `userPrompt` 上下文增量原位更新（严格保持原坐标与 `locked` 状态不动），落实 `Escape` 五层关闭优先级链
 
 ### 2.3 M2 配套测试与验收
-- [ ] **M2-08｜补齐双模型集成测试与沙箱安全测试**
-  - `SmartDesktopLLMTests`：Mock HTTP Server 测试 Gemini / Ollama / OpenAI 兼容协议解析、JSON 修复重试、三模式路由与断网降级
-  - 沙箱安全测试：验证非法外网请求、读取宿主 DOM、调用未声明 `capabilities` 或伪造 `run_shell` 动作均被 100% 拦截
-- [ ] **M2-09｜补齐核心业务 E2E 测试（`tests/e2e/`）与视觉回归（`tests/visual/`）**
-  - E2E 场景 1：输入一句小需求 → 生成 Schema 组件与沙箱微组件并落位
-  - E2E 场景 2：锁定组件后触发多轮新增/重排 → 验证锁定组件坐标、尺寸、内容、存在性 100% 不变
-  - E2E 场景 3：手动拖拽未锁定组件触发自动上锁 → 解锁 → 收纳进抽屉 → 一键恢复
-  - 视觉测试：补齐沙箱微组件注入统一 Token 后的暗/亮主题视觉基线
-- [ ] **M2 阶段验收**：规范巡检 + 快速测试 + E2E + 视觉验收全绿；真机用 Gemini 与本地模型分别跑通一句话造组件。
+- [x] **M2-08｜补齐四通道 LLM 集成测试与沙箱安全攻防测试**
+  - `SmartDesktopLLMTests`（16/16）+ `BridgePromptRoutingTests`（3/3）：Mock 进程/HTTP/Keychain 覆盖全部 4 类 Provider、`PrivacyRedactor`、22 类沙箱攻击向量、4 模式路由/降级/2 轮自修正与绕锁落位
+  - `sandboxDocument.test.ts`（3/3）+ `sandboxAndPromptBar.test.tsx`（5/5）：覆盖伪造 `source`/`channelToken`/越权订阅/未声明 `storage`/`run_shell` 攻防拦截、免重载换肤与五层 `Escape` 链
+- [x] **M2-09｜补齐核心业务 E2E 测试（`tests/e2e/`）与可视化回归（`tests/visual/`）**
+  - `prompt-and-sandbox.e2e.spec.ts`（4/4）：覆盖 HUD 造 Schema & 沙箱倒计时组件、真 Chromium CSP/宿主隔离、多轮新需求下已锁定组件 100% 纹丝不动、右键微调原位保锁与纯净桌面红线
+  - `sandbox-and-prompt.visual.spec.ts`（3/3）：新增 `desktop-hud-prompt-bar.png`、`desktop-sandbox-light.png`、`desktop-sandbox-dark.png` 并刷新 `desktop-context-menu.png`，13 张全量视觉基线 100% 像素零漂移
+- [x] **M2 阶段验收**：`./scripts/check-standards.sh`（188 文件 0 违规）、`./scripts/test-fast.sh`（149/149）、`./scripts/test-e2e-visual.sh`（25/25）与 `./scripts/build-release.sh` 全部通过（全仓 174/174 全绿），真机 `SmartDesktop.app` 已启动运行。
 
 ---
 
