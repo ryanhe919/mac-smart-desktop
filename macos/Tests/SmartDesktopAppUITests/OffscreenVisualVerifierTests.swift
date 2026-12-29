@@ -1,15 +1,15 @@
-// 验证 OffscreenVisualVerifier 在真实 AppKit 离屏环境中快速出图防死锁及空资源目录短路降级。
+// 验证 OffscreenVisualVerifier 在真实 AppKit 离屏环境中快速出图防死锁、1x 轻量尺寸及空资源目录短路降级。
 import AppKit
 import Foundation
 import SmartDesktopApp
 import SmartDesktopCore
 import Testing
 
-/// 覆盖原生离屏渲染验证器真图捕获、二次复用提速、资源释放与无效目录立即降级的集成测试套件。
+/// 覆盖原生离屏渲染验证器 1x 真图捕获、双轨可见内容校验、二次复用提速与无效目录降级的集成测试套件。
 @Suite(.serialized)
 @MainActor
 struct OffscreenVisualVerifierTests {
-    /// 验证真实离屏 WKWebView 对五组件快照快速捕获标准 PNG 且二次复用无崩溃并正常释放。
+    /// 验证真实离屏 WKWebView 对五组件快照快速捕获 1x 轻量 PNG 且双轨卡片真实可见并可复用。
     @Test
     func offscreenVerifierCapturesRealPNGWithinBudgetAndReusesWebView() async throws {
         _ = NSApplication.shared
@@ -20,6 +20,7 @@ struct OffscreenVisualVerifierTests {
         let firstStart = Date()
         let firstResult = await verifier.verify(snapshot: snapshot)
         let firstElapsed = Date().timeIntervalSince(firstStart)
+        #expect(!snapshot.theme.reducedMotion)
         #expect(firstElapsed < AppUITestConstants.offscreenFirstVerifyMaxSeconds)
         try assertValidPNGCapture(firstResult)
 
@@ -48,7 +49,7 @@ struct OffscreenVisualVerifierTests {
         #expect(elapsed < AppUITestConstants.offscreenUnavailableMaxSeconds)
     }
 
-    /// 校验离屏捕获结果在实机环境返回非空标准 PNG，在无窗口服务 CI 环境容错空图。
+    /// 校验离屏捕获结果在实机环境返回 1x 标准轻量化 PNG 且左右轨道均渲染出可见卡片内容。
     private func assertValidPNGCapture(_ result: VisualCaptureResult) throws {
         let isHeadlessCI = ProcessInfo.processInfo.environment[AppUITestConstants.ciEnvironmentKey] != nil
         if isHeadlessCI && result.pngData == nil {
@@ -56,8 +57,35 @@ struct OffscreenVisualVerifierTests {
         }
         let pngData = try #require(result.pngData)
         #expect(pngData.count > AppUITestConstants.offscreenMinPNGBytes)
+        #expect(pngData.count < AppUITestConstants.offscreenMaxPNGBytes)
         let header = Array(pngData.prefix(AppUITestConstants.offscreenPNGMagicHeader.count))
         #expect(header == AppUITestConstants.offscreenPNGMagicHeader)
+        let bitmap = try #require(NSBitmapImageRep(data: pngData))
+        #expect(bitmap.pixelsWide == AppUITestConstants.offscreenExpectedPixelWidth)
+        #expect(bitmap.pixelsHigh == AppUITestConstants.offscreenExpectedPixelHeight)
+        let leftBright = countBrightSamples(in: bitmap, xRange: 0 ..< min(AppUITestConstants.offscreenLeftRailMaxX, bitmap.pixelsWide))
+        let rightStart = min(AppUITestConstants.offscreenRightRailMinX, bitmap.pixelsWide)
+        let rightBright = countBrightSamples(in: bitmap, xRange: rightStart ..< bitmap.pixelsWide)
+        #expect(leftBright >= AppUITestConstants.offscreenMinRailBrightSamples)
+        #expect(rightBright >= AppUITestConstants.offscreenMinRailBrightSamples)
+    }
+
+    /// 按固定步长抽样统计指定水平区域内高亮度前景像素数以确认离屏卡片并非透明或空白帧。
+    private func countBrightSamples(in bitmap: NSBitmapImageRep, xRange: Range<Int>) -> Int {
+        var count = 0
+        let step = AppUITestConstants.offscreenSampleStepPx
+        let threshold = AppUITestConstants.offscreenBrightPixelThreshold
+        for y in stride(from: 0, to: bitmap.pixelsHigh, by: step) {
+            for x in stride(from: xRange.lowerBound, to: xRange.upperBound, by: step) {
+                guard let rgb = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else {
+                    continue
+                }
+                if max(rgb.redComponent, max(rgb.greenComponent, rgb.blueComponent)) >= threshold {
+                    count += 1
+                }
+            }
+        }
+        return count
     }
 
     /// 从仓库共享契约夹具解码完整的五组件桌面状态快照。

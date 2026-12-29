@@ -265,4 +265,12 @@ export const BENTO_AI_TEST_CONSTANTS = {
   DESKTOP_OVERLAY_GENERATING_MSG: "正在离屏渲染并进行多模态视觉审校…", // 切回桌面态后顶部进度胶囊预期展示的离屏审校阶段文案
   DESKTOP_OVERLAY_ERROR_MSG: "AI 布局规划超时，请稍后重试", // 桌面常态顶部报错浮标预期展示的失败提示文案
   DESKTOP_OVERLAY_VERIFYING_STAGE: "2", // 离屏审校阶段在顶部状态胶囊上的预期阶段序号属性
+  MOCK_PRUNE_PROMPT: "移除多余的小组件", // Mock Bridge 触发清理收纳额外未锁定组件与重排的自然语言指令
+  MOCK_EXTRA_UNLOCKED_A_ID: "w-extra-unlocked-a", // 验证清理归档的首张额外未锁定自定义组件标识
+  MOCK_EXTRA_UNLOCKED_B_ID: "w-extra-unlocked-b", // 验证清理归档的次张额外未锁定自定义组件标识
+  MOCK_EXTRA_LOCKED_ANCHOR_ID: "w-extra-locked-anchor", // 验证清理时必须保留的额外已锁定锚点组件标识
+  MOCK_EXTRA_UNLOCKED_A_GRID: { x: 4, y: 0, w: 2, h: 2 }, // 首张额外未锁定测试组件初始网格坐标
+  MOCK_EXTRA_UNLOCKED_B_GRID: { x: 6, y: 0, w: 2, h: 2 }, // 次张额外未锁定测试组件初始网格坐标
+  MOCK_EXTRA_LOCKED_ANCHOR_GRID: { x: 4, y: 6, w: 2, h: 2 }, // 额外已锁定锚点测试组件初始网格坐标
+  MOCK_PRUNE_RETAINED_ACTIVE_COUNT: 6, // 清理两张额外未锁定组件后保留五张核心加一张锁定锚点的预期数量
 } as const;

@@ -156,6 +156,8 @@ export const EXPECTED_TOKEN_VALUES = {
   PILL_RADIUS: "9999px", // 胶囊圆角预期值
   RENDER_SURFACE_NATIVE: "native", // 真机原生玻璃融合通道标记值
   RENDER_SURFACE_MOCK: "mock", // 浏览器或降级清玻璃通道标记值
+  FORCE_MOCK_SURFACE_ATTR: "data-force-mock-surface", // 离屏审校阻断原生透明表面覆写的根节点数据属性名
+  FORCE_MOCK_SURFACE_TRUE: "true", // 启用离屏清玻璃表面锁定的布尔字符串标记值
 } as const;
 
 /** 浮层磨砂遮蔽层四个运行时变量在暗亮与降透明态下的预期精确值常量集合。 */

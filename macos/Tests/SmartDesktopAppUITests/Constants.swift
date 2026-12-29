@@ -173,6 +173,14 @@ enum AppUITestConstants {
     static let offscreenSecondVerifyMaxSeconds: TimeInterval = 3.0 // 复用离屏画布执行二次出图的最大允许耗时秒数
     static let offscreenUnavailableMaxSeconds: TimeInterval = 1.0 // 空资源目录短路返回不可用状态的最大允许耗时秒数
     static let offscreenMinPNGBytes: Int = 10_000 // 真实离屏画布截图 PNG 字节数的最低非空合理下限
+    static let offscreenMaxPNGBytes: Int = 1_500_000 // 离屏 1x 轻量化截图 PNG 体积上限字节数
+    static let offscreenExpectedPixelWidth: Int = 1_280 // 离屏 1x 轻量化截图预期像素宽度
+    static let offscreenExpectedPixelHeight: Int = 800 // 离屏 1x 轻量化截图预期像素高度
+    static let offscreenSampleStepPx: Int = 8 // 离屏真图抽样检测左右轨道可见卡片像素的采样步长
+    static let offscreenLeftRailMaxX: Int = 420 // 离屏真图抽样检测左侧轨道卡片的右边界像素
+    static let offscreenRightRailMinX: Int = 860 // 离屏真图抽样检测右侧轨道卡片的左边界像素
+    static let offscreenBrightPixelThreshold: CGFloat = 0.55 // 识别卡片玻璃内容而非纯暗背景的亮像素通道阈值
+    static let offscreenMinRailBrightSamples: Int = 15 // 单侧轨道有效渲染小组件时应至少命中的亮像素抽样数
     static let offscreenPNGMagicHeader: [UInt8] = [0x89, 0x50, 0x4E, 0x47] // 标准 PNG 文件头部四字节魔数签名
     static let offscreenEmptyDirPrefix: String = "smartdesktop-offscreen-empty-" // 无效空资源目录回归测试临时文件夹前缀
     static let ciEnvironmentKey: String = "CI" // 识别无窗口服务 CI 环境的标准环境变量键名

@@ -322,4 +322,28 @@ enum LLMTestConstants {
           {"widgetId":"w-leg-7","x":10,"y":5,"w":2,"h":3}
         ],"rationale":"flush 58-cell two-rail bento layout for 7 locked widgets"}
         """ // 七组件五十八格齐平双轨重排首轮达标候选 JSON 样本
+    static let pruneRedundantPrompt: String = "移除多余的小组件" // 触发清理收纳重复小组件意图的自然语言指令样本
+    static let duplicateNoteWidgetId: String = "w-dup-quick-note" // 端到端清理归档测试注入的重复便签组件标识
+    static let duplicateNoteWidgetTitle: String = "重复快捷便签" // 端到端清理归档测试注入的重复便签标题
+    static let duplicateNoteUserPrompt: String = "新建一个临时重复便签用于测试去重" // 重复便签组件的原始来源提示词
+    static let pruneArchiveRequestId: String = "r-prune-archive" // 清理收纳多余小组件端到端测试请求标识
+    static let layoutPruneArchiveJSON: String = """
+        {"placements":[
+          {"widgetId":"w-project-pods","x":0,"y":0,"w":4,"h":3},
+          {"widgetId":"w-context-brief","x":0,"y":3,"w":4,"h":2},
+          {"widgetId":"w-dev-ports","x":8,"y":0,"w":4,"h":2},
+          {"widgetId":"w-inbox-dock","x":8,"y":2,"w":2,"h":2},
+          {"widgetId":"w-quick-note","x":10,"y":2,"w":2,"h":2}
+        ],"archiveWidgetIds":["w-dup-quick-note"],"rationale":"archive duplicate quick note"}
+        """ // 归档重复便签并保留五张黄金 Bento 坐标的布局提案 JSON 样本
+    static let budgetAtBoundaryMs: Int = 70_000 // 恰好等于七十秒精修耗时阈值不应熔断的毫秒边界值
+    static let budgetOverThresholdMs: Int = 71_500 // 超过七十秒精修耗时阈值的熔断触发测试毫秒值
+    static let budgetClockStepSeconds: TimeInterval = 40.0 // 驱动单轮审校后跨越七十秒熔断预算的步进时钟步长秒数
+    static let budgetSkipRequestId: String = "r-budget-skip" // 无 P0 DOM 缺陷超时跳过次轮测试请求标识
+    static let budgetP0KeepRequestId: String = "r-budget-p0-keep" // 存在 P0 DOM 裁切缺陷超时仍精修测试请求标识
+    static let widgetBudgetSkipRequestId: String = "r-widget-budget-skip" // 单组件超时无硬缺陷熔断跳过次轮测试请求标识
+    static let widgetBudgetP0RequestId: String = "r-widget-budget-p0" // 单组件超时但命中裁切硬缺陷坚持次轮测试请求标识
+    static let expectedPrunedActiveCount: Int = 5 // 清理重复便签后预期保留的五张核心活跃组件总数
+    static let expectedPromptTemplateSnippet: String = "template=quick_note" // 布局提示词应携带声明式模板标识的预期片段
+    static let expectedPromptModeSnippet: String = "renderMode=schema" // 布局提示词应携带渲染模式字段的预期片段
 }

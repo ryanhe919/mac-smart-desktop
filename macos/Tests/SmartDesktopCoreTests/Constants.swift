@@ -276,4 +276,10 @@ enum CoreTestConstants {
     static let legacyExpandedCells: Int = 60 // 撑大单张卡片后触发超存量预算硬阻断的占地格数
     static let legacyBottomRowY: Int = 5 // 七组件存量双轨底部组件起始行坐标
     static let legacyTallCardHeight: Int = 3 // 七组件存量右轨末张便签凑满五十八格的网格高度
+    static let archiveSQLiteDirPrefix: String = "smartdesktop-ai-archive-test-" // AI 清理归档 SQLite 持久化测试临时目录前缀
+    static let archiveSQLiteFileName: String = "ai-archive.db" // AI 清理归档持久化测试数据库文件名
+    static let archiveUpdatedAtMs: Int64 = 1_798_525_000_000 // AI 清理归档原子提交使用的目标毫秒时间戳
+    static let archiveUnknownWidgetId: String = "w-ghost-missing" // 应被安全归档筛选静默忽略的不存在组件标识
+    static let archiveExpectedRetainedAfterTwoArchived: Int = 3 // 五组件中归档两张后的预期活跃组件数量
+    static let archiveExpectedArchivedAfterTwoArchived: Int = 2 // 归档两张合法活跃组件后的预期历史收纳数量
 }

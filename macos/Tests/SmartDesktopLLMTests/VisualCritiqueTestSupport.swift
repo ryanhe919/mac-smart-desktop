@@ -167,22 +167,38 @@ final class TaskScriptedProvider: LLMProvider, @unchecked Sendable {
 final class ScriptedVisualVerifier: VisualVerifying, @unchecked Sendable {
     private let lock = NSLock()
     private var results: [VisualCaptureResult]
+    private let dynamicBuilder: (@Sendable (StateSnapshot, Int) -> VisualCaptureResult)?
     private var snapshots: [StateSnapshot] = []
 
     /// 使用按序消费的离屏捕获结果数组初始化测试验证器。
     init(results: [VisualCaptureResult]) {
         self.results = results
+        dynamicBuilder = nil
+    }
+
+    /// 使用按当前快照与调用序号动态产出结果的闭包初始化测试验证器。
+    init(builder: @escaping @Sendable (StateSnapshot, Int) -> VisualCaptureResult) {
+        results = []
+        dynamicBuilder = builder
     }
 
     /// 记录待审校快照并弹出下一条模拟捕获结果。
     func verify(snapshot: StateSnapshot) async -> VisualCaptureResult {
-        lock.withLock {
+        let (callIndex, scripted) = lock.withLock { () -> (Int, VisualCaptureResult?) in
+            let index = snapshots.count
             snapshots.append(snapshot)
-            guard !results.isEmpty else {
-                return .unavailable
+            if dynamicBuilder != nil {
+                return (index, nil)
             }
-            return results.count == 1 ? results[0] : results.removeFirst()
+            guard !results.isEmpty else {
+                return (index, .unavailable)
+            }
+            return (index, results.count == 1 ? results[0] : results.removeFirst())
         }
+        if let dynamicBuilder {
+            return dynamicBuilder(snapshot, callIndex)
+        }
+        return scripted ?? .unavailable
     }
 
     /// 返回迄今接收到的离屏审校快照次数。
@@ -199,6 +215,30 @@ final class ReviewStatusCollector {
     /// 追加单条规划器阶段状态载荷。
     func append(_ status: PlannerStatusPayload) {
         events.append(status)
+    }
+}
+
+/// 每次读取当前时间固定递增步长秒数以确定性模拟超时熔断的测试时钟。
+final class IncrementingTestClock: ClockProtocol, @unchecked Sendable {
+    private let lock = NSLock()
+    private let startSeconds: TimeInterval
+    private let stepSeconds: TimeInterval
+    private var tickCount = 0
+
+    /// 使用起始秒数与单次采样递增值初始化步进测试时钟。
+    init(startSeconds: TimeInterval, stepSeconds: TimeInterval) {
+        self.startSeconds = startSeconds
+        self.stepSeconds = stepSeconds
+    }
+
+    /// 返回当前递进时刻并推进内部采样计数。
+    func now() -> Date {
+        let current = lock.withLock { () -> TimeInterval in
+            let value = startSeconds + TimeInterval(tickCount) * stepSeconds
+            tickCount += 1
+            return value
+        }
+        return Date(timeIntervalSince1970: current)
     }
 }
 

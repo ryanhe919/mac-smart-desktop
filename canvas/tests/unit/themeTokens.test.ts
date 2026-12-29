@@ -52,6 +52,7 @@ function resetRootElement(): void {
   document.documentElement.removeAttribute("data-reduced-transparency");
   document.documentElement.removeAttribute("data-reduced-motion");
   document.documentElement.removeAttribute("data-render-surface");
+  document.documentElement.removeAttribute(EXPECTED_TOKEN_VALUES.FORCE_MOCK_SURFACE_ATTR);
 }
 
 /** 校验浮层磨砂遮蔽四项运行时变量与十九项契约变量同步写入根节点且契约零漂移。 */
@@ -240,5 +241,20 @@ describe("resolveLiquidGlassTokens", () => {
     for (const item of OVERLAY_SHIELD_SCENARIOS) {
       assertOverlayShieldAndContractTokens(item.theme, item.mode, item.surface, item.overlay);
     }
+  });
+
+  it("keeps renderSurface as mock when forceMockSurface is true in native mode and restores native after removal", () => {
+    const root = document.documentElement;
+    root.dataset.forceMockSurface = EXPECTED_TOKEN_VALUES.FORCE_MOCK_SURFACE_TRUE;
+
+    applyThemeTokensToRoot(THEME_TEST_CASES.DARK_DARK, root, "native");
+    expect(root.dataset.renderSurface).toBe(EXPECTED_TOKEN_VALUES.RENDER_SURFACE_MOCK);
+
+    applyThemeTokensToRoot(THEME_TEST_CASES.LIGHT_LIGHT, root, "native");
+    expect(root.dataset.renderSurface).toBe(EXPECTED_TOKEN_VALUES.RENDER_SURFACE_MOCK);
+
+    delete root.dataset.forceMockSurface;
+    applyThemeTokensToRoot(THEME_TEST_CASES.DARK_DARK, root, "native");
+    expect(root.dataset.renderSurface).toBe(EXPECTED_TOKEN_VALUES.RENDER_SURFACE_NATIVE);
   });
 });
