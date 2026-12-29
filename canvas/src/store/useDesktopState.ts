@@ -52,6 +52,7 @@ export interface DesktopStateHandle {
   promptErrorMessage: string | null;
   openPromptForWidget(widgetId: string): void;
   closePromptTweak(): void;
+  clearPromptError(): void;
   submitPrompt(prompt: string, targetWidgetId?: string): Promise<boolean>;
   toggleWidgetLock(widgetId: string): Promise<void>;
   updateWidgetPlacement(widgetId: string, grid: GridRect, locked: boolean): Promise<void>;
@@ -302,6 +303,11 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     setSnapshot(clearStalePlannerError);
   }, []);
 
+  const clearPromptError = useCallback((): void => {
+    setPromptErrorMessage(null);
+    setSnapshot(clearStalePlannerError);
+  }, []);
+
   const layoutMutations = useWidgetLayoutMutations({
     client,
     snapshot,
@@ -342,6 +348,7 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     promptErrorMessage,
     openPromptForWidget,
     closePromptTweak,
+    clearPromptError,
     submitPrompt,
     ...layoutMutations,
     ...interactionActions,

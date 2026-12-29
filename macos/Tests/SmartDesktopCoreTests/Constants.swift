@@ -271,4 +271,9 @@ enum CoreTestConstants {
     static let visualReviewProviderTag: String = "antigravity_cli" // 可视化审校诊断测试样本通道标识
     static let visualReviewSummaryPrefix: String = "visual-review-summary-" // 可视化审校诊断测试摘要前缀
     static let visualReviewRedactedHeader: String = "[Visual Reviews (20)]" // 脱敏诊断摘要中可视化审校分段标题预期值
+    static let legacyOverCoverageWidgetCount: Int = 7 // 多组件存量覆屏兼容测试构造的活跃组件总数
+    static let legacyOverCoverageCells: Int = 58 // 多组件存量覆屏基准桌面总占地格数
+    static let legacyExpandedCells: Int = 60 // 撑大单张卡片后触发超存量预算硬阻断的占地格数
+    static let legacyBottomRowY: Int = 5 // 七组件存量双轨底部组件起始行坐标
+    static let legacyTallCardHeight: Int = 3 // 七组件存量右轨末张便签凑满五十八格的网格高度
 }

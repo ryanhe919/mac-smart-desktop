@@ -1,69 +1,149 @@
-// 扩展 OffscreenVisualVerifier 实现候选快照注入、模拟壁纸背景、DOM 体检与真图捕获。
+// 扩展 OffscreenVisualVerifier 实现全流程超时受控的快照注入、渲染轮询、DOM 体检与真图捕获。
 import AppKit
 import Foundation
 import OSLog
 import SmartDesktopCore
 import WebKit
 
-/// 为 OffscreenVisualVerifier 扩展快照投递、离屏渲染等待、DOM 体检与 PNG 编码能力。
+/// 为 OffscreenVisualVerifier 扩展受超时守卫的快照注入、渲染等待、DOM 体检与 PNG 编码能力。
 extension OffscreenVisualVerifier {
-    /// 通过既有 state.snapshot Bridge 事件将候选快照注入离屏画布。
+    /// 顺序执行候选快照注入、壁纸着色、非阻塞挂载等待、DOM 体检与 PNG 真图捕获。
+    func executeCapturePipeline(
+        snapshot: StateSnapshot,
+        webView: WKWebView,
+        startMs: Int64,
+        loadMs: Int
+    ) async -> VisualCaptureResult {
+        let injectStartMs = clock.nowTimestampMs()
+        let injected = await injectCandidateSnapshot(snapshot, into: webView, timestampMs: startMs, startMs: startMs)
+        guard injected else {
+            return makeDegradedResult(stage: "inject", startMs: startMs)
+        }
+        let styled = await applyOffscreenWallpaper(theme: snapshot.theme, to: webView, startMs: startMs)
+        guard styled else {
+            return makeDegradedResult(stage: "wallpaper", startMs: startMs)
+        }
+        let injectMs = elapsedMs(since: injectStartMs)
+        let settled = await waitForRenderSettle(
+            on: webView,
+            expectWidgets: !snapshot.widgets.isEmpty,
+            startMs: startMs
+        )
+        guard settled else {
+            return makeDegradedResult(stage: "settle", startMs: startMs)
+        }
+        guard let domIssues = await inspectDOMIssues(on: webView, startMs: startMs) else {
+            return makeDegradedResult(stage: "dom_inspect", startMs: startMs)
+        }
+        let pngData = await capturePNG(on: webView, startMs: startMs)
+        let totalMs = elapsedMs(since: startMs)
+        logCaptureMetrics(
+            widgetsCount: snapshot.widgets.count,
+            loadMs: loadMs,
+            injectMs: injectMs,
+            domIssuesCount: domIssues.count,
+            pngBytes: pngData?.count ?? 0,
+            totalMs: totalMs
+        )
+        return VisualCaptureResult(pngData: pngData, domIssues: domIssues, captureLatencyMs: totalMs)
+    }
+
+    /// 通过既有 state.snapshot Bridge 事件将候选快照注入离屏画布并施加单步硬超时。
     func injectCandidateSnapshot(
         _ snapshot: StateSnapshot,
         into webView: WKWebView,
-        timestampMs: Int64
-    ) async {
+        timestampMs: Int64,
+        startMs: Int64
+    ) async -> Bool {
         guard let event = try? BridgeEvent.make(topic: .stateSnapshot, payload: snapshot, ts: timestampMs),
               let data = try? encoder.encode(event),
               let json = String(data: data, encoding: .utf8) else {
-            return
+            return false
         }
-        let script = BridgeRouter.makeDispatchScript(forJSON: json)
-        _ = try? await webView.evaluateJavaScript(script)
+        let script = "\(BridgeRouter.makeDispatchScript(forJSON: json));true"
+        return await evaluateBoolScript(
+            script,
+            on: webView,
+            maxStepMs: AppConstants.offscreenScriptTimeoutMs,
+            startMs: startMs
+        )
     }
 
     /// 按当前主题与壁纸明暗向离屏画布设置模拟渐变壁纸并开启清玻璃表面渲染。
-    func applyOffscreenWallpaper(theme: ThemeState, to webView: WKWebView) async {
+    func applyOffscreenWallpaper(theme: ThemeState, to webView: WKWebView, startMs: Int64) async -> Bool {
         let gradient = wallpaperGradient(for: theme)
         let script = """
             (function(){
               document.documentElement.dataset.renderSurface='mock';
               document.documentElement.style.background='\(gradient)';
               document.body.style.background='\(gradient)';
+              return true;
             })()
             """
-        _ = try? await webView.evaluateJavaScript(script)
-    }
-
-    /// 等待两帧浏览器重排与短暂沙箱挂载窗口确保渲染稳定。
-    func waitForRenderSettle(on webView: WKWebView) async {
-        _ = try? await webView.callAsyncJavaScript(
-            "return await \(AppConstants.offscreenWaitTwoFramesScript);",
-            arguments: [:],
-            in: nil,
-            contentWorld: .page
+        return await evaluateBoolScript(
+            script,
+            on: webView,
+            maxStepMs: AppConstants.offscreenScriptTimeoutMs,
+            startMs: startMs
         )
-        let settleNanos = AppConstants.offscreenSettleDelayMs * AppConstants.nanosecondsPerMillisecond
-        try? await Task.sleep(nanoseconds: settleNanos)
     }
 
-    /// 在离屏画布执行 DOM 视觉体检脚本并在单一边界解码为强类型缺陷数组。
-    func inspectDOMIssues(on webView: WKWebView) async -> [DOMVisualIssue] {
-        do {
-            let raw = try await webView.evaluateJavaScript(AppConstants.offscreenDOMInspectScript)
-            guard let json = raw as? String,
-                  let data = json.data(using: .utf8) else {
-                return []
+    /// 基于纯 setTimeout 轮询等待组件节点真实挂载稳定，完全脱离 requestAnimationFrame 且带 Swift 硬超时。
+    func waitForRenderSettle(on webView: WKWebView, expectWidgets: Bool, startMs: Int64) async -> Bool {
+        guard let timeoutMs = remainingStepTimeoutMs(
+            maxStepMs: AppConstants.offscreenSettleTimeoutMs,
+            startMs: startMs
+        ) else {
+            return false
+        }
+        let arguments: [String: Any] = [
+            AppConstants.offscreenArgExpectWidgets: expectWidgets,
+            AppConstants.offscreenArgMaxWaitMs: AppConstants.offscreenSettleMaxWaitMs,
+            AppConstants.offscreenArgPollIntervalMs: AppConstants.offscreenSettlePollIntervalMs,
+            AppConstants.offscreenArgExtraDelayMs: AppConstants.offscreenSettleExtraDelayMs,
+        ]
+        return await runWithTimeout(timeoutMs: timeoutMs, fallback: false) { [weak self] finish in
+            webView.callAsyncJavaScript(
+                AppConstants.offscreenWaitSettleScript,
+                arguments: arguments,
+                in: nil,
+                in: .page
+            ) { result in
+                let outcome = Self.extractAsyncBoolOutcome(result)
+                Task { @MainActor [weak self] in
+                    if let reason = outcome.errorReason {
+                        self?.logger.warning("Offscreen settle script failed: \(reason, privacy: .public)")
+                    }
+                    finish(outcome.settled)
+                }
             }
-            return (try? decoder.decode([DOMVisualIssue].self, from: data)) ?? []
-        } catch {
-            logger.debug("Offscreen DOM inspection note: \(error.localizedDescription, privacy: .public)")
-            return []
         }
     }
 
-    /// 调用 WKWebView 离屏快照接口捕获真实画面并附带短超时保护返回 PNG 字节数据。
-    func capturePNG(on webView: WKWebView) async -> Data? {
+    /// 在离屏画布执行受超时守卫的 DOM 视觉体检脚本并在单一边界解码为强类型缺陷数组。
+    func inspectDOMIssues(on webView: WKWebView, startMs: Int64) async -> [DOMVisualIssue]? {
+        guard let json = await evaluateStringScript(
+            AppConstants.offscreenDOMInspectScript,
+            on: webView,
+            maxStepMs: AppConstants.offscreenScriptTimeoutMs,
+            startMs: startMs
+        ) else {
+            return nil
+        }
+        guard let data = json.data(using: .utf8) else {
+            return []
+        }
+        return (try? decoder.decode([DOMVisualIssue].self, from: data)) ?? []
+    }
+
+    /// 调用 WKWebView 离屏快照接口捕获真实画面并附带单步与总预算双超时保护返回 PNG 字节数据。
+    func capturePNG(on webView: WKWebView, startMs: Int64) async -> Data? {
+        guard let timeoutMs = remainingStepTimeoutMs(
+            maxStepMs: AppConstants.offscreenSnapshotTimeoutMs,
+            startMs: startMs
+        ) else {
+            return nil
+        }
         let config = WKSnapshotConfiguration()
         config.rect = CGRect(
             x: 0,
@@ -71,35 +151,103 @@ extension OffscreenVisualVerifier {
             width: AppConstants.offscreenVerifierWidth,
             height: AppConstants.offscreenVerifierHeight
         )
-        return await withCheckedContinuation { continuation in
-            resolveSnapshotWait(with: nil)
-            snapshotContinuation = continuation
-            webView.takeSnapshot(with: config) { [weak self] image, error in
+        return await runWithTimeout(timeoutMs: timeoutMs, fallback: nil) { [weak self] finish in
+            webView.takeSnapshot(with: config) { image, error in
+                let reason = error?.localizedDescription
+                let encoded = image.flatMap { Self.encodePNGData(from: $0) }
                 Task { @MainActor [weak self] in
-                    self?.finishSnapshotCapture(image: image, error: error)
+                    if let reason {
+                        self?.logger.warning("Offscreen WKWebView snapshot failed: \(reason, privacy: .public)")
+                    }
+                    finish(encoded)
                 }
-            }
-            Task { @MainActor [weak self] in
-                let nanos = AppConstants.offscreenSnapshotTimeoutMs * AppConstants.nanosecondsPerMillisecond
-                try? await Task.sleep(nanoseconds: nanos)
-                self?.resolveSnapshotWait(with: nil)
             }
         }
     }
 
-    /// 处理离屏截图异步回调并将图像编码为 PNG 字节后唤醒等待协程。
-    private func finishSnapshotCapture(image: NSImage?, error: (any Error)?) {
-        if let error {
-            let reason = error.localizedDescription
-            logger.warning("Offscreen WKWebView snapshot failed: \(reason, privacy: .public)")
-            resolveSnapshotWait(with: nil)
-            return
+    /// 以有界超时执行无返回值 JS 脚本并返回是否执行成功。
+    private func evaluateBoolScript(
+        _ script: String,
+        on webView: WKWebView,
+        maxStepMs: UInt64,
+        startMs: Int64
+    ) async -> Bool {
+        guard let timeoutMs = remainingStepTimeoutMs(maxStepMs: maxStepMs, startMs: startMs) else {
+            return false
         }
-        resolveSnapshotWait(with: image.flatMap { encodePNGData(from: $0) })
+        return await runWithTimeout(timeoutMs: timeoutMs, fallback: false) { [weak self] finish in
+            webView.evaluateJavaScript(script) { _, error in
+                let reason = error?.localizedDescription
+                let succeeded = reason == nil
+                Task { @MainActor [weak self] in
+                    if let reason {
+                        self?.logger.warning("Offscreen JS execution failed: \(reason, privacy: .public)")
+                    }
+                    finish(succeeded)
+                }
+            }
+        }
+    }
+
+    /// 以有界超时执行返回字符串的 JS 脚本，执行失败或超时时返回空值。
+    private func evaluateStringScript(
+        _ script: String,
+        on webView: WKWebView,
+        maxStepMs: UInt64,
+        startMs: Int64
+    ) async -> String? {
+        guard let timeoutMs = remainingStepTimeoutMs(maxStepMs: maxStepMs, startMs: startMs) else {
+            return nil
+        }
+        return await runWithTimeout(timeoutMs: timeoutMs, fallback: nil) { [weak self] finish in
+            webView.evaluateJavaScript(script) { raw, error in
+                let reason = error?.localizedDescription
+                let text = raw as? String
+                Task { @MainActor [weak self] in
+                    if let reason {
+                        self?.logger.warning("Offscreen JS string query failed: \(reason, privacy: .public)")
+                    }
+                    finish(text)
+                }
+            }
+        }
+    }
+
+    /// 输出单次离屏渲染验证的阶段耗时、DOM 缺陷数与截图字节数结构化日志。
+    private func logCaptureMetrics(
+        widgetsCount: Int,
+        loadMs: Int,
+        injectMs: Int,
+        domIssuesCount: Int,
+        pngBytes: Int,
+        totalMs: Int
+    ) {
+        logger.info(
+            """
+            Offscreen verify completed: widgets=\(widgetsCount, privacy: .public) \
+            loadMs=\(loadMs, privacy: .public) \
+            injectMs=\(injectMs, privacy: .public) \
+            domIssues=\(domIssuesCount, privacy: .public) \
+            pngBytes=\(pngBytes, privacy: .public) \
+            totalMs=\(totalMs, privacy: .public)
+            """
+        )
+    }
+
+    /// 从异步 JS 回调结果中提取可跨并发域传递的布尔状态与可选错误说明。
+    private nonisolated static func extractAsyncBoolOutcome(
+        _ result: Result<Any, any Error>
+    ) -> (settled: Bool, errorReason: String?) {
+        switch result {
+        case .success(let value):
+            ((value as? Bool) ?? false, nil)
+        case .failure(let error):
+            (false, error.localizedDescription)
+        }
     }
 
     /// 将 AppKit NSImage 无损编码为标准 PNG 字节数据。
-    private func encodePNGData(from image: NSImage) -> Data? {
+    private nonisolated static func encodePNGData(from image: NSImage) -> Data? {
         guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             return nil
         }

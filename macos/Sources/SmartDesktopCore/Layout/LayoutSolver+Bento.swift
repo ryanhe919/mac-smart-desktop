@@ -13,6 +13,7 @@ extension LayoutSolver {
         guard !active.isEmpty else {
             return [:]
         }
+        let originalArea = active.reduce(0) { $0 + $1.grid.w * $1.grid.h }
         let baseline = Dictionary(uniqueKeysWithValues: active.map { ($0.id, $0.grid) })
         let byArea = packBentoCandidate(
             grid: grid,
@@ -27,7 +28,12 @@ extension LayoutSolver {
             sortByAreaFirst: false
         )
         let candidates = [baseline, byArea, byPriority].compactMap { $0 }
-        return pickHighestAestheticCandidate(candidates, grid: grid, active: active)
+        return pickHighestAestheticCandidate(
+            candidates,
+            grid: grid,
+            active: active,
+            maxAllowedAreaOverride: originalArea
+        )
     }
 
     /// 计算候选矩形与已有活跃组件共享轨道边缘及上下左右无缝贴合的 Bento 齐平加分。
@@ -193,7 +199,8 @@ extension LayoutSolver {
     private func pickHighestAestheticCandidate(
         _ candidates: [[String: GridRect]],
         grid: GridConfig,
-        active: [WidgetInstance]
+        active: [WidgetInstance],
+        maxAllowedAreaOverride: Int
     ) -> [String: GridRect] {
         let evaluator = LayoutAestheticEvaluator()
         var best = candidates.first ?? [:]
@@ -207,7 +214,11 @@ extension LayoutSolver {
                 }
                 return copy
             }
-            let report = evaluator.evaluate(grid: grid, widgets: simulated)
+            let report = evaluator.evaluate(
+                grid: grid,
+                widgets: simulated,
+                maxAllowedAreaOverride: maxAllowedAreaOverride
+            )
             let isBetter = (report.passed && !bestPassed)
                 || (report.passed == bestPassed && report.overallScore > bestScore)
             if isBetter {

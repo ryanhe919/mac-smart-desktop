@@ -161,4 +161,14 @@ enum AppUITestConstants {
     static let expectedPromptEnvelopeCount: Int = 4 // 三条 planner.status 事件加一条最终响应的预期消息总数
     static let asyncPollMaxIterations: Int = 100 // 等待异步 Bridge 响应落盘的最大轮询次数
     static let asyncPollStepNanoseconds: UInt64 = 5_000_000 // 单次轮询异步 Bridge 响应的间隔纳秒数
+
+    static let offscreenFixtureRelativePath: String = "shared/fixtures/desktop-snapshot.fixture.json" // 离屏出图测试加载的五组件共享夹具相对路径
+    static let offscreenExpectedWidgetCount: Int = 5 // 离屏出图测试快照预期的活跃桌面组件数量
+    static let offscreenFirstVerifyMaxSeconds: TimeInterval = 5.0 // 首次离屏加载渲染并出图的最大允许耗时秒数
+    static let offscreenSecondVerifyMaxSeconds: TimeInterval = 3.0 // 复用离屏画布执行二次出图的最大允许耗时秒数
+    static let offscreenUnavailableMaxSeconds: TimeInterval = 1.0 // 空资源目录短路返回不可用状态的最大允许耗时秒数
+    static let offscreenMinPNGBytes: Int = 10_000 // 真实离屏画布截图 PNG 字节数的最低非空合理下限
+    static let offscreenPNGMagicHeader: [UInt8] = [0x89, 0x50, 0x4E, 0x47] // 标准 PNG 文件头部四字节魔数签名
+    static let offscreenEmptyDirPrefix: String = "smartdesktop-offscreen-empty-" // 无效空资源目录回归测试临时文件夹前缀
+    static let ciEnvironmentKey: String = "CI" // 识别无窗口服务 CI 环境的标准环境变量键名
 }

@@ -245,6 +245,48 @@ struct VisualCritiqueAndAILayoutTests {
         #expect(protectedRes.snapshot.widgets.first { $0.id == M1SeedConstants.quickNoteId }?.grid == noteBefore.grid)
     }
 
+    /// 验证七组件五十八格全锁桌面重排时突破六十五分限制并在首轮达标收敛同时完整保留锁态。
+    @Test
+    @MainActor
+    func aiLayoutDesignServiceBreaksSixtyFiveCapAndConvergesRoundOneOnSevenLockedDesktop() async throws {
+        let stateService = try makeSevenLockedLegacyStateService()
+        let initial = stateService.currentSnapshot().widgets
+        #expect(initial.count == LLMTestConstants.sevenLockedWidgetCount)
+        #expect(initial.allSatisfy { $0.locked })
+        #expect(initial.reduce(0) { $0 + $1.grid.w * $1.grid.h } == LLMTestConstants.sevenLockedLegacyCells)
+
+        let provider = TaskScriptedProvider(
+            id: LLMConstants.providerIdAntigravity,
+            queues: [.layoutPlan: [.success(LLMTestConstants.sevenLockedTidyJSON)]]
+        )
+        let gateway = makeCLIOnlyGateway(primary: provider)
+        let diagnostics = DiagnosticsRecorder()
+        let service = AILayoutDesignService(
+            store: stateService,
+            gateway: gateway,
+            critiqueService: VisualCritiqueService(gateway: gateway, visualVerifier: nil),
+            diagnosticsRecorder: diagnostics
+        )
+        let collector = ReviewStatusCollector()
+        let result = try await service.designLayout(
+            requestId: LLMTestConstants.sevenLockedRequestId,
+            prompt: LLMTestConstants.layoutGentleTidyPrompt,
+            onStatus: { collector.append($0) }
+        )
+
+        let review = try #require(diagnostics.snapshot().visualReviews.last)
+        #expect(review.rounds == 1)
+        #expect(review.passed)
+        #expect(review.geometryScore > CoreConstants.aestheticHardBlockerScoreCap)
+        #expect(review.overallScore >= CoreConstants.aestheticPassThreshold)
+        #expect(provider.requests().filter { $0.taskKind == .layoutPlan }.count == 1)
+        #expect(result.snapshot.widgets.count == LLMTestConstants.sevenLockedWidgetCount)
+        #expect(result.snapshot.widgets.allSatisfy { $0.locked })
+        #expect(result.snapshot.widgets.first { $0.id == LLMTestConstants.sevenLockedSecondLeftId }?.grid == GridRect(x: 0, y: 3, w: 4, h: 2))
+        #expect(result.snapshot.widgets.first { $0.id == LLMTestConstants.sevenLockedSecondRightId }?.grid == GridRect(x: 8, y: 3, w: 4, h: 2))
+        #expect(collector.events.last?.state == .ready)
+    }
+
     /// 验证单组件新建检出裁切缺陷时触发一轮视觉自精修并强制二次 SandboxCodeAuditor 审计。
     @Test
     @MainActor

@@ -201,3 +201,44 @@ final class ReviewStatusCollector {
         events.append(status)
     }
 }
+
+/// 构造包含七张全锁活跃组件且总占地五十八格的错位存量桌面状态服务测试夹具。
+@MainActor
+func makeSevenLockedLegacyStateService() throws -> DesktopStateService {
+    let database = try SQLiteDatabase.inMemory()
+    let repo = WidgetRepository(database: database)
+    let specs: [(String, GridRect, SchemaSpec)] = [
+        ("w-leg-1", GridRect(x: 0, y: 0, w: 4, h: 3), .projectPods(ProjectPodsConfig(maxItems: 4, showGitDiff: true, showPorts: true, showITermBadge: true, actions: []))),
+        ("w-leg-2", GridRect(x: 1, y: 3, w: 4, h: 2), .contextBrief(ContextBriefConfig(maxWorkstreams: 3, showRefreshButton: true))),
+        ("w-leg-3", GridRect(x: 0, y: 5, w: 4, h: 2), .devPorts(DevPortsConfig(maxItems: 5, showFramework: true, showProjectLink: true, actions: []))),
+        ("w-leg-4", GridRect(x: 8, y: 0, w: 4, h: 3), .devPorts(DevPortsConfig(maxItems: 5, showFramework: true, showProjectLink: true, actions: []))),
+        ("w-leg-5", GridRect(x: 7, y: 3, w: 4, h: 2), .contextBrief(ContextBriefConfig(maxWorkstreams: 3, showRefreshButton: true))),
+        ("w-leg-6", GridRect(x: 8, y: 5, w: 2, h: 2), .inboxDock(InboxDockConfig(maxItems: 4, kinds: [.download, .screenshot], showThumbnails: true, actions: []))),
+        ("w-leg-7", GridRect(x: 10, y: 5, w: 2, h: 3), .quickNote(QuickNoteConfig(placeholder: "note", monospace: true, copyable: true))),
+    ]
+    let widgets = specs.map { id, rect, spec in
+        WidgetInstance(
+            id: id,
+            title: id,
+            source: .auto,
+            status: .active,
+            locked: true,
+            sizeHint: LayoutSolver.inferredSizeHint(for: rect),
+            grid: rect,
+            priorityScore: LLMTestConstants.fullLockPriority,
+            userPrompt: nil,
+            capabilities: WidgetCapabilities(subscriptions: [], actions: [], storage: false),
+            state: [:],
+            version: LLMTestConstants.initialWidgetVersion,
+            createdAt: LLMTestConstants.auditTimestampMs,
+            updatedAt: LLMTestConstants.auditTimestampMs,
+            lastInteractedAt: LLMTestConstants.auditTimestampMs,
+            payload: .schema(spec)
+        )
+    }
+    try repo.upsertBatch(widgets)
+    guard let utc = TimeZone(identifier: LLMTestConstants.utcTimeZoneIdentifier) else {
+        throw SmartDesktopError.internalError("Missing UTC timezone")
+    }
+    return try DesktopStateService(database: database, timeZoneProvider: { utc })
+}

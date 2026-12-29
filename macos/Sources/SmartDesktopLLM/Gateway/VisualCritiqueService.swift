@@ -8,39 +8,40 @@ public final class VisualCritiqueService: Sendable {
     private let gateway: LLMGateway
     private let visualVerifier: (any VisualVerifying)?
     private let evaluator: LayoutAestheticEvaluator
+    private let clock: any ClockProtocol
     private let logger = AppLogger.logger(for: .llm)
 
-    /// 使用大模型网关、可选离屏渲染验证器与确定性美学评估器初始化可视化审校服务。
+    /// 使用大模型网关、可选离屏渲染验证器、确定性美学评估器与时钟初始化可视化审校服务。
     public init(
         gateway: LLMGateway,
         visualVerifier: (any VisualVerifying)? = nil,
-        evaluator: LayoutAestheticEvaluator = LayoutAestheticEvaluator()
+        evaluator: LayoutAestheticEvaluator = LayoutAestheticEvaluator(),
+        clock: any ClockProtocol = SystemClock()
     ) {
         self.gateway = gateway
         self.visualVerifier = visualVerifier
         self.evaluator = evaluator
+        self.clock = clock
     }
 
     /// 对候选桌面快照执行双层可视化审校并在多模态不可用时自动优雅降级。
     public func critique(
         snapshot: StateSnapshot,
         focusWidgetId: String? = nil,
-        round: Int = 1
+        round: Int = 1,
+        maxAllowedAreaOverride: Int? = nil
     ) async -> VisualCritiqueReport {
-        let geometry: LayoutAestheticReport
-        if let focusWidgetId {
-            geometry = evaluator.evaluateFocusedWidget(
-                grid: snapshot.grid,
-                widgets: snapshot.widgets,
-                focusWidgetId: focusWidgetId
-            )
-        } else {
-            geometry = evaluator.evaluate(grid: snapshot.grid, widgets: snapshot.widgets)
-        }
+        let startMs = clock.nowTimestampMs()
+        let geometry = evaluateGeometry(
+            snapshot: snapshot,
+            focusWidgetId: focusWidgetId,
+            maxAllowedAreaOverride: maxAllowedAreaOverride
+        )
         let capture = await captureOffscreen(snapshot: snapshot)
         let relevantDOMIssues = filterRelevantDOMIssues(capture.domIssues, focusWidgetId: focusWidgetId)
         let domDefects = relevantDOMIssues.map(makeDOMDefect)
         let geometryDefects = geometry.issues.map(makeGeometryDefect)
+        let visionStartMs = clock.nowTimestampMs()
         let visionOutcome = await requestVisionReviewIfAvailable(
             snapshot: snapshot,
             geometry: geometry,
@@ -48,7 +49,8 @@ public final class VisualCritiqueService: Sendable {
             pngData: capture.pngData,
             focusWidgetId: focusWidgetId
         )
-        return assembleReport(
+        let visionMs = elapsedMs(since: visionStartMs)
+        let report = assembleReport(
             geometry: geometry,
             domDefects: domDefects,
             geometryDefects: geometryDefects,
@@ -56,6 +58,14 @@ public final class VisualCritiqueService: Sendable {
             usedVerifier: visualVerifier != nil,
             round: round
         )
+        logCritiqueOutcome(
+            report: report,
+            capture: capture,
+            visionMs: visionMs,
+            totalMs: elapsedMs(since: startMs),
+            isFocused: focusWidgetId != nil
+        )
+        return report
     }
 
     /// 将审校报告中的评分与缺陷明细整理为可供大模型精修轮次直接消费的反馈文本。
@@ -71,6 +81,59 @@ public final class VisualCritiqueService: Sendable {
             }
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// 按整桌或聚焦单组件模式执行确定性五维美学评估并应用可选存量覆屏预算上限。
+    private func evaluateGeometry(
+        snapshot: StateSnapshot,
+        focusWidgetId: String?,
+        maxAllowedAreaOverride: Int?
+    ) -> LayoutAestheticReport {
+        if let focusWidgetId {
+            return evaluator.evaluateFocusedWidget(
+                grid: snapshot.grid,
+                widgets: snapshot.widgets,
+                focusWidgetId: focusWidgetId
+            )
+        }
+        return evaluator.evaluate(
+            grid: snapshot.grid,
+            widgets: snapshot.widgets,
+            maxAllowedAreaOverride: maxAllowedAreaOverride
+        )
+    }
+
+    /// 输出单轮可视化审校的结构化脱敏耗时、截图体量与得分通道日志。
+    private func logCritiqueOutcome(
+        report: VisualCritiqueReport,
+        capture: VisualCaptureResult,
+        visionMs: Int,
+        totalMs: Int,
+        isFocused: Bool
+    ) {
+        let scope = isFocused ? "widget" : "desktop"
+        let visionText = report.visionScore.map(String.init) ?? "none"
+        let pngBytes = capture.pngData?.count ?? 0
+        logger.info(
+            """
+            Visual critique round=\(report.rounds, privacy: .public) \
+            scope=\(scope, privacy: .public) \
+            score=\(report.overallScore, privacy: .public) \
+            geo=\(report.geometryScore, privacy: .public) \
+            vision=\(visionText, privacy: .public) \
+            passed=\(report.passed, privacy: .public) \
+            provider=\(report.providerUsed, privacy: .public) \
+            pngBytes=\(pngBytes, privacy: .public) \
+            captureMs=\(capture.captureLatencyMs, privacy: .public) \
+            visionMs=\(visionMs, privacy: .public) \
+            totalMs=\(totalMs, privacy: .public)
+            """
+        )
+    }
+
+    /// 计算相对起始时刻的非负毫秒耗时。
+    private func elapsedMs(since startMs: Int64) -> Int {
+        Int(max(0, clock.nowTimestampMs() - startMs))
     }
 
     /// 调用可选原生离屏渲染验证器捕获真实画布 PNG 与 DOM 体检缺陷。

@@ -42,27 +42,34 @@ public struct LayoutAestheticEvaluator: Sendable {
     /// 静态入口评估给定网格与活跃组件集合的五维美学得分与准入状态。
     public static func evaluate(
         grid: GridConfig,
-        widgets: [WidgetInstance]
+        widgets: [WidgetInstance],
+        maxAllowedAreaOverride: Int? = nil
     ) -> LayoutAestheticReport {
-        LayoutAestheticEvaluator().evaluate(grid: grid, widgets: widgets)
+        LayoutAestheticEvaluator().evaluate(
+            grid: grid,
+            widgets: widgets,
+            maxAllowedAreaOverride: maxAllowedAreaOverride
+        )
     }
 
     /// 评估活跃小组件布局的五维一百分美学报告并检测重叠、越界与超覆屏硬缺陷。
     public func evaluate(
         grid: GridConfig,
-        widgets: [WidgetInstance]
+        widgets: [WidgetInstance],
+        maxAllowedAreaOverride: Int? = nil
     ) -> LayoutAestheticReport {
         let active = widgets.filter { $0.status == .active }
         guard !active.isEmpty else {
             return Self.perfectEmptyReport()
         }
-        let integrity = inspectIntegrity(grid: grid, active: active)
+        let integrity = inspectIntegrity(grid: grid, active: active, maxAllowedAreaOverride: maxAllowedAreaOverride)
         let alignment = evaluateAlignment(grid: grid, active: active)
         let breathing = evaluateBreathing(
             grid: grid,
             active: active,
             occupied: integrity.occupied,
-            totalArea: integrity.totalArea
+            totalArea: integrity.totalArea,
+            maxAllowedAreaOverride: maxAllowedAreaOverride
         )
         let balance = evaluateBalance(grid: grid, active: active)
         let cohesion = evaluateCohesion(grid: grid, active: active)
@@ -74,7 +81,6 @@ public struct LayoutAestheticEvaluator: Sendable {
             : max(0, min(CoreConstants.aestheticMaxTotalScore, rawSum))
         let allIssues = integrity.issues + alignment.issues + breathing.issues
             + balance.issues + cohesion.issues + proportion.issues
-        let passed = !hasBlocker && overall >= CoreConstants.aestheticPassThreshold
         return LayoutAestheticReport(
             alignmentScore: alignment.score,
             breathingScore: breathing.score,
@@ -83,7 +89,7 @@ public struct LayoutAestheticEvaluator: Sendable {
             proportionScore: proportion.score,
             overallScore: overall,
             issues: allIssues,
-            passed: passed
+            passed: !hasBlocker && overall >= CoreConstants.aestheticPassThreshold
         )
     }
 
@@ -148,8 +154,12 @@ public struct LayoutAestheticEvaluator: Sendable {
             && lhs.y < rhs.y + rhs.h && rhs.y < lhs.y + lhs.h
     }
 
-    /// 校验活跃组件是否存在越界、网格重叠或总面积超出最大覆屏预算的硬缺陷。
-    private func inspectIntegrity(grid: GridConfig, active: [WidgetInstance]) -> GeometryIntegrity {
+    /// 校验活跃组件是否存在越界、网格重叠或总面积超出有效覆屏预算的硬缺陷。
+    private func inspectIntegrity(
+        grid: GridConfig,
+        active: [WidgetInstance],
+        maxAllowedAreaOverride: Int?
+    ) -> GeometryIntegrity {
         let cols = max(1, grid.columns)
         let rows = max(1, grid.rows)
         var occupied = Array(repeating: Array(repeating: false, count: rows), count: cols)
@@ -162,9 +172,7 @@ public struct LayoutAestheticEvaluator: Sendable {
             totalArea += max(0, rect.w) * max(0, rect.h)
             if !isWithinGrid(rect, cols: cols, rows: rows) {
                 hasOutOfBounds = true
-                continue
-            }
-            if markAndDetectOverlap(rect, on: &occupied) {
+            } else if markAndDetectOverlap(rect, on: &occupied) {
                 hasOverlap = true
             }
         }
@@ -175,9 +183,10 @@ public struct LayoutAestheticEvaluator: Sendable {
             issues.append("检测到多个活跃组件在网格上发生重叠")
         }
         let maxCells = Int((Double(cols * rows) * grid.maxCoverageRatio).rounded(.down))
-        let overCoverage = totalArea > maxCells
+        let effectiveMaxCells = maxAllowedAreaOverride.map { max(maxCells, $0) } ?? maxCells
+        let overCoverage = totalArea > effectiveMaxCells
         if overCoverage {
-            issues.append("组件总占位 \(totalArea) 格超出覆屏预算上限 \(maxCells) 格")
+            issues.append("组件总占位 \(totalArea) 格超出覆屏预算上限 \(effectiveMaxCells) 格")
         }
         return GeometryIntegrity(
             occupied: occupied,

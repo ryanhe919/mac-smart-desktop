@@ -306,4 +306,20 @@ enum LLMTestConstants {
         }
         """ // 单组件视觉自精修后通过二次沙箱审计的安全草稿 JSON 样本
     static let refinedSandboxExpectedTitle: String = "发布倒计时精修版" // 单组件视觉精修落盘后的预期组件标题
+    static let sevenLockedWidgetCount: Int = 7 // 七组件全锁存量桌面重排测试活跃组件总数
+    static let sevenLockedLegacyCells: Int = 58 // 七组件全锁存量桌面重排测试总占地格数
+    static let sevenLockedRequestId: String = "r-seven-locked" // 七组件全锁存量桌面重排测试请求标识
+    static let sevenLockedSecondLeftId: String = "w-leg-2" // 七组件全锁测试初始错位左轨次卡组件标识
+    static let sevenLockedSecondRightId: String = "w-leg-5" // 七组件全锁测试初始错位右轨次卡组件标识
+    static let sevenLockedTidyJSON: String = """
+        {"placements":[
+          {"widgetId":"w-leg-1","x":0,"y":0,"w":4,"h":3},
+          {"widgetId":"w-leg-2","x":0,"y":3,"w":4,"h":2},
+          {"widgetId":"w-leg-3","x":0,"y":5,"w":4,"h":2},
+          {"widgetId":"w-leg-4","x":8,"y":0,"w":4,"h":3},
+          {"widgetId":"w-leg-5","x":8,"y":3,"w":4,"h":2},
+          {"widgetId":"w-leg-6","x":8,"y":5,"w":2,"h":2},
+          {"widgetId":"w-leg-7","x":10,"y":5,"w":2,"h":3}
+        ],"rationale":"flush 58-cell two-rail bento layout for 7 locked widgets"}
+        """ // 七组件五十八格齐平双轨重排首轮达标候选 JSON 样本
 }

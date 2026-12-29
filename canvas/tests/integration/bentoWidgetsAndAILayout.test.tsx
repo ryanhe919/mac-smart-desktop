@@ -1,210 +1,62 @@
-// 验证六类 Apple WidgetKit Bento 组件富质感、沙箱文档壳清洗与编辑态/HUD AI 美化布局闭环。
-import {
-  BRIDGE_CONSTANTS,
-  BRIDGE_EVENT_TOPICS,
-  BRIDGE_METHODS,
-  type BridgeClient,
-  type BridgeMethodMap,
-  type BridgeMethodName,
-  type MockBridgeControls,
-  type PlannerStatusPayload,
-  type SafeAction,
-  type SchemaWidgetInstance,
-  type StateSnapshot,
-  type WidgetInstance,
-  createMockBridge,
-} from "@bridge/index";
+// 验证六类 Apple WidgetKit Bento 组件富质感、沙箱文档壳清洗与编辑态/HUD/桌面常态 AI 审校闭环。
+import type { WidgetInstance } from "@bridge/types";
 import { CONTEXT_MENU_CONSTANTS } from "@features/context-menu/constants";
 import { PROMPT_BAR_CONSTANTS } from "@features/prompt-bar/constants";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { WidgetHost } from "@widgets/core/WidgetHost";
 import { DEFAULT_SANDBOX_THEME } from "@widgets/sandbox/constants";
 import { assembleSandboxDocument, normalizeSandboxHtml } from "@widgets/sandbox/sandboxDocument";
 import { SCHEMA_WIDGET_CONSTANTS } from "@widgets/schema/constants";
-import { defaultWidgetRegistry } from "@widgets/schema/index";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import desktopSnapshotFixture from "../../../shared/fixtures/desktop-snapshot.fixture.json";
+import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../src/App";
 import { CANVAS_CONSTANTS } from "../../src/constants";
+import {
+  assertLayoutPlanReviewFlow,
+  cloneFixtureSnapshot,
+  createDeferredPromptBridge,
+  createObservableNativeBridge,
+  makeBentoBlocksWidget,
+  renderSingleWidgetHost,
+  resetDom,
+} from "./bentoTestSupport";
 import { BENTO_AI_TEST_CONSTANTS, BRIDGE_INTEGRATION_CONSTANTS } from "./constants";
 
-/** 记录测试期间通过原生 Bridge 发出的单次 RPC 调用参数与结果。 */
-interface RecordedPromptCall {
-  method: BridgeMethodName;
-  params: unknown;
-  result?: unknown;
-}
-
-/** 构造独立加载的共享夹具桌面状态快照深拷贝。 */
-function cloneFixtureSnapshot(): StateSnapshot {
-  return structuredClone(desktopSnapshotFixture as StateSnapshot);
-}
-
-/** 渲染单个指定小组件宿主并返回容器与记录的安全动作模拟函数。 */
-function renderSingleWidgetHost(widget: WidgetInstance, snapshot: StateSnapshot) {
-  const onInvokeAction = vi.fn<(id: string, action: SafeAction) => Promise<void>>(() =>
-    Promise.resolve(),
-  );
-  const noopAsync = vi.fn(async () => undefined);
-  const view = render(
-    <WidgetHost
-      widget={widget}
-      allWidgets={snapshot.widgets}
-      grid={snapshot.grid}
-      gridContainerRef={{ current: null }}
-      signals={snapshot.signals}
-      theme={snapshot.theme}
-      registry={defaultWidgetRegistry}
-      isEditing={false}
-      isPending={false}
-      onToggleLock={vi.fn()}
-      onOpenContextMenu={vi.fn()}
-      onInvokeAction={onInvokeAction}
-      onUpdateState={noopAsync}
-      onRefreshSignals={noopAsync}
-      onCommitPlacement={vi.fn()}
-      onSnapPreviewChange={vi.fn()}
-      onSyncHitRegions={vi.fn()}
-      onSetDragging={vi.fn()}
-      onNotifyToast={vi.fn()}
-    />,
-  );
-  return { ...view, onInvokeAction };
-}
-
-/** 构造包含图标标题、2 列 Bento 大数字瓷砖与流光进度条的声明式 Blocks 测试组件。 */
-function makeBentoBlocksWidget(): SchemaWidgetInstance {
-  return {
-    id: BENTO_AI_TEST_CONSTANTS.BLOCKS_WIDGET_ID,
-    title: BENTO_AI_TEST_CONSTANTS.BLOCKS_WIDGET_TITLE,
-    renderMode: "schema",
-    source: "user_prompt",
-    status: "active",
-    locked: false,
-    sizeHint: "M",
-    grid: { x: 4, y: 0, w: 4, h: 2 },
-    priorityScore: 0.9,
-    userPrompt: "Bento metrics",
-    capabilities: { subscriptions: [], actions: [], storage: false },
-    state: {},
-    version: 1,
-    createdAt: BRIDGE_INTEGRATION_CONSTANTS.VALID_TS_MS,
-    updatedAt: BRIDGE_INTEGRATION_CONSTANTS.VALID_TS_MS,
-    lastInteractedAt: BRIDGE_INTEGRATION_CONSTANTS.VALID_TS_MS,
-    spec: {
-      schemaVersion: 1,
-      template: "blocks",
-      root: {
-        type: "stack",
-        direction: "vertical",
-        gap: "sm",
-        children: [
-          {
-            type: "header",
-            title: BENTO_AI_TEST_CONSTANTS.BLOCKS_WIDGET_TITLE,
-            icon: "chart",
-          },
-          {
-            type: "stack",
-            direction: "horizontal",
-            gap: "sm",
-            children: [
-              {
-                type: "metric",
-                label: "综合评分",
-                value: BENTO_AI_TEST_CONSTANTS.BLOCKS_METRIC_A_VALUE,
-                unit: "分",
-                tone: "accent",
-              },
-              {
-                type: "metric",
-                label: "审校耗时",
-                value: BENTO_AI_TEST_CONSTANTS.BLOCKS_METRIC_B_VALUE,
-                tone: "success",
-              },
-            ],
-          },
-          {
-            type: "progress",
-            label: BENTO_AI_TEST_CONSTANTS.BLOCKS_PROGRESS_LABEL,
-            value: 94,
-            max: 100,
-            tone: "success",
-          },
-        ],
-      },
-    },
-  };
-}
-
-/** 创建可观测所有 RPC 调用与 planner.status 四阶段事件的原生模式测试桥接客户端。 */
-function createObservableNativeBridge(): {
-  client: BridgeClient;
-  controls: MockBridgeControls;
-  calls: RecordedPromptCall[];
-  statuses: PlannerStatusPayload[];
-} {
-  const inner = createMockBridge();
-  const controls = inner.mockControls;
-  if (controls === undefined) {
-    throw new Error("Expected mockControls on createMockBridge()");
-  }
-  const calls: RecordedPromptCall[] = [];
-  const statuses: PlannerStatusPayload[] = [];
-  inner.subscribe(BRIDGE_EVENT_TOPICS.PLANNER_STATUS, (payload) => {
-    statuses.push(payload);
-  });
-  const client: BridgeClient = {
-    mode: "native",
-    request: async <M extends BridgeMethodName>(
-      method: M,
-      params: BridgeMethodMap[M]["params"],
-    ) => {
-      const record: RecordedPromptCall = { method, params };
-      calls.push(record);
-      const result = await inner.request(method, params);
-      record.result = result;
-      return result;
-    },
-    subscribe: inner.subscribe,
-    dispose: inner.dispose,
-  };
-  return { client, controls, calls, statuses };
-}
-
-/** 断言整桌布局美化复用 widget.submitPrompt 返回 layout-plan 并完整推送四阶段审校与评分胶囊。 */
-async function assertLayoutPlanReviewFlow(
-  calls: readonly RecordedPromptCall[],
-  statuses: readonly PlannerStatusPayload[],
-  expectedPrompt?: string,
+/** 在 HUD 中触发美化布局提交并立即退回桌面常态，便于验证顶部居中进度与报错浮标。 */
+async function submitHudBeautifyAndReturnToDesktop(
+  deferred: ReturnType<typeof createDeferredPromptBridge>,
 ): Promise<void> {
-  await waitFor(() => {
-    const statusEl = screen.getByRole("status");
-    expect(statusEl.getAttribute("data-review-stage")).toBe(
-      BENTO_AI_TEST_CONSTANTS.EXPECTED_LAYOUT_READY_STAGE,
-    );
-    expect(statusEl.textContent).toContain(BENTO_AI_TEST_CONSTANTS.EXPECTED_LAYOUT_SCORE_BADGE);
-  });
-  const promptCall = calls.find((item) => item.method === BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT);
-  if (expectedPrompt !== undefined) {
-    expect(promptCall?.params).toEqual({ prompt: expectedPrompt });
-  }
-  expect((promptCall?.result as { widgetId: string } | undefined)?.widgetId).toBe(
-    PROMPT_BAR_CONSTANTS.LAYOUT_PLAN_WIDGET_ID,
+  act(() => deferred.controls.setWindowMode("hud"));
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: BENTO_AI_TEST_CONSTANTS.HUD_BEAUTIFY_CHIP_ARIA,
+    }),
   );
-  expect(statuses.map((item) => item.state)).toEqual([
-    "thinking",
-    "generating",
-    "generating",
-    "ready",
-  ]);
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: PROMPT_BAR_CONSTANTS.SUBMIT_ARIA_LABEL,
+    }),
+  );
+  act(() => {
+    deferred.emitPlannerStatus({
+      state: "thinking",
+      requestId: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_REQUEST_ID,
+      targetWidgetId: PROMPT_BAR_CONSTANTS.LAYOUT_PLAN_WIDGET_ID,
+      message: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_THINKING_MSG,
+      errorCode: null,
+    });
+    deferred.controls.setWindowMode("desktop");
+  });
 }
 
-/** 清理测试遗留全局属性与文档根节点样式。 */
-function resetDom(): void {
-  Reflect.deleteProperty(window, BRIDGE_CONSTANTS.GLOBAL_MOCK_CONTROLS_KEY);
-  document.documentElement.removeAttribute("style");
-  document.documentElement.removeAttribute("data-render-surface");
+/** 断言桌面常态下未渲染任何 AI 进度或错误状态胶囊节点。 */
+function expectCleanDesktopStatusLayer(container: HTMLElement): void {
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(
+    container.querySelector(`[data-hit-id="${PROMPT_BAR_CONSTANTS.STATUS_HIT_REGION_ID}"]`),
+  ).toBeNull();
+  expect(
+    container.querySelector(`[data-hit-id="${PROMPT_BAR_CONSTANTS.ERROR_HIT_REGION_ID}"]`),
+  ).toBeNull();
 }
 
 describe("Apple WidgetKit Bento rich widgets integration", () => {
@@ -366,7 +218,7 @@ describe("Apple WidgetKit Bento rich widgets integration", () => {
   });
 });
 
-describe("Sandbox shell stripping and edit/HUD AI layout beautify flow", () => {
+describe("Sandbox shell stripping, AI layout beautify, and desktop status overlay", () => {
   afterEach(() => {
     cleanup();
     resetDom();
@@ -445,6 +297,74 @@ describe("Sandbox shell stripping and edit/HUD AI layout beautify flow", () => {
       await assertLayoutPlanReviewFlow(hudBridge.calls, hudBridge.statuses);
     } finally {
       hudBridge.client.dispose();
+    }
+  });
+
+  it("renders zero overlay nodes on idle desktop and keeps DesktopPlannerStatusOverlay with dismissible error after leaving HUD", async () => {
+    const deferred = createDeferredPromptBridge();
+    try {
+      const { container } = render(<App bridgeClient={deferred.client} />);
+      await screen.findByRole("region", {
+        name: BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ARIA_LABEL,
+      });
+      expect(container.querySelector('[data-window-mode="desktop"]')).not.toBeNull();
+      expectCleanDesktopStatusLayer(container);
+
+      await submitHudBeautifyAndReturnToDesktop(deferred);
+      await waitFor(() => {
+        expect(screen.queryByLabelText(PROMPT_BAR_CONSTANTS.BAR_ARIA_LABEL)).toBeNull();
+        const statusEl = screen.getByRole("status");
+        expect(statusEl.textContent).toContain(
+          BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_THINKING_MSG,
+        );
+        expect(statusEl.getAttribute("data-hit-id")).toBe(
+          PROMPT_BAR_CONSTANTS.STATUS_HIT_REGION_ID,
+        );
+        expect(statusEl.parentElement?.style.top).toBe(
+          `${CANVAS_CONSTANTS.DESKTOP_STATUS_TOP_OFFSET_PX}px`,
+        );
+      });
+
+      act(() =>
+        deferred.emitPlannerStatus({
+          state: "generating",
+          requestId: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_REQUEST_ID,
+          targetWidgetId: PROMPT_BAR_CONSTANTS.LAYOUT_PLAN_WIDGET_ID,
+          message: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_GENERATING_MSG,
+          errorCode: null,
+        }),
+      );
+      await waitFor(() => {
+        const statusEl = screen.getByRole("status");
+        expect(statusEl.getAttribute("data-review-stage")).toBe(
+          BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_VERIFYING_STAGE,
+        );
+        expect(statusEl.textContent).toContain(
+          BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_GENERATING_MSG,
+        );
+      });
+
+      act(() => {
+        deferred.emitPlannerStatus({
+          state: "error",
+          requestId: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_REQUEST_ID,
+          targetWidgetId: PROMPT_BAR_CONSTANTS.LAYOUT_PLAN_WIDGET_ID,
+          message: BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_ERROR_MSG,
+          errorCode: "LLM_UNAVAILABLE",
+        });
+        deferred.rejectPrompt(new Error(BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_ERROR_MSG));
+      });
+      const alertEl = await screen.findByRole("alert");
+      expect(alertEl.textContent).toContain(BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_ERROR_MSG);
+      expect(alertEl.getAttribute("data-hit-id")).toBe(PROMPT_BAR_CONSTANTS.ERROR_HIT_REGION_ID);
+      expect(screen.queryByRole("status")).toBeNull();
+
+      fireEvent.click(
+        screen.getByRole("button", { name: CANVAS_CONSTANTS.DESKTOP_ERROR_DISMISS_ARIA }),
+      );
+      await waitFor(() => expectCleanDesktopStatusLayer(container));
+    } finally {
+      deferred.client.dispose();
     }
   });
 });

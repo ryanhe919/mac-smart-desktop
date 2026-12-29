@@ -42,6 +42,8 @@ export const CANVAS_CONSTANTS = {
   EDIT_SCRIM_HIT_ID: "sd-edit-scrim", // 桌面编辑模式透明空白退出层的热区稳定标识
   EDIT_EXIT_BACKDROP_ARIA: "点击空白桌面退出编辑模式", // 编辑态透明空白点击退出层无障碍标签
   EDIT_DONE_TOP_OFFSET_PX: 16, // 编辑模式完成胶囊距离视口顶边的安全像素距离
+  DESKTOP_STATUS_TOP_OFFSET_PX: 16, // 桌面常态 AI 审校状态浮标距离视口顶边的安全像素距离
+  DESKTOP_ERROR_DISMISS_ARIA: "关闭规划错误提示", // 桌面常态 AI 规划报错浮标关闭按钮的无障碍标签
   PILL_CORNER_RADIUS_PX: 9999, // 全胶囊控件同步给原生玻璃背板池的圆角像素值
   ZERO_CORNER_RADIUS_PX: 0, // 无圆角透明点击拦截层上报给原生层的圆角像素值
   REDUCED_TRANSPARENCY_LABEL: "降透明", // 系统降低透明度状态的紧凑标签

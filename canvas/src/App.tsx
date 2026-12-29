@@ -19,6 +19,7 @@ import {
 import {
   ActiveWidgetContextMenu,
   BottomFloatingDock,
+  DesktopPlannerStatusOverlay,
   EditModeOverlay,
   type OpenMenuState,
 } from "./CanvasOverlays";
@@ -71,6 +72,7 @@ function buildCanvasSyncKey(
   isDrawerOpen: boolean,
   hasOpenMenu: boolean,
   tweakTargetWidgetId: string | null,
+  isSubmittingPrompt: boolean,
   hasPromptError: boolean,
 ): string {
   if (snapshot === null) {
@@ -82,7 +84,7 @@ function buildCanvasSyncKey(
         `${item.id}:${item.grid.x},${item.grid.y},${item.grid.w},${item.grid.h}:${item.locked}`,
     )
     .join("|");
-  return `${snapshot.windowMode}|${isEditMode}|${isDrawerOpen}|${hasOpenMenu}|${tweakTargetWidgetId ?? ""}|${snapshot.plannerStatus.state}|${snapshot.plannerStatus.message ?? ""}|${hasPromptError}|${snapshot.archivedWidgets.length}|${widgetKey}|${snapshot.theme.reducedTransparency}`;
+  return `${snapshot.windowMode}|${isEditMode}|${isDrawerOpen}|${hasOpenMenu}|${tweakTargetWidgetId ?? ""}|${isSubmittingPrompt}|${snapshot.plannerStatus.state}|${snapshot.plannerStatus.message ?? ""}|${hasPromptError}|${snapshot.archivedWidgets.length}|${widgetKey}|${snapshot.theme.reducedTransparency}`;
 }
 
 /** 根据网格配置生成画布主网格布局 CSS 样式对象。 */
@@ -262,6 +264,13 @@ function DesktopCanvasContent(props: DesktopCanvasContentProps) {
           onExit={() => props.onSetEditMode(false)}
         />
       ) : null}
+      <DesktopPlannerStatusOverlay
+        isActive={!isHudMode && !state.isEditMode && tweakTargetWidget === null}
+        plannerStatus={snapshot.plannerStatus}
+        isSubmittingPrompt={state.isSubmittingPrompt}
+        promptErrorMessage={state.promptErrorMessage}
+        onDismissError={state.clearPromptError}
+      />
       <WidgetGridLayer {...props} />
       <HistoryDrawer
         isOpen={state.isDrawerOpen}
@@ -340,6 +349,7 @@ export function App({ bridgeClient }: AppProps) {
         state.isDrawerOpen,
         menuState !== null,
         state.tweakTargetWidgetId,
+        state.isSubmittingPrompt,
         state.promptErrorMessage !== null,
       ),
     [
@@ -348,6 +358,7 @@ export function App({ bridgeClient }: AppProps) {
       state.isDrawerOpen,
       menuState,
       state.tweakTargetWidgetId,
+      state.isSubmittingPrompt,
       state.promptErrorMessage,
     ],
   );

@@ -79,6 +79,7 @@ function PromptSuggestionRow({ onSelect }: { onSelect: (prompt: string) => void 
           size="sm"
           tone="default"
           ariaLabel={`${PROMPT_BAR_CONSTANTS.SUGGESTION_ARIA_PREFIX}${item.label}`}
+          title={item.prompt}
           className="sd-prompt-suggestion-chip"
           onClick={() => onSelect(item.prompt)}
         >

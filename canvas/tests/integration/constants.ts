@@ -257,4 +257,9 @@ export const BENTO_AI_TEST_CONSTANTS = {
   BLOCKS_METRIC_A_VALUE: "96", // 声明式水平双列 Bento 网格首枚大数字瓷砖数值
   BLOCKS_METRIC_B_VALUE: "12ms", // 声明式水平双列 Bento 网格次枚大数字瓷砖数值
   BLOCKS_PROGRESS_LABEL: "视觉评分达成率", // 声明式流光渐变进度条测试标签文案
+  DESKTOP_OVERLAY_REQUEST_ID: "req-desktop-status-1", // 桌面常态状态浮标回归测试使用的请求标识
+  DESKTOP_OVERLAY_THINKING_MSG: "AI 正在分析桌面布局与美学构图…", // 切回桌面态后顶部进度胶囊预期展示的思考阶段文案
+  DESKTOP_OVERLAY_GENERATING_MSG: "正在离屏渲染并进行多模态视觉审校…", // 切回桌面态后顶部进度胶囊预期展示的离屏审校阶段文案
+  DESKTOP_OVERLAY_ERROR_MSG: "AI 布局规划超时，请稍后重试", // 桌面常态顶部报错浮标预期展示的失败提示文案
+  DESKTOP_OVERLAY_VERIFYING_STAGE: "2", // 离屏审校阶段在顶部状态胶囊上的预期阶段序号属性
 } as const;

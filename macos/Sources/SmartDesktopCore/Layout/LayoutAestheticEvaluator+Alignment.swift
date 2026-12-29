@@ -24,7 +24,8 @@ extension LayoutAestheticEvaluator {
         grid: GridConfig,
         active: [WidgetInstance],
         occupied: [[Bool]],
-        totalArea: Int
+        totalArea: Int,
+        maxAllowedAreaOverride: Int? = nil
     ) -> DimensionEvaluation {
         let cols = max(1, grid.columns)
         let rows = max(1, grid.rows)
@@ -40,6 +41,7 @@ extension LayoutAestheticEvaluator {
             grid: grid,
             totalArea: totalArea,
             totalCells: cols * rows,
+            maxAllowedAreaOverride: maxAllowedAreaOverride,
             issues: &issues
         )
         score -= evaluateDockCrowdingPenalty(active: active, rows: rows, issues: &issues)
@@ -69,11 +71,20 @@ extension LayoutAestheticEvaluator {
         grid: GridConfig,
         totalArea: Int,
         totalCells: Int,
+        maxAllowedAreaOverride: Int?,
         issues: inout [String]
     ) -> Int {
-        let coverage = Double(totalArea) / Double(max(1, totalCells))
-        if coverage > grid.maxCoverageRatio {
-            let overPct = Int(((coverage - grid.maxCoverageRatio) * CoreConstants.aestheticPercentScale).rounded(.up))
+        let safeTotalCells = Double(max(1, totalCells))
+        let coverage = Double(totalArea) / safeTotalCells
+        let maxCells = Int((safeTotalCells * grid.maxCoverageRatio).rounded(.down))
+        let effectiveRatio: Double
+        if let override = maxAllowedAreaOverride, override > maxCells {
+            effectiveRatio = Double(override) / safeTotalCells
+        } else {
+            effectiveRatio = grid.maxCoverageRatio
+        }
+        if coverage > effectiveRatio {
+            let overPct = Int(((coverage - effectiveRatio) * CoreConstants.aestheticPercentScale).rounded(.up))
             return overPct * CoreConstants.aestheticOverCoveragePctPenalty
         }
         if coverage < CoreConstants.aestheticLowCoverageRatio {

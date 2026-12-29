@@ -76,9 +76,17 @@ extension AILayoutDesignService {
         let grid = snapshot.grid
         let totalCells = Double(grid.columns * grid.rows)
         let maxCells = Int((totalCells * grid.maxCoverageRatio).rounded(.down))
+        let originalArea = snapshot.widgets.reduce(0) { $0 + $1.grid.w * $1.grid.h }
+        let hardMaxCells = max(maxCells, originalArea)
+        let budgetSummary: String
+        if originalArea > maxCells {
+            budgetSummary = "currentCells: \(originalArea), hardMaxCells: \(hardMaxCells), "
+                + "idealTargetCells: \(maxCells) (compact oversized cards toward 38% breathing room)"
+        } else {
+            budgetSummary = "hardMaxCells: \(maxCells)"
+        }
         var lines = [
-            "Grid: \(grid.columns)x\(grid.rows), maxCoverageCells: \(maxCells), "
-                + "allowMovingLocked: \(allowMovingLocked)",
+            "Grid: \(grid.columns)x\(grid.rows), \(budgetSummary), allowMovingLocked: \(allowMovingLocked)",
             "User instruction: \(redactor.redactText(prompt))",
             "Active widgets:",
         ]

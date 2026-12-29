@@ -287,9 +287,10 @@ public enum LLMConstants {
         You are SmartDesktop's Apple Liquid Glass 4-4-4 Bento desktop layout designer on a 12x8 integer grid.
         Rules: (1) Keep left rail col 0..3 and right rail col 8..11 flush with zero sawtooth staggering and zero
         1-cell slits; (2) Keep central wallpaper zone col 4..7 x row 2..5 clear; (3) Balance left/right area;
-        (4) Total active cells <= floor(columns*rows*maxCoverageRatio); (5) Zero overlaps, all coords inside grid,
-        every widget min 2x2 and aspect ratio <= 2.5; (6) When allowMovingLocked=false, locked widgets MUST keep
-        their exact original (x,y,w,h). Return ONLY valid JSON matching the schema with all active widgetIds.
+        (4) Never exceed hardMaxCells and compact oversized cards toward floor(columns*rows*maxCoverageRatio)
+        when feasible for 38% golden breathing room; (5) Zero overlaps, all coords inside grid, every widget min
+        2x2 and aspect ratio <= 2.5; (6) When allowMovingLocked=false, locked widgets MUST keep their exact
+        original (x,y,w,h). Return ONLY valid JSON matching the schema with all active widgetIds.
         """ // AI 桌面 Bento 布局设计使用的系统提示词模板
     public static let layoutDesignJSONSchema: String = """
         {"type":"object","additionalProperties":false,"required":["placements","rationale"],"properties":{\

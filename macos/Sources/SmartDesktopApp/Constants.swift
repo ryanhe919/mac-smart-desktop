@@ -263,9 +263,21 @@ public enum AppConstants {
     public static let headlessLaunchArgument: String = "--headless" // 命令行无头启动参数标识
     public static let offscreenVerifierWidth: CGFloat = 1280 // 离屏可视化审校画布逻辑宽度像素
     public static let offscreenVerifierHeight: CGFloat = 800 // 离屏可视化审校画布逻辑高度像素
-    public static let offscreenLoadTimeoutMs: UInt64 = 3500 // 离屏画布首次导航加载等待超时毫秒数
-    public static let offscreenSettleDelayMs: UInt64 = 180 // 离屏快照注入后等待两帧及沙箱挂载稳定毫秒数
-    public static let offscreenSnapshotTimeoutMs: UInt64 = 2500 // 离屏截图与 DOM 脚本执行的单步超时毫秒数
+    public static let offscreenWindowOriginX: CGFloat = -20000 // 离屏可合成宿主窗口位于屏幕外的横坐标
+    public static let offscreenWindowOriginY: CGFloat = -20000 // 离屏可合成宿主窗口位于屏幕外的纵坐标
+    public static let offscreenWindowAlpha: CGFloat = 0.01 // 离屏宿主窗口保持 GPU 合成表面且肉眼不可见的透明度
+    public static let offscreenLoadTimeoutMs: UInt64 = 2000 // 离屏画布首次导航加载等待硬超时毫秒数
+    public static let offscreenScriptTimeoutMs: UInt64 = 800 // 离屏画布单次脚本执行与 DOM 体检硬超时毫秒数
+    public static let offscreenSettleTimeoutMs: UInt64 = 1500 // 离屏画布渲染稳定轮询外层 Swift 硬超时毫秒数
+    public static let offscreenSettleMaxWaitMs: Int = 800 // 离屏画布 JS 轮询等待组件挂载的最大毫秒数
+    public static let offscreenSettlePollIntervalMs: Int = 40 // 离屏画布 JS 轮询检测组件挂载的间隔毫秒数
+    public static let offscreenSettleExtraDelayMs: Int = 120 // 组件挂载后额外等待布局与沙箱落稳的毫秒数
+    public static let offscreenSnapshotTimeoutMs: UInt64 = 1500 // 离屏 WKWebView 截图捕获硬超时毫秒数
+    public static let offscreenTotalBudgetMs: UInt64 = 4800 // 单次离屏可视化验证全流程总耗时硬预算毫秒数
+    public static let offscreenArgExpectWidgets: String = "expectWidgets" // 渲染稳定脚本标识期待组件挂载的参数键名
+    public static let offscreenArgMaxWaitMs: String = "maxWaitMs" // 渲染稳定脚本最大轮询等待毫秒数的参数键名
+    public static let offscreenArgPollIntervalMs: String = "pollIntervalMs" // 渲染稳定脚本轮询间隔毫秒数的参数键名
+    public static let offscreenArgExtraDelayMs: String = "extraDelayMs" // 渲染稳定脚本挂载后额外稳定延迟的参数键名
     public static let offscreenWallpaperDarkGradient: String =
         "radial-gradient(circle at 20% 20%, #1f2e4f 0%, #0e1320 55%, #070a12 100%)" // 暗色外观离屏审校模拟壁纸渐变背景
     public static let offscreenWallpaperLightGradient: String =
@@ -301,6 +313,15 @@ public enum AppConstants {
         if(ow>4&&oh>4){issues.push({widgetId:rects[i].id,kind:'dom_overlap',detail:'Overlaps with '+rects[j].id});}}}
         return JSON.stringify(issues);})()
         """ // 离屏扫描全部桌面小组件越界、重叠、裁切溢出与空白渲染的 DOM 体检脚本
-    public static let offscreenWaitTwoFramesScript: String =
-        "new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(function(){r(true);});});})" // 等待完成两帧布局与绘制的异步脚本
+    public static let offscreenWaitSettleScript: String = """
+        return await new Promise(function(resolve){
+        var deadline=Date.now()+maxWaitMs,done=false;
+        function finish(ok){if(!done){done=true;resolve(ok);}}
+        function poll(){
+        var count=document.querySelectorAll('[data-widget-id]').length;
+        if(!expectWidgets||count>0){setTimeout(function(){finish(true);},extraDelayMs);return;}
+        if(Date.now()>=deadline){finish(false);return;}
+        setTimeout(poll,pollIntervalMs);}
+        setTimeout(poll,0);});
+        """ // 不依赖 requestAnimationFrame、基于 setTimeout 轮询等待组件挂载并稳定的异步脚本
 }

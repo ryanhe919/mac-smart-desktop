@@ -9,10 +9,11 @@ import type {
   WidgetInstance,
 } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
-import { ArchiveIcon, CheckIcon, SparklesIcon } from "@design-system/Icons";
+import { ArchiveIcon, CheckIcon, CloseIcon, SparklesIcon } from "@design-system/Icons";
 import { WidgetContextMenu } from "@features/context-menu/WidgetContextMenu";
-import { PromptStatusPill } from "@features/prompt-bar/PromptStatusPill";
+import { PromptStatusPill, usePromptStatusVisible } from "@features/prompt-bar/PromptStatusPill";
 import { SmartPromptBar } from "@features/prompt-bar/SmartPromptBar";
+import { PROMPT_BAR_CONSTANTS } from "@features/prompt-bar/constants";
 import { computeSizePresetGrid } from "@layout/gridGeometry";
 import { resolveActiveSizeTier } from "@widgets/core/BaseWidgetTemplate";
 import type { ContextMenuAnchor } from "@widgets/core/WidgetHost";
@@ -42,6 +43,89 @@ export interface ActiveWidgetContextMenuProps {
   onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
   onRefreshSignals: () => Promise<void>;
   onClose: () => void;
+}
+
+/** 桌面常态轻量 AI 审校状态浮标属性契约。 */
+export interface DesktopPlannerStatusOverlayProps {
+  isActive: boolean;
+  plannerStatus: PlannerStatusPayload;
+  isSubmittingPrompt: boolean;
+  promptErrorMessage: string | null;
+  onDismissError: () => void;
+}
+
+/** 解析桌面常态下需展示的规划器或 RPC 错误文案，无报错时返回空值。 */
+function resolveDesktopPromptError(
+  plannerStatus: PlannerStatusPayload,
+  promptErrorMessage: string | null,
+): string | null {
+  if (promptErrorMessage !== null) {
+    return promptErrorMessage;
+  }
+  if (plannerStatus.state === "error") {
+    return plannerStatus.message ?? PROMPT_BAR_CONSTANTS.STATUS_ERROR_FALLBACK;
+  }
+  return null;
+}
+
+/** 渲染桌面常态下 AI 规划失败或超时时的顶部居中轻量错误浮标。 */
+function DesktopPromptErrorPill({
+  errorText,
+  onDismiss,
+}: {
+  errorText: string;
+  onDismiss: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      data-hit-region="true"
+      data-hit-id={PROMPT_BAR_CONSTANTS.ERROR_HIT_REGION_ID}
+      data-corner-radius={String(CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX)}
+      data-glass-style={PROMPT_BAR_CONSTANTS.GLASS_STYLE}
+      className="sd-glass-pill sd-prompt-status-pill pointer-events-auto"
+    >
+      <span className="sd-review-dot sd-review-dot--error shrink-0" aria-hidden="true" />
+      <span className="sd-truncate text-[12px] leading-[16px] font-medium sd-text-primary">
+        {errorText}
+      </span>
+      <button
+        type="button"
+        aria-label={CANVAS_CONSTANTS.DESKTOP_ERROR_DISMISS_ARIA}
+        className="sd-prompt-tweak-clear sd-prompt-status-dismiss sd-focus-ring shrink-0"
+        onClick={onDismiss}
+      >
+        <CloseIcon size={10} />
+      </button>
+    </div>
+  );
+}
+
+/** 渲染桌面常态下仅在 AI 审校进行中、评分就绪或报错时浮现的顶部居中轻量状态浮标。 */
+export function DesktopPlannerStatusOverlay({
+  isActive,
+  plannerStatus,
+  isSubmittingPrompt,
+  promptErrorMessage,
+  onDismissError,
+}: DesktopPlannerStatusOverlayProps) {
+  const isStatusVisible = usePromptStatusVisible(plannerStatus, isSubmittingPrompt);
+  const activeError = resolveDesktopPromptError(plannerStatus, promptErrorMessage);
+  if (!isActive || (!isStatusVisible && activeError === null)) {
+    return null;
+  }
+  return (
+    <div
+      className="pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center px-6"
+      style={{ top: `${CANVAS_CONSTANTS.DESKTOP_STATUS_TOP_OFFSET_PX}px` }}
+    >
+      {isStatusVisible ? (
+        <PromptStatusPill plannerStatus={plannerStatus} isSubmitting={isSubmittingPrompt} />
+      ) : activeError !== null ? (
+        <DesktopPromptErrorPill errorText={activeError} onDismiss={onDismissError} />
+      ) : null}
+    </div>
+  );
 }
 
 /** 渲染桌面编辑模式顶部居中 AI 美化布局、完成与抽屉胶囊、审校反馈及透明退出背板。 */

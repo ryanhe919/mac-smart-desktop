@@ -1,4 +1,4 @@
-// 实现基于隐藏离屏 WKWebView 的真实画布生命周期管理、导航超时控制与验证入口。
+// 实现基于屏幕外可合成离屏 WKWebView 的画布生命周期、有界超时控制与验证入口。
 import AppKit
 import Foundation
 import OSLog
@@ -18,8 +18,8 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
     var webView: WKWebView?
     var userContentController: WKUserContentController?
     var isPageLoaded = false
-    var loadContinuation: CheckedContinuation<Bool, Never>?
-    var snapshotContinuation: CheckedContinuation<Data?, Never>?
+    var loadFinishHandler: (@MainActor (Bool) -> Void)?
+    var pendingCancelHandlers: [UUID: @MainActor () -> Void] = [:]
     var latestSnapshot: StateSnapshot?
 
     /// 使用自定义资源协议处理器与时钟初始化原生离屏可视化验证器。
@@ -32,39 +32,33 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         super.init()
     }
 
-    /// 离屏渲染候选快照、执行两帧等待与 DOM 缺陷扫描并返回真实 PNG 截图数据。
+    /// 在严格总时长预算内完成离屏画布渲染、DOM 缺陷扫描与真实 PNG 截图捕获。
     public func verify(snapshot: StateSnapshot) async -> VisualCaptureResult {
         let startMs = clock.nowTimestampMs()
         guard let entryURL = resolveCanvasEntryURL(),
               case .success = schemeHandler.resolveAssetURL(for: entryURL) else {
+            logger.info("Offscreen verify skipped: canvas entry asset unavailable")
             return .unavailable
         }
         latestSnapshot = snapshot
         let activeWebView = ensureWebView()
-        let loaded = await ensureLoaded(webView: activeWebView, url: entryURL)
+        let loadStartMs = clock.nowTimestampMs()
+        let loaded = await ensureLoaded(webView: activeWebView, url: entryURL, startMs: startMs)
+        let loadMs = elapsedMs(since: loadStartMs)
         guard loaded else {
-            return VisualCaptureResult(
-                pngData: nil,
-                domIssues: [],
-                captureLatencyMs: elapsedMs(since: startMs)
-            )
+            return makeDegradedResult(stage: "load", startMs: startMs)
         }
-        await injectCandidateSnapshot(snapshot, into: activeWebView, timestampMs: startMs)
-        await applyOffscreenWallpaper(theme: snapshot.theme, to: activeWebView)
-        await waitForRenderSettle(on: activeWebView)
-        let domIssues = await inspectDOMIssues(on: activeWebView)
-        let pngData = await capturePNG(on: activeWebView)
-        return VisualCaptureResult(
-            pngData: pngData,
-            domIssues: domIssues,
-            captureLatencyMs: elapsedMs(since: startMs)
+        return await executeCapturePipeline(
+            snapshot: snapshot,
+            webView: activeWebView,
+            startMs: startMs,
+            loadMs: loadMs
         )
     }
 
-    /// 停止离屏页面加载、释放隐藏窗口并注销脚本消息通道。
+    /// 停止离屏页面加载、中止全部挂起超时任务、释放离屏窗口并注销消息通道。
     public func teardown() {
-        resolveLoadWait(succeeded: false)
-        resolveSnapshotWait(with: nil)
+        cancelAllPendingOperations()
         webView?.stopLoading()
         webView?.navigationDelegate = nil
         userContentController?.removeScriptMessageHandler(forName: CoreConstants.bridgeChannelName)
@@ -79,7 +73,7 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
     /// 响应离屏画布主文档导航加载完成事件并唤醒等待中的校验流程。
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         isPageLoaded = true
-        resolveLoadWait(succeeded: true)
+        completeLoadWait(succeeded: true)
     }
 
     /// 响应离屏画布主文档导航失败事件并结束加载等待。
@@ -89,7 +83,7 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         withError error: any Error
     ) {
         logger.warning("Offscreen visual canvas load failed: \(error.localizedDescription, privacy: .public)")
-        resolveLoadWait(succeeded: false)
+        completeLoadWait(succeeded: false)
     }
 
     /// 响应离屏画布初始导航阶段失败事件并结束加载等待。
@@ -99,7 +93,14 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         withError error: any Error
     ) {
         logger.warning("Offscreen visual provisional load failed: \(error.localizedDescription, privacy: .public)")
-        resolveLoadWait(succeeded: false)
+        completeLoadWait(succeeded: false)
+    }
+
+    /// 在 WebKit 渲染子进程异常终止时重置页面就绪标记并释放挂起等待协程。
+    public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        logger.warning("Offscreen visual WebContent process terminated; resetting page state")
+        isPageLoaded = false
+        cancelAllPendingOperations()
     }
 
     /// 响应离屏画布发来的只读 Bridge 请求，为 canvas.ready 返回当前候选快照。
@@ -122,21 +123,58 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         }
     }
 
-    /// 一次性兑现挂起的离屏截图等待协程。
-    func resolveSnapshotWait(with data: Data?) {
-        guard let continuation = snapshotContinuation else {
-            return
+    /// 在主线程以有限毫秒硬超时运行异步回调型原生操作，超时或销毁时立刻返回回退值。
+    func runWithTimeout<T: Sendable>(
+        timeoutMs: UInt64,
+        fallback: T,
+        operation: (@escaping @MainActor (T) -> Void) -> Void
+    ) async -> T {
+        let token = UUID()
+        return await withCheckedContinuation { continuation in
+            let box = OnceContinuationBox(continuation: continuation)
+            let finish: @MainActor (T) -> Void = { [weak self] value in
+                self?.pendingCancelHandlers.removeValue(forKey: token)
+                box.resolve(with: value)
+            }
+            pendingCancelHandlers[token] = {
+                finish(fallback)
+            }
+            box.armTimeout(milliseconds: timeoutMs) {
+                finish(fallback)
+            }
+            operation(finish)
         }
-        snapshotContinuation = nil
-        continuation.resume(returning: data)
     }
 
-    /// 懒初始化隐藏无边框离屏宿主窗口与固定逻辑视口尺寸的 WKWebView。
+    /// 按总时长硬预算与单步超时上限计算当前步骤允许等待的最大毫秒数。
+    func remainingStepTimeoutMs(maxStepMs: UInt64, startMs: Int64) -> UInt64? {
+        let elapsed = UInt64(elapsedMs(since: startMs))
+        guard elapsed < AppConstants.offscreenTotalBudgetMs else {
+            return nil
+        }
+        return min(maxStepMs, AppConstants.offscreenTotalBudgetMs - elapsed)
+    }
+
+    /// 记录降级阶段日志并返回无图降级捕获结果以保证调用链永不挂起。
+    func makeDegradedResult(stage: String, startMs: Int64) -> VisualCaptureResult {
+        let totalMs = elapsedMs(since: startMs)
+        logger.warning(
+            "Offscreen verify degraded at stage=\(stage, privacy: .public) totalMs=\(totalMs, privacy: .public)"
+        )
+        return VisualCaptureResult(pngData: nil, domIssues: [], captureLatencyMs: totalMs)
+    }
+
+    /// 计算相对起始时刻的非负毫秒耗时。
+    func elapsedMs(since startMs: Int64) -> Int {
+        Int(max(0, clock.nowTimestampMs() - startMs))
+    }
+
+    /// 懒初始化屏幕外可合成离屏宿主窗口与固定逻辑视口尺寸的 WKWebView。
     private func ensureWebView() -> WKWebView {
         if let existing = webView {
             return existing
         }
-        let frame = CGRect(
+        let contentFrame = CGRect(
             x: 0,
             y: 0,
             width: AppConstants.offscreenVerifierWidth,
@@ -147,21 +185,29 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         let config = WKWebViewConfiguration()
         config.userContentController = controller
         config.setURLSchemeHandler(schemeHandler, forURLScheme: CoreConstants.customSchemeName)
-        let created = WKWebView(frame: frame, configuration: config)
+        let created = WKWebView(frame: contentFrame, configuration: config)
         created.navigationDelegate = self
         created.setValue(false, forKey: AppConstants.webViewDrawsBackgroundKey)
         created.underPageBackgroundColor = .clear
-        let window = makeHiddenHostWindow(frame: frame, contentView: created)
+        let window = makeOffscreenHostWindow(contentView: created)
         userContentController = controller
         offscreenWindow = window
         webView = created
         return created
     }
 
-    /// 构造绝不显屏且脱离窗口循环的隐藏无边框宿主窗口以提供离屏渲染上下文。
-    private func makeHiddenHostWindow(frame: CGRect, contentView: WKWebView) -> NSWindow {
+    /// 构造位于屏幕外安全坐标、永不抢焦点且具备真实 GPU 合成表面的离屏宿主窗口。
+    private func makeOffscreenHostWindow(contentView: WKWebView) -> NSWindow {
+        let origin = CGPoint(
+            x: AppConstants.offscreenWindowOriginX,
+            y: AppConstants.offscreenWindowOriginY
+        )
+        let size = CGSize(
+            width: AppConstants.offscreenVerifierWidth,
+            height: AppConstants.offscreenVerifierHeight
+        )
         let window = NSWindow(
-            contentRect: frame,
+            contentRect: CGRect(origin: origin, size: size),
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
@@ -169,38 +215,51 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         window.isReleasedWhenClosed = false
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.alphaValue = 0
+        window.alphaValue = AppConstants.offscreenWindowAlpha
         window.ignoresMouseEvents = true
-        window.collectionBehavior = [.transient, .ignoresCycle]
+        window.isExcludedFromWindowsMenu = true
+        window.collectionBehavior = [.transient, .ignoresCycle, .stationary]
         window.contentView = contentView
-        window.orderOut(nil)
+        window.setFrameOrigin(origin)
+        window.orderBack(nil)
         return window
     }
 
-    /// 首次验证时加载真实画布入口页面并附带短超时守卫，避免卡死主线程。
-    private func ensureLoaded(webView: WKWebView, url: URL) async -> Bool {
+    /// 首次验证时加载真实画布入口页面并附带有界硬超时守卫。
+    private func ensureLoaded(webView: WKWebView, url: URL, startMs: Int64) async -> Bool {
         if isPageLoaded {
             return true
         }
-        return await withCheckedContinuation { continuation in
-            resolveLoadWait(succeeded: false)
-            loadContinuation = continuation
+        guard let timeoutMs = remainingStepTimeoutMs(
+            maxStepMs: AppConstants.offscreenLoadTimeoutMs,
+            startMs: startMs
+        ) else {
+            return false
+        }
+        return await runWithTimeout(timeoutMs: timeoutMs, fallback: false) { [weak self] finish in
+            self?.completeLoadWait(succeeded: false)
+            self?.loadFinishHandler = finish
             webView.load(URLRequest(url: url))
-            Task { @MainActor [weak self] in
-                let nanos = AppConstants.offscreenLoadTimeoutMs * AppConstants.nanosecondsPerMillisecond
-                try? await Task.sleep(nanoseconds: nanos)
-                self?.resolveLoadWait(succeeded: false)
-            }
         }
     }
 
-    /// 一次性兑现挂起的页面加载等待协程。
-    private func resolveLoadWait(succeeded: Bool) {
-        guard let continuation = loadContinuation else {
+    /// 一次性兑现挂起的页面导航加载等待回调。
+    private func completeLoadWait(succeeded: Bool) {
+        guard let handler = loadFinishHandler else {
             return
         }
-        loadContinuation = nil
-        continuation.resume(returning: succeeded)
+        loadFinishHandler = nil
+        handler(succeeded)
+    }
+
+    /// 统一中止全部尚在等待超时或原生回调的挂起协程。
+    private func cancelAllPendingOperations() {
+        completeLoadWait(succeeded: false)
+        let handlers = Array(pendingCancelHandlers.values)
+        pendingCancelHandlers.removeAll()
+        for cancel in handlers {
+            cancel()
+        }
     }
 
     /// 将可编码 Bridge 封包异步投递至离屏画布全局接收器。
@@ -221,9 +280,38 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         components.path = CoreConstants.canvasEntryPath
         return components.url
     }
+}
 
-    /// 计算相对起始时刻的非负毫秒耗时。
-    private func elapsedMs(since startMs: Int64) -> Int {
-        Int(max(0, clock.nowTimestampMs() - startMs))
+/// 保证挂起的离屏异步回调至多兑现一次并可由超时定时器安全中止的防重入句柄。
+@MainActor
+final class OnceContinuationBox<T: Sendable> {
+    private var continuation: CheckedContinuation<T, Never>?
+    private var timeoutTask: Task<Void, Never>?
+
+    /// 使用待兑现协程续体初始化一次性防重入句柄。
+    init(continuation: CheckedContinuation<T, Never>) {
+        self.continuation = continuation
+    }
+
+    /// 启动毫秒级超时倒计时并在到期未取消时触发统一中止回调。
+    func armTimeout(milliseconds: UInt64, onTimeout: @escaping @MainActor () -> Void) {
+        timeoutTask = Task { @MainActor in
+            let nanos = milliseconds * AppConstants.nanosecondsPerMillisecond
+            do {
+                try await Task.sleep(nanoseconds: nanos)
+                onTimeout()
+            } catch {}
+        }
+    }
+
+    /// 一次性以结果值唤醒等待协程并立即取消残留超时任务。
+    func resolve(with value: T) {
+        guard let active = continuation else {
+            return
+        }
+        continuation = nil
+        timeoutTask?.cancel()
+        timeoutTask = nil
+        active.resume(returning: value)
     }
 }

@@ -123,6 +123,44 @@ struct LayoutAestheticAndAILayoutTests {
         }
     }
 
+    /// 验证七组件五十八格存量桌面传入覆屏上限覆盖后不再被六十五分误封顶，而撑大至六十格仍触发硬阻断。
+    @Test
+    func evaluatorAllowsLegacyFiftyEightCellDesktopOverrideAndBlocksExpansionToSixty() {
+        let legacyWidgets = makeSevenWidgetLegacyDesktop(expandedToSixty: false)
+        let legacyArea = legacyWidgets.reduce(0) { $0 + $1.grid.w * $1.grid.h }
+        #expect(legacyWidgets.count == CoreTestConstants.legacyOverCoverageWidgetCount)
+        #expect(legacyArea == CoreTestConstants.legacyOverCoverageCells)
+        #expect(legacyArea > CoreTestConstants.layoutMaxBudgetCells)
+
+        let defaultReport = LayoutAestheticEvaluator.evaluate(grid: .defaultConfig, widgets: legacyWidgets)
+        #expect(!defaultReport.passed)
+        #expect(defaultReport.overallScore <= CoreTestConstants.aestheticHardBlockerCap)
+        #expect(defaultReport.issues.contains { $0.contains("覆屏预算上限") })
+
+        let overrideReport = LayoutAestheticEvaluator.evaluate(
+            grid: .defaultConfig,
+            widgets: legacyWidgets,
+            maxAllowedAreaOverride: CoreTestConstants.legacyOverCoverageCells
+        )
+        #expect(overrideReport.passed)
+        #expect(overrideReport.overallScore > CoreTestConstants.aestheticHardBlockerCap)
+        #expect(overrideReport.overallScore >= CoreConstants.aestheticPassThreshold)
+        #expect(!overrideReport.issues.contains { $0.contains("覆屏预算上限") })
+
+        let expandedWidgets = makeSevenWidgetLegacyDesktop(expandedToSixty: true)
+        let expandedArea = expandedWidgets.reduce(0) { $0 + $1.grid.w * $1.grid.h }
+        #expect(expandedArea == CoreTestConstants.legacyExpandedCells)
+
+        let expandedReport = LayoutAestheticEvaluator.evaluate(
+            grid: .defaultConfig,
+            widgets: expandedWidgets,
+            maxAllowedAreaOverride: CoreTestConstants.legacyOverCoverageCells
+        )
+        #expect(!expandedReport.passed)
+        #expect(expandedReport.overallScore <= CoreTestConstants.aestheticHardBlockerCap)
+        #expect(expandedReport.issues.contains { $0.contains("覆屏预算上限") })
+    }
+
     /// 验证 LayoutSolver 优先选择 Bento 轨道齐平槽位及 solveBentoPlacements 保护锁定锚点。
     @Test
     func layoutSolverPrefersFlushBentoRailsAndDeterministicallyProtectsLockedAnchors() throws {
@@ -269,6 +307,20 @@ struct LayoutAestheticAndAILayoutTests {
             .appendingPathComponent("\(CoreTestConstants.aiLayoutSQLiteDirPrefix)\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return (dir, dir.appendingPathComponent(CoreTestConstants.aiLayoutSQLiteFileName))
+    }
+
+    /// 构造七张齐平双轨活跃组件模拟五十八格存量桌面或撑大至六十格的越限场景。
+    private func makeSevenWidgetLegacyDesktop(expandedToSixty: Bool) -> [WidgetInstance] {
+        let inboxHeight = expandedToSixty ? CoreTestConstants.legacyTallCardHeight : CoreTestConstants.layoutSmallSpan
+        return [
+            makeWidget(id: "w-leg-1", rect: GridRect(x: 0, y: 0, w: 4, h: 3), template: .projectPods),
+            makeWidget(id: "w-leg-2", rect: GridRect(x: 0, y: 3, w: 4, h: 2), template: .contextBrief),
+            makeWidget(id: "w-leg-3", rect: GridRect(x: 0, y: CoreTestConstants.legacyBottomRowY, w: 4, h: 2), template: .devPorts),
+            makeWidget(id: "w-leg-4", rect: GridRect(x: CoreTestConstants.aestheticRightRailX, y: 0, w: 4, h: 3), template: .devPorts),
+            makeWidget(id: "w-leg-5", rect: GridRect(x: CoreTestConstants.aestheticRightRailX, y: 3, w: 4, h: 2), template: .contextBrief),
+            makeWidget(id: "w-leg-6", rect: GridRect(x: CoreTestConstants.aestheticRightRailX, y: CoreTestConstants.legacyBottomRowY, w: 2, h: inboxHeight), template: .inboxDock),
+            makeWidget(id: "w-leg-7", rect: GridRect(x: CoreTestConstants.aestheticRightHalfX, y: CoreTestConstants.legacyBottomRowY, w: 2, h: CoreTestConstants.legacyTallCardHeight), template: .quickNote),
+        ]
     }
 
     /// 构造包含左右锁定锚点与凌乱未锁定组件的确定性 Bento 重排输入集合。

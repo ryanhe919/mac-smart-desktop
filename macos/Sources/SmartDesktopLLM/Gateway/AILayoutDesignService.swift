@@ -51,19 +51,25 @@ public final class AILayoutDesignService: Sendable {
         prompt: String,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async throws -> WidgetSubmitPromptResult {
+        let startMs = clock.nowTimestampMs()
         let targetId = CoreConstants.layoutPlanTargetWidgetId
         let snapshot = await loadCurrentSnapshot()
         guard !snapshot.widgets.isEmpty else {
             return await finishEmptyDesktop(requestId: requestId, targetId: targetId, onStatus: onStatus)
         }
         let allowMovingLocked = shouldAllowMovingLocked(prompt: prompt, activeWidgets: snapshot.widgets)
-        await emitStatus(
-            PlannerStatusPayload(
-                state: .thinking,
-                requestId: requestId,
-                targetWidgetId: targetId,
-                message: LLMConstants.layoutStatusThinking
-            ),
+        let originalArea = snapshot.widgets.reduce(0) { $0 + $1.grid.w * $1.grid.h }
+        logDesignStart(
+            requestId: requestId,
+            count: snapshot.widgets.count,
+            area: originalArea,
+            moveLocked: allowMovingLocked
+        )
+        await emitPhase(
+            .thinking,
+            requestId: requestId,
+            targetId: targetId,
+            message: LLMConstants.layoutStatusThinking,
             onStatus: onStatus
         )
         let outcome = await runVerificationLoop(
@@ -71,6 +77,7 @@ public final class AILayoutDesignService: Sendable {
             targetId: targetId,
             prompt: prompt,
             snapshot: snapshot,
+            originalArea: originalArea,
             allowMovingLocked: allowMovingLocked,
             onStatus: onStatus
         )
@@ -79,6 +86,7 @@ public final class AILayoutDesignService: Sendable {
             targetId: targetId,
             outcome: outcome,
             allowMovingLocked: allowMovingLocked,
+            startMs: startMs,
             onStatus: onStatus
         )
     }
@@ -89,9 +97,11 @@ public final class AILayoutDesignService: Sendable {
         targetId: String,
         prompt: String,
         snapshot: StateSnapshot,
+        originalArea: Int,
         allowMovingLocked: Bool,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async -> LayoutLoopOutcome {
+        let proposalStartMs = clock.nowTimestampMs()
         let proposal = await requestModelPlacements(
             prompt: prompt,
             snapshot: snapshot,
@@ -99,20 +109,25 @@ public final class AILayoutDesignService: Sendable {
             previousPlacements: nil,
             critiqueFeedback: nil
         )
+        logRound1Proposal(usedModel: proposal != nil, durationMs: elapsedMs(since: proposalStartMs))
         let placements = proposal ?? solver.solveBentoPlacements(
             grid: snapshot.grid,
             widgets: snapshot.widgets,
             allowMovingLocked: allowMovingLocked
         )
-        let verifying = PlannerStatusPayload(
-            state: .generating,
+        await emitPhase(
+            .generating,
             requestId: requestId,
-            targetWidgetId: targetId,
-            message: LLMConstants.layoutStatusVerifying
+            targetId: targetId,
+            message: LLMConstants.layoutStatusVerifying,
+            onStatus: onStatus
         )
-        await emitStatus(verifying, onStatus: onStatus)
         let simulated = simulateSnapshot(snapshot, placements: placements, allowMovingLocked: allowMovingLocked)
-        let report = await critiqueService.critique(snapshot: simulated, focusWidgetId: nil, round: 1)
+        let report = await critiqueService.critique(
+            snapshot: simulated,
+            round: 1,
+            maxAllowedAreaOverride: originalArea
+        )
         let initial = LayoutLoopOutcome(placements: placements, report: report, rounds: 1)
         guard !report.passed, proposal != nil, LLMConstants.layoutDesignMaxRounds >= 2 else {
             return initial
@@ -122,6 +137,7 @@ public final class AILayoutDesignService: Sendable {
             targetId: targetId,
             prompt: prompt,
             snapshot: snapshot,
+            originalArea: originalArea,
             allowMovingLocked: allowMovingLocked,
             incumbent: initial,
             onStatus: onStatus
@@ -134,20 +150,14 @@ public final class AILayoutDesignService: Sendable {
         targetId: String,
         prompt: String,
         snapshot: StateSnapshot,
+        originalArea: Int,
         allowMovingLocked: Bool,
         incumbent: LayoutLoopOutcome,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async -> LayoutLoopOutcome {
+        let refineStartMs = clock.nowTimestampMs()
         let refineMsg = String(format: LLMConstants.layoutStatusRefiningFormat, incumbent.report.overallScore)
-        await emitStatus(
-            PlannerStatusPayload(
-                state: .generating,
-                requestId: requestId,
-                targetWidgetId: targetId,
-                message: refineMsg
-            ),
-            onStatus: onStatus
-        )
+        await emitPhase(.generating, requestId: requestId, targetId: targetId, message: refineMsg, onStatus: onStatus)
         let feedback = VisualCritiqueService.formatFeedback(for: incumbent.report)
         guard let refined = await requestModelPlacements(
             prompt: prompt,
@@ -156,11 +166,24 @@ public final class AILayoutDesignService: Sendable {
             previousPlacements: incumbent.placements,
             critiqueFeedback: feedback
         ) else {
+            logger.info("AI layout round 2 proposal skipped or failed; keeping round 1")
             return incumbent
         }
         let refinedSnapshot = simulateSnapshot(snapshot, placements: refined, allowMovingLocked: allowMovingLocked)
-        let refinedReport = await critiqueService.critique(snapshot: refinedSnapshot, focusWidgetId: nil, round: 2)
-        if isBetter(candidate: refinedReport, than: incumbent.report) {
+        let refinedReport = await critiqueService.critique(
+            snapshot: refinedSnapshot,
+            focusWidgetId: nil,
+            round: 2,
+            maxAllowedAreaOverride: originalArea
+        )
+        let adopted = isBetter(candidate: refinedReport, than: incumbent.report)
+        logRound2Outcome(
+            adopted: adopted,
+            r1Score: incumbent.report.overallScore,
+            r2Score: refinedReport.overallScore,
+            durationMs: elapsedMs(since: refineStartMs)
+        )
+        if adopted {
             return LayoutLoopOutcome(placements: refined, report: refinedReport, rounds: 2)
         }
         return LayoutLoopOutcome(placements: incumbent.placements, report: incumbent.report, rounds: 2)
@@ -172,6 +195,7 @@ public final class AILayoutDesignService: Sendable {
         targetId: String,
         outcome: LayoutLoopOutcome,
         allowMovingLocked: Bool,
+        startMs: Int64,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async throws -> WidgetSubmitPromptResult {
         let nowMs = clock.nowTimestampMs()
@@ -181,19 +205,12 @@ public final class AILayoutDesignService: Sendable {
             updatedAtMs: nowMs
         )
         recordDiagnostics(outcome: outcome, snapshot: updated, timestampMs: nowMs)
+        logCommitOutcome(requestId: requestId, outcome: outcome, totalMs: elapsedMs(since: startMs))
         let format = outcome.report.passed
             ? LLMConstants.layoutStatusReadyPassedFormat
             : LLMConstants.layoutStatusReadyBestFormat
         let readyMessage = String(format: format, outcome.report.overallScore)
-        await emitStatus(
-            PlannerStatusPayload(
-                state: .ready,
-                requestId: requestId,
-                targetWidgetId: targetId,
-                message: readyMessage
-            ),
-            onStatus: onStatus
-        )
+        await emitPhase(.ready, requestId: requestId, targetId: targetId, message: readyMessage, onStatus: onStatus)
         return WidgetSubmitPromptResult(widgetId: targetId, snapshot: await loadCurrentSnapshot())
     }
 
@@ -223,6 +240,73 @@ public final class AILayoutDesignService: Sendable {
             return candidate.passed
         }
         return candidate.overallScore > incumbent.overallScore
+    }
+
+    /// 计算相对起始时刻的非负毫秒耗时。
+    private func elapsedMs(since startMs: Int64) -> Int {
+        Int(max(0, clock.nowTimestampMs() - startMs))
+    }
+
+    /// 输出布局设计任务启动时的组件数量、存量面积与锁点策略脱敏日志。
+    private func logDesignStart(requestId: String, count: Int, area: Int, moveLocked: Bool) {
+        logger.info(
+            """
+            AI layout started: id=\(requestId, privacy: .public) \
+            widgets=\(count, privacy: .public) \
+            area=\(area, privacy: .public) \
+            moveLocked=\(moveLocked, privacy: .public)
+            """
+        )
+    }
+
+    /// 输出首轮布局提案来源与推理耗时日志。
+    private func logRound1Proposal(usedModel: Bool, durationMs: Int) {
+        let source = usedModel ? "llm" : "bento_fallback"
+        logger.info(
+            "AI layout round 1 proposal: source=\(source, privacy: .public) durationMs=\(durationMs, privacy: .public)"
+        )
+    }
+
+    /// 输出次轮视觉精修采纳结论、双轮分差与耗时日志。
+    private func logRound2Outcome(adopted: Bool, r1Score: Int, r2Score: Int, durationMs: Int) {
+        logger.info(
+            """
+            AI layout round 2: adopted=\(adopted, privacy: .public) \
+            r1=\(r1Score, privacy: .public) \
+            r2=\(r2Score, privacy: .public) \
+            durationMs=\(durationMs, privacy: .public)
+            """
+        )
+    }
+
+    /// 输出最终布局原子落盘后的轮次、综合分、通道与总耗时日志。
+    private func logCommitOutcome(requestId: String, outcome: LayoutLoopOutcome, totalMs: Int) {
+        let report = outcome.report
+        logger.info(
+            """
+            AI layout committed: id=\(requestId, privacy: .public) \
+            rounds=\(outcome.rounds, privacy: .public) \
+            score=\(report.overallScore, privacy: .public) \
+            passed=\(report.passed, privacy: .public) \
+            provider=\(report.providerUsed, privacy: .public) \
+            totalMs=\(totalMs, privacy: .public)
+            """
+        )
+    }
+
+    /// 构造规划器阶段载荷并同步至权威快照与前端状态推送器。
+    @MainActor
+    private func emitPhase(
+        _ state: PlannerState,
+        requestId: String,
+        targetId: String,
+        message: String,
+        onStatus: @MainActor @Sendable (PlannerStatusPayload) -> Void
+    ) {
+        emitStatus(
+            PlannerStatusPayload(state: state, requestId: requestId, targetWidgetId: targetId, message: message),
+            onStatus: onStatus
+        )
     }
 
     /// 向诊断记录器写入脱敏可视化审校摘要与排版决策记录。
