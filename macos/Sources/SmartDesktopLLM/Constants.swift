@@ -10,6 +10,9 @@ public enum LLMConstants {
     public static let keychainServiceName: String = "com.smartdesktop.app.llm" // 存储模型凭据的 Keychain 服务名
     public static let geminiAPIKeyAccount: String = "google_ai_studio_api_key" // Google AI Studio API Key 的 Keychain 账户名
     public static let defaultRequestTimeoutSeconds: TimeInterval = 75.0 // 单次模型推理默认超时秒数
+    public static let sandboxWidgetTimeoutSeconds: TimeInterval = 90.0 // 沙箱小组件新建或微调单次推理超时秒数
+    public static let widgetVisualRefineBudgetSeconds: TimeInterval = 120.0 // 单组件触发可选二轮视觉精修的累计耗时硬预算秒数
+    public static let maxTargetSandboxHTMLPromptChars: Int = 12_000 // 微调沙箱小组件注入提示词的现有 HTML 最大字符数
     public static let cliProcessGraceSeconds: TimeInterval = 10.0 // CLI 子进程相对打印超时的额外宽限秒数
     public static let healthCheckTimeoutSeconds: TimeInterval = 5.0 // 通道连通性健康检查超时秒数
     public static let minPrintTimeoutSeconds: Int = 5 // Antigravity CLI 打印超时允许的最小整数秒数
@@ -65,6 +68,12 @@ public enum LLMConstants {
     public static let codexFlagSkipGitCheck: String = "--skip-git-repo-check" // Codex CLI 跳过 Git 仓库检查参数
     public static let codexFlagSandbox: String = "-s" // Codex CLI 沙箱权限策略参数名
     public static let codexSandboxReadOnly: String = "read-only" // Codex CLI 严格只读沙箱策略值
+    public static let codexFlagIgnoreUserConfig: String = "--ignore-user-config" // Codex CLI 隔离用户全局配置文件参数名
+    public static let codexFlagIgnoreRules: String = "--ignore-rules" // Codex CLI 忽略用户全局规则文件参数名
+    public static let codexFlagNoSubagents: String = "--no-subagents" // Codex CLI 禁用子代理与插件扩展参数名
+    public static let codexFlagEffort: String = "--effort" // Codex CLI 推理力度档位参数名
+    public static let codexEffortLow: String = "low" // Codex CLI 交互式桌面组件任务使用的低推理档位值
+    public static let codexUnsupportedFlagNeedle: String = "unexpected argument" // 旧版 Codex CLI 拒绝新隔离参数的错误特征片段
     public static let codexFlagOutputSchema: String = "--output-schema" // Codex CLI 输出 Schema 文件参数名
     public static let codexFlagOutputFile: String = "-o" // Codex CLI 结构化输出文件路径参数名
     public static let codexFlagImage: String = "-i" // Codex CLI 传入多模态图像附件路径参数名
@@ -246,6 +255,12 @@ public enum LLMConstants {
     public static let healthDetailAPIKeyMissing: String = "未配置 Keychain API Key" // 未保存 Gemini 密钥时的健康状态详情
     public static let healthDetailAPIKeyInvalid: String = "API Key 无效或无访问权限" // Gemini 认证失败时的健康状态详情
     public static let healthDetailNoLocalModels: String = "本地服务在线但未安装模型" // 本地服务无可用模型时的健康状态详情
+    public static let healthDetailModelMissingFormat: String = "已连接但未安装模型 %@（可用：%@）" // 本地模型在线但未安装当前所选模型时的状态模板
+    public static let localHealthPreviewModelLimit: Int = 3 // 本地模型健康检查详情最多列出的可用模型条数
+    public static let localModelLatestSuffix: String = ":latest" // Ollama 省略标签时默认匹配的模型版本后缀
+    public static let maxLocalErrorDetailLength: Int = 160 // 本地模型非 2xx 错误正文截断保留的最大字符数
+    public static let legacyHTMLDocTypeMarker: String = "<!doctype" // 检测旧版沙箱组件外层文档声明的小写标记
+    public static let legacyHTMLTagMarker: String = "<html" // 检测旧版沙箱组件外层 html 文档壳的小写标记
 
     public static let sha256ByteHexFormat: String = "%02x" // SHA-256 摘要单字节小写两位十六进制格式化模板
     public static let codeFencePrefix: String = "```" // Markdown 代码围栏起止标记
@@ -268,6 +283,8 @@ public enum LLMConstants {
           and --sd-* Liquid Glass tokens for bold focal metrics, clear hierarchy, subtle glow, and zero blank voids.
         - NEVER draw opaque solid card frames, nested outer borders, double outer padding, or nested backdrop-filter.
         - NEVER overflow or clip content at compact 2x2 or 4x2 sizes; fit cleanly within 100% height/width.
+        - Keep sandboxHtml concise and compact (target <= 5KB, terse CSS/SVG/JS, zero comments, no redundant
+          boilerplate) so it generates and renders fast.
         - Use window.SmartDesktop.subscribe/action/storage.
         STRICTLY FORBIDDEN: <script src>, <link href>, <iframe>, <object>, <embed>, <form>, fetch, XMLHttpRequest,
         WebSocket, EventSource, sendBeacon, eval, new Function, window.top, window.parent, window.webkit,

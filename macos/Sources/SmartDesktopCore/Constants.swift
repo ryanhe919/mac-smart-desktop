@@ -53,6 +53,7 @@ public enum CoreConstants {
     public static let discoveredProjectMinHeat: Double = 0.40 // 扫描发现项目的最低活跃热度下限
     public static let discoveredProjectHeatRounding: Double = 100.0 // 扫描发现项目热度分保留两位小数的舍入系数
     public static let defaultProcessTimeoutSeconds: TimeInterval = 5.0 // 外部系统二进制执行默认超时秒数
+    public static let processKillGraceSeconds: TimeInterval = 2.0 // 子进程超时发送 SIGTERM 后的强杀宽限秒数
     public static let processTimedOutExitCode: Int32 = -1 // 子进程超时被终止时的合成退出码
     public static let millisecondsPerDay: Int64 = 86_400_000 // 单日对应的毫秒时间跨度
     public static let activityRetentionDays: Int = 14 // 活动事件表默认滚动保留天数

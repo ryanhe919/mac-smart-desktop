@@ -189,7 +189,7 @@ public struct LocalProcessRunner: ProcessRunnerProtocol {
     ) {
         let queue = DispatchQueue.global(qos: .utility)
         let group = DispatchGroup()
-        let timeoutWork = DispatchWorkItem { state.markTimedOutAndTerminate(process) }
+        let timeoutWork = DispatchWorkItem { state.markTimedOutAndTerminate(process, queue: queue) }
         group.enter()
         process.terminationHandler = { _ in group.leave() }
         do {
@@ -206,6 +206,7 @@ public struct LocalProcessRunner: ProcessRunnerProtocol {
         queue.asyncAfter(deadline: .now() + max(0, timeoutSeconds), execute: timeoutWork)
         group.notify(queue: queue) {
             timeoutWork.cancel()
+            state.cancelForceKill()
             continuation.resume(returning: state.buildOutput(exitCode: process.terminationStatus))
         }
     }
@@ -244,12 +245,14 @@ public struct LocalProcessRunner: ProcessRunnerProtocol {
     }
 }
 
-/// 以互斥锁隔离单个子进程执行过程中的双管道缓冲与超时标志。
+/// 以互斥锁隔离单个子进程执行过程中的双管道缓冲、超时标志与强杀任务句柄。
 private final class ProcessExecutionState: @unchecked Sendable {
     private let lock = NSLock()
     private var stdoutData = Data()
     private var stderrData = Data()
     private var timedOut = false
+    private var finished = false
+    private var forceKillWork: DispatchWorkItem?
 
     /// 线程安全保存已读取完毕的标准输出字节缓冲。
     func storeStdout(_ data: Data) {
@@ -261,18 +264,39 @@ private final class ProcessExecutionState: @unchecked Sendable {
         lock.withLock { stderrData = data }
     }
 
-    /// 在进程仍在运行时标记超时并发送终止信号。
-    func markTimedOutAndTerminate(_ process: Process) {
-        let shouldTerminate = lock.withLock { () -> Bool in
-            guard process.isRunning else {
-                return false
+    /// 在进程仍在运行时标记超时、发送终止信号并在宽限后安排强杀兜底。
+    func markTimedOutAndTerminate(_ process: Process, queue: DispatchQueue = DispatchQueue.global(qos: .utility)) {
+        let killWork = lock.withLock { () -> DispatchWorkItem? in
+            guard !finished, !timedOut, process.isRunning else {
+                return nil
             }
             timedOut = true
-            return true
+            let work = DispatchWorkItem { [weak self] in
+                self?.forceKillIfRunning(process)
+            }
+            forceKillWork = work
+            return work
         }
-        if shouldTerminate {
-            process.terminate()
+        guard let killWork else {
+            return
         }
+        process.terminate()
+        if process.isRunning {
+            queue.asyncAfter(deadline: .now() + CoreConstants.processKillGraceSeconds, execute: killWork)
+        } else {
+            cancelForceKill()
+        }
+    }
+
+    /// 进程退出回收时取消待执行的强杀任务并防止后续再安排强杀。
+    func cancelForceKill() {
+        let pending = lock.withLock { () -> DispatchWorkItem? in
+            finished = true
+            let work = forceKillWork
+            forceKillWork = nil
+            return work
+        }
+        pending?.cancel()
     }
 
     /// 根据收集到的管道缓冲与终止状态构造最终进程输出模型。
@@ -282,6 +306,21 @@ private final class ProcessExecutionState: @unchecked Sendable {
             let stderrText = String(data: stderrData, encoding: .utf8) ?? ""
             let effectiveCode = timedOut ? CoreConstants.processTimedOutExitCode : exitCode
             return ProcessOutput(exitCode: effectiveCode, stdout: stdoutText, stderr: stderrText, timedOut: timedOut)
+        }
+    }
+
+    /// 宽限期满后若子进程仍在运行则发送 SIGKILL 强行终止。
+    private func forceKillIfRunning(_ process: Process) {
+        let pid = lock.withLock { () -> pid_t? in
+            guard !finished, process.isRunning else {
+                return nil
+            }
+            forceKillWork = nil
+            let identifier = process.processIdentifier
+            return identifier > 0 ? identifier : nil
+        }
+        if let pid {
+            _ = kill(pid, SIGKILL)
         }
     }
 }

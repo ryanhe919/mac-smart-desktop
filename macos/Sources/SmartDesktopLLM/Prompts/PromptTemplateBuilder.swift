@@ -57,16 +57,24 @@ public struct PromptTemplateBuilder: Sendable {
     /// 构建包含脱敏桌面上下文、微调现状与强约束 JSON Schema 的完整 LLMRequest。
     public func buildWidgetGenerationRequest(
         context: WidgetPromptContext,
-        timeoutSeconds: TimeInterval = LLMConstants.defaultRequestTimeoutSeconds
+        timeoutSeconds: TimeInterval? = nil
     ) -> LLMRequest {
         let taskKind = inferTaskKind(for: context.userPrompt, targetWidget: context.targetWidget)
+        let resolvedTimeout = timeoutSeconds ?? defaultTimeoutSeconds(for: taskKind)
         return LLMRequest(
             taskKind: taskKind,
             systemPrompt: LLMConstants.widgetGeneratorSystemPrompt,
             userPrompt: buildUserPrompt(context: context),
             jsonSchema: GeneratedWidgetDraft.compactJSONSchema,
-            timeoutSeconds: timeoutSeconds
+            timeoutSeconds: resolvedTimeout
         )
+    }
+
+    /// 按组件生成任务档位返回默认的单次推理超时秒数。
+    private func defaultTimeoutSeconds(for taskKind: LLMTaskKind) -> TimeInterval {
+        taskKind == .widgetSandboxCodeGen
+            ? LLMConstants.sandboxWidgetTimeoutSeconds
+            : LLMConstants.defaultRequestTimeoutSeconds
     }
 
     /// 拼装含脱敏项目/端口/收件摘要、目标微调组件与纠错指令的用户提示词正文。
@@ -142,8 +150,27 @@ public struct PromptTemplateBuilder: Sendable {
                 lines.append("currentSpec:\n\(redactor.redactText(json))")
             }
         case let .sandbox(bundle):
-            lines.append("currentSandboxHtml:\n\(redactor.redactText(bundle.html))")
+            lines.append(contentsOf: formatTargetSandboxHTML(bundle.html))
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// 脱敏并限长截断待微调沙箱 HTML，检测到旧版文档壳时追加去壳重写指引。
+    private func formatTargetSandboxHTML(_ html: String) -> [String] {
+        let redacted = redactor.redactText(html)
+        let bounded = redacted.count > LLMConstants.maxTargetSandboxHTMLPromptChars
+            ? String(redacted.prefix(LLMConstants.maxTargetSandboxHTMLPromptChars))
+            : redacted
+        var lines = ["currentSandboxHtml:\n\(bounded)"]
+        let lowercased = redacted.lowercased()
+        if lowercased.contains(LLMConstants.legacyHTMLDocTypeMarker)
+            || lowercased.contains(LLMConstants.legacyHTMLTagMarker) {
+            lines.append(
+                "Legacy wrapper note: currentSandboxHtml includes an outer HTML document shell "
+                    + "(<!DOCTYPE>/<html>/<body>). Strip all outer document wrapper tags and return "
+                    + "ONLY a clean, compact inner Bento HTML fragment with scoped <style>/<script>."
+            )
+        }
+        return lines
     }
 }

@@ -207,20 +207,37 @@ public struct AntigravityCLIProvider: LLMProvider {
             throw SmartDesktopError.llmUnavailable("Antigravity CLI timed out")
         }
         guard output.exitCode == 0 else {
-            let reason = firstNonEmptyLine(in: output.stderr) ?? "exit code \(output.exitCode)"
+            let reason = firstNonEmptyLine(in: output.stderr)
+                ?? extractEnvelopeError(from: output.stdout)
+                ?? "exit code \(output.exitCode)"
             throw SmartDesktopError.llmUnavailable("Antigravity CLI failed: \(reason)")
         }
         return output
     }
 
-    /// 根据任务复杂度选择对应的推理力度档位。
-    private func effortLevel(for taskKind: LLMTaskKind) -> String {
-        switch taskKind {
-        case .contextSummarize, .layoutPlan, .widgetSchemaGen, .visualReview:
-            LLMConstants.agyEffortLow
-        case .widgetSandboxCodeGen:
-            LLMConstants.agyEffortMedium
+    /// 为全部交互式桌面生成与审校任务统一选用低延迟推理力度档位。
+    private func effortLevel(for _: LLMTaskKind) -> String {
+        LLMConstants.agyEffortLow
+    }
+
+    /// 从非零退出时的标准输出 JSON 封包中提取可选 error 字段文本。
+    private func extractEnvelopeError(from stdout: String) -> String? {
+        let decoder = JSONDecoder()
+        if let direct = try? decoder.decode(AntigravityErrorPayload.self, from: Data(stdout.utf8)),
+           let message = direct.error {
+            return firstNonEmptyLine(in: message)
         }
+        guard let start = stdout.firstIndex(of: "{"),
+              let end = stdout.lastIndex(of: "}"),
+              start <= end else {
+            return nil
+        }
+        let sliced = String(stdout[start ... end])
+        guard let recovered = try? decoder.decode(AntigravityErrorPayload.self, from: Data(sliced.utf8)),
+              let message = recovered.error else {
+            return nil
+        }
+        return firstNonEmptyLine(in: message)
     }
 
     /// 解析单次请求优先级覆盖后的有效模型名称。
@@ -294,4 +311,9 @@ private struct AntigravityEnvelope: Decodable {
         case response
         case error
     }
+}
+
+/// 映射 Antigravity CLI 失败输出封包中用于错误回退提取的 error 字段。
+private struct AntigravityErrorPayload: Decodable {
+    let error: String?
 }

@@ -53,7 +53,7 @@ extension WidgetGenerationService {
         }
     }
 
-    /// 当注入离屏验证器时对新建或微调单组件执行渲染审校并在不达标且预算允许时触发一轮精修。
+    /// 当注入离屏验证器时对新建或微调单组件执行渲染审校并在预算允许且不达标时触发一轮精修。
     func verifyAndRefineWidgetIfEnabled(
         requestId: String,
         initialWidget: WidgetInstance,
@@ -77,55 +77,88 @@ extension WidgetGenerationService {
         )
         let candidate1 = buildCandidateSnapshot(base: snapshot, widget: initialWidget, isNew: targetWidget == nil)
         let report1 = await critiqueService.critique(snapshot: candidate1, focusWidgetId: initialWidget.id, round: 1)
-        let elapsedMs = Int(max(0, clock.nowTimestampMs() - pipelineStartMs))
-        let shouldRefine = !report1.passed
-            && !shouldSkipRefinementForBudget(elapsedMs: elapsedMs, report: report1, widgetId: initialWidget.id)
-        let refined = shouldRefine
-            ? await attemptVisualRefinement(
-                requestId: requestId,
-                initialWidget: initialWidget,
-                report1: report1,
-                context: context,
-                snapshot: snapshot,
-                targetWidget: targetWidget,
-                onStatus: onStatus
-            )
-            : nil
-        let rounds = refined == nil ? 1 : 2
-        let winner = selectBestWidgetReview(initial: (initialWidget, report1), refined: refined)
-        recordWidgetVisualReview(widgetId: winner.widget.id, report: winner.report, rounds: rounds)
-        return WidgetVisualCheckOutcome(widget: winner.widget, report: winner.report)
+        let final = await refineIfNeededAndWithinBudget(
+            requestId: requestId,
+            initialWidget: initialWidget,
+            report1: report1,
+            context: context,
+            snapshot: snapshot,
+            targetWidget: targetWidget,
+            pipelineStartMs: pipelineStartMs,
+            onStatus: onStatus
+        )
+        recordWidgetVisualReview(widgetId: final.widget.id, report: final.report, rounds: final.rounds)
+        return WidgetVisualCheckOutcome(widget: final.widget, report: final.report)
     }
 
-    /// 比较首轮与可选次轮单组件视觉审校结果并严格返回更优方案。
-    private func selectBestWidgetReview(
-        initial: (widget: WidgetInstance, report: VisualCritiqueReport),
-        refined: (widget: WidgetInstance, report: VisualCritiqueReport)?
-    ) -> (widget: WidgetInstance, report: VisualCritiqueReport) {
-        if let refined, isBetterWidgetReview(candidate: refined.report, than: initial.report) {
-            return refined
+    /// 在首轮审校未达标且耗时未触及双层熔断预算时执行次轮精修并单调择优返回更高分方案。
+    private func refineIfNeededAndWithinBudget(
+        requestId: String,
+        initialWidget: WidgetInstance,
+        report1: VisualCritiqueReport,
+        context: WidgetPromptContext,
+        snapshot: StateSnapshot,
+        targetWidget: WidgetInstance?,
+        pipelineStartMs: Int64,
+        onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
+    ) async -> (widget: WidgetInstance, report: VisualCritiqueReport, rounds: Int) {
+        guard !report1.passed,
+              !shouldSkipRefinementForBudget(since: pipelineStartMs, report: report1, widgetId: initialWidget.id) else {
+            return (initialWidget, report1, 1)
         }
-        return initial
+        guard let refined = await attemptVisualRefinement(
+            requestId: requestId,
+            initialWidget: initialWidget,
+            report1: report1,
+            context: context,
+            snapshot: snapshot,
+            targetWidget: targetWidget,
+            onStatus: onStatus
+        ) else {
+            return (initialWidget, report1, 1)
+        }
+        if isBetterWidgetReview(candidate: refined.report, than: report1) {
+            return (refined.widget, refined.report, 2)
+        }
+        return (initialWidget, report1, 2)
     }
 
-    /// 检查单组件首轮审校后是否已超总耗时预算且无 P0 DOM 硬缺陷从而熔断次轮精修。
+    /// 按硬上限与无 P0 DOM 硬缺陷软预算双层守卫判定是否跳过可选二轮视觉精修。
     private func shouldSkipRefinementForBudget(
-        elapsedMs: Int,
+        since pipelineStartMs: Int64,
         report: VisualCritiqueReport,
         widgetId: String
     ) -> Bool {
-        guard VisualCritiqueService.shouldSkipRefinementForElapsedBudget(elapsedMs: elapsedMs, report: report) else {
-            return false
+        let elapsedMs = Int(max(0, clock.nowTimestampMs() - pipelineStartMs))
+        let elapsedSeconds = TimeInterval(elapsedMs) / CoreConstants.millisecondsPerSecond
+        if elapsedSeconds >= LLMConstants.widgetVisualRefineBudgetSeconds {
+            let budget = Int(LLMConstants.widgetVisualRefineBudgetSeconds)
+            logger.info(
+                """
+                Widget visual refinement skipped by hard budget: \
+                widget=\(widgetId, privacy: .public) \
+                elapsedMs=\(elapsedMs, privacy: .public) \
+                budget=\(budget, privacy: .public)s \
+                score=\(report.overallScore, privacy: .public)
+                """
+            )
+            return true
         }
-        logger.info(
-            """
-            Widget visual refinement skipped by elapsed budget: \
-            widget=\(widgetId, privacy: .public) \
-            elapsedMs=\(elapsedMs, privacy: .public) \
-            score=\(report.overallScore, privacy: .public)
-            """
-        )
-        return true
+        if elapsedSeconds >= LLMConstants.maxRefineElapsedBudgetSeconds
+            && !VisualCritiqueService.hasDOMHardDefect(in: report) {
+            let budget = Int(LLMConstants.maxRefineElapsedBudgetSeconds)
+            logger.info(
+                """
+                Widget visual refinement skipped by soft budget: \
+                widget=\(widgetId, privacy: .public) \
+                elapsedMs=\(elapsedMs, privacy: .public) \
+                budget=\(budget, privacy: .public)s \
+                score=\(report.overallScore, privacy: .public)
+                """
+            )
+            return true
+        }
+        return false
     }
 
     /// 携带首轮视觉缺陷反馈触发一轮重新生成、安全审计与二次离屏视觉审校。
@@ -170,7 +203,7 @@ extension WidgetGenerationService {
             )
             return (refinedWidget, report2)
         } catch {
-            let reason = error.localizedDescription
+            let reason = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
             logger.warning("Widget visual refinement failed, keeping round 1: \(reason, privacy: .public)")
             return nil
         }

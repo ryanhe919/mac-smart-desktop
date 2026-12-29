@@ -338,7 +338,7 @@ enum LLMTestConstants {
         """ // 归档重复便签并保留五张黄金 Bento 坐标的布局提案 JSON 样本
     static let budgetAtBoundaryMs: Int = 70_000 // 恰好等于七十秒精修耗时阈值不应熔断的毫秒边界值
     static let budgetOverThresholdMs: Int = 71_500 // 超过七十秒精修耗时阈值的熔断触发测试毫秒值
-    static let budgetClockStepSeconds: TimeInterval = 40.0 // 驱动单轮审校后跨越七十秒熔断预算的步进时钟步长秒数
+    static let budgetClockStepSeconds: TimeInterval = 30.0 // 驱动单轮审校后跨越七十秒软预算且低于百二十秒硬上限的步进时钟步长秒数
     static let budgetSkipRequestId: String = "r-budget-skip" // 无 P0 DOM 缺陷超时跳过次轮测试请求标识
     static let budgetP0KeepRequestId: String = "r-budget-p0-keep" // 存在 P0 DOM 裁切缺陷超时仍精修测试请求标识
     static let widgetBudgetSkipRequestId: String = "r-widget-budget-skip" // 单组件超时无硬缺陷熔断跳过次轮测试请求标识
@@ -346,4 +346,57 @@ enum LLMTestConstants {
     static let expectedPrunedActiveCount: Int = 5 // 清理重复便签后预期保留的五张核心活跃组件总数
     static let expectedPromptTemplateSnippet: String = "template=quick_note" // 布局提示词应携带声明式模板标识的预期片段
     static let expectedPromptModeSnippet: String = "renderMode=schema" // 布局提示词应携带渲染模式字段的预期片段
+
+    static let explicitOverrideTimeoutSeconds: TimeInterval = 66.0 // 验证显式超时参数优先覆盖默认档位的测试秒数
+    static let expectedSandboxPrintTimeoutArg: String = "90s" // 沙箱 90 秒请求传给 Antigravity --print-timeout 的预期值
+    static let legacySandboxPaddingCount: Int = 12_500 // 构造超出 12000 字符上限的旧版沙箱 HTML 填充长度
+    static let legacySandboxPadChar: String = "x" // 构造超长旧版沙箱 HTML 填充正文的重复字符
+    static let legacySandboxTailSentinel: String = "LEGACY_HTML_TAIL_SENTINEL" // 断言被限长截断丢弃的旧版 HTML 尾部哨兵标记
+    static let legacySandboxPrefixPrefix: String = "<!DOCTYPE html><html><body><p>" // 旧版含完整文档壳沙箱 HTML 样本前缀
+    static let legacySandboxPrefixSuffix: String = "</p>" // 旧版含完整文档壳沙箱 HTML 样本敏感路径闭合标签
+    static let legacySandboxClosingShell: String = "</body></html>" // 旧版含完整文档壳沙箱 HTML 样本尾部闭合标签
+    static let legacyWrapperNoteMarker: String = "Legacy wrapper note:" // 检测旧版文档壳时提示词预期包含的去壳重写指引标记
+    static let compactOutputPromptMarker: String = "Keep sandboxHtml concise and compact" // 沙箱系统提示词预期包含的紧凑输出约束片段
+    static let tweakSandboxWidgetId: String = "w-sandbox-tweak-01" // 微调预算守卫与提示词测试使用的既有沙箱小组件标识
+    static let tweakSandboxWidgetTitle: String = "旧版倒计时" // 待微调既有沙箱小组件的初始标题
+    static let tweakSandboxPromptText: String = "把字体调大一点" // 不含沙箱关键词但微调沙箱组件时触发沙箱档位的提示词
+    static let agyEnvelopeErrorStdout: String = "[diag] init\n"
+        + #"{"status":"ERROR","error":"rate limit exceeded\nretry later"}"# // 非零退出且 stderr 为空时包含可读 error 的 agy stdout 样本
+    static let agyExpectedEnvelopeErrorReason: String = "rate limit exceeded" // 从 agy 失败封包提取的首行错误原因预期值
+    static let agyInvalidStdoutText: String = "corrupted non-json stdout" // 非零退出且无法解析 JSON 封包的 agy stdout 负例
+    static let agyMissingErrorFieldStdout: String = #"{"status":"ERROR"}"# // 非零退出但缺失 error 字段的 agy JSON 封包负例
+    static let agyFailureExitCodeA: Int32 = 1 // 验证 agy 封包错误提取使用的非零退出码
+    static let agyFailureExitCodeB: Int32 = 2 // 验证 agy 非法 stdout 回退退出码文案使用的退出码
+    static let agyFailureExitCodeC: Int32 = 3 // 验证 agy 无 error 字段回退退出码文案使用的退出码
+    static let expectedExitCode2Fallback: String = "exit code 2" // stdout 非法时预期的退出码 2 回退片段
+    static let expectedExitCode3Fallback: String = "exit code 3" // JSON 无 error 字段时预期的退出码 3 回退片段
+    static let codexUnexpectedArgStderr: String = "error: unexpected argument '--ignore-user-config' found" // 模拟旧版 Codex 拒绝隔离参数的错误
+    static let codexOrdinaryErrorStderr: String = "authentication token expired" // 模拟不应触发隔离回退重试的普通 Codex 错误
+    static let codexFailureExitCode: Int32 = 2 // 模拟 Codex CLI 参数拒绝退出码
+    static let codexOrdinaryExitCode: Int32 = 1 // 模拟 Codex CLI 普通失败退出码
+    static let httpStatusNotFound: Int = 404 // 模拟本地模型未找到返回的 HTTP 404 状态码
+    static let httpStatusNotFoundLabel: String = "HTTP 404" // 断言本地模型 404 报错消息包含的状态码片段
+    static let httpStatusBadRequestLabel: String = "HTTP 400" // 断言本地模型 400 报错消息包含的状态码片段
+    static let ollamaNotFoundErrorBody: String = #"{"error":"model 'qwen2.5-coder:7b' not found"}"# // Ollama 模型缺失错误体样本
+    static let expectedOllamaNotFoundDetail: String = "model 'qwen2.5-coder:7b' not found" // Ollama 404 报错预期提取的可读错误片段
+    static let openAINestedErrorBody: String = #"{"error":{"message":"context length exceeded"}}"# // OpenAI 兼容嵌套对象错误体样本
+    static let expectedOpenAINestedDetail: String = "context length exceeded" // OpenAI 400 报错预期提取的可读错误片段
+    static let overlongErrorRepeatCount: Int = 180 // 超出 160 字符截断阈值的本地错误正文填充长度
+    static let overlongErrorPadChar: String = "E" // 构造超长本地错误正文的重复字符
+    static let overlongErrorTailSentinel: String = "OVERLONG_ERROR_TAIL" // 断言被 160 字符截断丢弃的错误尾部哨兵标记
+    static let localUntaggedModelName: String = "dolphin3" // 验证 Ollama 无标签模型自动匹配 :latest 的配置模型名
+    static let ollamaLatestTagsJSON: String = #"{"models":[{"name":"dolphin3:latest"}]}"# // 已安装 dolphin3:latest 的 Ollama 标签列表样本
+    static let openAILatestModelsJSON: String = #"{"data":[{"id":"dolphin3:latest"}]}"# // 已安装 dolphin3:latest 的 OpenAI 兼容模型列表样本
+    static let ollamaFourModelsTagsJSON: String = #"{"models":[{"name":"m4:latest"},"#
+        + #"{"name":"m2:latest"},{"name":"m1:latest"},{"name":"m3:latest"}]}"# // 含四个已安装模型以验证仅预览前三个的 Ollama 标签样本
+    static let expectedPreviewModel1: String = "m1:latest" // 按字母排序后应出现在健康详情预览中的首个模型名
+    static let expectedPreviewModel3: String = "m3:latest" // 按字母排序后应出现在健康详情预览中的第三个模型名
+    static let excludedPreviewModel4: String = "m4:latest" // 超出三条预览上限不应出现在健康详情中的第四个模型名
+    static let expectedMissingModelPrefix: String = "已连接但未安装模型" // 本地服务在线但缺失配置模型时的中文错误提示前缀
+    static let budgetExceededAdvanceSeconds: TimeInterval = 120.0 // 恰好达到 120 秒精修总预算上限以跳过二轮精修的推进秒数
+    static let budgetWithinAdvanceSeconds: TimeInterval = 60.0 // 处于 120 秒精修总预算之内以正常触发二轮精修的推进秒数
+    static let expectedRound1SandboxTitle: String = "发布倒计时" // 首轮已审计沙箱草稿落盘后的预期组件标题
+    static let budgetTweakRequestId: String = "r-budget-tweak" // 视觉精修预算守卫回归测试使用的请求标识
+    static let budgetDOMOverlapDetail: String = "Card clipped on first pass" // 视觉精修预算测试首轮注入的 DOM 裁切缺陷说明
+    static let budgetCaptureLatencyMs: Int = 15 // 视觉精修预算测试模拟离屏捕获耗时毫秒数
 }

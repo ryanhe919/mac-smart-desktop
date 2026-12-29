@@ -282,4 +282,19 @@ enum CoreTestConstants {
     static let archiveUnknownWidgetId: String = "w-ghost-missing" // 应被安全归档筛选静默忽略的不存在组件标识
     static let archiveExpectedRetainedAfterTwoArchived: Int = 3 // 五组件中归档两张后的预期活跃组件数量
     static let archiveExpectedArchivedAfterTwoArchived: Int = 2 // 归档两张合法活跃组件后的预期历史收纳数量
+
+    static let errorSampleUnavailableMsg: String = "Antigravity CLI timed out" // 验证 llmUnavailable 本地化描述的测试文案
+    static let errorSampleInvalidOutputMsg: String = "JSON schema mismatch" // 验证 llmInvalidOutput 本地化描述的测试文案
+    static let errorSampleWidgetNotFoundMsg: String = "Widget 'w-missing' not found" // 验证 widgetNotFound 本地化描述的测试文案
+    static let errorSampleLayoutNoSpaceMsg: String = "No free grid cells available" // 验证 layoutNoSpace 本地化描述的测试文案
+    static let pythonExecutablePath: String = "/usr/bin/python3" // 验证子进程强杀兜底使用的系统 Python3 绝对路径
+    static let pythonInlineFlag: String = "-c" // 执行内联脚本的 Python3 命令行参数标识
+    static let pythonWarmupScript: String = "pass" // 预热系统 Python3 启动垫片的空脚本
+    static let pythonIgnoreSigtermScript: String = "import signal,sys,time; "
+        + "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        + "sys.stdout.write('armed\\n'); sys.stdout.flush(); time.sleep(30)" // 忽略 SIGTERM 并阻塞 30 秒用于验证 SIGKILL 兜底回收的脚本
+    static let processArmedStdoutMarker: String = "armed" // 确认子进程已注册 SIGTERM 忽略处理器后输出的标准输出标记
+    static let processWarmupTimeoutSeconds: TimeInterval = 5.0 // 预热 Python3 进程使用的宽裕超时秒数
+    static let processShortTimeoutSeconds: TimeInterval = 0.2 // 验证子进程超时强杀使用的极短超时秒数
+    static let processForceKillMaxElapsedSeconds: TimeInterval = 8.0 // 忽略 SIGTERM 子进程被 SIGKILL 强杀回收的总耗时上限秒数
 }

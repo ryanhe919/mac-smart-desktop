@@ -1,10 +1,10 @@
-// 验证 AI 清理归档冗余组件意图路由、70s 耗时熔断守卫与 Antigravity CLI 分档推理力度参数。
+// 验证 AI 清理归档冗余组件意图路由、70s 耗时熔断守卫与 Antigravity CLI 统一低延迟推理力度参数。
 import Foundation
 import SmartDesktopCore
 import SmartDesktopLLM
 import Testing
 
-/// 覆盖冗余组件收纳、70s 精修熔断与 Antigravity CLI 推理力度分档的回归测试套件。
+/// 覆盖冗余组件收纳、70s 精修熔断与 Antigravity CLI 统一低延迟推理力度的回归测试套件。
 @Suite
 struct AILayoutArchiveAndBudgetTests {
     /// 验证清理多余小组件意图准确命中布局路由并归档重复组件进历史抽屉而非新建组件。
@@ -120,7 +120,7 @@ struct AILayoutArchiveAndBudgetTests {
         #expect(keepOutcome.rounds == 2)
     }
 
-    /// 验证单组件视觉审校同样遵守 70s 耗时熔断并在命中 P0 DOM 裁切硬缺陷时继续精修。
+    /// 验证单组件视觉审校遵守 70s 软预算熔断并在低于 120s 硬上限命中 P0 DOM 裁切时继续精修。
     @Test
     @MainActor
     func singleWidgetVisualReviewEnforcesElapsedBudgetAndRefinesOnP0DOMClipping() async throws {
@@ -154,15 +154,15 @@ struct AILayoutArchiveAndBudgetTests {
         #expect(keepRun.rounds == 2)
     }
 
-    /// 验证 AntigravityCLIProvider 对 visualReview 与 widgetSchemaGen 传 low，对 widgetSandboxCodeGen 传 medium。
+    /// 验证 AntigravityCLIProvider 对全部任务类型统一传递 low 低延迟推理力度档位。
     @Test
-    func antigravityCLIProviderSelectsLowEffortForSchemaAndVisualAndMediumForSandbox() async throws {
-        let expectedEfforts: [(LLMTaskKind, String)] = [
-            (.visualReview, LLMConstants.agyEffortLow),
-            (.widgetSchemaGen, LLMConstants.agyEffortLow),
-            (.layoutPlan, LLMConstants.agyEffortLow),
-            (.contextSummarize, LLMConstants.agyEffortLow),
-            (.widgetSandboxCodeGen, LLMConstants.agyEffortMedium),
+    func antigravityCLIProviderSelectsLowEffortForAllTaskKinds() async throws {
+        let taskKinds: [LLMTaskKind] = [
+            .visualReview,
+            .widgetSchemaGen,
+            .layoutPlan,
+            .contextSummarize,
+            .widgetSandboxCodeGen,
         ]
 
         let runner = MultimodalProcessRunner { _, _ in
@@ -173,7 +173,7 @@ struct AILayoutArchiveAndBudgetTests {
         }
         let provider = AntigravityCLIProvider(processRunner: runner, binaryLocator: locator)
 
-        for (taskKind, expectedEffort) in expectedEfforts {
+        for taskKind in taskKinds {
             let request = LLMRequest(
                 taskKind: taskKind,
                 systemPrompt: LLMTestConstants.sampleSystemPrompt,
@@ -185,7 +185,7 @@ struct AILayoutArchiveAndBudgetTests {
             let call = try #require(runner.calls().last)
             let effortIndex = try #require(call.arguments.firstIndex(of: LLMConstants.agyFlagEffort))
             #expect(call.arguments.indices.contains(effortIndex + 1))
-            #expect(call.arguments[effortIndex + 1] == expectedEffort)
+            #expect(call.arguments[effortIndex + 1] == LLMConstants.agyEffortLow)
         }
     }
 

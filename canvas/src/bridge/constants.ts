@@ -5,7 +5,7 @@ export const BRIDGE_CONSTANTS = {
   NATIVE_MESSAGE_HANDLER_NAME: "smartDesktop", // WKWebView 原生脚本消息处理器通道名称
   GLOBAL_BRIDGE_RECEIVER_KEY: "__SD_BRIDGE__", // 原生向 Web 推送封包的全局回调对象键名
   RPC_TIMEOUT_MS: 10_000, // 高频 Native RPC 请求默认快速超时毫秒数
-  PROMPT_RPC_TIMEOUT_MS: 240_000, // AI 生成与双轮可视化布局审校 RPC 专用长超时毫秒数
+  PROMPT_RPC_TIMEOUT_MS: 240_000, // 对齐 AI 沙箱长生成、双 CLI 故障降级与双轮可视化审校总预算的 RPC 专用长超时毫秒数
   REQUEST_ID_PREFIX: "sd-req-", // RPC 请求关联标识符递增前缀
   LOGGER_MAX_ENTRIES: 200, // 前端结构化日志环形缓冲区最大保留条数
   LOGGER_EVENT_NAME: "smartdesktop:log", // 结构化日志派发至窗口的自定义事件名

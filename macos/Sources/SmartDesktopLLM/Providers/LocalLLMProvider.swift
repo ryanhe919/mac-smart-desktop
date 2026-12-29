@@ -74,7 +74,7 @@ public struct LocalLLMProvider: LLMProvider {
         }
     }
 
-    /// 通过拉取本地模型列表实时检测本地服务在线状态与模型就绪度。
+    /// 通过拉取本地模型列表实时检测本地服务在线状态与当前所选模型就绪度。
     public func healthCheck() async -> ProviderHealth {
         do {
             let models = try await listModels()
@@ -85,6 +85,12 @@ public struct LocalLLMProvider: LLMProvider {
                     status: .misconfigured,
                     detail: LLMConstants.healthDetailNoLocalModels
                 )
+            }
+            let configured = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard isConfiguredModelInstalled(configured, in: models) else {
+                let preview = models.prefix(LLMConstants.localHealthPreviewModelLimit).joined(separator: ", ")
+                let detail = String(format: LLMConstants.healthDetailModelMissingFormat, configured, preview)
+                return ProviderHealth(id: id, displayName: displayName, status: .misconfigured, detail: detail)
             }
             let detail = "\(LLMConstants.healthDetailReadyPrefix) · \(models.count) 个模型"
             return ProviderHealth(id: id, displayName: displayName, status: .ready, detail: detail)
@@ -187,9 +193,40 @@ public struct LocalLLMProvider: LLMProvider {
         }
         let successRange = LLMConstants.httpSuccessMinStatus ... LLMConstants.httpSuccessMaxStatus
         guard successRange.contains(response.statusCode) else {
+            if let detail = extractErrorDetail(from: response.data) {
+                throw SmartDesktopError.llmUnavailable("Local LLM returned HTTP \(response.statusCode): \(detail)")
+            }
             throw SmartDesktopError.llmUnavailable("Local LLM returned HTTP \(response.statusCode)")
         }
         return response
+    }
+
+    /// 核验当前配置的模型是否已安装，Ollama 协议额外兼容匹配带 :latest 后缀的条目。
+    private func isConfiguredModelInstalled(_ configuredModel: String, in models: [String]) -> Bool {
+        guard !configuredModel.isEmpty else {
+            return false
+        }
+        if models.contains(configuredModel) {
+            return true
+        }
+        guard protocolKind == .ollama, !configuredModel.contains(":") else {
+            return false
+        }
+        return models.contains(configuredModel + LLMConstants.localModelLatestSuffix)
+    }
+
+    /// 从本地服务非 2xx 响应 JSON 中提取并截断可读的错误正文。
+    private func extractErrorDetail(from data: Data) -> String? {
+        guard !data.isEmpty,
+              let envelope = try? JSONDecoder().decode(LocalLLMErrorEnvelope.self, from: data),
+              let rawMessage = envelope.message else {
+            return nil
+        }
+        let trimmed = rawMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return nil
+        }
+        return String(trimmed.prefix(LLMConstants.maxLocalErrorDetailLength))
     }
 
     /// 按当前协议解码补全响应体并提取净输出内容文本。

@@ -29,7 +29,7 @@ public struct BridgeErrorPayload: Codable, Sendable, Equatable {
 }
 
 /// 表示 SmartDesktop 原生领域层可抛出的强类型错误。
-public enum SmartDesktopError: Error, Sendable, Equatable {
+public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
     case invalidParams(String)
     case unknownMethod(String)
     case widgetNotFound(String)
@@ -50,6 +50,11 @@ public enum SmartDesktopError: Error, Sendable, Equatable {
     /// 返回面向调用方或诊断日志的安全错误提示文案。
     public var userMessage: String {
         widgetAndProtocolMessage ?? runtimeAndActionMessage
+    }
+
+    /// 返回遵循 LocalizedError 协议的标准本地化错误描述文案。
+    public var errorDescription: String? {
+        userMessage
     }
 
     /// 将领域错误转换为可直接序列化的 Bridge 错误负载。

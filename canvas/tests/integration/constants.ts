@@ -1,5 +1,5 @@
 // 定义 Web 画布桥接与全链路应用集成测试使用的协议夹具与交互常量。
-import type { ThemeState } from "@bridge/types";
+import type { PlannerStatusPayload, ThemeState } from "@bridge/types";
 
 /** 协议边界校验与原生 Bridge 往返测试使用的固定常量集合。 */
 export const BRIDGE_INTEGRATION_CONSTANTS = {
@@ -273,4 +273,27 @@ export const BENTO_AI_TEST_CONSTANTS = {
   MOCK_EXTRA_UNLOCKED_B_GRID: { x: 6, y: 0, w: 2, h: 2 }, // 次张额外未锁定测试组件初始网格坐标
   MOCK_EXTRA_LOCKED_ANCHOR_GRID: { x: 4, y: 6, w: 2, h: 2 }, // 额外已锁定锚点测试组件初始网格坐标
   MOCK_PRUNE_RETAINED_ACTIVE_COUNT: 6, // 清理两张额外未锁定组件后保留五张核心加一张锁定锚点的预期数量
+} as const;
+
+/** 提示词长超时预算与错误条完整文案 tooltip 回归测试使用的常量集合。 */
+export const PROMPT_RELIABILITY_TEST_CONSTANTS = {
+  EXPECTED_PROMPT_RPC_TIMEOUT_MS: 240_000, // 对齐后端沙箱生成与视觉审校总预算的预期 RPC 超时毫秒数
+  LONG_ERROR_MESSAGE:
+    "Antigravity CLI failed: rate limit exceeded while tweaking sandbox widget — please retry later or switch provider", // 用于验证单行截断错误条悬停完整呈现的长错误文案
+  PLANNER_ERROR_MESSAGE:
+    "Local LLM returned HTTP 404: model 'qwen2.5-coder:7b' not found in local runtime", // 用于验证 plannerStatus 错误态下同样完整输出 title 的错误文案
+  IDLE_PLANNER_STATUS: {
+    state: "idle",
+    requestId: null,
+    targetWidgetId: null,
+    message: null,
+    errorCode: null,
+  } satisfies PlannerStatusPayload, // 验证 errorMessage 渲染错误条时使用的默认空闲规划器状态
+  ERROR_PLANNER_STATUS: {
+    state: "error",
+    requestId: "req-prompt-err-1",
+    targetWidgetId: "w-sandbox-tweak-01",
+    message: "Local LLM returned HTTP 404: model 'qwen2.5-coder:7b' not found in local runtime",
+    errorCode: "LLM_UNAVAILABLE",
+  } satisfies PlannerStatusPayload, // 验证规划器 error 状态驱动错误条渲染与 title 属性的测试状态
 } as const;
