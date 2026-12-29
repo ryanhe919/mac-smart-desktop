@@ -337,3 +337,47 @@ export const ASSISTANT_DIALOG_TEST_CONSTANTS = {
   WALLPAPER_TONE_INITIAL: "dark", // 共享夹具初始桌面壁纸色调数据属性值
   WALLPAPER_TONE_REPLACED: "light", // 替换浅色壁纸后由 theme.updated 驱动的新色调数据属性值
 } as const;
+
+/** 行级右键精准定位、主动作对齐编辑器与 canvas.command 集成测试常量集合。 */
+export const CONTEXT_TARGETING_TEST_CONSTANTS = {
+  PRIMARY_PROJECT_ID: "proj-smartdesktop", // 共享夹具首条活跃项目标识
+  SECOND_PROJECT_ID: "proj-telemetry-api", // 共享夹具次条活跃项目标识（无外部网页与无偏好编辑器）
+  SECOND_PROJECT_NAME: "telemetry-api", // 共享夹具次条活跃项目展示名
+  SECOND_PROJECT_PATH: "/Users/developer/Projects/telemetry-api", // 共享夹具次条活跃项目本地路径
+  THIRD_PROJECT_ID: "proj-design-tokens", // 共享夹具第三条活跃项目标识（无外部链接）
+  THIRD_PROJECT_PATH: "/Users/developer/Projects/liquid-glass-kit", // 共享夹具第三条活跃项目本地路径
+  PRIMARY_EDITOR_BTN_ARIA: "在编辑器中打开 SmartDesktop", // 首行项目右侧代码编辑器快捷按钮无障碍标签
+  SECOND_EDITOR_BTN_ARIA: "在编辑器中打开 telemetry-api", // 次行项目右侧代码编辑器快捷按钮无障碍标签
+  SECOND_FOLDER_BTN_ARIA: "打开项目文件夹 telemetry-api", // 次行项目左侧文件夹按钮无障碍标签
+  SECOND_PORT_NUMBER: "8080", // 共享夹具次条有工作目录监听端口
+  SECOND_PORT_URL: "http://localhost:8080", // 共享夹具次条监听服务地址
+  THIRD_PORT_NUMBER: "11434", // 共享夹具第三条无工作目录监听端口（cwd 为 null）
+  THIRD_PORT_URL: "http://localhost:11434", // 共享夹具第三条监听服务地址
+  FIRST_PORT_URL: "http://localhost:5173", // 共享夹具首条监听服务地址
+  INBOX_WIDGET_ID: "w-inbox-dock", // 临时收件浮岛组件标识
+  INBOX_WIDGET_ARIA: "临时收件浮岛", // 临时收件浮岛组件无障碍区域名称
+  SECOND_INBOX_ID: "inbox-dl-02", // 共享夹具次条 PDF 收件条目标识
+  SECOND_INBOX_PATH: "/Users/developer/Downloads/smartdesktop-glass-audit.pdf", // 共享夹具次条收件文件路径
+  BRIEF_WIDGET_ID: "w-context-brief", // 上下文简报组件标识
+  BRIEF_WIDGET_ARIA: "上下文简报", // 上下文简报组件无障碍区域名称
+  SECOND_WORKSTREAM_TITLE: "telemetry-api 背压修复", // 共享夹具次条上下文工作流主线标题
+  FILE_ONLY_WORKSTREAM_TITLE: "本地规范文档审校", // 仅绑定文件路径无项目标识的工作流主线测试标题
+  FILE_ONLY_WORKSTREAM_DETAIL: "直接定位规范文件", // 仅绑定文件路径主线的详情测试文案
+  FILE_ONLY_WORKSTREAM_PATH: "/Users/developer/Documents/spec-review.md", // 仅绑定文件路径主线的测试路径
+  DISABLED_WORKSTREAM_TITLE: "纯观察工作流", // 无关联项目且无文件路径的禁用态主线芯片标题
+  DISABLED_WORKSTREAM_DETAIL: "仅展示上下文进展，无外部可打开目标", // 禁用态工作流主线芯片详情文案
+  ARIA_DISABLED_ATTR: "aria-disabled", // 禁用芯片声明无障碍不可用状态的属性名
+  DATA_DISABLED_ATTR: "data-disabled", // 禁用芯片声明视觉禁用态的数据属性名
+  NATIVE_DISABLED_ATTR: "disabled", // 严禁挂载在芯片按钮上以防阻断右键冒泡的原生属性名
+  ATTR_TRUE: "true", // 布尔属性启用预期字符串值
+  INBOX_DOWNLOAD_ONLY_KINDS: ["download"] as const, // 收件浮岛仅展示下载分类时的配置白名单
+  EXPECTED_DOWNLOAD_ONLY_COUNT_LABEL: "1 项", // 仅展示下载分类时收件浮岛顶标预期计数文案
+  EDITOR_BTN_SELECTOR: ".sd-quick-btn--editor", // 项目行右侧编辑器快捷按钮样式类名选择器
+  FOLDER_BTN_SELECTOR: ".sd-folder-btn", // 项目行左侧文件夹按钮样式类名选择器
+  EXPECTED_PROJECT_MENU_ORDER: [
+    "在编辑器中打开",
+    "在 iTerm2 中打开",
+    "在 Finder 中打开",
+    "打开关联网页",
+  ] as const, // 含外部链接的项目行右键菜单项预期严格顺序
+} as const;

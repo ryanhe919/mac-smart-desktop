@@ -177,7 +177,7 @@ describe("Pure native desktop interactions", () => {
     }
   });
 
-  it("triggers reveal_in_finder on project double-click and widget.updateState on note blur", async () => {
+  it("triggers open_project_editor on project double-click and widget.updateState on note blur", async () => {
     const restoreRects = installHitRectSpy();
     const { client, calls } = createInteractionBridge("native");
     try {
@@ -195,8 +195,9 @@ describe("Pure native desktop interactions", () => {
         expect(invokeCall?.params).toEqual({
           widgetId: BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ID,
           action: {
-            type: "reveal_in_finder",
-            filePath: BRIDGE_INTEGRATION_CONSTANTS.PRIMARY_PROJECT_ROOT_PATH,
+            type: "open_project_editor",
+            projectPath: BRIDGE_INTEGRATION_CONSTANTS.PRIMARY_PROJECT_ROOT_PATH,
+            editorId: BRIDGE_INTEGRATION_CONSTANTS.PRIMARY_PROJECT_PREFERRED_IDE,
           },
         });
       });

@@ -9,7 +9,8 @@
     { "$ref": "#/$defs/PlannerStatusEvent" },
     { "$ref": "#/$defs/WindowModeChangedEvent" },
     { "$ref": "#/$defs/ThemeUpdatedEvent" },
-    { "$ref": "#/$defs/AssistantProgressEvent" }
+    { "$ref": "#/$defs/AssistantProgressEvent" },
+    { "$ref": "#/$defs/CanvasCommandEvent" }
   ],
   "$defs": {
     "WindowMode": {
@@ -495,6 +496,30 @@
         "kind": { "const": "event" },
         "topic": { "const": "assistant.progress" },
         "payload": { "$ref": "#/$defs/AssistantProgressPayload" },
+        "ts": { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" }
+      }
+    },
+    "CanvasCommandName": {
+      "type": "string",
+      "enum": ["open_drawer", "enter_edit_mode"],
+      "description": "Closed allowlist of native-triggered canvas UI commands (menu bar history drawer and desktop edit mode)."
+    },
+    "CanvasCommandPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command"],
+      "properties": {
+        "command": { "$ref": "#/$defs/CanvasCommandName" }
+      }
+    },
+    "CanvasCommandEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "topic", "payload", "ts"],
+      "properties": {
+        "kind": { "const": "event" },
+        "topic": { "const": "canvas.command" },
+        "payload": { "$ref": "#/$defs/CanvasCommandPayload" },
         "ts": { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" }
       }
     }

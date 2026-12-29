@@ -102,6 +102,7 @@ export const BRIDGE_EVENT_TOPICS = {
   WINDOW_MODE_CHANGED: "window.modeChanged", // 窗口桌面态与 HUD 态切换事件主题
   THEME_UPDATED: "theme.updated", // 系统外观、壁纸感知与无障碍状态事件主题
   ASSISTANT_PROGRESS: "assistant.progress", // 对话式桌面助手执行步骤的实时进度事件主题
+  CANVAS_COMMAND: "canvas.command", // 原生菜单栏向画布下发打开抽屉或进入编辑态命令的事件主题
 } as const;
 
 /** 跨端共享的机器可读领域错误码白名单列表。 */
@@ -131,6 +132,24 @@ export const SIGNAL_TOPICS = [
 
 /** 合法窗口双态枚举值列表。 */
 export const WINDOW_MODES = ["desktop", "hud"] as const; // 与 events.schema.json 对齐的窗口模式值集合
+
+/** 原生菜单栏向画布下发的受控界面命令枚举值常量表。 */
+export const CANVAS_COMMANDS = {
+  OPEN_DRAWER: "open_drawer", // 打开历史收纳抽屉界面命令
+  ENTER_EDIT_MODE: "enter_edit_mode", // 切换桌面画布进入自由排布编辑模式命令
+} as const;
+
+/** 合法原生画布界面命令枚举白名单列表。 */
+export const CANVAS_COMMAND_NAMES = [
+  CANVAS_COMMANDS.OPEN_DRAWER,
+  CANVAS_COMMANDS.ENTER_EDIT_MODE,
+] as const; // 与 events.schema.json 对齐的画布命令闭合枚举集合
+
+/** canvas.command 事件载荷允许的唯一字段键名白名单。 */
+export const CANVAS_COMMAND_PAYLOAD_KEYS = ["command"] as const; // 与 CanvasCommandPayload 契约 additionalProperties: false 对齐的键列表
+
+/** 标准原生推送事件封包允许的顶层字段键名白名单。 */
+export const BRIDGE_EVENT_ENVELOPE_KEYS = ["kind", "topic", "payload", "ts"] as const; // 与 events.schema.json 顶层 additionalProperties: false 对齐的键列表
 
 /** 合法系统外观枚举值列表。 */
 export const APPEARANCES = ["dark", "light"] as const; // 与 theme-tokens.schema.json 对齐的外观值集合

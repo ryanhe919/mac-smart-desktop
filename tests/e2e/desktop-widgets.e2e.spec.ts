@@ -67,7 +67,7 @@ test.describe("SmartDesktop real desktop widgets E2E", () => {
     expect(nestedBlurCount).toBe(0);
   });
 
-  test("triggers reveal_in_finder on project double-click and persists quick note edits", async ({
+  test("triggers open_project_editor on project double-click and persists quick note edits", async ({
     page,
   }) => {
     await openLightWarmDesktop(page);
@@ -82,8 +82,9 @@ test.describe("SmartDesktop real desktop widgets E2E", () => {
       .toMatchObject({
         widgetId: E2E_CONSTANTS.PROJECT_WIDGET_ID,
         action: {
-          type: "reveal_in_finder",
-          filePath: E2E_CONSTANTS.PRIMARY_PROJECT_PATH,
+          type: "open_project_editor",
+          projectPath: E2E_CONSTANTS.PRIMARY_PROJECT_PATH,
+          editorId: E2E_CONSTANTS.PRIMARY_PROJECT_EDITOR_ID,
         },
       });
 

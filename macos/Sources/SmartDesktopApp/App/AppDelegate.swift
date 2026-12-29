@@ -83,7 +83,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let guardChecker = makeActionGuard(for: preferences)
         let executor = SafeActionExecutor(
             actionGuard: guardChecker,
-            defaultPreferredEditorId: preferences.preferredEditorId
+            defaultPreferredEditorId: preferences.preferredEditorId,
+            reuseITerm2Tabs: preferences.enableITerm2,
+            reuseChromeTabs: preferences.enableChrome
         )
         let aiRuntime = buildAIRuntime(
             service: service,
@@ -120,8 +122,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 summary: action.actionType.rawValue
             )
         }
+        bindWindowAndHotKeyCallbacks()
+        bindAISettingsCallbacks()
+        bindM3Callbacks()
+        bindStatusBarActions()
+    }
+
+    /// 绑定桌面窗口状态、屏幕拓扑、外观监听、双全局热键与设置页偏好回调。
+    private func bindWindowAndHotKeyCallbacks() {
         windowController?.onWindowModeChanged = { [weak self] mode in
             self?.handleWindowModeChanged(mode)
+        }
+        windowController?.onCanvasVisibilityChanged = { [weak self] visible in
+            self?.statusBarController?.updateCanvasVisibility(visible)
+        }
+        windowController?.onScreensChanged = { [weak self] screens in
+            self?.settingsWindowController?.updateAvailableDisplays(screens)
         }
         appearanceMonitor?.onThemeChanged = { [weak self] theme in
             self?.handleThemeChanged(theme)
@@ -129,25 +145,30 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeyController?.onHotKeyTriggered = { [weak self] in
             self?.windowController?.toggleHUD()
         }
+        hotKeyController?.onStealthHotKeyTriggered = { [weak self] in
+            self?.windowController?.toggleVisibility()
+        }
         settingsWindowController?.onPreferencesChanged = { [weak self] updated in
             self?.handlePreferencesChanged(updated)
         }
-        bindAISettingsCallbacks()
-        bindM3Callbacks()
-        bindStatusBarActions()
+        settingsWindowController?.onFetchAvailableDisplays = { [weak self] in
+            self?.windowController?.availableDisplayItems() ?? []
+        }
     }
 
-    /// 绑定系统菜单栏各操作项到窗口控制、采集暂停、设置面板与退出动作。
+    /// 绑定系统菜单栏各操作项到窗口控制、画布指令、采集暂停、设置面板与退出动作。
     private func bindStatusBarActions() {
         statusBarController?.onToggleHUD = { [weak self] in
             self?.windowController?.toggleHUD()
         }
         statusBarController?.onToggleVisibility = { [weak self] in
-            guard let controller = self?.windowController else {
-                return
-            }
-            let visible = controller.toggleVisibility()
-            self?.statusBarController?.updateCanvasVisibility(visible)
+            self?.windowController?.toggleVisibility()
+        }
+        statusBarController?.onOpenDrawer = { [weak self] in
+            self?.handleOpenDrawerCommand()
+        }
+        statusBarController?.onEnterEditMode = { [weak self] in
+            self?.handleEnterEditModeCommand()
         }
         statusBarController?.onToggleSensingPaused = { [weak self] paused in
             self?.settingsWindowController?.updateSensingPaused(paused)
@@ -163,12 +184,31 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 启动系统监听、按持久化偏好注册全局热键、拉起实时采集流并加载画布。
+    /// 直接呼出 HUD 浮层后向前端推送打开历史收纳抽屉指令，避免隐身态先在桌面屏闪烁。
+    private func handleOpenDrawerCommand() {
+        guard let controller = windowController else {
+            return
+        }
+        controller.enterHUDMode()
+        bridgeRouter?.pushCanvasCommand(.openDrawer)
+    }
+
+    /// 准备可见且具备键盘焦点的桌面画布窗口后向前端推送进入桌面布局编辑模式指令。
+    private func handleEnterEditModeCommand() {
+        guard let controller = windowController else {
+            return
+        }
+        controller.prepareForDesktopEditMode()
+        bridgeRouter?.pushCanvasCommand(.enterEditMode)
+    }
+
+    /// 启动系统监听、按持久化偏好注册双全局热键、拉起实时采集流并加载画布。
     private func startRuntimeServices() {
         let preferences = stateService?.currentPreferences() ?? .defaultPreferences()
         appearanceMonitor?.startMonitoring()
         windowController?.startMonitoring()
         hotKeyController?.registerHotKey(preset: preferences.hudHotKeyPreset)
+        hotKeyController?.registerStealthHotKey(preset: preferences.stealthHotKeyPreset)
         windowController?.showInitialDesktop()
         webViewHost?.loadCanvas()
         startSignalConsumer()
@@ -243,7 +283,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         return scheduled
     }
 
-    /// 持久化用户偏好变更并即时热重载动作守卫、默认编辑器、热键与采集器配置。
+    /// 持久化用户偏好变更并即时热重载动作守卫、标签页复用、双热键、多屏镜像与采集器配置。
     func handlePreferencesChanged(_ updated: UserPreferences) {
         guard let service = stateService else {
             return
@@ -251,9 +291,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             let persisted = try service.updatePreferences(updated)
             actionExecutor?.defaultPreferredEditorId = persisted.preferredEditorId
+            actionExecutor?.reuseITerm2Tabs = persisted.enableITerm2
+            actionExecutor?.reuseChromeTabs = persisted.enableChrome
             bridgeRouter?.updateActionGuard(makeActionGuard(for: persisted))
             hotKeyController?.registerHotKey(preset: persisted.hudHotKeyPreset)
+            hotKeyController?.registerStealthHotKey(preset: persisted.stealthHotKeyPreset)
             statusBarController?.updateHotKeyDisplay(persisted.hudHotKeyPreset.displayName)
+            statusBarController?.updateStealthHotKeyPreset(persisted.stealthHotKeyPreset)
+            windowController?.applyDisplayPreferences(
+                preferredDisplayId: persisted.preferredDisplayId,
+                hudFollowsMouseScreen: persisted.hudFollowsMouseScreen,
+                autoHideOnMirroring: persisted.autoHideOnMirroring
+            )
             settingsWindowController?.updatePreferences(persisted)
             hotReloadLLMGateway(with: persisted.ai)
             Task { [weak self] in

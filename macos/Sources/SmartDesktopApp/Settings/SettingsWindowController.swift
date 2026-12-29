@@ -20,26 +20,31 @@ public final class SettingsWindowController {
     public var onRefreshAppearance: (() -> Void)?
     public var onRestorePreviousWallpaper: (() async throws -> Bool)?
     public var onCheckPreviousWallpaper: (() async -> Bool)?
+    public var onFetchAvailableDisplays: (() -> [(id: UInt32, name: String)])?
 
     private var window: NSWindow?
     private var hasPositionedWindow: Bool = false
     private nonisolated(unsafe) var activationObservers: [any NSObjectProtocol] = []
     private nonisolated(unsafe) var reactivationDebounceTask: Task<Void, Never>?
 
-    /// 使用初始主题、窗口模式、偏好、密钥状态及可注入权限服务初始化设置窗口控制器。
+    /// 使用初始主题、窗口模式、偏好、密钥状态及可注入权限与登录项服务初始化设置窗口控制器。
     public init(
         theme: ThemeState = .defaultDark,
         windowMode: WindowMode = .desktop,
         preferences: UserPreferences = .defaultPreferences(),
         hasGeminiAPIKey: Bool = false,
-        permissionService: any SystemPermissionProviding = SystemPermissionService()
+        permissionService: any SystemPermissionProviding = SystemPermissionService(),
+        launchAtLoginService: any LaunchAtLoginManaging = SystemLaunchAtLoginService(),
+        availableDisplays: [(id: UInt32, name: String)] = []
     ) {
         viewModel = SettingsViewModel(
             theme: theme,
             windowMode: windowMode,
             preferences: preferences,
             hasGeminiAPIKey: hasGeminiAPIKey,
-            permissionService: permissionService
+            permissionService: permissionService,
+            launchAtLoginService: launchAtLoginService,
+            availableDisplays: availableDisplays
         )
         bindViewModelCallbacks()
     }
@@ -62,12 +67,16 @@ public final class SettingsWindowController {
         activationObservers.removeAll()
     }
 
-    /// 刷新 CLI、诊断与系统权限状态并激活前置展示原生设置窗口。
+    /// 刷新 CLI、诊断、开机自启、可选显示器与系统权限状态并前置展示原生设置窗口。
     public func showWindow() {
         viewModel.refreshDetectedCLIPaths()
         viewModel.refreshDiagnostics()
         viewModel.refreshPermissions()
         viewModel.refreshWallpaperRestoreState()
+        viewModel.refreshLaunchAtLoginStatus()
+        if let displays = onFetchAvailableDisplays?() {
+            viewModel.updateAvailableDisplays(displays)
+        }
         let targetWindow = ensureWindow()
         NSApplication.shared.activate()
         if !hasPositionedWindow {
@@ -75,6 +84,11 @@ public final class SettingsWindowController {
             hasPositionedWindow = true
         }
         targetWindow.makeKeyAndOrderFront(nil)
+    }
+
+    /// 同步最新已连接显示器描述符列表至设置窗口视图模型。
+    public func updateAvailableDisplays(_ screens: [ScreenDescriptor]) {
+        viewModel.updateAvailableDisplays(from: screens)
     }
 
     /// 将最新采样的主题状态同步到设置窗口展示模型。
@@ -251,6 +265,7 @@ public final class SettingsWindowController {
                 return
             }
             viewModel.refreshPermissions()
+            viewModel.refreshLaunchAtLoginStatus()
         }
     }
 }

@@ -99,8 +99,6 @@ public enum AppConstants {
     public static let menuTitleEnterHUDFormat: String = "呼出 HUD（%@）" // 菜单栏呼出 HUD 按钮带热键文案格式
     public static let menuTitleEnterHUD: String = "呼出 HUD（⌥Space）" // 菜单栏呼出 HUD 按钮默认标题
     public static let menuTitleExitHUD: String = "关闭 HUD（Esc）" // 菜单栏关闭 HUD 按钮标题
-    public static let menuTitleHideCanvas: String = "隐藏桌面画布" // 菜单栏隐藏画布按钮标题
-    public static let menuTitleShowCanvas: String = "显示桌面画布" // 菜单栏显示画布按钮标题
     public static let menuTitlePauseSensing: String = "暂停自动感知" // 菜单栏暂停感知按钮标题
     public static let menuTitleResumeSensing: String = "恢复自动感知" // 菜单栏恢复感知按钮标题
     public static let menuTitleOpenSettings: String = "设置…" // 菜单栏打开设置窗口按钮标题

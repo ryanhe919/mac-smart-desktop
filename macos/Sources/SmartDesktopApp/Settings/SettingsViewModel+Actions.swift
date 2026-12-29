@@ -152,6 +152,69 @@ public extension SettingsViewModel {
         commitPreferences(next)
     }
 
+    /// 从登录项服务同步当前开机自启开关、待系统批准标记与引导提示文案。
+    func refreshLaunchAtLoginStatus() {
+        applyLaunchAtLoginStatus(launchAtLoginService.status)
+    }
+
+    /// 切换登录时自动启动状态，处理待批准提示并在调用失败时回滚开关与展示轻量错误提示。
+    func setLaunchAtLogin(_ enabled: Bool) {
+        launchAtLoginNotice = nil
+        do {
+            let updatedStatus = try launchAtLoginService.setEnabled(enabled)
+            applyLaunchAtLoginStatus(updatedStatus)
+        } catch let domainError as SmartDesktopError {
+            applyLaunchAtLoginStatus(launchAtLoginService.status)
+            launchAtLoginNotice = domainError.userMessage
+        } catch {
+            applyLaunchAtLoginStatus(launchAtLoginService.status)
+            launchAtLoginNotice = error.localizedDescription
+        }
+    }
+
+    /// 打开 macOS 系统设置的登录项管理页面以供用户批准开机自启。
+    func openLoginItemsSettings() {
+        launchAtLoginService.openSystemSettingsLoginItems()
+    }
+
+    /// 更新当前已连接显示器标识与名称列表供多屏选择器展示。
+    func updateAvailableDisplays(_ displays: [(id: UInt32, name: String)]) {
+        availableDisplays = displays
+    }
+
+    /// 从无头显示器描述符列表同步当前可选显示器标识与名称列表。
+    func updateAvailableDisplays(from screens: [ScreenDescriptor]) {
+        availableDisplays = screens.map { (id: $0.displayId, name: $0.name) }
+    }
+
+    /// 更新全局一键隐身快捷键预设并立即提交偏好变更。
+    func setStealthHotKeyPreset(_ preset: StealthHotKeyPreset) {
+        var next = preferences
+        next.stealthHotKeyPreset = preset
+        commitPreferences(next)
+    }
+
+    /// 更新外接镜像或投屏时自动隐身开关并立即提交偏好变更。
+    func setAutoHideOnMirroring(_ enabled: Bool) {
+        var next = preferences
+        next.autoHideOnMirroring = enabled
+        commitPreferences(next)
+    }
+
+    /// 更新 HUD 浮现是否跟随当前鼠标所在显示器的策略并立即提交偏好变更。
+    func setHUDFollowsMouseScreen(_ enabled: Bool) {
+        var next = preferences
+        next.hudFollowsMouseScreen = enabled
+        commitPreferences(next)
+    }
+
+    /// 更新桌面画布优先绑定的显示器标识并立即提交偏好变更。
+    func setPreferredDisplayId(_ displayId: UInt32?) {
+        var next = preferences
+        next.preferredDisplayId = displayId
+        commitPreferences(next)
+    }
+
     /// 更新单项本地采集器开关并立即提交偏好变更。
     func setCollectorFlag(_ keyPath: WritableKeyPath<UserPreferences, Bool>, enabled: Bool) {
         var next = preferences

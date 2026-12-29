@@ -1,7 +1,7 @@
 // 渲染活跃项目舱 Spotlight 英雄内衬卡与紧凑次级项目行组件及其外部链接解析器。
 import type { ProjectSignalItem } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
-import { FinderIcon, GlobeIcon, TerminalIcon } from "@design-system/Icons";
+import { CodeEditorIcon, FinderIcon, GlobeIcon, TerminalIcon } from "@design-system/Icons";
 import { EXTERNAL_LINK_PROTOCOLS, LOCAL_LINK_HOSTS, SCHEMA_WIDGET_CONSTANTS } from "./constants";
 
 /** 筛选后的项目首选外部关联网页链接及精简展示域名。 */
@@ -18,6 +18,7 @@ export interface ProjectPodRowProps {
   showPorts: boolean;
   showITermBadge: boolean;
   isEditing: boolean;
+  onOpenEditor: (project: ProjectSignalItem) => void;
   onOpenFinder: (rootPath: string) => void;
   onOpenITerm: (rootPath: string) => void;
   onOpenChrome: (url: string) => void;
@@ -150,18 +151,18 @@ function ProjectBranchMeta({
   );
 }
 
-/** 渲染单条活跃项目右侧常态可见的 Finder 与带活跃态指示点的 iTerm2 快捷按钮组。 */
+/** 渲染单条活跃项目右侧常态可见的代码编辑器与带活跃态指示点的 iTerm2 快捷按钮组。 */
 function ProjectRowActions({
   project,
   isHero,
   showITermBadge,
-  onOpenFinder,
+  onOpenEditor,
   onOpenITerm,
 }: {
   project: ProjectSignalItem;
   isHero: boolean;
   showITermBadge: boolean;
-  onOpenFinder: (rootPath: string) => void;
+  onOpenEditor: (project: ProjectSignalItem) => void;
   onOpenITerm: (rootPath: string) => void;
 }) {
   const hasActiveITerm = showITermBadge && project.hasITermSession;
@@ -172,16 +173,16 @@ function ProjectRowActions({
     <div className="sd-widget-row-actions">
       <button
         type="button"
-        className={`sd-quick-btn sd-quick-btn--finder ${sizeClass} sd-focus-ring`}
-        title={SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_LABEL}
-        aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_ARIA} ${project.name}`}
+        className={`sd-quick-btn sd-quick-btn--editor ${sizeClass} sd-focus-ring`}
+        title={SCHEMA_WIDGET_CONSTANTS.ACTION_EDITOR_LABEL}
+        aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_EDITOR_ARIA} ${project.name}`}
         onClick={(event) => {
           event.stopPropagation();
-          onOpenFinder(project.rootPath);
+          onOpenEditor(project);
         }}
         onDoubleClick={(event) => event.stopPropagation()}
       >
-        <FinderIcon size={iconSize} />
+        <CodeEditorIcon size={iconSize} />
       </button>
       <button
         type="button"
@@ -242,13 +243,14 @@ export function ProjectPodRow(props: ProjectPodRowProps) {
   return (
     <li
       data-project-id={project.id}
+      data-menu-item-id={project.id}
       className={rowClass}
       onDoubleClick={(event) => {
         if (isEditing) {
           return;
         }
         event.stopPropagation();
-        props.onOpenFinder(project.rootPath);
+        props.onOpenEditor(project);
       }}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -291,7 +293,7 @@ export function ProjectPodRow(props: ProjectPodRowProps) {
         project={project}
         isHero={isHero}
         showITermBadge={showITermBadge}
-        onOpenFinder={props.onOpenFinder}
+        onOpenEditor={props.onOpenEditor}
         onOpenITerm={props.onOpenITerm}
       />
     </li>

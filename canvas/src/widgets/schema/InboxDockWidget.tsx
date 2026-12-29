@@ -59,35 +59,43 @@ export class InboxDockWidget extends BaseWidgetTemplate {
     );
   }
 
-  /** 向右键菜单注入在 Finder 中显示与复制文件路径动作。 */
+  /** 向右键菜单注入针对命中文件的快速预览、在 Finder 中显示与复制文件路径动作。 */
   override getExtraMenuItems(context: WidgetActionContext): WidgetMenuItem[] {
-    const first = context.signals["inbox.recent"].items[0];
-    if (first === undefined) {
+    const target = resolveTargetInboxItem(selectInboxItems(context), context.targetItemId);
+    if (target === undefined) {
       return [];
     }
     return [
       {
-        id: "inbox-reveal-finder",
-        label: SCHEMA_WIDGET_CONSTANTS.MENU_REVEAL_FINDER,
-        icon: "finder",
+        id: SCHEMA_WIDGET_CONSTANTS.MENU_ID_INBOX_QUICK_LOOK,
+        label: SCHEMA_WIDGET_CONSTANTS.MENU_QUICK_LOOK,
+        icon: "eye",
         onSelect: () => {
-          void context.invokeAction({ type: "reveal_in_finder", filePath: first.path });
+          void context.invokeAction({ type: "quick_look_file", filePath: target.path });
         },
       },
       {
-        id: "inbox-copy-path",
+        id: SCHEMA_WIDGET_CONSTANTS.MENU_ID_INBOX_REVEAL_FINDER,
+        label: SCHEMA_WIDGET_CONSTANTS.MENU_REVEAL_FINDER,
+        icon: "finder",
+        onSelect: () => {
+          void context.invokeAction({ type: "reveal_in_finder", filePath: target.path });
+        },
+      },
+      {
+        id: SCHEMA_WIDGET_CONSTANTS.MENU_ID_INBOX_COPY_PATH,
         label: SCHEMA_WIDGET_CONSTANTS.MENU_COPY_PATH,
         icon: "copy",
         onSelect: () => {
-          void context.invokeAction({ type: "copy_text", text: first.path });
+          void context.invokeAction({ type: "copy_text", text: target.path });
         },
       },
     ];
   }
 
-  /** 双击收件浮岛空白区时快速预览最新文件。 */
+  /** 双击收件浮岛空白区时快速预览当前可见分类下的最新文件。 */
   override handlePrimaryDoubleClick(context: WidgetActionContext): void {
-    const first = context.signals["inbox.recent"].items[0];
+    const first = selectInboxItems(context)[0];
     if (first !== undefined) {
       void context.invokeAction({ type: "quick_look_file", filePath: first.path });
     }
@@ -180,8 +188,22 @@ function renderInboxChipIcon(category: InboxChipCategory): ReactNode {
   }
 }
 
-/** 按模板配置筛选最近文件列表并遵循最大数量上限。 */
-function selectInboxItems(context: WidgetRenderContext): InboxSignalItem[] {
+/** 依据右键命中的文件标识解析目标收件项，未命中时回退至列表首项。 */
+function resolveTargetInboxItem(
+  items: readonly InboxSignalItem[],
+  targetItemId?: string,
+): InboxSignalItem | undefined {
+  if (targetItemId !== undefined) {
+    const matched = items.find((item) => item.id === targetItemId);
+    if (matched !== undefined) {
+      return matched;
+    }
+  }
+  return items[0];
+}
+
+/** 按模板配置的文件分类筛选最近文件列表。 */
+function selectInboxItems(context: WidgetActionContext): InboxSignalItem[] {
   if (context.widget.renderMode !== "schema" || context.widget.spec.template !== "inbox_dock") {
     return [];
   }
@@ -213,6 +235,7 @@ function InboxFileRow({
   return (
     <li
       data-inbox-id={item.id}
+      data-menu-item-id={item.id}
       className={cardClass}
       onDoubleClick={(event) => {
         if (isEditing) {

@@ -1,4 +1,5 @@
 // 定义与 shared/protocol 契约对齐的 Bridge 封包、RPC 方法映射、事件与客户端接口。
+import type { CANVAS_COMMAND_NAMES } from "./constants";
 import type {
   BridgeErrorCode,
   ChromeRecentData,
@@ -102,6 +103,17 @@ export type SignalUpdatedPayload =
 export interface WindowModeChangedPayload {
   mode: WindowMode;
 }
+
+/** 原生菜单栏向画布下发的受控界面命令名称联合类型。 */
+export type CanvasCommandName = (typeof CANVAS_COMMAND_NAMES)[number];
+
+/** 原生向画布推送打开抽屉或进入编辑态命令的事件载荷。 */
+export interface CanvasCommandPayload {
+  command: CanvasCommandName;
+}
+
+/** 原生向画布推送 canvas.command 界面命令的强类型事件封包。 */
+export type CanvasCommandEvent = BridgeEvent<"canvas.command", CanvasCommandPayload>;
 
 /** 空参数或空结果占位对象类型。 */
 export type EmptyObject = Record<string, never>;
@@ -324,6 +336,7 @@ export interface BridgeEventMap {
   "window.modeChanged": WindowModeChangedPayload;
   "theme.updated": ThemeState;
   "assistant.progress": AssistantProgressPayload;
+  "canvas.command": CanvasCommandPayload;
 }
 
 /** 全部标准事件主题名称联合类型。 */
@@ -338,6 +351,7 @@ export type KnownBridgeEvent = {
 export interface MockBridgeControls {
   setTheme(patch: Partial<ThemeState>): ThemeState;
   setWindowMode(mode: WindowMode): WindowMode;
+  emitCanvasCommand(command: CanvasCommandName): void;
   getLastHitRegions(): CanvasUpdateHitRegionsParams;
   getLastAction(): MockExecutedAction | null;
   getExecutedActions(): readonly MockExecutedAction[];

@@ -109,28 +109,28 @@
   transition: transform 80ms ease-out;
 }
 
-.sd-quick-btn--finder {
-  color: #5ac8fa;
-  background: rgba(10, 132, 255, 0.12);
-  border-color: rgba(10, 132, 255, 0.24);
-}
-
-.sd-quick-btn--finder:hover {
-  color: #8cdbff;
-  background: rgba(10, 132, 255, 0.22);
-  border-color: rgba(10, 132, 255, 0.38);
-}
-
-[data-appearance="light"] .sd-quick-btn--finder {
-  color: #0066cc;
-  background: rgba(10, 132, 255, 0.09);
-  border-color: rgba(10, 132, 255, 0.2);
-}
-
-[data-appearance="light"] .sd-quick-btn--finder:hover {
-  color: #0052a3;
+.sd-quick-btn--editor {
+  color: #64b5ff;
   background: rgba(10, 132, 255, 0.14);
-  border-color: rgba(10, 132, 255, 0.32);
+  border-color: rgba(10, 132, 255, 0.28);
+}
+
+.sd-quick-btn--editor:hover {
+  color: #9ad1ff;
+  background: rgba(10, 132, 255, 0.24);
+  border-color: rgba(10, 132, 255, 0.42);
+}
+
+[data-appearance="light"] .sd-quick-btn--editor {
+  color: #005ecb;
+  background: rgba(10, 132, 255, 0.1);
+  border-color: rgba(10, 132, 255, 0.22);
+}
+
+[data-appearance="light"] .sd-quick-btn--editor:hover {
+  color: #0049a3;
+  background: rgba(10, 132, 255, 0.16);
+  border-color: rgba(10, 132, 255, 0.34);
 }
 
 .sd-quick-btn--iterm {

@@ -386,3 +386,16 @@ export const ASSISTANT_VALIDATOR_TEST_CONSTANTS = {
   OVERLONG_REPLY_LEN: 2001, // 超过 2000 字符上限的非法对话回复长度
   OVERLONG_TITLE_LEN: 81, // 超过 80 字符上限的非法组件标题长度
 } as const;
+
+/** canvas.command 入站唯一边界校验单元测试使用的正负例常量集合。 */
+export const CANVAS_COMMAND_VALIDATOR_TEST_CONSTANTS = {
+  VALID_TS_MS: 1_798_516_900_000, // 合法事件封包测试毫秒时间戳
+  NEGATIVE_TS_MS: -1, // 负值非法事件时间戳负例
+  FLOAT_TS_MS: 12.5, // 非整数非法事件时间戳负例
+  INVALID_COMMAND: "toggle_stealth", // 不在闭合白名单内的非法命令枚举负例
+  NUMERIC_INVALID_COMMAND: 123, // 非字符串类型的非法命令数值负例
+  EVENT_KIND: "event", // 合法事件封包类型字段值
+  WRONG_KIND: "request", // 非 event 封包类型负例
+  EXTRA_KEY_VALUE: true, // 注入 payload 与顶层对象以验证额外字段拒绝的占位值
+  EXTRA_TARGET_VALUE: "drawer", // 注入载荷以验证禁止多余目标字段的占位值
+} as const;

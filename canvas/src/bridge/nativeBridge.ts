@@ -87,6 +87,7 @@ function createTopicListenersMap(): TopicListenersMap {
     "window.modeChanged": new Set(),
     "theme.updated": new Set(),
     "assistant.progress": new Set(),
+    "canvas.command": new Set(),
   };
 }
 
@@ -120,6 +121,11 @@ function dispatchValidatedEvent(listeners: TopicListenersMap, event: KnownBridge
       return;
     case "assistant.progress":
       for (const fn of listeners["assistant.progress"]) {
+        fn(event.payload, event.ts);
+      }
+      return;
+    case "canvas.command":
+      for (const fn of listeners["canvas.command"]) {
         fn(event.payload, event.ts);
       }
       return;

@@ -341,6 +341,13 @@ export function App({ bridgeClient }: AppProps) {
   const syncKey = useMemo(() => buildCanvasSyncKey(state, menuState !== null), [state, menuState]);
   const hitRegionSync = useHitRegionSync(canvasRef, state.reportHitRegions, syncKey);
 
+  useEffect(() => {
+    if (state.canvasCommandSeq > 0) {
+      setMenuState(null);
+      setSnapPreview(null);
+    }
+  }, [state.canvasCommandSeq]);
+
   const handleSetEditMode = useCallback(
     (editing: boolean): void => {
       state.setEditMode(editing);

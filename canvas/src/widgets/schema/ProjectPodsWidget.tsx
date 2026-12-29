@@ -1,5 +1,5 @@
-// 实现活跃项目舱小组件模板子类，支持 Spotlight 英雄内衬卡、状态胶囊与快捷目录打开动作。
-import type { ProjectSignalItem, SizeHint, WidgetInstance } from "@bridge/types";
+// 实现活跃项目舱小组件模板子类，支持 Spotlight 英雄内衬卡、状态胶囊与直达编辑器或终端动作。
+import type { ProjectSignalItem, SafeAction, SizeHint, WidgetInstance } from "@bridge/types";
 import { FolderCodeIcon } from "@design-system/Icons";
 import {
   BaseWidgetTemplate,
@@ -11,16 +11,6 @@ import type { ReactNode } from "react";
 import { ProjectPodRow, resolvePrimaryExternalLink } from "./ProjectPodRow";
 import { WidgetEmptyState } from "./WidgetEmptyState";
 import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
-
-/** 构造项目舱顶标右侧状态微胶囊文案。 */
-function formatProjectsTrailingText(items: readonly ProjectSignalItem[]): string {
-  const dirtyCount = items.filter((item) => item.dirtyCount > 0).length;
-  const baseText = `${items.length} ${SCHEMA_WIDGET_CONSTANTS.PROJECT_COUNT_UNIT}`;
-  if (dirtyCount <= 0) {
-    return baseText;
-  }
-  return `${baseText}${SCHEMA_WIDGET_CONSTANTS.PROJECT_BADGE_SEPARATOR}${dirtyCount} ${SCHEMA_WIDGET_CONSTANTS.PROJECT_DIRTY_UNIT}`;
-}
 
 /** 渲染活跃项目舱 Spotlight 英雄内衬卡与紧凑次级行列表并响应快捷打开动作。 */
 export class ProjectPodsWidget extends BaseWidgetTemplate {
@@ -60,62 +50,20 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
     );
   }
 
-  /** 向右键上下文菜单注入在 Finder、代码编辑器及外部关联网页中打开主项目动作。 */
+  /** 向右键上下文菜单注入针对命中项目在编辑器、iTerm2、Finder 及关联网页中打开的动作。 */
   override getExtraMenuItems(context: WidgetActionContext): WidgetMenuItem[] {
-    const primary = context.signals["projects.recent"].items[0];
-    if (primary === undefined) {
-      return [];
-    }
-    const items: WidgetMenuItem[] = [
-      {
-        id: "project-open-finder",
-        label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_FINDER,
-        icon: "finder",
-        onSelect: () => {
-          void context.invokeAction({
-            type: "reveal_in_finder",
-            filePath: primary.rootPath,
-          });
-        },
-      },
-      {
-        id: "project-open-editor",
-        label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_EDITOR,
-        icon: "editor",
-        onSelect: () => {
-          void context.invokeAction({
-            type: "open_project_editor",
-            projectPath: primary.rootPath,
-            ...(primary.preferredIde === null ? {} : { editorId: primary.preferredIde }),
-          });
-        },
-      },
-    ];
-    const externalLink = resolvePrimaryExternalLink(primary.linkedUrls);
-    if (externalLink !== null) {
-      items.push({
-        id: "project-open-linked-url",
-        label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_LINKED_WEB,
-        icon: "globe",
-        onSelect: () => {
-          void context.invokeAction({
-            type: "open_in_chrome",
-            url: externalLink.url,
-          });
-        },
-      });
-    }
-    return items;
+    const target = resolveTargetProject(
+      context.signals["projects.recent"].items,
+      context.targetItemId,
+    );
+    return target === undefined ? [] : buildProjectMenuItems(target, context.invokeAction);
   }
 
-  /** 双击项目舱空白区时直接打开当前主活跃项目目录。 */
+  /** 双击项目舱空白区时在代码编辑器中打开当前主活跃项目。 */
   override handlePrimaryDoubleClick(context: WidgetActionContext): void {
     const primary = context.signals["projects.recent"].items[0];
     if (primary !== undefined) {
-      void context.invokeAction({
-        type: "reveal_in_finder",
-        filePath: primary.rootPath,
-      });
+      void context.invokeAction(buildOpenEditorAction(primary));
     }
   }
 
@@ -149,6 +97,9 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
             showPorts={showPorts}
             showITermBadge={showITermBadge}
             isEditing={context.isEditing}
+            onOpenEditor={(target) => {
+              void context.invokeAction(buildOpenEditorAction(target));
+            }}
             onOpenFinder={(rootPath) => {
               void context.invokeAction({
                 type: "reveal_in_finder",
@@ -169,4 +120,82 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
       </ul>
     );
   }
+}
+
+/** 构造项目舱顶标右侧状态微胶囊文案。 */
+function formatProjectsTrailingText(items: readonly ProjectSignalItem[]): string {
+  const dirtyCount = items.filter((item) => item.dirtyCount > 0).length;
+  const baseText = `${items.length} ${SCHEMA_WIDGET_CONSTANTS.PROJECT_COUNT_UNIT}`;
+  if (dirtyCount <= 0) {
+    return baseText;
+  }
+  return `${baseText}${SCHEMA_WIDGET_CONSTANTS.PROJECT_BADGE_SEPARATOR}${dirtyCount} ${SCHEMA_WIDGET_CONSTANTS.PROJECT_DIRTY_UNIT}`;
+}
+
+/** 构造在默认或偏好代码编辑器中打开项目的安全动作载荷。 */
+function buildOpenEditorAction(project: ProjectSignalItem): SafeAction {
+  return {
+    type: "open_project_editor",
+    projectPath: project.rootPath,
+    ...(project.preferredIde === null ? {} : { editorId: project.preferredIde }),
+  };
+}
+
+/** 依据右键命中的项目标识解析目标项目，未命中时回退至列表首项。 */
+function resolveTargetProject(
+  items: readonly ProjectSignalItem[],
+  targetItemId?: string,
+): ProjectSignalItem | undefined {
+  if (targetItemId !== undefined) {
+    const matched = items.find((item) => item.id === targetItemId);
+    if (matched !== undefined) {
+      return matched;
+    }
+  }
+  return items[0];
+}
+
+/** 依据目标项目构造右键上下文菜单的编辑器、终端、Finder 及可选关联网页动作列表。 */
+function buildProjectMenuItems(
+  target: ProjectSignalItem,
+  invokeAction: WidgetActionContext["invokeAction"],
+): WidgetMenuItem[] {
+  const items: WidgetMenuItem[] = [
+    {
+      id: SCHEMA_WIDGET_CONSTANTS.MENU_ID_PROJECT_OPEN_EDITOR,
+      label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_EDITOR,
+      icon: "editor",
+      onSelect: () => {
+        void invokeAction(buildOpenEditorAction(target));
+      },
+    },
+    {
+      id: SCHEMA_WIDGET_CONSTANTS.MENU_ID_PROJECT_OPEN_ITERM,
+      label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_ITERM,
+      icon: "terminal",
+      onSelect: () => {
+        void invokeAction({ type: "open_in_iterm2", directoryPath: target.rootPath });
+      },
+    },
+    {
+      id: SCHEMA_WIDGET_CONSTANTS.MENU_ID_PROJECT_OPEN_FINDER,
+      label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_FINDER,
+      icon: "finder",
+      onSelect: () => {
+        void invokeAction({ type: "reveal_in_finder", filePath: target.rootPath });
+      },
+    },
+  ];
+  const externalLink = resolvePrimaryExternalLink(target.linkedUrls);
+  if (externalLink !== null) {
+    items.push({
+      id: SCHEMA_WIDGET_CONSTANTS.MENU_ID_PROJECT_OPEN_LINKED_URL,
+      label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_LINKED_WEB,
+      icon: "globe",
+      onSelect: () => {
+        void invokeAction({ type: "open_in_chrome", url: externalLink.url });
+      },
+    });
+  }
+  return items;
 }

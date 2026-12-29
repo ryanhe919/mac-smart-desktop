@@ -152,6 +152,11 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         sendEvent(topic: .assistantProgress, payload: payload)
     }
 
+    /// 向画布推送原生菜单栏触发的闭合 UI 控制指令事件。
+    public func pushCanvasCommand(_ command: CanvasCommandName) {
+        sendEvent(topic: .canvasCommand, payload: CanvasCommandPayload(command: command))
+    }
+
     /// 对 JSON 字符串转义 U+2028 与 U+2029 后生成安全的前端接收调用脚本。
     public static func makeDispatchScript(forJSON json: String) -> String {
         let escaped = json
@@ -225,12 +230,11 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         if let methodName {
             let endMs = currentTimestampMs()
             let duration = startMs.map { Int(max(0, endMs - $0)) }
-            let succeeded: Bool
-            switch response {
+            let succeeded = switch response {
             case .success:
-                succeeded = true
+                true
             case .failure:
-                succeeded = false
+                false
             }
             diagnosticsRecorder?.recordBridgeMessage(
                 direction: .outgoing,
@@ -286,7 +290,8 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     private func extractRequestId(from data: Data) -> String? {
         guard let partial = try? decoder.decode(PartialBridgeRequestId.self, from: data),
               !partial.id.isEmpty,
-              partial.id.count <= CoreConstants.maxRequestIdLength else {
+              partial.id.count <= CoreConstants.maxRequestIdLength
+        else {
             return nil
         }
         return partial.id

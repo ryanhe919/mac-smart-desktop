@@ -236,9 +236,14 @@
   transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 80ms ease-out;
 }
 
-.sd-brief-chip:hover {
+.sd-brief-chip:hover:not([data-disabled="true"]) {
   background: rgba(137, 68, 255, 0.19);
   border-color: rgba(183, 139, 255, 0.42);
+}
+
+.sd-brief-chip[data-disabled="true"] {
+  cursor: default;
+  opacity: 0.82;
 }
 
 .sd-brief-chip--large {
@@ -251,7 +256,7 @@
   border-color: rgba(107, 44, 224, 0.18);
 }
 
-[data-appearance="light"] .sd-brief-chip:hover {
+[data-appearance="light"] .sd-brief-chip:hover:not([data-disabled="true"]) {
   background: color-mix(in srgb, rgba(137, 68, 255, 0.14) 55%, rgba(255, 255, 255, 0.68));
   border-color: rgba(107, 44, 224, 0.3);
 }
@@ -264,6 +269,10 @@
 [data-reduced-transparency="true"][data-appearance="light"] .sd-brief-chip {
   background: #ece6fa;
   border-color: rgba(107, 44, 224, 0.24);
+}
+
+[data-reduced-transparency="true"] .sd-brief-chip[data-disabled="true"] {
+  opacity: 1;
 }
 
 .sd-workstream-dot--3 {

@@ -55,34 +55,37 @@ export class DevPortsWidget extends BaseWidgetTemplate {
     );
   }
 
-  /** 向右键菜单注入在浏览器中打开、复制地址与可选在 iTerm2 中打开服务目录动作。 */
+  /** 向右键菜单注入针对命中端口在浏览器中打开、复制地址与可选在 iTerm2 中打开服务目录动作。 */
   override getExtraMenuItems(context: WidgetActionContext): WidgetMenuItem[] {
-    const primary = context.signals["ports.listening"].items[0];
-    if (primary === undefined) {
+    const target = resolveTargetPort(
+      context.signals["ports.listening"].items,
+      context.targetItemId,
+    );
+    if (target === undefined) {
       return [];
     }
     const items: WidgetMenuItem[] = [
       {
-        id: "dev-ports-open-browser",
+        id: SCHEMA_WIDGET_CONSTANTS.MENU_ID_PORTS_OPEN_BROWSER,
         label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_BROWSER,
         icon: "browser",
         onSelect: () => {
-          void context.invokeAction({ type: "open_in_chrome", url: primary.url });
+          void context.invokeAction({ type: "open_in_chrome", url: target.url });
         },
       },
       {
-        id: "dev-ports-copy-url",
+        id: SCHEMA_WIDGET_CONSTANTS.MENU_ID_PORTS_COPY_URL,
         label: SCHEMA_WIDGET_CONSTANTS.MENU_COPY_URL,
         icon: "copy",
         onSelect: () => {
-          void context.invokeAction({ type: "copy_text", text: primary.url });
+          void context.invokeAction({ type: "copy_text", text: target.url });
         },
       },
     ];
-    if (primary.cwd !== null) {
-      const targetDir = primary.cwd;
+    if (target.cwd !== null) {
+      const targetDir = target.cwd;
       items.push({
-        id: "dev-ports-open-iterm",
+        id: SCHEMA_WIDGET_CONSTANTS.MENU_ID_PORTS_OPEN_ITERM,
         label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_ITERM,
         icon: "terminal",
         onSelect: () => {
@@ -124,7 +127,7 @@ export class DevPortsWidget extends BaseWidgetTemplate {
       <ul className="sd-widget-scroll m-0 flex h-full min-h-0 list-none flex-col gap-[5px] overflow-y-auto overflow-x-hidden p-0">
         {ports.map((entry) => (
           <DevPortRow
-            key={`${entry.port}-${entry.pid}`}
+            key={formatDevPortItemId(entry)}
             entry={entry}
             showFramework={showFramework}
             showProjectLink={showProjectLink}
@@ -140,6 +143,25 @@ export class DevPortsWidget extends BaseWidgetTemplate {
       </ul>
     );
   }
+}
+
+/** 生成本地监听服务行项的唯一菜单定位与列表键标识。 */
+function formatDevPortItemId(entry: DevPortSignalItem): string {
+  return `${entry.port}-${entry.pid}`;
+}
+
+/** 依据右键命中的端口标识解析目标监听服务，未命中时回退至列表首项。 */
+function resolveTargetPort(
+  items: readonly DevPortSignalItem[],
+  targetItemId?: string,
+): DevPortSignalItem | undefined {
+  if (targetItemId !== undefined) {
+    const matched = items.find((item) => formatDevPortItemId(item) === targetItemId);
+    if (matched !== undefined) {
+      return matched;
+    }
+  }
+  return items[0];
 }
 
 /** 依据监听服务框架或进程名解析 8 档语义彩色微标签修饰后缀。 */
@@ -175,6 +197,7 @@ function DevPortRow({
   return (
     <li
       data-port={String(entry.port)}
+      data-menu-item-id={formatDevPortItemId(entry)}
       className="sd-port-row"
       onDoubleClick={(event) => {
         if (isEditing) {

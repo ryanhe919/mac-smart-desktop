@@ -4,6 +4,8 @@ import {
   BRIDGE_METHODS,
   type BridgeClient,
   type BridgeMode,
+  CANVAS_COMMANDS,
+  type CanvasCommandName,
   type CanvasUpdateHitRegionsParams,
   type GridRect,
   type MockBridgeControls,
@@ -56,6 +58,7 @@ export interface DesktopStateHandle extends AssistantSessionHandle {
   setEditMode(editing: boolean): void;
   isDrawerOpen: boolean;
   setDrawerOpen(open: boolean): void;
+  canvasCommandSeq: number;
   tweakTargetWidgetId: string | null;
   isSubmittingPrompt: boolean;
   promptErrorMessage: string | null;
@@ -98,6 +101,7 @@ function subscribeBridgeEvents(
   client: BridgeClient,
   setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
   setErrorMessage: Dispatch<SetStateAction<string | null>>,
+  onCanvasCommand: (command: CanvasCommandName) => void,
 ): () => void {
   const unsubscribers = [
     client.subscribe(BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT, (nextSnapshot) => {
@@ -118,6 +122,7 @@ function subscribeBridgeEvents(
     client.subscribe(BRIDGE_EVENT_TOPICS.PLANNER_STATUS, (plannerStatus) => {
       setSnapshot((prev) => (prev === null ? null : { ...prev, plannerStatus }));
     }),
+    client.subscribe(BRIDGE_EVENT_TOPICS.CANVAS_COMMAND, ({ command }) => onCanvasCommand(command)),
   ];
   return () => {
     for (const unsubscribe of unsubscribers) {
@@ -132,10 +137,16 @@ function useBridgeSnapshotLifecycle(
   setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
   setErrorMessage: Dispatch<SetStateAction<string | null>>,
   setIsLoading: Dispatch<SetStateAction<boolean>>,
+  onCanvasCommand: (command: CanvasCommandName) => void,
 ): void {
   useEffect(() => {
     let active = true;
-    const unsubscribeAll = subscribeBridgeEvents(client, setSnapshot, setErrorMessage);
+    const unsubscribeAll = subscribeBridgeEvents(
+      client,
+      setSnapshot,
+      setErrorMessage,
+      onCanvasCommand,
+    );
     client
       .request(BRIDGE_METHODS.CANVAS_READY, {})
       .then((initialSnapshot) => {
@@ -159,7 +170,7 @@ function useBridgeSnapshotLifecycle(
       active = false;
       unsubscribeAll();
     };
-  }, [client, setSnapshot, setErrorMessage, setIsLoading]);
+  }, [client, setSnapshot, setErrorMessage, setIsLoading, onCanvasCommand]);
 }
 
 /** 将快照中已确认关闭的规划器错误态归位为空闲态避免下次打开重现旧报错。 */
@@ -280,6 +291,7 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
   const [isRefreshingSignals, setIsRefreshingSignals] = useState<boolean>(false);
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
+  const [canvasCommandSeq, setCanvasCommandSeq] = useState<number>(0);
   const [tweakTargetWidgetId, setTweakTargetWidgetId] = useState<string | null>(null);
   const [isSubmittingPrompt, setIsSubmittingPrompt] = useState<boolean>(false);
   const [promptErrorMessage, setPromptErrorMessage] = useState<string | null>(null);
@@ -288,24 +300,6 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     assistant.setAssistantExpanded(false);
     assistant.clearAssistantError();
   }, [assistant.setAssistantExpanded, assistant.clearAssistantError]);
-
-  useBridgeSnapshotLifecycle(client, setSnapshot, setErrorMessage, setIsLoading);
-
-  const currentTheme = snapshot?.theme;
-  useEffect(() => {
-    if (currentTheme !== undefined && typeof document !== "undefined") {
-      applyThemeTokensToRoot(currentTheme, document.documentElement, client.mode);
-    }
-  }, [currentTheme, client.mode]);
-
-  useWindowModeTransitions(
-    snapshot?.windowMode,
-    setIsEditMode,
-    setIsDrawerOpen,
-    setTweakTargetWidgetId,
-    setPromptErrorMessage,
-    collapseAssistant,
-  );
 
   const isEditModeRef = useRef<boolean>(isEditMode);
   isEditModeRef.current = isEditMode;
@@ -325,6 +319,42 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
       setErrorMessage(null);
     }
   }, []);
+
+  const onCanvasCommand = useCallback(
+    (command: CanvasCommandName): void => {
+      switch (command) {
+        case CANVAS_COMMANDS.OPEN_DRAWER:
+          setDrawerOpen(true);
+          setCanvasCommandSeq((seq) => seq + 1);
+          return;
+        case CANVAS_COMMANDS.ENTER_EDIT_MODE:
+          setDrawerOpen(false);
+          setTweakTargetWidgetId(null);
+          setEditMode(true);
+          setCanvasCommandSeq((seq) => seq + 1);
+          return;
+      }
+    },
+    [setDrawerOpen, setEditMode],
+  );
+
+  useBridgeSnapshotLifecycle(client, setSnapshot, setErrorMessage, setIsLoading, onCanvasCommand);
+
+  const currentTheme = snapshot?.theme;
+  useEffect(() => {
+    if (currentTheme !== undefined && typeof document !== "undefined") {
+      applyThemeTokensToRoot(currentTheme, document.documentElement, client.mode);
+    }
+  }, [currentTheme, client.mode]);
+
+  useWindowModeTransitions(
+    snapshot?.windowMode,
+    setIsEditMode,
+    setIsDrawerOpen,
+    setTweakTargetWidgetId,
+    setPromptErrorMessage,
+    collapseAssistant,
+  );
 
   const openPromptForWidget = useCallback(
     (widgetId: string): void => {
@@ -388,6 +418,7 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     setEditMode,
     isDrawerOpen,
     setDrawerOpen,
+    canvasCommandSeq,
     tweakTargetWidgetId,
     isSubmittingPrompt,
     promptErrorMessage,
