@@ -3,7 +3,7 @@ import Foundation
 
 /// 管理桌面状态快照并支持锁定、位置调整、状态回写、归档恢复、删除与时间刷新。
 @MainActor
-public final class M0SnapshotStore {
+public final class M0SnapshotStore: SnapshotStoring {
     private var snapshot: StateSnapshot
     private let nowProvider: @Sendable () -> Date
     private let timeZoneProvider: @Sendable () -> TimeZone

@@ -20,6 +20,8 @@ export const CANVAS_CONSTANTS = {
   EMPTY_WIDGETS_TEXT: "当前桌面暂无活跃小组件", // 活跃组件列表为空时的占位文案
   HUD_PROMPT_HINT: "SmartDesktop HUD · 按 Esc 或点击空白背板返回桌面层", // HUD 底部控制胶囊的引导文案
   HUD_DISMISS_LABEL: "返回桌面", // HUD 底部控制胶囊退出按钮文案
+  HUD_DRAWER_LABEL: "抽屉", // HUD 底部控制条打开历史收纳抽屉的紧凑按钮文案
+  HUD_DRAWER_ARIA_LABEL: "打开历史收纳抽屉", // HUD 底部控制条抽屉按钮无障碍标签
   HUD_BACKDROP_ARIA_LABEL: "点击空白背板返回桌面", // HUD 全屏轻虚化背板按钮的无障碍标签
   HUD_BAR_HIT_ID: "sd-hud-bar", // HUD 底部胶囊同步至原生玻璃背板池的稳定标识
   MOCK_PREVIEW_BADGE: "Mock 预览", // 浏览器独立预览控制条的模式徽标文案
@@ -29,6 +31,9 @@ export const CANVAS_CONSTANTS = {
   EDIT_DONE_LABEL: "完成", // 桌面编辑模式顶部居中极简完成胶囊文案
   EDIT_DONE_ARIA_LABEL: "完成桌面编辑", // 桌面编辑模式完成胶囊无障碍标签
   EDIT_DONE_HIT_ID: "sd-edit-done", // 桌面编辑模式完成胶囊同步至原生玻璃背板池的稳定标识
+  EDIT_DRAWER_LABEL: "抽屉", // 桌面编辑模式顶部历史收纳抽屉切换胶囊文案
+  EDIT_DRAWER_ARIA_LABEL: "切换历史收纳抽屉", // 桌面编辑模式顶部历史抽屉胶囊无障碍标签
+  EDIT_DRAWER_HIT_ID: "sd-edit-drawer", // 桌面编辑模式历史抽屉胶囊同步至原生玻璃背板池的稳定标识
   EDIT_SCRIM_HIT_ID: "sd-edit-scrim", // 桌面编辑模式透明空白退出层的热区稳定标识
   EDIT_EXIT_BACKDROP_ARIA: "点击空白桌面退出编辑模式", // 编辑态透明空白点击退出层无障碍标签
   EDIT_DONE_TOP_OFFSET_PX: 16, // 编辑模式完成胶囊距离视口顶边的安全像素距离

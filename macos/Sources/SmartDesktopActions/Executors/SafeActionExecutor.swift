@@ -14,12 +14,29 @@ public protocol SafeActionExecuting: AnyObject {
 /// 面向 macOS 原生工作区、终端、浏览器、Finder 与剪贴板的安全动作执行器。
 @MainActor
 public final class SafeActionExecutor: SafeActionExecuting {
+    public var defaultPreferredEditorId: String?
+
     private let actionGuard: ActionPathGuard
     private let logger = AppLogger.logger(for: .actions)
 
-    /// 使用可选路径守卫初始化原生安全动作执行器。
-    public init(actionGuard: ActionPathGuard = ActionPathGuard()) {
+    /// 使用可选路径守卫与默认代码编辑器偏好初始化原生安全动作执行器。
+    public init(
+        actionGuard: ActionPathGuard = ActionPathGuard(),
+        defaultPreferredEditorId: String? = nil
+    ) {
         self.actionGuard = actionGuard
+        self.defaultPreferredEditorId = defaultPreferredEditorId
+    }
+
+    /// 优先选用动作显式指定的编辑器标识，缺省时回退用户偏好默认编辑器标识。
+    public static func effectiveEditorId(actionEditorId: String?, preferredEditorId: String?) -> String? {
+        if let actionEditorId, !actionEditorId.isEmpty {
+            return actionEditorId
+        }
+        if let preferredEditorId, !preferredEditorId.isEmpty {
+            return preferredEditorId
+        }
+        return nil
     }
 
     /// 一次性校验组件能力与安全边界后执行原始受控动作。
@@ -46,9 +63,13 @@ public final class SafeActionExecutor: SafeActionExecuting {
         }
     }
 
-    /// 使用指定或自动探测到的代码编辑器打开项目目录，未命中时回退系统默认打开。
+    /// 使用指定、用户偏好或自动探测到的代码编辑器打开项目目录，未命中时回退系统默认打开。
     private func openProjectEditor(at directoryURL: URL, editorId: String?) throws {
-        if let appURL = resolveEditorAppURL(preferredId: editorId) {
+        let effectiveId = Self.effectiveEditorId(
+            actionEditorId: editorId,
+            preferredEditorId: defaultPreferredEditorId
+        )
+        if let appURL = resolveEditorAppURL(preferredId: effectiveId) {
             let configuration = NSWorkspace.OpenConfiguration()
             NSWorkspace.shared.open([directoryURL], withApplicationAt: appURL, configuration: configuration)
             logger.info("Opened project in editor: \(appURL.lastPathComponent, privacy: .public)")

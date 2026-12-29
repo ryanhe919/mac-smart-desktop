@@ -15,6 +15,7 @@ import {
   type WidgetRenderContext,
 } from "@widgets/core/BaseWidgetTemplate";
 import type { ReactNode } from "react";
+import { WidgetEmptyState } from "./WidgetEmptyState";
 import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
 
 /** 最近文件芯片分类视觉样式类型。 */
@@ -93,13 +94,15 @@ export class InboxDockWidget extends BaseWidgetTemplate {
       .slice(0, maxItems);
     if (filtered.length === 0) {
       return (
-        <p className="m-0 text-[12px] leading-[16px] sd-text-secondary">
-          {SCHEMA_WIDGET_CONSTANTS.EMPTY_INBOX_TEXT}
-        </p>
+        <WidgetEmptyState
+          icon={<InboxIcon size={18} className="sd-eyebrow-icon-inbox opacity-65" />}
+          title={SCHEMA_WIDGET_CONSTANTS.EMPTY_INBOX_TEXT}
+          hint={SCHEMA_WIDGET_CONSTANTS.EMPTY_INBOX_HINT}
+        />
       );
     }
     return (
-      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+      <ul className="sd-widget-scroll m-0 flex h-full min-h-0 list-none flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-0">
         {filtered.map((item) => (
           <InboxFileRow
             key={item.id}

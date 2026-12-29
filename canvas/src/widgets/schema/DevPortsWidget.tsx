@@ -8,6 +8,7 @@ import {
   type WidgetRenderContext,
 } from "@widgets/core/BaseWidgetTemplate";
 import type { ReactNode } from "react";
+import { WidgetEmptyState } from "./WidgetEmptyState";
 import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
 
 /** 渲染单条本机监听服务端口行项、翡翠动态呼吸点与常态可单击操作按钮。 */
@@ -111,13 +112,13 @@ export class DevPortsWidget extends BaseWidgetTemplate {
     return <ServerPortIcon size={12} className="sd-eyebrow-icon-ports shrink-0" />;
   }
 
-  /** 向右键菜单注入在浏览器中打开与复制首个服务地址动作。 */
+  /** 向右键菜单注入在浏览器中打开、复制地址与可选在 iTerm2 中打开服务目录动作。 */
   override getExtraMenuItems(context: WidgetActionContext): WidgetMenuItem[] {
     const primary = context.signals["ports.listening"].items[0];
     if (primary === undefined) {
       return [];
     }
-    return [
+    const items: WidgetMenuItem[] = [
       {
         id: "dev-ports-open-browser",
         label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_BROWSER,
@@ -135,6 +136,18 @@ export class DevPortsWidget extends BaseWidgetTemplate {
         },
       },
     ];
+    if (primary.cwd !== null) {
+      const targetDir = primary.cwd;
+      items.push({
+        id: "dev-ports-open-iterm",
+        label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_ITERM,
+        icon: "terminal",
+        onSelect: () => {
+          void context.invokeAction({ type: "open_in_iterm2", directoryPath: targetDir });
+        },
+      });
+    }
+    return items;
   }
 
   /** 双击卡片空白区时直接打开当前首选监听服务地址。 */
@@ -157,13 +170,15 @@ export class DevPortsWidget extends BaseWidgetTemplate {
     const ports = context.signals["ports.listening"].items.slice(0, maxItems);
     if (ports.length === 0) {
       return (
-        <p className="m-0 text-[12px] leading-[16px] sd-text-secondary">
-          {SCHEMA_WIDGET_CONSTANTS.EMPTY_PORTS_TEXT}
-        </p>
+        <WidgetEmptyState
+          icon={<ServerPortIcon size={18} className="sd-eyebrow-icon-ports opacity-65" />}
+          title={SCHEMA_WIDGET_CONSTANTS.EMPTY_PORTS_TEXT}
+          hint={SCHEMA_WIDGET_CONSTANTS.EMPTY_PORTS_HINT}
+        />
       );
     }
     return (
-      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+      <ul className="sd-widget-scroll m-0 flex h-full min-h-0 list-none flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-0">
         {ports.map((entry) => (
           <DevPortRow
             key={`${entry.port}-${entry.pid}`}

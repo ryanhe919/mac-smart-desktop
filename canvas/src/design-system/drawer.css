@@ -1,0 +1,225 @@
+/* 定义 Apple Liquid Glass 历史收纳抽屉面板、卡片按钮、小组件空态与垂直滚动条样式。 */
+
+.sd-glass-card.sd-history-drawer {
+  position: fixed;
+  left: auto;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: none;
+  max-width: none;
+  max-height: none;
+  height: auto;
+  border-radius: var(--sd-radius-outer);
+  animation: sd-drawer-enter 180ms cubic-bezier(0.22, 1.08, 0.36, 1) forwards;
+}
+
+.sd-drawer-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 14px 12px;
+  border-bottom: 1px solid var(--sd-rt-divider-color);
+}
+
+.sd-drawer-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--sd-text-secondary);
+  cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out, transform 80ms ease-out;
+}
+
+.sd-drawer-close-btn:hover {
+  background: var(--sd-rt-row-hover-bg);
+  color: var(--sd-text-primary);
+}
+
+.sd-drawer-close-btn:active {
+  transform: scale(0.95);
+}
+
+.sd-drawer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+}
+
+.sd-drawer-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+}
+
+.sd-drawer-tag {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: var(--sd-rt-row-hover-bg);
+  color: var(--sd-text-secondary);
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 500;
+  text-shadow: none;
+}
+
+.sd-drawer-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 0.5px solid transparent;
+  font-size: 11.5px;
+  line-height: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  text-shadow: none;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.sd-drawer-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sd-drawer-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.sd-drawer-btn--restore {
+  flex: 1;
+  background: var(--sd-rt-row-hover-bg);
+  border-color: var(--sd-rt-inset-border);
+  color: var(--sd-text-primary);
+}
+
+.sd-drawer-btn--restore:hover:not(:disabled) {
+  background: var(--sd-rt-row-active-bg);
+}
+
+.sd-drawer-btn--lock {
+  flex: 1.25;
+  background: color-mix(in srgb, var(--sd-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--sd-accent) 34%, transparent);
+  color: var(--sd-text-primary);
+}
+
+.sd-drawer-btn--lock:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sd-accent) 24%, transparent);
+  border-color: color-mix(in srgb, var(--sd-accent) 48%, transparent);
+}
+
+.sd-drawer-btn--delete {
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--sd-danger) 14%, transparent);
+  border-color: color-mix(in srgb, var(--sd-danger) 30%, transparent);
+  color: var(--sd-danger);
+}
+
+.sd-drawer-btn--delete:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sd-danger) 22%, transparent);
+  border-color: color-mix(in srgb, var(--sd-danger) 46%, transparent);
+}
+
+.sd-drawer-error {
+  margin: 10px 14px 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sd-danger) 14%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--sd-danger) 32%, transparent);
+  color: var(--sd-danger);
+  font-size: 11.5px;
+  line-height: 16px;
+  text-shadow: none;
+}
+
+.sd-widget-empty {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 4px;
+  text-align: center;
+}
+
+.sd-widget-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  overscroll-behavior: contain;
+}
+
+.sd-widget-scroll:hover {
+  scrollbar-color: var(--sd-rt-divider-color) transparent;
+}
+
+.sd-widget-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sd-widget-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sd-widget-scroll::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: transparent;
+}
+
+.sd-widget-scroll:hover::-webkit-scrollbar-thumb {
+  background: var(--sd-rt-divider-color);
+}
+
+@keyframes sd-drawer-enter {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+[data-reduced-motion="true"] .sd-glass-card.sd-history-drawer {
+  animation: none;
+}
+
+[data-reduced-motion="true"] .sd-drawer-close-btn:active,
+[data-reduced-motion="true"] .sd-drawer-btn:active:not(:disabled) {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-glass-card.sd-history-drawer {
+    animation: none;
+  }
+
+  .sd-drawer-close-btn:active,
+  .sd-drawer-btn:active:not(:disabled) {
+    transform: none;
+  }
+}

@@ -65,6 +65,7 @@
 }
 
 .sd-quick-btn {
+  position: relative;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -181,6 +182,51 @@
   color: var(--sd-text-primary);
 }
 
+.sd-project-port-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 15px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  pointer-events: auto;
+  text-shadow: none;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 80ms ease-out;
+}
+
+.sd-project-port-badge:hover {
+  background: rgba(48, 209, 88, 0.26);
+  border-color: rgba(48, 209, 88, 0.52);
+}
+
+.sd-project-port-badge:active {
+  transform: scale(0.96);
+}
+
+[data-appearance="light"] .sd-project-port-badge:hover {
+  background: rgba(48, 209, 88, 0.22);
+  border-color: rgba(21, 122, 52, 0.42);
+}
+
+.sd-iterm-active-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  box-shadow: 0 0 4px rgba(48, 209, 88, 0.65);
+  pointer-events: none;
+}
+
+[data-reduced-transparency="true"] .sd-iterm-active-dot {
+  box-shadow: none;
+}
+
 .sd-note-accent-bar {
   width: 100%;
   height: 2px;
@@ -207,6 +253,11 @@
   caret-color: #ff9f0a;
 }
 
+.sd-port-dot,
+.sd-iterm-active-dot {
+  background-color: #30d158;
+}
+
 .sd-port-dot {
   position: relative;
   display: inline-block;
@@ -214,10 +265,10 @@
   width: 7px;
   height: 7px;
   border-radius: 9999px;
-  background-color: #30d158;
 }
 
-[data-appearance="light"] .sd-port-dot {
+[data-appearance="light"] .sd-port-dot,
+[data-appearance="light"] .sd-iterm-active-dot {
   background-color: #157a34;
 }
 
@@ -232,6 +283,13 @@
   pointer-events: none;
 }
 
+.sd-port-framework-badge,
+.sd-project-port-badge {
+  background: rgba(48, 209, 88, 0.16);
+  border: 0.5px solid rgba(48, 209, 88, 0.34);
+  color: #7bf09a;
+}
+
 .sd-port-framework-badge {
   display: inline-flex;
   flex-shrink: 0;
@@ -239,16 +297,14 @@
   height: 18px;
   padding: 1px 7px;
   border-radius: 9999px;
-  background: rgba(48, 209, 88, 0.16);
-  border: 0.5px solid rgba(48, 209, 88, 0.34);
-  color: #7bf09a;
   font-size: 10.5px;
   line-height: 14px;
   font-weight: 500;
   text-shadow: none;
 }
 
-[data-appearance="light"] .sd-port-framework-badge {
+[data-appearance="light"] .sd-port-framework-badge,
+[data-appearance="light"] .sd-project-port-badge {
   background: rgba(48, 209, 88, 0.14);
   border-color: rgba(21, 122, 52, 0.28);
   color: #0a4a1d;
@@ -340,10 +396,7 @@
     transform: scale(1);
     opacity: 0.45;
   }
-  70% {
-    transform: scale(2.1);
-    opacity: 0;
-  }
+  70%,
   100% {
     transform: scale(2.1);
     opacity: 0;
@@ -361,7 +414,8 @@
 [data-reduced-motion="true"] .sd-quick-btn:hover,
 [data-reduced-motion="true"] .sd-quick-btn:active,
 [data-reduced-motion="true"] .sd-inbox-chip:hover,
-[data-reduced-motion="true"] .sd-inbox-chip:active {
+[data-reduced-motion="true"] .sd-inbox-chip:active,
+[data-reduced-motion="true"] .sd-project-port-badge:active {
   transform: none;
 }
 
@@ -382,7 +436,8 @@
   .sd-quick-btn:hover,
   .sd-quick-btn:active,
   .sd-inbox-chip:hover,
-  .sd-inbox-chip:active {
+  .sd-inbox-chip:active,
+  .sd-project-port-badge:active {
     transform: none;
   }
 

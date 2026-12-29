@@ -100,7 +100,8 @@ public enum AppConstants {
     public static let statusBarSymbolActive: String = "sparkles.rectangle.stack" // 菜单栏正常运行态图标名称
     public static let statusBarSymbolPaused: String = "pause.circle" // 菜单栏暂停感知态图标名称
     public static let statusBarAccessibilityTitle: String = "SmartDesktop" // 菜单栏状态项无障碍标题
-    public static let menuTitleEnterHUD: String = "呼出 HUD（⌥Space）" // 菜单栏呼出 HUD 按钮标题
+    public static let menuTitleEnterHUDFormat: String = "呼出 HUD（%@）" // 菜单栏呼出 HUD 按钮带热键文案格式
+    public static let menuTitleEnterHUD: String = "呼出 HUD（⌥Space）" // 菜单栏呼出 HUD 按钮默认标题
     public static let menuTitleExitHUD: String = "关闭 HUD（Esc）" // 菜单栏关闭 HUD 按钮标题
     public static let menuTitleHideCanvas: String = "隐藏桌面画布" // 菜单栏隐藏画布按钮标题
     public static let menuTitleShowCanvas: String = "显示桌面画布" // 菜单栏显示画布按钮标题
@@ -112,8 +113,8 @@ public enum AppConstants {
     public static let menuKeyEquivalentQuit: String = "q" // 退出应用菜单项快捷键字符
 
     public static let settingsWindowTitle: String = "SmartDesktop 设置" // 原生设置窗口标题栏文本
-    public static let settingsWindowWidth: CGFloat = 460 // 原生设置窗口默认宽度
-    public static let settingsWindowHeight: CGFloat = 340 // 原生设置窗口默认高度
+    public static let settingsWindowWidth: CGFloat = 540 // 原生设置窗口默认宽度
+    public static let settingsWindowHeight: CGFloat = 600 // 原生设置窗口默认高度
     public static let settingsContentPadding: CGFloat = 20 // 设置视图外层容器内边距
     public static let settingsSectionSpacing: CGFloat = 14 // 设置视图区块间纵向间距
     public static let settingsRowSpacing: CGFloat = 8 // 设置视图卡片内部行间距
@@ -121,8 +122,31 @@ public enum AppConstants {
     public static let settingsCardPadding: CGFloat = 14 // 设置视图玻璃卡片内边距
     public static let settingsAccentSwatchSize: CGFloat = 14 // 设置视图强调色圆点尺寸
     public static let settingsAccentSwatchSpacing: CGFloat = 6 // 设置视图强调色圆点与色值文本间距
-    public static let settingsHeaderSubtitle: String = "M0 原生壳与 Apple Liquid Glass 状态" // 设置页副标题文案
-    public static let settingsReservedNote: String = "工作区授权、双模型配置与隐私开关将在 M1/M2 接入。" // 设置页预留说明
+    public static let settingsHeaderSubtitle: String = "本地感知工作区、编辑器、快捷键与 Apple Liquid Glass 状态" // 设置页副标题文案
+    public static let settingsSectionWorkspace: String = "工作区项目目录" // 工作区目录管理分区标题
+    public static let settingsSectionEditor: String = "默认代码编辑器" // 默认编辑器选择分区标题
+    public static let settingsSectionCollectors: String = "本地感知采集器" // 感知采集器开关分区标题
+    public static let settingsSectionHotKey: String = "全局 HUD 快捷键" // 全局快捷键分区标题
+    public static let settingsSectionStatus: String = "系统视觉与运行状态" // 系统状态摘要分区标题
+    public static let settingsWorkspaceAddButton: String = "添加目录" // 添加工作区目录按钮标题
+    public static let settingsWorkspacePanelMessage: String = "选择包含本地 Git 代码仓库的工作区目录" // 目录选择弹窗提示语
+    public static let settingsWorkspacePanelPrompt: String = "授权目录" // 目录选择弹窗确认按钮文案
+    public static let settingsWorkspaceEmptyHint: String = "尚未添加工作区目录，点击右上角「添加目录」开启项目实时感知。" // 空工作区提示文本
+    public static let settingsWorkspaceRemoveSymbol: String = "minus.circle.fill" // 移除单条工作区目录图标名
+    public static let settingsEditorAutoTag: String = "" // 自动探测编辑器选择器绑定空值标记
+    public static let settingsEditorOptions: [(id: String, label: String)] = [
+        ("", "自动探测"),
+        ("vscode", "Visual Studio Code"),
+        ("cursor", "Cursor"),
+        ("xcode", "Xcode"),
+        ("zed", "Zed"),
+        ("windsurf", "Windsurf"),
+    ] // 默认代码编辑器下拉选择器选项列表
+    public static let settingsToggleProjectGit: String = "项目与 Git 状态" // 项目采集器开关标题
+    public static let settingsToggleDevPorts: String = "本地端口雷达" // 端口采集器开关标题
+    public static let settingsToggleInbox: String = "下载与截图浮岛" // 收件箱采集器开关标题
+    public static let settingsToggleActiveApp: String = "活跃应用感知" // 活跃应用采集器开关标题
+    public static let settingsToggleITerm2: String = "iTerm2 会话徽章（可选，需要自动化权限）" // iTerm2 采集器开关标题
     public static let settingsLabelWindowMode: String = "窗口模式" // 设置页窗口模式字段标签
     public static let settingsLabelAppearance: String = "系统外观" // 设置页系统外观字段标签
     public static let settingsLabelAccentColor: String = "系统强调色" // 设置页系统强调色字段标签
@@ -131,7 +155,7 @@ public enum AppConstants {
     public static let settingsLabelHotKey: String = "HUD 快捷键" // 设置页快捷键字段标签
     public static let settingsLabelSensing: String = "自动感知" // 设置页自动感知状态字段标签
     public static let settingsValueSensingPaused: String = "已暂停" // 设置页感知暂停状态文案
-    public static let settingsValueSensingReady: String = "就绪（M0）" // 设置页感知就绪状态文案
+    public static let settingsValueSensingReady: String = "运行中" // 设置页感知运行状态文案
     public static let settingsLuminanceFormat: String = "%.3f" // 设置页壁纸亮度展示数值格式
     public static let settingsTransparencyReduced: String = "降透=开" // 设置页降低透明度开启标识
     public static let settingsTransparencyNormal: String = "降透=关" // 设置页降低透明度关闭标识

@@ -8,7 +8,7 @@ import type {
   WidgetInstance,
 } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
-import { CheckIcon, SparklesIcon } from "@design-system/Icons";
+import { ArchiveIcon, CheckIcon, SparklesIcon } from "@design-system/Icons";
 import { WidgetContextMenu } from "@features/context-menu/WidgetContextMenu";
 import { computeSizePresetGrid } from "@layout/gridGeometry";
 import { resolveActiveSizeTier } from "@widgets/core/BaseWidgetTemplate";
@@ -33,14 +33,25 @@ export interface ActiveWidgetContextMenuProps {
   onToggleLock: (widgetId: string) => void;
   onCommitPlacement: (widgetId: string, grid: GridRect, locked: boolean) => void;
   onArchiveWidget: (widgetId: string) => void;
+  onOpenDrawer: () => void;
   onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
   onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
   onRefreshSignals: () => Promise<void>;
   onClose: () => void;
 }
 
-/** 渲染桌面编辑模式顶部居中极简完成胶囊与透明空白退出背板。 */
-export function EditModeOverlay({ onExit }: { onExit: () => void }) {
+/** 渲染桌面编辑模式顶部居中极简完成与抽屉胶囊及透明空白退出背板。 */
+export function EditModeOverlay({
+  archivedCount,
+  isDrawerOpen,
+  onToggleDrawer,
+  onExit,
+}: {
+  archivedCount: number;
+  isDrawerOpen: boolean;
+  onToggleDrawer: () => void;
+  onExit: () => void;
+}) {
   return (
     <>
       <button
@@ -54,7 +65,7 @@ export function EditModeOverlay({ onExit }: { onExit: () => void }) {
         onClick={onExit}
       />
       <div
-        className="pointer-events-none fixed inset-x-0 z-30 flex justify-center"
+        className="pointer-events-none fixed inset-x-0 z-30 flex items-center justify-center gap-2"
         style={{ top: `${CANVAS_CONSTANTS.EDIT_DONE_TOP_OFFSET_PX}px` }}
       >
         <GlassPill
@@ -70,13 +81,41 @@ export function EditModeOverlay({ onExit }: { onExit: () => void }) {
           <CheckIcon size={13} />
           <span>{CANVAS_CONSTANTS.EDIT_DONE_LABEL}</span>
         </GlassPill>
+        <GlassPill
+          size="md"
+          tone={isDrawerOpen ? "accent" : "default"}
+          hitRegion={true}
+          hitId={CANVAS_CONSTANTS.EDIT_DRAWER_HIT_ID}
+          cornerRadius={CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX}
+          glassStyle="regular"
+          ariaLabel={CANVAS_CONSTANTS.EDIT_DRAWER_ARIA_LABEL}
+          ariaPressed={isDrawerOpen}
+          className="sd-edit-done-pill pointer-events-auto text-[13px] leading-[18px] font-medium"
+          onClick={onToggleDrawer}
+        >
+          <ArchiveIcon size={13} />
+          <span>{CANVAS_CONSTANTS.EDIT_DRAWER_LABEL}</span>
+          <span className="sd-mono-tabular text-[11px] opacity-80">({archivedCount})</span>
+        </GlassPill>
       </div>
     </>
   );
 }
 
-/** 渲染 HUD 态底部 Floating Pill Glass 控制条与快捷退出按钮。 */
-function HudFloatingBar({ visible, onDismiss }: { visible: boolean; onDismiss: () => void }) {
+/** 渲染 HUD 态底部 Floating Pill Glass 控制条、抽屉按钮与快捷退出按钮。 */
+function HudFloatingBar({
+  visible,
+  archivedCount,
+  isDrawerOpen,
+  onToggleDrawer,
+  onDismiss,
+}: {
+  visible: boolean;
+  archivedCount: number;
+  isDrawerOpen: boolean;
+  onToggleDrawer: () => void;
+  onDismiss: () => void;
+}) {
   const visibilityClass = visible
     ? "sd-hud-bar sd-hud-bar--visible"
     : "sd-hud-bar sd-hud-bar--hidden";
@@ -96,16 +135,32 @@ function HudFloatingBar({ visible, onDismiss }: { visible: boolean; onDismiss: (
           {CANVAS_CONSTANTS.HUD_PROMPT_HINT}
         </span>
       </div>
-      <GlassPill
-        size="md"
-        tone="accent-solid"
-        ariaLabel={CANVAS_CONSTANTS.HUD_DISMISS_LABEL}
-        className="min-h-[32px] shrink-0 px-3.5"
-        onClick={onDismiss}
-      >
-        <span>{CANVAS_CONSTANTS.HUD_DISMISS_LABEL}</span>
-        <span className="sd-mono-tabular text-[11px] opacity-85">Esc</span>
-      </GlassPill>
+      <div className="flex shrink-0 items-center gap-2">
+        <GlassPill
+          size="md"
+          tone={isDrawerOpen ? "accent" : "default"}
+          ariaLabel={CANVAS_CONSTANTS.HUD_DRAWER_ARIA_LABEL}
+          ariaPressed={isDrawerOpen}
+          className="min-h-[32px] shrink-0 px-3"
+          onClick={onToggleDrawer}
+        >
+          <ArchiveIcon size={13} />
+          <span>{CANVAS_CONSTANTS.HUD_DRAWER_LABEL}</span>
+          {archivedCount > 0 ? (
+            <span className="sd-mono-tabular text-[11px] opacity-80">({archivedCount})</span>
+          ) : null}
+        </GlassPill>
+        <GlassPill
+          size="md"
+          tone="accent-solid"
+          ariaLabel={CANVAS_CONSTANTS.HUD_DISMISS_LABEL}
+          className="min-h-[32px] shrink-0 px-3.5"
+          onClick={onDismiss}
+        >
+          <span>{CANVAS_CONSTANTS.HUD_DISMISS_LABEL}</span>
+          <span className="sd-mono-tabular text-[11px] opacity-85">Esc</span>
+        </GlassPill>
+      </div>
     </GlassPill>
   );
 }
@@ -148,10 +203,12 @@ export function ActiveWidgetContextMenu(props: ActiveWidgetContextMenuProps) {
       activeSize={resolveActiveSizeTier(widget)}
       supportedSizes={template?.supportedSizes ?? SUPPORTED_SIZES_ALL}
       extraItems={extraItems}
+      archivedCount={snapshot.archivedWidgets.length}
       onToggleEditMode={() => props.onSetEditMode(!isEditMode)}
       onToggleLock={() => props.onToggleLock(widget.id)}
       onSelectSize={handleSelectSize}
       onArchive={() => props.onArchiveWidget(widget.id)}
+      onOpenDrawer={props.onOpenDrawer}
       onClose={props.onClose}
     />
   );
@@ -163,12 +220,16 @@ export function BottomFloatingDock({
   mockControls,
   hideMockBar,
   toastMessage,
+  isDrawerOpen,
+  onToggleDrawer,
   onDismissHUD,
 }: {
   snapshot: StateSnapshot;
   mockControls?: MockBridgeControls;
   hideMockBar: boolean;
   toastMessage: string | null;
+  isDrawerOpen: boolean;
+  onToggleDrawer: () => void;
   onDismissHUD: () => void;
 }) {
   const isHudMode = snapshot.windowMode === "hud";
@@ -187,7 +248,15 @@ export function BottomFloatingDock({
           </span>
         </GlassPill>
       ) : null}
-      {isHudMode ? <HudFloatingBar visible={isHudMode} onDismiss={onDismissHUD} /> : null}
+      {isHudMode ? (
+        <HudFloatingBar
+          visible={isHudMode}
+          archivedCount={snapshot.archivedWidgets.length}
+          isDrawerOpen={isDrawerOpen}
+          onToggleDrawer={onToggleDrawer}
+          onDismiss={onDismissHUD}
+        />
+      ) : null}
       {!hideMockBar && mockControls !== undefined ? (
         <MockPreviewBar
           theme={snapshot.theme}

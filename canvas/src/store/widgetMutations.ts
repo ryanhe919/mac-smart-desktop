@@ -1,0 +1,196 @@
+// 封装桌面小组件的锁定、落位、收纳、恢复、永久删除、私有状态回写与安全动作调用 Hook。
+import {
+  BRIDGE_METHODS,
+  type BridgeClient,
+  type GridRect,
+  type SafeAction,
+  type StateSnapshot,
+  type WidgetInstance,
+  canvasLogger,
+} from "@bridge/index";
+import { type Dispatch, type SetStateAction, useCallback } from "react";
+import { STORE_CONSTANTS } from "./constants";
+
+/** 组件异步突变动作共享的状态写入依赖集合。 */
+export interface WidgetMutationDeps {
+  client: BridgeClient;
+  snapshot: StateSnapshot | null;
+  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>;
+  setPendingWidgetIds: Dispatch<SetStateAction<ReadonlySet<string>>>;
+  setErrorMessage: Dispatch<SetStateAction<string | null>>;
+}
+
+/** 在活跃组件列表中替换为最新返回的小组件实例。 */
+function replaceActiveWidget(widgets: WidgetInstance[], updated: WidgetInstance): WidgetInstance[] {
+  return widgets.map((item) => (item.id === updated.id ? updated : item));
+}
+
+/** 在活跃组件列表中局部合并指定小组件的私有持久化状态与时间戳。 */
+function mergeWidgetPersistedState(
+  widgets: WidgetInstance[],
+  widgetId: string,
+  statePatch: Record<string, unknown>,
+  updatedAt: number,
+): WidgetInstance[] {
+  return widgets.map((item) =>
+    item.id === widgetId
+      ? { ...item, state: { ...item.state, ...statePatch }, updatedAt, lastInteractedAt: updatedAt }
+      : item,
+  );
+}
+
+/** 提取未知异常对象的用户可读提示文案。 */
+export function resolveErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message.length > 0 ? error.message : fallback;
+}
+
+/** 包装单个组件的待处理标记、错误清除与异常日志记录执行器。 */
+async function runPendingWidgetTask(
+  widgetId: string,
+  setPendingWidgetIds: Dispatch<SetStateAction<ReadonlySet<string>>>,
+  setErrorMessage: Dispatch<SetStateAction<string | null>>,
+  task: () => Promise<void>,
+): Promise<void> {
+  setPendingWidgetIds((prev) => new Set([...prev, widgetId]));
+  try {
+    await task();
+    setErrorMessage(null);
+  } catch (error: unknown) {
+    const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
+    canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, { widgetId });
+    setErrorMessage(message);
+  } finally {
+    setPendingWidgetIds((prev) => {
+      const next = new Set(prev);
+      next.delete(widgetId);
+      return next;
+    });
+  }
+}
+
+/** 构造小组件锁定、落位更新、收纳、恢复与永久删除五项布局生命周期突变回调。 */
+export function useWidgetLayoutMutations(deps: WidgetMutationDeps) {
+  const { client, snapshot, setSnapshot, setPendingWidgetIds, setErrorMessage } = deps;
+
+  const toggleWidgetLock = useCallback(
+    async (widgetId: string): Promise<void> => {
+      const target = snapshot?.widgets.find((item) => item.id === widgetId);
+      if (target === undefined) {
+        return;
+      }
+      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
+        const result = await client.request(BRIDGE_METHODS.WIDGET_SET_LOCKED, {
+          widgetId,
+          locked: !target.locked,
+        });
+        setSnapshot((prev) =>
+          prev === null
+            ? null
+            : { ...prev, widgets: replaceActiveWidget(prev.widgets, result.widget) },
+        );
+      });
+    },
+    [client, snapshot, setSnapshot, setPendingWidgetIds, setErrorMessage],
+  );
+
+  const updateWidgetPlacement = useCallback(
+    async (widgetId: string, grid: GridRect, locked: boolean): Promise<void> => {
+      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
+        const result = await client.request(BRIDGE_METHODS.WIDGET_UPDATE_PLACEMENT, {
+          widgetId,
+          grid,
+          locked,
+        });
+        setSnapshot((prev) =>
+          prev === null
+            ? null
+            : { ...prev, widgets: replaceActiveWidget(prev.widgets, result.widget) },
+        );
+      });
+    },
+    [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
+  );
+
+  const archiveWidget = useCallback(
+    async (widgetId: string): Promise<void> => {
+      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
+        const result = await client.request(BRIDGE_METHODS.WIDGET_ARCHIVE, { widgetId });
+        setSnapshot(result.snapshot);
+      });
+    },
+    [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
+  );
+
+  const restoreWidget = useCallback(
+    async (widgetId: string, locked: boolean): Promise<void> => {
+      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
+        const result = await client.request(BRIDGE_METHODS.WIDGET_RESTORE, { widgetId, locked });
+        setSnapshot(result.snapshot);
+      });
+    },
+    [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
+  );
+
+  const deleteWidget = useCallback(
+    async (widgetId: string): Promise<void> => {
+      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
+        const result = await client.request(BRIDGE_METHODS.WIDGET_DELETE, { widgetId });
+        setSnapshot(result.snapshot);
+      });
+    },
+    [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
+  );
+
+  return { toggleWidgetLock, updateWidgetPlacement, archiveWidget, restoreWidget, deleteWidget };
+}
+
+/** 构造小组件私有状态回写与白名单安全原生动作调用回调。 */
+export function useWidgetInteractionActions(
+  client: BridgeClient,
+  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
+) {
+  const updateWidgetState = useCallback(
+    async (widgetId: string, state: Record<string, unknown>): Promise<void> => {
+      try {
+        const result = await client.request(BRIDGE_METHODS.WIDGET_UPDATE_STATE, {
+          widgetId,
+          state,
+        });
+        setSnapshot((prev) =>
+          prev === null
+            ? null
+            : {
+                ...prev,
+                widgets: mergeWidgetPersistedState(
+                  prev.widgets,
+                  result.widgetId,
+                  state,
+                  result.updatedAt,
+                ),
+              },
+        );
+      } catch (error: unknown) {
+        const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
+        canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, { widgetId });
+      }
+    },
+    [client, setSnapshot],
+  );
+
+  const invokeAction = useCallback(
+    async (widgetId: string, action: SafeAction): Promise<void> => {
+      try {
+        await client.request(BRIDGE_METHODS.ACTION_INVOKE, { widgetId, action });
+      } catch (error: unknown) {
+        const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
+        canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, {
+          widgetId,
+          actionType: action.type,
+        });
+      }
+    },
+    [client],
+  );
+
+  return { updateWidgetState, invokeAction };
+}

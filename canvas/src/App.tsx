@@ -1,15 +1,10 @@
-// 渲染纯净双态 Apple Liquid Glass 桌面画布并协调编辑模式、右键菜单与点击穿透热区同步。
-import type {
-  BridgeClient,
-  GridRect,
-  MockBridgeControls,
-  SafeAction,
-  StateSnapshot,
-} from "@bridge/types";
+// 渲染纯净双态 Apple Liquid Glass 桌面画布并协调编辑模式、右键菜单、历史抽屉与点击穿透热区同步。
+import type { BridgeClient, GridRect, MockBridgeControls, StateSnapshot } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
+import { HistoryDrawer } from "@features/drawer/HistoryDrawer";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import { useHitRegionSync } from "@layout/hitRegionSync";
-import { useDesktopState } from "@store/useDesktopState";
+import { type DesktopStateHandle, useDesktopState } from "@store/useDesktopState";
 import { type ContextMenuAnchor, WidgetHost } from "@widgets/core/WidgetHost";
 import { defaultWidgetRegistry } from "@widgets/schema/index";
 import {
@@ -35,25 +30,29 @@ export interface AppProps {
   bridgeClient?: BridgeClient;
 }
 
+/** Escape 快捷键分层退出状态与回调配置。 */
+interface CanvasEscapeConfig {
+  hasOpenMenu: boolean;
+  isDrawerOpen: boolean;
+  isEditMode: boolean;
+  isHudMode: boolean;
+  closeMenu: () => void;
+  closeDrawer: () => void;
+  exitEditMode: () => void;
+  dismissHUD: () => Promise<void>;
+}
+
 /** 已加载快照后的桌面内容层属性定义。 */
 interface DesktopCanvasContentProps {
   snapshot: StateSnapshot;
-  mockControls?: MockBridgeControls;
+  state: DesktopStateHandle;
   hideMockBar: boolean;
-  isEditMode: boolean;
-  pendingWidgetIds: ReadonlySet<string>;
   snapPreview: GridRect | null;
   toastMessage: string | null;
   menuState: OpenMenuState | null;
   gridContainerRef: RefObject<HTMLElement | null>;
   onSetEditMode: (editing: boolean) => void;
-  onToggleLock: (widgetId: string) => void;
-  onCommitPlacement: (widgetId: string, grid: GridRect, locked: boolean) => void;
-  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
-  onArchiveWidget: (widgetId: string) => void;
-  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
-  onRefreshSignals: () => Promise<void>;
-  onDismissHUD: () => void;
+  onSetDrawerOpen: (open: boolean) => void;
   onOpenMenu: (widgetId: string, anchor: ContextMenuAnchor) => void;
   onCloseMenu: () => void;
   onSnapPreviewChange: (preview: GridRect | null) => void;
@@ -67,6 +66,7 @@ interface DesktopCanvasContentProps {
 function buildCanvasSyncKey(
   snapshot: StateSnapshot | null,
   isEditMode: boolean,
+  isDrawerOpen: boolean,
   hasOpenMenu: boolean,
 ): string {
   if (snapshot === null) {
@@ -78,7 +78,7 @@ function buildCanvasSyncKey(
         `${item.id}:${item.grid.x},${item.grid.y},${item.grid.w},${item.grid.h}:${item.locked}`,
     )
     .join("|");
-  return `${snapshot.windowMode}|${isEditMode}|${hasOpenMenu}|${widgetKey}|${snapshot.theme.reducedTransparency}`;
+  return `${snapshot.windowMode}|${isEditMode}|${isDrawerOpen}|${hasOpenMenu}|${snapshot.archivedWidgets.length}|${widgetKey}|${snapshot.theme.reducedTransparency}`;
 }
 
 /** 根据网格配置生成画布主网格布局 CSS 样式对象。 */
@@ -92,34 +92,34 @@ function buildGridStyle(snapshot: StateSnapshot): CSSProperties {
   };
 }
 
-/** 统一监听 Escape 键以优先退出编辑模式或在 HUD 态返回桌面层的辅助 Hook。 */
-function useCanvasEscapeKey(
-  isEditMode: boolean,
-  isHudMode: boolean,
-  exitEditMode: () => void,
-  dismissHUD: () => Promise<void>,
-): void {
+/** 统一监听 Escape 键并按右键菜单、历史抽屉、编辑模式、HUD 顺序依次退出的辅助 Hook。 */
+function useCanvasEscapeKey(config: CanvasEscapeConfig): void {
+  const latestRef = useRef(config);
+  latestRef.current = config;
+  const active = config.hasOpenMenu || config.isDrawerOpen || config.isEditMode || config.isHudMode;
+
   useEffect(() => {
-    if (!isEditMode && !isHudMode) {
+    if (!active) {
       return undefined;
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== CANVAS_CONSTANTS.HUD_DISMISS_KEY) {
         return;
       }
-      if (isEditMode) {
-        exitEditMode();
-        return;
-      }
-      if (isHudMode) {
-        void dismissHUD();
+      const current = latestRef.current;
+      if (current.hasOpenMenu) {
+        current.closeMenu();
+      } else if (current.isDrawerOpen) {
+        current.closeDrawer();
+      } else if (current.isEditMode) {
+        current.exitEditMode();
+      } else if (current.isHudMode) {
+        void current.dismissHUD();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isEditMode, isHudMode, exitEditMode, dismissHUD]);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [active]);
 }
 
 /** 在浏览器 Mock 视觉验收模式下应用 URL 预设主题参数一次的辅助 Hook。 */
@@ -170,7 +170,7 @@ function useAutoDismissToast(): {
 
 /** 渲染桌面主网格区域内的小组件宿主与拖拽吸附预览虚框。 */
 function WidgetGridLayer(props: DesktopCanvasContentProps) {
-  const { snapshot, isEditMode, snapPreview, pendingWidgetIds } = props;
+  const { snapshot, state, snapPreview } = props;
   return (
     <main
       ref={props.gridContainerRef}
@@ -196,14 +196,16 @@ function WidgetGridLayer(props: DesktopCanvasContentProps) {
           gridContainerRef={props.gridContainerRef}
           signals={snapshot.signals}
           registry={defaultWidgetRegistry}
-          isEditing={isEditMode}
-          isPending={pendingWidgetIds.has(widget.id)}
-          onToggleLock={props.onToggleLock}
+          isEditing={state.isEditMode}
+          isPending={state.pendingWidgetIds.has(widget.id)}
+          onToggleLock={(widgetId) => void state.toggleWidgetLock(widgetId)}
           onOpenContextMenu={props.onOpenMenu}
-          onInvokeAction={props.onInvokeAction}
-          onUpdateState={props.onUpdateState}
-          onRefreshSignals={props.onRefreshSignals}
-          onCommitPlacement={props.onCommitPlacement}
+          onInvokeAction={state.invokeAction}
+          onUpdateState={state.updateWidgetState}
+          onRefreshSignals={() => state.refreshSignals()}
+          onCommitPlacement={(widgetId, grid, locked) =>
+            void state.updateWidgetPlacement(widgetId, grid, locked)
+          }
           onSnapPreviewChange={props.onSnapPreviewChange}
           onHoverChange={props.onHoverChange}
           onSyncHitRegions={props.onSyncHitRegions}
@@ -215,10 +217,13 @@ function WidgetGridLayer(props: DesktopCanvasContentProps) {
   );
 }
 
-/** 渲染纯净无状态栏的桌面网格、编辑态控件、右键菜单与 HUD 浮层。 */
+/** 渲染纯净无状态栏的桌面网格、编辑态控件、右键菜单、历史收纳抽屉与 HUD 浮层。 */
 function DesktopCanvasContent(props: DesktopCanvasContentProps) {
-  const { snapshot, isEditMode, menuState } = props;
+  const { snapshot, state, menuState } = props;
   const isHudMode = snapshot.windowMode === "hud";
+  const dismissHUD = (): void => {
+    void state.dismissHUD();
+  };
 
   return (
     <>
@@ -227,34 +232,53 @@ function DesktopCanvasContent(props: DesktopCanvasContentProps) {
           type="button"
           aria-label={CANVAS_CONSTANTS.HUD_BACKDROP_ARIA_LABEL}
           className="sd-hud-backdrop fixed inset-0 z-10 cursor-default border-0 p-0"
-          onClick={props.onDismissHUD}
+          onClick={dismissHUD}
         />
       ) : null}
-      {isEditMode && !isHudMode ? (
-        <EditModeOverlay onExit={() => props.onSetEditMode(false)} />
+      {state.isEditMode && !isHudMode ? (
+        <EditModeOverlay
+          archivedCount={snapshot.archivedWidgets.length}
+          isDrawerOpen={state.isDrawerOpen}
+          onToggleDrawer={() => props.onSetDrawerOpen(!state.isDrawerOpen)}
+          onExit={() => props.onSetEditMode(false)}
+        />
       ) : null}
       <WidgetGridLayer {...props} />
+      <HistoryDrawer
+        isOpen={state.isDrawerOpen}
+        archivedWidgets={snapshot.archivedWidgets}
+        pendingWidgetIds={state.pendingWidgetIds}
+        errorMessage={state.errorMessage}
+        onRestore={(widgetId, locked) => void state.restoreWidget(widgetId, locked)}
+        onDelete={(widgetId) => void state.deleteWidget(widgetId)}
+        onClose={() => props.onSetDrawerOpen(false)}
+      />
       {menuState !== null ? (
         <ActiveWidgetContextMenu
           menuState={menuState}
           snapshot={snapshot}
-          isEditMode={isEditMode}
+          isEditMode={state.isEditMode}
           onSetEditMode={props.onSetEditMode}
-          onToggleLock={props.onToggleLock}
-          onCommitPlacement={props.onCommitPlacement}
-          onArchiveWidget={props.onArchiveWidget}
-          onInvokeAction={props.onInvokeAction}
-          onUpdateState={props.onUpdateState}
-          onRefreshSignals={props.onRefreshSignals}
+          onToggleLock={(widgetId) => void state.toggleWidgetLock(widgetId)}
+          onCommitPlacement={(widgetId, grid, locked) =>
+            void state.updateWidgetPlacement(widgetId, grid, locked)
+          }
+          onArchiveWidget={(widgetId) => void state.archiveWidget(widgetId)}
+          onOpenDrawer={() => props.onSetDrawerOpen(true)}
+          onInvokeAction={state.invokeAction}
+          onUpdateState={state.updateWidgetState}
+          onRefreshSignals={() => state.refreshSignals()}
           onClose={props.onCloseMenu}
         />
       ) : null}
       <BottomFloatingDock
         snapshot={snapshot}
-        {...(props.mockControls === undefined ? {} : { mockControls: props.mockControls })}
+        {...(state.mockControls === undefined ? {} : { mockControls: state.mockControls })}
         hideMockBar={props.hideMockBar}
         toastMessage={props.toastMessage}
-        onDismissHUD={props.onDismissHUD}
+        isDrawerOpen={state.isDrawerOpen}
+        onToggleDrawer={() => props.onSetDrawerOpen(!state.isDrawerOpen)}
+        onDismissHUD={dismissHUD}
       />
     </>
   );
@@ -284,8 +308,9 @@ export function App({ bridgeClient }: AppProps) {
   useMockVisualPresetSync(visualPreset, state.snapshot !== null, state.mockControls);
 
   const syncKey = useMemo(
-    () => buildCanvasSyncKey(state.snapshot, state.isEditMode, menuState !== null),
-    [state.snapshot, state.isEditMode, menuState],
+    () =>
+      buildCanvasSyncKey(state.snapshot, state.isEditMode, state.isDrawerOpen, menuState !== null),
+    [state.snapshot, state.isEditMode, state.isDrawerOpen, menuState],
   );
   const hitRegionSync = useHitRegionSync(canvasRef, state.reportHitRegions, syncKey);
 
@@ -299,16 +324,26 @@ export function App({ bridgeClient }: AppProps) {
     [state.setEditMode],
   );
 
-  const handleWidgetHoverChange = useCallback((): void => {
-    hitRegionSync.syncNow();
-  }, [hitRegionSync.syncNow]);
-
-  useCanvasEscapeKey(
-    state.isEditMode,
-    state.snapshot?.windowMode === "hud",
-    () => handleSetEditMode(false),
-    state.dismissHUD,
+  const handleSetDrawerOpen = useCallback(
+    (open: boolean): void => {
+      if (open) {
+        setMenuState(null);
+      }
+      state.setDrawerOpen(open);
+    },
+    [state.setDrawerOpen],
   );
+
+  useCanvasEscapeKey({
+    hasOpenMenu: menuState !== null,
+    isDrawerOpen: state.isDrawerOpen,
+    isEditMode: state.isEditMode,
+    isHudMode: state.snapshot?.windowMode === "hud",
+    closeMenu: () => setMenuState(null),
+    closeDrawer: () => handleSetDrawerOpen(false),
+    exitEditMode: () => handleSetEditMode(false),
+    dismissHUD: state.dismissHUD,
+  });
 
   const fallbackText =
     state.errorMessage ??
@@ -330,28 +365,18 @@ export function App({ bridgeClient }: AppProps) {
       ) : (
         <DesktopCanvasContent
           snapshot={state.snapshot}
-          {...(state.mockControls === undefined ? {} : { mockControls: state.mockControls })}
+          state={state}
           hideMockBar={visualPreset !== null}
-          isEditMode={state.isEditMode}
-          pendingWidgetIds={state.pendingWidgetIds}
           snapPreview={snapPreview}
           toastMessage={toastMessage}
           menuState={menuState}
           gridContainerRef={gridContainerRef}
           onSetEditMode={handleSetEditMode}
-          onToggleLock={(widgetId) => void state.toggleWidgetLock(widgetId)}
-          onCommitPlacement={(widgetId, grid, locked) =>
-            void state.updateWidgetPlacement(widgetId, grid, locked)
-          }
-          onUpdateState={state.updateWidgetState}
-          onArchiveWidget={(widgetId) => void state.archiveWidget(widgetId)}
-          onInvokeAction={state.invokeAction}
-          onRefreshSignals={() => state.refreshSignals()}
-          onDismissHUD={() => void state.dismissHUD()}
+          onSetDrawerOpen={handleSetDrawerOpen}
           onOpenMenu={(widgetId, anchor) => setMenuState({ widgetId, anchor })}
           onCloseMenu={() => setMenuState(null)}
           onSnapPreviewChange={setSnapPreview}
-          onHoverChange={handleWidgetHoverChange}
+          onHoverChange={hitRegionSync.syncNow}
           onSyncHitRegions={hitRegionSync.syncNow}
           onSetDragging={hitRegionSync.setDragging}
           onNotifyToast={showToast}

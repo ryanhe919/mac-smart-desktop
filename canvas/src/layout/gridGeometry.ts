@@ -66,7 +66,7 @@ function overlapsAnyRect(candidate: GridRect, rects: readonly GridRect[]): boole
 }
 
 /** 在整张画布网格内搜索距期望原点最近且不与障碍列表重叠的合法落位。 */
-function findNearestFreeRect(
+export function findNearestFreeRect(
   desiredX: number,
   desiredY: number,
   w: number,

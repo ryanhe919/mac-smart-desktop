@@ -8,6 +8,7 @@ import {
   type WidgetRenderContext,
 } from "@widgets/core/BaseWidgetTemplate";
 import type { ReactNode } from "react";
+import { WidgetEmptyState } from "./WidgetEmptyState";
 import {
   CONTEXT_BRIEF_SUPPORTED_SIZES,
   SCHEMA_WIDGET_CONSTANTS,
@@ -88,6 +89,15 @@ export class ContextBriefWidget extends BaseWidgetTemplate {
       return null;
     }
     const brief = context.signals["context.brief"];
+    if (brief.summary.trim().length === 0 && brief.workstreams.length === 0) {
+      return (
+        <WidgetEmptyState
+          icon={<SparklesIcon size={18} className="sd-eyebrow-icon-brief opacity-65" />}
+          title={SCHEMA_WIDGET_CONSTANTS.EMPTY_BRIEF_TEXT}
+          hint={SCHEMA_WIDGET_CONSTANTS.EMPTY_BRIEF_HINT}
+        />
+      );
+    }
     const isLarge = context.widget.grid.h >= SCHEMA_WIDGET_CONSTANTS.LARGE_GRID_HEIGHT_THRESHOLD;
     const visibleWorkstreams = brief.workstreams.slice(
       0,
@@ -96,7 +106,7 @@ export class ContextBriefWidget extends BaseWidgetTemplate {
 
     return (
       <div className="flex h-full min-h-0 flex-col justify-between gap-2">
-        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
+        <div className="sd-widget-scroll flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overflow-x-hidden">
           <p
             className={`${isLarge ? "sd-clamp-4" : "sd-clamp-3"} m-0 text-[13px] leading-[19px] sd-text-primary`}
           >

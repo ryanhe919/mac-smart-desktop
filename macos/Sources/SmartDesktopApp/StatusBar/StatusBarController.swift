@@ -16,6 +16,8 @@ public final class StatusBarController: NSObject {
     private let hudMenuItem: NSMenuItem
     private let visibilityMenuItem: NSMenuItem
     private let sensingMenuItem: NSMenuItem
+    private var currentWindowMode: WindowMode = .desktop
+    private var currentHotKeyDisplay: String = CoreConstants.defaultHotKeyDisplay
 
     /// 初始化系统菜单栏状态项并组装全部控制菜单条目。
     override public init() {
@@ -42,9 +44,16 @@ public final class StatusBarController: NSObject {
 
     /// 同步窗口双态模式并刷新菜单栏呼出或关闭 HUD 条目文案。
     public func updateWindowMode(_ mode: WindowMode) {
+        currentWindowMode = mode
         hudMenuItem.title = mode == .hud
             ? AppConstants.menuTitleExitHUD
-            : AppConstants.menuTitleEnterHUD
+            : String(format: AppConstants.menuTitleEnterHUDFormat, currentHotKeyDisplay)
+    }
+
+    /// 同步当前全局 HUD 快捷键文案并刷新菜单栏呼出条目展示文本。
+    public func updateHotKeyDisplay(_ display: String) {
+        currentHotKeyDisplay = display
+        updateWindowMode(currentWindowMode)
     }
 
     /// 同步桌面画布可见性并刷新菜单栏显示或隐藏条目文案。

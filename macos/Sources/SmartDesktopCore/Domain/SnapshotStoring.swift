@@ -1,0 +1,45 @@
+// 定义跨内存状态存储与 SQLite 持久化状态服务共享的权威快照存储协议。
+import Foundation
+
+/// 抽象 BridgeRouter 读写桌面权威状态快照与组件生命周期的核心存储接口。
+@MainActor
+public protocol SnapshotStoring: AnyObject {
+    /// 返回当前权威持有的完整桌面状态快照。
+    func currentSnapshot() -> StateSnapshot
+
+    /// 按唯一标识查找当前桌面活跃组件实例。
+    func widget(id: String) -> WidgetInstance?
+
+    /// 按唯一标识查询活跃组件声明的能力白名单。
+    func capabilities(for widgetId: String) throws -> WidgetCapabilities
+
+    /// 切换指定活跃小组件的锁定锚点状态并返回更新后的实例。
+    func setLocked(widgetId: String, locked: Bool) throws -> WidgetInstance
+
+    /// 更新指定活跃小组件的网格坐标与锁定状态并返回更新后的实例。
+    func updatePlacement(widgetId: String, grid: GridRect, locked: Bool) throws -> WidgetInstance
+
+    /// 校验存储权限后持久化指定活跃小组件的私有状态并返回更新结果。
+    func updateState(widgetId: String, state: JSONObject) throws -> WidgetUpdateStateResult
+
+    /// 将指定活跃小组件收纳至历史抽屉并返回最新全量状态快照。
+    func archiveWidget(widgetId: String) throws -> StateSnapshot
+
+    /// 从历史抽屉恢复指定小组件至桌面活跃列表并返回最新全量状态快照。
+    func restoreWidget(widgetId: String, locked: Bool) throws -> StateSnapshot
+
+    /// 从活跃列表或历史抽屉永久删除指定小组件并返回最新全量状态快照。
+    func deleteWidget(widgetId: String) throws -> StateSnapshot
+
+    /// 更新快照中的主题与无障碍状态并返回生效的主题模型。
+    @discardableResult
+    func updateTheme(_ theme: ThemeState) -> ThemeState
+
+    /// 更新快照中的窗口双态模式并返回生效的窗口模式。
+    @discardableResult
+    func updateWindowMode(_ mode: WindowMode) -> WindowMode
+
+    /// 重新生成并写入最新系统时间信号负载。
+    @discardableResult
+    func refreshSystemTime() -> SystemTimeData
+}

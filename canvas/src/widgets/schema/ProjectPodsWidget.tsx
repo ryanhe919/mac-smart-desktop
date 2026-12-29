@@ -1,4 +1,4 @@
-// 实现活跃项目舱小组件模板子类，支持彩色蓝文件夹单击按钮、常态可见快捷操作与双击直开 Finder。
+// 实现活跃项目舱小组件模板子类，支持彩色蓝文件夹单击、活跃端口微标、iTerm2 状态点与编辑器菜单。
 import type { ProjectSignalItem, SizeHint, WidgetInstance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
 import { FinderIcon, FolderCodeIcon, TerminalIcon } from "@design-system/Icons";
@@ -9,23 +9,139 @@ import {
   type WidgetRenderContext,
 } from "@widgets/core/BaseWidgetTemplate";
 import type { ReactNode } from "react";
+import { WidgetEmptyState } from "./WidgetEmptyState";
 import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
 
-/** 渲染单条活跃项目无边框行项、左侧彩色蓝文件夹单击按钮与常态可见 Finder/iTerm2 按钮。 */
-function ProjectPodRow({
+/** 单条活跃项目行项属性定义。 */
+interface ProjectPodRowProps {
+  project: ProjectSignalItem;
+  showGitDiff: boolean;
+  showPorts: boolean;
+  showITermBadge: boolean;
+  isEditing: boolean;
+  onOpenFinder: (rootPath: string) => void;
+  onOpenITerm: (rootPath: string) => void;
+  onOpenChrome: (url: string) => void;
+}
+
+/** 渲染单条项目分支文本及其旁侧可单击跳转 Chrome 的翡翠绿活跃端口微标组。 */
+function ProjectBranchMeta({
   project,
-  showGitDiff,
-  isEditing,
+  showPorts,
+  onOpenChrome,
+}: {
+  project: ProjectSignalItem;
+  showPorts: boolean;
+  onOpenChrome: (url: string) => void;
+}) {
+  const visiblePorts = showPorts
+    ? project.activePorts.slice(0, SCHEMA_WIDGET_CONSTANTS.MAX_VISIBLE_PROJECT_PORTS)
+    : [];
+
+  return (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <span className="sd-truncate sd-mono-tabular text-[11px] leading-[14px] sd-text-secondary">
+        {project.gitBranch ?? SCHEMA_WIDGET_CONSTANTS.NO_BRANCH_FALLBACK}
+      </span>
+      {visiblePorts.map((port) => {
+        const url = `${SCHEMA_WIDGET_CONSTANTS.LOCALHOST_URL_PREFIX}${port}`;
+        return (
+          <button
+            key={port}
+            type="button"
+            className="sd-project-port-badge sd-mono-tabular sd-focus-ring"
+            title={url}
+            aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_PORT_ARIA} ${project.name} :${port}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenChrome(url);
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
+            :{port}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 渲染单条活跃项目右侧常态可见的 Finder 与带活跃态指示点的 iTerm2 快捷按钮组。 */
+function ProjectRowActions({
+  project,
+  showITermBadge,
   onOpenFinder,
   onOpenITerm,
 }: {
   project: ProjectSignalItem;
-  showGitDiff: boolean;
-  isEditing: boolean;
+  showITermBadge: boolean;
   onOpenFinder: (rootPath: string) => void;
   onOpenITerm: (rootPath: string) => void;
 }) {
-  const hasBadges = showGitDiff && (project.dirtyCount > 0 || project.aheadCount > 0);
+  const hasActiveITerm = showITermBadge && project.hasITermSession;
+  return (
+    <div className="sd-widget-row-actions">
+      <button
+        type="button"
+        className="sd-quick-btn sd-quick-btn--finder sd-focus-ring"
+        title={SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_LABEL}
+        aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_ARIA} ${project.name}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onOpenFinder(project.rootPath);
+        }}
+        onDoubleClick={(event) => event.stopPropagation()}
+      >
+        <FinderIcon size={13} />
+      </button>
+      <button
+        type="button"
+        className="sd-quick-btn sd-quick-btn--iterm sd-focus-ring"
+        title={SCHEMA_WIDGET_CONSTANTS.ACTION_ITERM_LABEL}
+        aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_ITERM_LABEL} ${project.name}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onOpenITerm(project.rootPath);
+        }}
+        onDoubleClick={(event) => event.stopPropagation()}
+      >
+        <TerminalIcon size={13} />
+        {hasActiveITerm ? <span className="sd-iterm-active-dot" aria-hidden="true" /> : null}
+      </button>
+    </div>
+  );
+}
+
+/** 渲染单条项目未提交变更与未推送提交的紧凑等宽徽章组。 */
+function ProjectGitBadges({
+  project,
+  showGitDiff,
+}: {
+  project: ProjectSignalItem;
+  showGitDiff: boolean;
+}) {
+  if (!showGitDiff || (project.dirtyCount <= 0 && project.aheadCount <= 0)) {
+    return null;
+  }
+  return (
+    <div className="sd-widget-row-meta">
+      {project.dirtyCount > 0 ? (
+        <GlassPill size="sm" tone="warning" className="sd-mono-tabular">
+          +{project.dirtyCount}
+        </GlassPill>
+      ) : null}
+      {project.aheadCount > 0 ? (
+        <GlassPill size="sm" tone="accent" className="sd-mono-tabular">
+          ↑{project.aheadCount}
+        </GlassPill>
+      ) : null}
+    </div>
+  );
+}
+
+/** 渲染单条活跃项目无边框行项、左侧彩色蓝文件夹单击按钮、端口微标与快捷按钮组。 */
+function ProjectPodRow(props: ProjectPodRowProps) {
+  const { project, showGitDiff, showPorts, showITermBadge, isEditing } = props;
   return (
     <li
       data-project-id={project.id}
@@ -35,7 +151,7 @@ function ProjectPodRow({
           return;
         }
         event.stopPropagation();
-        onOpenFinder(project.rootPath);
+        props.onOpenFinder(project.rootPath);
       }}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -46,7 +162,7 @@ function ProjectPodRow({
           aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_FOLDER_ARIA} ${project.name}`}
           onClick={(event) => {
             event.stopPropagation();
-            onOpenFinder(project.rootPath);
+            props.onOpenFinder(project.rootPath);
           }}
           onDoubleClick={(event) => event.stopPropagation()}
         >
@@ -56,58 +172,25 @@ function ProjectPodRow({
           <div className="sd-truncate text-[13px] leading-[18px] font-medium sd-text-primary">
             {project.name}
           </div>
-          <div className="sd-truncate sd-mono-tabular text-[11px] leading-[14px] sd-text-secondary">
-            {project.gitBranch ?? SCHEMA_WIDGET_CONSTANTS.NO_BRANCH_FALLBACK}
-          </div>
+          <ProjectBranchMeta
+            project={project}
+            showPorts={showPorts}
+            onOpenChrome={props.onOpenChrome}
+          />
         </div>
       </div>
-      {hasBadges ? (
-        <div className="sd-widget-row-meta">
-          {project.dirtyCount > 0 ? (
-            <GlassPill size="sm" tone="warning" className="sd-mono-tabular">
-              +{project.dirtyCount}
-            </GlassPill>
-          ) : null}
-          {project.aheadCount > 0 ? (
-            <GlassPill size="sm" tone="accent" className="sd-mono-tabular">
-              ↑{project.aheadCount}
-            </GlassPill>
-          ) : null}
-        </div>
-      ) : null}
-      <div className="sd-widget-row-actions">
-        <button
-          type="button"
-          className="sd-quick-btn sd-quick-btn--finder sd-focus-ring"
-          title={SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_LABEL}
-          aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_ARIA} ${project.name}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpenFinder(project.rootPath);
-          }}
-          onDoubleClick={(event) => event.stopPropagation()}
-        >
-          <FinderIcon size={13} />
-        </button>
-        <button
-          type="button"
-          className="sd-quick-btn sd-quick-btn--iterm sd-focus-ring"
-          title={SCHEMA_WIDGET_CONSTANTS.ACTION_ITERM_LABEL}
-          aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_ITERM_LABEL} ${project.name}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpenITerm(project.rootPath);
-          }}
-          onDoubleClick={(event) => event.stopPropagation()}
-        >
-          <TerminalIcon size={13} />
-        </button>
-      </div>
+      <ProjectGitBadges project={project} showGitDiff={showGitDiff} />
+      <ProjectRowActions
+        project={project}
+        showITermBadge={showITermBadge}
+        onOpenFinder={props.onOpenFinder}
+        onOpenITerm={props.onOpenITerm}
+      />
     </li>
   );
 }
 
-/** 渲染活跃项目舱无外框透明列表并响应单击蓝文件夹、双击进 Finder 与快捷按钮动作。 */
+/** 渲染活跃项目舱无外框透明列表并响应单击蓝文件夹、端口跳转、双击进 Finder 与编辑器打开动作。 */
 export class ProjectPodsWidget extends BaseWidgetTemplate {
   readonly templateId = "project_pods" as const;
   override readonly defaultSizeHint: SizeHint = "L";
@@ -132,7 +215,7 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
     return <FolderCodeIcon size={12} className="sd-eyebrow-icon-projects shrink-0" />;
   }
 
-  /** 向右键上下文菜单首项注入在 Finder 中打开主项目目录动作。 */
+  /** 向右键上下文菜单注入在 Finder 与代码编辑器中打开主项目目录动作。 */
   override getExtraMenuItems(context: WidgetActionContext): WidgetMenuItem[] {
     const primary = context.signals["projects.recent"].items[0];
     if (primary === undefined) {
@@ -147,6 +230,18 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
           void context.invokeAction({ type: "reveal_in_finder", filePath: primary.rootPath });
         },
       },
+      {
+        id: "project-open-editor",
+        label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_EDITOR,
+        icon: "editor",
+        onSelect: () => {
+          void context.invokeAction({
+            type: "open_project_editor",
+            projectPath: primary.rootPath,
+            ...(primary.preferredIde === null ? {} : { editorId: primary.preferredIde }),
+          });
+        },
+      },
     ];
   }
 
@@ -158,7 +253,7 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
     }
   }
 
-  /** 渲染直接铺设在液态玻璃上的极简活跃项目列表。 */
+  /** 渲染直接铺设在液态玻璃上的可滚动极简活跃项目列表或空态提示。 */
   renderBody(context: WidgetRenderContext): ReactNode {
     if (
       context.widget.renderMode !== "schema" ||
@@ -166,28 +261,35 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
     ) {
       return null;
     }
-    const { maxItems, showGitDiff } = context.widget.spec.config;
+    const { maxItems, showGitDiff, showPorts, showITermBadge } = context.widget.spec.config;
     const projects = context.signals["projects.recent"].items.slice(0, maxItems);
     if (projects.length === 0) {
       return (
-        <p className="m-0 text-[12px] leading-[16px] sd-text-secondary">
-          {SCHEMA_WIDGET_CONSTANTS.EMPTY_PROJECTS_TEXT}
-        </p>
+        <WidgetEmptyState
+          icon={<FolderCodeIcon size={18} className="sd-eyebrow-icon-projects opacity-65" />}
+          title={SCHEMA_WIDGET_CONSTANTS.EMPTY_PROJECTS_TEXT}
+          hint={SCHEMA_WIDGET_CONSTANTS.EMPTY_PROJECTS_HINT}
+        />
       );
     }
     return (
-      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+      <ul className="sd-widget-scroll m-0 flex h-full min-h-0 list-none flex-col gap-0.5 overflow-y-auto overflow-x-hidden p-0">
         {projects.map((project) => (
           <ProjectPodRow
             key={project.id}
             project={project}
             showGitDiff={showGitDiff}
+            showPorts={showPorts}
+            showITermBadge={showITermBadge}
             isEditing={context.isEditing}
             onOpenFinder={(rootPath) => {
               void context.invokeAction({ type: "reveal_in_finder", filePath: rootPath });
             }}
             onOpenITerm={(rootPath) => {
               void context.invokeAction({ type: "open_in_iterm2", directoryPath: rootPath });
+            }}
+            onOpenChrome={(url) => {
+              void context.invokeAction({ type: "open_in_chrome", url });
             }}
           />
         ))}

@@ -18,9 +18,11 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     public weak var messageSink: (any BridgeMessageSink)?
     public var onUpdateHitRegions: (([HitRegion], Bool) -> Void)?
     public var onDismissHUD: (() -> Void)?
+    public var onRefreshSignals: (([SignalTopic]?) -> [SignalTopic])?
+    public var onActionExecuted: ((String, SafeAction) -> Void)?
 
-    let store: M0SnapshotStore
-    let actionGuard: ActionPathGuard
+    let store: any SnapshotStoring
+    var actionGuard: ActionPathGuard
     let actionExecutor: any SafeActionExecuting
     private let nowProvider: @Sendable () -> Date
     private let logger = AppLogger.logger(for: .bridge)
@@ -29,7 +31,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
 
     /// 使用状态存储、安全动作守卫与执行器以及可注入时钟初始化双向 Bridge 路由器。
     public init(
-        store: M0SnapshotStore,
+        store: any SnapshotStoring,
         actionGuard: ActionPathGuard = ActionPathGuard(),
         actionExecutor: any SafeActionExecuting = SafeActionExecutor(),
         nowProvider: @escaping @Sendable () -> Date = Date.init
@@ -39,6 +41,11 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         self.actionExecutor = actionExecutor
         self.nowProvider = nowProvider
         super.init()
+    }
+
+    /// 动态替换路径守卫实例以实时同步用户最新授权的工作区与收件目录边界。
+    public func updateActionGuard(_ guardChecker: ActionPathGuard) {
+        actionGuard = guardChecker
     }
 
     /// 接收 WKWebView 发来的脚本消息并交由统一 JSON 边界入口处理。

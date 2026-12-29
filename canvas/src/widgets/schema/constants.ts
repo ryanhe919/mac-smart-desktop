@@ -9,6 +9,8 @@ export const SCHEMA_WIDGET_CONSTANTS = {
   EYEBROW_BRIEF: "上下文简报", // 上下文简报极轻语义微标文案
   EYEBROW_INBOX: "最近文件", // 临时收件浮岛极轻语义微标文案
   MENU_OPEN_FINDER: "在 Finder 中打开", // 项目舱与上下文简报右键菜单打开目录文案
+  MENU_OPEN_EDITOR: "在编辑器中打开", // 项目舱右键菜单启动默认代码编辑器文案
+  MENU_OPEN_ITERM: "在 iTerm2 中打开", // 端口雷达右键菜单进入服务工作目录终端文案
   MENU_REVEAL_FINDER: "在 Finder 中显示", // 收件浮岛右键菜单定位文件文案
   MENU_OPEN_BROWSER: "在浏览器中打开", // 端口雷达右键菜单打开地址文案
   MENU_COPY_URL: "复制服务地址", // 端口雷达右键菜单复制地址文案
@@ -18,13 +20,21 @@ export const SCHEMA_WIDGET_CONSTANTS = {
   ACTION_FINDER_LABEL: "Finder", // 项目行快捷打开 Finder 按钮文案与提示
   ACTION_ITERM_LABEL: "iTerm2", // 项目行快捷打开终端按钮文案与提示
   ACTION_OPEN_FOLDER_ARIA: "打开项目文件夹", // 项目行左侧彩色文件夹按钮无障碍标签
+  ACTION_OPEN_PORT_ARIA: "在浏览器打开端口", // 项目行活跃端口微标单击打开浏览器无障碍标签
   ACTION_QUICK_LOOK_ARIA: "快速预览", // 收件浮岛文件芯片单击快速预览无障碍标签
   ACTION_COPY_ARIA: "复制", // 行项快捷复制按钮无障碍标签
   ACTION_OPEN_ARIA: "打开", // 行项快捷打开链接按钮无障碍标签
   ACTION_FINDER_ARIA: "在 Finder 中打开", // 行项快捷定位目录无障碍标签
+  LOCALHOST_URL_PREFIX: "http://localhost:", // 项目行活跃端口拼接本地访问地址的协议前缀
+  MAX_VISIBLE_PROJECT_PORTS: 2, // 单条项目行旁最多展示的活跃端口微标数量上限
   EMPTY_PROJECTS_TEXT: "暂无近期活跃项目", // 项目列表为空时的占位提示文案
+  EMPTY_PROJECTS_HINT: "在菜单栏设置中添加工作区目录", // 项目列表为空时的操作引导副文案
   EMPTY_PORTS_TEXT: "暂无运行中的本地端口", // 监听端口为空时的占位提示文案
+  EMPTY_PORTS_HINT: "启动本地开发服务后自动出现", // 监听端口为空时的操作引导副文案
+  EMPTY_BRIEF_TEXT: "暂无上下文摘要", // 上下文简报为空时的占位提示文案
+  EMPTY_BRIEF_HINT: "持续工作片刻后自动生成摘要", // 上下文简报为空时的操作引导副文案
   EMPTY_INBOX_TEXT: "暂无近期下载或截图", // 收件列表为空时的占位提示文案
+  EMPTY_INBOX_HINT: "新下载或截图会自动汇入此处", // 收件列表为空时的操作引导副文案
   EMPTY_LIST_TEXT: "暂无条目", // 通用积木列表为空时的默认占位文案
   NO_BRANCH_FALLBACK: "-", // 非 Git 目录分支名兜底符号
   PDF_FILE_EXTENSION: "pdf", // 识别收件浮岛 PDF 珊瑚红芯片的扩展名标识

@@ -63,7 +63,7 @@ extension BridgeRouter {
         return try .success(id: request.id, payload: EmptyObject())
     }
 
-    /// 处理 signal.refresh 请求并刷新系统时间信号后同步增量事件。
+    /// 处理 signal.refresh 请求，触发采集器刷新并推送最新系统时间信号事件。
     private func handleSignalRefresh(_ request: BridgeRequest) throws -> BridgeResponse {
         let params: SignalRefreshParams = try decodeOptionalParams(request.params) ?? SignalRefreshParams()
         if let requested = params.topics, requested.isEmpty {
@@ -75,6 +75,11 @@ extension BridgeRouter {
             let systemTime = store.refreshSystemTime()
             pushSignalUpdated(.systemTime(systemTime))
             refreshed.append(.systemTime)
+        }
+        if let onRefreshSignals {
+            for topic in onRefreshSignals(params.topics) where !refreshed.contains(topic) {
+                refreshed.append(topic)
+            }
         }
         return try .success(id: request.id, payload: SignalRefreshResult(refreshedTopics: refreshed))
     }
@@ -141,6 +146,7 @@ extension BridgeRouter {
         let capabilities = try store.capabilities(for: params.widgetId)
         let validated = try actionGuard.validate(action: params.action, capabilities: capabilities)
         try actionExecutor.execute(validated)
+        onActionExecuted?(params.widgetId, params.action)
         return try .success(id: request.id, payload: ActionInvokeResult())
     }
 }

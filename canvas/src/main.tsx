@@ -2,6 +2,7 @@
 import "@design-system/liquidGlass.css";
 import "@design-system/interactions.css";
 import "@design-system/widgetVisuals.css";
+import "@design-system/drawer.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";

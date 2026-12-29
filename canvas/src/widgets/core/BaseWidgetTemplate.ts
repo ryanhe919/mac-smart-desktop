@@ -4,7 +4,14 @@ import type { ReactNode } from "react";
 import { SIZE_PRESET_GRID, SUPPORTED_SIZES_ALL } from "./constants";
 
 /** 右键上下文菜单专属业务项图标标识联合类型。 */
-export type WidgetMenuIconName = "finder" | "terminal" | "browser" | "copy" | "eye" | "refresh";
+export type WidgetMenuIconName =
+  | "finder"
+  | "editor"
+  | "terminal"
+  | "browser"
+  | "copy"
+  | "eye"
+  | "refresh";
 
 /** 子类按需注入右键上下文菜单的专属业务动作描述。 */
 export interface WidgetMenuItem {

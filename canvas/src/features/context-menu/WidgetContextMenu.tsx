@@ -3,6 +3,7 @@ import type { SizeHint, WidgetInstance } from "@bridge/types";
 import {
   ArchiveIcon,
   CheckIcon,
+  CodeEditorIcon,
   CopyIcon,
   EditLayoutIcon,
   ExternalLinkIcon,
@@ -25,10 +26,12 @@ export interface WidgetContextMenuProps {
   activeSize: SizeHint;
   supportedSizes: readonly SizeHint[];
   extraItems: readonly WidgetMenuItem[];
+  archivedCount?: number;
   onToggleEditMode: () => void;
   onToggleLock: () => void;
   onSelectSize: (size: SizeHint) => void;
   onArchive: () => void;
+  onOpenDrawer?: () => void;
   onClose: () => void;
 }
 
@@ -44,6 +47,8 @@ function renderMenuIcon(icon?: WidgetMenuIconName): ReactNode {
   switch (icon) {
     case "finder":
       return <FinderIcon size={14} className="shrink-0" />;
+    case "editor":
+      return <CodeEditorIcon size={14} className="shrink-0" />;
     case "terminal":
       return <TerminalIcon size={14} className="shrink-0" />;
     case "browser":
@@ -60,8 +65,8 @@ function renderMenuIcon(icon?: WidgetMenuIconName): ReactNode {
 }
 
 /** 估算右键菜单初次渲染时的高度以消除首帧边缘跳动。 */
-function estimateMenuHeight(sizeCount: number, extraCount: number): number {
-  const itemCount = 3 + sizeCount + extraCount;
+function estimateMenuHeight(sizeCount: number, extraCount: number, hasDrawerItem: boolean): number {
+  const itemCount = 3 + sizeCount + extraCount + (hasDrawerItem ? 1 : 0);
   const dividerCount = extraCount > 0 ? 3 : 2;
   return (
     CONTEXT_MENU_CONSTANTS.MENU_PADDING_PX * 2 +
@@ -97,6 +102,7 @@ function useMenuDismissListeners(onClose: () => void): void {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === CONTEXT_MENU_CONSTANTS.CLOSE_KEY) {
+        event.stopImmediatePropagation();
         event.stopPropagation();
         onClose();
       }
@@ -215,9 +221,24 @@ function ContextMenuExtraGroup({
 
 /** 渲染遵循 Apple Liquid Glass Regular 材质与四段分组秩序的小组件右键上下文菜单。 */
 export function WidgetContextMenu(props: WidgetContextMenuProps) {
-  const { widget, anchor, isEditing, activeSize, supportedSizes, extraItems, onClose } = props;
+  const {
+    widget,
+    anchor,
+    isEditing,
+    activeSize,
+    supportedSizes,
+    extraItems,
+    archivedCount = 0,
+    onOpenDrawer,
+    onClose,
+  } = props;
+  const hasDrawerItem = archivedCount > 0 && onOpenDrawer !== undefined;
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const estimatedHeight = estimateMenuHeight(supportedSizes.length, extraItems.length);
+  const estimatedHeight = estimateMenuHeight(
+    supportedSizes.length,
+    extraItems.length,
+    hasDrawerItem,
+  );
   const [position, setPosition] = useState<ClampedMenuPosition>(() =>
     computeClampedPosition(anchor, estimatedHeight),
   );
@@ -288,6 +309,19 @@ export function WidgetContextMenu(props: WidgetContextMenuProps) {
           <ArchiveIcon size={14} className="shrink-0" />
           <span className="sd-truncate">{CONTEXT_MENU_CONSTANTS.ARCHIVE_LABEL}</span>
         </button>
+        {hasDrawerItem && onOpenDrawer !== undefined ? (
+          <button
+            type="button"
+            role="menuitem"
+            className="sd-context-menu-item"
+            onClick={() => runAndClose(onOpenDrawer)}
+          >
+            <ArchiveIcon size={14} className="shrink-0" />
+            <span className="sd-truncate sd-tabular">
+              {CONTEXT_MENU_CONSTANTS.VIEW_DRAWER_LABEL_PREFIX} ({archivedCount})
+            </span>
+          </button>
+        ) : null}
       </div>
     </>
   );

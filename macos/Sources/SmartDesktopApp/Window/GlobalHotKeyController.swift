@@ -16,18 +16,29 @@ public final class GlobalHotKeyController {
     /// 初始化全局热键控制器。
     public init() {}
 
+    /// 按指定全局热键预设重新注册系统级 HUD 快捷键并返回是否注册成功。
+    @discardableResult
+    public func registerHotKey(preset: HUDHotKeyPreset) -> Bool {
+        registerHotKey(
+            keyCode: preset.carbonKeyCode,
+            modifiers: preset.carbonModifiers,
+            displayName: preset.displayName
+        )
+    }
+
     /// 注册默认的 Option+Space 全局热键并返回是否注册成功。
     @discardableResult
     public func registerDefaultHotKey() -> Bool {
-        registerHotKey(
-            keyCode: AppConstants.defaultHotKeyCode,
-            modifiers: AppConstants.defaultHotKeyModifiers
-        )
+        registerHotKey(preset: .optionSpace)
     }
 
     /// 按指定虚拟键码与修饰键标志注册全局热键。
     @discardableResult
-    public func registerHotKey(keyCode: UInt32, modifiers: UInt32) -> Bool {
+    public func registerHotKey(
+        keyCode: UInt32,
+        modifiers: UInt32,
+        displayName: String = CoreConstants.defaultHotKeyDisplay
+    ) -> Bool {
         unregister()
         guard installCarbonEventHandler() else {
             return false
@@ -49,7 +60,7 @@ public final class GlobalHotKeyController {
             unregister()
             return false
         }
-        logger.info("Registered global hotkey \(CoreConstants.defaultHotKeyDisplay, privacy: .public)")
+        logger.info("Registered global hotkey \(displayName, privacy: .public)")
         return true
     }
 

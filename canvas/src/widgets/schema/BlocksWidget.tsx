@@ -39,9 +39,13 @@ export class BlocksWidget extends BaseWidgetTemplate {
     ) {
       return null;
     }
-    return renderBlockNode(context.widget.spec.root, context.widget.id, (action) => {
-      void context.invokeAction(action);
-    });
+    return (
+      <div className="sd-widget-scroll h-full min-h-0 overflow-y-auto overflow-x-hidden">
+        {renderBlockNode(context.widget.spec.root, context.widget.id, (action) => {
+          void context.invokeAction(action);
+        })}
+      </div>
+    );
   }
 }
 

@@ -52,6 +52,96 @@ public enum CoreConstants {
     public static let discoveredProjectHeatStep: Double = 0.08 // 扫描发现项目按排序递减的热度步长
     public static let discoveredProjectMinHeat: Double = 0.40 // 扫描发现项目的最低活跃热度下限
     public static let discoveredProjectHeatRounding: Double = 100.0 // 扫描发现项目热度分保留两位小数的舍入系数
+    public static let defaultProcessTimeoutSeconds: TimeInterval = 5.0 // 外部系统二进制执行默认超时秒数
+    public static let processTimedOutExitCode: Int32 = -1 // 子进程超时被终止时的合成退出码
+    public static let millisecondsPerDay: Int64 = 86_400_000 // 单日对应的毫秒时间跨度
+    public static let activityRetentionDays: Int = 14 // 活动事件表默认滚动保留天数
+    public static let defaultActivityFetchLimit: Int = 200 // 查询近期活动事件默认返回条数上限
+    public static let applicationSupportDirectoryName: String = "SmartDesktop" // 应用本地持久化数据目录名
+    public static let databaseFileName: String = "state.db" // SQLite 主状态数据库文件名
+    public static let sqliteMemoryPath: String = ":memory:" // SQLite 内存数据库路径标识
+    public static let sqliteBusyTimeoutMs: Int32 = 5000 // SQLite 锁等待超时毫秒数
+    public static let sqliteSchemaVersionV1: Int32 = 1 // SQLite 初始数据库架构版本号
+    public static let sqliteEmptyJSONArray: String = "[]" // 数据库字段默认空 JSON 数组文本
+    public static let sqliteEmptyJSONObject: String = "{}" // 数据库字段默认空 JSON 对象文本
+    public static let preferencesRecordKey: String = "user_preferences" // 用户偏好配置表主记录键名
+    public static let contextBriefRuleModelId: String = "rule-engine" // 规则引擎生成上下文简报的模型标识
+    public static let maxBriefWorkstreams: Int = 3 // 规则上下文简报最多提炼的主线条目数
+    public static let emptyBriefSummary: String = "尚未检测到活跃工作区项目，可在设置中添加项目目录开启本地实时感知。" // 无项目与端口信号时的引导简报
+    public static let activitySourceApp: String = "app" // 活跃应用切换活动事件来源标识
+    public static let activitySourceWidgetClick: String = "widget_click" // 小组件交互点击活动事件来源标识
+    public static let hotKeySpaceKeyCode: UInt32 = 49 // 空格键对应的 macOS 虚拟键码
+    public static let hotKeyOptionModifier: UInt32 = 2048 // Option 修饰键 Carbon 标志位
+    public static let hotKeyControlModifier: UInt32 = 4096 // Control 修饰键 Carbon 标志位
+    public static let hotKeyOptionShiftModifier: UInt32 = 2560 // Option+Shift 修饰键 Carbon 标志位
+    public static let hotKeyCommandShiftModifier: UInt32 = 768 // Command+Shift 修饰键 Carbon 标志位
+    public static let hotKeyDisplayOptionSpace: String = "⌥Space" // Option+Space 热键展示文本
+    public static let hotKeyDisplayControlSpace: String = "⌃Space" // Control+Space 热键展示文本
+    public static let hotKeyDisplayOptionShiftSpace: String = "⌥⇧Space" // Option+Shift+Space 热键展示文本
+    public static let hotKeyDisplayCommandShiftSpace: String = "⌘⇧Space" // Command+Shift+Space 热键展示文本
+    public static let layoutNewRequestBonus: Double = 1.0 // 用户新请求组件在排版排序中的优先级加分
+    public static let layoutEdgeBaseScore: Double = 1.0 // 非中央普通网格单元的基础视觉偏好分
+    public static let layoutOuterSideBonus: Double = 0.45 // 屏幕左右两侧边缘列的额外视觉偏好加分
+    public static let layoutCornerBonus: Double = 0.55 // 屏幕四角区域的额外视觉偏好加分
+    public static let layoutCenterZoneScore: Double = 0.10 // 屏幕中央壁纸视觉留白区的低偏好分
+    public static let layoutCenterColumnStartRatio: Double = 1.0 / 3.0 // 屏幕中央留白区起始列比例
+    public static let layoutCenterColumnEndRatio: Double = 2.0 / 3.0 // 屏幕中央留白区结束列比例
+    public static let layoutCenterRowStartRatio: Double = 0.25 // 屏幕中央留白区起始行比例
+    public static let layoutCenterRowEndRatio: Double = 0.75 // 屏幕中央留白区结束行比例
+    public static let sizeHintSmallWidth: Int = 2 // S 档位语义尺寸默认网格宽度
+    public static let sizeHintSmallHeight: Int = 2 // S 档位语义尺寸默认网格高度
+    public static let sizeHintMediumWidth: Int = 4 // M 档位语义尺寸默认网格宽度
+    public static let sizeHintMediumHeight: Int = 2 // M 档位语义尺寸默认网格高度
+    public static let sizeHintLargeWidth: Int = 4 // L 档位语义尺寸默认网格宽度
+    public static let sizeHintLargeHeight: Int = 4 // L 档位语义尺寸默认网格高度
+}
+
+/// M1 首次启动自动种入 SQLite 的五个默认核心组件种子常量集合。
+public enum M1SeedConstants {
+    public static let initialVersion: Int = 1 // 首次种入默认组件的初始版本号
+    public static let projectPodsId: String = "w-project-pods" // 默认活跃项目舱组件标识
+    public static let projectPodsTitle: String = "活跃项目" // 默认活跃项目舱组件标题
+    public static let projectPodsX: Int = 0 // 活跃项目舱默认起始列
+    public static let projectPodsY: Int = 0 // 活跃项目舱默认起始行
+    public static let projectPodsW: Int = 4 // 活跃项目舱默认网格宽度
+    public static let projectPodsH: Int = 3 // 活跃项目舱默认网格高度
+    public static let projectPodsPriority: Double = 0.96 // 活跃项目舱初始优先级
+    public static let projectPodsMaxItems: Int = 6 // 活跃项目舱最多展示项目数
+    public static let devPortsId: String = "w-dev-ports" // 默认本地服务雷达组件标识
+    public static let devPortsTitle: String = "本地服务雷达" // 默认本地服务雷达组件标题
+    public static let devPortsX: Int = 9 // 本地服务雷达默认起始列
+    public static let devPortsY: Int = 0 // 本地服务雷达默认起始行
+    public static let devPortsW: Int = 3 // 本地服务雷达默认网格宽度
+    public static let devPortsH: Int = 2 // 本地服务雷达默认网格高度
+    public static let devPortsPriority: Double = 0.88 // 本地服务雷达初始优先级
+    public static let devPortsMaxItems: Int = 6 // 本地服务雷达最多展示端口数
+    public static let contextBriefId: String = "w-context-brief" // 默认上下文简报组件标识
+    public static let contextBriefTitle: String = "上下文简报" // 默认上下文简报组件标题
+    public static let contextBriefX: Int = 0 // 上下文简报默认起始列
+    public static let contextBriefY: Int = 5 // 上下文简报默认起始行
+    public static let contextBriefW: Int = 4 // 上下文简报默认网格宽度
+    public static let contextBriefH: Int = 2 // 上下文简报默认网格高度
+    public static let contextBriefPriority: Double = 0.82 // 上下文简报初始优先级
+    public static let contextBriefMaxWorkstreams: Int = 3 // 上下文简报最多展示主线条目数
+    public static let inboxDockId: String = "w-inbox-dock" // 默认临时收件浮岛组件标识
+    public static let inboxDockTitle: String = "临时收件浮岛" // 默认临时收件浮岛组件标题
+    public static let inboxDockX: Int = 9 // 临时收件浮岛默认起始列
+    public static let inboxDockY: Int = 3 // 临时收件浮岛默认起始行
+    public static let inboxDockW: Int = 3 // 临时收件浮岛默认网格宽度
+    public static let inboxDockH: Int = 2 // 临时收件浮岛默认网格高度
+    public static let inboxDockPriority: Double = 0.74 // 临时收件浮岛初始优先级
+    public static let inboxDockMaxItems: Int = 5 // 临时收件浮岛最多展示文件数
+    public static let quickNoteId: String = "w-quick-note" // 默认调试速记便签组件标识
+    public static let quickNoteTitle: String = "调试命令速记" // 默认调试速记便签组件标题
+    public static let quickNoteX: Int = 10 // 速记便签默认起始列
+    public static let quickNoteY: Int = 6 // 速记便签默认起始行
+    public static let quickNoteW: Int = 2 // 速记便签默认网格宽度
+    public static let quickNoteH: Int = 2 // 速记便签默认网格高度
+    public static let quickNotePriority: Double = 0.91 // 速记便签初始优先级
+    public static let quickNotePrompt: String = "创建一个便利贴记录常用联调命令" // 速记便签默认来源提示词
+    public static let quickNotePlaceholder: String = "记录常用命令或临时灵感..." // 速记便签输入占位文案
+    public static let quickNoteInitialContent: String =
+        "./scripts/check-standards.sh\n./scripts/test-fast.sh" // 速记便签首次启动预置内容
 }
 
 /// M0 阶段初始桌面状态快照使用的固定种子常量集合。
