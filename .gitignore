@@ -1,0 +1,51 @@
+# macOS / Xcode / SwiftPM
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Node / pnpm / Vite
+node_modules/
+dist/
+.vite/
+.pnpm-store/
+*.tsbuildinfo
+
+# Test & coverage artifacts
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+coverage/
+
+# Local runtime data & secrets
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.*
+!.env.example
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# System & editor misc
+.DS_Store
+._*
+Thumbs.db
+*.swp
+*~
+*.log
+npm-debug.log*
+pnpm-debug.log*

@@ -1,0 +1,217 @@
+# SmartDesktop 开发计划与执行 ToDo List
+
+> **文档状态**：执行基线（V0.1 MVP → 正式可用版）  
+> **关联文档**：[01-product-design.md](./01-product-design.md) · [02-architecture.md](./02-architecture.md) · [03-code-structure-and-standards.md](./03-code-structure-and-standards.md) · [05-team-and-workflow.md](./05-team-and-workflow.md) · [06-liquid-glass-design-spec.md](./06-liquid-glass-design-spec.md)  
+> **跟踪方式**：每完成一项任务即勾选 `- [x]`；所有开发任务严格遵循 `AGENTS.md` 分角色协作流与 `03-code-structure-and-standards.md` 的四条注释与常量红线，日常开发严禁自动触发压力测试。
+
+---
+
+## 阶段总览与里程碑节奏
+
+| 阶段 | 目标摘要 | 核心验收门禁 | 状态 |
+| :--- | :--- | :--- | :--- |
+| **P0：工程基座与规范门禁** | 团队角色治理、`AGENTS.md`、Monorepo 骨架、共享 Schema & Liquid Glass 契约、Lint/规范巡检、契约验证与 CI | `check-standards.sh`、`test-fast.sh`（契约+门禁回归 15/15）与 QA 验收全绿 | ✅ 已完成 |
+| **M0：原生桌面壳与通信骨架** | 桌面层透明窗口、精准点击穿透、HUD 全局热键、菜单栏、Native↔Web Bridge | 桌面上点卡片响应、点空白穿透 Finder、全屏按热键秒切 HUD | ⬜ 待开始 |
+| **M1：本地感知 + 锁定排版 + 4 大内置组件** | SQLite、Anchor-Aware 排版引擎、Git/端口/iTerm2/收件采集器、安全执行器、4 个核心 Schema 组件 | 真实展示本机项目与端口，一键跳 iTerm2/Chrome/编辑器，锁定锚点零违规 | ⬜ 待开始 |
+| **M2：双模型网关 + 一句话造沙箱微组件** | Keychain、Gemini + 本地模型三模式路由、Smart Prompt Bar、隔离沙箱微组件 + Token 注入 | 一句话生成并落位自定义组件、右键微调、锁定后重排纹丝不动、沙箱越权拦截 | ⬜ 待开始 |
+| **M3：全自动上下文大脑与发版打磨** | Chrome 关联、自动规划与热度衰减归档、上下文简报、诊断面板、全链路验收与手动压测 | 连续日常使用稳定低耗、全量 E2E/视觉验收通过、手动压测达标、可打包独立 `.app` | ⬜ 待开始 |
+
+---
+
+## P0：工程基座、共享契约与质量门禁
+
+> 目标：在写第一行业务代码前，把角色治理、目录规范、协议契约、自动化巡检和测试隔离机制一次建稳，确保后续人类或 Agent 协作零腐化。
+
+- [x] **P0-01｜建立 Agent 入口、团队角色体系与仓库基础配置**
+  - 创建 `docs/05-team-and-workflow.md`、`.agents/roles/*.md`（6 专职角色定义）与根目录 `AGENTS.md`（强制分角色协作、四条注释/常量红线、数据流/反过度架构/单一边界校验铁律、压测手动隔离规则）
+  - 创建 `docs/06-liquid-glass-design-spec.md`（Apple Liquid Glass 量化视觉与交互规格书）
+  - 创建 `.gitignore`（排除 `.build/`、`node_modules/`、`dist/`、`.DS_Store`、SQLite 临时文件、本地密钥文件）
+  - 完成基线文档的初次 Git 提交
+- [x] **P0-02｜初始化 Monorepo 标准目录结构**
+  - 按 `03-code-structure-and-standards.md` 创建 `shared/`、`macos/`、`canvas/`、`tests/`、`scripts/`、`docs/adr/`、`docs/runbooks/`
+- [x] **P0-03｜定义首版跨端共享契约（`shared/`）**
+  - 编写 `shared/protocol/bridge-envelope.schema.json`、`methods.schema.json`、`events.schema.json`
+  - 编写 `shared/widget-schema/widget-spec.schema.json`、`capabilities.schema.json`、`theme-tokens.schema.json`
+  - 编写 `shared/fixtures/desktop-snapshot.fixture.json` 确定性测试数据（用于前端独立开发、契约测试与视觉基线测试）
+- [x] **P0-04｜配置代码风格、静态检查与定制巡检脚本**
+  - 配置 Swift `macos/.swiftlint.yml` 与 `macos/.swiftformat`（禁 `!`/`try!`/`print`，开启行数与复杂度限制）
+  - 配置 `canvas/tsconfig.base.json`（strict + 路径别名）与 `canvas/biome.json`（禁 `any`/`console.log`）
+  - 编写 `./scripts/check-standards.sh` 与 `scripts/lib/` 巡检模块（自动巡检：文件头一句注释、函数体内零注释、跨层 `import` 禁令、文件行数上限、压测隔离守卫）
+- [x] **P0-05｜建立统一开发/测试/构建脚本、契约测试与 CI 配置**
+  - 编写 `./scripts/dev.sh`、`./scripts/test-fast.sh`、`./scripts/test-e2e-visual.sh`、`./scripts/test-stress-manual.sh`、`./scripts/build-release.sh`
+  - 编写 `.github/workflows/ci.yml`（仅跑规范巡检 + 单测 + 集成 + E2E/视觉，**严禁含压测**）与 `.github/workflows/stress-manual.yml`（仅 `workflow_dispatch` 手动触发）
+  - 由专职 QA 编写 `tests/contract/` 跨端契约校验与规范巡检回归套件（15 项用例）
+  - 记录首份架构决策 `docs/adr/ADR-0001-hybrid-swift-webview-architecture.md`
+- [x] **P0 阶段验收**：专职 QA 两轮复验 `PASS`；`./scripts/check-standards.sh`（0 违规）、`./scripts/test-fast.sh`（6 Schema + 夹具 + 数据流闭环 + 15/15 自测全绿）与 `./scripts/test-e2e-visual.sh` 全部通过。
+
+---
+
+## M0：原生桌面壳、点击穿透、HUD 双态与通信骨架
+
+> 目标：先把 macOS 桌面级窗口体验和双端通信彻底打通，尽早在真机桌面上感受到“贴桌面 + 穿透 + 秒呼 HUD”的手感。
+
+- [ ] **M0-01｜搭建 SwiftPM 模块化工程骨架（`macos/Package.swift`）**
+  - 创建 5 个目标：`SmartDesktopCore`、`SmartDesktopLLM`、`SmartDesktopCollectors`、`SmartDesktopActions`、`SmartDesktopApp`
+  - 为每个 Swift 模块创建唯一 `Constants.swift` 并配置单向依赖（验证 `SmartDesktopCore` 零 AppKit/WebKit 依赖）
+  - 搭建统一日志封装（`os.Logger`）与领域错误枚举 `SmartDesktopError`
+- [ ] **M0-02｜实现桌面层透明窗口与双态切换（`SmartDesktopApp/Window/`）**
+  - 实现 `DesktopCanvasWindow`（无边框、透明、贴合 `desktopIconWindow + 1` 层级、`canJoinAllSpaces + stationary`）
+  - 实现 `DesktopWindowController`（Desktop Mode ↔ HUD Mode 切换、记录并归还 `previousActiveApp` 焦点、多显示器工作区适配）
+  - 接入全局热键（支持自定义，默认如 `⌥Space` 或双击 `Option`）与 `Esc` 退出 HUD
+- [ ] **M0-03｜实现空白区精准点击穿透（Hit-Test Click-Through）**
+  - 原生侧维护 `HitRegion` 列表，结合全局鼠标移动监听动态切换 `window.ignoresMouseEvents`
+  - 处理拖拽小组件期间的锁态保护（拖拽过程中不误触发穿透中断）
+- [ ] **M0-04｜实现菜单栏常驻控制（`SmartDesktopApp/StatusBar/`）**
+  - `StatusBarController` 提供：呼出/关闭 HUD、隐藏/显示桌面画布、暂停/恢复感知、打开设置窗口、退出应用
+- [ ] **M0-05｜实现 WKWebView 宿主、系统外观同步与双向异步 Bridge（`SmartDesktopApp/Bridge/`）**
+  - 实现 `WKURLSchemeHandler`（生产态加载 `smartdesktop://app/` 零端口静态资源；开发态支持环境变量切换 Vite HMR）
+  - 实现 `WKScriptMessageHandler` 异步 RPC 路由与 Native→Web 事件推送通道
+  - 实现 `AppearanceMonitor`：监听 macOS 深/浅模式、系统强调色、壁纸明暗采样及「降低透明度/减弱动态效果」开关，通过 `theme.updated` 实时推送画布
+- [ ] **M0-06｜初始化 Web 画布工程与 Apple Liquid Glass 视觉底座（`canvas/`）**
+  - 初始化 React + TypeScript + Tailwind + Vite 工程及各模块 `constants.ts`
+  - 建立 `canvas/src/design-system/`：实现 **Apple Liquid Glass** 完整主题 Token（三层玻璃材质、镜面高光描边、同心圆角、SF 字体阶梯、系统强调色与无障碍降级态）及 `GlassSurface` / `GlassPill` / `GlassInset` 基础原语
+  - 实现 `canvas/src/bridge/`（原生 WKWebView 适配器 + 浏览器独立运行的 Mock Harness）
+  - 实现 `canvas/src/layout/hitRegionSync.ts`（防抖收集交互热区并上报原生层）与 M0 Liquid Glass 测试验证卡片
+- [ ] **M0-07｜M0 测试与真机验收**
+  - 编写 `tests/contract/` 首版 Bridge 协议编解码一致性测试
+  - 编写 `SmartDesktopAppUITests` 基础双态窗口冒烟测试
+  - 真机验证：桌面上点测试卡片有响应、点桌面空白处可正常操作 Finder/桌面图标、全屏 App 下热键呼出 HUD 与 `Esc` 秒退回
+  - 运行 `./scripts/check-standards.sh` 与 `./scripts/test-fast.sh` 全绿通过
+
+---
+
+## M1：本地感知核心、锁定排版引擎、安全执行器与 4 大内置组件
+
+> 目标：让 SmartDesktop 变成一个**每天已经真能用起来**的开发者智能桌面——看得见真实项目与运行端口，一键进 iTerm2 / Chrome / 编辑器，且锁定锚点稳如磐石。
+
+### 1.1 纯领域内核与存储（`SmartDesktopCore`）
+- [ ] **M1-01｜实现核心领域模型与依赖注入协议**
+  - 定义 `ProjectRecord`、`WidgetRecord`、`SignalEvent`、`ContextSnapshot`、`GridSpec`、`LayoutPlan`
+  - 定义 `ClockProtocol`、`FileSystemProtocol`、`ProcessRunnerProtocol` 注入接口
+- [ ] **M1-02｜实现 SQLite 持久化层（GRDB.swift）**
+  - 实现数据库连接、WAL 模式配置与初始表结构 Migration（`projects`、`activity_events`、`widgets`、`context_snapshots`）
+  - 实现 `ProjectRepository`、`WidgetRepository`、`ActivityRepository` 与 14 天滚动清理方法
+- [ ] **M1-03｜实现锚点感知排版引擎（`LayoutSolver`）**
+  - 实现 Step 1 锁定锚点硬障碍占位（绝不移动、覆盖、挤压或移除任何 `locked == true` 组件）
+  - 实现 Step 2 屏幕覆盖率留白预算（默认 ≤ 38%）与边缘视觉偏好权重矩阵
+  - 实现 Step 3 防抖动保位加权（Anti-Jitter）与溢出未锁定组件自动转入 `archived`（历史抽屉）
+
+### 1.2 本地感知采集器与安全动作执行器
+- [ ] **M1-04｜实现事件总线与核心开发者采集器（`SmartDesktopCollectors`）**
+  - 实现 `SignalBus`（`AsyncStream` 广播、去抖与休眠唤醒联动）
+  - 实现 `ProjectGitCollector`（Security-Scoped Bookmark 授权目录 `FSEvents` 监听 + 增量 `git status`/`git log` 采集）
+  - 实现 `DevPortCollector`（本机监听 TCP 端口探测 + 进程 `cwd` 归属项目关联，息屏自动暂停）
+  - 实现 `InboxCollector`（监听 `~/Downloads` 与系统截图目录新增文件/截图）
+  - 实现 `ActiveAppCollector`（`NSWorkspace` 前台应用切换监听）
+  - 实现 `ITerm2Collector`（可选开关：AppleScript 感知 iTerm2 活跃会话目录）
+- [ ] **M1-05｜实现白名单安全动作执行器（`SmartDesktopActions`）**
+  - 实现路径规范化与授权边界守卫、URL 协议守卫（仅 `http`/`https`）
+  - 实现 6 个安全动作：`open_project_editor`（自动探测或按配置启动 IDE）、`open_in_iterm2`（优先激活已有同目录 Tab，否则新建 Tab 并 `cd`）、`open_in_chrome`（优先激活同 URL/端口 Tab，否则新建打开）、`reveal_in_finder`、`quick_look_file`、`copy_text`
+
+### 1.3 画布交互、4 大核心 Schema 组件与原生设置页
+- [ ] **M1-06｜实现弹性网格画布、锁定交互与历史抽屉（`canvas/`）**
+  - 实现自适应网格渲染、组件拖拽移动（拖完未锁定组件自动上锁 + 轻提示）、尺寸调整与右键菜单（锁定/解锁、刷新、收纳）
+  - 实现 `canvas/src/features/drawer/` 历史收纳抽屉（浏览已收纳组件、一键恢复为自动或锁定态、永久删除）
+  - 实现 `canvas/src/store/` 接收全量快照 `state.snapshot` 与增量推送 `signal.updated`
+- [ ] **M1-07｜实现 4 个核心内置 Schema 组件与通用积木渲染器（`canvas/src/widgets/schema/`）**
+  - `ActiveProjectPods`（活跃项目舱：分支、未提交/未推送数、运行端口徽章、一键进编辑器/iTerm2/Chrome）
+  - `DevPortRadar`（本地服务雷达：端口、归属项目、一键 Chrome 打开/复制地址/进 iTerm2）
+  - `ContextBrief`（实时上下文简报卡：V1.0 先支持基于规则生成的断点摘要，M2 无缝接入 AI 摘要）
+  - `EphemeralInbox`（临时收件浮岛：近期下载与截图、Quick Look 预览、Finder 定位、一键复制路径）
+  - 通用声明式积木渲染器（`stack`、`header`、`metric`、`list`、`badge`、`progress`、`button_row`、`markdown`）
+- [ ] **M1-08｜实现原生 SwiftUI 设置面板基础版（`SmartDesktopApp/Settings/`）**
+  - 支持添加/移除工作区项目目录（`NSOpenPanel`）、选择默认代码编辑器、开关各采集器权限、配置 HUD 快捷键
+
+### 1.4 M1 配套测试与验收
+- [ ] **M1-09｜补齐 M1 单元测试与集成测试**
+  - `SmartDesktopCoreTests`：LayoutSolver 锁定硬约束/边界碰撞/高密度溢出/防抖动单测、SQLite Migration 集成测试
+  - `SmartDesktopCollectorsTests`：临时真实 Git 仓库采集集成测试、端口解析与 `Inbox` 去抖单测
+  - `SmartDesktopActionsTests`：非法路径穿越、非法 URL 协议（`file://`/`javascript:`）拦截单测
+  - `canvas/tests/`：Store 增量合并、拖拽自锁状态流转、4 个内置组件渲染单测
+- [ ] **M1-10｜建立首批可视化验收基线（`tests/visual/`）**
+  - 建立暗色/亮色主题 × 深/浅壁纸 × 3 种分辨率（1440×900 / 1728×1117 / 2560×1440）及「降低透明度」降级态下的画布与 4 大组件截图基线，重点核验 Liquid Glass 镜面高光边缘与文字对比度
+- [ ] **M1 阶段验收**：运行 `./scripts/check-standards.sh`、`./scripts/test-fast.sh`、`./scripts/test-e2e-visual.sh` 全部通过；真机实测项目/端口感知与一键跳转丝滑可用。
+
+---
+
+## M2：双模型 LLM 网关、一句话定制与沙箱化生成式微组件
+
+> 目标：注入 AI 灵魂——接入 Google AI Studio（Gemini）与本地模型，跑通「一句话提小需求 → 自动造组件并绕开锁定锚点落位 → 顺手一键锁定」的完整核心闭环。
+
+### 2.1 双模型网关与安全存储（`SmartDesktopLLM`）
+- [ ] **M2-01｜实现 Keychain 凭据存储与隐私脱敏器**
+  - Google AI Studio API Key 安全读写 macOS Keychain（绝不落盘明文、绝不下发 WebView）
+  - 实现外发上下文脱敏器（过滤绝对隐私路径敏感段、隐藏域名黑名单与凭证模式）
+- [ ] **M2-02｜实现 `GeminiProvider` 与 `LocalLLMProvider`**
+  - `GeminiProvider`：直连 Google AI Studio REST API，支持 Structured Outputs（`responseSchema`）与轻量/高性能双档模型配置
+  - `LocalLLMProvider`：支持 Ollama `/api/chat` 与 OpenAI 兼容端点 `/v1/chat/completions`（LM Studio / MLX Server），含在线健康检测与模型列表拉取
+- [ ] **M2-03｜实现三模式任务路由与容错降级（`LLMGateway`）**
+  - 支持 `hybrid`（默认混合）、`local_only`、`cloud_only` 三种模式动态切换
+  - 实现结构化输出校验失败自动自修正重试（最多 2 轮）与云端超时/断网优雅降级策略
+- [ ] **M2-04｜完善 Prompt 模板与安全静态审计器（`SmartDesktopLLM/Prompts/`）**
+  - 编写意图分类与规划 Prompt（自动判断复用/微调 Schema 组件还是生成沙箱微组件）
+  - 编写沙箱 HTML/CSS/JS 生成 Prompt（强约束复用注入的 Apple Liquid Glass CSS Tokens / `.sd-glass-*` 工具类与 `window.SmartDesktop` SDK，禁止硬编码纯色网页背景框）
+  - 编写生成代码静态审计器（拦截外链脚本、内联 `fetch`/`XMLHttpRequest`、`eval`、越权动作调用）
+- [ ] **M2-05｜扩展 SwiftUI 设置面板 AI 配置页**
+  - 配置模式切换、Gemini Key 与模型选择、本地模型协议/地址/模型名与一键「测试连接」按钮
+
+### 2.2 沙箱微组件运行时与 Smart Prompt Bar（`canvas/`）
+- [ ] **M2-06｜实现隔离沙箱微组件宿主（`canvas/src/widgets/sandbox/`）**
+  - 以 `sandbox="allow-scripts"` + 严苛 CSP `<meta>` 挂载 `srcdoc` 隔离 `iframe`
+  - 自动注入随 `theme.updated` 实时联动的 **Apple Liquid Glass** CSS Design Tokens、基础排版 reset 与 `.sd-glass-card` / `.sd-glass-pill` / `.sd-glass-inset` 玻璃工具类
+  - 实现轻量 `window.SmartDesktop` SDK 注入与 `postMessage` 双向转发（`subscribe`、`storage.get/set`、白名单 `action`），并执行画布与原生双重 `capabilities` 校验
+- [ ] **M2-07｜实现 Smart Prompt Bar 与组件对话微调（`canvas/src/features/prompt-bar/`）**
+  - 在 HUD 态底部展现极简需求输入条，展示实时 `planner.status`（思考中/生成中/落位/错误重试）
+  - 支持一句话新建小组件，生成后经 `LayoutSolver` 绕开所有锁定组件自动落位并平滑入场
+  - 支持在任意已有组件右键选择「微调需求」，保留 `user_prompt` 上下文增量迭代改版（若已锁定，仅在用户显式主动微调该组件时允许更新其内容，位置保持不动）
+
+### 2.3 M2 配套测试与验收
+- [ ] **M2-08｜补齐双模型集成测试与沙箱安全测试**
+  - `SmartDesktopLLMTests`：Mock HTTP Server 测试 Gemini / Ollama / OpenAI 兼容协议解析、JSON 修复重试、三模式路由与断网降级
+  - 沙箱安全测试：验证非法外网请求、读取宿主 DOM、调用未声明 `capabilities` 或伪造 `run_shell` 动作均被 100% 拦截
+- [ ] **M2-09｜补齐核心业务 E2E 测试（`tests/e2e/`）与视觉回归（`tests/visual/`）**
+  - E2E 场景 1：输入一句小需求 → 生成 Schema 组件与沙箱微组件并落位
+  - E2E 场景 2：锁定组件后触发多轮新增/重排 → 验证锁定组件坐标、尺寸、内容、存在性 100% 不变
+  - E2E 场景 3：手动拖拽未锁定组件触发自动上锁 → 解锁 → 收纳进抽屉 → 一键恢复
+  - 视觉测试：补齐沙箱微组件注入统一 Token 后的暗/亮主题视觉基线
+- [ ] **M2 阶段验收**：规范巡检 + 快速测试 + E2E + 视觉验收全绿；真机用 Gemini 与本地模型分别跑通一句话造组件。
+
+---
+
+## M3：全自动上下文大脑、Chrome 关联、诊断面板与发版打磨
+
+> 目标：补全“全自动感知与静默流动”的最后一块拼图，完成可观测性、视觉抛光、独立发版打包，并手动执行一次全面压力测试验证长时稳定性。
+
+- [ ] **M3-01｜实现 Chrome 标签感知与项目关联（`SmartDesktopCollectors/Chrome/`）**
+  - 实现可选开关的 `ChromeCollector`（AppleScript 读取近期活跃 Tab，内置隐私域名黑名单过滤）
+  - 将 GitHub Repo/PR、`localhost`、常用技术文档 URL 自动关联至对应项目记录，供活跃项目舱一键直达
+- [ ] **M3-02｜实现完整全自动规划调度器（`SmartDesktopCore/Planner/AutoPlanner`）**
+  - 实现项目与组件综合热度评分（结合最近编辑、iTerm2 活跃、端口运行、点击交互与时间衰减）
+  - 实现低打扰触发节律（开机/长休眠唤醒、Top 项目稳定切换 ≥ 5 分钟 + 30 分钟冷却窗口）
+  - 接入 AI 上下文简报自动生成（优先走本地模型或按路由配置，摘要推送至 `ContextBrief` 组件）
+  - 实现低热度未锁定组件自动平滑退入历史抽屉，且始终受锁定契约与防抖动策略保护
+- [ ] **M3-03｜实现开发者诊断面板（`SmartDesktopApp/Settings/DiagnosticsView`）**
+  - 查看各采集器运行状态与最近刷新时间、最近 50 条脱敏 Bridge 消息、LLM 路由命中与响应耗时、LayoutSolver 决策日志
+- [ ] **M3-04｜Apple Liquid Glass 质感抛光、动效与权限引导**
+  - 精调 Liquid Glass 镜面高光、深/浅壁纸下自适应对比度、原生设置页 `NSGlassEffectView`（macOS 26+）与旧版 `NSVisualEffectView` 回退一致性
+  - 打磨 HUD 150ms 流体弹簧浮现/退场动效、组件落位/归档形变过渡及「降低透明度/减弱动态效果」无障碍体验
+  - 完善首次启动向导（引导选择项目目录、配置 AI 模型、说明并按需申请 iTerm2/Chrome 权限）
+- [ ] **M3-05｜完善独立应用打包与交付手册**
+  - 跑通 `./scripts/build-release.sh` 生成自包含 `SmartDesktop.app`（内置编译后 `canvas` 静态资源，零外部依赖）
+  - 编写 `docs/runbooks/local-dev-and-release.md`（本地调试、打包、权限排查、压测运行指南）
+- [ ] **M3-06｜编写并【手动执行】隔离压力测试套件（`tests/stress/`）**
+  - 编写 Swift 压测：FSEvents 3,000 次写入风暴（验证 CPU < 5%）、LayoutSolver 1,000 次高密度随机求解（P99 < 5ms、锁定违规 = 0%）、SQLite 10 万条记录查询与清理性能
+  - 编写 Web 压测：200 次沙箱微组件高频创建/销毁 + 100 次 HUD 切换内存稳定性测试（净增 < 30MB）
+  - **人工手动运行** `./scripts/test-stress-manual.sh` 一次，确认压测指标达标且**未接入任何日常测试/Pre-commit/默认 CI**
+- [ ] **M3 最终发布验收**：全量执行 `./scripts/check-standards.sh` + `./scripts/test-fast.sh` + `./scripts/test-e2e-visual.sh` 全绿；独立打包的 `SmartDesktop.app` 真机连续日常使用 1 天无异常。
+
+---
+
+## Post-MVP 演进池（Phase 2–3，不阻塞 V0.1 交付）
+
+- [ ] **V2-01｜一键恢复完整工作现场（Workspace Resume）**：点一下同时恢复项目编辑器 + iTerm2 会话 + 关联 Chrome 页面组
+- [ ] **V2-02｜Chrome 跨标签任务聚合卡**：将分散的 GitHub PR、设计稿与技术文档按「正在做的事」聚合成临时调研卡片
+- [ ] **V2-03｜时空与情境自动切换（Context Modes）**：工作日白天 / 晚上 / 周末自动切换未锁定区域组件组合（已锁定组件恒定不动）
+- [ ] **V2-04｜代码 `TODO/FIXME` 与未推送分支未竟事项雷达**
+- [ ] **V2-05｜重复操作微型自动化提案 & 用户显式授权的快捷命令预设**
+- [ ] **V2-06｜更多插件化数据源（EventKit 日历、Obsidian 笔记、GitHub PR 通知）与组件配方库（Widget Recipes）导入导出**

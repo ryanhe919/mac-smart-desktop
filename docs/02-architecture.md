@@ -1,0 +1,442 @@
+# SmartDesktop 技术架构设计文档
+
+> **文档状态**：初稿（架构对齐版）  
+> **技术栈**：Swift 原生壳（AppKit + SwiftUI + WKWebView）+ Web 画布（TypeScript + React + Tailwind + Vite）  
+> **AI 引擎（V1）**：Google AI Studio（Gemini API）+ 本地模型（Ollama / OpenAI 兼容本地服务）  
+> **本地存储**：SQLite（推荐 GRDB.swift）+ macOS Keychain
+
+---
+
+## 1. 架构总览与核心设计原则
+
+### 1.1 分层架构图
+
+```mermaid
+flowchart TD
+    subgraph WebCanvas["Web 画布层 (内置 WKWebView · React + TS + Tailwind)"]
+        Grid["锚点感知网格引擎 (Anchor-Aware Grid)"]
+        SchemaRenderer["Schema 声明式组件渲染器"]
+        SandboxHost["沙箱微组件宿主 (Isolated iframe + CSS Tokens)"]
+        PromptBar["Smart Prompt Bar & 历史抽屉"]
+    end
+
+    subgraph Bridge["Native ↔ Web 通信桥接"]
+        MsgHandler["WKScriptMessageHandler (RPC / Event Push)"]
+        Scheme["自定义 WKURLSchemeHandler (smartdesktop://)"]
+    end
+
+    subgraph NativeCore["Swift 原生壳与后台内核 (AppKit + Swift Concurrency)"]
+        WinCtrl["DesktopWindowController (桌面层 / HUD / 点击穿透)"]
+        StatusBar["StatusBar & SwiftUI Settings"]
+        subgraph Collectors["本地感知采集层 (Collectors)"]
+            C1["ProjectGitCollector (FSEvents + git)"]
+            C2["DevPortCollector (lsof + cwd)"]
+            C3["ITerm2Collector (AppleScript)"]
+            C4["ChromeCollector (AppleScript, 可选)"]
+            C5["Inbox & ActiveApp Collector"]
+        end
+        Bus["SignalBus (AsyncStream 事件总线)"]
+        Memory["ContextStore (SQLite / GRDB)"]
+        Planner["AutoPlanner & LayoutSolver"]
+        LLM["LLMGateway (Gemini + Local Model Router)"]
+        Executor["SafeActionExecutor (白名单动作执行器)"]
+        Keychain["macOS Keychain (API Key 隔离)"]
+    end
+
+    WebCanvas <--> MsgHandler
+    WebCanvas -. "静态资源加载" .-> Scheme
+    MsgHandler <--> WinCtrl
+    MsgHandler <--> Planner
+    MsgHandler <--> Executor
+    Collectors --> Bus
+    Bus --> Memory
+    Bus -- "实时数据推送" --> MsgHandler
+    Memory <--> Planner
+    Planner <--> LLM
+    LLM -. "读取凭据" .-> Keychain
+```
+
+### 1.2 五条架构铁律
+1. **单向权威状态（Single Source of Truth）**：所有组件元数据、锁定状态、坐标、本地信号与上下文记忆均由 Swift 原生侧（SQLite + 内存状态机）权威持有；Web 画布是声明式视图与交互前端，崩溃重启可秒级无损还原。
+2. **零外露本地服务**：生产模式下 Web 画布编译产物打包进 `.app/Contents/Resources/canvas/`，通过自定义 `WKURLSchemeHandler` 加载，不在本机开启额外 HTTP 端口。
+3. **刷新与推理彻底解耦**：LLM 只负责生成/更新 `WidgetRecipe` 与上下文摘要；组件日常数据刷新完全走 `Collectors → SignalBus → WebView` 本地推送链路，零大模型开销。
+4. **安全隔离前置**：API Key 仅存于 Keychain，绝不进入 WebView；AI 生成代码运行在零网络/零同源权限的隔离 `iframe` 中，只能通过能力声明的白名单 SDK 与宿主交互。
+5. **锁定硬约束下沉到内核**：组件 `locked` 状态不仅控制前端 UI，更直接作为后端 `AutoPlanner` 与 `LayoutSolver` 的不可变硬约束。
+
+---
+
+## 2. macOS 原生外壳核心机制（Swift / AppKit）
+
+### 2.1 双态窗口架构（`DesktopWindowController`）
+应用启动后创建一个覆盖主显示器工作区（或按配置覆盖多屏）的无边框透明 `DesktopCanvasWindow: NSWindow`：
+
+- **通用窗口属性**：
+  - `styleMask = [.borderless, .fullSizeContentView]`
+  - `isOpaque = false`，`backgroundColor = .clear`，`hasShadow = false`
+  - `collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]`
+- **静默桌面态（Desktop Mode）**：
+  - `level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)`：稳稳位于壁纸与系统桌面层之上、所有普通应用窗口之下。
+  - 鼠标事件默认穿透（`ignoresMouseEvents = true`），仅当鼠标进入活跃小组件区域时瞬间切换为可交互（见 2.2）。
+- **一键浮现态（HUD / Quick Peek Mode）**：
+  - 通过全局热键触发（使用 Carbon `RegisterEventHotKey` 或轻量库 `KeyboardShortcuts`）。
+  - 记录切换前的 `previousActiveApp` → 将窗口 `level` 提升至 `.floating` → `ignoresMouseEvents = false` → Web 画布展现轻度毛玻璃背板与 Smart Prompt Bar → 激活输入焦点。
+  - 按 `Esc`、再次触发热键或点击空白遮罩时，恢复 Desktop Mode 并把焦点交还 `previousActiveApp`。
+
+### 2.2 空白区点击穿透机制（Hit-Test Click-Through）
+桌面层应用最核心的原生体验细节在于「点小组件能交互，点空白处能正常操作底层桌面」：
+1. Web 画布通过 `ResizeObserver` / 布局变化实时计算所有可见小组件及悬浮控件的屏幕矩形集合 `HitRegion[]`（CSS 像素坐标），防抖 50ms 同步至原生侧：`canvas.updateHitRegions(rects)`。
+2. 在 Desktop Mode 下，原生侧监听全局鼠标移动事件（`NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged])`）与本地移动事件：
+   - 当光标落入任一 `HitRegion` 时，设置 `window.ignoresMouseEvents = false`；
+   - 当光标离开所有 `HitRegion`（且当前不在拖拽操作中）时，立即设置 `window.ignoresMouseEvents = true`。
+3. 结果：极低 CPU 占用，鼠标移到任意小组件上即可悬浮、滚动、点击、拖拽，移出组件边缘即刻还原为原生桌面穿透手感。
+
+### 2.3 菜单栏与原生设置面板
+- `StatusBarController`（`NSStatusItem`）：提供一键呼出 HUD、切换「桌面可见/隐身」、暂停/恢复自动感知、打开历史抽屉、打开设置窗口。
+- `SettingsWindow`（SwiftUI）：采用 macOS 原生 Liquid Glass 材质样式，管理工作区目录授权、Google AI Studio API Key（直存 Keychain）、本地模型地址与连通性测试、AI 路由模式、全局快捷键、隐私开关（Chrome/iTerm2/Downloads）与默认代码编辑器。
+
+### 2.4 Apple Liquid Glass 原生与 Web 融合渲染机制
+为使透明 `WKWebView` 画布与 macOS 桌面壁纸及原生系统风格无缝融合，采用 **「原生感知 + 系统材质回退 + 多层 CSS Liquid Glass 合成」** 方案：
+1. **原生系统外观与环境采样（`AppearanceMonitor`）**：
+   - 监听 macOS 深/浅外观切换（`effectiveAppearance`）、系统强调色变更（`NSColor.controlAccentColor`）、辅助功能状态（`accessibilityDisplayShouldReduceTransparency` / `accessibilityDisplayShouldReduceMotion`），以及桌面壁纸低频亮度/主色调采样；
+   - 状态变化时通过 Bridge 推送 `theme.updated` 事件，驱动前端毫秒级切换玻璃明暗参数与系统强调色。
+2. **原生容器材质分级适配**：
+   - SwiftUI 设置页与原生弹窗在支持 Liquid Glass API 的 macOS（macOS 26+）上优先使用系统原生 `NSGlassEffectView` / `.glassEffect()`，在旧版 macOS（14/15）平滑回退至 `NSVisualEffectView`（`.hudWindow` / `.behindWindow`）；
+   - 桌面画布主窗口保持全透明底板，使真实壁纸透出，由组件级 Liquid Glass 表面直接对下方真实桌面内容做实时背景折射与模糊。
+3. **Web 画布多层 Liquid Glass 复合表面**：
+   - 每个玻璃组件由 4 层视觉合成：**底层实时折射模糊**（`backdrop-filter: blur(...) saturate(...) brightness(...)`）+ **壁纸亮度自适应半透明玻璃染色层** + **镜面高光渐变描边（Specular Rim，左上迎光/右下收光）与微弱内发光斜角** + **柔和多层环境投影**；
+   - 当原生下发 `reducedTransparency == true` 时，自动切换为高对比度实感磨砂表面，确保无障碍可读性。
+
+---
+
+## 3. Native ↔ Web 通信协议（Bridge Protocol）
+
+### 3.1 通道封装
+- **Web → Native（RPC 请求）**：调用 `window.webkit.messageHandlers.smartDesktop.postMessage(payload)`。
+- **Native → Web（RPC 响应与事件推送）**：原生通过 `webView.evaluateJavaScript` 回调 `window.__SD_BRIDGE__.receive(envelope)`。
+
+```ts
+// 统一消息封包
+type BridgeRequest = {
+  kind: "request";
+  id: string;
+  method: string;
+  params?: Record<string, unknown>;
+};
+
+type BridgeResponse = {
+  kind: "response";
+  id: string;
+  ok: boolean;
+  result?: unknown;
+  error?: { code: string; message: string };
+};
+
+type BridgeEvent = {
+  kind: "event";
+  topic: string;
+  payload: unknown;
+  ts: number;
+};
+```
+
+### 3.2 核心接口清单
+
+| 方向 | 方法 / 主题 | 说明 |
+| :--- | :--- | :--- |
+| Web → Native | `canvas.ready` | 画布初始化完成，请求全量状态快照（返回 `StateSnapshot`） |
+| Web → Native | `canvas.updateHitRegions` | 同步活跃组件矩形热区 `regions` 与拖拽态 `isDragging`（驱动空白穿透与拖拽保护） |
+| Web → Native | `canvas.dismissHUD` | 请求退出 HUD 态回归桌面层 |
+| Web → Native | `widget.submitPrompt` | 提交用户一句话小需求（新建或指定 `targetWidgetId` 微调） |
+| Web → Native | `widget.updatePlacement` | 拖拽/缩放后提交新网格坐标 `grid` 与 `locked` 状态 |
+| Web → Native | `widget.setLocked` | 锁定或解锁指定小组件 |
+| Web → Native | `widget.updateState` | 持久化指定组件的私有 JSON 状态（如 `quick_note` 文本或沙箱 `SmartDesktop.storage`）回写 SQLite |
+| Web → Native | `widget.archive` / `widget.restore` / `widget.delete` | 收纳至历史抽屉、恢复（指定 `locked`）或永久删除 |
+| Web → Native | `signal.refresh` | 手动触发指定 `topics`（或全部已启用采集器与上下文简报）立即刷新 |
+| Web → Native | `action.invoke` | 携带 `widgetId` 与强类型 `SafeAction` 触发白名单原生动作（打开编辑器 / iTerm2 / Chrome / Finder / Quick Look / 剪贴板） |
+| Native → Web | `state.snapshot` | 推送完整桌面态（网格配置、窗口模式、主题、规划器状态、活跃组件列表、抽屉列表、当前信号快照） |
+| Native → Web | `signal.updated` | 增量推送某个数据源更新（`signal` + 强类型 `data`，键名统一沿用 `SignalTopic`） |
+| Native → Web | `planner.status` | 推送 AI 规划/生成进度（`idle` / `thinking` / `generating` / `ready` / `error`） |
+| Native → Web | `window.modeChanged` | 通知画布当前处于 `desktop` 还是 `hud` 模式 |
+| Native → Web | `theme.updated` | 推送系统深/浅外观、强调色、壁纸色调与亮度及降低透明度/减弱动效无障碍状态（`ThemeState`） |
+
+---
+
+## 4. 本地感知采集层（Collectors Pipeline）
+
+所有采集器遵循统一协议 `SignalCollector`，运行在后台非阻塞 `Task` 中，事件先经去抖（Debounce）与合并，再发布至 `SignalBus`：
+
+```swift
+protocol SignalCollector: AnyObject, Sendable {
+    var collectorId: String { get }
+    var isEnabled: Bool { get }
+    func start(emit: @escaping @Sendable (SignalEvent) -> Void) async
+    func stop() async
+    func refreshNow() async
+}
+```
+
+### 4.1 首批核心采集器实现细节
+
+| 采集器 | 实现机制 | 采集频次 / 触发 | 所需权限 |
+| :--- | :--- | :--- | :--- |
+| **`ProjectGitCollector`** | `FSEvents` 监听用户授权的项目根目录（默认忽略 `.git/objects`, `node_modules`, `.build`, `DerivedData`）；检测到变更时，对对应仓库异步执行 `git status --porcelain=v2 --branch` 与 `git log -n 5 --format=...` | 事件驱动（去抖 3s）+ 启动扫描 + 休眠唤醒刷新 | 用户通过 `NSOpenPanel` 显式授权目录（Security-Scoped Bookmark 持久化） |
+| **`DevPortCollector`** | 后台调用 `lsof -iTCP -sTCP:LISTEN -P -n -F pcn` 获取本机监听 TCP 端口与 PID，再解析对应进程工作目录 `cwd`（`lsof -a -p <pid> -d cwd -Fn`）并关联到已发现的 `projects` | 轻量周期轮询（每 8s；息屏/休眠自动暂停） | 无额外特殊权限（仅读取当前用户进程） |
+| **`ITerm2Collector`** | 通过 AppleScript 读取 iTerm2 当前各窗口/Tab 的 `session` 名称与工作目录（`path` 变量或 tty 对应进程 cwd），用于判断项目是否已有打开终端与高频活跃度 | 事件触发（切入/切出 iTerm2 时）+ 低频周期（30s） | macOS Automation 权限（iTerm2，可选开关） |
+| **`ChromeCollector`** | 通过 AppleScript 读取 Chrome 当前窗口及近期活跃 Tab 的 `title` 与 `URL`；内置隐私域名过滤黑名单（银行、密码管理器、隐私页等默认忽略且不入库） | 切入/切出 Chrome 时去抖采集（≥10s 间隔） | macOS Automation 权限（Google Chrome，可选开关） |
+| **`InboxCollector`** | `FSEvents` 监听 `~/Downloads` 与系统配置的截图保存路径（读取 `com.apple.screencapture location`，默认 `~/Desktop`），识别新增文件/截图并提取基础元信息与缩略图路径 | 事件驱动（去抖 1s） | 目录读写权限（Downloads / Desktop，可选开关） |
+| **`ActiveAppCollector`** | 监听 `NSWorkspace.didActivateApplicationNotification`，统计各 App 的活跃时段与切换序列，辅助识别用户当前工作模式 | 纯事件驱动（零轮询开销） | 无需特殊权限 |
+
+---
+
+## 5. 本地存储与上下文数据模型（SQLite）
+
+使用 **SQLite + GRDB.swift**（WAL 模式，支持并发读与低开销事务），数据库位于 `~/Library/Application Support/SmartDesktop/state.db`。
+
+### 5.1 核心表结构概览
+
+```sql
+-- 1. 感知到的代码项目画像
+CREATE TABLE projects (
+    id              TEXT PRIMARY KEY,          -- 规范化路径哈希
+    name            TEXT NOT NULL,
+    root_path       TEXT NOT NULL UNIQUE,
+    git_branch      TEXT,
+    dirty_count     INTEGER DEFAULT 0,
+    ahead_count     INTEGER DEFAULT 0,
+    last_commit_msg TEXT,
+    last_commit_at  INTEGER,
+    last_active_at  INTEGER NOT NULL,
+    heat_score      REAL DEFAULT 0,            -- 结合时效与交互频次的衰减热度
+    preferred_ide   TEXT,                      -- 可选：覆盖全局默认编辑器
+    linked_urls_json TEXT DEFAULT '[]'         -- 关联的 Chrome/文档/GitHub URL
+);
+
+-- 2. 滚动保留的轻量活动事件（默认仅保留 14 天，定时清理）
+CREATE TABLE activity_events (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    source          TEXT NOT NULL,             -- git / app / iterm2 / chrome / inbox / widget_click
+    entity_key      TEXT,                      -- 关联项目 ID 或域名
+    summary         TEXT NOT NULL,             -- 脱敏后的极简结构化摘要 JSON
+    created_at      INTEGER NOT NULL
+);
+CREATE INDEX idx_activity_created ON activity_events(created_at);
+
+-- 3. 桌面小组件实例与配方（权威状态源）
+CREATE TABLE widgets (
+    id              TEXT PRIMARY KEY,
+    title           TEXT NOT NULL,
+    render_mode     TEXT NOT NULL,             -- 'schema' | 'sandbox'
+    source          TEXT NOT NULL,             -- 'auto' | 'user_prompt'
+    status          TEXT NOT NULL,             -- 'active' | 'archived'
+    locked          INTEGER NOT NULL DEFAULT 0,-- 1 = 位置/内容/形态绝对锁定
+    size_hint       TEXT NOT NULL DEFAULT 'M', -- 'S' | 'M' | 'L' 语义尺寸档位
+    grid_x          INTEGER NOT NULL,
+    grid_y          INTEGER NOT NULL,
+    grid_w          INTEGER NOT NULL,
+    grid_h          INTEGER NOT NULL,
+    priority_score  REAL NOT NULL DEFAULT 0.5,
+    user_prompt     TEXT,                      -- 若由用户一句话生成，保留原始意图便于微调
+    capabilities_json TEXT NOT NULL DEFAULT '{"subscriptions":[],"actions":[],"storage":false}', -- 统一能力声明（订阅/动作/存储单一真源）
+    state_json      TEXT NOT NULL DEFAULT '{}',-- 组件私有持久化状态 JSON（如 quick_note / 沙箱 storage）
+    spec_json       TEXT,                      -- Schema 模式配置 JSON（SchemaSpec）
+    sandbox_bundle  TEXT,                      -- Sandbox 模式元数据与自包含 HTML/CSS/JS JSON（SandboxMetadata）
+    version         INTEGER NOT NULL DEFAULT 1,
+    created_at      INTEGER NOT NULL,
+    updated_at      INTEGER NOT NULL,
+    last_interacted_at INTEGER NOT NULL
+);
+
+-- 4. 工作流上下文摘要快照（供简报组件与规划器复用）
+CREATE TABLE context_snapshots (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    summary_text    TEXT NOT NULL,
+    workstreams_json TEXT NOT NULL,            -- 聚类出的当前主要事项
+    model_used      TEXT NOT NULL,
+    created_at      INTEGER NOT NULL
+);
+```
+
+---
+
+## 6. 双模型 LLM Gateway 与规划引擎
+
+### 6.1 统一 Provider 抽象
+
+```swift
+enum LLMTaskKind {
+    case contextSummarize     // 活动聚类与简报摘要（高频、偏向隐私与低成本）
+    case layoutPlan           // 决定未锁定区域应增删/排序哪些组件
+    case widgetSchemaGen      // 生成/修改声明式 Schema 组件
+    case widgetSandboxCodeGen // 生成/修改自定义 HTML/CSS/JS 沙箱微组件
+}
+
+protocol LLMProvider: Sendable {
+    var id: String { get }
+    func complete(_ request: LLMRequest) async throws -> LLMResponse
+    func healthCheck() async -> ProviderHealth
+}
+```
+
+#### 两个原生 Provider 实现（V1）：
+1. **`GeminiProvider`（Google AI Studio）**：
+   - Endpoint：`https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
+   - API Key 从 macOS Keychain 动态读取，通过 `x-goog-api-key` 请求头传递；
+   - 对规划与 Schema 生成任务启用 Structured Outputs（`responseMimeType: "application/json"` + `responseSchema`），大幅降低 JSON 解析失败率；
+   - 支持配置双档模型：快速轻量模型（如 `gemini-2.5-flash` 用于摘要/规划）+ 高质量生成模型（如 `gemini-2.5-pro` 或用户自选模型用于复杂微组件生成）。
+2. **`LocalLLMProvider`（本地模型）**：
+   - 支持两种标准协议切换：
+     - **Ollama 原生接口**（`POST http://127.0.0.1:11434/api/chat`，支持 `format: json`）
+     - **OpenAI 兼容本地端点**（`POST http://127.0.0.1:<port>/v1/chat/completions`，无缝兼容 **LM Studio / MLX-LM Server / llama.cpp**）
+   - 自动检测本地服务在线状态与可用模型列表。
+
+### 6.2 任务路由与降级策略
+
+| 任务类型 | `hybrid`（默认混合） | `local_only` | `cloud_only` | 异常降级策略 |
+| :--- | :--- | :--- | :--- | :--- |
+| `contextSummarize` | Local（优先） | Local | Gemini Flash | Local 不可用时，若允许外发则切 Gemini Flash，否则沿用规则引擎摘要 |
+| `layoutPlan` | Gemini Flash（或 Local） | Local | Gemini Flash | 网络超时/限流时降级为纯本地确定性热度排序规则 |
+| `widgetSchemaGen` | Gemini Flash | Local | Gemini Flash | 解析失败自动重试 1 次（附带 Schema 校验错误提示） |
+| `widgetSandboxCodeGen` | Gemini Pro / Flash | Local | Gemini Pro / Flash | 若静态安全审计不通过，将违规项反馈给模型自修正（最多 2 轮） |
+
+### 6.3 自动规划触发节律（低打扰、省 Token）
+`AutoPlanner` 绝不高频轮询调用大模型，仅在以下明确节点评估是否需要调整桌面：
+1. **即时触发**：用户在 Smart Prompt Bar 提交一句新需求或微调指令；
+2. **唤醒/开机触发**：系统启动或休眠超过 2 小时唤醒后，生成最新上下文简报并微调未锁定自动组件；
+3. **上下文显著变化触发**：本地规则计算发现活跃 Top 项目切换且稳定持续 ≥ 5 分钟，同时距离上次自动规划已超过冷却窗口（默认 30 分钟）。
+
+---
+
+## 7. 锚点感知自动排版引擎（Anchor-Aware Layout Solver）
+
+桌面排版采用**确定性原生算法**（不把具体像素坐标计算交给 LLM 瞎猜，LLM 只负责表达意图与建议组件大小档位如 `S / M / L`，坐标由 Solver 精准求解）。
+
+### 7.1 网格坐标系
+- 根据显示器可用区域（`screen.visibleFrame`，自动扣除顶部 Menu Bar 与 Dock 区域）及安全边距（默认 `24pt`），划分为自适应网格（例如典型 14"/16" 屏幕为 **12 列 × 8 行**，超宽屏按单元格基准尺寸 ~110pt 动态扩展）。
+- 标准组件尺寸档位：
+  - `S`：`2×2`（快捷状态/端口迷你卡/小便签）
+  - `M`：`4×2` 或 `3×3`（简报卡/收件浮岛/单项目卡）
+  - `L`：`4×4`（活跃项目舱/多列综合看板）
+
+### 7.2 求解流程（硬保障锁定契约）
+
+```text
+Step 1 [锁定锚点钉死]
+  初始化网格占用矩阵 Occupied[cols][rows] = false
+  遍历所有 locked == true 且 status == 'active' 的组件：
+    将其占用的格子全部标为 true（不可移动、不可覆盖、不可挤压）
+
+Step 2 [密度与留白预算]
+  总允许自动覆盖格子数 Budget = floor(cols * rows * maxCoverageRatio)  // 默认 maxCoverageRatio = 0.38
+  已锁定占用格子数 LockedArea = count(Occupied == true)
+  剩余可自动分配面积 RemainingBudget = max(0, Budget - LockedArea)
+
+Step 3 [视觉呼吸感权重矩阵]
+  为每个格子预计算视觉偏好分 Preference[x][y]：
+    · 左右边缘区、右上/左上角权重高（视线易扫、不遮壁纸焦点）
+    · 屏幕正中央区域权重低（仅在边缘被占满且确有必要时才考虑）
+
+Step 4 [防抖动保位 + 空位填充]
+  待放置队列 Candidates 按优先级排序：
+    1) 用户刚刚通过 Prompt 新建的组件（最高优先级）
+    2) 当前已在桌面的未锁定组件（自带 +0.15 稳定性加权，避免频繁跳动）
+    3) 本次规划新提议的自动组件
+  逐一尝试放入：
+    · 若原位置仍合法且不超预算，优先保留原位（Anti-Jitter）
+    · 否则扫描 Occupied，寻找不冲突且总 Preference 最高的合法矩形区域
+    · 若超出 RemainingBudget 或无合法空位，且该组件为未锁定，则平滑转入 status = 'archived'（历史抽屉）
+```
+
+> **体验保障**：即使桌面上锁定了很多组件导致空位紧张，用户手动发起的新需求依然可以挤出空位（必要时把最低分未锁定组件收进抽屉，但**永远不碰任何已锁定组件**；若整块屏幕连锁定组件都占满了，则给出轻量提示引导用户解锁或收纳）。
+
+---
+
+## 8. 双模式组件运行时与沙箱安全规范
+
+### 8.1 Schema 声明式组件规范（Mode A）
+高复用组件与简单定制组件优先走 Schema 模式，直接由 Web 画布内置的 React 原生质感组件库渲染：
+
+```json
+{
+  "schemaVersion": 1,
+  "template": "project_pods",
+  "config": {
+    "maxItems": 4,
+    "showGitDiff": true,
+    "showPorts": true,
+    "showITermBadge": true,
+    "actions": ["open_project_editor", "open_in_iterm2", "open_in_chrome"]
+  }
+}
+```
+组件级元信息（`title`、`sizeHint`、`locked`、`source`、`status`、`grid`）与唯一能力声明 `capabilities`（含 `subscriptions`、`actions`、`storage`）统一定义在外层 `WidgetInstance` 上（权威契约见 `shared/widget-schema/widget-spec.schema.json` 与 `capabilities.schema.json`）。除内置复合模板（`project_pods`、`dev_ports`、`context_brief`、`inbox_dock`、`quick_note`）外，还支持通用声明式积木树（`stack`、`header`、`metric`、`list`、`badge`、`progress`、`button_row`、`markdown`），满足绝大多数轻量自定义需求。
+
+### 8.2 沙箱化生成式微组件规范（Mode B）
+当用户提出创意型、特殊可视化或交互型小需求时，AI 生成自包含的 HTML/CSS/JS 微组件，由宿主画布以隔离 `iframe` 挂载：
+
+1. **浏览器级硬隔离**：
+   - `iframe` 属性严格限定为 `sandbox="allow-scripts"`（**明确不授予** `allow-same-origin`、`allow-top-navigation`、`allow-popups`、`allow-modals`）；
+   - 通过 `<meta http-equiv="Content-Security-Policy">` 锁死权限：
+     ```html
+     default-src 'none';
+     script-src 'unsafe-inline';
+     style-src 'unsafe-inline';
+     img-src data: blob:;
+     font-src data:;
+     connect-src 'none';
+     ```
+     确保组件无法发起任意外部网络请求、无法窃取宿主状态、无法访问 Cookie/LocalStorage。
+2. **统一视觉注入（Apple Liquid Glass Design Token Injection）**：
+   - 宿主在组装 `srcdoc` 时，自动在 `<head>` 注入完整的 **Apple Liquid Glass** CSS 变量体系（随原生 `theme.updated` 实时同步系统暗/亮色、强调色、壁纸明暗自适应及 `reducedTransparency` 降级态）：
+     - 材质与光影：`--sd-glass-bg`、`--sd-glass-bg-subtle`、`--sd-glass-bg-elevated`、`--sd-glass-blur`、`--sd-glass-saturate`、`--sd-glass-specular-border`、`--sd-glass-inner-glow`、`--sd-glass-shadow`
+     - 色彩与语义：`--sd-text-primary`、`--sd-text-secondary`、`--sd-accent`（同步 macOS 系统强调色）、`--sd-success`、`--sd-warning`、`--sd-danger`
+     - 几何与字体：`--sd-radius-outer`、`--sd-radius-inner`、`--sd-radius-pill`、`--sd-font-sans`（SF Pro）、`--sd-font-mono`（SF Mono）
+   - 同时注入基础排版 reset 与 `.sd-glass-card` / `.sd-glass-pill` / `.sd-glass-inset` 玻璃工具类，确保 AI 生成的任意微组件与原生组件视觉高度一致。
+3. **受控微组件 SDK（`window.SmartDesktop`）**：
+   - 宿主注入一段极轻的桥接脚手架，基于 `postMessage` 与外层画布通信；
+   - 外层画布与原生侧双重校验该组件的 `capabilities` 白名单：
+     - **只读数据订阅**：`SmartDesktop.subscribe("projects.recent", cb)`（仅能订阅声明过的只读主题：`projects.recent`、`ports.listening`、`inbox.recent`、`context.brief`、`chrome.recent`、`system.time`）；
+     - **组件私有状态持久化**：`SmartDesktop.storage.get() / set(data)`（仅限该组件自身 ID 的小容量 JSON，例如便签文字、勾选状态，存回 SQLite）；
+     - **白名单动作触发**：`SmartDesktop.action(type, payload)`。
+
+### 8.3 安全动作执行器白名单（`SafeActionExecutor`）
+原生侧仅允许执行预定义的强类型安全动作，所有路径参数均做规范化与越界校验：
+
+| Action Type | 行为说明 | 安全边界 |
+| :--- | :--- | :--- |
+| `open_project_editor` | 使用默认/指定 IDE 打开项目目录 | 仅限已授权工作区下的合法目录 |
+| `open_in_iterm2` | AppleScript 查找 iTerm2 中已位于该路径的 Tab 并激活；若不存在则新建 Tab 并 `cd` 进入 | 路径经安全转义，不拼接用户/AI 提供的任意额外命令 |
+| `open_in_chrome` | 查找 Chrome 中是否已打开同 URL（或同 localhost 端口）的 Tab 并激活，否则新建打开 | 仅允许 `http://` 与 `https://` 协议，禁止 `file://` / `javascript:` |
+| `reveal_in_finder` | 调用 `NSWorkspace.shared.activateFileViewerSelecting(...)` 定位文件 | 仅限授权目录内存在的文件 |
+| `quick_look_file` | 唤起系统 Quick Look 预览下载/截图文件 | 只读预览，无修改权限 |
+| `copy_text` | 将内容（如 URL、文件路径、命令文本）写入系统剪贴板 | 纯写入剪贴板，不自动执行 |
+
+> **红线**：V1 严禁暴露任意 `run_shell` 动作给 AI 生成的小组件。即便用户要做一个“常用命令快捷卡”，默认点击行为也是「复制到剪贴板」或「粘贴到 iTerm2 输入框但不自动回车（或经用户显式勾选确认）」，彻底杜绝 Prompt 注入风险。
+
+---
+
+## 9. 推荐仓库目录结构与构建流
+
+> **完整企业级目录规划、模块依赖红线、Agent 快速定位索引、代码注释与常数规范及五层测试体系**，详见单一事实源文档：[03-code-structure-and-standards.md](./03-code-structure-and-standards.md)。
+
+**顶层模块划分摘要**：
+- `docs/`：产品方案、技术架构、代码规范、ADR 决策与排障手册
+- `shared/`：Native 与 Web 共享的 Bridge 协议与 Widget JSON Schema 契约（零运行时依赖）
+- `macos/`：SwiftPM 模块化原生工程（拆分为 `SmartDesktopCore`、`SmartDesktopLLM`、`SmartDesktopCollectors`、`SmartDesktopActions` 与薄 UI 外壳 `SmartDesktopApp`）
+- `canvas/`：React + TS + Tailwind + Vite Web 画布与双模式组件运行时
+- `tests/`：跨端契约测试、业务 E2E、可视化验收基线与手动触发的独立压力测试套件
+- `scripts/`：联调、规范巡检、快速测试、E2E/视觉验收、手动压测与发布打包脚本
+
+**开发与打包流**：
+- **开发态**：通过 `./scripts/dev.sh` 启动 `canvas/` Vite Dev Server（支持 HMR），macOS Debug 构建通过环境变量直连 `localhost` 调试画布，同时原生侧调试采集器与窗口层；
+- **发布态**：通过 `./scripts/build-release.sh` 编译 `canvas/` 静态产物并嵌入 `SmartDesktop.app/Contents/Resources/canvas/`，由 `WKURLSchemeHandler` 直接以 `smartdesktop://app/index.html` 加载运行。
+
+---
+
+## 10. 分阶段工程里程碑（MVP 实施顺序）
+
+| 阶段 | 核心交付物 | 可验证验收标准 |
+| :--- | :--- | :--- |
+| **M0：原生桌面壳与通信骨架** | macOS 透明桌面层窗口、空白区精准点击穿透、全局热键 HUD 切换、菜单栏图标、Native↔Web 双向 Bridge | 在桌面上放一张测试卡片：点卡片有响应，点桌面空白处可正常操作 Finder；全屏应用下按热键秒呼出 HUD，按 Esc 秒退回底层 |
+| **M1：本地采集器与核心 Schema 组件** | SQLite 存储、`ProjectGitCollector`、`DevPortCollector`、`InboxCollector`、`SafeActionExecutor`（iTerm2 / Chrome / 编辑器）及 4 个内置 Schema 组件 | 真实展示本机活跃 Git 项目与运行端口；点击一键跳转到 iTerm2 对应 Tab 或 Chrome 对应端口；支持拖拽、锁定、解锁、收纳与恢复 |
+| **M2：双模型网关 + 一句话造小组件** | Keychain 安全存 Key、`GeminiProvider` + `LocalLLMProvider`、Smart Prompt Bar、沙箱微组件宿主、Anchor-Aware 排版求解器 | 输入一句小需求（如监控端口/便签/自定义卡片），几秒内绕开已锁定组件自动落位桌面；锁定后多次重排/新增绝不被移动、修改或删除 |
+| **M3：全自动上下文调度与打磨** | 活动聚类引擎、上下文简报自动生成、热度衰减与自动归档抽屉、防抖动策略、Chrome 标签关联（可选开关）、暗/亮色毛玻璃视觉精调 | 连续日常使用一天，桌面随工作流静默流动更新、低资源占用、不干扰全屏开发、锁定组件稳如磐石 |
