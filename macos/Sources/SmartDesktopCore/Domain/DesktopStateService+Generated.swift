@@ -31,6 +31,7 @@ extension DesktopStateService {
         var placed = widget
         placed.grid = resolution.rect
         placed.status = .active
+        placed.locked = false
         placed.updatedAt = timestampMs
         placed.lastInteractedAt = timestampMs
         placed.version = max(CoreConstants.generatedWidgetInitialVersion, widget.version)

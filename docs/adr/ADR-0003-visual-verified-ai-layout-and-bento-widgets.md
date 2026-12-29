@@ -47,28 +47,37 @@
      - `ready`：已择优提交最高分布局并展示最终视觉综合评分（如 `"桌面布局已优化（视觉评分 92/100）"`）；
      - `error`：透传强类型 `BridgeErrorCode` 与中文可操作提示。
 
-### 3.2 锁定契约（Lock Contract）与用户显式全桌重排语义
+### 3.2 锁定契约（Lock Contract）与 `applyAILayout` 语义
 
-| 触发场景 | `locked == true` 锚点行为 | `locked` 标记是否保留 | 内容/状态变更权限 |
+**核心产品不变量：「由 AI 放置的小组件，默认不锁定（`locked: false`）」**。
+首次系统默认种入的组件、AI 新建落位的组件一律默认不锁定（`locked: false`）；仅当用户手动拖拽移动、调整尺寸或显式右键锁定时，组件才进入 `locked: true`（用户锚点）。
+
+| 触发场景 | `locked == true` 锚点行为 | 落位后 `locked` 状态 | 内容 / 状态变更权限 |
 | :--- | :--- | :--- | :--- |
-| 后台 `AutoPlanner` 自动规划 | **绝对不可移动、不可修改、不可归档** | 100% 保留 | 仅允许操作未锁定组件 |
-| 用户默认 AI 排版（未指明重排全桌，且存在未锁定组件） | **绝对不可移动**，作为固定锚点钉死，仅重排未锁定组件绕锁对齐 | 100% 保留 | 严禁篡改任意组件内容与状态 |
-| **用户显式全桌重排**（明确要求重排「整个桌面/全部组件」，或当前全部活跃组件均为 `locked == true` 而用户显式发起排布指令） | 允许重排**全部活跃组件**的 `grid` 坐标以达成整体 Bento 美学对齐 | **完整保留每个组件原有的 `locked` 标记不变**（原锁定者在落位新坐标后依然为 `locked == true`） | 仅调整 `grid` 坐标并递增变更项 `version`/`updatedAt`，绝不修改 `title`/`spec`/`sandbox`/`capabilities`/`state`，亦不静默删除组件 |
+| 首次系统默认种入 / AI 新建落位 | 新组件自动绕开既有锁定锚点落位，不触碰已有锚点 | 新种入 / 新建落位组件一律默认 **`locked: false`**（仅用户后续手动拖拽/缩放或右键锁定后才变为 `true`） | 严禁篡改其他组件内容与状态 |
+| 后台 `AutoPlanner` 自动规划 | **绝对不可移动、不可修改、不可归档** | 100% 保持原 `locked == true` | 仅允许操作未锁定组件 |
+| 用户默认 AI 排版（`allowMovingLocked: false`，未指明重排全桌且存在未锁定组件） | **严格 100% 保护全部 `locked == true` 锚点绝不移动**，仅重排未锁定组件绕锁对齐 | 全部已锁定锚点 100% 保持 **`locked == true`**；被 AI 重排的未锁定组件保持 `locked: false` | 严禁篡改任意组件内容、私有 `state` 与 `userPrompt` |
+| **用户显式全桌重排**（`allowMovingLocked: true`，仅用户明确要求重排「整个桌面/全部组件」，或当前全部活跃组件均已锁定时触发） | 允许将全部活跃组件交由 AI 重新放置以达成整体 Bento 美学对齐 | **凡由 AI 重新放置的组件默认置为 `locked: false`**（交由用户后续按需重新锁定） | 仅调整 `grid` 坐标（及变更项的 `sizeHint`/`version`/`updatedAt` 与锁态复位），**内容（`title`/`spec`/`sandbox`/`capabilities`）、私有 `state` 与 `userPrompt` 保持 100% 不变**，亦不静默删除组件 |
 
-> **内核层硬守卫**：`SnapshotStoring` 新增原子提交接口 `applyAILayout(placements:allowMovingLocked:updatedAtMs:)`。当 `allowMovingLocked == false` 时，存储层强制忽略任何指向 `locked == true` 组件的坐标变更；无论 `allowMovingLocked` 为何值，均严格保持所有组件原有 `locked` 布尔值与内容字段不变。
+> **内核层硬守卫（`SnapshotStoring.applyAILayout(placements:allowMovingLocked:updatedAtMs:)`）**：
+> - `allowMovingLocked == false`：存储层严格 100% 保护全部 `locked == true` 锚点绝不移动且保持 `locked == true`，强制忽略任何指向锁定锚点的坐标变更。
+> - `allowMovingLocked == true`：将组件交由 AI 重新放置后，凡由 AI 放置的组件默认置为 `locked: false`（交由用户后续按需锁定）。
+> - 无论 `allowMovingLocked` 为何值，均严格保持所有组件的内容、私有 `state` 与 `userPrompt` 100% 不变，绝不静默删除组件。
 
 ### 3.3 4-4-4 黄金 Bento 基准布局（12×8 网格）
 
 作为离线默认态、契约权威夹具（`shared/fixtures/desktop-snapshot.fixture.json`）与 AI 排版的黄金参考基准，5 个核心组件在 `12×8` 网格（`maxCoverageRatio: 0.38`，预算上限 36 格）上形成**左 4 列 — 中 4 列纯呼吸留白 — 右 4 列**无锯齿 Bento 结构（总计 `12 + 8 + 8 + 4 + 4 = 36` 格 = `37.5% ≤ 38%`，零重叠）：
 
-| 组件 ID | 网格坐标 `(x, y, w, h)` | 语义档位 | 锁定状态 | 轨道角色 |
+| 组件 ID | 网格坐标 `(x, y, w, h)` | 语义档位 | 首次种入默认锁态 | 轨道角色 |
 | :--- | :--- | :--- | :--- | :--- |
-| `w-project-pods` | `(0, 0, 4, 3)` | `L` | `true` | 左轨主卡片（占列 `0..3`、行 `0..2`） |
+| `w-project-pods` | `(0, 0, 4, 3)` | `L` | `false` | 左轨主卡片（占列 `0..3`、行 `0..2`） |
 | `w-context-brief` | `(0, 3, 4, 2)` | `M` | `false` | 左轨无缝衔接卡（占列 `0..3`、行 `3..4`，左右沿与主卡 100% 齐平） |
 | *中央壁纸展示带* | *列 `4..7`，行 `0..7`* | — | — | **4 整列无遮挡中央视觉呼吸区** |
 | `w-dev-ports` | `(8, 0, 4, 2)` | `M` | `false` | 右轨顶部宽卡（占列 `8..11`、行 `0..1`） |
 | `w-inbox-dock` | `(8, 2, 2, 2)` | `S` | `false` | 右轨左半双拼小卡（占列 `8..9`、行 `2..3`，左沿对齐 `x=8`） |
-| `w-quick-note` | `(10, 2, 2, 2)` | `S` | `true` | 右轨右半双拼小卡（占列 `10..11`、行 `2..3`，右沿对齐 `x=12`） |
+| `w-quick-note` | `(10, 2, 2, 2)` | `S` | `false` | 右轨右半双拼小卡（占列 `10..11`、行 `2..3`，右沿对齐 `x=12`） |
+
+> 注：首次系统默认种入的 5 个组件全员遵循 §3.2 不变量默认为 `locked: false`；契约夹具 `shared/fixtures/desktop-snapshot.fixture.json` 中保留 `w-project-pods` 与 `w-quick-note` 为 `locked: true`，仅用作覆盖混合锁态的协议校验与 UI 渲染样例。
 
 ### 3.4 双层可视化验证架构（严格遵守模块单向依赖红线）
 
@@ -155,7 +164,7 @@ flowchart LR
    - `LayoutAestheticEvaluator` 纯领域计算 5 维 100 分（强类型输入，零冗余防御分支）；
    - `OffscreenVisualVerifier` 加载真实画布并注入候选 `StateSnapshot` → **【信任边界 3】`OffscreenVisualVerifier` JS 回包解码处**一次性校验 DOM 体检 JSON 转为强类型 `[DOMVisualIssue]`，并同步截取 PNG；
    - `LLMGateway`（`.visualReview` + `LLMImageAttachment`）返回 Vision 审校 JSON → **【信任边界 4】`AILayoutDesignService` 视觉解析处**一次性解码并将评分约束在 `0...100`，生成强类型 `VisualCritiqueResult`（纯文本/离线时平滑降级）。
-5. **落盘与回传**：择优后调用 `SnapshotStoring.applyAILayout` 原子写入 SQLite（保留所有原 `locked` 标记，仅递增坐标变更项的 `version` 与 `updatedAt` Unix 毫秒时间戳），写入 `DiagnosticsRecorder.recordVisualReview`，最后以 `WidgetSubmitPromptResult(widgetId: "layout-plan", snapshot: authoritativeSnapshot)` 返回 Web 画布，画布更新网格并经 `canvas.updateHitRegions` 同步原生 `NSGlassEffectView` 底座位置。
+5. **落盘与回传**：择优后调用 `SnapshotStoring.applyAILayout` 原子写入 SQLite（`allowMovingLocked: false` 时 100% 保护原 `locked == true` 锚点不动且锁态不变；`allowMovingLocked: true` 时凡由 AI 重新放置的组件默认置为 `locked: false`；所有组件内容、私有 `state` 与 `userPrompt` 保持 100% 不变，仅递增变更项的 `version` 与 `updatedAt` Unix 毫秒时间戳），写入 `DiagnosticsRecorder.recordVisualReview`，最后以 `WidgetSubmitPromptResult(widgetId: "layout-plan", snapshot: authoritativeSnapshot)` 返回 Web 画布，画布更新网格并经 `canvas.updateHitRegions` 同步原生 `NSGlassEffectView` 底座位置。
 
 ### 4.2 关键一致性核查结论
 - **零死字段与零单位错配**：网格统一整型 `GridRect`，时间戳统一 `Int64` Unix 毫秒（`TimestampMs`），DOM 物理像素检测严格封装在 `OffscreenVisualVerifier` 内部不跨层混用。

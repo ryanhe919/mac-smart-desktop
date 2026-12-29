@@ -332,7 +332,7 @@ export function submitMockPrompt(
   const requestId = `${BRIDGE_CONSTANTS.MOCK_PROMPT_REQUEST_ID_PREFIX}${sequence}`;
   const requestedTarget = params.targetWidgetId ?? null;
   if (params.targetWidgetId === undefined && isMockLayoutBeautifyPrompt(trimmed)) {
-    return executeMockLayoutBeautify(snapshot, requestId, emit, Date.now());
+    return executeMockLayoutBeautify(snapshot, trimmed, requestId, emit, Date.now());
   }
   publishPlannerStatus(snapshot, emit, {
     state: "thinking",

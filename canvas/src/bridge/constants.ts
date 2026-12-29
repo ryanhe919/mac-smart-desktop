@@ -162,6 +162,20 @@ export const MOCK_LAYOUT_BEAUTIFY_KEYWORDS = [
   "bento",
 ] as const; // 命中任意关键词且未指定单组件目标时 Mock 路由至 4-4-4 Bento 美化闭环
 
+/** Mock 识别需解锁并全桌重排所有活跃组件（含已锁定锚点）的关键词集合。 */
+export const MOCK_FULL_DESKTOP_KEYWORDS = [
+  "整个桌面",
+  "全部",
+  "所有",
+  "整体",
+  "全部重排",
+  "全桌",
+  "all widgets",
+  "entire desktop",
+  "whole desktop",
+  "rearrange all",
+] as const; // 与原生 fullDesktopMoveLockedKeywords 对齐，命中或全员锁定时触发全桌 AI 放置并解锁
+
 /** 五大内置模板在 12x8 网格中的 4-4-4 黄金 Bento 基准坐标表。 */
 export const MOCK_BENTO_TEMPLATE_SLOTS = {
   project_pods: { x: 0, y: 0, w: 4, h: 3 }, // 左轨主卡活跃项目舱黄金坐标

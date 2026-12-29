@@ -3,7 +3,7 @@ import Foundation
 
 /// 为 LayoutSolver 扩展面向 AI 桌面布局提交的单一边界坐标校验与原子更新辅助能力。
 extension LayoutSolver {
-    /// 在唯一边界校验全部目标坐标合法且最终活跃组件零重叠，同时严守锁定保留规则。
+    /// 在唯一边界校验全部目标坐标合法且最终活跃组件零重叠，同时严守未授权锁定锚点保护规则。
     public static func applyValidatedPlacements(
         placements: [String: GridRect],
         to activeWidgets: [WidgetInstance],
@@ -34,7 +34,7 @@ extension LayoutSolver {
         return (updated, changed)
     }
 
-    /// 按锁定权限规则生成单个组件应用新坐标后的副本并保持内容与锁态不变。
+    /// 按锁定权限规则应用 AI 目标坐标，且凡由 AI 放置的组件统一置为未锁定状态。
     private static func resolveUpdatedWidget(
         _ widget: WidgetInstance,
         placements: [String: GridRect],
@@ -44,12 +44,17 @@ extension LayoutSolver {
         if widget.locked && !allowMovingLocked {
             return widget
         }
-        guard let targetRect = placements[widget.id], targetRect != widget.grid else {
+        guard let targetRect = placements[widget.id] else {
+            return widget
+        }
+        let shouldUnlock = widget.locked
+        guard targetRect != widget.grid || shouldUnlock else {
             return widget
         }
         var updated = widget
         updated.grid = targetRect
         updated.sizeHint = inferredSizeHint(for: targetRect)
+        updated.locked = false
         updated.updatedAt = updatedAtMs
         updated.version += 1
         return updated

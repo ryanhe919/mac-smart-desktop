@@ -169,7 +169,7 @@ public final class M0SnapshotStore: SnapshotStoring {
         return try updateExistingGeneratedWidget(widget, timestampMs: timestampMs)
     }
 
-    /// 原子校验并应用 AI 布局坐标变更，严格遵循锁定契约并保留既有内容与用户提示词。
+    /// 原子校验并应用 AI 布局坐标变更，保护未授权锁定锚点并将 AI 放置组件默认置为未锁定。
     public func applyAILayout(
         placements: [String: GridRect],
         allowMovingLocked: Bool,
@@ -206,6 +206,7 @@ public final class M0SnapshotStore: SnapshotStoring {
         var placed = widget
         placed.grid = resolution.rect
         placed.status = .active
+        placed.locked = false
         placed.updatedAt = timestampMs
         placed.lastInteractedAt = timestampMs
         placed.version = max(CoreConstants.generatedWidgetInitialVersion, widget.version)

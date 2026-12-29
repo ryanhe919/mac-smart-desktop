@@ -73,7 +73,7 @@ extension M0SnapshotStore {
             title: M0SeedConstants.projectsWidgetTitle,
             source: .auto,
             status: .active,
-            locked: true,
+            locked: false,
             sizeHint: .large,
             grid: grid,
             priorityScore: M0SeedConstants.projectsPriorityScore,

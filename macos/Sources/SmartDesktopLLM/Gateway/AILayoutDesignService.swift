@@ -33,7 +33,7 @@ public final class AILayoutDesignService: Sendable {
         self.clock = clock
     }
 
-    /// 判定当前自然语言布局指令是否允许移动已锁定锚点并完整保留其原有锁定标记。
+    /// 判定当前自然语言布局指令是否允许重排已锁定组件。
     public func shouldAllowMovingLocked(prompt: String, activeWidgets: [WidgetInstance]) -> Bool {
         guard !activeWidgets.isEmpty else {
             return false

@@ -29,7 +29,7 @@ extension DesktopStateService {
         return snapshot
     }
 
-    /// 原子校验并持久化 AI 布局坐标变更至 SQLite，完整保留既有锁定标记、内容与用户提示词。
+    /// 原子校验并持久化 AI 布局坐标变更至 SQLite，保护未授权锁定锚点并将 AI 放置组件默认置为未锁定。
     @discardableResult
     public func applyAILayout(
         placements: [String: GridRect],

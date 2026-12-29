@@ -65,7 +65,7 @@ extension DesktopStateService {
         ]
     }
 
-    /// 构造默认锁定的活跃项目舱小组件实例。
+    /// 构造默认不锁定的活跃项目舱小组件实例。
     private static func makeProjectPodsWidget(timestampMs: Int64) -> WidgetInstance {
         let config = ProjectPodsConfig(
             maxItems: M1SeedConstants.projectPodsMaxItems,
@@ -85,7 +85,7 @@ extension DesktopStateService {
             title: M1SeedConstants.projectPodsTitle,
             source: .auto,
             status: .active,
-            locked: true,
+            locked: false,
             sizeHint: .large,
             grid: rect,
             priorityScore: M1SeedConstants.projectPodsPriority,
@@ -216,7 +216,7 @@ extension DesktopStateService {
         )
     }
 
-    /// 构造默认锁定的调试命令速记便签小组件实例。
+    /// 构造默认不锁定的调试命令速记便签小组件实例。
     private static func makeQuickNoteWidget(timestampMs: Int64) -> WidgetInstance {
         let config = QuickNoteConfig(
             placeholder: M1SeedConstants.quickNotePlaceholder,
@@ -234,7 +234,7 @@ extension DesktopStateService {
             title: M1SeedConstants.quickNoteTitle,
             source: .userPrompt,
             status: .active,
-            locked: true,
+            locked: false,
             sizeHint: .small,
             grid: rect,
             priorityScore: M1SeedConstants.quickNotePriority,

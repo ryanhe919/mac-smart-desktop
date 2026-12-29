@@ -4,6 +4,7 @@ import {
   BRIDGE_CONSTANTS,
   BRIDGE_EVENT_TOPICS,
   MOCK_BENTO_TEMPLATE_SLOTS,
+  MOCK_FULL_DESKTOP_KEYWORDS,
   MOCK_LAYOUT_BEAUTIFY_KEYWORDS,
 } from "./constants";
 import type {
@@ -25,6 +26,18 @@ export type LayoutPlannerEmitter = (
 export function isMockLayoutBeautifyPrompt(prompt: string): boolean {
   const lowered = prompt.toLowerCase();
   return MOCK_LAYOUT_BEAUTIFY_KEYWORDS.some((keyword) => lowered.includes(keyword));
+}
+
+/** 判断当前布局指令是否属于全桌重排或全员已锁定场景，从而允许 AI 放置并解除锁定。 */
+function shouldMockAllowMovingLocked(prompt: string, widgets: readonly WidgetInstance[]): boolean {
+  if (widgets.length === 0) {
+    return false;
+  }
+  if (widgets.every((item) => item.locked)) {
+    return true;
+  }
+  const lowered = prompt.toLowerCase();
+  return MOCK_FULL_DESKTOP_KEYWORDS.some((keyword) => lowered.includes(keyword));
 }
 
 /** 同步更新快照并向监听方发射整桌布局美化阶段状态事件。 */
@@ -91,28 +104,39 @@ function allocateBentoSlot(
   return findNearestFreeRect(preferredX, 0, w, h, grid, occupied) ?? widget.grid;
 }
 
-/** 保持全部组件原有 locked 标记不变的前提下将活跃组件对齐整理为 4-4-4 黄金 Bento 布局。 */
-function arrangeWidgetsIntoBentoGrid(snapshot: StateSnapshot, now: TimestampMs): void {
-  const occupied: GridRect[] = [];
-  const ordered = [...snapshot.widgets].sort((a, b) => {
+/** 按全桌或局部整理规则将可移动组件对齐至 4-4-4 Bento 布局，凡由 AI 放置的组件统一置为未锁定。 */
+function arrangeWidgetsIntoBentoGrid(
+  snapshot: StateSnapshot,
+  allowMovingLocked: boolean,
+  now: TimestampMs,
+): void {
+  const fixed = allowMovingLocked ? [] : snapshot.widgets.filter((item) => item.locked);
+  const occupied: GridRect[] = fixed.map((item) => item.grid);
+  const movable = (
+    allowMovingLocked ? [...snapshot.widgets] : snapshot.widgets.filter((item) => !item.locked)
+  ).sort((a, b) => {
     const aHasCanonical = resolveCanonicalBentoSlot(a) !== null ? 0 : 1;
     const bHasCanonical = resolveCanonicalBentoSlot(b) !== null ? 0 : 1;
     return aHasCanonical - bHasCanonical || b.priorityScore - a.priorityScore;
   });
-  for (const widget of ordered) {
+  for (const widget of movable) {
     const nextGrid = allocateBentoSlot(widget, snapshot.grid, occupied);
     occupied.push(nextGrid);
-    if (!areGridRectsEqual(widget.grid, nextGrid)) {
+    const gridChanged = !areGridRectsEqual(widget.grid, nextGrid);
+    const shouldUnlock = widget.locked;
+    if (gridChanged || shouldUnlock) {
       widget.grid = nextGrid;
+      widget.locked = false;
       widget.version += 1;
       widget.updatedAt = now;
     }
   }
 }
 
-/** 执行 Mock 模式整桌 4-4-4 Bento 美化重排并依序推送四阶段可视化审校状态。 */
+/** 执行 Mock 模式 4-4-4 Bento 美化重排并依序推送四阶段可视化审校状态。 */
 export function executeMockLayoutBeautify(
   snapshot: StateSnapshot,
+  prompt: string,
   requestId: string,
   emit: LayoutPlannerEmitter,
   now: TimestampMs,
@@ -132,7 +156,8 @@ export function executeMockLayoutBeautify(
     "generating",
     BRIDGE_CONSTANTS.MOCK_LAYOUT_REFINING_MSG,
   );
-  arrangeWidgetsIntoBentoGrid(snapshot, now);
+  const allowMovingLocked = shouldMockAllowMovingLocked(prompt, snapshot.widgets);
+  arrangeWidgetsIntoBentoGrid(snapshot, allowMovingLocked, now);
   snapshot.generatedAt = now;
   emitLayoutStage(snapshot, emit, requestId, "ready", BRIDGE_CONSTANTS.MOCK_LAYOUT_READY_MSG);
   return {
