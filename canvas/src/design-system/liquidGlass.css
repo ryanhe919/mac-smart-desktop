@@ -1,0 +1,254 @@
+/* 定义 SmartDesktop Apple Liquid Glass 三层玻璃材质、镜面描边、排版与无障碍降级样式。 */
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark light;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: var(--sd-font-sans);
+  color: var(--sd-text-primary);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  user-select: none;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.sd-mono-tabular {
+  font-family: var(--sd-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-glass-card {
+  position: relative;
+  border-radius: var(--sd-radius-outer);
+  color: var(--sd-text-primary);
+  transition: transform 260ms cubic-bezier(0.2, 1.06, 0.32, 1), opacity 200ms
+    cubic-bezier(0.4, 0, 1, 1);
+}
+
+.sd-glass-card::before,
+.sd-glass-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--sd-specular-gradient);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.sd-glass-subtle {
+  --sd-specular-gradient: var(--sd-rt-subtle-specular);
+  background: var(--sd-glass-bg-subtle);
+  backdrop-filter: var(--sd-rt-subtle-backdrop);
+  -webkit-backdrop-filter: var(--sd-rt-subtle-backdrop);
+  box-shadow: var(--sd-rt-subtle-inner-glow), var(--sd-rt-subtle-shadow);
+}
+
+.sd-glass-regular {
+  --sd-specular-gradient: var(--sd-rt-regular-specular);
+  background: var(--sd-glass-bg);
+  backdrop-filter: var(--sd-rt-regular-backdrop);
+  -webkit-backdrop-filter: var(--sd-rt-regular-backdrop);
+  box-shadow: var(--sd-glass-inner-glow), var(--sd-glass-shadow);
+}
+
+.sd-glass-pill {
+  position: relative;
+  --sd-specular-gradient: var(--sd-rt-pill-specular);
+  border-radius: var(--sd-radius-pill);
+  background: var(--sd-glass-bg-elevated);
+  backdrop-filter: var(--sd-rt-pill-backdrop);
+  -webkit-backdrop-filter: var(--sd-rt-pill-backdrop);
+  box-shadow: var(--sd-rt-pill-inner-glow), var(--sd-rt-pill-shadow);
+  color: var(--sd-text-primary);
+  transition: transform 80ms ease-out, opacity 150ms cubic-bezier(0.22, 1.08, 0.36, 1);
+}
+
+.sd-glass-pill--interactive {
+  cursor: pointer;
+  border: none;
+  outline: none;
+}
+
+.sd-glass-pill--interactive:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.sd-glass-pill--interactive:focus-visible,
+.sd-focus-ring:focus-visible {
+  outline: 2px solid var(--sd-accent);
+  outline-offset: 2px;
+}
+
+.sd-glass-inset {
+  border-radius: var(--sd-radius-inner);
+  background: var(--sd-rt-inset-bg);
+  border: 1px solid var(--sd-rt-inset-border);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: background-color 120ms ease-out;
+}
+
+.sd-glass-inset--interactive:hover {
+  background: var(--sd-rt-inset-bg-hover);
+}
+
+.sd-glass-card .sd-glass-pill,
+.sd-glass-card .sd-glass-inset,
+.sd-glass-card .sd-glass-card,
+.sd-glass-pill .sd-glass-pill {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.sd-glass-card
+  .sd-glass-pill:not(.sd-pill-accent-solid):not(.sd-pill-accent-tint):not(
+    .sd-pill-success-tint
+  ):not(.sd-pill-warning-tint):not(.sd-pill-danger-tint),
+.sd-glass-pill
+  .sd-glass-pill:not(.sd-pill-accent-solid):not(.sd-pill-accent-tint):not(
+    .sd-pill-success-tint
+  ):not(.sd-pill-warning-tint):not(.sd-pill-danger-tint) {
+  background: var(--sd-rt-inset-bg);
+}
+
+.sd-glass-card .sd-glass-pill,
+.sd-glass-pill .sd-glass-pill {
+  box-shadow: none;
+}
+
+.sd-glass-card .sd-glass-pill:hover:not(:disabled):not(.sd-pill-accent-solid),
+.sd-glass-pill .sd-glass-pill:hover:not(:disabled):not(.sd-pill-accent-solid) {
+  background: var(--sd-rt-inset-bg-hover);
+}
+
+.sd-hud-backdrop {
+  background: var(--sd-rt-hud-scrim-bg);
+  backdrop-filter: var(--sd-rt-hud-scrim-backdrop);
+  -webkit-backdrop-filter: var(--sd-rt-hud-scrim-backdrop);
+  transition: opacity 150ms cubic-bezier(0.22, 1.08, 0.36, 1);
+}
+
+.sd-hud-backdrop--exiting {
+  transition: opacity 130ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sd-hud-bar {
+  transition: opacity 150ms cubic-bezier(0.22, 1.08, 0.36, 1), transform 150ms
+    cubic-bezier(0.22, 1.08, 0.36, 1);
+}
+
+.sd-hud-bar--hidden {
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+  pointer-events: none;
+  transition: opacity 130ms cubic-bezier(0.4, 0, 0.2, 1), transform 130ms
+    cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sd-hud-bar--visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.sd-pill-accent-solid {
+  background: var(--sd-accent);
+  color: var(--sd-rt-accent-ink);
+}
+
+.sd-pill-accent-tint {
+  background: color-mix(in srgb, var(--sd-accent) 16%, transparent);
+  color: var(--sd-text-primary);
+}
+
+.sd-pill-success-tint {
+  background: color-mix(in srgb, var(--sd-success) 14%, transparent);
+  color: var(--sd-text-primary);
+}
+
+.sd-pill-warning-tint {
+  background: color-mix(in srgb, var(--sd-warning) 14%, transparent);
+  color: var(--sd-text-primary);
+}
+
+.sd-pill-danger-tint {
+  background: color-mix(in srgb, var(--sd-danger) 14%, transparent);
+  color: var(--sd-text-primary);
+}
+
+.sd-text-primary {
+  color: var(--sd-text-primary);
+}
+
+.sd-text-secondary {
+  color: var(--sd-text-secondary);
+}
+
+.sd-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+[data-reduced-transparency="true"] .sd-glass-subtle,
+[data-reduced-transparency="true"] .sd-glass-regular,
+[data-reduced-transparency="true"] .sd-glass-pill,
+[data-reduced-transparency="true"] .sd-hud-backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-reduced-motion="true"] .sd-glass-card,
+[data-reduced-motion="true"] .sd-glass-pill,
+[data-reduced-motion="true"] .sd-hud-backdrop,
+[data-reduced-motion="true"] .sd-hud-bar {
+  transition: opacity 120ms linear;
+}
+
+[data-reduced-motion="true"] .sd-hud-bar--hidden,
+[data-reduced-motion="true"] .sd-glass-pill--interactive:active:not(:disabled) {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-glass-card,
+  .sd-glass-pill,
+  .sd-hud-backdrop,
+  .sd-hud-bar {
+    transition: opacity 120ms linear;
+  }
+
+  .sd-hud-bar--hidden,
+  .sd-glass-pill--interactive:active:not(:disabled) {
+    transform: none;
+  }
+}

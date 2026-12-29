@@ -1,0 +1,129 @@
+// 定义组件只读信号订阅主题、安全动作白名单与能力声明契约模型。
+import Foundation
+
+/// 标识组件可订阅的本地只读信号主题白名单。
+public enum SignalTopic: String, Codable, Sendable, CaseIterable, Equatable, Hashable {
+    case projectsRecent = "projects.recent"
+    case portsListening = "ports.listening"
+    case contextBrief = "context.brief"
+    case inboxRecent = "inbox.recent"
+    case chromeRecent = "chrome.recent"
+    case systemTime = "system.time"
+}
+
+/// 标识组件可调用的六类受控原生安全动作白名单。
+public enum ActionType: String, Codable, Sendable, CaseIterable, Equatable, Hashable {
+    case openProjectEditor = "open_project_editor"
+    case openInITerm2 = "open_in_iterm2"
+    case openInChrome = "open_in_chrome"
+    case revealInFinder = "reveal_in_finder"
+    case quickLookFile = "quick_look_file"
+    case copyText = "copy_text"
+}
+
+/// 标识临时收件浮岛支持的本地文件来源分类。
+public enum InboxItemKind: String, Codable, Sendable, CaseIterable, Equatable, Hashable {
+    case download = "download"
+    case screenshot = "screenshot"
+}
+
+/// 声明单个小组件被授权的信号订阅、动作白名单与持久化存储能力。
+public struct WidgetCapabilities: Codable, Sendable, Equatable {
+    public let subscriptions: [SignalTopic]
+    public let actions: [ActionType]
+    public let storage: Bool
+
+    /// 使用订阅列表、动作白名单与存储权限初始化能力声明。
+    public init(subscriptions: [SignalTopic], actions: [ActionType], storage: Bool) {
+        self.subscriptions = subscriptions
+        self.actions = actions
+        self.storage = storage
+    }
+}
+
+/// 表示面向原生安全执行器的强类型白名单动作负载。
+public enum SafeAction: Codable, Sendable, Equatable {
+    case openProjectEditor(projectPath: String, editorId: String?)
+    case openInITerm2(directoryPath: String)
+    case openInChrome(url: String)
+    case revealInFinder(filePath: String)
+    case quickLookFile(filePath: String)
+    case copyText(text: String)
+
+    /// 返回当前安全动作对应的白名单动作类型。
+    public var actionType: ActionType {
+        switch self {
+        case .openProjectEditor:
+            .openProjectEditor
+        case .openInITerm2:
+            .openInITerm2
+        case .openInChrome:
+            .openInChrome
+        case .revealInFinder:
+            .revealInFinder
+        case .quickLookFile:
+            .quickLookFile
+        case .copyText:
+            .copyText
+        }
+    }
+
+    /// 从带类型判别字段的 JSON 对象解码强类型安全动作。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let actionType = try container.decode(ActionType.self, forKey: .type)
+        switch actionType {
+        case .openProjectEditor:
+            let path = try container.decode(String.self, forKey: .projectPath)
+            let editorId = try container.decodeIfPresent(String.self, forKey: .editorId)
+            self = .openProjectEditor(projectPath: path, editorId: editorId)
+        case .openInITerm2:
+            let path = try container.decode(String.self, forKey: .directoryPath)
+            self = .openInITerm2(directoryPath: path)
+        case .openInChrome:
+            let url = try container.decode(String.self, forKey: .url)
+            self = .openInChrome(url: url)
+        case .revealInFinder:
+            let path = try container.decode(String.self, forKey: .filePath)
+            self = .revealInFinder(filePath: path)
+        case .quickLookFile:
+            let path = try container.decode(String.self, forKey: .filePath)
+            self = .quickLookFile(filePath: path)
+        case .copyText:
+            let text = try container.decode(String.self, forKey: .text)
+            self = .copyText(text: text)
+        }
+    }
+
+    /// 将强类型安全动作编码为带类型判别字段的 JSON 对象。
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(actionType, forKey: .type)
+        switch self {
+        case let .openProjectEditor(projectPath, editorId):
+            try container.encode(projectPath, forKey: .projectPath)
+            try container.encodeIfPresent(editorId, forKey: .editorId)
+        case let .openInITerm2(directoryPath):
+            try container.encode(directoryPath, forKey: .directoryPath)
+        case let .openInChrome(url):
+            try container.encode(url, forKey: .url)
+        case let .revealInFinder(filePath):
+            try container.encode(filePath, forKey: .filePath)
+        case let .quickLookFile(filePath):
+            try container.encode(filePath, forKey: .filePath)
+        case let .copyText(text):
+            try container.encode(text, forKey: .text)
+        }
+    }
+
+    /// 定义安全动作编解码使用的 JSON 字段键名。
+    private enum CodingKeys: String, CodingKey {
+        case type
+        case projectPath
+        case editorId
+        case directoryPath
+        case url
+        case filePath
+        case text
+    }
+}

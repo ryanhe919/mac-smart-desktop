@@ -1,0 +1,76 @@
+// swift-tools-version: 6.0
+// 定义 SmartDesktop macOS 原生工程的 SwiftPM 模块依赖与编译目标配置。
+import PackageDescription
+
+let package = Package(
+    name: "SmartDesktop",
+    platforms: [
+        .macOS(.v14),
+    ],
+    products: [
+        .executable(
+            name: "SmartDesktop",
+            targets: ["SmartDesktopApp"]
+        ),
+        .library(
+            name: "SmartDesktopCore",
+            targets: ["SmartDesktopCore"]
+        ),
+        .library(
+            name: "SmartDesktopLLM",
+            targets: ["SmartDesktopLLM"]
+        ),
+        .library(
+            name: "SmartDesktopCollectors",
+            targets: ["SmartDesktopCollectors"]
+        ),
+        .library(
+            name: "SmartDesktopActions",
+            targets: ["SmartDesktopActions"]
+        ),
+    ],
+    targets: [
+        .target(
+            name: "SmartDesktopCore",
+            dependencies: []
+        ),
+        .target(
+            name: "SmartDesktopLLM",
+            dependencies: ["SmartDesktopCore"]
+        ),
+        .target(
+            name: "SmartDesktopCollectors",
+            dependencies: ["SmartDesktopCore"]
+        ),
+        .target(
+            name: "SmartDesktopActions",
+            dependencies: ["SmartDesktopCore"]
+        ),
+        .executableTarget(
+            name: "SmartDesktopApp",
+            dependencies: [
+                "SmartDesktopCore",
+                "SmartDesktopLLM",
+                "SmartDesktopCollectors",
+                "SmartDesktopActions",
+            ],
+            exclude: [
+                "Resources/Info.plist",
+            ],
+            linkerSettings: [
+                .linkedFramework("Carbon"),
+            ]
+        ),
+        .testTarget(
+            name: "SmartDesktopCoreTests",
+            dependencies: ["SmartDesktopCore"]
+        ),
+        .testTarget(
+            name: "SmartDesktopAppUITests",
+            dependencies: [
+                "SmartDesktopCore",
+                "SmartDesktopApp",
+            ]
+        ),
+    ]
+)

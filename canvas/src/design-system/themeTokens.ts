@@ -1,0 +1,273 @@
+// 根据原生 ThemeState 精确计算 Apple Liquid Glass 19 项契约变量并同步至画布根节点。
+import type { LiquidGlassTokenMap, ThemeState } from "@bridge/types";
+import {
+  COMPANION_SURFACE_TOKENS,
+  DESIGN_SYSTEM_CONSTANTS,
+  FOREGROUND_SEMANTIC_TOKENS,
+  GLASS_BASE_FILLS,
+  GLASS_SURFACE_EFFECTS,
+  REDUCED_TRANSPARENCY_SURFACES,
+  RUNTIME_CSS_VARS,
+  WALLPAPER_ADAPTATION_TABLE,
+} from "./constants";
+
+/** 将数值裁剪至指定闭区间范围内。 */
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** 将 RGB 三元组与透明度格式化为规范 CSS rgba 颜色字符串。 */
+function formatRgba(rgb: readonly [number, number, number], alpha: number): string {
+  const safeAlpha = clamp(alpha, 0, 1).toFixed(DESIGN_SYSTEM_CONSTANTS.ALPHA_DECIMALS);
+  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${safeAlpha})`;
+}
+
+/** 根据系统外观与壁纸感知参数计算单层玻璃的最终背景不透明度。 */
+function computeAdaptiveAlpha(theme: ThemeState, baseAlpha: number): number {
+  if (theme.appearance === "dark") {
+    const rule = WALLPAPER_ADAPTATION_TABLE.dark[theme.wallpaperTone];
+    const extra =
+      theme.wallpaperTone === "light"
+        ? 0
+        : clamp(
+            (theme.wallpaperLuminance - DESIGN_SYSTEM_CONSTANTS.DARK_LUMINANCE_PIVOT) *
+              DESIGN_SYSTEM_CONSTANTS.LUMINANCE_ALPHA_SLOPE,
+            0,
+            DESIGN_SYSTEM_CONSTANTS.LUMINANCE_ALPHA_MAX_EXTRA,
+          );
+    return Math.min(DESIGN_SYSTEM_CONSTANTS.DARK_MAX_ALPHA, baseAlpha + rule.deltaAlpha + extra);
+  }
+  const rule = WALLPAPER_ADAPTATION_TABLE.light[theme.wallpaperTone];
+  const extra =
+    theme.wallpaperTone === "dark"
+      ? 0
+      : clamp(
+          (DESIGN_SYSTEM_CONSTANTS.LIGHT_LUMINANCE_PIVOT - theme.wallpaperLuminance) *
+            DESIGN_SYSTEM_CONSTANTS.LUMINANCE_ALPHA_SLOPE,
+          0,
+          DESIGN_SYSTEM_CONSTANTS.LUMINANCE_ALPHA_MAX_EXTRA,
+        );
+  return Math.min(DESIGN_SYSTEM_CONSTANTS.LIGHT_MAX_ALPHA, baseAlpha + rule.deltaAlpha + extra);
+}
+
+/** 计算给定材质层级在当前主题下的饱和度百分比数值。 */
+function computeAdaptiveSaturate(theme: ThemeState, baseSaturate: number): number {
+  if (theme.reducedTransparency) {
+    return DESIGN_SYSTEM_CONSTANTS.SATURATE_REDUCED_PCT;
+  }
+  const cap =
+    theme.appearance === "dark"
+      ? WALLPAPER_ADAPTATION_TABLE.dark[theme.wallpaperTone].saturateCap
+      : WALLPAPER_ADAPTATION_TABLE.light[theme.wallpaperTone].saturateCap;
+  return Math.min(baseSaturate, cap);
+}
+
+/** 构造开启降低透明度时的 19 项高对比度不透明磨砂实面变量表。 */
+function resolveReducedTransparencyTokens(theme: ThemeState): LiquidGlassTokenMap {
+  const surfaces = REDUCED_TRANSPARENCY_SURFACES[theme.appearance];
+  const semantic = FOREGROUND_SEMANTIC_TOKENS[theme.appearance];
+  return {
+    "--sd-glass-bg": surfaces.regular.bg,
+    "--sd-glass-bg-subtle": surfaces.subtle.bg,
+    "--sd-glass-bg-elevated": surfaces.pill.bg,
+    "--sd-glass-blur": `${DESIGN_SYSTEM_CONSTANTS.BLUR_REDUCED_PX}px`,
+    "--sd-glass-saturate": `${DESIGN_SYSTEM_CONSTANTS.SATURATE_REDUCED_PCT}%`,
+    "--sd-glass-specular-border": surfaces.regular.border,
+    "--sd-glass-inner-glow": surfaces.regular.innerGlow,
+    "--sd-glass-shadow": surfaces.regular.shadow,
+    "--sd-text-primary": semantic.textPrimary,
+    "--sd-text-secondary": semantic.textSecondary,
+    "--sd-accent": theme.accentColor,
+    "--sd-success": semantic.success,
+    "--sd-warning": semantic.warning,
+    "--sd-danger": semantic.danger,
+    "--sd-radius-outer": DESIGN_SYSTEM_CONSTANTS.RADIUS_OUTER_PX,
+    "--sd-radius-inner": DESIGN_SYSTEM_CONSTANTS.RADIUS_INNER_PX,
+    "--sd-radius-pill": DESIGN_SYSTEM_CONSTANTS.RADIUS_PILL_PX,
+    "--sd-font-sans": DESIGN_SYSTEM_CONSTANTS.FONT_SANS,
+    "--sd-font-mono": DESIGN_SYSTEM_CONSTANTS.FONT_MONO,
+  };
+}
+
+/** 根据原生 ThemeState 纯函数计算严格对齐契约的 19 项 Liquid Glass CSS 变量。 */
+export function resolveLiquidGlassTokens(theme: ThemeState): LiquidGlassTokenMap {
+  if (theme.reducedTransparency) {
+    return resolveReducedTransparencyTokens(theme);
+  }
+  const fills = GLASS_BASE_FILLS[theme.appearance];
+  const effects = GLASS_SURFACE_EFFECTS[theme.appearance];
+  const semantic = FOREGROUND_SEMANTIC_TOKENS[theme.appearance];
+  const isDarkLightWallpaper = theme.appearance === "dark" && theme.wallpaperTone === "light";
+  const borderAlpha =
+    effects.borderAlpha.regular +
+    (isDarkLightWallpaper ? WALLPAPER_ADAPTATION_TABLE.dark.light.specularAlphaDelta : 0);
+  const regularShadow = isDarkLightWallpaper
+    ? `${effects.shadow.regular}${DESIGN_SYSTEM_CONSTANTS.DARK_LIGHT_WALLPAPER_SHADOW_RING}`
+    : effects.shadow.regular;
+  const saturate = computeAdaptiveSaturate(theme, DESIGN_SYSTEM_CONSTANTS.SATURATE_REGULAR_PCT);
+
+  return {
+    "--sd-glass-bg": formatRgba(
+      fills.regular.rgb,
+      computeAdaptiveAlpha(theme, fills.regular.alpha),
+    ),
+    "--sd-glass-bg-subtle": formatRgba(
+      fills.subtle.rgb,
+      computeAdaptiveAlpha(theme, fills.subtle.alpha),
+    ),
+    "--sd-glass-bg-elevated": formatRgba(
+      fills.pill.rgb,
+      computeAdaptiveAlpha(theme, fills.pill.alpha),
+    ),
+    "--sd-glass-blur": `${DESIGN_SYSTEM_CONSTANTS.BLUR_REGULAR_PX}px`,
+    "--sd-glass-saturate": `${saturate}%`,
+    "--sd-glass-specular-border": formatRgba([255, 255, 255], borderAlpha),
+    "--sd-glass-inner-glow": effects.innerGlow.regular,
+    "--sd-glass-shadow": regularShadow,
+    "--sd-text-primary": semantic.textPrimary,
+    "--sd-text-secondary": semantic.textSecondary,
+    "--sd-accent": theme.accentColor,
+    "--sd-success": semantic.success,
+    "--sd-warning": semantic.warning,
+    "--sd-danger": semantic.danger,
+    "--sd-radius-outer": DESIGN_SYSTEM_CONSTANTS.RADIUS_OUTER_PX,
+    "--sd-radius-inner": DESIGN_SYSTEM_CONSTANTS.RADIUS_INNER_PX,
+    "--sd-radius-pill": DESIGN_SYSTEM_CONSTANTS.RADIUS_PILL_PX,
+    "--sd-font-sans": DESIGN_SYSTEM_CONSTANTS.FONT_SANS,
+    "--sd-font-mono": DESIGN_SYSTEM_CONSTANTS.FONT_MONO,
+  };
+}
+
+/** 计算单个 sRGB 通道值对应的 WCAG 线性亮度分量。 */
+function linearizeSrgbChannel(channelByte: number): number {
+  const normalized = channelByte / DESIGN_SYSTEM_CONSTANTS.RGB_CHANNEL_MAX;
+  if (normalized <= DESIGN_SYSTEM_CONSTANTS.SRGB_LINEAR_THRESHOLD) {
+    return normalized / DESIGN_SYSTEM_CONSTANTS.SRGB_LINEAR_DIVISOR;
+  }
+  return (
+    ((normalized + DESIGN_SYSTEM_CONSTANTS.SRGB_GAMMA_OFFSET) /
+      DESIGN_SYSTEM_CONSTANTS.SRGB_GAMMA_DIVISOR) **
+    DESIGN_SYSTEM_CONSTANTS.SRGB_GAMMA_EXPONENT
+  );
+}
+
+/** 依据六位十六进制强调色的 WCAG 相对亮度选择高对比度前景文字色。 */
+export function resolveAccentInkColor(hexColor: string): string {
+  const red = Number.parseInt(hexColor.slice(1, 3), 16);
+  const green = Number.parseInt(hexColor.slice(3, 5), 16);
+  const blue = Number.parseInt(hexColor.slice(5, 7), 16);
+  const luminance =
+    DESIGN_SYSTEM_CONSTANTS.LUMINANCE_RED_WEIGHT * linearizeSrgbChannel(red) +
+    DESIGN_SYSTEM_CONSTANTS.LUMINANCE_GREEN_WEIGHT * linearizeSrgbChannel(green) +
+    DESIGN_SYSTEM_CONSTANTS.LUMINANCE_BLUE_WEIGHT * linearizeSrgbChannel(blue);
+  return luminance > DESIGN_SYSTEM_CONSTANTS.ACCENT_INK_LUMINANCE_THRESHOLD
+    ? DESIGN_SYSTEM_CONSTANTS.ACCENT_INK_DARK
+    : DESIGN_SYSTEM_CONSTANTS.ACCENT_INK_LIGHT;
+}
+
+/** 生成单层玻璃在当前主题下的 135 度镜面高光描边渐变值。 */
+function buildSpecularGradient(theme: ThemeState, tier: "subtle" | "regular" | "pill"): string {
+  if (theme.reducedTransparency) {
+    const border = REDUCED_TRANSPARENCY_SURFACES[theme.appearance][tier].border;
+    return `linear-gradient(135deg, ${border} 0%, ${border} 100%)`;
+  }
+  if (theme.appearance === "dark") {
+    const [top, mid, bottom] = GLASS_SURFACE_EFFECTS.dark.specularStops[tier];
+    const delta = WALLPAPER_ADAPTATION_TABLE.dark[theme.wallpaperTone].specularAlphaDelta;
+    const midStop = tier === "pill" ? "45%" : "42%";
+    return `linear-gradient(135deg, ${formatRgba([255, 255, 255], top + delta)} 0%, ${formatRgba([255, 255, 255], mid + delta)} ${midStop}, ${formatRgba([255, 255, 255], bottom + delta)} 100%)`;
+  }
+  const [top, mid, bottom] = GLASS_SURFACE_EFFECTS.light.specularStops[tier];
+  const topDelta = WALLPAPER_ADAPTATION_TABLE.light[theme.wallpaperTone].specularTopDelta;
+  return `linear-gradient(135deg, ${formatRgba([255, 255, 255], top + topDelta)} 0%, ${formatRgba([255, 255, 255], mid)} 45%, ${formatRgba([15, 23, 42], bottom)} 100%)`;
+}
+
+/** 生成指定玻璃层级在当前主题下的实时 backdrop-filter 滤镜表达式。 */
+function buildBackdropFilter(theme: ThemeState, tier: "subtle" | "regular" | "pill"): string {
+  if (theme.reducedTransparency) {
+    return "none";
+  }
+  const blurMap = {
+    subtle: DESIGN_SYSTEM_CONSTANTS.BLUR_SUBTLE_PX,
+    regular: DESIGN_SYSTEM_CONSTANTS.BLUR_REGULAR_PX,
+    pill: DESIGN_SYSTEM_CONSTANTS.BLUR_PILL_PX,
+  };
+  const saturateBaseMap = {
+    subtle: DESIGN_SYSTEM_CONSTANTS.SATURATE_SUBTLE_PCT,
+    regular: DESIGN_SYSTEM_CONSTANTS.SATURATE_REGULAR_PCT,
+    pill: DESIGN_SYSTEM_CONSTANTS.SATURATE_PILL_PCT,
+  };
+  const saturate = computeAdaptiveSaturate(theme, saturateBaseMap[tier]);
+  const brightness =
+    theme.appearance === "dark"
+      ? tier === "pill"
+        ? WALLPAPER_ADAPTATION_TABLE.dark[theme.wallpaperTone].brightnessPill
+        : WALLPAPER_ADAPTATION_TABLE.dark[theme.wallpaperTone].brightnessCard
+      : tier === "pill"
+        ? WALLPAPER_ADAPTATION_TABLE.light[theme.wallpaperTone].brightnessPill
+        : WALLPAPER_ADAPTATION_TABLE.light[theme.wallpaperTone].brightnessCard;
+  return `blur(${blurMap[tier]}px) saturate(${saturate}%) brightness(${brightness})`;
+}
+
+/** 生成三层辅助材质、内嵌容器与 HUD 背板的运行时样式变量表。 */
+function resolveRuntimeCompanionVars(theme: ThemeState): Record<string, string> {
+  const inset = COMPANION_SURFACE_TOKENS.inset[theme.appearance];
+  const scrim = COMPANION_SURFACE_TOKENS.hudScrim[theme.appearance];
+  const isDarkLightWallpaper =
+    !theme.reducedTransparency && theme.appearance === "dark" && theme.wallpaperTone === "light";
+  const ring = isDarkLightWallpaper ? DESIGN_SYSTEM_CONSTANTS.DARK_LIGHT_WALLPAPER_SHADOW_RING : "";
+  const reduced = REDUCED_TRANSPARENCY_SURFACES[theme.appearance];
+  const normal = GLASS_SURFACE_EFFECTS[theme.appearance];
+  const hudSaturate =
+    theme.appearance === "dark"
+      ? DESIGN_SYSTEM_CONSTANTS.SATURATE_HUD_DARK_PCT
+      : DESIGN_SYSTEM_CONSTANTS.SATURATE_HUD_LIGHT_PCT;
+
+  return {
+    [RUNTIME_CSS_VARS.SUBTLE_BACKDROP]: buildBackdropFilter(theme, "subtle"),
+    [RUNTIME_CSS_VARS.REGULAR_BACKDROP]: buildBackdropFilter(theme, "regular"),
+    [RUNTIME_CSS_VARS.PILL_BACKDROP]: buildBackdropFilter(theme, "pill"),
+    [RUNTIME_CSS_VARS.SUBTLE_SPECULAR]: buildSpecularGradient(theme, "subtle"),
+    [RUNTIME_CSS_VARS.REGULAR_SPECULAR]: buildSpecularGradient(theme, "regular"),
+    [RUNTIME_CSS_VARS.PILL_SPECULAR]: buildSpecularGradient(theme, "pill"),
+    [RUNTIME_CSS_VARS.SUBTLE_INNER_GLOW]: theme.reducedTransparency
+      ? reduced.subtle.innerGlow
+      : normal.innerGlow.subtle,
+    [RUNTIME_CSS_VARS.PILL_INNER_GLOW]: theme.reducedTransparency
+      ? reduced.pill.innerGlow
+      : normal.innerGlow.pill,
+    [RUNTIME_CSS_VARS.SUBTLE_SHADOW]: theme.reducedTransparency
+      ? reduced.subtle.shadow
+      : `${normal.shadow.subtle}${ring}`,
+    [RUNTIME_CSS_VARS.PILL_SHADOW]: theme.reducedTransparency
+      ? reduced.pill.shadow
+      : `${normal.shadow.pill}${ring}`,
+    [RUNTIME_CSS_VARS.INSET_BG]: theme.reducedTransparency ? inset.bgReduced : inset.bg,
+    [RUNTIME_CSS_VARS.INSET_BG_HOVER]: theme.reducedTransparency
+      ? inset.bgReducedHover
+      : inset.bgHover,
+    [RUNTIME_CSS_VARS.INSET_BORDER]: inset.border,
+    [RUNTIME_CSS_VARS.HUD_SCRIM_BG]: theme.reducedTransparency ? scrim.bgReduced : scrim.bg,
+    [RUNTIME_CSS_VARS.HUD_SCRIM_BACKDROP]: theme.reducedTransparency
+      ? "none"
+      : `blur(${DESIGN_SYSTEM_CONSTANTS.BLUR_HUD_SCRIM_PX}px) saturate(${hudSaturate}%)`,
+    [RUNTIME_CSS_VARS.ACCENT_INK]: resolveAccentInkColor(theme.accentColor),
+  };
+}
+
+/** 将计算完成的 19 项 Liquid Glass 契约变量及无障碍状态标记实时应用至根元素。 */
+export function applyThemeTokensToRoot(theme: ThemeState, root: HTMLElement): LiquidGlassTokenMap {
+  const tokens = resolveLiquidGlassTokens(theme);
+  for (const [tokenName, tokenValue] of Object.entries(tokens)) {
+    root.style.setProperty(tokenName, tokenValue);
+  }
+  const companionVars = resolveRuntimeCompanionVars(theme);
+  for (const [varName, varValue] of Object.entries(companionVars)) {
+    root.style.setProperty(varName, varValue);
+  }
+  root.dataset.appearance = theme.appearance;
+  root.dataset.wallpaperTone = theme.wallpaperTone;
+  root.dataset.reducedTransparency = String(theme.reducedTransparency);
+  root.dataset.reducedMotion = String(theme.reducedMotion);
+  return tokens;
+}

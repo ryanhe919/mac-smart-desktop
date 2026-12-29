@@ -1,0 +1,21 @@
+// 挂载 SmartDesktop Web 画布 React 根应用并加载 Apple Liquid Glass 全局样式。
+import "@design-system/liquidGlass.css";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { App } from "./App";
+import { CANVAS_CONSTANTS } from "./constants";
+
+/** 定位宿主根节点并启动 SmartDesktop Web 画布应用。 */
+function mountDesktopCanvas(): void {
+  const rootElement = document.getElementById(CANVAS_CONSTANTS.ROOT_ELEMENT_ID);
+  if (rootElement === null) {
+    return;
+  }
+  createRoot(rootElement).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}
+
+mountDesktopCanvas();

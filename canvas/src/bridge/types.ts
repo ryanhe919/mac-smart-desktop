@@ -1,0 +1,223 @@
+// 定义与 shared/protocol 契约对齐的 Bridge 封包、RPC 方法映射、事件与客户端接口。
+import type {
+  BridgeErrorCode,
+  ChromeRecentData,
+  ContextBriefData,
+  GridRect,
+  InboxRecentData,
+  PlannerStatusPayload,
+  PortsListeningData,
+  ProjectsRecentData,
+  SafeAction,
+  SignalTopic,
+  StateSnapshot,
+  SystemTimeData,
+  ThemeState,
+  TimestampMs,
+  WidgetInstance,
+  WindowMode,
+} from "./widgetTypes";
+
+export type * from "./widgetTypes";
+
+/** Bridge 通道运行模式标识。 */
+export type BridgeMode = "native" | "mock";
+
+/** Bridge 结构化错误载荷。 */
+export interface BridgeError {
+  code: BridgeErrorCode;
+  message: string;
+}
+
+/** Web 向 Native 发送的 RPC 请求封包。 */
+export interface BridgeRequest<M extends string = string, P = Record<string, unknown>> {
+  kind: "request";
+  id: string;
+  method: M;
+  params?: P;
+}
+
+/** Native 返回的成功 RPC 响应封包。 */
+export interface BridgeSuccessResponse<R = Record<string, unknown>> {
+  kind: "response";
+  id: string;
+  ok: true;
+  result: R;
+}
+
+/** Native 返回的失败 RPC 响应封包。 */
+export interface BridgeErrorResponse {
+  kind: "response";
+  id: string;
+  ok: false;
+  error: BridgeError;
+}
+
+/** Native 返回的 RPC 响应封包联合类型。 */
+export type BridgeResponse<R = Record<string, unknown>> =
+  | BridgeSuccessResponse<R>
+  | BridgeErrorResponse;
+
+/** Native 主动推送的通用事件封包。 */
+export interface BridgeEvent<T extends string = string, P = unknown> {
+  kind: "event";
+  topic: T;
+  payload: P;
+  ts: TimestampMs;
+}
+
+/** 上报给原生点击穿透层的视口交互矩形区域。 */
+export interface HitRegion {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** 单个数据源增量推送的事件载荷联合类型。 */
+export type SignalUpdatedPayload =
+  | { signal: "projects.recent"; data: ProjectsRecentData }
+  | { signal: "ports.listening"; data: PortsListeningData }
+  | { signal: "context.brief"; data: ContextBriefData }
+  | { signal: "inbox.recent"; data: InboxRecentData }
+  | { signal: "chrome.recent"; data: ChromeRecentData }
+  | { signal: "system.time"; data: SystemTimeData };
+
+/** 窗口双态切换事件载荷。 */
+export interface WindowModeChangedPayload {
+  mode: WindowMode;
+}
+
+/** 空参数或空结果占位对象类型。 */
+export type EmptyObject = Record<string, never>;
+
+/** 同步点击穿透热区的 RPC 请求参数。 */
+export interface CanvasUpdateHitRegionsParams {
+  regions: HitRegion[];
+  isDragging: boolean;
+}
+
+/** 提交用户自然语言需求的 RPC 请求参数。 */
+export interface WidgetSubmitPromptParams {
+  prompt: string;
+  targetWidgetId?: string;
+}
+
+/** 调整组件网格坐标与锁定状态的 RPC 请求参数。 */
+export interface WidgetUpdatePlacementParams {
+  widgetId: string;
+  grid: GridRect;
+  locked: boolean;
+}
+
+/** 切换组件锁定状态的 RPC 请求参数。 */
+export interface WidgetSetLockedParams {
+  widgetId: string;
+  locked: boolean;
+}
+
+/** 持久化组件私有 JSON 状态的 RPC 请求参数。 */
+export interface WidgetUpdateStateParams {
+  widgetId: string;
+  state: Record<string, unknown>;
+}
+
+/** 手动触发本地信号刷新的 RPC 请求参数。 */
+export interface SignalRefreshParams {
+  topics?: SignalTopic[];
+}
+
+/** 触发安全动作执行的 RPC 请求参数。 */
+export interface ActionInvokeParams {
+  widgetId: string;
+  action: SafeAction;
+}
+
+/** 全部 Web -> Native RPC 方法参数与返回值的强类型映射表。 */
+export interface BridgeMethodMap {
+  "canvas.ready": { params: EmptyObject; result: StateSnapshot };
+  "canvas.updateHitRegions": {
+    params: CanvasUpdateHitRegionsParams;
+    result: EmptyObject;
+  };
+  "canvas.dismissHUD": { params: EmptyObject; result: EmptyObject };
+  "widget.submitPrompt": {
+    params: WidgetSubmitPromptParams;
+    result: { widgetId: string; snapshot: StateSnapshot };
+  };
+  "widget.updatePlacement": {
+    params: WidgetUpdatePlacementParams;
+    result: { widget: WidgetInstance };
+  };
+  "widget.setLocked": {
+    params: WidgetSetLockedParams;
+    result: { widget: WidgetInstance };
+  };
+  "widget.updateState": {
+    params: WidgetUpdateStateParams;
+    result: { widgetId: string; updatedAt: TimestampMs };
+  };
+  "widget.archive": {
+    params: { widgetId: string };
+    result: { snapshot: StateSnapshot };
+  };
+  "widget.restore": {
+    params: { widgetId: string; locked: boolean };
+    result: { widgetId: string; snapshot: StateSnapshot };
+  };
+  "widget.delete": {
+    params: { widgetId: string };
+    result: { snapshot: StateSnapshot };
+  };
+  "signal.refresh": {
+    params: SignalRefreshParams;
+    result: { refreshedTopics: SignalTopic[] };
+  };
+  "action.invoke": {
+    params: ActionInvokeParams;
+    result: { executed: true };
+  };
+}
+
+/** 全部标准 RPC 方法名称联合类型。 */
+export type BridgeMethodName = keyof BridgeMethodMap;
+
+/** 全部 Native -> Web 事件主题与载荷的强类型映射表。 */
+export interface BridgeEventMap {
+  "state.snapshot": StateSnapshot;
+  "signal.updated": SignalUpdatedPayload;
+  "planner.status": PlannerStatusPayload;
+  "window.modeChanged": WindowModeChangedPayload;
+  "theme.updated": ThemeState;
+}
+
+/** 全部标准事件主题名称联合类型。 */
+export type BridgeEventTopic = keyof BridgeEventMap;
+
+/** 经过边界校验的强类型事件封包联合体。 */
+export type KnownBridgeEvent = {
+  [K in BridgeEventTopic]: BridgeEvent<K, BridgeEventMap[K]>;
+}[BridgeEventTopic];
+
+/** 浏览器 Mock 模式下供预览与测试使用的辅助控制接口。 */
+export interface MockBridgeControls {
+  setTheme(patch: Partial<ThemeState>): ThemeState;
+  setWindowMode(mode: WindowMode): WindowMode;
+  getLastHitRegions(): CanvasUpdateHitRegionsParams;
+  pushEvent<T extends BridgeEventTopic>(topic: T, payload: BridgeEventMap[T]): void;
+}
+
+/** Web 画布消费的唯一 Bridge 客户端接口。 */
+export interface BridgeClient {
+  readonly mode: BridgeMode;
+  readonly mockControls?: MockBridgeControls;
+  request<M extends BridgeMethodName>(
+    method: M,
+    params: BridgeMethodMap[M]["params"],
+  ): Promise<BridgeMethodMap[M]["result"]>;
+  subscribe<T extends BridgeEventTopic>(
+    topic: T,
+    listener: (payload: BridgeEventMap[T], ts: TimestampMs) => void,
+  ): () => void;
+  dispose(): void;
+}

@@ -1,0 +1,105 @@
+// 定义 Native 与 Web 桥接通信通道、RPC 方法、事件主题与日志缓冲常量。
+
+/** Bridge 通道标识、超时阈值与日志缓冲核心常量集合。 */
+export const BRIDGE_CONSTANTS = {
+  NATIVE_MESSAGE_HANDLER_NAME: "smartDesktop", // WKWebView 原生脚本消息处理器通道名称
+  GLOBAL_BRIDGE_RECEIVER_KEY: "__SD_BRIDGE__", // 原生向 Web 推送封包的全局回调对象键名
+  RPC_TIMEOUT_MS: 8000, // 单次 Native RPC 请求默认超时毫秒数
+  REQUEST_ID_PREFIX: "sd-req-", // RPC 请求关联标识符递增前缀
+  LOGGER_MAX_ENTRIES: 200, // 前端结构化日志环形缓冲区最大保留条数
+  LOGGER_EVENT_NAME: "smartdesktop:log", // 结构化日志派发至窗口的自定义事件名
+  LOGGER_SCOPE_NATIVE: "bridge.native", // 原生桥接通道日志作用域标识
+  LOGGER_SCOPE_MOCK: "bridge.mock", // 浏览器调试桩桥接日志作用域标识
+  LOGGER_SCOPE_VALIDATOR: "bridge.validator", // 入站协议边界校验日志作用域标识
+  HEX_COLOR_PATTERN: /^#[0-9A-Fa-f]{6}$/, // 6 位十六进制 sRGB 颜色校验正则
+  MAX_ID_LENGTH: 128, // 协议标识符最大字符长度上限
+} as const;
+
+/** Bridge 通信封包类型常量表。 */
+export const BRIDGE_ENVELOPE_KINDS = {
+  REQUEST: "request", // Web 向 Native 发起的 RPC 请求封包类型
+  RESPONSE: "response", // Native 返回的 RPC 响应封包类型
+  EVENT: "event", // Native 主动推送的事件封包类型
+} as const;
+
+/** Web 调用 Native 的全部标准 RPC 方法名常量表。 */
+export const BRIDGE_METHODS = {
+  CANVAS_READY: "canvas.ready", // 画布初始化完成并拉取全量状态快照
+  CANVAS_UPDATE_HIT_REGIONS: "canvas.updateHitRegions", // 同步画布交互热区与拖拽状态
+  CANVAS_DISMISS_HUD: "canvas.dismissHUD", // 请求退出 HUD 态回归桌面层
+  WIDGET_SUBMIT_PROMPT: "widget.submitPrompt", // 提交用户自然语言新建或微调组件请求
+  WIDGET_UPDATE_PLACEMENT: "widget.updatePlacement", // 提交组件网格坐标与锁定状态变更
+  WIDGET_SET_LOCKED: "widget.setLocked", // 切换指定小组件的锁定状态
+  WIDGET_UPDATE_STATE: "widget.updateState", // 回写指定小组件的私有持久化 JSON 状态
+  WIDGET_ARCHIVE: "widget.archive", // 将指定小组件收纳至历史抽屉
+  WIDGET_RESTORE: "widget.restore", // 从历史抽屉恢复指定小组件至桌面
+  WIDGET_DELETE: "widget.delete", // 永久删除指定小组件
+  SIGNAL_REFRESH: "signal.refresh", // 手动触发指定或全部本地信号采集刷新
+  ACTION_INVOKE: "action.invoke", // 触发受控白名单原生安全动作
+} as const;
+
+/** Native 推送至 Web 的全部标准事件主题名常量表。 */
+export const BRIDGE_EVENT_TOPICS = {
+  STATE_SNAPSHOT: "state.snapshot", // 全量桌面状态快照事件主题
+  SIGNAL_UPDATED: "signal.updated", // 单个本地数据源增量更新事件主题
+  PLANNER_STATUS: "planner.status", // 自动规划与生成进度状态事件主题
+  WINDOW_MODE_CHANGED: "window.modeChanged", // 窗口桌面态与 HUD 态切换事件主题
+  THEME_UPDATED: "theme.updated", // 系统外观、壁纸感知与无障碍状态事件主题
+} as const;
+
+/** 跨端共享的机器可读领域错误码白名单列表。 */
+export const BRIDGE_ERROR_CODES = [
+  "INVALID_PARAMS",
+  "UNKNOWN_METHOD",
+  "WIDGET_NOT_FOUND",
+  "WIDGET_LOCKED",
+  "LAYOUT_NO_SPACE",
+  "CAPABILITY_DENIED",
+  "ACTION_FORBIDDEN",
+  "ACTION_FAILED",
+  "LLM_UNAVAILABLE",
+  "LLM_INVALID_OUTPUT",
+  "INTERNAL_ERROR",
+] as const; // 与 bridge-envelope.schema.json 对齐的全部错误码集合
+
+/** 只读本地信号主题白名单列表。 */
+export const SIGNAL_TOPICS = [
+  "projects.recent",
+  "ports.listening",
+  "context.brief",
+  "inbox.recent",
+  "chrome.recent",
+  "system.time",
+] as const; // 与 capabilities.schema.json 对齐的全部信号主题集合
+
+/** 合法窗口双态枚举值列表。 */
+export const WINDOW_MODES = ["desktop", "hud"] as const; // 与 events.schema.json 对齐的窗口模式值集合
+
+/** 合法系统外观枚举值列表。 */
+export const APPEARANCES = ["dark", "light"] as const; // 与 theme-tokens.schema.json 对齐的外观值集合
+
+/** 合法壁纸色调枚举值列表。 */
+export const WALLPAPER_TONES = ["dark", "light", "vibrant"] as const; // 与 theme-tokens.schema.json 对齐的壁纸色调值集合
+
+/** 合法规划器状态枚举值列表。 */
+export const PLANNER_STATES = ["idle", "thinking", "generating", "ready", "error"] as const; // 与 events.schema.json 对齐的规划器状态值集合
+
+/** Bridge 诊断与异常提示文案常量集合。 */
+export const BRIDGE_ERROR_MESSAGES = {
+  TIMEOUT: "原生 Bridge RPC 请求超时", // RPC 超过等待上限未收到响应时的错误说明
+  TRANSPORT_UNAVAILABLE: "原生 WKWebView 消息通道不可用", // 缺失原生消息处理器时的错误说明
+  INVALID_RESPONSE: "原生 Bridge 响应数据结构未通过契约校验", // 响应结果不合法时的错误说明
+  DISPOSED: "Bridge 客户端已销毁，取消待处理请求", // 客户端释放时中止悬挂请求的说明
+  WIDGET_NOT_FOUND: "未找到对应标识的小组件实例", // Mock 模式下目标组件不存在的错误说明
+  METHOD_NOT_IMPLEMENTED: "当前 Mock Bridge 尚未实现该 RPC 方法", // M0 阶段未覆盖方法在 Mock 下的提示文案
+  INVALID_FIXTURE: "桌面初始夹具数据未通过 StateSnapshot 契约校验", // 测试夹具与协议不匹配时的错误说明
+} as const;
+
+/** Mock 预览切换外观与壁纸色调时的确定性基准参数。 */
+export const MOCK_THEME_DEFAULTS = {
+  DARK_ACCENT_COLOR: "#409CFF", // Mock 切换暗色外观时的默认系统强调色
+  LIGHT_ACCENT_COLOR: "#0062CC", // Mock 切换亮色外观时的默认系统强调色
+  LUMINANCE_DARK: 0.22, // Mock 切换深色壁纸时的默认相对亮度
+  LUMINANCE_LIGHT: 0.82, // Mock 切换浅色壁纸时的默认相对亮度
+  LUMINANCE_VIBRANT: 0.48, // Mock 切换高彩壁纸时的默认相对亮度
+} as const;
