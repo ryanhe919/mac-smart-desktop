@@ -1,0 +1,186 @@
+// 验证桌面点击穿透热区采集、载荷等价比较与 50ms 防抖去重拖拽即时刷出调度器。
+import type { CanvasUpdateHitRegionsParams, HitRegion } from "@bridge/types";
+import { LAYOUT_CONSTANTS } from "@layout/constants";
+import {
+  areHitRegionPayloadsEqual,
+  collectHitRegions,
+  createHitRegionReporter,
+} from "@layout/hitRegionSync";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HIT_REGION_TEST_CONSTANTS } from "./constants";
+
+/** 构造模拟元素几何矩形返回值对象。 */
+function makeDomRect(rect: HitRegion): DOMRect {
+  return {
+    x: rect.x,
+    y: rect.y,
+    left: rect.x,
+    top: rect.y,
+    width: rect.width,
+    height: rect.height,
+    right: rect.x + rect.width,
+    bottom: rect.y + rect.height,
+    toJSON: () => rect,
+  };
+}
+
+/** 创建带指定热区属性与几何尺寸的 DOM 子节点并挂载至容器。 */
+function appendRegionElement(
+  container: HTMLElement,
+  rect: HitRegion,
+  attrValue: string | null,
+): HTMLElement {
+  const element = document.createElement("div");
+  if (attrValue !== null) {
+    element.setAttribute(LAYOUT_CONSTANTS.HIT_REGION_ATTR, attrValue);
+  }
+  element.getBoundingClientRect = () => makeDomRect(rect);
+  container.appendChild(element);
+  return element;
+}
+
+describe("hitRegionSync", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = "";
+  });
+
+  it("collectHitRegions captures valid active regions and filters inactive or zero-sized elements", () => {
+    const container = document.createElement("div");
+    appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_A,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_B,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_A,
+      HIT_REGION_TEST_CONSTANTS.HIT_ATTR_FALSE,
+    );
+    appendRegionElement(container, HIT_REGION_TEST_CONSTANTS.RECT_A, null);
+    appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_ZERO_WIDTH,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_ZERO_HEIGHT,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_SUBPIXEL_TINY,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+
+    const regions = collectHitRegions(container);
+    expect(regions).toEqual([HIT_REGION_TEST_CONSTANTS.RECT_A, HIT_REGION_TEST_CONSTANTS.RECT_B]);
+  });
+
+  it("areHitRegionPayloadsEqual detects equality, dragging changes, length changes, and geometry shifts", () => {
+    const base: CanvasUpdateHitRegionsParams = {
+      regions: [HIT_REGION_TEST_CONSTANTS.RECT_A],
+      isDragging: false,
+    };
+    const same: CanvasUpdateHitRegionsParams = {
+      regions: [{ ...HIT_REGION_TEST_CONSTANTS.RECT_A }],
+      isDragging: false,
+    };
+    const dragging: CanvasUpdateHitRegionsParams = {
+      regions: [HIT_REGION_TEST_CONSTANTS.RECT_A],
+      isDragging: true,
+    };
+    const moved: CanvasUpdateHitRegionsParams = {
+      regions: [HIT_REGION_TEST_CONSTANTS.RECT_MOVED],
+      isDragging: false,
+    };
+    const extra: CanvasUpdateHitRegionsParams = {
+      regions: [HIT_REGION_TEST_CONSTANTS.RECT_A, HIT_REGION_TEST_CONSTANTS.RECT_B],
+      isDragging: false,
+    };
+
+    expect(areHitRegionPayloadsEqual(null, base)).toBe(false);
+    expect(areHitRegionPayloadsEqual(base, same)).toBe(true);
+    expect(areHitRegionPayloadsEqual(base, dragging)).toBe(false);
+    expect(areHitRegionPayloadsEqual(base, moved)).toBe(false);
+    expect(areHitRegionPayloadsEqual(base, extra)).toBe(false);
+  });
+
+  it("debounces scheduled updates by 50ms and deduplicates unchanged payloads", () => {
+    const container = document.createElement("div");
+    const target = appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_A,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    const reports: CanvasUpdateHitRegionsParams[] = [];
+    const reporter = createHitRegionReporter((payload) => {
+      reports.push(payload);
+    });
+
+    reporter.schedule(container);
+    vi.advanceTimersByTime(HIT_REGION_TEST_CONSTANTS.BEFORE_DEBOUNCE_MS);
+    reporter.schedule(container);
+    vi.advanceTimersByTime(HIT_REGION_TEST_CONSTANTS.BEFORE_DEBOUNCE_MS);
+    expect(reports).toHaveLength(0);
+
+    vi.advanceTimersByTime(HIT_REGION_TEST_CONSTANTS.STEP_ADVANCE_MS);
+    expect(reports).toEqual([{ regions: [HIT_REGION_TEST_CONSTANTS.RECT_A], isDragging: false }]);
+
+    reporter.schedule(container);
+    vi.advanceTimersByTime(HIT_REGION_TEST_CONSTANTS.DEBOUNCE_MS);
+    expect(reports).toHaveLength(1);
+
+    target.getBoundingClientRect = () => makeDomRect(HIT_REGION_TEST_CONSTANTS.RECT_MOVED);
+    reporter.schedule(container);
+    vi.advanceTimersByTime(HIT_REGION_TEST_CONSTANTS.DEBOUNCE_MS);
+    expect(reports).toEqual([
+      { regions: [HIT_REGION_TEST_CONSTANTS.RECT_A], isDragging: false },
+      { regions: [HIT_REGION_TEST_CONSTANTS.RECT_MOVED], isDragging: false },
+    ]);
+  });
+
+  it("flushes immediately on setDragging(true) and cancels pending timers cleanly", () => {
+    const container = document.createElement("div");
+    appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_A,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    const reports: CanvasUpdateHitRegionsParams[] = [];
+    const reporter = createHitRegionReporter((payload) => {
+      reports.push(payload);
+    });
+
+    reporter.schedule(container);
+    reporter.setDragging(true, container);
+    expect(reports).toEqual([{ regions: [HIT_REGION_TEST_CONSTANTS.RECT_A], isDragging: true }]);
+
+    vi.advanceTimersByTime(HIT_REGION_TEST_CONSTANTS.DEBOUNCE_MS);
+    expect(reports).toHaveLength(1);
+
+    reporter.setDragging(false, container);
+    expect(reports).toHaveLength(2);
+    expect(reports[1]?.isDragging).toBe(false);
+
+    appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_B,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    reporter.schedule(container);
+    reporter.cancel();
+    vi.advanceTimersByTime(HIT_REGION_TEST_CONSTANTS.DEBOUNCE_MS);
+    expect(reports).toHaveLength(2);
+  });
+});

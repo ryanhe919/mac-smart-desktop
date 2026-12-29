@@ -1,0 +1,120 @@
+// 定义 Web 画布桥接与全链路应用集成测试使用的协议夹具与交互常量。
+import type { ThemeState } from "@bridge/types";
+
+/** 协议边界校验与原生 Bridge 往返测试使用的固定常量集合。 */
+export const BRIDGE_INTEGRATION_CONSTANTS = {
+  SHORT_TIMEOUT_MS: 30, // 验证 RPC 超时拒绝使用的短超时毫秒数
+  TIMEOUT_ADVANCE_MS: 35, // 超过短超时阈值触发拒绝的时钟推进毫秒数
+  VALID_TS_MS: 1_798_516_900_000, // 合法事件封包测试毫秒时间戳
+  NEGATIVE_TS_MS: -5, // 非法负值事件时间戳
+  FLOAT_TS_MS: 1234.5, // 非整数非法事件时间戳
+  FIRST_REQUEST_ID: "sd-req-1", // 新建 NativeBridge 首次请求预期关联标识
+  SECOND_REQUEST_ID: "sd-req-2", // 新建 NativeBridge 二次请求预期关联标识
+  OVERLONG_ID_LENGTH: 130, // 超过 128 字符上限的非法请求标识长度
+  OVERLONG_ID_CHAR: "x", // 构造超长非法标识使用的填充字符
+  MISSING_WIDGET_ID: "w-missing-999", // 模拟组件缺失错误的测试标识
+  MISSING_WIDGET_MSG: "Widget not found", // 模拟组件缺失错误的返回文案
+  INVALID_ACCENT_HEX: "not-a-color", // 违反 6 位十六进制约束的非法强调色
+  INVALID_LUMINANCE_HIGH: 1.5, // 超出 [0, 1] 范围的非法壁纸亮度
+  UNKNOWN_ERROR_CODE: "NOT_A_REAL_CODE", // 不在错误码白名单中的非法错误码
+  UNKNOWN_TOPIC: "unknown.topic", // 未注册的非法事件主题名
+  INVALID_WINDOW_MODE: "fullscreen", // 不在双态枚举中的非法窗口模式
+  TEST_WIDGET_ID: "w-dev-ports", // 集成测试点击锁定按钮的目标未锁定组件标识
+  TEST_WIDGET_TITLE: "本地服务雷达", // 集成测试目标未锁定组件卡片标题
+  EXPECTED_FIXTURE_WIDGET_TITLES: [
+    "活跃项目",
+    "本地服务雷达",
+    "上下文简报",
+    "临时收件浮岛",
+    "调试命令速记",
+  ] as const, // 共享夹具冷启动预期渲染的 5 张活跃组件卡片标题列表
+  MIN_REPORTED_HIT_REGIONS: 6, // 5 张卡片加顶部状态条预期上报的最小热区数量
+  MOCK_CARD_LEFT_PX: 24, // 集成测试模拟热区元素左偏移像素
+  MOCK_CARD_TOP_PX: 24, // 集成测试模拟热区元素顶偏移像素
+  MOCK_CARD_WIDTH_PX: 300, // 集成测试模拟热区元素宽度像素
+  MOCK_CARD_HEIGHT_PX: 180, // 集成测试模拟热区元素高度像素
+  HUD_BACKDROP_SELECTOR: ".sd-hud-backdrop", // HUD 全屏空白背板按钮 CSS 选择器
+  EXPECTED_DARK_BLUR: "24px", // 初始暗色主题根元素预期模糊半径
+  EXPECTED_DARK_SATURATE: "185%", // 初始暗色主题根元素预期饱和度
+  EXPECTED_REDUCED_BLUR: "0px", // 降低透明度推送后根元素预期模糊半径
+  EXPECTED_REDUCED_SATURATE: "100%", // 降低透明度推送后根元素预期饱和度
+  EXPECTED_LIGHT_REDUCED_BG: "#FAFAFC", // 亮色降低透明度推送后根元素预期实面底色
+  EXPECTED_DISMISS_CALL_COUNT: 2, // 按键与点击背板两次关闭 HUD 预期调用总次数
+} as const;
+
+/** 集成测试推送 theme.updated 使用的亮色降低透明度目标主题对象。 */
+export const LIGHT_REDUCED_THEME: ThemeState = {
+  appearance: "light",
+  accentColor: "#0062CC",
+  wallpaperTone: "light",
+  wallpaperLuminance: 0.82,
+  reducedTransparency: true,
+  reducedMotion: true,
+}; // 用于验证 theme.updated 实时刷新根元素 Liquid Glass Token 与降级态的主题样本
+
+/** 验证 isBridgeResponse 边界拦截使用的畸形响应封包负例集合。 */
+export const INVALID_BRIDGE_RESPONSES: readonly unknown[] = [
+  null,
+  { kind: "event", id: "1", ok: true, result: {} },
+  { kind: "response", id: "", ok: true, result: {} },
+  {
+    kind: "response",
+    id: BRIDGE_INTEGRATION_CONSTANTS.OVERLONG_ID_CHAR.repeat(
+      BRIDGE_INTEGRATION_CONSTANTS.OVERLONG_ID_LENGTH,
+    ),
+    ok: true,
+    result: {},
+  },
+  { kind: "response", id: "1", ok: true, result: [] },
+  {
+    kind: "response",
+    id: "1",
+    ok: false,
+    error: { code: BRIDGE_INTEGRATION_CONSTANTS.UNKNOWN_ERROR_CODE, message: "x" },
+  },
+  { kind: "response", id: "1", ok: false, error: { code: "INTERNAL_ERROR", message: "" } },
+  { kind: "response", id: "1", ok: "yes", result: {} },
+]; // 覆盖空值、错类型、越界标识与非法错误对象的响应负例列表
+
+/** 验证 parseBridgeEvent 边界拦截使用的畸形事件封包负例集合。 */
+export const INVALID_BRIDGE_EVENTS: readonly unknown[] = [
+  { kind: "response", topic: "window.modeChanged", payload: { mode: "hud" }, ts: 1 },
+  {
+    kind: "event",
+    topic: "window.modeChanged",
+    payload: { mode: "hud" },
+    ts: BRIDGE_INTEGRATION_CONSTANTS.NEGATIVE_TS_MS,
+  },
+  {
+    kind: "event",
+    topic: "window.modeChanged",
+    payload: { mode: "hud" },
+    ts: BRIDGE_INTEGRATION_CONSTANTS.FLOAT_TS_MS,
+  },
+  { kind: "event", topic: BRIDGE_INTEGRATION_CONSTANTS.UNKNOWN_TOPIC, payload: {}, ts: 1 },
+  {
+    kind: "event",
+    topic: "window.modeChanged",
+    payload: { mode: BRIDGE_INTEGRATION_CONSTANTS.INVALID_WINDOW_MODE },
+    ts: 1,
+  },
+  {
+    kind: "event",
+    topic: "theme.updated",
+    payload: {
+      ...LIGHT_REDUCED_THEME,
+      accentColor: BRIDGE_INTEGRATION_CONSTANTS.INVALID_ACCENT_HEX,
+    },
+    ts: 1,
+  },
+  {
+    kind: "event",
+    topic: "theme.updated",
+    payload: {
+      ...LIGHT_REDUCED_THEME,
+      wallpaperLuminance: BRIDGE_INTEGRATION_CONSTANTS.INVALID_LUMINANCE_HIGH,
+    },
+    ts: 1,
+  },
+  { kind: "event", topic: "signal.updated", payload: { signal: "invalid.topic", data: {} }, ts: 1 },
+]; // 覆盖错封包、非法时间戳、未知主题与非法主题载荷的事件负例列表

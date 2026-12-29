@@ -1,0 +1,78 @@
+// 定义 SmartDesktopAppUITests 原生壳冒烟与边界测试使用的统一常量。
+import CoreGraphics
+import Foundation
+
+/// 原生外壳冒烟测试模块使用的常量集合。
+enum AppUITestConstants {
+    static let clockSeconds: TimeInterval = 1_798_516_800.0 // 路由测试注入时钟固定秒数
+    static let utcTimeZoneIdentifier: String = "UTC" // 路由测试注入的确定性时区标识
+    static let reqReadyId: String = "req-ready-1" // canvas.ready 请求关联标识
+    static let reqHitRegionsId: String = "req-hit-1" // canvas.updateHitRegions 请求关联标识
+    static let reqDismissId: String = "req-dismiss-1" // canvas.dismissHUD 请求关联标识
+    static let reqSetLockedId: String = "req-lock-1" // widget.setLocked 请求关联标识
+    static let reqPlacementId: String = "req-place-1" // widget.updatePlacement 请求关联标识
+    static let reqRefreshId: String = "req-refresh-1" // signal.refresh 请求关联标识
+    static let reqErrorId: String = "req-err-1" // 错误封包测试请求关联标识
+    static let unknownMethodName: String = "widget.archive" // M0 尚未实现的已知外层方法名
+    static let unknownWidgetId: String = "w-missing-404" // 验证未知组件错误响应的不存在标识
+    static let malformedJSON: String = "{not-valid-json" // 无法解析的畸形 JSON 测试载荷
+    static let hitRegionX: Double = 40.0 // 冒烟测试热区左上角 X 坐标
+    static let hitRegionY: Double = 60.0 // 冒烟测试热区左上角 Y 坐标
+    static let hitRegionWidth: Double = 200.0 // 冒烟测试热区宽度
+    static let hitRegionHeight: Double = 120.0 // 冒烟测试热区高度
+    static let insideOffsetX: CGFloat = 100.0 // 落在测试热区内部的水平视口偏移
+    static let insideOffsetY: CGFloat = 100.0 // 落在测试热区内部的垂直视口偏移
+    static let outsideOffsetX: CGFloat = 500.0 // 落在测试热区外空白区的水平视口偏移
+    static let outsideOffsetY: CGFloat = 500.0 // 落在测试热区外空白区的垂直视口偏移
+    static let movedGridX: Int = 4 // Bridge 位置更新测试目标网格列
+    static let movedGridY: Int = 3 // Bridge 位置更新测试目标网格行
+    static let movedGridW: Int = 3 // Bridge 位置更新测试目标网格宽度
+    static let movedGridH: Int = 2 // Bridge 位置更新测试目标网格高度
+    static let expectedRefreshMessageCount: Int = 2 // signal.refresh 预期发出的事件加响应总条数
+
+    static let tempDirPrefix: String = "smartdesktop-scheme-test-" // 自定义 Scheme 测试临时目录前缀
+    static let indexFileName: String = "index.html" // 临时画布根目录默认入口文件名
+    static let assetsSubdirectory: String = "assets" // 临时画布静态子资源目录名
+    static let assetScriptFileName: String = "app.js" // 临时画布子脚本文件名
+    static let secretSiblingFileName: String = "secret.txt" // 位于根目录外侧用于检验越界拦截的文件名
+    static let symlinkEscapeFileName: String = "escape.txt" // 指向根目录外部文件的符号链接名称
+    static let sampleHTMLContent: String = "<!doctype html><html><body>ok</body></html>" // 测试入口网页内容
+    static let sampleJSContent: String = "console.info('ok');" // 测试子脚本文件内容
+    static let sampleSecretContent: String = "classified" // 根目录外部敏感文件内容
+    static let validRootURL: String = "smartdesktop://app/" // 合法自定义 Scheme 根路径请求
+    static let validIndexURL: String = "smartdesktop://app/index.html" // 合法自定义 Scheme 入口请求
+    static let validAssetURL: String = "smartdesktop://app/assets/app.js" // 合法自定义 Scheme 子资源请求
+    static let missingAssetURL: String = "smartdesktop://app/missing.js" // 缺失静态资源请求地址
+    static let dotDotTraversalURL: String = "smartdesktop://app/../secret.txt" // 直接父级路径穿越请求
+    static let nestedDotDotURL: String = "smartdesktop://app/assets/../../secret.txt" // 嵌套目录路径穿越请求
+    static let encodedDotDotURL: String = "smartdesktop://app/%2e%2e/secret.txt" // 百分号编码路径穿越请求
+    static let backslashEncodedURL: String = "smartdesktop://app/assets%5Capp.js" // 百分号编码反斜杠路径请求
+    static let nullByteEncodedURL: String = "smartdesktop://app/index.html%00.png" // 百分号编码空字节路径请求
+    static let symlinkEscapeURL: String = "smartdesktop://app/escape.txt" // 符号链接逃逸根目录请求
+    static let wrongHostURL: String = "smartdesktop://evil/index.html" // 非法主机名自定义 Scheme 请求
+    static let wrongSchemeURL: String = "https://app/index.html" // 非法协议 Scheme 请求
+    static let unknownExtensionPath: String = "/tmp/blob.unknownext" // 触发默认 MIME 回退的未知扩展名路径
+    static let htmlSamplePath: String = "/tmp/index.HTML" // 验证大小写不敏感扩展名的网页路径
+    static let cssSamplePath: String = "/tmp/glass.css" // 验证 CSS MIME 映射的样式路径
+    static let svgSamplePath: String = "/tmp/icon.svg" // 验证 SVG MIME 映射的矢量图路径
+    static let expectedHTMLMime: String = "text/html; charset=utf-8" // HTML 预期 MIME 类型
+    static let expectedCSSMime: String = "text/css; charset=utf-8" // CSS 预期 MIME 类型
+    static let expectedSVGMime: String = "image/svg+xml" // SVG 预期 MIME 类型
+
+    static let vibrantHighSaturation: Double = 0.52 // 触发鲜艳壁纸分类的高饱和度样本
+    static let lowSaturation: Double = 0.15 // 常规低饱和度壁纸样本
+    static let darkLuminanceSample: Double = 0.20 // 深色壁纸相对亮度样本
+    static let lightLuminanceSample: Double = 0.78 // 浅色壁纸相对亮度样本
+    static let neutralDarkLuminanceSample: Double = 0.42 // 中性偏暗壁纸相对亮度样本
+    static let neutralLightLuminanceSample: Double = 0.58 // 中性偏亮壁纸相对亮度样本
+    static let lowChannelSample: Double = 0.02 // 落入 sRGB 线性低亮度分段的通道样本
+    static let luminanceTolerance: Double = 0.0001 // 浮点相对亮度断言允许误差
+    static let accentRedChannel: CGFloat = 0x40 / 255.0 // 强调色 #409CFF 红色通道比例
+    static let accentGreenChannel: CGFloat = 0x9C / 255.0 // 强调色 #409CFF 绿色通道比例
+    static let accentBlueChannel: CGFloat = 0xFF / 255.0 // 强调色 #409CFF 蓝色通道比例
+    static let expectedAccentHex: String = "#409CFF" // sRGB 强调色预期十六进制输出
+    static let expectedBlackHex: String = "#000000" // 纯黑色预期十六进制输出
+    static let expectedWhiteHex: String = "#FFFFFF" // 纯白色预期十六进制输出
+    static let fallbackAccentHex: String = "#123456" // 非 sRGB 颜色转换失败时的回退十六进制色
+    static let patternImageSize: CGFloat = 2.0 // 构造无法转 sRGB 样式颜色的图案边长
+}

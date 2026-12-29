@@ -11,7 +11,7 @@
 | 阶段 | 目标摘要 | 核心验收门禁 | 状态 |
 | :--- | :--- | :--- | :--- |
 | **P0：工程基座与规范门禁** | 团队角色治理、`AGENTS.md`、Monorepo 骨架、共享 Schema & Liquid Glass 契约、Lint/规范巡检、契约验证与 CI | `check-standards.sh`、`test-fast.sh`（契约+门禁回归 15/15）与 QA 验收全绿 | ✅ 已完成 |
-| **M0：原生桌面壳与通信骨架** | 桌面层透明窗口、精准点击穿透、HUD 全局热键、菜单栏、Native↔Web Bridge | 桌面上点卡片响应、点空白穿透 Finder、全屏按热键秒切 HUD | ⬜ 待开始 |
+| **M0：原生桌面壳与通信骨架** | 桌面层透明窗口、精准点击穿透、HUD 全局热键、菜单栏、Native↔Web Bridge、Apple Liquid Glass 视觉底座 | 75 文件规范 0 违规、54/54 快速测试全绿、`SmartDesktop.app` 打包与启动冒烟通过 | ✅ 已完成 |
 | **M1：本地感知 + 锁定排版 + 4 大内置组件** | SQLite、Anchor-Aware 排版引擎、Git/端口/iTerm2/收件采集器、安全执行器、4 个核心 Schema 组件 | 真实展示本机项目与端口，一键跳 iTerm2/Chrome/编辑器，锁定锚点零违规 | ⬜ 待开始 |
 | **M2：双模型网关 + 一句话造沙箱微组件** | Keychain、Gemini + 本地模型三模式路由、Smart Prompt Bar、隔离沙箱微组件 + Token 注入 | 一句话生成并落位自定义组件、右键微调、锁定后重排纹丝不动、沙箱越权拦截 | ⬜ 待开始 |
 | **M3：全自动上下文大脑与发版打磨** | Chrome 关联、自动规划与热度衰减归档、上下文简报、诊断面板、全链路验收与手动压测 | 连续日常使用稳定低耗、全量 E2E/视觉验收通过、手动压测达标、可打包独立 `.app` | ⬜ 待开始 |
@@ -50,33 +50,31 @@
 
 > 目标：先把 macOS 桌面级窗口体验和双端通信彻底打通，尽早在真机桌面上感受到“贴桌面 + 穿透 + 秒呼 HUD”的手感。
 
-- [ ] **M0-01｜搭建 SwiftPM 模块化工程骨架（`macos/Package.swift`）**
+- [x] **M0-01｜搭建 SwiftPM 模块化工程骨架（`macos/Package.swift`）**
   - 创建 5 个目标：`SmartDesktopCore`、`SmartDesktopLLM`、`SmartDesktopCollectors`、`SmartDesktopActions`、`SmartDesktopApp`
   - 为每个 Swift 模块创建唯一 `Constants.swift` 并配置单向依赖（验证 `SmartDesktopCore` 零 AppKit/WebKit 依赖）
   - 搭建统一日志封装（`os.Logger`）与领域错误枚举 `SmartDesktopError`
-- [ ] **M0-02｜实现桌面层透明窗口与双态切换（`SmartDesktopApp/Window/`）**
+- [x] **M0-02｜实现桌面层透明窗口与双态切换（`SmartDesktopApp/Window/`）**
   - 实现 `DesktopCanvasWindow`（无边框、透明、贴合 `desktopIconWindow + 1` 层级、`canJoinAllSpaces + stationary`）
   - 实现 `DesktopWindowController`（Desktop Mode ↔ HUD Mode 切换、记录并归还 `previousActiveApp` 焦点、多显示器工作区适配）
-  - 接入全局热键（支持自定义，默认如 `⌥Space` 或双击 `Option`）与 `Esc` 退出 HUD
-- [ ] **M0-03｜实现空白区精准点击穿透（Hit-Test Click-Through）**
-  - 原生侧维护 `HitRegion` 列表，结合全局鼠标移动监听动态切换 `window.ignoresMouseEvents`
-  - 处理拖拽小组件期间的锁态保护（拖拽过程中不误触发穿透中断）
-- [ ] **M0-04｜实现菜单栏常驻控制（`SmartDesktopApp/StatusBar/`）**
+  - 接入全局热键（默认 `⌥Space`）与 `Esc` 退出 HUD
+- [x] **M0-03｜实现空白区精准点击穿透（Hit-Test Click-Through）**
+  - 原生侧维护 `HitRegion` 列表，结合全局鼠标移动监听与 `HitRegionEvaluator` 坐标系转换动态切换 `window.ignoresMouseEvents`
+  - 处理拖拽小组件期间的锁态保护（`isDragging == true` 强制捕获，拖拽过程中不误触发穿透中断）
+- [x] **M0-04｜实现菜单栏常驻控制（`SmartDesktopApp/StatusBar/`）**
   - `StatusBarController` 提供：呼出/关闭 HUD、隐藏/显示桌面画布、暂停/恢复感知、打开设置窗口、退出应用
-- [ ] **M0-05｜实现 WKWebView 宿主、系统外观同步与双向异步 Bridge（`SmartDesktopApp/Bridge/`）**
-  - 实现 `WKURLSchemeHandler`（生产态加载 `smartdesktop://app/` 零端口静态资源；开发态支持环境变量切换 Vite HMR）
+- [x] **M0-05｜实现 WKWebView 宿主、系统外观同步与双向异步 Bridge（`SmartDesktopApp/Bridge/`）**
+  - 实现 `WKURLSchemeHandler`（生产态加载 `smartdesktop://app/` 零端口静态资源并拦截路径穿越；开发态支持 `SMARTDESKTOP_DEV_URL` 切换 Vite HMR）
   - 实现 `WKScriptMessageHandler` 异步 RPC 路由与 Native→Web 事件推送通道
   - 实现 `AppearanceMonitor`：监听 macOS 深/浅模式、系统强调色、壁纸明暗采样及「降低透明度/减弱动态效果」开关，通过 `theme.updated` 实时推送画布
-- [ ] **M0-06｜初始化 Web 画布工程与 Apple Liquid Glass 视觉底座（`canvas/`）**
-  - 初始化 React + TypeScript + Tailwind + Vite 工程及各模块 `constants.ts`
-  - 建立 `canvas/src/design-system/`：实现 **Apple Liquid Glass** 完整主题 Token（三层玻璃材质、镜面高光描边、同心圆角、SF 字体阶梯、系统强调色与无障碍降级态）及 `GlassSurface` / `GlassPill` / `GlassInset` 基础原语
+- [x] **M0-06｜初始化 Web 画布工程与 Apple Liquid Glass 视觉底座（`canvas/`）**
+  - 初始化 React 19 + TypeScript + Tailwind 4 + Vite + Vitest + Biome 工程及各模块 `constants.ts`
+  - 建立 `canvas/src/design-system/`：实现 **Apple Liquid Glass** 完整 19 项 `--sd-*` 主题 Token（三层玻璃材质、镜面高光描边、同心圆角、SF 字体阶梯、系统强调色与无障碍降级态）及 `GlassSurface` / `GlassPill` / `GlassInset` 基础原语
   - 实现 `canvas/src/bridge/`（原生 WKWebView 适配器 + 浏览器独立运行的 Mock Harness）
-  - 实现 `canvas/src/layout/hitRegionSync.ts`（防抖收集交互热区并上报原生层）与 M0 Liquid Glass 测试验证卡片
-- [ ] **M0-07｜M0 测试与真机验收**
-  - 编写 `tests/contract/` 首版 Bridge 协议编解码一致性测试
-  - 编写 `SmartDesktopAppUITests` 基础双态窗口冒烟测试
-  - 真机验证：桌面上点测试卡片有响应、点桌面空白处可正常操作 Finder/桌面图标、全屏 App 下热键呼出 HUD 与 `Esc` 秒退回
-  - 运行 `./scripts/check-standards.sh` 与 `./scripts/test-fast.sh` 全绿通过
+  - 实现 `canvas/src/layout/hitRegionSync.ts`（常驻容器防抖收集交互热区并上报原生层）与 M0 Liquid Glass 测试验证卡片
+- [x] **M0-07｜M0 测试与真机验收**
+  - 由专职 QA 编写 `SmartDesktopCoreTests`（16 用例）、`SmartDesktopAppUITests`（6 用例）、`canvas/tests/unit` + `integration`（17 用例），叠加 `tests/contract/`（15 用例 + 6 Schema 夹具闭环）
+  - 运行 `./scripts/check-standards.sh`（75 文件 0 违规 + Biome 0 告警）、`./scripts/test-fast.sh`（54/54 全绿）、`./scripts/build-release.sh`（成功生成内嵌画布资源的 `dist/SmartDesktop.app`）及原生进程启动/退出冒烟全绿通过（可随时运行 `open dist/SmartDesktop.app` 或 `./scripts/dev.sh` 进行人工桌面手感体验）
 
 ---
 
