@@ -1,264 +1,377 @@
-// 渲染包含工作区目录管理、默认编辑器、采集器开关、HUD 热键与视觉状态的 SwiftUI 设置视图。
+// 渲染对标 Apple System Settings 与 Liquid Glass 的双栏原生设置主框架与侧边栏导航。
 import SmartDesktopCore
 import SwiftUI
 
-/// 为设置卡片在 macOS 26 及以上应用原生玻璃材质并在旧版回退至超薄毛玻璃与镜面描边。
-struct SettingsGlassCardModifier: ViewModifier {
-    /// 根据系统版本为内容容器应用对应层级的玻璃材质背景。
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: AppConstants.settingsCardCornerRadius, style: .continuous)
-        if #available(macOS 26.0, *) {
-            content
-                .padding(AppConstants.settingsCardPadding)
-                .glassEffect(.regular, in: shape)
-        } else {
-            content
-                .padding(AppConstants.settingsCardPadding)
-                .background(.ultraThinMaterial, in: shape)
-                .overlay(
-                    shape.strokeBorder(
-                        Color.white.opacity(AppConstants.settingsCardFallbackStrokeOpacity),
-                        lineWidth: AppConstants.settingsCardFallbackStrokeWidth
-                    )
-                )
-        }
-    }
-}
-
-/// 渲染 SmartDesktop 原生设置主界面并支持在通用感知、AI 模型与诊断分页间切换。
+/// 渲染包含 212pt 液态玻璃侧边栏、固定分页顶栏与六大滚动详情页的原生设置主视图。
 struct SettingsRootView: View {
     let viewModel: SettingsViewModel
 
-    /// 构建带分段导航栏与可滚动 Apple Liquid Glass 分区卡片的原生设置页面。
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var systemReducedTransparency
+    @Environment(\.accessibilityReduceMotion) private var systemReducedMotion
+
+    /// 排布全高双栏窗口布局并向子树透传合并系统与 ThemeState 后的无障碍状态。
     var body: some View {
-        VStack(alignment: .leading, spacing: AppConstants.settingsSectionSpacing) {
-            headerSection
-            Picker("", selection: tabBinding) {
-                ForEach(SettingsTab.allCases) { tab in
-                    Text(tab.displayName).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            ScrollView {
-                switch viewModel.selectedTab {
-                case .general:
-                    generalTabContent
-                case .ai:
-                    AISettingsView(viewModel: viewModel)
-                case .diagnostics:
-                    DiagnosticsView(viewModel: viewModel)
-                }
-            }
+        let reducedTrans = systemReducedTransparency || viewModel.theme.reducedTransparency
+        let reducedMot = systemReducedMotion || viewModel.theme.reducedMotion
+        HStack(spacing: 0) {
+            sidebarColumn
+                .frame(width: SettingsMetrics.sidebar.width)
+                .background(SettingsSidebarBackdrop())
+            verticalDivider(reducedTransparency: reducedTrans)
+            detailColumn(reducedTransparency: reducedTrans, reducedMotion: reducedMot)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(detailCanvasColor(reducedTransparency: reducedTrans))
         }
-        .padding(AppConstants.settingsContentPadding)
+        .ignoresSafeArea(.container, edges: .top)
         .frame(
-            width: AppConstants.settingsWindowWidth,
-            height: AppConstants.settingsWindowHeight,
-            alignment: .topLeading
+            minWidth: SettingsMetrics.windowMinSize.width,
+            idealWidth: AppConstants.settingsWindowWidth,
+            minHeight: SettingsMetrics.windowMinSize.height,
+            idealHeight: AppConstants.settingsWindowHeight
         )
-        .background(.ultraThinMaterial)
-    }
-
-    /// 渲染通用与本地感知分页下的工作区、编辑器热键、采集器开关与视觉状态卡片。
-    private var generalTabContent: some View {
-        VStack(alignment: .leading, spacing: AppConstants.settingsSectionSpacing) {
-            workspaceCard
-            editorAndHotKeyCard
-            collectorsCard
-            statusCard
+        .environment(\.sdReducedTransparency, reducedTrans)
+        .environment(\.sdReducedMotion, reducedMot)
+        .onKeyPress(.upArrow) {
+            viewModel.selectAdjacentTab(offset: -1)
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            viewModel.selectAdjacentTab(offset: 1)
+            return .handled
         }
     }
 
-    /// 渲染设置页顶部品牌标题与功能副标题。
-    private var headerSection: some View {
-        VStack(alignment: .leading, spacing: AppConstants.settingsRowSpacing / 2) {
-            Text(AppConstants.statusBarAccessibilityTitle)
-                .font(.title2.weight(.semibold))
-            Text(AppConstants.settingsHeaderSubtitle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    /// 渲染授权工作区目录列表、添加目录按钮与逐条删除操作卡片。
-    private var workspaceCard: some View {
-        VStack(alignment: .leading, spacing: AppConstants.settingsRowSpacing) {
-            HStack {
-                Text(AppConstants.settingsSectionWorkspace)
-                    .font(.headline)
-                Spacer()
-                Button(AppConstants.settingsWorkspaceAddButton) {
-                    viewModel.onPickWorkspaceDirectories?()
+    /// 渲染带交通灯安全留白、品牌微头、五项主导航与高级诊断分组的左侧边栏。
+    private var sidebarColumn: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Spacer().frame(height: SettingsMetrics.sidebar.topInset)
+            brandMicroHeader
+            VStack(spacing: SettingsMetrics.sidebarRow.gap) {
+                ForEach(SettingsTab.primaryTabs) { tab in
+                    sidebarItem(for: tab)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
             }
-            if viewModel.preferences.workspaceRoots.isEmpty {
-                Text(AppConstants.settingsWorkspaceEmptyHint)
-                    .font(.footnote)
+            .padding(.horizontal, SettingsMetrics.sidebarRow.listPad)
+            sidebarSectionDivider
+            VStack(spacing: SettingsMetrics.sidebarRow.gap) {
+                ForEach(SettingsTab.advancedTabs) { tab in
+                    sidebarItem(for: tab)
+                }
+            }
+            .padding(.horizontal, SettingsMetrics.sidebarRow.listPad)
+            Spacer(minLength: 0)
+        }
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// 渲染侧边栏顶部 24pt 品牌方标、应用名、等宽版本号与 7pt 实时运行状态点。
+    private var brandMicroHeader: some View {
+        let status = viewModel.sensingHeroStatus
+        return HStack(spacing: 8) {
+            brandMicroIcon
+            VStack(alignment: .leading, spacing: 1) {
+                Text(AppConstants.statusBarAccessibilityTitle)
+                    .font(.system(size: SettingsMetrics.font.body, weight: .semibold))
+                    .lineLimit(1)
+                Text("v\(viewModel.appVersionString)")
+                    .font(.system(size: SettingsMetrics.font.micro, design: .monospaced))
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
-            } else {
-                ForEach(viewModel.preferences.workspaceRoots, id: \.self) { path in
-                    workspaceRow(path: path)
-                }
             }
+            Spacer(minLength: 4)
+            Circle()
+                .fill(Color(rgbHex: status.dotHex))
+                .frame(width: SettingsMetrics.sidebarBadge.dot, height: SettingsMetrics.sidebarBadge.dot)
+                .help(status.text)
+                .accessibilityLabel(status.text)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(SettingsGlassCardModifier())
+        .padding(.horizontal, SettingsMetrics.sidebar.headerH)
+        .padding(.bottom, SettingsMetrics.sidebar.headerBot)
     }
 
-    /// 渲染默认代码编辑器与全局 HUD 快捷键选择器配置卡片。
-    private var editorAndHotKeyCard: some View {
-        VStack(alignment: .leading, spacing: AppConstants.settingsRowSpacing) {
-            Picker(AppConstants.settingsSectionEditor, selection: editorBinding) {
-                ForEach(AppConstants.settingsEditorOptions, id: \.id) { option in
-                    Text(option.label).tag(option.id)
-                }
-            }
-            Picker(AppConstants.settingsSectionHotKey, selection: hotKeyBinding) {
-                ForEach(HUDHotKeyPreset.allCases) { preset in
-                    Text(preset.displayName).tag(preset)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(SettingsGlassCardModifier())
-    }
-
-    /// 渲染六个本地感知采集器的独立启用开关卡片。
-    private var collectorsCard: some View {
-        VStack(alignment: .leading, spacing: AppConstants.settingsRowSpacing) {
-            Text(AppConstants.settingsSectionCollectors)
-                .font(.headline)
-            Toggle(AppConstants.settingsToggleProjectGit, isOn: collectorBinding(\.enableProjectGit))
-            Toggle(AppConstants.settingsToggleDevPorts, isOn: collectorBinding(\.enableDevPorts))
-            Toggle(AppConstants.settingsToggleInbox, isOn: collectorBinding(\.enableInbox))
-            Toggle(AppConstants.settingsToggleActiveApp, isOn: collectorBinding(\.enableActiveApp))
-            Toggle(AppConstants.settingsToggleITerm2, isOn: collectorBinding(\.enableITerm2))
-            Toggle(AppConstants.settingsToggleChrome, isOn: collectorBinding(\.enableChrome))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(SettingsGlassCardModifier())
-    }
-
-    /// 渲染当前系统外观、强调色圆点、壁纸亮度与感知运行状态摘要卡片。
-    private var statusCard: some View {
-        let luminanceText = String(format: AppConstants.settingsLuminanceFormat, viewModel.theme.wallpaperLuminance)
-        let transparencyText = viewModel.theme.reducedTransparency
-            ? AppConstants.settingsTransparencyReduced
-            : AppConstants.settingsTransparencyNormal
-        let motionText = viewModel.theme.reducedMotion
-            ? AppConstants.settingsMotionReduced
-            : AppConstants.settingsMotionNormal
-        let sensingText = viewModel.isSensingPaused
-            ? AppConstants.settingsValueSensingPaused
-            : AppConstants.settingsValueSensingReady
-        return VStack(alignment: .leading, spacing: AppConstants.settingsRowSpacing) {
-            Text(AppConstants.settingsSectionStatus)
-                .font(.headline)
-            statusRow(label: AppConstants.settingsLabelWindowMode, value: viewModel.windowMode.rawValue)
-            statusRow(label: AppConstants.settingsLabelAppearance, value: viewModel.theme.appearance.rawValue)
-            accentColorRow
-            statusRow(
-                label: AppConstants.settingsLabelWallpaper,
-                value: "\(viewModel.theme.wallpaperTone.rawValue) (\(luminanceText))"
+    /// 渲染侧边栏品牌微头左侧 24pt 蓝紫渐变微型方标。
+    private var brandMicroIcon: some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        return ZStack {
+            shape.fill(
+                LinearGradient(
+                    colors: [
+                        Color(rgbHex: SettingsColors.grads.brand.0),
+                        Color(rgbHex: SettingsColors.grads.brand.1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
             )
-            statusRow(label: AppConstants.settingsLabelAccessibility, value: "\(transparencyText) · \(motionText)")
-            statusRow(label: AppConstants.settingsLabelHotKey, value: viewModel.preferences.hudHotKeyPreset.displayName)
-            statusRow(label: AppConstants.settingsLabelSensing, value: sensingText)
-            Divider()
-            HStack {
-                Spacer()
-                Button(AppConstants.settingsReopenOnboardingButton) {
-                    viewModel.onReopenOnboarding?()
+            Image(systemName: AppConstants.statusBarSymbolActive)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.white)
+        }
+        .frame(width: SettingsMetrics.sidebarBadge.brand, height: SettingsMetrics.sidebarBadge.brand)
+    }
+
+    /// 渲染单条侧边栏导航项并为系统权限项挂载实时未授权数字微徽章。
+    private func sidebarItem(for tab: SettingsTab) -> some View {
+        let badgeCount = tab == .permissions ? viewModel.permissions.pendingBadgeCount : 0
+        return SettingsSidebarRow(
+            tab: tab,
+            isSelected: viewModel.selectedTab == tab,
+            badgeCount: badgeCount,
+            badgeIsCritical: viewModel.permissions.hasCriticalMissing
+        ) {
+            viewModel.selectedTab = tab
+        }
+    }
+
+    /// 渲染主导航与高级诊断分组之间的 0.5pt 横向细分割线。
+    private var sidebarSectionDivider: some View {
+        Rectangle()
+            .fill(
+                colorScheme == .dark
+                    ? Color.white.opacity(0.09)
+                    : Color(rgbHex: SettingsColors.slateInk, opacity: 0.09)
+            )
+            .frame(height: SettingsMetrics.divider.thickness)
+            .padding(.horizontal, SettingsMetrics.sidebarRow.listPad + SettingsMetrics.sidebarRow.hPad)
+            .padding(.vertical, 8)
+    }
+
+    /// 渲染右侧固定 52pt 分页标题栏与居中收束的可滚动详情视图区。
+    private func detailColumn(reducedTransparency: Bool, reducedMotion: Bool) -> some View {
+        VStack(spacing: 0) {
+            detailHeaderBar(reducedTransparency: reducedTransparency)
+            ScrollView {
+                activeTabContent
+                    .frame(maxWidth: SettingsMetrics.detail.maxW, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.horizontal, SettingsMetrics.detail.hPad)
+                    .padding(.top, SettingsMetrics.detail.topPad)
+                    .padding(.bottom, SettingsMetrics.detail.botPad)
+            }
+            .animation(
+                reducedMotion ? .linear(duration: SettingsMetrics.timing.fade) : .easeInOut(duration: 0.16),
+                value: viewModel.selectedTab
+            )
+        }
+    }
+
+    /// 渲染高度 52pt 的当前分页方标、双行标题与右侧专属操作胶囊按钮栏。
+    private func detailHeaderBar(reducedTransparency: Bool) -> some View {
+        let tab = viewModel.selectedTab
+        let lineOpacity = reducedTransparency ? 0.16 : 0.08
+        let lineColor = colorScheme == .dark
+            ? Color.white.opacity(lineOpacity)
+            : Color(rgbHex: SettingsColors.slateInk, opacity: lineOpacity)
+        return VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                SettingsIconBadge(symbol: tab.sfSymbol, gradient: tab.badgeGradient, size: .header)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(tab.displayName)
+                        .font(.system(size: SettingsMetrics.font.header, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(tab.subtitle)
+                        .font(.system(size: SettingsMetrics.font.sub))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                .controlSize(.small)
+                Spacer(minLength: 12)
+                toolbarActionView(for: tab)
             }
+            .padding(.horizontal, SettingsMetrics.detail.hPad)
+            .frame(height: SettingsMetrics.detail.headerH)
+            Rectangle().fill(lineColor).frame(height: SettingsMetrics.divider.thickness)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(SettingsGlassCardModifier())
     }
 
-    /// 渲染单条工作区绝对路径与右侧移除操作按钮。
-    private func workspaceRow(path: String) -> some View {
-        HStack(spacing: AppConstants.settingsRowSpacing) {
-            Text(path)
-                .font(.system(.footnote, design: .monospaced))
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer()
+    /// 根据当前激活分页渲染顶部右侧对应的专属快捷悬浮胶囊按钮。
+    @ViewBuilder
+    private func toolbarActionView(for tab: SettingsTab) -> some View {
+        switch tab {
+        case .general:
+            EmptyView()
+        case .sensing:
             Button {
-                viewModel.removeWorkspacePath(path)
+                viewModel.refreshSignalsNow()
             } label: {
-                Image(systemName: AppConstants.settingsWorkspaceRemoveSymbol)
-                    .foregroundStyle(.secondary)
+                Label(SettingsText.toolbar.refreshSig, systemImage: "arrow.clockwise")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
+        case .permissions:
+            Button {
+                viewModel.refreshPermissions()
+            } label: {
+                Label(SettingsText.toolbar.recheckPerm, systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
+        case .ai:
+            Button {
+                viewModel.runConnectionTests()
+            } label: {
+                Label(SettingsText.toolbar.testAI, systemImage: "bolt.horizontal")
+            }
+            .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
+            .disabled(viewModel.isCheckingHealth)
+        case .appearance:
+            Button {
+                viewModel.refreshAppearanceNow()
+            } label: {
+                Label(SettingsText.toolbar.refreshApp, systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
+        case .diagnostics:
+            diagnosticsCopyToolbarButton
         }
     }
 
-    /// 渲染带系统强调色圆点预览的强调色诊断行。
-    private var accentColorRow: some View {
-        HStack {
-            Text(AppConstants.settingsLabelAccentColor)
-                .foregroundStyle(.secondary)
-            Spacer()
-            HStack(spacing: AppConstants.settingsAccentSwatchSpacing) {
-                Circle()
-                    .fill(Color.accentColor)
-                    .frame(
-                        width: AppConstants.settingsAccentSwatchSize,
-                        height: AppConstants.settingsAccentSwatchSize
-                    )
-                Text(viewModel.theme.accentColor)
-                    .font(.system(.body, design: .monospaced))
+    /// 渲染开发者诊断顶栏右侧常驻的一键复制脱敏摘要及翡翠绿已复制反馈胶囊按钮。
+    private var diagnosticsCopyToolbarButton: some View {
+        let copied = viewModel.isDiagnosticsCopied
+        return Button {
+            viewModel.copyRedactedDiagnosticsSummary()
+        } label: {
+            if copied {
+                Label(SettingsText.toolbar.copied, systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Color(rgbHex: SettingsColors.statusDot.green))
+            } else {
+                Label(AppConstants.diagnosticsCopySummaryButton, systemImage: "doc.on.doc")
             }
         }
-        .font(.callout)
+        .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
     }
 
-    /// 渲染单行左右对齐的状态标签与等宽状态值。
-    private func statusRow(label: String, value: String) -> some View {
-        HStack {
-            Text(label)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Text(value)
-                .font(.system(.body, design: .monospaced))
+    /// 按当前选中的侧边栏分页切换渲染对应六大设置详情子视图。
+    @ViewBuilder
+    private var activeTabContent: some View {
+        switch viewModel.selectedTab {
+        case .general:
+            GeneralSettingsView(viewModel: viewModel)
+        case .sensing:
+            SensingSettingsView(viewModel: viewModel)
+        case .permissions:
+            PermissionsSettingsView(viewModel: viewModel)
+        case .ai:
+            AISettingsView(viewModel: viewModel)
+        case .appearance:
+            AppearanceSettingsView(viewModel: viewModel)
+        case .diagnostics:
+            DiagnosticsView(viewModel: viewModel)
         }
-        .font(.callout)
     }
 
-    /// 创建绑定至当前激活设置分页的分段选择器双向绑定。
-    private var tabBinding: Binding<SettingsTab> {
-        Binding(
-            get: { viewModel.selectedTab },
-            set: { viewModel.selectedTab = $0 }
-        )
+    /// 渲染侧边栏与详情画布之间的 0.5pt 全高纵向分割线。
+    private func verticalDivider(reducedTransparency: Bool) -> some View {
+        let opacity: Double = reducedTransparency ? (colorScheme == .dark ? 0.18 : 0.16) : 0.09
+        let color = colorScheme == .dark
+            ? Color.white.opacity(opacity)
+            : Color(rgbHex: SettingsColors.slateInk, opacity: opacity)
+        return Rectangle().fill(color).frame(width: SettingsMetrics.divider.thickness).ignoresSafeArea()
     }
 
-    /// 创建绑定至用户默认编辑器偏好键的选择器双向绑定。
-    private var editorBinding: Binding<String> {
-        Binding(
-            get: { viewModel.preferences.preferredEditorId ?? AppConstants.settingsEditorAutoTag },
-            set: { viewModel.setPreferredEditorTag($0) }
-        )
+    /// 根据当前明暗与降透模式返回右侧详情画布背景色。
+    private func detailCanvasColor(reducedTransparency: Bool) -> Color {
+        if reducedTransparency {
+            return Color(rgbHex: colorScheme == .dark ? SettingsColors.surfaceD.canSol : SettingsColors.surfaceL.canSol)
+        }
+        return Color(rgbHex: colorScheme == .dark ? SettingsColors.surfaceD.can : SettingsColors.surfaceL.can)
+    }
+}
+
+/// 渲染侧边栏单条支持悬停、窗口焦点切换与红琥珀数字微徽章的导航行。
+private struct SettingsSidebarRow: View {
+    let tab: SettingsTab
+    let isSelected: Bool
+    let badgeCount: Int
+    let badgeIsCritical: Bool
+    let action: () -> Void
+
+    @State private var isHovered: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.controlActiveState) private var controlActiveState
+
+    /// 排布 22pt 彩色方标、分页标题及右侧可选未授权数字微徽章。
+    var body: some View {
+        let isActiveSelected = isSelected && controlActiveState == .key
+        Button(action: action) {
+            HStack(spacing: 9) {
+                SettingsIconBadge(
+                    symbol: tab.sfSymbol,
+                    gradient: tab.badgeGradient,
+                    size: .sidebar,
+                    isSelectedOnAccent: isActiveSelected
+                )
+                Text(tab.displayName)
+                    .font(.system(size: SettingsMetrics.font.body, weight: .medium))
+                    .foregroundStyle(isActiveSelected ? Color.white : Color.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if badgeCount > 0 {
+                    numericBadge(isOnAccent: isActiveSelected)
+                }
+            }
+            .padding(.horizontal, SettingsMetrics.sidebarRow.hPad)
+            .frame(height: SettingsMetrics.sidebarRow.height)
+            .background(
+                rowBackground(isActiveSelected: isActiveSelected),
+                in: RoundedRectangle(cornerRadius: SettingsMetrics.sidebarRow.radius, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: SettingsMetrics.sidebarRow.radius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .accessibilityLabel(badgeCount > 0 ? "\(tab.displayName)，\(badgeCount) 项待授权" : tab.displayName)
     }
 
-    /// 创建绑定至全局 HUD 快捷键预设的选择器双向绑定。
-    private var hotKeyBinding: Binding<HUDHotKeyPreset> {
-        Binding(
-            get: { viewModel.preferences.hudHotKeyPreset },
-            set: { viewModel.setHotKeyPreset($0) }
-        )
+    /// 计算选中、非激活选中、悬停与常态下的侧边栏行背景色。
+    private func rowBackground(isActiveSelected: Bool) -> Color {
+        if isActiveSelected {
+            return .accentColor
+        }
+        if isSelected {
+            return colorScheme == .dark
+                ? Color.white.opacity(0.12)
+                : Color(rgbHex: SettingsColors.slateInk, opacity: 0.10)
+        }
+        if isHovered {
+            return colorScheme == .dark
+                ? Color.white.opacity(0.07)
+                : Color(rgbHex: SettingsColors.slateInk, opacity: 0.05)
+        }
+        return .clear
     }
 
-    /// 为指定采集器开关属性键路径创建即时落盘的双向绑定。
-    private func collectorBinding(_ keyPath: WritableKeyPath<UserPreferences, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { viewModel.preferences[keyPath: keyPath] },
-            set: { viewModel.setCollectorFlag(keyPath, enabled: $0) }
-        )
+    /// 渲染系统权限导航行右侧的红/琥珀或选中反白等宽数字微徽章。
+    private func numericBadge(isOnAccent: Bool) -> some View {
+        let bg = badgeBackground(isOnAccent: isOnAccent)
+        let fg = badgeForeground(isOnAccent: isOnAccent)
+        return Text("\(badgeCount)")
+            .font(.system(size: SettingsMetrics.font.micro, weight: .semibold, design: .monospaced))
+            .monospacedDigit()
+            .foregroundStyle(fg)
+            .padding(.horizontal, SettingsMetrics.sidebarBadge.hPad)
+            .frame(minWidth: SettingsMetrics.sidebarBadge.minW, minHeight: SettingsMetrics.sidebarBadge.height)
+            .background(bg, in: Capsule())
+    }
+
+    /// 计算未授权数字徽章在激活强调底、缺失必需项与仅可选待授权时的背景色。
+    private func badgeBackground(isOnAccent: Bool) -> Color {
+        if isOnAccent {
+            return Color.white.opacity(0.24)
+        }
+        let alert = SettingsColors.badgeAlert
+        if badgeIsCritical {
+            return Color(rgbHex: colorScheme == .dark ? alert.redD : alert.redL)
+        }
+        return Color(rgbHex: colorScheme == .dark ? alert.ambD : alert.ambL)
+    }
+
+    /// 计算未授权数字徽章在暗亮色下满足 WCAG 4.5:1 的高对比前景色。
+    private func badgeForeground(isOnAccent: Bool) -> Color {
+        if isOnAccent || badgeIsCritical {
+            return .white
+        }
+        return colorScheme == .dark ? Color(rgbHex: SettingsColors.badgeAlert.ambTxt) : .white
     }
 }

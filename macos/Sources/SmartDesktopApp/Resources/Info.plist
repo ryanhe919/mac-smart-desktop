@@ -25,7 +25,13 @@
     <key>LSUIElement</key>
     <true/>
     <key>NSAppleEventsUsageDescription</key>
-    <string>SmartDesktop 需要与 iTerm2 和 Google Chrome 联动以打开工作区目录和开发页面。</string>
+    <string>SmartDesktop 需要与 iTerm2、Google Chrome、访达及系统事件联动，以读取开发上下文并一键打开工作区与预览页面。</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>SmartDesktop 需要只读访问桌面目录，以在收件箱浮岛中聚合近期截图并支持一键定位或预览。</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>SmartDesktop 需要只读访问下载目录，以自动感知最新下载文件并提供快捷预览与打开能力。</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>SmartDesktop 需要只读访问文稿目录，以发现您授权的本地项目工作区并实时追踪 Git 状态。</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSRequiresAquaSystemAppearance</key>

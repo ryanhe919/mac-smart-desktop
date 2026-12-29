@@ -62,6 +62,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeyController?.unregister()
         windowController?.stopMonitoring()
         appearanceMonitor?.stopMonitoring()
+        settingsWindowController?.teardown()
         visualVerifier?.teardown()
         webViewHost?.teardown()
         logger.info("SmartDesktop native runtime terminated cleanly")

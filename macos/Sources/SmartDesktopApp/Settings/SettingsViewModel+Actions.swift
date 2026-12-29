@@ -1,0 +1,230 @@
+// 扩展设置视图模型，封装权限检测与引导、偏好提交、AI 通道探测与诊断复制动作。
+import Foundation
+import SmartDesktopCore
+import SmartDesktopLLM
+
+/// 为 SettingsViewModel 扩展全部业务交互命令与外部回调调度方法。
+extension SettingsViewModel {
+    /// 执行零弹窗的被动静默权限检测并刷新全页权限快照与徽章计数。
+    public func refreshPermissions() {
+        isRefreshingPermissions = true
+        permissions = permissionService.refreshSnapshot(probedFolderStates: probedFolderStates)
+        isRefreshingPermissions = false
+    }
+
+    /// 仅在用户显式点击时执行单项权限的主动单步授权请求并在结束后静默刷新状态。
+    public func requestPermission(_ id: SystemPermissionID) {
+        guard requestingPermissionId == nil else {
+            return
+        }
+        let currentState = permissions.state(for: id)
+        requestingPermissionId = id
+        let service = permissionService
+        Task { @MainActor [weak self] in
+            let updatedState = await service.requestPermission(id, currentState: currentState)
+            guard let self else {
+                return
+            }
+            if id.isProtectedFolder {
+                self.probedFolderStates[id] = updatedState
+            }
+            self.requestingPermissionId = nil
+            self.refreshPermissions()
+        }
+    }
+
+    /// 直接打开指定权限对应的 macOS 系统设置隐私子页面。
+    public func openPermissionSettings(for id: SystemPermissionID) {
+        permissionService.openSystemSettings(for: id)
+    }
+
+    /// 按必需至推荐至联动应用顺位执行下一步单步引导授权并更新轻量反馈提示。
+    public func runGuidedPermissionStep() {
+        guard let nextId = permissions.nextGuidedPermissionId else {
+            permissionGuideNotice = PermissionConstants.hero.doneMsg
+            return
+        }
+        permissionGuideNotice = String(format: PermissionConstants.hero.nextFmt, nextId.title)
+        requestPermission(nextId)
+    }
+
+    /// 触发本地信号采集器立即刷新并同步更新最新诊断快照。
+    public func refreshSignalsNow() {
+        onRefreshSignals?()
+        refreshDiagnostics()
+    }
+
+    /// 触发原生外观监听器立即重采样系统主题、壁纸与无障碍状态。
+    public func refreshAppearanceNow() {
+        onRefreshAppearance?()
+    }
+
+    /// 重新探测本机 Antigravity 与 Codex CLI 可执行文件的实际绝对路径。
+    public func refreshDetectedCLIPaths(locator: CLIBinaryLocator = CLIBinaryLocator()) {
+        resolvedAntigravityPath = locator.locate(
+            binaryName: LLMConstants.antigravityBinaryName,
+            customPath: preferences.ai.antigravityPath
+        )
+        resolvedCodexPath = locator.locate(
+            binaryName: LLMConstants.codexBinaryName,
+            customPath: preferences.ai.codexPath
+        )
+    }
+
+    /// 添加不重复的规范化工作区路径并立即提交偏好变更。
+    public func addWorkspacePaths(_ paths: [String]) {
+        var next = preferences
+        var changed = false
+        for rawPath in paths {
+            let normalized = URL(fileURLWithPath: rawPath).standardizedFileURL.path
+            if !normalized.isEmpty && !next.workspaceRoots.contains(normalized) {
+                next.workspaceRoots.append(normalized)
+                changed = true
+            }
+        }
+        if changed {
+            commitPreferences(next)
+        }
+    }
+
+    /// 从工作区列表中移除指定路径并立即提交偏好变更。
+    public func removeWorkspacePath(_ path: String) {
+        var next = preferences
+        next.workspaceRoots.removeAll { $0 == path }
+        commitPreferences(next)
+    }
+
+    /// 更新默认代码编辑器偏好并将空标记映射为自动探测空值。
+    public func setPreferredEditorTag(_ tag: String) {
+        var next = preferences
+        next.preferredEditorId = tag.isEmpty ? nil : tag
+        commitPreferences(next)
+    }
+
+    /// 更新全局 HUD 快捷键预设并立即提交偏好变更。
+    public func setHotKeyPreset(_ preset: HUDHotKeyPreset) {
+        var next = preferences
+        next.hudHotKeyPreset = preset
+        commitPreferences(next)
+    }
+
+    /// 更新单项本地采集器开关并立即提交偏好变更。
+    public func setCollectorFlag(_ keyPath: WritableKeyPath<UserPreferences, Bool>, enabled: Bool) {
+        var next = preferences
+        next[keyPath: keyPath] = enabled
+        commitPreferences(next)
+    }
+
+    /// 更新 AI 路由偏好字段、刷新 CLI 路径探测并立即提交持久化与网关热重载。
+    public func updateAIPreferences(_ mutate: (inout AIProviderPreferences) -> Void) {
+        var next = preferences
+        mutate(&next.ai)
+        commitPreferences(next)
+        refreshDetectedCLIPaths()
+    }
+
+    /// 将用户输入的新 API Key 写入 macOS Keychain 并更新非明文就绪状态提示。
+    public func saveGeminiAPIKey(_ rawKey: String) -> Bool {
+        let trimmed = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return false
+        }
+        do {
+            try onSaveGeminiAPIKey?(trimmed)
+            hasGeminiAPIKey = true
+            aiStatusNotice = AppConstants.settingsAIKeySavedNotice
+            return true
+        } catch {
+            aiStatusNotice = error.localizedDescription
+            return false
+        }
+    }
+
+    /// 从 macOS Keychain 清除已保存的 Google AI Studio API Key 并刷新状态提示。
+    public func deleteGeminiAPIKey() {
+        do {
+            try onDeleteGeminiAPIKey?()
+            hasGeminiAPIKey = false
+            aiStatusNotice = AppConstants.settingsAIKeyClearedNotice
+        } catch {
+            aiStatusNotice = error.localizedDescription
+        }
+    }
+
+    /// 异步触发全部四个 AI 通道连通性检测并更新实时健康状态列表。
+    public func runConnectionTests() {
+        guard !isCheckingHealth else {
+            return
+        }
+        isCheckingHealth = true
+        aiStatusNotice = nil
+        refreshDetectedCLIPaths()
+        Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+            let results = await self.onTestConnections?() ?? []
+            self.providerHealths = results
+            self.isCheckingHealth = false
+        }
+    }
+
+    /// 异步从当前配置的本地模型端点拉取已安装模型列表供用户点选。
+    public func fetchLocalModels() {
+        guard !isLoadingLocalModels else {
+            return
+        }
+        isLoadingLocalModels = true
+        aiStatusNotice = nil
+        let currentAI = preferences.ai
+        Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+            do {
+                let models = try await self.onFetchLocalModels?(currentAI) ?? []
+                self.availableLocalModels = models
+                self.aiStatusNotice = models.isEmpty
+                    ? AppConstants.settingsAILocalModelsEmptyNotice
+                    : String(format: AppConstants.settingsAILocalModelsLoadedFormat, models.count)
+            } catch let error as SmartDesktopError {
+                self.aiStatusNotice = error.userMessage
+            } catch {
+                self.aiStatusNotice = error.localizedDescription
+            }
+            self.isLoadingLocalModels = false
+        }
+    }
+
+    /// 立即拉取最新开发者诊断快照供诊断分页展示。
+    public func refreshDiagnostics() {
+        diagnostics = onFetchDiagnostics?() ?? .empty
+        diagnosticsNotice = nil
+    }
+
+    /// 导出脱敏诊断排查摘要并复制到剪贴板，同时触发持续 1500ms 的已复制反馈。
+    public func copyRedactedDiagnosticsSummary() {
+        let summary = onExportDiagnosticsSummary?() ?? ""
+        onCopyToClipboard?(summary)
+        diagnosticsNotice = AppConstants.diagnosticsCopiedNotice
+        isDiagnosticsCopied = true
+        copyResetTask?.cancel()
+        let delayNanos = SettingsMetrics.timing.copyMs * AppConstants.nanosecondsPerMillisecond
+        copyResetTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delayNanos)
+            guard !Task.isCancelled else {
+                return
+            }
+            self?.isDiagnosticsCopied = false
+        }
+    }
+
+    /// 应用最新偏好配置到观察状态并通知外部持久化与网关热更新回调。
+    private func commitPreferences(_ next: UserPreferences) {
+        guard next != preferences else {
+            return
+        }
+        preferences = next
+        onCommitPreferences?(next)
+    }
+}

@@ -704,3 +704,269 @@ QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心
 15. **[五大组件与通用积木反单调富质感达标]** 在 `1440×900` 最小基准屏下核验：① `project_pods` 具备顶栏状态胶囊、首条 Spotlight 英雄卡（`30×30` 渐变蓝徽标 + `14px` 粗体 + 热度微条）与次级行且底部无大块空洞；② `dev_ports` 具备在线计数呼吸胶囊、大号等宽 `:5173`、柔和行卡与 8 档框架差异化彩色微标签；③ `context_brief` 具备来源微光胶囊、左侧 `2.5px` 渐变流光竖条，且在 `h=2` 紧凑态底部始终呈现 2 列可点击 Bento 主线微卡芯片；④ `inbox_dock` 具备数量微标、`26×26` 分类彩色渐变徽标与两行信息，在 `2×2` 窄宽下零裁切且悬浮顺畅显示操作浮囊；⑤ `quick_note` 具备暖金渐变顶带 + 便签徽标 + 一键复制微钮 + 暖色内衬正文区；⑥ `blocks` 具备 AI 靛蓝微染、图标标题、`metric` 柔光瓷砖、`progress` 流光进度条与 `horizontal` 等宽 Bento 网格。
 16. **[五维 100 分美学评审门禁]** 确定性评分器（`LayoutAestheticEvaluator`）与多模态 `Vision Critic` 严格按 `25 / 20 / 20 / 20 / 15` 权重计算总分；默认 4-4-4 布局得分 `>= 90`；任何 `< 82` 分或命中 P0 缺陷的候选方案必须自动进入精修循环（最多 2 轮）且绝不侵犯已锁定锚点。
 17. **[HUD / 编辑态分阶段审校反馈]** 触发生成或点击「AI 美化布局」后，顶层状态胶囊清晰依次展示「构思版式 → 离屏渲染可视化审校 → （如触发）评分与自动精修 → 验证通过评分提示」四阶段节点、确定性进度条与 `SF Mono tabular-nums` 评分微胶囊，终态停留 `2400ms` 后平滑淡出。
+
+---
+
+## 9. 原生设置窗口与系统权限引导页面（Apple System Settings × Liquid Glass 规范）
+
+本节定义 SmartDesktop macOS 原生设置窗口（AppKit 窗口宿主 + SwiftUI 内容视图）的视觉、结构与交互规格，严格对标 Apple macOS 26 (Tahoe) System Settings 与 Liquid Glass 美学，并作为 `smartdesktop-native-dev` 1:1 落地及 `smartdesktop-qa` 验收的单一事实源。
+
+### 9.1 窗口框架与双栏布局（macOS System Settings 经典结构）
+
+#### 9.1.1 窗口容器与标题栏参数
+
+| 规格项 | 精确值 / AppKit 配置 | 说明 |
+| :--- | :--- | :--- |
+| **窗口尺寸与缩放** | 默认 **`780 × 600pt`**；最小 **`700 × 520pt`**；允许自由调整大小 | 记忆用户最近窗口尺寸；详情滚动区内容宽度在宽屏下建议以 `maxWidth: 660pt` 居中收束（默认右栏宽 `568pt` 满铺零多余留白） |
+| **窗口样式与标题栏** | `styleMask` 包含 `.titled`, `.closable`, `.miniaturizable`, `.resizable`, `.fullSizeContentView`；`titlebarAppearsTransparent = true`；`titleVisibility = .hidden`；`isMovableByWindowBackground = true` | 隐藏原生窗口标题文字，标题栏透明融入全高双栏内容区；支持拖拽顶部标题区与侧边栏空白区移动窗口 |
+| **双栏尺寸分割** | 左侧边栏固定 **`212pt`** + **`0.5pt`** 纵向分割线 + 右侧详情区自适应（默认 `568pt`，最小 `488pt`） | 纵向分割线色：Light `rgba(15, 23, 42, 0.09)` / Dark `rgba(255, 255, 255, 0.09)`（`reducedTransparency: true` 分别为 `0.16` / `0.18`） |
+| **交通灯安全留白** | 左侧边栏顶部留白 **`38pt`** | 精准避开窗口左上角关闭/最小化/缩放交通灯，避免品牌微头与交通灯碰撞 |
+| **右侧详情页架构** | 固定顶部页面标题栏（高 **`52pt`**）+ 下方纵向 `ScrollView`（内边距：左右 `24pt`、上 `16pt`、下 `24pt`，分组卡片间距 `16pt`） | 顶部标题栏水平内边距 `24pt`，左侧显示 `28×28pt` 当前页彩色圆角方标 + `10pt` 间距 + 纵向双行（标题 `16pt semibold` primary / 一句话副标题 `11.5pt regular` secondary）；右侧放置当前分页专属快捷操作胶囊；底部分割线 `0.5pt`（Light `rgba(15,23,42,0.08)` / Dark `rgba(255,255,255,0.08)`） |
+
+#### 9.1.2 左侧侧边栏结构（`212pt`）
+
+1. **SmartDesktop 品牌微头**（位于 `38pt` 安全留白下方，水平内边距 `14pt`，下边距 `12pt`）：
+   - 左侧：`24×24pt` 圆角 `6pt` 品牌微型方标（渐变 `#0A84FF → #5E5CE6`，内嵌白色 `12pt` SF Symbol）；
+   - 中部：`13pt semibold` `SmartDesktop` + 紧邻次行/同排 `10.5pt SF Mono secondary` 版本号；
+   - 右侧：**`7×7pt`** 实时感知运行状态点（运行中 `#34C759` / 部分受限 `#FF9F0A` / 已暂停 `#8E8E93`，附带悬停状态提示）。
+2. **导航分组列表**（水平外边距 `10pt`，单行高 **`32pt`**，圆角 **`8pt`**，水平内边距 `8pt`，行间距 **`2pt`**）：
+   - 结构：`22×22pt` 彩色圆角方标（`SettingsIconBadge(.sidebar)`） + `9pt` 间距 + `13pt medium` 分页名 + 右侧弹性占位 + 可选数字微徽章；
+   - 分组：主分组 **5 项** + 横向 **`0.5pt`** 细分割线（上下外边距 `8pt`，左右内缩 `8pt`）+ 高级分组 **1 项**；
+   - 交互态：
+     - 常态：`background: clear`，主文本色；
+     - Hover：Light `rgba(15, 23, 42, 0.05)` / Dark `rgba(255, 255, 255, 0.07)`；
+     - 选中（Key Window 激活）：实心系统强调色 `Color.accentColor` 填充 + `#FFFFFF` 文本（方标外缘保留 `0.5pt rgba(255,255,255,0.35)` 高光边确保蓝底清晰分离）；窗口非激活态回退为中性柔灰（Light `rgba(15,23,42,0.10)` / Dark `rgba(255,255,255,0.12)`）+ 主文本色。
+3. **系统权限未授权数字微徽章**（仅挂于「系统权限」导航行右侧，计数 `== 0` 时隐藏）：
+   - 几何：最小宽 `18pt` × 高 `16pt`，水平内边距 `5pt`，圆角 `9999pt`，`10.5pt SF Mono semibold tabular-nums`；
+   - 语义色：缺失必需/核心权限（如辅助功能或被拒绝权限）使用系统红（Light `#D92D20` / Dark `#FF453A`，字 `#FFFFFF`）；仅可选联动待授权使用琥珀色（Light `#D97706` 字 `#FFFFFF` / Dark `#FF9F0A` 字 `#1C1C1F`，保证对比度 ≥ 4.5:1）；选中行上统一使用反白高对比微徽章（底 `rgba(255,255,255,0.24)` + 字 `#FFFFFF`）。
+
+#### 9.1.3 六大分页导航清单与色标定义
+
+| 分组 | 序号 | 分页标题 | SF Symbol | Apple 渐变色标（顶亮 → 底饱和） | 顶栏一句话副标题 | 顶栏右侧专属快捷操作 |
+| :--- | :---: | :--- | :--- | :--- | :--- | :--- |
+| **主分组** | 1 | `通用` | `gearshape.fill` | 石墨蓝灰 `#64748B → #475569` | 工作区目录、默认编辑器与全局快捷键 | —（Hero 卡内含「重新打开引导」胶囊钮） |
+| **主分组** | 2 | `本地感知` | `dot.radiowaves.left.and.right` | 翡翠绿 `#34C759 → #248A3D` | 控制本地只读信号采集与可选自动化联动 | 「立即刷新」次级胶囊（`arrow.clockwise`） |
+| **主分组** | 3 | `系统权限` | `hand.raised.fill` | Apple 隐私蓝 `#0A84FF → #0055D4`（带未授权数字红/琥珀微徽章） | 提前完成授权，避免运行中反复弹出系统确认框 | 「重新检测」次级胶囊（`arrow.clockwise`） |
+| **主分组** | 4 | `AI 模型` | `sparkles` | 星云靛紫 `#8944FF → #5E5CE6` | 配置路由策略、订阅 CLI、本地模型与云端密钥 | 「检测通道」次级胶囊（`bolt.horizontal`） |
+| **主分组** | 5 | `外观与状态` | `circle.lefthalf.filled` | 天青蓝 `#32ADE6 → #007AFF` | 实时预览 Liquid Glass 效果与系统主题壁纸状态 | 「刷新状态」图标胶囊（`arrow.clockwise`） |
+| *— 分割线 —* | — | — | — | — | — | — |
+| **高级分组** | 6 | `开发者诊断` | `waveform.path.ecg` | 暖橙 `#FF9F0A → #D97706` | 采集器在线率、Bridge 通信、LLM 调用与审校日志 | 「复制脱敏摘要」次级胶囊（`doc.on.doc`） |
+
+---
+
+### 9.2 Apple System Settings 材质分层与核心控件原语规范
+
+#### 9.2.1 窗口材质分层与跨版本降级表（严守单层模糊红线）
+
+> **单层模糊铁律**：仅允许**侧边栏容器**与**顶部/Hero 独立悬浮胶囊按钮**使用系统级玻璃材质（`.glassEffect` / `.ultraThinMaterial`）；Grouped Inset 分组卡片及其内部所有行项、状态胶囊、徽标、输入框、预览子卡**严禁叠加 `.glassEffect` 或高半径模糊**，通过克制明暗底衬与 `0.5pt` 镜面描边塑造层次。
+
+| 界面表面 | macOS 26+（`reducedTransparency == false`） | macOS < 26 优雅回退（`reducedTransparency == false`） | `reducedTransparency == true` 降级实面 |
+| :--- | :--- | :--- | :--- |
+| **左侧边栏 (`212pt`)** | 原生 Liquid Glass 侧边栏（`.glassEffect(.regular)` 或系统 Tahoe 玻璃侧边材质） | `.ultraThinMaterial`（`NSVisualEffectView.Material.sidebar`, `.behindWindow`） | Light `#EFEFF2` / Dark `#202024`（100% 不透明） |
+| **右侧详情区画布** | 柔和低对比系统底衬：Light `#F5F5F7` / Dark `#1A1A1E` | 同左（确保 Grouped Inset 卡片与画布拉开清晰边界） | Light `#F2F2F5` / Dark `#18181B` |
+| **Grouped Inset 分组卡片 (`SettingsGroupCard`)** | 圆角 **`12pt`**，零重模糊：<br>· Light：底 `rgba(255,255,255,0.82)`，`0.5pt` 描边 `rgba(15,23,42,0.08)`，顶内高光 `rgba(255,255,255,0.92)`，轻影 `0 1px 2px rgba(15,23,42,0.04)`<br>· Dark：底 `rgba(255,255,255,0.055)`，`0.5pt` 描边 `rgba(255,255,255,0.10)`，顶内高光 `rgba(255,255,255,0.12)`，轻影 `0 1px 3px rgba(0,0,0,0.22)` | 同左（Light 底提至 `rgba(255,255,255,0.88)` 保证在非玻璃底板上干净锐利） | Light `#FFFFFF` + `0.5pt` 描边 `rgba(15,23,42,0.16)`<br>Dark `#242429` + `0.5pt` 描边 `rgba(255,255,255,0.16)` |
+| **顶栏 / Hero 悬浮胶囊按钮** | 次级胶囊使用 `.glassEffect(.regular.interactive(), in: .capsule)`；主操作按钮使用实心系统强调色胶囊（高 `26–28pt`，字 `#FFFFFF`） | 次级胶囊使用 `.regularMaterial` + `0.5pt` 描边；主操作按钮同左 | 次级胶囊实面（Light `#E6E6EB` / Dark `#323238` + `0.5pt` 高对比描边）；主按钮实心强调色 |
+
+#### 9.2.2 四大复刻级核心控件原语规格
+
+1. **Apple 彩色圆角方标图标徽章（`SettingsIconBadge`）**
+   - 几何比例严格遵循连续圆角 `cornerRadius = size × 0.25`（`RoundedRectangle(cornerRadius: ..., style: .continuous)`）：
+
+   | 变体 | 尺寸 | 连续圆角 | 内嵌白色 SF Symbol 字号 / 字重 | 使用场景 |
+   | :--- | :---: | :---: | :---: | :--- |
+   | `.sidebar` | `22 × 22pt` | `5.5pt` | `11.5pt / semibold` | 侧边栏导航项 |
+   | `.row` | `26 × 26pt` | `6.5pt` | `13.0pt / semibold` | `SettingsRow` 标准列表行（目录、采集器、权限项、API 密钥等） |
+   | `.header` | `28 × 28pt` | `7.0pt` | `14.0pt / semibold` | 详情区顶部标题栏当前分页标识 |
+   | `.hero` | `44 × 44pt` | `11.0pt` | `22.0pt / semibold` | `通用` 分页顶部 Hero 品牌应用图标 |
+
+   - 渲染配方：顶部微亮至底部饱和纵向 `LinearGradient(startPoint: .top, endPoint: .bottom)` + 纯白 `#FFFFFF` SF Symbol（带极轻光学压影 `shadow(color: .black.opacity(0.18), radius: 0.8, y: 0.5)`）+ 边缘 **`0.5pt` 内高光描边**（顶部 `rgba(255,255,255,0.42)` → 底部 `rgba(255,255,255,0.08)`）+ 柔和彩色微投影 `shadow(color: bottomColor.opacity(0.24), radius: 3, y: 1.5)`（`reducedTransparency == true` 时关闭外投影）。
+
+2. **标准分组行（`SettingsRow`）与分组区块头（`SettingsSectionHeader`）**
+   - **分组区块头**：位于分组卡片上方 `6pt`、左侧内缩 `4pt`，`12pt semibold` secondary（可选右侧 `11pt` 计数或快捷动作按钮）。
+   - **行几何**：最小高度 **`46pt`**（无副标题单行项 `40pt`），内边距：水平 **`14pt`**、垂直 **`10pt`**。
+   - **三段排布**：
+     - 左侧（可选）：`SettingsIconBadge(.row)`（`26×26pt`），与中部水平间距 `12pt`；
+     - 中部：主标题 **`13pt medium`** primary（可同行紧随轻量微标签如「必需」「可选」「需自动化权限」）+ 可选副标题 **`11pt regular`** secondary（行间距 `2pt`，最多 2 行）；
+     - 右侧：垂直居中右对齐控件（`.toggleStyle(.switch)` + `.controlSize(.small)`、`StatusPillBadge`、胶囊按钮或 `Picker`），与中部最小间距 `12pt`。
+   - **0.5pt 内缩分割线**：行间使用厚度 **`0.5pt`** 分割线（Light `rgba(15,23,42,0.08)` / Dark `rgba(255,255,255,0.08)`；`reducedTransparency: true` 升至 `0.16`），左端严格对齐文字起点（有图标时 `leading = 52pt`［`14 + 26 + 12`］，无图标时 `leading = 14pt`），右端对齐 `trailing = 14pt`。
+
+3. **快捷键物理质感键帽控件（`HotKeyKeycapView`）**
+   - 将 `⌥ Space` 等快捷键拆分为独立键帽横向排列（键帽间距 **`5pt`**，无 `+` 连接符）：
+     - 几何：高度 **`24pt`**，水平内边距 **`8pt`**（单修饰符最小宽 `26pt`，`Space` 最小宽 `54pt`），圆角 **`6pt`**（`.continuous`），字号 `12pt medium`（字符使用 SF Pro / SF Mono）；
+     - Light 质感：纵向渐变 `#FFFFFF → #F2F3F5` + 外描边 `0.5pt rgba(15,23,42,0.16)` + 底部 **`1pt`** 物理键帽立体阴影 `y: 1pt, rgba(15,23,42,0.15)` + 文本 `#1D1D1F`；
+     - Dark 质感：纵向渐变 `rgba(255,255,255,0.14) → rgba(255,255,255,0.07)` + 外描边 `0.5pt rgba(255,255,255,0.20)` + 顶内高光 `0.5pt rgba(255,255,255,0.24)` + 底部 **`1pt`** 立体阴影 `y: 1pt, rgba(0,0,0,0.62)` + 文本 `rgba(255,255,255,0.94)`；
+     - `reducedTransparency == true`：去渐变，实底（Light `#F4F4F6` / Dark `#34343A`）+ `1pt` 边框（Light `#B0B3BA` / Dark `#63636A`）。
+
+4. **五档统一语义状态胶囊（`StatusPillBadge`）**
+   - 几何：高度 **`20pt`**，水平内边距 **`8pt`**，圆角 **`9999pt`**，前置 `6×6pt` 语义圆点（间距 `5pt`），`11pt medium`（数字强制 `SF Mono tabular-nums`），严禁 `backdrop-filter`：
+
+   | 状态档位 | Light（底 / `0.5pt` 描边 / 圆点 / 文字） | Dark（底 / `0.5pt` 描边 / 圆点 / 文字） | `reducedTransparency: true`（Light 底·字 / Dark 底·字） |
+   | :--- | :--- | :--- | :--- |
+   | **`已授权 / 在线`**（绿） | `rgba(52,199,89,0.14)` / `rgba(21,122,52,0.26)` / `#248A3D` / `#0F5C24` | `rgba(48,209,88,0.16)` / `rgba(48,209,88,0.34)` / `#32D74B` / `#7BF09A` | `#DCF4E2`·`#0A4A1D` / `#1C3424`·`#96F7AE` |
+   | **`待授权 / 警告`**（琥珀） | `rgba(255,159,10,0.15)` / `rgba(180,83,9,0.28)` / `#D97706` / `#8A4500` | `rgba(255,159,10,0.18)` / `rgba(255,179,64,0.36)` / `#FF9F0A` / `#FFD580` | `#FBEBD0`·`#7A3C00` / `#3A2D18`·`#FFE09E` |
+   | **`已拒绝 / 异常`**（红） | `rgba(255,59,48,0.13)` / `rgba(201,0,22,0.26)` / `#D92D20` / `#A60D19` | `rgba(255,69,58,0.18)` / `rgba(255,105,97,0.38)` / `#FF453A` / `#FF9B94` | `#FCE0DE`·`#990A15` / `#3D1F21`·`#FFB0AA` |
+   | **`未运行 / 中性`**（灰） | `rgba(100,116,139,0.12)` / `rgba(71,85,105,0.22)` / `#64748B` / `#334155` | `rgba(148,163,184,0.16)` / `rgba(148,163,184,0.30)` / `#94A3B8` / `#CBD5E1` | `#E6E9EE`·`#283548` / `#2C3038`·`#D8E0EA` |
+   | **`未安装 / 淡灰`**（浅灰） | `rgba(148,163,184,0.08)` / `rgba(148,163,184,0.18)` / 无点 / `#475569` | `rgba(148,163,184,0.09)` / `rgba(148,163,184,0.18)` / 无点 / `#94A3B8` | `#EEEFF2`·`#475569` / `#26272C`·`#A5B1C2` |
+
+---
+
+### 9.3 六大分页详细视觉与交互布局规范
+
+#### 9.3.1 分页 1：`通用`（General）
+
+1. **顶部 Hero 品牌状态卡**（`SettingsGroupCard`，内边距 `16pt`，叠加 `linear-gradient(135deg, rgba(10,132,255,0.07), rgba(94,92,230,0.04))` 极柔顶光）：
+   - 左侧：`44×44pt` 圆角 `11pt` 品牌渐变玻璃图标（`SettingsIconBadge(.hero)`，`#0A84FF → #5E5CE6`）；
+   - 中部：首行 `15pt semibold` `SmartDesktop` + 紧邻 `StatusPillBadge` 感知运行状态胶囊（如绿点 `感知运行中` / 琥珀点 `待完善权限`）；次行 `11.5pt secondary` 版本与摘要（如 `v0.1 · 已授权 2 个工作区`）；
+   - 右侧：「重新打开引导」次级玻璃胶囊钮（高 `28pt`，水平内边距 `12pt`，`sparkles` 图标 + `12pt medium`）。
+2. **授权工作区目录卡片**（区块头：`授权工作区目录` + 右侧「添加目录…」小胶囊钮 `plus`）：
+   - 目录行（每行 `SettingsRow`）：左侧 `26×26pt` Apple 文件夹蓝渐变方标（`folder.fill`，`#42A5FF → #0A84FF`） + 中部目录名（`13pt medium`）与 `~/` 缩短路径（`11pt SF Mono secondary`，中段省略）+ 右侧悬浮/轻显「移除」按钮（`minus.circle.fill` 或 `trash`，常态 `opacity: 0.45`，行 Hover 提亮至 `1.0` 并切换 danger 红，键盘聚焦始终完整可见）；
+   - **精致空态**：列表为空时居中呈现 `28pt` 蓝色文件夹线性图标 + `13pt medium`「尚未授权工作区目录」+ `11.5pt secondary`「授权本地代码仓库根目录以激活项目舱与 Git 感知」+ 主强调色「选择工作区目录…」胶囊钮（上下内边距 `22pt`）。
+3. **默认编辑器与 HUD 快捷键卡片**（区块头：`效率与快捷唤起`）：
+   - 行 1（默认编辑器）：`26×26pt` 靛蓝方标（`chevron.left.forwardslash.chevron.right`）+ 标题「默认编辑器」与副标题「从活跃项目舱一键打开代码目录」+ 右侧紧凑 `Picker`（宽 `156pt`）；
+   - *`0.5pt` 内缩分割线（leading `52pt`）*
+   - 行 2（HUD 全局快捷键）：`26×26pt` 石墨灰方标（`command`）+ 标题「HUD 快捷唤起」与副标题「在任意应用上方呼出智能指令栏」+ 右侧 **`HotKeyKeycapView`**（物理质感微凸键帽组如 `[⌥] [Space]`）。
+
+#### 9.3.2 分页 2：`本地感知`（Local Perception）
+
+1. **感知总状态条**（紧凑 `SettingsGroupCard`，内边距 `12pt 14pt`）：
+   - 左侧 `8×8pt` 翡翠绿状态点 + `13pt semibold`「本地信号感知已开启（X / 6 项启用）」与 `11pt secondary`「纯本机只读运行，自动跳过 `.env`、密钥与敏感目录」；
+   - 右侧 `StatusPillBadge` 实时显示 `N 项在线`（`SF Mono tabular-nums`）。
+2. **核心本地感知分组卡片**（区块头：`核心本地感知`，4 项开关，行间 `0.5pt` 内缩分割线 `leading: 52pt`）：
+   - `项目与 Git`（`folder.badge.gearshape`，`#0A84FF → #0066DB`）：追踪授权工作区的 Git 分支、脏改文件与活跃热度；右 `.toggleStyle(.switch)`；
+   - `本地端口`（`network`，`#34C759 → #248A3D`）：识别本机开发服务端口与常见框架进程；右 `.toggleStyle(.switch)`；
+   - `下载与截图`（`tray.and.arrow.down.fill`，`#32ADE6 → #0284C7`）：感应 `~/Downloads` 与桌面近期截图文件；右 `.toggleStyle(.switch)`；
+   - `活跃应用`（`macwindow.on.rectangle`，`#8944FF → #5E5CE6`）：识别当前前台应用与工作流上下文切换；右 `.toggleStyle(.switch)`。
+3. **可选自动化联动分组卡片**（区块头：`可选自动化联动`，2 项开关）：
+   - `iTerm2`（`terminal.fill`，`#475569 → #1E293B`）：主标题后紧随微标签 **`需自动化权限`**（高 `17pt` 琥珀/中性胶囊，零模糊），副标题「读取终端工作目录并支持项目一键切入会话」；右 `.toggleStyle(.switch)`；
+   - `Chrome`（`globe`，`#32ADE6 → #007AFF`）：主标题后紧随微标签 **`需自动化权限`**，副标题「聚合本地开发预览标签页与快捷打开端口」；右 `.toggleStyle(.switch)`；
+   - **底部直达「系统权限」页引导提示条**（任一联动开关开启且对应 AppleEvents 未授权时显示于卡片底部内边距 `10pt 14pt 12pt` 处）：圆角 `8pt` 浅蓝/琥珀内衬条（Light `rgba(10,132,255,0.07)` / Dark `rgba(10,132,255,0.12)`，零 `backdrop-filter`），左侧 `hand.raised.fill` + 「自动化联动需授予对应 AppleEvents 权限，避免运行中弹窗中断」+ 右侧可点文字链胶囊「前往系统权限 ›」（点击直跳左侧 `系统权限` 分页）。
+
+#### 9.3.3 分页 3：`系统权限`（System Permissions — 核心新增重点页）
+
+> **被动静默检测铁律（绝不自动轰炸弹窗）**：进入本页或执行「重新检测」时，**仅执行被动只读状态检测**，严禁自动弹出 macOS TCC / AppleEvents / 目录访问确认框；一切可能触发系统确认框的授权动作，必须由用户主动点击对应行按钮或「一键引导授权」后按序单步触发。
+> **窗口重激活自动无感刷新机制**：订阅 `NSApplication.didBecomeActiveNotification` / 设置窗口 `didBecomeKeyNotification`，当用户从 macOS「系统设置」授权完毕切回本窗口时，经 `300ms` 防抖自动执行一次静默权限重检，实时刷新 Hero 进度环、全页状态胶囊与侧边栏未授权数字徽章。
+
+页面按以下 **1 枚 Hero 卡 + 4 大分区** 自上而下排布：
+
+1. **顶部「权限就绪度 Hero 卡」**（`SettingsGroupCard`，内边距 `16pt`，叠加隐私蓝柔光 `rgba(10,132,255,0.06)`）：
+   - 左侧：**`54×54pt` 环形进度指示器**（线宽 `5pt`，圆头 `lineCap: .round`，槽底 Light `rgba(15,23,42,0.08)` / Dark `rgba(255,255,255,0.10)`，进度弧线全部就绪 `#34C759` / 常规 `#0A84FF → #5AC8FA` / 缺核心项 `#FF9F0A`，环心 `13pt SF Mono semibold tabular-nums` 显示 `X/Y`；同步可配底部 `4pt` 横向细进度条或保持单环形焦点避免重复）；
+   - 中部：标题 `15pt semibold` **`已就绪 X / Y 项`**（全满时显示「系统权限已全部就绪」；数字 `SF Mono tabular-nums`）+ 次行 `11.5pt secondary` 简明说明「提前完成授权可避免自动感知、终端跳转与文件预览过程中频繁弹出 macOS 权限提示框」；
+   - 右侧操作按钮组（横向间距 `8pt`）：
+     - 主按钮 **`一键引导授权`**（实心系统强调色胶囊，高 `28pt`，水平内边距 `14pt`，`12pt semibold`，`#FFFFFF` 字；全部就绪时切为禁用态「已全部就绪」；点击后按「必需 → 推荐 → 已运行联动应用」顺序逐步引导下一项未授权权限，单次仅引导 1 项）；
+     - 次按钮 **`重新检测`**（高 `28pt`，玻璃/次级胶囊，`arrow.clockwise` 图标；检测中平滑旋转，`reducedMotion: true` 切换静态文案「检测中…」）。
+
+2. **分区 1：`核心自动化权限`**（`SettingsGroupCard`）：
+   - **辅助功能（Accessibility）**：`26×26pt` 隐私蓝方标（`accessibility`，`#0A84FF → #0055D4`）+ 标题旁 **`必需`** 微标签 + 副标题「支持全局快捷键、窗口双态切换与快捷自动化操作」+ 右侧 `StatusPillBadge`（`已授权` 绿 / `待授权` 琥珀）+ 未授权时「前往授权」胶囊按钮（请求辅助功能提示并直达 `Privacy_Accessibility`）；
+   - *`0.5pt` 内缩分割线（leading `52pt`）*
+   - **屏幕录制（Screen Recording）**：`26×26pt` 星云紫方标（`rectangle.dashed.badge.record`，`#8944FF → #5E5CE6`）+ 标题旁 **`可选`** 微标签 + 副标题「采样壁纸明暗与色调以优化 Liquid Glass 对比度」+ 右侧 `StatusPillBadge`（`已授权` 绿 / `未开启` 灰）+ 未授权时「打开系统设置」次级胶囊（直达 `Privacy_ScreenCapture`）。
+
+3. **分区 2：`应用自动化联动（AppleEvents）`**（`SettingsGroupCard`）：
+   - 4 行标准项（行间 `0.5pt` 内缩分割线 `leading: 52pt`）：
+     1. **iTerm2**（`terminal.fill`，`#475569 → #1E293B`）：读取终端工作目录与一键打开项目会话；
+     2. **Google Chrome**（`globe`，`#32ADE6 → #007AFF`）：同步开发预览页签与本地端口直达；
+     3. **访达（Finder）**（`folder.fill`，`#38BDF8 → #0284C7`）：一键定位工作区目录与最近下载文件；
+     4. **系统事件（System Events）**（`gearshape.2.fill`，`#64748B → #475569`）：协助获取前台应用与系统状态。
+   - **五态胶囊与智能按钮精确映射**：
+
+   | 权限状态 | 状态胶囊（配色见 §9.2.2） | 右侧智能按钮（高 `24pt`，胶囊圆角） | 用户点击后的行为 |
+   | :--- | :--- | :--- | :--- |
+   | **`已授权`** | 绿胶囊 `已授权` | 隐藏按钮（可显示轻量绿勾） | — |
+   | **`待授权`** | 琥珀胶囊 `待授权` | 强调色描边/主次按钮 **`立即授权`** | 仅在点击时向目标应用发送 AppleEvents 授权请求并刷新状态 |
+   | **`已拒绝`** | 红胶囊 `已拒绝` | 次级按钮 **`前往系统设置`** | 深链打开 macOS「隐私与安全性 → 自动化」供重新勾选 |
+   | **`未运行`** | 灰胶囊 `未运行` | 次级按钮 **`启动并授权`** | 启动目标应用并随后请求 AppleEvents 授权 |
+   | **`未安装`** | 淡灰胶囊 `未安装` | 不显示按钮（或禁用态轻量注记） | — |
+
+4. **分区 3：`文件与目录免弹窗`**（`SettingsGroupCard`）：
+   - **推荐首行：完全磁盘访问权限（Full Disk Access）**
+     - 行主体：`26×26pt` 深靛蓝方标（`internaldrive.fill`，`#5E5CE6 → #3730A3`）+ 主标题「完全磁盘访问权限」+ 高亮微标签 **`推荐 · 一次免除所有目录弹窗`**（蓝/翡翠柔底胶囊）+ 右侧 `StatusPillBadge`（`已授权` 绿 / `未开启` 琥珀）+ 未授权时 **`打开系统设置`** 胶囊钮（直达 `Privacy_AllFiles`）；
+     - **3 步微型操作指引条**（仅未授权时展示于本行下方，缩进 `leading: 52pt, trailing: 14pt, bottom: 10pt`，圆角 `8pt`，内边距 `8pt 10pt`，Light `rgba(10,132,255,0.06)` / Dark `rgba(10,132,255,0.10)`，零 `backdrop-filter`）：
+       - 编号圆标 `1` `2` `3`（`16×16pt` 实心隐私蓝圆 + 白字 `10pt semibold`）：`① 点击「打开系统设置」` → `② 在列表中启用 SmartDesktop（或点左下角 + 添加）` → `③ 切回本窗口自动刷新状态`。
+   - *`0.5pt` 内缩分割线（leading `52pt`）*
+   - **常用受保护目录分项（3 行）**：
+     - **下载**（`~/Downloads`，`arrow.down.circle.fill`，`#0A84FF → #0284C7`）
+     - **桌面**（`~/Desktop`，`menubar.dock.rectangle`，`#06B6D4 → #0284C7`）
+     - **文稿**（`~/Documents`，`doc.text.fill`，`#6366F1 → #4338CA`）
+     - **覆盖与手动触发纪律**：
+       - 当完全磁盘访问已授权：3 项自动展示绿胶囊 **`已覆盖`**（隐藏「请求访问」按钮）；
+       - 当完全磁盘访问未授权：展示各自状态胶囊（`已授权` / `待授权` / `已拒绝`），**仅用户显式点击右侧「请求访问」按钮时才触发系统目录访问确认框**（已拒绝时切为「前往系统设置」直达 `Privacy_FilesAndFolders`）；严禁在打开页面时遍历探测触发 TCC 弹窗轰炸。
+
+5. **分区 4：`隐私承诺与工作区快捷入口底栏`**（`SettingsGroupCard`，内边距 `12pt 14pt`）：
+   - 左侧：`24×24pt` 翡翠绿盾牌图标（`checkmark.shield.fill`）+ 双行文案（首行 `12pt semibold`「本机只读 · 敏感黑名单自动过滤」；次行 `11pt secondary`「仅在本地处理授权目录与系统状态，自动跳过 `.env`、私钥与凭据目录，不上传本地文件内容」）；
+   - 右侧：次级文字链胶囊按钮 **`添加工作区 ›`**（点击切换至 `通用` 分页的授权工作区目录卡片）。
+
+#### 9.3.4 分页 4：`AI 模型`（AI Models）
+
+1. **2×2 交互式路由模式卡片**（区块头：`智能路由模式`，2 列等宽 `LazyVGrid`，列/行间距 `10pt`）：
+   - 单卡几何：圆角 `12pt`，内边距 `12pt`，统一最小高度 `78pt`；左上 `22×22pt` 彩色图标 + `13pt semibold` 模式名 + `11pt secondary` 两行内策略说明；
+   - **选中态**：外缘 **`1.5pt` 系统强调色描边** + 轻强调色微染底（Light `accent.opacity(0.08)` / Dark `accent.opacity(0.14)`）+ 右上角 **`18×18pt` 强调色实心对勾徽标**（`checkmark.circle.fill`）；未选中态采用标准 `SettingsGroupCard` 表面，Hover 时描边轻提亮。
+2. **实时通道健康状态卡**（紧凑 `SettingsGroupCard`，内边距 `12pt 14pt`）：
+   - 左侧：当前活跃路由通道状态点 + 通道名与模型（`SF Mono`）+ 最近探测延迟（`11pt SF Mono tabular-nums`）；
+   - 右侧：「测试连接」胶囊钮，检测进行中展示内嵌 **`ProgressView().controlSize(.small)`** 与禁用态防重入，完成后实时反馈绿/红健康状态胶囊与简明诊断文案。
+3. **订阅 CLI 配置卡片**（区块头：`订阅 CLI`）：
+   - 首行：首选 CLI 分段选择器（`.pickerStyle(.segmented)`）；
+   - 次行：自动探测状态胶囊（`已探测` 绿 / `未找到` 灰）+ 探测路径/版本（`11pt SF Mono secondary`）+ 「重新探测」微按钮；
+   - 末行：**`DisclosureGroup` 折叠高级区**（默认收起，标题「高级自定义路径与模型」），展开后显示等宽自定义 CLI 路径与模型覆写表单行，避免常规用户被冷门输入框干扰。
+4. **本地离线模型卡片**（区块头：`本地离线模型`）：
+   - 首行：协议分段选择器（`.pickerStyle(.segmented)`，如 `Ollama` / `OpenAI 兼容`）；
+   - 表单行：Endpoint URL 与当前模型名（`SF Mono` 文本输入 + 右侧拉取/刷新本地模型微钮）；
+   - **可点选高亮模型胶囊标签栏**：支持多行自动换行的流式胶囊组（高 `24pt`，圆角 `9999pt`，间距 `6pt`，`11.5pt SF Mono`）；已选中模型呈现强调色描边 + 柔光底衬（Light `accent.opacity(0.14)` / Dark `accent.opacity(0.22)`）+ 前置 `checkmark` 微标，点击即切换模型。
+5. **Google AI Studio Keychain 安全卡片**（区块头：`云端 API（macOS 钥匙串）`）：
+   - 首行：`26×26pt` 暖琥珀钥匙方标（`key.fill`，`#FF9F0A → #D97706`）+ 「Google AI Studio API Key」+ 副标题「加密存储于系统 Keychain，不落明文配置」+ `StatusPillBadge`（`已保存` 绿 / `未配置` 灰）；
+   - 次行：掩码 `SecureField` + 模型选择 + 「保存」/「清除」操作胶囊钮。
+
+#### 9.3.5 分页 5：`外观与状态`（Appearance & Status）
+
+1. **实时 Apple Liquid Glass 迷你桌面壁纸预览 Hero 卡**（独立容器，圆角 **`14pt`**，高度 **`168pt`**，外缘 `0.5pt` 镜面描边，裁切 `clipShape`）：
+   - **动态微缩壁纸层**：依据实时 `ThemeState`（`appearance` / `wallpaperTone` / `wallpaperLuminance` / `accentColor`）渲染匹配明暗与色温的多段渐变微缩壁纸（Dark 深海靛、Light 柔雾天青、Vibrant 鲜明霞光渐变，并随 `wallpaperLuminance` 动态叠加亮度调节）；
+   - **顶部微缩菜单栏**（高 `14pt` 半透明横条）+ **中部 4-4-4 微缩 Liquid Glass 小组件群**（左 2 卡 + 右 2 卡，圆角 `8pt`，呈现蓝标项目舱、紫竖条简报、翡翠绿点端口与暖金顶带便签；实时联动 `accentColor` 高亮边及 `reducedTransparency` 透/实切换）；
+   - **左下角实时主题角标胶囊**（高 `22pt`，`11pt SF Mono tabular-nums`）：如 `深色 · dark · L 0.24`，零额外配置即可肉眼校验系统联动效果。
+2. **实时外观与系统状态分组卡片**（区块头：`实时系统联动状态`）：
+   - 行 1（外观模式）：`浅色` / `深色`（实时跟随 macOS 系统外观）+ 图标胶囊；
+   - 行 2（壁纸色调与亮度）：语义色调标签（`深色` / `浅色` / `鲜艳`）+ **壁纸亮度可视化条**（宽 `110pt` × 高 `6pt`，圆角 `9999pt`，左黑右白渐变槽 + 当前 `wallpaperLuminance` 白色描边指示圆点）+ `SF Mono tabular-nums` 亮度值（如 `0.24`）；
+   - 行 3（系统强调色）：`14×14pt` 圆形实色色块（带 `0.5pt` 对比微描边）+ `SF Mono` Hex 色值；
+   - 行 4（窗口模式）：`StatusPillBadge` 指示当前 `桌面底层态` / `HUD 浮现态` / `编辑态`；
+   - 行 5（无障碍状态）：右侧双微胶囊并排展示 `降低透明度（开/关）` 与 `减弱动态效果（开/关）`。
+
+#### 9.3.6 分页 6：`开发者诊断`（Developer Diagnostics）
+
+> 顶栏右侧常驻「复制脱敏摘要」胶囊钮（`doc.on.doc`，复制成功切翡翠绿对勾并提示「已复制」`1500ms`）。
+
+1. **顶部 4 枚 Bento KPI 指标卡**（4 列等宽 `LazyVGrid`，间距 `10pt`，每卡采用 `SettingsGroupCard` 圆角 `12pt`，内边距 `12pt`，高 `74pt`）：
+   - 卡 1：**采集器在线数**（翡翠小图标 + `22pt semibold SF Mono tabular-nums`，如 `5/6`）；
+   - 卡 2：**Bridge 通信数**（蓝色小图标 + `22pt semibold SF Mono tabular-nums`，如 `148`）；
+   - 卡 3：**LLM 调用数**（星云紫小图标 + `22pt semibold SF Mono tabular-nums`，如 `12`）；
+   - 卡 4：**最新审校得分**（暖橙/翡翠小图标 + `22pt semibold SF Mono tabular-nums` 主分 + `12pt secondary` `/100`，`>= 82` 翡翠色、`< 82` 琥珀色、无数据 `--`）。
+2. **分段筛选器**（通栏 `.pickerStyle(.segmented)`，高 `28pt`）：
+   - 固定 3 项：**`总览与审校`** / **`通信与路由`** / **`排版决策`**。
+3. **等宽清晰日志分组卡片**（`SettingsGroupCard`，最小高 `260pt`）：
+   - 每条日志行垂直内边距 `8pt`、水平 `12pt`，行间 `0.5pt` 分割线：
+     - 首行左侧：时间戳（`HH:mm:ss.SSS`，`11pt SF Mono tabular-nums secondary`）+ 分类微标签（高 `17pt` 圆角 `4pt` 等宽大写如 `CRITIC` / `BRIDGE` / `LLM` / `LAYOUT`）+ 摘要（`12pt medium primary`）；
+     - 首行右侧：耗时或得分（`11pt SF Mono tabular-nums`，如 `184 ms` / `91/100`）；
+     - 次行（可选详情）：`11pt SF Mono secondary`（支持选中复制，默认最多 2 行防撑爆）。
+   - 空态：居中 `12pt secondary`「当前分类暂无诊断记录」。
+
+---
+
+### 9.4 原生设置窗口暗/亮色与无障碍降级纪律
+
+1. **排版与等宽数字防抖**：全窗口界面正文采用原生 SF Pro；版本号、工作区路径、权限就绪计数（`X/Y`）、响应延迟、壁纸亮度、Hex 色值、美学得分与诊断时间戳强制启用 `SF Mono` + `tabular-nums`（`.monospacedDigit()`），确保后台实时刷新时零水平跳动。
+2. **对比度硬门禁**：暗色与亮色模式下，正文、副标题、五态权限胶囊、侧边栏未授权数字徽章、物理键帽字符与诊断日志均须满足 **WCAG AA ≥ 4.5:1**（`reducedTransparency == true` 模式下核心正文与卡片边界提升至 **≥ 6:1**）；Light 模式琥珀文案严禁使用高亮度浅黄文字，固定使用 `#8A4500` 及更深色阶。
+3. **`reducedTransparency == true` 降级行为**：
+   - 侧边栏与悬浮胶囊全面关闭 `.glassEffect` 与 `.ultraThinMaterial`，切为 100% 不透明实面（侧边栏 Light `#EFEFF2` / Dark `#202024`；详情画布 Light `#F2F2F5` / Dark `#18181B`）；
+   - 所有 `SettingsGroupCard` 切为不透明实面（Light `#FFFFFF` / Dark `#242429`），外描边与 `0.5pt` 内缩分割线不透明度统一增强至 `0.16`；
+   - `SettingsIconBadge` 关闭彩色投影，`HotKeyKeycapView` 切为无渐变实心高对比键帽与 `1pt` 边框，`外观与状态` 迷你预览同步切为不透明卡片。
+4. **`reducedMotion == true` 降级行为**：
+   - 关闭侧边栏切换位移动效、`DisclosureGroup` 弹簧展开过冲、状态点脉冲呼吸与权限「重新检测」图标连续旋转；
+   - 全部状态过渡统一降级为 `120ms linear` 纯透明度渐变或瞬态切换；加载中以静态文本（如「检测中…」）替代旋转动画。
+5. **键盘与 VoiceOver 无障碍**：侧边栏支持方向键 `↑ / ↓` 导航，所有纯图标操作按钮配置清晰 `.accessibilityLabel`，权限行完整朗读「权限名 + 当前状态 + 推荐操作」。
+
+---
+
+### 9.5 原生设置窗口视觉验收核验要点（衔接第 8 节）
+
+1. **[窗口尺寸与无标题栏融合]** 默认 `780 × 600pt`、最小 `700 × 520pt` 可缩放；隐藏原生标题文本且透明标题栏全高融入双栏内容区；左侧 `212pt` 顶部预留 `38pt` 不遮挡交通灯；空白处可顺畅拖动窗口。
+2. **[侧边栏与 6 分页色标]** 左侧展示品牌微头 + 实时状态点 + 主分组 5 项 + `0.5pt` 分割线 + `开发者诊断`；6 枚 `22×22pt` Apple 彩色渐变方标与顶栏 `28×28pt` 方标严格匹配 §9.1.3 色值；「系统权限」未授权数字徽章实时反映缺失数且全部就绪后自动隐藏。
+3. **[单层材质与控件规范]** Grouped Inset 卡片（圆角 `12pt`、`0.5pt` 描边）内部零嵌套重模糊；`SettingsRow` 内缩分割线精确对齐文字起点（有 `26pt` 图标时 `52pt`）；`HotKeyKeycapView` 呈真实物理微凸键帽（圆角 `6pt`、底部 `1pt` 影）。
+4. **[系统权限页零弹窗轰炸与自动刷新]** 打开 `系统权限` 页绝不自动弹出任何系统确认框；具备 Hero 就绪度进度环 + 四大分区 + AppleEvents 五态胶囊及对应智能按钮 + 完全磁盘访问 3 步指引与目录覆盖联动；从 macOS 系统设置返回窗口时自动无感刷新全部状态。
+5. **[全六页核心视觉要素齐全]** `通用`（Hero 卡 + 蓝标工作区 + 键帽）、`本地感知`（状态条 + 4+2 分组 + 权限直达提示）、`AI 模型`（2×2 路由卡 + 健康卡 `ProgressView` + 折叠 CLI + 模型胶囊标签栏 + Keychain 卡）、`外观与状态`（实时迷你壁纸玻璃预览 + 亮度可视化条）、`开发者诊断`（4 枚 Bento KPI + 3 分段筛选 + 等宽日志 + 复制脱敏摘要）均完整落地。
+6. **[暗/亮色与无障碍达标]** Dark / Light、`reducedTransparency` 与 `reducedMotion` 四态下全文本与五态胶囊对比度 **≥ 4.5:1**（降级实面 **≥ 6:1**），无透明叠加残留与缩放抖动。

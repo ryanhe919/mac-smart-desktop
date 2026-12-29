@@ -1,10 +1,10 @@
-// 管理单实例原生 SwiftUI 设置窗口生命周期、工作区目录弹窗与 AI 通道配置回调。
+// 管理单实例原生 SwiftUI 设置窗口生命周期、重激活自动权限刷新与各分页业务回调。
 import AppKit
 import SmartDesktopCore
 import SmartDesktopLLM
 import SwiftUI
 
-/// 管理单实例原生 SwiftUI 设置窗口的展示、目录选择弹窗及配置与 AI 检测回调。
+/// 管理单实例原生 SwiftUI 设置窗口的展示、目录选择弹窗、权限刷新与业务回调接线。
 @MainActor
 public final class SettingsWindowController {
     public let viewModel: SettingsViewModel
@@ -16,61 +16,61 @@ public final class SettingsWindowController {
     public var onFetchDiagnostics: (() -> DiagnosticsSnapshot)?
     public var onExportDiagnosticsSummary: (() -> String)?
     public var onReopenOnboarding: (() -> Void)?
-    private var window: NSWindow?
+    public var onRefreshSignals: (() -> Void)?
+    public var onRefreshAppearance: (() -> Void)?
 
-    /// 使用初始主题状态、窗口模式、用户偏好与密钥存在状态初始化设置窗口控制器。
+    private var window: NSWindow?
+    private var hasPositionedWindow: Bool = false
+    private nonisolated(unsafe) var activationObservers: [any NSObjectProtocol] = []
+    private nonisolated(unsafe) var reactivationDebounceTask: Task<Void, Never>?
+
+    /// 使用初始主题、窗口模式、偏好、密钥状态及可注入权限服务初始化设置窗口控制器。
     public init(
         theme: ThemeState = .defaultDark,
         windowMode: WindowMode = .desktop,
         preferences: UserPreferences = .defaultPreferences(),
-        hasGeminiAPIKey: Bool = false
+        hasGeminiAPIKey: Bool = false,
+        permissionService: any SystemPermissionProviding = SystemPermissionService()
     ) {
         viewModel = SettingsViewModel(
             theme: theme,
             windowMode: windowMode,
             preferences: preferences,
-            hasGeminiAPIKey: hasGeminiAPIKey
+            hasGeminiAPIKey: hasGeminiAPIKey,
+            permissionService: permissionService
         )
-        viewModel.onCommitPreferences = { [weak self] updated in
-            self?.onPreferencesChanged?(updated)
-        }
-        viewModel.onPickWorkspaceDirectories = { [weak self] in
-            self?.presentWorkspaceOpenPanel()
-        }
-        viewModel.onSaveGeminiAPIKey = { [weak self] key in
-            try self?.onSaveGeminiAPIKey?(key)
-        }
-        viewModel.onDeleteGeminiAPIKey = { [weak self] in
-            try self?.onDeleteGeminiAPIKey?()
-        }
-        viewModel.onTestConnections = { [weak self] in
-            await self?.onTestConnections?() ?? []
-        }
-        viewModel.onFetchLocalModels = { [weak self] prefs in
-            try await self?.onFetchLocalModels?(prefs) ?? []
-        }
-        viewModel.onFetchDiagnostics = { [weak self] in
-            self?.onFetchDiagnostics?() ?? .empty
-        }
-        viewModel.onExportDiagnosticsSummary = { [weak self] in
-            self?.onExportDiagnosticsSummary?() ?? ""
-        }
-        viewModel.onCopyToClipboard = { text in
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        }
-        viewModel.onReopenOnboarding = { [weak self] in
-            self?.onReopenOnboarding?()
+        bindViewModelCallbacks()
+    }
+
+    /// 销毁控制器前移除全部窗口激活通知观察者并取消未执行的防抖任务。
+    deinit {
+        reactivationDebounceTask?.cancel()
+        for observer in activationObservers {
+            NotificationCenter.default.removeObserver(observer)
         }
     }
 
-    /// 刷新 CLI 探测与诊断状态并激活前置展示原生设置窗口。
+    /// 显式释放通知观察者与防抖任务供应用退出时安全清场。
+    public func teardown() {
+        reactivationDebounceTask?.cancel()
+        reactivationDebounceTask = nil
+        for observer in activationObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        activationObservers.removeAll()
+    }
+
+    /// 刷新 CLI、诊断与系统权限状态并激活前置展示原生设置窗口。
     public func showWindow() {
         viewModel.refreshDetectedCLIPaths()
         viewModel.refreshDiagnostics()
+        viewModel.refreshPermissions()
         let targetWindow = ensureWindow()
         NSApplication.shared.activate()
-        targetWindow.center()
+        if !hasPositionedWindow {
+            targetWindow.center()
+            hasPositionedWindow = true
+        }
         targetWindow.makeKeyAndOrderFront(nil)
     }
 
@@ -125,7 +125,53 @@ public final class SettingsWindowController {
         }
     }
 
-    /// 懒加载并复用承载 SwiftUI 设置主视图的标准原生窗口。
+    /// 将内部视图模型的偏好、工作区与 AI 通道回调转发至控制器对外闭包。
+    private func bindViewModelCallbacks() {
+        viewModel.onCommitPreferences = { [weak self] updated in
+            self?.onPreferencesChanged?(updated)
+        }
+        viewModel.onPickWorkspaceDirectories = { [weak self] in
+            self?.presentWorkspaceOpenPanel()
+        }
+        viewModel.onSaveGeminiAPIKey = { [weak self] key in
+            try self?.onSaveGeminiAPIKey?(key)
+        }
+        viewModel.onDeleteGeminiAPIKey = { [weak self] in
+            try self?.onDeleteGeminiAPIKey?()
+        }
+        viewModel.onTestConnections = { [weak self] in
+            await self?.onTestConnections?() ?? []
+        }
+        viewModel.onFetchLocalModels = { [weak self] prefs in
+            try await self?.onFetchLocalModels?(prefs) ?? []
+        }
+        bindRuntimeCallbacks()
+    }
+
+    /// 将诊断导出、剪贴板、向导重开、感知刷新与外观刷新回调转发至外部闭包。
+    private func bindRuntimeCallbacks() {
+        viewModel.onFetchDiagnostics = { [weak self] in
+            self?.onFetchDiagnostics?() ?? .empty
+        }
+        viewModel.onExportDiagnosticsSummary = { [weak self] in
+            self?.onExportDiagnosticsSummary?() ?? ""
+        }
+        viewModel.onCopyToClipboard = { text in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+        viewModel.onReopenOnboarding = { [weak self] in
+            self?.onReopenOnboarding?()
+        }
+        viewModel.onRefreshSignals = { [weak self] in
+            self?.onRefreshSignals?()
+        }
+        viewModel.onRefreshAppearance = { [weak self] in
+            self?.onRefreshAppearance?()
+        }
+    }
+
+    /// 懒加载并配置采用透明全高双栏风格的原生设置窗口并挂载重激活监听器。
     private func ensureWindow() -> NSWindow {
         if let existing = window {
             return existing
@@ -138,15 +184,64 @@ public final class SettingsWindowController {
         )
         let newWindow = NSWindow(
             contentRect: rect,
-            styleMask: [.titled, .closable, .fullSizeContentView],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         newWindow.title = AppConstants.settingsWindowTitle
+        newWindow.titleVisibility = .hidden
         newWindow.titlebarAppearsTransparent = true
+        newWindow.isMovableByWindowBackground = true
         newWindow.isReleasedWhenClosed = false
+        newWindow.minSize = NSSize(
+            width: SettingsMetrics.windowMinSize.width,
+            height: SettingsMetrics.windowMinSize.height
+        )
+        newWindow.setFrameAutosaveName(AppConstants.settingsWindowAutosaveName)
         newWindow.contentView = NSHostingView(rootView: SettingsRootView(viewModel: viewModel))
         window = newWindow
+        installReactivationObservers(for: newWindow)
         return newWindow
+    }
+
+    /// 订阅应用激活与窗口重获焦点事件以在从系统设置切回时自动静默刷新权限状态。
+    private func installReactivationObservers(for targetWindow: NSWindow) {
+        teardown()
+        let center = NotificationCenter.default
+        let appObserver = center.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.schedulePermissionRefreshIfVisible()
+            }
+        }
+        let keyObserver = center.addObserver(
+            forName: NSWindow.didBecomeKeyNotification,
+            object: targetWindow,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.schedulePermissionRefreshIfVisible()
+            }
+        }
+        activationObservers = [appObserver, keyObserver]
+    }
+
+    /// 仅在设置窗口可见时经 300ms 防抖静默刷新全部系统权限状态。
+    private func schedulePermissionRefreshIfVisible() {
+        guard window?.isVisible == true else {
+            return
+        }
+        reactivationDebounceTask?.cancel()
+        let delayNanos = SettingsMetrics.timing.reactivateMs * AppConstants.nanosecondsPerMillisecond
+        reactivationDebounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delayNanos)
+            guard !Task.isCancelled, let self, self.window?.isVisible == true else {
+                return
+            }
+            self.viewModel.refreshPermissions()
+        }
     }
 }
