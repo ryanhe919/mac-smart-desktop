@@ -1,0 +1,61 @@
+# SmartDesktop macOS SwiftLint 严格静态检查配置
+
+included:
+  - Sources
+  - Tests
+
+excluded:
+  - .build
+  - .swiftpm
+  - DerivedData
+
+opt_in_rules:
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - sorted_imports
+  - empty_count
+  - empty_string
+  - fatal_error_message
+  - override_in_extension
+  - redundant_nil_coalescing
+  - yoda_condition
+
+force_unwrapping: error
+force_try: error
+force_cast: error
+implicitly_unwrapped_optional: error
+
+file_length:
+  warning: 300
+  error: 450
+  ignore_comment_only_lines: false
+
+function_body_length:
+  warning: 35
+  error: 50
+
+nesting:
+  type_level:
+    warning: 2
+    error: 3
+  function_level:
+    warning: 2
+    error: 3
+
+cyclomatic_complexity:
+  warning: 10
+  error: 15
+
+line_length:
+  warning: 120
+  error: 140
+  ignores_urls: true
+  ignores_comments: true
+
+custom_rules:
+  no_print:
+    name: "Disallow print in production sources"
+    included: "Sources/.*\\.swift"
+    regex: "(?<![A-Za-z0-9_.])print\\s*\\("
+    message: "生产代码严禁使用 print()，请改用 os.Logger 结构化日志。"
+    severity: error

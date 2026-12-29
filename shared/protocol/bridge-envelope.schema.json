@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartdesktop.local/schemas/protocol/bridge-envelope.schema.json",
+  "title": "SmartDesktop Bridge Envelope",
+  "description": "Unified Native <-> Web Bridge envelope framing for RPC requests, responses, and server-pushed events.",
+  "oneOf": [
+    { "$ref": "#/$defs/BridgeRequest" },
+    { "$ref": "#/$defs/BridgeSuccessResponse" },
+    { "$ref": "#/$defs/BridgeErrorResponse" },
+    { "$ref": "#/$defs/BridgeEvent" }
+  ],
+  "$defs": {
+    "TimestampMs": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unix epoch timestamp in milliseconds."
+    },
+    "BridgeErrorCode": {
+      "type": "string",
+      "enum": [
+        "INVALID_PARAMS",
+        "UNKNOWN_METHOD",
+        "WIDGET_NOT_FOUND",
+        "WIDGET_LOCKED",
+        "LAYOUT_NO_SPACE",
+        "CAPABILITY_DENIED",
+        "ACTION_FORBIDDEN",
+        "ACTION_FAILED",
+        "LLM_UNAVAILABLE",
+        "LLM_INVALID_OUTPUT",
+        "INTERNAL_ERROR"
+      ],
+      "description": "Machine-readable domain error code shared across Native and Web."
+    },
+    "BridgeError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "$ref": "#/$defs/BridgeErrorCode" },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "User-facing or diagnostic error message free of sensitive credentials."
+        }
+      }
+    },
+    "BridgeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Correlation identifier echoed back by the matching BridgeResponse."
+        },
+        "method": {
+          "type": "string",
+          "pattern": "^[a-z]+\\.[a-zA-Z0-9]+$",
+          "description": "Namespaced RPC method name (see methods.schema.json)."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Method-specific parameters validated at the Native bridge boundary."
+        }
+      }
+    },
+    "BridgeSuccessResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "ok", "result"],
+      "properties": {
+        "kind": { "const": "response" },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ok": { "const": true },
+        "result": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    },
+    "BridgeErrorResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "ok", "error"],
+      "properties": {
+        "kind": { "const": "response" },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ok": { "const": false },
+        "error": { "$ref": "#/$defs/BridgeError" }
+      }
+    },
+    "BridgeEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "topic", "payload", "ts"],
+      "properties": {
+        "kind": { "const": "event" },
+        "topic": {
+          "type": "string",
+          "pattern": "^[a-z]+\\.[a-zA-Z0-9]+$",
+          "description": "Event topic name pushed from Native to Web (see events.schema.json)."
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "ts": { "$ref": "#/$defs/TimestampMs" }
+      }
+    }
+  }
+}

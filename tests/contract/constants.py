@@ -1,0 +1,137 @@
+# 定义跨端契约校验与规范巡检测试使用的统一常量。
+
+from pathlib import Path
+
+CONTRACT_DIR: Path = Path(__file__).resolve().parent  # 契约测试套件所在目录路径
+REPO_ROOT: Path = CONTRACT_DIR.parents[1]  # 仓库根目录路径
+SCRIPTS_LIB_DIR: Path = REPO_ROOT / "scripts" / "lib"  # 仓库规范巡检模块目录路径
+
+EXPECTED_SCHEMA_DRAFT: str = "https://json-schema.org/draft/2020-12/schema"  # 统一约定的 JSON Schema Draft 版本标识
+EXPECTED_ID_PREFIX: str = "https://smartdesktop.local/schemas/"  # 共享契约 Schema 的统一命名空间前缀
+
+BRIDGE_ENVELOPE_SCHEMA: str = "shared/protocol/bridge-envelope.schema.json"  # 桥接消息统一封包 Schema 相对路径
+METHODS_SCHEMA: str = "shared/protocol/methods.schema.json"  # Web 到 Native RPC 方法契约 Schema 相对路径
+EVENTS_SCHEMA: str = "shared/protocol/events.schema.json"  # Native 到 Web 事件推送契约 Schema 相对路径
+WIDGET_SPEC_SCHEMA: str = "shared/widget-schema/widget-spec.schema.json"  # 小组件实例与规格 Schema 相对路径
+CAPABILITIES_SCHEMA: str = "shared/widget-schema/capabilities.schema.json"  # 能力订阅与安全动作白名单 Schema 相对路径
+THEME_TOKENS_SCHEMA: str = "shared/widget-schema/theme-tokens.schema.json"  # 主题状态与液态玻璃 Token Schema 相对路径
+SNAPSHOT_FIXTURE: str = "shared/fixtures/desktop-snapshot.fixture.json"  # 桌面权威状态快照确定性夹具路径
+
+ALL_SCHEMA_PATHS: tuple[str, ...] = (
+    BRIDGE_ENVELOPE_SCHEMA,
+    METHODS_SCHEMA,
+    EVENTS_SCHEMA,
+    WIDGET_SPEC_SCHEMA,
+    CAPABILITIES_SCHEMA,
+    THEME_TOKENS_SCHEMA,
+)  # 纳入全量合法性与引用解析校验的 6 个共享 Schema 路径列表
+
+EXPECTED_SCHEMA_IDS: dict[str, str] = {
+    BRIDGE_ENVELOPE_SCHEMA: "https://smartdesktop.local/schemas/protocol/bridge-envelope.schema.json",
+    METHODS_SCHEMA: "https://smartdesktop.local/schemas/protocol/methods.schema.json",
+    EVENTS_SCHEMA: "https://smartdesktop.local/schemas/protocol/events.schema.json",
+    WIDGET_SPEC_SCHEMA: "https://smartdesktop.local/schemas/widget-schema/widget-spec.schema.json",
+    CAPABILITIES_SCHEMA: "https://smartdesktop.local/schemas/widget-schema/capabilities.schema.json",
+    THEME_TOKENS_SCHEMA: "https://smartdesktop.local/schemas/widget-schema/theme-tokens.schema.json",
+}  # 每个共享 Schema 文件期望声明的唯一 $id 映射
+
+EXPECTED_GRID_COLUMNS: int = 12  # 标准测试夹具桌面横向网格列数
+EXPECTED_GRID_ROWS: int = 8  # 标准测试夹具桌面纵向网格行数
+MAX_COVERAGE_RATIO: float = 0.38  # 桌面活跃组件允许的最大屏幕面积覆盖率
+SHA256_HEX_PATTERN: str = r"^[a-f0-9]{64}$"  # 沙箱微组件内容 SHA-256 小写十六进制正则
+EXPECTED_CSP_PROFILE: str = "strict_no_network"  # 沙箱微组件唯一允许的零外联 CSP 策略标识
+
+EXPECTED_THEME_STATE_REF: str = "../widget-schema/theme-tokens.schema.json#/$defs/ThemeState"  # 事件 Schema 引用唯一主题状态定义的相对指针
+LOCAL_THEME_STATE_REF: str = "#/$defs/ThemeState"  # 事件 Schema 内部复用主题状态定义的本地指针
+EXPECTED_TIMESTAMP_REF: str = "./bridge-envelope.schema.json#/$defs/TimestampMs"  # 协议层统一毫秒时间戳定义的相对指针
+EXPECTED_SIGNAL_TOPIC_REF: str = "../widget-schema/capabilities.schema.json#/$defs/SignalTopic"  # 协议层引用只读信号主题白名单的相对指针
+EXPECTED_SAFE_ACTION_REF: str = "../widget-schema/capabilities.schema.json#/$defs/SafeAction"  # 协议层引用安全动作白名单的相对指针
+EXPECTED_ERROR_CODE_REF: str = "./bridge-envelope.schema.json#/$defs/BridgeErrorCode"  # 协议层引用统一错误码定义的相对指针
+
+EXPECTED_RPC_METHODS: frozenset[str] = frozenset({
+    "canvas.ready",
+    "canvas.updateHitRegions",
+    "canvas.dismissHUD",
+    "widget.submitPrompt",
+    "widget.updatePlacement",
+    "widget.setLocked",
+    "widget.updateState",
+    "widget.archive",
+    "widget.restore",
+    "widget.delete",
+    "signal.refresh",
+    "action.invoke",
+})  # Web 到 Native 契约必须闭合的全部 RPC 方法名称集合
+
+EXPECTED_EVENT_TOPICS: frozenset[str] = frozenset({
+    "state.snapshot",
+    "signal.updated",
+    "planner.status",
+    "window.modeChanged",
+    "theme.updated",
+})  # Native 到 Web 契约必须闭合的全部事件主题名称集合
+
+TEMPLATE_ACTION_SPEC_DEFS: tuple[str, ...] = (
+    "ProjectPodsSpec",
+    "DevPortsSpec",
+    "InboxDockSpec",
+)  # 声明内置模板动作列表的 Schema 定义名称
+
+FORBIDDEN_SHELL_ACTIONS: frozenset[str] = frozenset({
+    "run_shell",
+    "exec_shell",
+    "execute_shell",
+    "shell",
+    "run_command",
+    "bash",
+    "zsh",
+    "sh",
+})  # 白名单动作契约严禁包含的任意 Shell 执行动作名称集合
+
+DEF_STATE_SNAPSHOT: str = "StateSnapshot"  # 全量桌面快照定义名称
+DEF_WIDGET_INSTANCE: str = "WidgetInstance"  # 小组件实例联合定义名称
+DEF_SAFE_ACTION: str = "SafeAction"  # 安全动作联合定义名称
+DEF_THEME_STATE: str = "ThemeState"  # 系统主题状态定义名称
+DEF_TOKEN_MAP: str = "LiquidGlassTokenMap"  # 液态玻璃变量映射定义名称
+DEF_SIGNAL_TOPIC: str = "SignalTopic"  # 只读信号主题枚举定义名称
+DEF_ACTION_TYPE: str = "ActionType"  # 白名单安全动作枚举定义名称
+DEF_SIGNALS_MAP: str = "SignalsMap"  # 快照信号字典定义名称
+DEF_SIGNAL_UPDATED_PAYLOAD: str = "SignalUpdatedPayload"  # 增量信号推送载荷定义名称
+DEF_PLANNER_STATUS_PAYLOAD: str = "PlannerStatusPayload"  # 规划器状态推送载荷定义名称
+DEF_THEME_UPDATED_EVENT: str = "ThemeUpdatedEvent"  # 主题更新事件定义名称
+DEF_BRIDGE_REQUEST: str = "BridgeRequest"  # 桥接请求封包定义名称
+DEF_BRIDGE_EVENT: str = "BridgeEvent"  # 桥接事件封包定义名称
+DEF_WIDGET_UPDATE_STATE_RESULT: str = "WidgetUpdateStateResult"  # 更新组件私有状态响应定义名称
+DEF_SIGNAL_REFRESH_PARAMS: str = "SignalRefreshParams"  # 手动刷新信号请求参数定义名称
+DEF_SIGNAL_REFRESH_RESULT: str = "SignalRefreshResult"  # 手动刷新信号响应定义名称
+DEF_ACTION_INVOKE_PARAMS: str = "ActionInvokeParams"  # 触发安全动作请求参数定义名称
+
+JSON_POINTER_PREFIX: str = "#/"  # JSON Pointer 锚点前缀
+DEFS_KEY: str = "$defs"  # JSON Schema Draft 2020-12 定义区键名
+REF_KEY: str = "$ref"  # JSON Schema 引用键名
+
+STANDARDS_MAX_FILE_LINES: int = 450  # 规范巡检单文件硬上限行数
+STANDARDS_OVERFLOW_LINES: int = 451  # 用于触发文件长度违规测试的最小行数
+CHECK_STANDARDS_PY: Path = SCRIPTS_LIB_DIR / "check_standards.py"  # 被测 Python 规范巡检脚本入口路径
+SUBPROCESS_TIMEOUT_SECONDS: int = 15  # 规范巡检子进程单次执行超时秒数
+RULE_HEADER_COMMENT: str = "HEADER_COMMENT"  # 规范巡检缺少文件头注释规则编码
+RULE_BODY_COMMENT: str = "BODY_COMMENT"  # 规范巡检函数体注释规则编码
+RULE_FILE_LENGTH: str = "FILE_LENGTH"  # 规范巡检单文件超长规则编码
+RULE_LAYER_DEPENDENCY: str = "LAYER_DEPENDENCY"  # 规范巡检跨层依赖规则编码
+RULE_FORBIDDEN_LOG: str = "FORBIDDEN_LOG"  # 规范巡检生产裸打印规则编码
+RULE_STRESS_ISOLATION: str = "STRESS_ISOLATION"  # 规范巡检压测隔离规则编码
+
+SAMPLE_SWIFT_CORE: str = "macos/Sources/SmartDesktopCore/Sample.swift"  # Swift 核心层测试样本相对路径
+SAMPLE_SWIFT_APP: str = "macos/Sources/SmartDesktopApp/Sample.swift"  # Swift 应用壳测试样本相对路径
+SAMPLE_SWIFT_TEST: str = "macos/Tests/SmartDesktopCoreTests/SampleTests.swift"  # Swift 测试目录样本相对路径
+SAMPLE_TS_LAYOUT: str = "canvas/src/layout/sample.ts"  # 画布非桥接层 TS 测试样本相对路径
+SAMPLE_TS_BRIDGE: str = "canvas/src/bridge/sample.ts"  # 画布桥接层 TS 测试样本相对路径
+SAMPLE_TSX_WIDGET: str = "canvas/src/widgets/SampleCard.tsx"  # 画布 TSX 组件测试样本相对路径
+SAMPLE_PY_TEST: str = "tests/contract/sample_case.py"  # Python 测试样本相对路径
+SAMPLE_TEST_FAST_SH: str = "scripts/test-fast.sh"  # 日常快速测试脚本样本相对路径
+SAMPLE_TEST_E2E_SH: str = "scripts/test-e2e-visual.sh"  # E2E 与视觉回归测试脚本样本相对路径
+SAMPLE_CI_YML: str = ".github/workflows/ci.yml"  # 默认 CI 流水线样本相对路径
+SAMPLE_STRESS_YML: str = ".github/workflows/stress-manual.yml"  # 手动压力测试工作流样本相对路径
+
+EXIT_OK: int = 0  # 契约校验全部通过时的退出码
+EXIT_FAILURE: int = 1  # 契约校验发现缺陷时的退出码

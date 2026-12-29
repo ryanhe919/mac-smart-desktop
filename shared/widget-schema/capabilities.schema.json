@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartdesktop.local/schemas/widget-schema/capabilities.schema.json",
+  "title": "SmartDesktop Widget Capabilities & Safe Action Allowlist",
+  "description": "Closed allowlists for read-only signal subscriptions and safe native actions. Arbitrary shell execution is strictly excluded.",
+  "$ref": "#/$defs/WidgetCapabilities",
+  "$defs": {
+    "SignalTopic": {
+      "type": "string",
+      "enum": [
+        "projects.recent",
+        "ports.listening",
+        "context.brief",
+        "inbox.recent",
+        "chrome.recent",
+        "system.time"
+      ],
+      "description": "Closed allowlist of read-only local signal topics subscribable by widgets."
+    },
+    "ActionType": {
+      "type": "string",
+      "enum": [
+        "open_project_editor",
+        "open_in_iterm2",
+        "open_in_chrome",
+        "reveal_in_finder",
+        "quick_look_file",
+        "copy_text"
+      ],
+      "description": "Closed allowlist of 6 safe native actions. Arbitrary shell execution (e.g. run_shell) is forbidden."
+    },
+    "WidgetCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subscriptions", "actions", "storage"],
+      "properties": {
+        "subscriptions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/SignalTopic" },
+          "description": "Read-only signal topics this widget is authorized to receive."
+        },
+        "actions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ActionType" },
+          "description": "Safe native action types this widget is authorized to invoke."
+        },
+        "storage": {
+          "type": "boolean",
+          "description": "Whether this widget may persist scoped private JSON state in SQLite."
+        }
+      }
+    },
+    "SafeAction": {
+      "description": "Strongly-typed discriminated union for invoking one of the 6 allowlisted safe actions.",
+      "oneOf": [
+        { "$ref": "#/$defs/OpenProjectEditorAction" },
+        { "$ref": "#/$defs/OpenInITerm2Action" },
+        { "$ref": "#/$defs/OpenInChromeAction" },
+        { "$ref": "#/$defs/RevealInFinderAction" },
+        { "$ref": "#/$defs/QuickLookFileAction" },
+        { "$ref": "#/$defs/CopyTextAction" }
+      ]
+    },
+    "OpenProjectEditorAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "projectPath"],
+      "properties": {
+        "type": { "const": "open_project_editor" },
+        "projectPath": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute path inside a user-authorized workspace directory."
+        },
+        "editorId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional bundle identifier or configured editor key overriding the default editor."
+        }
+      }
+    },
+    "OpenInITerm2Action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "directoryPath"],
+      "properties": {
+        "type": { "const": "open_in_iterm2" },
+        "directoryPath": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute directory path to focus or cd into inside iTerm2; no command arguments permitted."
+        }
+      }
+    },
+    "OpenInChromeAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "url"],
+      "properties": {
+        "type": { "const": "open_in_chrome" },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://.+",
+          "maxLength": 2048,
+          "description": "HTTP or HTTPS URL only; file:// and javascript: schemes are rejected."
+        }
+      }
+    },
+    "RevealInFinderAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "filePath"],
+      "properties": {
+        "type": { "const": "reveal_in_finder" },
+        "filePath": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute path of an existing file within an authorized directory."
+        }
+      }
+    },
+    "QuickLookFileAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "filePath"],
+      "properties": {
+        "type": { "const": "quick_look_file" },
+        "filePath": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute path of an existing file for read-only Quick Look preview."
+        }
+      }
+    },
+    "CopyTextAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "copy_text" },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "description": "Plain text written to the macOS clipboard without execution."
+        }
+      }
+    }
+  }
+}

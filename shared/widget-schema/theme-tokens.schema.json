@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartdesktop.local/schemas/widget-schema/theme-tokens.schema.json",
+  "title": "SmartDesktop Theme State and Liquid Glass Token Contract",
+  "description": "Shared contract between macOS native AppearanceMonitor (theme.updated) and the Web Canvas / sandboxed micro-widget Apple Liquid Glass CSS variable system.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "theme",
+    "tokens"
+  ],
+  "properties": {
+    "theme": {
+      "$ref": "#/$defs/ThemeState"
+    },
+    "tokens": {
+      "$ref": "#/$defs/LiquidGlassTokenMap"
+    }
+  },
+  "$defs": {
+    "HexColor": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "6-digit sRGB hexadecimal color string (e.g. #409CFF)."
+    },
+    "CssColor": {
+      "type": "string",
+      "pattern": "^(#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?|rgba?\\([0-9., %/]+\\))$",
+      "description": "CSS sRGB color value in hex or rgb()/rgba() notation."
+    },
+    "CssPxLength": {
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+)?px$",
+      "description": "Non-negative CSS pixel length value (e.g. 24px, 0px)."
+    },
+    "CssPercentage": {
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+)?%$",
+      "description": "Non-negative CSS percentage value (e.g. 185%, 100%)."
+    },
+    "CssSafeValue": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^;{}<>]+$",
+      "description": "Single-declaration CSS property value free of block/statement delimiters."
+    },
+    "ThemeState": {
+      "title": "ThemeState",
+      "description": "Native macOS appearance, wallpaper perception, and accessibility payload emitted by theme.updated.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "appearance",
+        "accentColor",
+        "wallpaperTone",
+        "wallpaperLuminance",
+        "reducedTransparency",
+        "reducedMotion"
+      ],
+      "properties": {
+        "appearance": {
+          "type": "string",
+          "enum": [
+            "dark",
+            "light"
+          ],
+          "description": "Active macOS system appearance mode."
+        },
+        "accentColor": {
+          "$ref": "#/$defs/HexColor",
+          "description": "Current macOS system accent color sampled from NSColor.controlAccentColor."
+        },
+        "wallpaperTone": {
+          "type": "string",
+          "enum": [
+            "dark",
+            "light",
+            "vibrant"
+          ],
+          "description": "Perceptual tonal classification of the active desktop wallpaper."
+        },
+        "wallpaperLuminance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Normalized WCAG relative luminance of the desktop wallpaper in [0, 1]."
+        },
+        "reducedTransparency": {
+          "type": "boolean",
+          "description": "Mirrors macOS accessibilityDisplayShouldReduceTransparency."
+        },
+        "reducedMotion": {
+          "type": "boolean",
+          "description": "Mirrors macOS accessibilityDisplayShouldReduceMotion."
+        }
+      },
+      "examples": [
+        {
+          "appearance": "dark",
+          "accentColor": "#409CFF",
+          "wallpaperTone": "dark",
+          "wallpaperLuminance": 0.18,
+          "reducedTransparency": false,
+          "reducedMotion": false
+        }
+      ]
+    },
+    "LiquidGlassTokenMap": {
+      "title": "LiquidGlassTokenMap",
+      "description": "Canonical Apple Liquid Glass CSS custom properties injected into the Web Canvas and sandboxed widget iframes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "--sd-glass-bg",
+        "--sd-glass-bg-subtle",
+        "--sd-glass-bg-elevated",
+        "--sd-glass-blur",
+        "--sd-glass-saturate",
+        "--sd-glass-specular-border",
+        "--sd-glass-inner-glow",
+        "--sd-glass-shadow",
+        "--sd-text-primary",
+        "--sd-text-secondary",
+        "--sd-accent",
+        "--sd-success",
+        "--sd-warning",
+        "--sd-danger",
+        "--sd-radius-outer",
+        "--sd-radius-inner",
+        "--sd-radius-pill",
+        "--sd-font-sans",
+        "--sd-font-mono"
+      ],
+      "properties": {
+        "--sd-glass-bg": {
+          "$ref": "#/$defs/CssColor",
+          "description": "Regular Liquid Glass surface fill (interactive cards, archive drawer, context menus)."
+        },
+        "--sd-glass-bg-subtle": {
+          "$ref": "#/$defs/CssColor",
+          "description": "Subtle Glass surface fill (idle desktop widget cards)."
+        },
+        "--sd-glass-bg-elevated": {
+          "$ref": "#/$defs/CssColor",
+          "description": "Floating Pill Glass surface fill (HUD Smart Prompt Bar, floating pills, toasts)."
+        },
+        "--sd-glass-blur": {
+          "$ref": "#/$defs/CssPxLength",
+          "description": "Baseline backdrop blur radius for Regular Liquid Glass (0px when reducedTransparency is true)."
+        },
+        "--sd-glass-saturate": {
+          "$ref": "#/$defs/CssPercentage",
+          "description": "Backdrop color saturation multiplier (100% when reducedTransparency is true)."
+        },
+        "--sd-glass-specular-border": {
+          "$ref": "#/$defs/CssColor",
+          "description": "Base specular rim hairline border color for glass surfaces."
+        },
+        "--sd-glass-inner-glow": {
+          "type": "string",
+          "pattern": "^inset [^;{}<>]+$",
+          "description": "Inset box-shadow defining the top-edge specular bevel and inner glass glow (always inset-prefixed for safe shadow chaining)."
+        },
+        "--sd-glass-shadow": {
+          "$ref": "#/$defs/CssSafeValue",
+          "description": "Multi-layer outer ambient and contact box-shadow for floating glass depth."
+        },
+        "--sd-text-primary": {
+          "$ref": "#/$defs/CssColor",
+          "description": "Primary foreground ink guaranteeing >= 4.5:1 WCAG AA contrast over glass."
+        },
+        "--sd-text-secondary": {
+          "$ref": "#/$defs/CssColor",
+          "description": "Secondary metadata ink guaranteeing >= 4.5:1 WCAG AA contrast over glass."
+        },
+        "--sd-accent": {
+          "$ref": "#/$defs/HexColor",
+          "description": "Interactive accent color synchronized from ThemeState.accentColor."
+        },
+        "--sd-success": {
+          "$ref": "#/$defs/HexColor",
+          "description": "Semantic positive/running status color."
+        },
+        "--sd-warning": {
+          "$ref": "#/$defs/HexColor",
+          "description": "Semantic caution/dirty-state status color."
+        },
+        "--sd-danger": {
+          "$ref": "#/$defs/HexColor",
+          "description": "Semantic error/destructive action status color."
+        },
+        "--sd-radius-outer": {
+          "$ref": "#/$defs/CssPxLength",
+          "description": "Concentric outer widget card and drawer corner radius (24px)."
+        },
+        "--sd-radius-inner": {
+          "$ref": "#/$defs/CssPxLength",
+          "description": "Concentric nested sub-card corner radius (14px = 24px outer - 10px padding)."
+        },
+        "--sd-radius-pill": {
+          "$ref": "#/$defs/CssPxLength",
+          "description": "Full-capsule corner radius for pills, badges, and Smart Prompt Bar (9999px)."
+        },
+        "--sd-font-sans": {
+          "$ref": "#/$defs/CssSafeValue",
+          "description": "System SF Pro sans-serif font stack."
+        },
+        "--sd-font-mono": {
+          "$ref": "#/$defs/CssSafeValue",
+          "description": "System SF Mono monospace font stack for ports, branches, paths, and tabular metrics."
+        }
+      },
+      "examples": [
+        {
+          "--sd-glass-bg": "rgba(24, 26, 31, 0.56)",
+          "--sd-glass-bg-subtle": "rgba(20, 22, 26, 0.42)",
+          "--sd-glass-bg-elevated": "rgba(28, 30, 36, 0.68)",
+          "--sd-glass-blur": "24px",
+          "--sd-glass-saturate": "185%",
+          "--sd-glass-specular-border": "rgba(255, 255, 255, 0.24)",
+          "--sd-glass-inner-glow": "inset 0 1px 0 0 rgba(255, 255, 255, 0.28), inset 0 -0.5px 0 0 rgba(255, 255, 255, 0.08)",
+          "--sd-glass-shadow": "0 16px 40px -6px rgba(0, 0, 0, 0.36), 0 2px 8px 0 rgba(0, 0, 0, 0.22)",
+          "--sd-text-primary": "rgba(255, 255, 255, 0.95)",
+          "--sd-text-secondary": "rgba(255, 255, 255, 0.78)",
+          "--sd-accent": "#409CFF",
+          "--sd-success": "#32D74B",
+          "--sd-warning": "#FFD60A",
+          "--sd-danger": "#FF6961",
+          "--sd-radius-outer": "24px",
+          "--sd-radius-inner": "14px",
+          "--sd-radius-pill": "9999px",
+          "--sd-font-sans": "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"SF Pro Display\", \"Helvetica Neue\", sans-serif",
+          "--sd-font-mono": "\"SF Mono\", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace"
+        }
+      ]
+    }
+  }
+}

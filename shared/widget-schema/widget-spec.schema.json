@@ -1,0 +1,428 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartdesktop.local/schemas/widget-schema/widget-spec.schema.json",
+  "title": "SmartDesktop Widget Instance & Spec Schema",
+  "description": "Authoritative contract for Schema declarative widgets (4 built-ins, quick_note, generic block tree) and Sandbox micro-widgets.",
+  "$ref": "#/$defs/WidgetInstance",
+  "$defs": {
+    "WidgetSource": {
+      "type": "string",
+      "enum": ["auto", "user_prompt"],
+      "description": "Origin of the widget: autopilot-planned or generated from user natural-language prompt."
+    },
+    "WidgetStatus": {
+      "type": "string",
+      "enum": ["active", "archived"],
+      "description": "Lifecycle state: mounted on desktop or stored in the history drawer."
+    },
+    "SizeHint": {
+      "type": "string",
+      "enum": ["S", "M", "L"],
+      "description": "Semantic size tier consumed by the Anchor-Aware LayoutSolver."
+    },
+    "GridRect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "integer", "minimum": 0 },
+        "y": { "type": "integer", "minimum": 0 },
+        "w": { "type": "integer", "minimum": 1 },
+        "h": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "SemanticTone": {
+      "type": "string",
+      "enum": ["neutral", "accent", "success", "warning", "danger"]
+    },
+    "WidgetBaseProperties": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "renderMode",
+        "source",
+        "status",
+        "locked",
+        "sizeHint",
+        "grid",
+        "priorityScore",
+        "userPrompt",
+        "capabilities",
+        "state",
+        "version",
+        "createdAt",
+        "updatedAt",
+        "lastInteractedAt"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "renderMode": { "type": "string", "enum": ["schema", "sandbox"] },
+        "source": { "$ref": "#/$defs/WidgetSource" },
+        "status": { "$ref": "#/$defs/WidgetStatus" },
+        "locked": {
+          "type": "boolean",
+          "description": "Strict lock anchor flag. When true, AutoPlanner and LayoutSolver must never move, mutate, replace, or archive this widget."
+        },
+        "sizeHint": { "$ref": "#/$defs/SizeHint" },
+        "grid": { "$ref": "#/$defs/GridRect" },
+        "priorityScore": { "type": "number", "minimum": 0, "maximum": 1 },
+        "userPrompt": {
+          "type": ["string", "null"],
+          "maxLength": 1000,
+          "description": "Original natural-language prompt retained for iterative tweaking."
+        },
+        "capabilities": {
+          "$ref": "./capabilities.schema.json#/$defs/WidgetCapabilities"
+        },
+        "state": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Per-widget private persisted JSON state (e.g. quick_note text or sandbox storage)."
+        },
+        "version": { "type": "integer", "minimum": 1 },
+        "createdAt": { "type": "integer", "minimum": 0 },
+        "updatedAt": { "type": "integer", "minimum": 0 },
+        "lastInteractedAt": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "SchemaWidgetInstance": {
+      "allOf": [
+        { "$ref": "#/$defs/WidgetBaseProperties" },
+        {
+          "type": "object",
+          "required": ["renderMode", "spec"],
+          "properties": {
+            "renderMode": { "const": "schema" },
+            "spec": { "$ref": "#/$defs/SchemaSpec" }
+          },
+          "not": { "required": ["sandbox"] }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "SandboxWidgetInstance": {
+      "allOf": [
+        { "$ref": "#/$defs/WidgetBaseProperties" },
+        {
+          "type": "object",
+          "required": ["renderMode", "sandbox"],
+          "properties": {
+            "renderMode": { "const": "sandbox" },
+            "sandbox": { "$ref": "#/$defs/SandboxMetadata" }
+          },
+          "not": { "required": ["spec"] }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "WidgetInstance": {
+      "oneOf": [
+        { "$ref": "#/$defs/SchemaWidgetInstance" },
+        { "$ref": "#/$defs/SandboxWidgetInstance" }
+      ]
+    },
+    "SchemaSpec": {
+      "oneOf": [
+        { "$ref": "#/$defs/ProjectPodsSpec" },
+        { "$ref": "#/$defs/DevPortsSpec" },
+        { "$ref": "#/$defs/ContextBriefSpec" },
+        { "$ref": "#/$defs/InboxDockSpec" },
+        { "$ref": "#/$defs/QuickNoteSpec" },
+        { "$ref": "#/$defs/BlocksSpec" }
+      ]
+    },
+    "ProjectPodsSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "template", "config"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "template": { "const": "project_pods" },
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxItems", "showGitDiff", "showPorts", "showITermBadge", "actions"],
+          "properties": {
+            "maxItems": { "type": "integer", "minimum": 1, "maximum": 12 },
+            "showGitDiff": { "type": "boolean" },
+            "showPorts": { "type": "boolean" },
+            "showITermBadge": { "type": "boolean" },
+            "actions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": ["open_project_editor", "open_in_iterm2", "open_in_chrome"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "DevPortsSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "template", "config"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "template": { "const": "dev_ports" },
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxItems", "showFramework", "showProjectLink", "actions"],
+          "properties": {
+            "maxItems": { "type": "integer", "minimum": 1, "maximum": 16 },
+            "showFramework": { "type": "boolean" },
+            "showProjectLink": { "type": "boolean" },
+            "actions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": ["open_in_chrome", "copy_text", "open_in_iterm2"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "ContextBriefSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "template", "config"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "template": { "const": "context_brief" },
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxWorkstreams", "showRefreshButton"],
+          "properties": {
+            "maxWorkstreams": { "type": "integer", "minimum": 1, "maximum": 8 },
+            "showRefreshButton": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "InboxDockSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "template", "config"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "template": { "const": "inbox_dock" },
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxItems", "kinds", "showThumbnails", "actions"],
+          "properties": {
+            "maxItems": { "type": "integer", "minimum": 1, "maximum": 12 },
+            "kinds": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["download", "screenshot"] }
+            },
+            "showThumbnails": { "type": "boolean" },
+            "actions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": ["quick_look_file", "reveal_in_finder", "copy_text"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "QuickNoteSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "template", "config"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "template": { "const": "quick_note" },
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["placeholder", "monospace", "copyable"],
+          "properties": {
+            "placeholder": { "type": "string", "maxLength": 120 },
+            "monospace": { "type": "boolean" },
+            "copyable": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "BlocksSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "template", "root"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "template": { "const": "blocks" },
+        "root": { "$ref": "#/$defs/BlockNode" }
+      }
+    },
+    "BlockNode": {
+      "oneOf": [
+        { "$ref": "#/$defs/StackBlock" },
+        { "$ref": "#/$defs/HeaderBlock" },
+        { "$ref": "#/$defs/MetricBlock" },
+        { "$ref": "#/$defs/ListBlock" },
+        { "$ref": "#/$defs/BadgeBlock" },
+        { "$ref": "#/$defs/ProgressBlock" },
+        { "$ref": "#/$defs/ButtonRowBlock" },
+        { "$ref": "#/$defs/MarkdownBlock" }
+      ]
+    },
+    "StackBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "direction", "children"],
+      "properties": {
+        "type": { "const": "stack" },
+        "direction": { "enum": ["vertical", "horizontal"] },
+        "gap": { "enum": ["xs", "sm", "md"] },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 24,
+          "items": { "$ref": "#/$defs/BlockNode" }
+        }
+      }
+    },
+    "HeaderBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title"],
+      "properties": {
+        "type": { "const": "header" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "subtitle": { "type": "string", "maxLength": 120 },
+        "icon": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "MetricBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "label", "value"],
+      "properties": {
+        "type": { "const": "metric" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "value": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "unit": { "type": "string", "maxLength": 24 },
+        "tone": { "$ref": "#/$defs/SemanticTone" }
+      }
+    },
+    "ListBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "items"],
+      "properties": {
+        "type": { "const": "list" },
+        "emptyText": { "type": "string", "maxLength": 120 },
+        "maxItems": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "subtitle": { "type": "string", "maxLength": 160 },
+              "badge": { "type": "string", "maxLength": 32 },
+              "badgeTone": { "$ref": "#/$defs/SemanticTone" },
+              "action": { "$ref": "./capabilities.schema.json#/$defs/SafeAction" }
+            }
+          }
+        }
+      }
+    },
+    "BadgeBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "badge" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "tone": { "$ref": "#/$defs/SemanticTone" }
+      }
+    },
+    "ProgressBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "const": "progress" },
+        "label": { "type": "string", "maxLength": 80 },
+        "value": { "type": "number", "minimum": 0 },
+        "max": { "type": "number", "exclusiveMinimum": 0 },
+        "tone": { "$ref": "#/$defs/SemanticTone" }
+      }
+    },
+    "ButtonRowBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "buttons"],
+      "properties": {
+        "type": { "const": "button_row" },
+        "buttons": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "action"],
+            "properties": {
+              "label": { "type": "string", "minLength": 1, "maxLength": 32 },
+              "icon": { "type": "string", "maxLength": 64 },
+              "variant": { "enum": ["primary", "secondary", "ghost"] },
+              "action": { "$ref": "./capabilities.schema.json#/$defs/SafeAction" }
+            }
+          }
+        }
+      }
+    },
+    "MarkdownBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "content"],
+      "properties": {
+        "type": { "const": "markdown" },
+        "content": { "type": "string", "maxLength": 4096 }
+      }
+    },
+    "SandboxMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bundleVersion", "html", "cspProfile", "auditedAt", "contentHash"],
+      "properties": {
+        "bundleVersion": { "const": 1 },
+        "html": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536,
+          "description": "Self-contained HTML/CSS/JS fragment rendered inside an isolated sandbox iframe with injected Liquid Glass tokens."
+        },
+        "cspProfile": {
+          "const": "strict_no_network",
+          "description": "Locks iframe CSP to default-src 'none' and connect-src 'none' without same-origin privilege."
+        },
+        "auditedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Unix epoch ms when static security auditing passed."
+        },
+        "contentHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex digest of html used for integrity verification and iframe caching."
+        }
+      }
+    }
+  }
+}

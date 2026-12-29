@@ -1,0 +1,16 @@
+# SmartDesktop macOS SwiftFormat 格式化配置
+--swiftversion 6.0
+--indent 4
+--indentcase false
+--trimwhitespace always
+--maxwidth 120
+--wraparguments before-first
+--wrapcollections before-first
+--importgrouping testable-bottom
+--enable sortImports
+--enable isEmpty
+--self remove
+--semicolons never
+--commas always
+--stripunusedargs closure-only
+--exclude .build,.swiftpm,DerivedData

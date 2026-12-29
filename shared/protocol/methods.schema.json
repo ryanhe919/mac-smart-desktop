@@ -1,0 +1,360 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartdesktop.local/schemas/protocol/methods.schema.json",
+  "title": "SmartDesktop Bridge RPC Methods",
+  "description": "Typed Web -> Native RPC request and response contracts validated once at the Native bridge trust boundary.",
+  "oneOf": [
+    { "$ref": "#/$defs/CanvasReadyRequest" },
+    { "$ref": "#/$defs/CanvasUpdateHitRegionsRequest" },
+    { "$ref": "#/$defs/CanvasDismissHUDRequest" },
+    { "$ref": "#/$defs/WidgetSubmitPromptRequest" },
+    { "$ref": "#/$defs/WidgetUpdatePlacementRequest" },
+    { "$ref": "#/$defs/WidgetSetLockedRequest" },
+    { "$ref": "#/$defs/WidgetUpdateStateRequest" },
+    { "$ref": "#/$defs/WidgetArchiveRequest" },
+    { "$ref": "#/$defs/WidgetRestoreRequest" },
+    { "$ref": "#/$defs/WidgetDeleteRequest" },
+    { "$ref": "#/$defs/SignalRefreshRequest" },
+    { "$ref": "#/$defs/ActionInvokeRequest" }
+  ],
+  "$defs": {
+    "EmptyObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "HitRegion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number", "minimum": 0 },
+        "height": { "type": "number", "minimum": 0 }
+      }
+    },
+    "CanvasReadyParams": { "$ref": "#/$defs/EmptyObject" },
+    "CanvasReadyResult": { "$ref": "./events.schema.json#/$defs/StateSnapshot" },
+    "CanvasReadyRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "canvas.ready" },
+        "params": { "$ref": "#/$defs/CanvasReadyParams" }
+      }
+    },
+    "CanvasUpdateHitRegionsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["regions", "isDragging"],
+      "properties": {
+        "regions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/HitRegion" }
+        },
+        "isDragging": {
+          "type": "boolean",
+          "description": "True while a widget drag/resize gesture is active so Native keeps mouse events captured."
+        }
+      }
+    },
+    "CanvasUpdateHitRegionsResult": { "$ref": "#/$defs/EmptyObject" },
+    "CanvasUpdateHitRegionsRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "canvas.updateHitRegions" },
+        "params": { "$ref": "#/$defs/CanvasUpdateHitRegionsParams" }
+      }
+    },
+    "CanvasDismissHUDParams": { "$ref": "#/$defs/EmptyObject" },
+    "CanvasDismissHUDResult": { "$ref": "#/$defs/EmptyObject" },
+    "CanvasDismissHUDRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "canvas.dismissHUD" },
+        "params": { "$ref": "#/$defs/CanvasDismissHUDParams" }
+      }
+    },
+    "WidgetSubmitPromptParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prompt"],
+      "properties": {
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "targetWidgetId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "WidgetSubmitPromptResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId", "snapshot"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1 },
+        "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
+      }
+    },
+    "WidgetSubmitPromptRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "widget.submitPrompt" },
+        "params": { "$ref": "#/$defs/WidgetSubmitPromptParams" }
+      }
+    },
+    "WidgetUpdatePlacementParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId", "grid", "locked"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "grid": { "$ref": "../widget-schema/widget-spec.schema.json#/$defs/GridRect" },
+        "locked": { "type": "boolean" }
+      }
+    },
+    "WidgetUpdatePlacementResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widget"],
+      "properties": {
+        "widget": { "$ref": "../widget-schema/widget-spec.schema.json#/$defs/WidgetInstance" }
+      }
+    },
+    "WidgetUpdatePlacementRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "widget.updatePlacement" },
+        "params": { "$ref": "#/$defs/WidgetUpdatePlacementParams" }
+      }
+    },
+    "WidgetSetLockedParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId", "locked"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "locked": { "type": "boolean" }
+      }
+    },
+    "WidgetSetLockedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widget"],
+      "properties": {
+        "widget": { "$ref": "../widget-schema/widget-spec.schema.json#/$defs/WidgetInstance" }
+      }
+    },
+    "WidgetSetLockedRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "widget.setLocked" },
+        "params": { "$ref": "#/$defs/WidgetSetLockedParams" }
+      }
+    },
+    "WidgetUpdateStateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId", "state"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "state": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Scoped per-widget private JSON state persisted back to SQLite."
+        }
+      }
+    },
+    "WidgetUpdateStateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId", "updatedAt"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1 },
+        "updatedAt": { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" }
+      }
+    },
+    "WidgetUpdateStateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "widget.updateState" },
+        "params": { "$ref": "#/$defs/WidgetUpdateStateParams" }
+      }
+    },
+    "WidgetArchiveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "WidgetArchiveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snapshot"],
+      "properties": {
+        "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
+      }
+    },
+    "WidgetArchiveRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "widget.archive" },
+        "params": { "$ref": "#/$defs/WidgetArchiveParams" }
+      }
+    },
+    "WidgetRestoreParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId", "locked"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "locked": {
+          "type": "boolean",
+          "description": "True to restore as a locked anchor; false to return to autopilot management."
+        }
+      }
+    },
+    "WidgetRestoreResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId", "snapshot"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1 },
+        "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
+      }
+    },
+    "WidgetRestoreRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "widget.restore" },
+        "params": { "$ref": "#/$defs/WidgetRestoreParams" }
+      }
+    },
+    "WidgetDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "WidgetDeleteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snapshot"],
+      "properties": {
+        "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
+      }
+    },
+    "WidgetDeleteRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "widget.delete" },
+        "params": { "$ref": "#/$defs/WidgetDeleteParams" }
+      }
+    },
+    "SignalRefreshParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "topics": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/SignalTopic" },
+          "description": "Optional subset of signal topics to refresh; omitting refreshes all enabled collectors."
+        }
+      }
+    },
+    "SignalRefreshResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["refreshedTopics"],
+      "properties": {
+        "refreshedTopics": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/SignalTopic" }
+        }
+      }
+    },
+    "SignalRefreshRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "signal.refresh" },
+        "params": { "$ref": "#/$defs/SignalRefreshParams" }
+      }
+    },
+    "ActionInvokeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId", "action"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/SafeAction" }
+      }
+    },
+    "ActionInvokeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["executed"],
+      "properties": {
+        "executed": { "const": true }
+      }
+    },
+    "ActionInvokeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "action.invoke" },
+        "params": { "$ref": "#/$defs/ActionInvokeParams" }
+      }
+    }
+  }
+}

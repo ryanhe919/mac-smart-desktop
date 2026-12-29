@@ -1,0 +1,440 @@
+{
+  "grid": {
+    "columns": 12,
+    "rows": 8,
+    "cellGapPx": 14,
+    "safePaddingPx": 24,
+    "maxCoverageRatio": 0.38
+  },
+  "windowMode": "desktop",
+  "theme": {
+    "appearance": "dark",
+    "accentColor": "#0A84FF",
+    "wallpaperTone": "dark",
+    "wallpaperLuminance": 0.22,
+    "reducedTransparency": false,
+    "reducedMotion": false
+  },
+  "plannerStatus": {
+    "state": "ready",
+    "requestId": null,
+    "targetWidgetId": null,
+    "message": null,
+    "errorCode": null
+  },
+  "widgets": [
+    {
+      "id": "w-project-pods",
+      "title": "活跃项目",
+      "renderMode": "schema",
+      "source": "auto",
+      "status": "active",
+      "locked": true,
+      "sizeHint": "L",
+      "grid": { "x": 0, "y": 0, "w": 4, "h": 3 },
+      "priorityScore": 0.96,
+      "userPrompt": null,
+      "capabilities": {
+        "subscriptions": ["projects.recent", "ports.listening"],
+        "actions": ["open_project_editor", "open_in_iterm2", "open_in_chrome"],
+        "storage": false
+      },
+      "state": {},
+      "version": 1,
+      "createdAt": 1798430400000,
+      "updatedAt": 1798516200000,
+      "lastInteractedAt": 1798516500000,
+      "spec": {
+        "schemaVersion": 1,
+        "template": "project_pods",
+        "config": {
+          "maxItems": 4,
+          "showGitDiff": true,
+          "showPorts": true,
+          "showITermBadge": true,
+          "actions": ["open_project_editor", "open_in_iterm2", "open_in_chrome"]
+        }
+      }
+    },
+    {
+      "id": "w-dev-ports",
+      "title": "本地服务雷达",
+      "renderMode": "schema",
+      "source": "auto",
+      "status": "active",
+      "locked": false,
+      "sizeHint": "M",
+      "grid": { "x": 9, "y": 0, "w": 3, "h": 2 },
+      "priorityScore": 0.88,
+      "userPrompt": null,
+      "capabilities": {
+        "subscriptions": ["ports.listening"],
+        "actions": ["open_in_chrome", "copy_text", "open_in_iterm2"],
+        "storage": false
+      },
+      "state": {},
+      "version": 1,
+      "createdAt": 1798430400000,
+      "updatedAt": 1798516400000,
+      "lastInteractedAt": 1798515900000,
+      "spec": {
+        "schemaVersion": 1,
+        "template": "dev_ports",
+        "config": {
+          "maxItems": 5,
+          "showFramework": true,
+          "showProjectLink": true,
+          "actions": ["open_in_chrome", "copy_text", "open_in_iterm2"]
+        }
+      }
+    },
+    {
+      "id": "w-context-brief",
+      "title": "上下文简报",
+      "renderMode": "schema",
+      "source": "auto",
+      "status": "active",
+      "locked": false,
+      "sizeHint": "M",
+      "grid": { "x": 0, "y": 5, "w": 4, "h": 2 },
+      "priorityScore": 0.82,
+      "userPrompt": null,
+      "capabilities": {
+        "subscriptions": ["context.brief"],
+        "actions": ["open_project_editor", "reveal_in_finder"],
+        "storage": false
+      },
+      "state": {},
+      "version": 1,
+      "createdAt": 1798430400000,
+      "updatedAt": 1798516700000,
+      "lastInteractedAt": 1798514000000,
+      "spec": {
+        "schemaVersion": 1,
+        "template": "context_brief",
+        "config": {
+          "maxWorkstreams": 3,
+          "showRefreshButton": true
+        }
+      }
+    },
+    {
+      "id": "w-inbox-dock",
+      "title": "临时收件浮岛",
+      "renderMode": "schema",
+      "source": "auto",
+      "status": "active",
+      "locked": false,
+      "sizeHint": "S",
+      "grid": { "x": 9, "y": 3, "w": 3, "h": 2 },
+      "priorityScore": 0.74,
+      "userPrompt": null,
+      "capabilities": {
+        "subscriptions": ["inbox.recent"],
+        "actions": ["quick_look_file", "reveal_in_finder", "copy_text"],
+        "storage": false
+      },
+      "state": {},
+      "version": 1,
+      "createdAt": 1798430400000,
+      "updatedAt": 1798516100000,
+      "lastInteractedAt": 1798513200000,
+      "spec": {
+        "schemaVersion": 1,
+        "template": "inbox_dock",
+        "config": {
+          "maxItems": 4,
+          "kinds": ["download", "screenshot"],
+          "showThumbnails": true,
+          "actions": ["quick_look_file", "reveal_in_finder", "copy_text"]
+        }
+      }
+    },
+    {
+      "id": "w-quick-note",
+      "title": "调试命令速记",
+      "renderMode": "schema",
+      "source": "user_prompt",
+      "status": "active",
+      "locked": true,
+      "sizeHint": "S",
+      "grid": { "x": 10, "y": 6, "w": 2, "h": 2 },
+      "priorityScore": 0.91,
+      "userPrompt": "给我建一个便利贴，记一下常用的本地联调命令",
+      "capabilities": {
+        "subscriptions": [],
+        "actions": ["copy_text"],
+        "storage": true
+      },
+      "state": {
+        "content": "./scripts/check-standards.sh\n./scripts/test-fast.sh\nswift test --package-path macos"
+      },
+      "version": 2,
+      "createdAt": 1798441200000,
+      "updatedAt": 1798515000000,
+      "lastInteractedAt": 1798516000000,
+      "spec": {
+        "schemaVersion": 1,
+        "template": "quick_note",
+        "config": {
+          "placeholder": "记录常用命令或临时灵感...",
+          "monospace": true,
+          "copyable": true
+        }
+      }
+    }
+  ],
+  "archivedWidgets": [
+    {
+      "id": "w-archived-blocks",
+      "title": "本周交付进度",
+      "renderMode": "schema",
+      "source": "user_prompt",
+      "status": "archived",
+      "locked": false,
+      "sizeHint": "M",
+      "grid": { "x": 0, "y": 3, "w": 3, "h": 2 },
+      "priorityScore": 0.41,
+      "userPrompt": "帮我做一个本周里程碑进度小卡片",
+      "capabilities": {
+        "subscriptions": ["projects.recent"],
+        "actions": ["open_in_chrome"],
+        "storage": false
+      },
+      "state": {},
+      "version": 1,
+      "createdAt": 1798344000000,
+      "updatedAt": 1798490000000,
+      "lastInteractedAt": 1798480000000,
+      "spec": {
+        "schemaVersion": 1,
+        "template": "blocks",
+        "root": {
+          "type": "stack",
+          "direction": "vertical",
+          "gap": "sm",
+          "children": [
+            {
+              "type": "header",
+              "title": "Phase P0 进度",
+              "subtitle": "架构治理与跨端契约"
+            },
+            {
+              "type": "progress",
+              "label": "契约 Schema 完成度",
+              "value": 85,
+              "max": 100,
+              "tone": "accent"
+            },
+            {
+              "type": "button_row",
+              "buttons": [
+                {
+                  "label": "打开本地预览",
+                  "variant": "secondary",
+                  "action": {
+                    "type": "open_in_chrome",
+                    "url": "http://localhost:5173"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "w-archived-sandbox",
+      "title": "MVP 倒计时",
+      "renderMode": "sandbox",
+      "source": "user_prompt",
+      "status": "archived",
+      "locked": false,
+      "sizeHint": "S",
+      "grid": { "x": 7, "y": 6, "w": 2, "h": 2 },
+      "priorityScore": 0.35,
+      "userPrompt": "做一个 V0.1 MVP 里程碑倒计时卡片",
+      "capabilities": {
+        "subscriptions": ["system.time"],
+        "actions": [],
+        "storage": false
+      },
+      "state": {},
+      "version": 1,
+      "createdAt": 1798350000000,
+      "updatedAt": 1798495000000,
+      "lastInteractedAt": 1798470000000,
+      "sandbox": {
+        "bundleVersion": 1,
+        "html": "<div class=\"sd-glass-inset\" style=\"padding:12px;display:flex;flex-direction:column;gap:6px;\"><div style=\"font-size:12px;color:var(--sd-text-secondary)\">V0.1 MVP 里程碑倒计时</div><div id=\"cd\" style=\"font-family:var(--sd-font-mono);font-variant-numeric:tabular-nums;font-size:24px;font-weight:600;color:var(--sd-accent)\">--d --h</div></div><script>window.SmartDesktop.subscribe(\"system.time\",function(t){var diff=Math.max(0,1799020800000-t.now);var d=Math.floor(diff/86400000);var h=Math.floor((diff%86400000)/3600000);document.getElementById(\"cd\").textContent=d+\"d \"+String(h).padStart(2,\"0\")+\"h\";});</script>",
+        "cspProfile": "strict_no_network",
+        "auditedAt": 1798350001000,
+        "contentHash": "c308ac9e29b1fea93cc298999b389224f50c47fafcf311fcf3e9f50ae8d0f828"
+      }
+    }
+  ],
+  "signals": {
+    "projects.recent": {
+      "items": [
+        {
+          "id": "proj-smartdesktop",
+          "name": "SmartDesktop",
+          "rootPath": "/Users/developer/Projects/SmartDesktop",
+          "gitBranch": "feat/p0-foundation",
+          "dirtyCount": 4,
+          "aheadCount": 2,
+          "lastCommitMsg": "docs(init): establish architecture and standards baseline",
+          "lastCommitAt": 1798513200000,
+          "lastActiveAt": 1798516740000,
+          "heatScore": 0.97,
+          "activePorts": [5173],
+          "hasITermSession": true,
+          "linkedUrls": [
+            "http://localhost:5173",
+            "https://github.com/smartdesktop/smartdesktop"
+          ],
+          "preferredIde": "com.microsoft.VSCode"
+        },
+        {
+          "id": "proj-telemetry-api",
+          "name": "telemetry-api",
+          "rootPath": "/Users/developer/Projects/telemetry-api",
+          "gitBranch": "fix/ws-backpressure",
+          "dirtyCount": 2,
+          "aheadCount": 1,
+          "lastCommitMsg": "fix(stream): bound outbound buffer under burst load",
+          "lastCommitAt": 1798502400000,
+          "lastActiveAt": 1798511800000,
+          "heatScore": 0.78,
+          "activePorts": [8080],
+          "hasITermSession": true,
+          "linkedUrls": ["http://localhost:8080/health"],
+          "preferredIde": null
+        },
+        {
+          "id": "proj-design-tokens",
+          "name": "liquid-glass-kit",
+          "rootPath": "/Users/developer/Projects/liquid-glass-kit",
+          "gitBranch": "main",
+          "dirtyCount": 0,
+          "aheadCount": 0,
+          "lastCommitMsg": "chore(release): publish v0.4.2 specular border presets",
+          "lastCommitAt": 1798460000000,
+          "lastActiveAt": 1798498000000,
+          "heatScore": 0.54,
+          "activePorts": [],
+          "hasITermSession": false,
+          "linkedUrls": [],
+          "preferredIde": null
+        }
+      ],
+      "updatedAt": 1798516740000
+    },
+    "ports.listening": {
+      "items": [
+        {
+          "port": 5173,
+          "pid": 42108,
+          "processName": "node",
+          "framework": "Vite",
+          "url": "http://localhost:5173",
+          "cwd": "/Users/developer/Projects/SmartDesktop/canvas",
+          "projectId": "proj-smartdesktop",
+          "projectName": "SmartDesktop"
+        },
+        {
+          "port": 8080,
+          "pid": 43819,
+          "processName": "uvicorn",
+          "framework": "FastAPI",
+          "url": "http://localhost:8080",
+          "cwd": "/Users/developer/Projects/telemetry-api",
+          "projectId": "proj-telemetry-api",
+          "projectName": "telemetry-api"
+        },
+        {
+          "port": 11434,
+          "pid": 1824,
+          "processName": "ollama",
+          "framework": "Ollama",
+          "url": "http://localhost:11434",
+          "cwd": null,
+          "projectId": null,
+          "projectName": null
+        }
+      ],
+      "updatedAt": 1798516780000
+    },
+    "context.brief": {
+      "summary": "当前主线聚焦 SmartDesktop P0 跨端契约与画布基础层，本地 Vite 预览运行在 5173；telemetry-api 仍有 2 个未提交改动等待回归验证。",
+      "workstreams": [
+        {
+          "title": "SmartDesktop 契约与画布",
+          "detail": "feat/p0-foundation 分支有 4 个未提交文件、2 个未推送提交，已关联 iTerm2 与 :5173",
+          "projectId": "proj-smartdesktop",
+          "filePath": "/Users/developer/Projects/SmartDesktop/shared/protocol/events.schema.json"
+        },
+        {
+          "title": "telemetry-api 背压修复",
+          "detail": "fix/ws-backpressure 本地运行 :8080，待补压测回归后合入",
+          "projectId": "proj-telemetry-api",
+          "filePath": null
+        }
+      ],
+      "sourceMode": "local_llm",
+      "generatedAt": 1798516700000
+    },
+    "inbox.recent": {
+      "items": [
+        {
+          "id": "inbox-shot-01",
+          "name": "Screenshot 2026-12-29 at 11.42.10.png",
+          "path": "/Users/developer/Desktop/Screenshot 2026-12-29 at 11.42.10.png",
+          "kind": "screenshot",
+          "sizeBytes": 482910,
+          "fileExtension": "png",
+          "thumbnailUrl": null,
+          "addedAt": 1798515730000
+        },
+        {
+          "id": "inbox-dl-02",
+          "name": "smartdesktop-glass-audit.pdf",
+          "path": "/Users/developer/Downloads/smartdesktop-glass-audit.pdf",
+          "kind": "download",
+          "sizeBytes": 1284096,
+          "fileExtension": "pdf",
+          "thumbnailUrl": null,
+          "addedAt": 1798512100000
+        }
+      ],
+      "updatedAt": 1798515735000
+    },
+    "chrome.recent": {
+      "items": [
+        {
+          "id": "tab-01",
+          "title": "SmartDesktop Canvas — Local Preview",
+          "url": "http://localhost:5173",
+          "domain": "localhost",
+          "projectId": "proj-smartdesktop",
+          "lastVisitedAt": 1798516600000
+        },
+        {
+          "id": "tab-02",
+          "title": "JSON Schema Draft 2020-12 Specification",
+          "url": "https://json-schema.org/draft/2020-12/schema",
+          "domain": "json-schema.org",
+          "projectId": "proj-smartdesktop",
+          "lastVisitedAt": 1798514800000
+        }
+      ],
+      "updatedAt": 1798516610000
+    },
+    "system.time": {
+      "now": 1798516800000,
+      "timezone": "Asia/Shanghai",
+      "isoDate": "2026-12-29"
+    }
+  },
+  "generatedAt": 1798516800000
+}
