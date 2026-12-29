@@ -11,6 +11,8 @@ interface MockHitRegion {
   id?: string;
   cornerRadius?: number;
   glassStyle?: string;
+  tintColor?: string;
+  isHovered?: boolean;
 }
 
 /** 浏览器 Mock Bridge 最近一次记录的安全动作条目结构。 */
@@ -19,6 +21,7 @@ interface MockActionRecord {
   action: {
     type: string;
     filePath?: string;
+    directoryPath?: string;
   };
 }
 
@@ -75,6 +78,37 @@ async function readLastHitRegions(page: Page): Promise<MockHitRegion[]> {
       .__SD_MOCK_BRIDGE__;
     return controls === undefined ? [] : controls.getLastHitRegions().regions;
   });
+}
+
+/** 等待项目舱热区同步至目标悬浮态并返回匹配的完整热区对象。 */
+async function waitForProjectHitRegion(page: Page, expectedHovered: boolean): Promise<MockHitRegion> {
+  await expect
+    .poll(async () =>
+      (await readLastHitRegions(page)).find((item) => item.id === E2E_CONSTANTS.PROJECT_WIDGET_ID),
+    )
+    .toMatchObject({
+      id: E2E_CONSTANTS.PROJECT_WIDGET_ID,
+      tintColor: E2E_CONSTANTS.PROJECT_PODS_TINT_HEX,
+      isHovered: expectedHovered,
+    });
+  const matched = (await readLastHitRegions(page)).find(
+    (item) => item.id === E2E_CONSTANTS.PROJECT_WIDGET_ID,
+  );
+  if (matched === undefined) {
+    throw new Error("Expected project widget HitRegion to be present");
+  }
+  return matched;
+}
+
+/** 从浏览器计算样式 matrix 字符串解析 X 与 Y 缩放系数。 */
+function parseMatrixScale(transform: string): { scaleX: number; scaleY: number } | null {
+  const match = /^matrix\(([^,]+),\s*([^,]+),\s*([^,]+),\s*([^,]+),/.exec(transform);
+  if (match === null || match[1] === undefined || match[4] === undefined) {
+    return null;
+  }
+  const scaleX = Number(match[1]);
+  const scaleY = Number(match[4]);
+  return Number.isFinite(scaleX) && Number.isFinite(scaleY) ? { scaleX, scaleY } : null;
 }
 
 /** 使用真实鼠标指针事件将指定起点平滑拖拽至终点。 */
@@ -300,5 +334,93 @@ test.describe("SmartDesktop real desktop widgets E2E", () => {
     await expect(page.getByRole("button", { name: E2E_CONSTANTS.EDIT_DONE_ARIA })).toHaveCount(0);
     await expect(page.locator(".sd-edit-lock-hit")).toHaveCount(0);
     await expect(page.locator(".sd-edit-resize-handle")).toHaveCount(0);
+  });
+
+  test("triggers reveal_in_finder and open_in_iterm2 via single click without prior hover", async ({
+    page,
+  }) => {
+    await openLightWarmDesktop(page);
+    await page.mouse.move(E2E_CONSTANTS.IDLE_CORNER_X, E2E_CONSTANTS.IDLE_CORNER_Y);
+
+    const projectShell = page.locator(`[data-widget-id="${E2E_CONSTANTS.PROJECT_WIDGET_ID}"]`);
+    const folderBtn = projectShell.getByRole("button", {
+      name: E2E_CONSTANTS.PRIMARY_FOLDER_BTN_ARIA,
+    });
+    const itermBtn = projectShell.getByRole("button", {
+      name: E2E_CONSTANTS.PRIMARY_ITERM_BTN_ARIA,
+    });
+
+    const initialPointerEvents = await Promise.all([
+      folderBtn.evaluate((el) => window.getComputedStyle(el).pointerEvents),
+      itermBtn.evaluate((el) => window.getComputedStyle(el).pointerEvents),
+    ]);
+    expect(initialPointerEvents[0]).toBe(E2E_CONSTANTS.EXPECTED_POINTER_EVENTS_AUTO);
+    expect(initialPointerEvents[1]).toBe(E2E_CONSTANTS.EXPECTED_POINTER_EVENTS_AUTO);
+
+    await folderBtn.click();
+    await expect
+      .poll(() => readLastMockAction(page))
+      .toMatchObject({
+        widgetId: E2E_CONSTANTS.PROJECT_WIDGET_ID,
+        action: {
+          type: "reveal_in_finder",
+          filePath: E2E_CONSTANTS.PRIMARY_PROJECT_PATH,
+        },
+      });
+
+    await page.mouse.move(E2E_CONSTANTS.IDLE_CORNER_X, E2E_CONSTANTS.IDLE_CORNER_Y);
+    const itermIdlePointerEvents = await itermBtn.evaluate(
+      (el) => window.getComputedStyle(el).pointerEvents,
+    );
+    expect(itermIdlePointerEvents).toBe(E2E_CONSTANTS.EXPECTED_POINTER_EVENTS_AUTO);
+
+    await itermBtn.click();
+    await expect
+      .poll(() => readLastMockAction(page))
+      .toMatchObject({
+        widgetId: E2E_CONSTANTS.PROJECT_WIDGET_ID,
+        action: {
+          type: "open_in_iterm2",
+          directoryPath: E2E_CONSTANTS.PRIMARY_PROJECT_PATH,
+        },
+      });
+  });
+
+  test("scales hovered desktop widget 1.02x while reporting unscaled HitRegion with isHovered and tintColor", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openLightWarmDesktop(page);
+    await page.mouse.move(E2E_CONSTANTS.IDLE_CORNER_X, E2E_CONSTANTS.IDLE_CORNER_Y);
+
+    const projectShell = page.locator(`[data-widget-id="${E2E_CONSTANTS.PROJECT_WIDGET_ID}"]`);
+    const projectCard = page.getByLabel(E2E_CONSTANTS.PROJECT_WIDGET_ARIA);
+    const baselineRegion = await waitForProjectHitRegion(page, false);
+
+    const shellBox = await requireBoundingBox(projectShell);
+    await page.mouse.move(shellBox.x + shellBox.width / 2, shellBox.y + shellBox.height / 2);
+
+    await expect(projectCard).toHaveClass(new RegExp(E2E_CONSTANTS.HOVERED_CARD_CLASS));
+    await expect
+      .poll(async () => {
+        const transform = await projectCard.evaluate((el) => window.getComputedStyle(el).transform);
+        const scale = parseMatrixScale(transform);
+        return scale === null
+          ? Number.POSITIVE_INFINITY
+          : Math.abs(scale.scaleX - E2E_CONSTANTS.EXPECTED_HOVER_SCALE);
+      })
+      .toBeLessThanOrEqual(E2E_CONSTANTS.HOVER_SCALE_TOLERANCE);
+
+    const hoveredRegion = await waitForProjectHitRegion(page, true);
+    expect(Math.abs(hoveredRegion.width - baselineRegion.width)).toBeLessThanOrEqual(
+      E2E_CONSTANTS.UNSCALED_HIT_RECT_TOLERANCE_PX,
+    );
+    expect(Math.abs(hoveredRegion.height - baselineRegion.height)).toBeLessThanOrEqual(
+      E2E_CONSTANTS.UNSCALED_HIT_RECT_TOLERANCE_PX,
+    );
+
+    await page.mouse.move(E2E_CONSTANTS.IDLE_CORNER_X, E2E_CONSTANTS.IDLE_CORNER_Y);
+    await expect(projectCard).not.toHaveClass(new RegExp(E2E_CONSTANTS.HOVERED_CARD_CLASS));
+    await waitForProjectHitRegion(page, false);
   });
 });

@@ -216,6 +216,7 @@ struct DesktopShellSmokeTests {
         #expect(controller.window.level == DesktopCanvasWindow.desktopLayerLevel)
         #expect(controller.window.canBecomeKey == false)
         #expect(controller.window.canBecomeMain == false)
+        #expect(controller.window.acceptsMouseMovedEvents == true)
 
         verifyClickThroughAndDragCapture(controller: controller)
 
@@ -230,6 +231,21 @@ struct DesktopShellSmokeTests {
         #expect(controller.window.level == DesktopCanvasWindow.desktopLayerLevel)
         #expect(controller.window.canBecomeKey == false)
         #expect(emittedModes == [.hud, .desktop])
+    }
+
+    /// 验证原生应用资源 Info.plist 包含非空的 NSAppleEventsUsageDescription 权限说明。
+    @Test
+    func infoPlistContainsNonEmptyAppleEventsUsageDescription() throws {
+        var current = URL(fileURLWithPath: #filePath)
+        for _ in 0 ..< AppUITestConstants.repoRootParentDepth {
+            current = current.deletingLastPathComponent()
+        }
+        let plistURL = current.appendingPathComponent(AppUITestConstants.infoPlistRelativePath)
+        let data = try Data(contentsOf: plistURL)
+        let parsed = try PropertyListSerialization.propertyList(from: data, format: nil)
+        let dict = try #require(parsed as? [String: Any])
+        let description = try #require(dict[AppUITestConstants.appleEventsUsageDescriptionKey] as? String)
+        #expect(!description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     /// 核验热区命中、移出穿透及拖拽锁定期间强制捕获鼠标的状态翻转。

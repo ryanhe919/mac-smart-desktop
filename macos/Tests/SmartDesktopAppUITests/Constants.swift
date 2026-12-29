@@ -58,6 +58,18 @@ enum AppUITestConstants {
     static let glassExpectedPillClampedRadius: CGFloat = 17.0 // 胶囊圆角被半短边钳制后的预期半径
     static let glassExpectedFlippedY: CGFloat = 720.0 // 高度 900 容器中 y=60 height=120 翻转后的预期 AppKit Y
     static let glassExpectedMovedFlippedY: CGFloat = 640.0 // 高度 900 容器中 y=140 height=120 翻转后的预期 AppKit Y
+    static let glassHoverScaleFactor: CGFloat = 1.02 // 桌面悬浮态原生玻璃底座同频缩放倍率
+    static let glassGeometryTolerance: CGFloat = 0.001 // 玻璃底座坐标与透明度浮点断言允许误差
+    static let glassTintSampleHex: String = "#0A84FF" // 原生玻璃彩色微染测试六位十六进制色值
+    static let glassTintInvalidHex: String = "#FFF" // 应被原生玻璃微染解析忽略的非法三位色值
+    static let glassTintExpectedRed: CGFloat = 0x0A / 255.0 // 微染测试色 #0A84FF 红色通道归一化值
+    static let glassTintExpectedGreen: CGFloat = 0x84 / 255.0 // 微染测试色 #0A84FF 绿色通道归一化值
+    static let glassTintExpectedBlue: CGFloat = 0xFF / 255.0 // 微染测试色 #0A84FF 蓝色通道归一化值
+    static let glassExpectedLightTintAlpha: CGFloat = 0.10 // 亮色外观下原生玻璃微染预期透明度
+    static let glassExpectedDarkTintAlpha: CGFloat = 0.14 // 暗色外观下原生玻璃微染预期透明度
+    static let repoRootParentDepth: Int = 4 // 测试文件向上回溯到仓库根目录的目录层数
+    static let infoPlistRelativePath: String = "macos/Sources/SmartDesktopApp/Resources/Info.plist" // 原生应用 Info.plist 相对路径
+    static let appleEventsUsageDescriptionKey: String = "NSAppleEventsUsageDescription" // 自动化联动权限描述 Info.plist 键名
 
     static let dynamicDarkFrameLuminance: Double = 0.12 // 动态壁纸暗帧相对亮度样本
     static let dynamicMidFrameLuminance: Double = 0.48 // 动态壁纸中间帧相对亮度样本

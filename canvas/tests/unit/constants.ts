@@ -199,6 +199,13 @@ export const HIT_REGION_TEST_CONSTANTS = {
   INVALID_GLASS_STYLE: "acrylic", // 应被忽略的非法原生玻璃样式属性字符串
   OVERLONG_HIT_ID_LENGTH: 130, // 超出 128 字符上限的非法热区标识长度
   OVERLONG_HIT_ID_CHAR: "z", // 构造超长热区标识使用的填充字符
+  VALID_TINT_UPPER: "#0A84FF", // 合法大写六位十六进制微染颜色正例
+  VALID_TINT_LOWER: "#30d158", // 合法小写六位十六进制微染颜色正例
+  INVALID_TINT_SHORT: "#FFF", // 应被忽略的三位简写非法微染颜色负例
+  INVALID_TINT_NON_HEX: "#GGGGGG", // 应被忽略的非十六进制非法微染颜色负例
+  HOVERED_TRUE: "true", // 声明热区当前处于桌面常态悬浮的属性值
+  HOVERED_FALSE: "false", // 声明热区当前处于非悬浮态的属性值
+  HOVERED_INVALID: "maybe", // 应被忽略的非法悬浮态属性值
 } as const;
 
 /** 通用小组件抽象基类与注册表单元测试使用的常量集合。 */
@@ -211,6 +218,13 @@ export const WIDGET_REGISTRY_TEST_CONSTANTS = {
     "quick_note",
     "blocks",
   ] as const, // 默认注册表必须包含的全部 6 个内置模板标识列表
+  EXPECTED_GLASS_TINTS: {
+    project_pods: "#0A84FF",
+    quick_note: "#FF9F0A",
+    dev_ports: "#30D158",
+    context_brief: "#8944FF",
+    inbox_dock: "#32ADE6",
+  } as const, // 五大内置 Apple Tinted Liquid Glass 模块预期六位十六进制微染色板
   CUSTOM_EYEBROW_LABEL: "自定义扩展卡", // 自定义子类覆写返回的语义微标文案
   CUSTOM_BODY_TEXT: "零侵入扩展内容", // 自定义子类渲染的业务正文内容
   CUSTOM_MENU_ID: "custom-copy-metric", // 自定义子类注入右键菜单的专属项标识

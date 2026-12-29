@@ -238,8 +238,57 @@ struct BridgeModelsTests {
         #expect(legacyDecoded.id == nil)
         #expect(legacyDecoded.cornerRadius == nil)
         #expect(legacyDecoded.glassStyle == nil)
+        #expect(legacyDecoded.tintColor == nil)
+        #expect(legacyDecoded.isHovered == nil)
 
         try verifyRejectedHitRegionOptionalPayloads()
+    }
+
+    /// 验证 HitRegion 的 tintColor 大小写六位色值、isHovered 三态往返与非法微染色拦截。
+    @Test
+    func hitRegionTintColorAndHoverValidation() throws {
+        let validSamples: [(String?, Bool?)] = [
+            (CoreTestConstants.hitRegionValidUpperTintHex, true),
+            (CoreTestConstants.hitRegionValidLowerTintHex, false),
+            (nil, nil),
+        ]
+        for (tint, hovered) in validSamples {
+            let region = HitRegion(
+                x: CoreTestConstants.primaryRegionX,
+                y: CoreTestConstants.primaryRegionY,
+                width: CoreTestConstants.primaryRegionWidth,
+                height: CoreTestConstants.primaryRegionHeight,
+                id: CoreTestConstants.hitRegionSampleId,
+                cornerRadius: CoreTestConstants.hitRegionWidgetCornerRadius,
+                glassStyle: .clear,
+                tintColor: tint,
+                isHovered: hovered
+            )
+            let encoded = try JSONEncoder().encode(region)
+            let decoded = try JSONDecoder().decode(HitRegion.self, from: encoded)
+            #expect(decoded == region)
+        }
+
+        let invalidTints = [
+            CoreTestConstants.hitRegionInvalidShortHex,
+            CoreTestConstants.hitRegionInvalidLongHex,
+            CoreTestConstants.hitRegionInvalidMissingHashHex,
+            CoreTestConstants.hitRegionInvalidNonHexChars,
+            CoreTestConstants.hitRegionInvalidTrailingNewlineHex,
+        ]
+        for invalidTint in invalidTints {
+            let invalidRegion = HitRegion(
+                x: CoreTestConstants.primaryRegionX,
+                y: CoreTestConstants.primaryRegionY,
+                width: CoreTestConstants.primaryRegionWidth,
+                height: CoreTestConstants.primaryRegionHeight,
+                tintColor: invalidTint
+            )
+            let encoded = try JSONEncoder().encode(invalidRegion)
+            #expect(throws: DecodingError.self) {
+                _ = try JSONDecoder().decode(HitRegion.self, from: encoded)
+            }
+        }
     }
 
     /// 校验空标识、超长标识、负圆角、超上限圆角与非法玻璃样式均在解码边界被拒绝。

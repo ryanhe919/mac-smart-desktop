@@ -271,4 +271,107 @@ describe("hitRegionSync", () => {
     expect(reports).toHaveLength(4);
     expect(reports[3]?.regions[0]?.id).toBe(HIT_REGION_TEST_CONSTANTS.ALT_HIT_ID);
   });
+
+  it("collects valid data-tint-color and data-hovered attributes while ignoring invalid values", () => {
+    const container = document.createElement("div");
+    const validHovered = appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_A,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    validHovered.setAttribute(
+      LAYOUT_CONSTANTS.TINT_COLOR_ATTR,
+      HIT_REGION_TEST_CONSTANTS.VALID_TINT_UPPER,
+    );
+    validHovered.setAttribute(
+      LAYOUT_CONSTANTS.HOVERED_ATTR,
+      HIT_REGION_TEST_CONSTANTS.HOVERED_TRUE,
+    );
+
+    const invalidTintAndHover = appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_B,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    invalidTintAndHover.setAttribute(
+      LAYOUT_CONSTANTS.TINT_COLOR_ATTR,
+      HIT_REGION_TEST_CONSTANTS.INVALID_TINT_SHORT,
+    );
+    invalidTintAndHover.setAttribute(
+      LAYOUT_CONSTANTS.HOVERED_ATTR,
+      HIT_REGION_TEST_CONSTANTS.HOVERED_INVALID,
+    );
+
+    const lowerUnhovered = appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_MOVED,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    lowerUnhovered.setAttribute(
+      LAYOUT_CONSTANTS.TINT_COLOR_ATTR,
+      HIT_REGION_TEST_CONSTANTS.VALID_TINT_LOWER,
+    );
+    lowerUnhovered.setAttribute(
+      LAYOUT_CONSTANTS.HOVERED_ATTR,
+      HIT_REGION_TEST_CONSTANTS.HOVERED_FALSE,
+    );
+
+    expect(collectHitRegions(container)).toEqual([
+      {
+        ...HIT_REGION_TEST_CONSTANTS.RECT_A,
+        tintColor: HIT_REGION_TEST_CONSTANTS.VALID_TINT_UPPER,
+        isHovered: true,
+      },
+      HIT_REGION_TEST_CONSTANTS.RECT_B,
+      {
+        ...HIT_REGION_TEST_CONSTANTS.RECT_MOVED,
+        tintColor: HIT_REGION_TEST_CONSTANTS.VALID_TINT_LOWER,
+        isHovered: false,
+      },
+    ]);
+  });
+
+  it("deduplicates unchanged tintColor and isHovered and re-emits on any attribute change", () => {
+    const container = document.createElement("div");
+    const target = appendRegionElement(
+      container,
+      HIT_REGION_TEST_CONSTANTS.RECT_A,
+      LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    );
+    target.setAttribute(
+      LAYOUT_CONSTANTS.TINT_COLOR_ATTR,
+      HIT_REGION_TEST_CONSTANTS.VALID_TINT_UPPER,
+    );
+    target.setAttribute(LAYOUT_CONSTANTS.HOVERED_ATTR, HIT_REGION_TEST_CONSTANTS.HOVERED_FALSE);
+
+    const reports: CanvasUpdateHitRegionsParams[] = [];
+    const reporter = createHitRegionReporter((payload) => {
+      reports.push(payload);
+    });
+
+    reporter.flush(container);
+    reporter.flush(container);
+    expect(reports).toHaveLength(1);
+
+    target.setAttribute(LAYOUT_CONSTANTS.HOVERED_ATTR, HIT_REGION_TEST_CONSTANTS.HOVERED_TRUE);
+    reporter.flush(container);
+    expect(reports).toHaveLength(2);
+    expect(reports[1]?.regions[0]?.isHovered).toBe(true);
+
+    target.setAttribute(
+      LAYOUT_CONSTANTS.TINT_COLOR_ATTR,
+      HIT_REGION_TEST_CONSTANTS.VALID_TINT_LOWER,
+    );
+    reporter.flush(container);
+    expect(reports).toHaveLength(3);
+    expect(reports[2]?.regions[0]?.tintColor).toBe(HIT_REGION_TEST_CONSTANTS.VALID_TINT_LOWER);
+
+    target.setAttribute(
+      LAYOUT_CONSTANTS.TINT_COLOR_ATTR,
+      HIT_REGION_TEST_CONSTANTS.INVALID_TINT_NON_HEX,
+    );
+    reporter.flush(container);
+    expect(reports).toHaveLength(4);
+    expect(reports[3]?.regions[0]?.tintColor).toBeUndefined();
+  });
 });

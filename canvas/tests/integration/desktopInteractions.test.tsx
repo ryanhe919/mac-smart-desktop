@@ -23,45 +23,51 @@ interface RecordedInteractionRpc {
   params: unknown;
 }
 
-/** 构造集成测试热区元素专用的非零矩形对象。 */
-function makeHitRect(): DOMRect {
-  const { MOCK_CARD_LEFT_PX, MOCK_CARD_TOP_PX, MOCK_CARD_WIDTH_PX, MOCK_CARD_HEIGHT_PX } =
-    BRIDGE_INTEGRATION_CONSTANTS;
+/** 在带热区尺寸桩与原生 Bridge 记录器的独立上下文中执行集成断言并自动清理。 */
+async function withNativeCanvas(
+  run: (ctx: {
+    container: HTMLElement;
+    controls: MockBridgeControls;
+    calls: RecordedInteractionRpc[];
+  }) => Promise<void>,
+): Promise<void> {
+  const restoreRects = installHitRectSpy();
+  const { client, controls, calls } = createInteractionBridge("native");
+  try {
+    const { container } = render(<App bridgeClient={client} />);
+    await run({ container, controls, calls });
+  } finally {
+    restoreRects();
+    client.dispose();
+  }
+}
+
+/** 构造集成测试热区元素专用的非零或全零 DOMRect 对象。 */
+function makeDomRect(x: number, y: number, width: number, height: number): DOMRect {
   return {
-    x: MOCK_CARD_LEFT_PX,
-    y: MOCK_CARD_TOP_PX,
-    left: MOCK_CARD_LEFT_PX,
-    top: MOCK_CARD_TOP_PX,
-    width: MOCK_CARD_WIDTH_PX,
-    height: MOCK_CARD_HEIGHT_PX,
-    right: MOCK_CARD_LEFT_PX + MOCK_CARD_WIDTH_PX,
-    bottom: MOCK_CARD_TOP_PX + MOCK_CARD_HEIGHT_PX,
+    x,
+    y,
+    left: x,
+    top: y,
+    width,
+    height,
+    right: x + width,
+    bottom: y + height,
     toJSON: () => ({}),
   };
 }
 
 /** 安装热区元素边界尺寸模拟桩以在 jsdom 中验证完整 HitRegion 上报。 */
 function installHitRectSpy(): () => void {
+  const { MOCK_CARD_LEFT_PX, MOCK_CARD_TOP_PX, MOCK_CARD_WIDTH_PX, MOCK_CARD_HEIGHT_PX } =
+    BRIDGE_INTEGRATION_CONSTANTS;
   const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
     this: HTMLElement,
   ) {
-    if (
-      this.getAttribute(LAYOUT_CONSTANTS.HIT_REGION_ATTR) ===
+    return this.getAttribute(LAYOUT_CONSTANTS.HIT_REGION_ATTR) ===
       LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE
-    ) {
-      return makeHitRect();
-    }
-    return {
-      x: 0,
-      y: 0,
-      left: 0,
-      top: 0,
-      width: 0,
-      height: 0,
-      right: 0,
-      bottom: 0,
-      toJSON: () => ({}),
-    };
+      ? makeDomRect(MOCK_CARD_LEFT_PX, MOCK_CARD_TOP_PX, MOCK_CARD_WIDTH_PX, MOCK_CARD_HEIGHT_PX)
+      : makeDomRect(0, 0, 0, 0);
   });
   return () => spy.mockRestore();
 }
@@ -90,6 +96,30 @@ function createInteractionBridge(mode: "mock" | "native"): {
   const client: BridgeClient =
     mode === "mock" ? { ...baseClient, mockControls: controls } : baseClient;
   return { client, controls, calls };
+}
+
+/** 断言已记录指定安全动作 RPC 负载。 */
+function expectActionDispatched(
+  calls: readonly RecordedInteractionRpc[],
+  action: Record<string, unknown>,
+): void {
+  expect(calls).toContainEqual({
+    method: BRIDGE_METHODS.ACTION_INVOKE,
+    params: { widgetId: BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ID, action },
+  });
+}
+
+/** 断言项目舱上报的未缩放基础热区、悬浮态与蓝宝石微染色。 */
+function expectProjectHitState(controls: MockBridgeControls, isHovered: boolean): void {
+  const region = controls
+    .getLastHitRegions()
+    .regions.find((item) => item.id === BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ID);
+  expect(region).toMatchObject({
+    width: BRIDGE_INTEGRATION_CONSTANTS.MOCK_CARD_WIDTH_PX,
+    height: BRIDGE_INTEGRATION_CONSTANTS.MOCK_CARD_HEIGHT_PX,
+    isHovered,
+    tintColor: BRIDGE_INTEGRATION_CONSTANTS.PROJECT_PODS_TINT_HEX,
+  });
 }
 
 /** 清理测试在 document.documentElement 写入的样式与原生渲染标记。 */
@@ -355,5 +385,63 @@ describe("Pure native desktop interactions", () => {
       restoreRects();
       client.dispose();
     }
+  });
+
+  it("triggers reveal_in_finder on folder button click and open_in_iterm2 on iTerm2 button click", async () => {
+    await withNativeCanvas(async ({ calls }) => {
+      const projectCard = await screen.findByLabelText(
+        BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ARIA_LABEL,
+      );
+      fireEvent.click(
+        within(projectCard).getByRole("button", {
+          name: BRIDGE_INTEGRATION_CONSTANTS.PRIMARY_FOLDER_BTN_ARIA,
+        }),
+      );
+      await waitFor(() =>
+        expectActionDispatched(calls, {
+          type: "reveal_in_finder",
+          filePath: BRIDGE_INTEGRATION_CONSTANTS.PRIMARY_PROJECT_ROOT_PATH,
+        }),
+      );
+
+      fireEvent.click(
+        within(projectCard).getByRole("button", {
+          name: BRIDGE_INTEGRATION_CONSTANTS.PRIMARY_ITERM_BTN_ARIA,
+        }),
+      );
+      await waitFor(() =>
+        expectActionDispatched(calls, {
+          type: "open_in_iterm2",
+          directoryPath: BRIDGE_INTEGRATION_CONSTANTS.PRIMARY_PROJECT_ROOT_PATH,
+        }),
+      );
+    });
+  });
+
+  it("toggles sd-widget-hovered on mouseEnter/mouseLeave and reports unscaled base rect with isHovered and tintColor", async () => {
+    await withNativeCanvas(async ({ container, controls }) => {
+      const projectCard = await screen.findByLabelText(
+        BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ARIA_LABEL,
+      );
+      const projectShell = container.querySelector<HTMLElement>(
+        `[data-widget-id="${BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ID}"]`,
+      );
+      expect(projectShell).not.toBeNull();
+      if (projectShell === null) {
+        return;
+      }
+
+      const hoverClass = BRIDGE_INTEGRATION_CONSTANTS.HOVERED_CARD_CLASS;
+      expect(projectCard.classList.contains(hoverClass)).toBe(false);
+      fireEvent.mouseEnter(projectShell);
+      expect(projectCard.classList.contains(hoverClass)).toBe(true);
+      expect(projectShell.getAttribute(LAYOUT_CONSTANTS.HOVERED_ATTR)).toBe("true");
+      await waitFor(() => expectProjectHitState(controls, true));
+
+      fireEvent.mouseLeave(projectShell);
+      expect(projectCard.classList.contains(hoverClass)).toBe(false);
+      expect(projectShell.getAttribute(LAYOUT_CONSTANTS.HOVERED_ATTR)).toBe("false");
+      await waitFor(() => expectProjectHitState(controls, false));
+    });
   });
 });

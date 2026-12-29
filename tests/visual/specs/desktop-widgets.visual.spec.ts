@@ -1,4 +1,4 @@
-// 执行 6 组 Apple Liquid Glass 亮暗壁纸、无障碍降级、右键菜单与编辑模式可视化截图回归测试。
+// 执行 7 组 Apple Liquid Glass 亮暗壁纸、无障碍降级、右键菜单、编辑模式与卡片悬浮可视化回归测试。
 import { type Page, expect, test } from "@playwright/test";
 import { VISUAL_CONSTANTS } from "../constants";
 
@@ -55,17 +55,32 @@ async function assertReducedTransparencyOpaque(page: Page): Promise<void> {
   expect(surfaces).toHaveLength(VISUAL_CONSTANTS.EXPECTED_WIDGET_COUNT);
   for (const surface of surfaces) {
     expect(surface.blur).toBe("none");
-    expect(surface.bg.startsWith("rgb(")).toBe(true);
+    expect(extractCssAlpha(surface.bg)).toBe(1);
   }
 }
 
-/** 解析 CSS rgba 或 rgb 背景字符串中的不透明度数值。 */
+/** 解析 CSS rgba、rgb 或 color(srgb ...) 背景字符串中的不透明度数值。 */
 function extractCssAlpha(cssColor: string): number {
   const rgbaMatch = /^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)$/.exec(cssColor);
   if (rgbaMatch !== null && rgbaMatch[1] !== undefined) {
     return Number(rgbaMatch[1]);
   }
+  const slashAlphaMatch = /\/\s*([0-9.]+)\s*\)$/.exec(cssColor);
+  if (slashAlphaMatch !== null && slashAlphaMatch[1] !== undefined) {
+    return Number(slashAlphaMatch[1]);
+  }
   return 1;
+}
+
+/** 从计算样式 matrix 字符串解析水平与垂直缩放系数。 */
+function parseTransformScale(transform: string): { scaleX: number; scaleY: number } | null {
+  const match = /^matrix\(([^,]+),\s*([^,]+),\s*([^,]+),\s*([^,]+),/.exec(transform);
+  if (match === null || match[1] === undefined || match[4] === undefined) {
+    return null;
+  }
+  const scaleX = Number(match[1]);
+  const scaleY = Number(match[4]);
+  return Number.isFinite(scaleX) && Number.isFinite(scaleY) ? { scaleX, scaleY } : null;
 }
 
 test.describe("Apple Liquid Glass visual regression baselines", () => {
@@ -196,6 +211,50 @@ test.describe("Apple Liquid Glass visual regression baselines", () => {
     expect(handleBox?.width).toBeCloseTo(VISUAL_CONSTANTS.EDIT_RESIZE_HANDLE_SIZE_PX, 0);
 
     await expect(page).toHaveScreenshot(VISUAL_CONSTANTS.BASELINES.EDIT_MODE, {
+      maxDiffPixelRatio: VISUAL_CONSTANTS.MAX_DIFF_PIXEL_RATIO,
+      animations: "disabled",
+    });
+  });
+
+  test("captures light-warm widget hover 1.02x scale and specular glow baseline", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.LIGHT_WARM);
+
+    const projectShell = page.locator(`[data-widget-id="${VISUAL_CONSTANTS.PROJECT_WIDGET_ID}"]`);
+    const projectCard = page.getByLabel(VISUAL_CONSTANTS.PROJECT_WIDGET_ARIA);
+    const shellBox = await projectShell.boundingBox();
+    expect(shellBox).not.toBeNull();
+    if (shellBox === null) {
+      return;
+    }
+
+    await page.mouse.move(
+      shellBox.x + VISUAL_CONSTANTS.HOVER_OFFSET_X,
+      shellBox.y + VISUAL_CONSTANTS.HOVER_OFFSET_Y,
+    );
+    await expect(projectCard).toHaveClass(new RegExp(VISUAL_CONSTANTS.HOVERED_CARD_CLASS));
+    await page.waitForTimeout(VISUAL_CONSTANTS.HOVER_SETTLE_WAIT_MS);
+
+    await expect
+      .poll(async () => {
+        const transform = await projectCard.evaluate((el) => window.getComputedStyle(el).transform);
+        const scale = parseTransformScale(transform);
+        if (scale === null) {
+          return false;
+        }
+        return (
+          transform.includes(VISUAL_CONSTANTS.EXPECTED_HOVER_SCALE_TOKEN) &&
+          Math.abs(scale.scaleX - VISUAL_CONSTANTS.EXPECTED_HOVER_SCALE) <=
+            VISUAL_CONSTANTS.HOVER_SCALE_TOLERANCE &&
+          Math.abs(scale.scaleY - VISUAL_CONSTANTS.EXPECTED_HOVER_SCALE) <=
+            VISUAL_CONSTANTS.HOVER_SCALE_TOLERANCE
+        );
+      })
+      .toBe(true);
+
+    await expect(page).toHaveScreenshot(VISUAL_CONSTANTS.BASELINES.WIDGET_HOVER, {
       maxDiffPixelRatio: VISUAL_CONSTANTS.MAX_DIFF_PIXEL_RATIO,
       animations: "disabled",
     });

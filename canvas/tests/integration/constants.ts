@@ -27,6 +27,10 @@ export const BRIDGE_INTEGRATION_CONSTANTS = {
   QUICK_NOTE_ARIA_LABEL: "调试命令速记", // 速记便签文本域无障碍标签
   PRIMARY_PROJECT_NAME: "SmartDesktop", // 共享夹具首条活跃项目展示名称
   PRIMARY_PROJECT_ROOT_PATH: "/Users/developer/Projects/SmartDesktop", // 共享夹具首条活跃项目本地路径
+  PRIMARY_FOLDER_BTN_ARIA: "打开项目文件夹 SmartDesktop", // 活跃项目首行左侧蓝色文件夹单击按钮无障碍标签
+  PRIMARY_ITERM_BTN_ARIA: "iTerm2 SmartDesktop", // 活跃项目首行右侧 iTerm2 单击按钮无障碍标签
+  PROJECT_PODS_TINT_HEX: "#0A84FF", // 常用项目模块预期上报的蓝宝石微染色值
+  HOVERED_CARD_CLASS: "sd-widget-hovered", // 桌面常态小组件悬浮时玻璃卡片挂载的缩放微光类名
   UPDATED_NOTE_TEXT: "pnpm --dir canvas lint\npnpm --dir canvas test", // 便签内联编辑测试写入文本
   EXPECTED_FIXTURE_WIDGET_IDS: [
     "w-project-pods",

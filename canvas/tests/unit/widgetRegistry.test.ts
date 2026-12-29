@@ -96,6 +96,22 @@ describe("BaseWidgetTemplate and WidgetRegistry", () => {
     );
   });
 
+  it("returns expected 5 Apple Tinted Liquid Glass hex colors for built-in subclasses and null by default", () => {
+    for (const [templateId, expectedHex] of Object.entries(
+      WIDGET_REGISTRY_TEST_CONSTANTS.EXPECTED_GLASS_TINTS,
+    )) {
+      const resolved = defaultWidgetRegistry.resolve(
+        templateId as keyof typeof WIDGET_REGISTRY_TEST_CONSTANTS.EXPECTED_GLASS_TINTS,
+      );
+      expect(resolved?.getGlassTintHex()).toBe(expectedHex);
+    }
+    expect(defaultWidgetRegistry.resolve("blocks")?.getGlassTintHex()).toBeNull();
+
+    const customTemplate = new CustomExtensionTemplate();
+    expect(customTemplate.getGlassTintHex()).toBeNull();
+    expect(customTemplate.getAccentHex()).toBeNull();
+  });
+
   it("resolves active S/M/L size tiers from grid dimensions with sizeHint fallback", async () => {
     const snapshot = await loadFixtureSnapshot();
     const sample = snapshot.widgets[0];

@@ -104,6 +104,13 @@ enum CoreTestConstants {
     static let hitRegionOverMaxCornerRadius: Double = 10_000.0 // 超出 9999 上限的非法热区圆角负例
     static let hitRegionInvalidGlassStyle: String = "frosted" // 非法热区原生玻璃样式字符串负例
     static let hitRegionOverlongIdLength: Int = 129 // 超出 128 字符上限的非法热区标识长度
+    static let hitRegionValidUpperTintHex: String = "#0A84FF" // 合法大写六位十六进制微染色正例
+    static let hitRegionValidLowerTintHex: String = "#30d158" // 合法小写六位十六进制微染色正例
+    static let hitRegionInvalidShortHex: String = "#FFF" // 非法三位简写十六进制微染色负例
+    static let hitRegionInvalidLongHex: String = "#0A84FFFF" // 非法八位含透明通道十六进制微染色负例
+    static let hitRegionInvalidMissingHashHex: String = "0A84FF" // 缺少井号前缀的非法十六进制微染色负例
+    static let hitRegionInvalidNonHexChars: String = "#GGGGGG" // 含非十六进制字符的非法微染色负例
+    static let hitRegionInvalidTrailingNewlineHex: String = "#0A84FF\n" // 尾随换行符的非法微染色负例
 
     static let discoveryTempPrefix: String = "smartdesktop-discovery-test-" // 项目目录扫描临时目录前缀
     static let discoveryMissingDirName: String = "definitely-missing-workspace" // 验证缺失目录回退的不存在子目录名

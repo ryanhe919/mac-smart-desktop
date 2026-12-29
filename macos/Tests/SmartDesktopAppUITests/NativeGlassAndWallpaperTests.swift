@@ -132,6 +132,136 @@ struct NativeGlassAndWallpaperTests {
         #expect(backdrop.activeGlassSurfaceCount == 1)
     }
 
+    /// 验证 effectiveFrame 在桌面悬浮态对称外扩 1.02 倍且拖拽、减动或未悬浮时严格保持基础矩形。
+    @Test
+    func nativeGlassEffectiveFrameExpandsSymmetricallyOnlyWhenDesktopHovered() {
+        let tolerance = AppUITestConstants.glassGeometryTolerance
+        let height = AppUITestConstants.glassContainerHeight
+        let hoveredRegion = makeSampleWidgetRegion(tintColor: nil, isHovered: true)
+        let baseFrame = NativeGlassBackdropView.appKitFrame(for: hoveredRegion, containerHeight: height)
+        let scaledFrame = NativeGlassBackdropView.effectiveFrame(
+            for: hoveredRegion,
+            containerHeight: height,
+            isDragging: false,
+            isReducedMotion: false
+        )
+        #expect(abs(scaledFrame.width - baseFrame.width * AppUITestConstants.glassHoverScaleFactor) <= tolerance)
+        #expect(abs(scaledFrame.height - baseFrame.height * AppUITestConstants.glassHoverScaleFactor) <= tolerance)
+        #expect(abs(scaledFrame.midX - baseFrame.midX) <= tolerance)
+        #expect(abs(scaledFrame.midY - baseFrame.midY) <= tolerance)
+
+        let unscaledCases: [(HitRegion, Bool, Bool)] = [
+            (hoveredRegion, true, false),
+            (hoveredRegion, false, true),
+            (makeSampleWidgetRegion(tintColor: nil, isHovered: false), false, false),
+            (makeSampleWidgetRegion(tintColor: nil, isHovered: nil), false, false),
+        ]
+        for (region, isDragging, isReducedMotion) in unscaledCases {
+            let actual = NativeGlassBackdropView.effectiveFrame(
+                for: region,
+                containerHeight: height,
+                isDragging: isDragging,
+                isReducedMotion: isReducedMotion
+            )
+            #expect(actual == baseFrame)
+        }
+    }
+
+    /// 验证 tintedColor 明暗透明度解析、nil 清除着色与 updateThemeState 复用玻璃视图实例。
+    @Test
+    func nativeGlassTintedColorAndUpdateThemeStateReuseSurfaceViews() throws {
+        let tolerance = AppUITestConstants.glassGeometryTolerance
+        let lightTint = try #require(
+            NativeGlassBackdropView.tintedColor(from: AppUITestConstants.glassTintSampleHex, appearance: .light)
+        )
+        let darkTint = try #require(
+            NativeGlassBackdropView.tintedColor(from: AppUITestConstants.glassTintSampleHex, appearance: .dark)
+        )
+        #expect(abs(lightTint.alphaComponent - AppUITestConstants.glassExpectedLightTintAlpha) <= tolerance)
+        #expect(abs(darkTint.alphaComponent - AppUITestConstants.glassExpectedDarkTintAlpha) <= tolerance)
+        #expect(abs(lightTint.redComponent - AppUITestConstants.glassTintExpectedRed) <= tolerance)
+        #expect(abs(lightTint.greenComponent - AppUITestConstants.glassTintExpectedGreen) <= tolerance)
+        #expect(abs(lightTint.blueComponent - AppUITestConstants.glassTintExpectedBlue) <= tolerance)
+        #expect(NativeGlassBackdropView.tintedColor(from: nil, appearance: .dark) == nil)
+        #expect(NativeGlassBackdropView.tintedColor(from: AppUITestConstants.glassTintInvalidHex, appearance: .light) == nil)
+
+        try verifyBackdropThemeStateReuseAndTintClearing()
+    }
+
+    /// 核验主题明暗与减动效切换期间复用已有原生玻璃视图实例，且移除微染色后清空着色。
+    private func verifyBackdropThemeStateReuseAndTintClearing() throws {
+        let tolerance = AppUITestConstants.glassGeometryTolerance
+        let backdrop = NativeGlassBackdropView(
+            frame: NSRect(
+                x: 0,
+                y: 0,
+                width: AppUITestConstants.glassContainerWidth,
+                height: AppUITestConstants.glassContainerHeight
+            )
+        )
+        let tintedRegion = makeSampleWidgetRegion(tintColor: AppUITestConstants.glassTintSampleHex, isHovered: true)
+        let baseFrame = NativeGlassBackdropView.appKitFrame(
+            for: tintedRegion,
+            containerHeight: AppUITestConstants.glassContainerHeight
+        )
+        backdrop.updateThemeState(ThemeState.defaultDark)
+        backdrop.updateRegions([tintedRegion])
+        let initialView = try #require(backdrop.glassSurfaceView(forKey: AppUITestConstants.glassWidgetId))
+        let darkAlpha = try #require(resolvedSurfaceTintAlpha(for: initialView))
+        #expect(abs(darkAlpha - AppUITestConstants.glassExpectedDarkTintAlpha) <= tolerance)
+        #expect(abs(initialView.frame.width - baseFrame.width * AppUITestConstants.glassHoverScaleFactor) <= tolerance)
+
+        backdrop.updateThemeState(
+            ThemeState(
+                appearance: .light,
+                accentColor: AppUITestConstants.expectedAccentHex,
+                wallpaperTone: .light,
+                wallpaperLuminance: AppUITestConstants.lightLuminanceSample,
+                reducedTransparency: false,
+                reducedMotion: true
+            )
+        )
+        let reusedView = try #require(backdrop.glassSurfaceView(forKey: AppUITestConstants.glassWidgetId))
+        #expect(reusedView === initialView)
+        #expect(backdrop.appearanceMode == .light)
+        #expect(backdrop.isReducedMotion == true)
+        #expect(reusedView.frame == baseFrame)
+        let lightAlpha = try #require(resolvedSurfaceTintAlpha(for: reusedView))
+        #expect(abs(lightAlpha - AppUITestConstants.glassExpectedLightTintAlpha) <= tolerance)
+
+        backdrop.updateRegions([makeSampleWidgetRegion(tintColor: nil, isHovered: false)])
+        let clearedView = try #require(backdrop.glassSurfaceView(forKey: AppUITestConstants.glassWidgetId))
+        #expect(clearedView === initialView)
+        #expect(resolvedSurfaceTintAlpha(for: clearedView) == nil)
+    }
+
+    /// 构造带指定微染色与悬浮标记的标准桌面小组件测试热区。
+    private func makeSampleWidgetRegion(tintColor: String?, isHovered: Bool?) -> HitRegion {
+        HitRegion(
+            x: AppUITestConstants.hitRegionX,
+            y: AppUITestConstants.hitRegionY,
+            width: AppUITestConstants.hitRegionWidth,
+            height: AppUITestConstants.hitRegionHeight,
+            id: AppUITestConstants.glassWidgetId,
+            cornerRadius: AppUITestConstants.glassWidgetCornerRadius,
+            glassStyle: .clear,
+            tintColor: tintColor,
+            isHovered: isHovered
+        )
+    }
+
+    /// 读取原生 NSGlassEffectView 或降级 NSVisualEffectView 当前应用的微染透明度。
+    private func resolvedSurfaceTintAlpha(for view: NSView) -> CGFloat? {
+        if #available(macOS 26.0, *), let glassView = view as? NSGlassEffectView {
+            return glassView.tintColor?.alphaComponent
+        }
+        if let effectView = view as? NSVisualEffectView,
+           let cgColor = effectView.layer?.backgroundColor {
+            return cgColor.alpha
+        }
+        return nil
+    }
+
     /// 验证 AppearanceMonitor 多帧动态壁纸选择逻辑对亮色选最亮帧、对暗色选最暗帧。
     @Test
     func appearanceMonitorSelectsRepresentativeDynamicWallpaperFrame() throws {

@@ -10,6 +10,16 @@ export const E2E_CONSTANTS = {
   PROJECT_WIDGET_ARIA: "活跃项目", // 活跃项目舱无障碍区域名称
   PRIMARY_PROJECT_ID: "proj-smartdesktop", // 首条活跃项目行数据标识
   PRIMARY_PROJECT_PATH: "/Users/developer/Projects/SmartDesktop", // 首条活跃项目本地绝对路径
+  PRIMARY_FOLDER_BTN_ARIA: "打开项目文件夹 SmartDesktop", // 首条项目行左侧蓝色文件夹按钮无障碍标签
+  PRIMARY_ITERM_BTN_ARIA: "iTerm2 SmartDesktop", // 首条项目行右侧 iTerm2 按钮无障碍标签
+  PROJECT_PODS_TINT_HEX: "#0A84FF", // 常用项目模块预期上报的蓝宝石微染色值
+  HOVERED_CARD_CLASS: "sd-widget-hovered", // 桌面常态悬浮小组件卡片挂载的缩放微光类名
+  IDLE_CORNER_X: 2, // 将鼠标移离全部小组件的画布安全左上角横坐标
+  IDLE_CORNER_Y: 2, // 将鼠标移离全部小组件的画布安全左上角纵坐标
+  EXPECTED_POINTER_EVENTS_AUTO: "auto", // 常态无需预悬停即可直接单击按钮的预期 pointer-events 值
+  EXPECTED_HOVER_SCALE: 1.02, // 桌面常态悬浮卡片预期的 CSS transform 缩放倍率
+  HOVER_SCALE_TOLERANCE: 0.005, // 悬浮放大矩阵缩放系数允许的浮点误差
+  UNSCALED_HIT_RECT_TOLERANCE_PX: 0.5, // 验证零双重缩放时热区宽高与未悬浮基础矩形允许的误差像素
   QUICK_NOTE_ARIA: "调试命令速记", // 速记便签文本域无障碍标签
   UPDATED_NOTE_TEXT: "pnpm --dir canvas build\n./scripts/test-e2e-visual.sh", // 便签持久化测试写入正文
   CONTEXT_MENU_WIDTH_PX: 188, // Apple 原生右键上下文菜单固定宽度像素值

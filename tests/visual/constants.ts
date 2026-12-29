@@ -1,4 +1,4 @@
-// 定义 Playwright Apple Liquid Glass 视觉回归测试的视口、像素容差与六张基线截图常量。
+// 定义 Playwright Apple Liquid Glass 视觉回归测试的视口、像素容差与七张基线截图常量。
 
 /** 可视化回归测试的视口尺寸、容差阈值、预设路由与基线文件名常量集合。 */
 export const VISUAL_CONSTANTS = {
@@ -14,11 +14,19 @@ export const VISUAL_CONSTANTS = {
   MENU_SAFE_MARGIN_PX: 12, // 右键上下文菜单距离视口四边最小安全留白像素值
   MENU_ANCHOR_OFFSET_X: 200, // 打开右键上下文菜单时相对项目舱卡片左上角的水平偏移像素
   MENU_ANCHOR_OFFSET_Y: 110, // 打开右键上下文菜单时相对项目舱卡片左上角的垂直偏移像素
+  HOVER_OFFSET_X: 200, // 悬停常用项目卡片时相对左上角的水平偏移像素
+  HOVER_OFFSET_Y: 20, // 悬停常用项目卡片顶部微标区以清晰呈现整卡缩放的垂直偏移像素
+  HOVER_SETTLE_WAIT_MS: 260, // 等待 200ms 悬浮缩放缓动曲线完全落稳的附加毫秒数
+  EXPECTED_HOVER_SCALE: 1.02, // 悬停态卡片预期的 CSS transform 缩放倍率
+  EXPECTED_HOVER_SCALE_TOKEN: "1.02", // 悬停态计算样式 transform 矩阵字符串必须包含的缩放系数片段
+  HOVER_SCALE_TOLERANCE: 0.002, // 悬停缩放矩阵落稳断言允许的浮点误差
+  HOVERED_CARD_CLASS: "sd-widget-hovered", // 桌面常态小组件悬浮时挂载的缩放微光类名
   EDIT_DONE_TOP_PX: 16, // 编辑模式顶部完成胶囊预期距顶像素值
   EDIT_DONE_HEIGHT_PX: 34, // 编辑模式顶部完成胶囊预期高度像素值
   EDIT_LOCK_BADGE_SIZE_PX: 24, // 编辑模式左上角锁定圆标视觉直径像素值
   EDIT_RESIZE_HANDLE_SIZE_PX: 28, // 编辑模式右下角圆弧缩放手柄交互热区边长像素值
   GEOMETRY_TOLERANCE_PX: 1.5, // 截图前几何尺寸断言允许的浮点像素误差
+  PROJECT_WIDGET_ID: "w-project-pods", // 悬停、右键菜单与编辑模式视觉用例目标项目舱标识
   PROJECT_WIDGET_ARIA: "活跃项目", // 右键菜单与编辑模式视觉用例触发的目标项目舱卡片
   EDIT_DESKTOP_MENU_LABEL: "编辑桌面…", // 右键菜单进入桌面编辑模式项文案
   EDIT_DONE_ARIA: "完成桌面编辑", // 编辑模式顶部完成胶囊无障碍标签
@@ -35,5 +43,6 @@ export const VISUAL_CONSTANTS = {
     DARK_REDUCED: "desktop-dark-reduced.png", // 暗色降低透明度无障碍降级态基线文件名
     CONTEXT_MENU: "desktop-context-menu.png", // 亮色壁纸右键上下文菜单展开态基线文件名
     EDIT_MODE: "desktop-edit-mode.png", // 亮色壁纸桌面编辑模式基线文件名
+    WIDGET_HOVER: "desktop-widget-hover.png", // 亮色壁纸桌面卡片悬浮 1.02x 放大与微光态基线文件名
   },
 } as const;
