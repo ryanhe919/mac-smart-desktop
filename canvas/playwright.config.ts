@@ -18,6 +18,7 @@ const DEFAULT_VIEWPORT_HEIGHT = 900; // 默认 macOS 基准视口高度像素值
 const DEVICE_SCALE_FACTOR = 2; // 模拟 Retina 屏幕清晰度的像素缩放倍率
 const DEFAULT_REDUCED_MOTION = "reduce" as const; // 稳定截图对比所用的默认减弱动效模式
 const DEFAULT_TIMEZONE_ID = "Asia/Shanghai"; // 与权威夹具一致的确定性浏览器时区标识
+const DEFAULT_LOCALE = "zh-CN"; // 与中文文案渲染一致的确定性浏览器区域设置（确保 CI 英文宿主统一使用 PingFang SC）
 const DEFAULT_TRACE_MODE = "on-first-retry" as const; // 仅在首次重试时采集追踪的策略
 const HTML_REPORT_OPEN_MODE = "never" as const; // 测试结束后不自动弹窗打开报告的模式
 const CI_RETRY_COUNT = 1; // CI 环境允许的失败重试次数
@@ -50,6 +51,7 @@ export default defineConfig({
     deviceScaleFactor: DEVICE_SCALE_FACTOR,
     reducedMotion: DEFAULT_REDUCED_MOTION,
     timezoneId: DEFAULT_TIMEZONE_ID,
+    locale: DEFAULT_LOCALE,
     trace: DEFAULT_TRACE_MODE,
   },
   webServer: {

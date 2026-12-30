@@ -8,7 +8,7 @@ export const VISUAL_CONSTANTS = {
   MBP16_VIEWPORT_HEIGHT: 1117, // MacBook Pro 16 英寸标准分辨率视口高度像素值
   DISPLAY_2K_VIEWPORT_WIDTH: 2560, // 外接 2K 显示器标准分辨率视口宽度像素值
   DISPLAY_2K_VIEWPORT_HEIGHT: 1440, // 外接 2K 显示器标准分辨率视口高度像素值
-  MAX_DIFF_PIXEL_RATIO: 0.005, // 允许字体亚像素抗锯齿波动的最大像素差异比例阈值
+  MAX_DIFF_PIXEL_RATIO: 0.015, // 允许跨 macOS 版本 CJK 字体亚像素抗锯齿波动的最大像素差异比例阈值
   EXPECTED_WIDGET_COUNT: 5, // 桌面视觉基线预期完整渲染的小组件卡片数量
   LIGHT_SUBTLE_MAX_ALPHA: 0.2, // 亮色浅壁纸清玻璃卡片允许的最大底色不透明度上限
   OUTER_CORNER_RADIUS_CSS: "22px", // 桌面小组件与历史抽屉外层玻璃卡片预期同心圆角样式值
