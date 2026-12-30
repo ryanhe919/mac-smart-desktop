@@ -73,4 +73,60 @@ extension CoreTestConstants {
       "hasCompletedOnboarding": true
     }
     """ // 不含 autoCheckUpdates 与 skippedUpdateVersion 的旧版偏好 JSON 样本
+
+    static let codeSignValidSHA1Upper: String = "A1B2C3D4E5F60718293A4B5C6D7E8F90AABBCCDD" // 合法 40 位大写十六进制叶证书 SHA-1 指纹样本
+    static let codeSignValidSHA1Lower: String = "a1b2c3d4e5f60718293a4b5c6d7e8f90aabbccdd" // 合法 40 位小写十六进制叶证书 SHA-1 指纹样本
+    static let codeSignValidSHA1Mixed: String = "0123456789abcdefABCDEF0123456789abcdef01" // 合法 40 位大小写混合十六进制 SHA-1 指纹样本
+    static let codeSignAltSHA1Lower: String = "11223344556677889900aabbccddeeff00112233" // 第二张不同叶证书的 40 位小写 SHA-1 指纹样本
+    static let codeSignInvalidSHA1Inputs: [String] = [
+        "",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90aabbccd",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90aabbccdde",
+        "a1b2c3d4e5f60718293a4b5c6d7e8f90aabbccdg",
+        "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ",
+        " a1b2c3d4e5f60718293a4b5c6d7e8f90aabbccdd ",
+    ] // 应被 isValidSHA1Hex 拒绝的空串、39 位、41 位、非十六进制字符与含空白负例集合
+    static let codeSignTeamIdPrimary: String = "AB12CD34EF" // 主 Apple Developer Team ID 测试样本
+    static let codeSignTeamIdSecondary: String = "ZZ99YY88XX" // 异源 Apple Developer Team ID 测试样本
+    static let codeSignAdHocVerboseOutput: String = """
+    Executable=/Applications/SmartDesktop.app/Contents/MacOS/SmartDesktop
+    Identifier=com.smartdesktop.app
+    Format=app bundle with Mach-O universal (x86_64 arm64)
+    CodeDirectory v=20400 size=512 flags=0x2(adhoc) hashes=9+5 location=embedded
+    Signature=adhoc
+    Info.plist entries=12
+    TeamIdentifier=not set
+    """ // codesign -dv --verbose=2 的临时 ad-hoc 签名标准错误输出夹具
+    static let codeSignDeveloperIDVerboseOutput: String = """
+    Executable=/Applications/SmartDesktop.app/Contents/MacOS/SmartDesktop
+    Identifier=com.smartdesktop.app
+    Format=app bundle with Mach-O universal (x86_64 arm64)
+    Signature size=9024
+    Authority=Developer ID Application: SmartDesktop Team (AB12CD34EF)
+    Authority=Developer ID Certification Authority
+    Authority=Apple Root CA
+    TeamIdentifier=AB12CD34EF
+    """ // codesign -dv --verbose=2 的 Apple Developer ID 签名标准错误输出夹具
+    static let codeSignSelfSignedVerboseOutput: String = """
+    Executable=/Applications/SmartDesktop.app/Contents/MacOS/SmartDesktop
+    Identifier=com.smartdesktop.app
+    Format=app bundle with Mach-O universal (x86_64 arm64)
+    Signature size=2482
+    Authority=SmartDesktop Release Signing
+    TeamIdentifier=not set
+    """ // codesign -dv --verbose=2 的固定自签名证书标准错误输出夹具
+    static let codeSignEmptyVerboseOutput: String = "" // 空 codesign 输出用于校验回退 ad-hoc 判定
+    static let codeSignExpectedDesignatedReq: String =
+        "identifier \"com.smartdesktop.app\" and certificate leaf = H\"a1b2c3d4e5f60718293a4b5c6d7e8f90aabbccdd\"" // 期望提取的固定叶证书指定代码需求表达式
+    static let codeSignDesignatedReqOutput: String = """
+    Executable=/Applications/SmartDesktop.app/Contents/MacOS/SmartDesktop
+    # designated => identifier "com.smartdesktop.ignored" and cdhash H"0000000000000000000000000000000000000000"
+    host => identifier "com.apple.sh" and anchor apple
+    designated => identifier "com.smartdesktop.app" and certificate leaf = H"a1b2c3d4e5f60718293a4b5c6d7e8f90aabbccdd"
+    """ // 同时包含注释行、host 行与有效 designated 行的 codesign -d -r - 输出夹具
+    static let codeSignCommentOnlyReqOutput: String = """
+    Executable=/Applications/SmartDesktop.app/Contents/MacOS/SmartDesktop
+    # designated => identifier "com.smartdesktop.commented"
+    """ // 仅含注释化 designated 行的 codesign 需求输出负例
+    static let codeSignBlankDesignatedReqOutput: String = "designated =>    \n" // 需求表达式为空白的 codesign 需求输出负例
 }

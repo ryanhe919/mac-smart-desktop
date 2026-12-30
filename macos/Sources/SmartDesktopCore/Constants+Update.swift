@@ -49,4 +49,10 @@ public extension CoreConstants {
     static let updateChecksumBinaryPrefix: String = "*" // shasum 二进制模式文件名前导星号标识
     static let updateChecksumRelativePrefix: String = "./" // shasum 相对路径文件名前导目录标识
     static let updateDefaultAppVersion: String = "0.1.0" // 无法从应用包读取版本号时的兜底语义化版本文本
+    static let updateSHA1HexLength: Int = 40 // 标准叶证书 SHA-1 十六进制指纹固定字符长度
+    static let codeSignSignatureKeyPrefix: String = "Signature=" // codesign 详细输出中签名类型字段前缀
+    static let codeSignAdHocValue: String = "adhoc" // codesign 输出标识临时 ad-hoc 签名的字段值
+    static let codeSignTeamIdentifierKeyPrefix: String = "TeamIdentifier=" // codesign 详细输出中开发团队标识字段前缀
+    static let codeSignNotSetValue: String = "not set" // codesign 输出标识未设置开发团队的占位文本
+    static let codeSignDesignatedRequirementPrefix: String = "designated =>" // codesign 需求输出中指定代码需求行前缀
 }

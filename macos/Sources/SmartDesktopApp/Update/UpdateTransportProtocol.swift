@@ -155,10 +155,21 @@ public struct URLSessionUpdateTransport: UpdateHTTPTransport {
     }
 }
 
-/// 基于系统 ditto 解压与 POSIX Shell 原子替换脚本的 macOS 原地更新安装器实现。
+/// 基于系统 ditto 解压、代码签名核验与 POSIX Shell 原子替换脚本的 macOS 原地更新安装器实现。
 public struct MacOSBundleUpdateInstaller: AppUpdateInstaller {
-    /// 初始化默认 macOS 应用包更新安装器。
-    public init() {}
+    private let currentBundleURL: URL?
+    private let enforceCodeSignature: Bool
+    private let signatureVerifier: BundleSignatureVerifier
+
+    /// 使用当前运行应用包路径与代码签名一致性核验开关初始化 macOS 应用包更新安装器。
+    public init(
+        currentBundleURL: URL? = Bundle.main.bundleURL,
+        enforceCodeSignature: Bool = true
+    ) {
+        self.currentBundleURL = currentBundleURL
+        self.enforceCodeSignature = enforceCodeSignature
+        signatureVerifier = BundleSignatureVerifier()
+    }
 
     /// 校验目标路径是否为存在且所在目录与自身均具备写权限的 .app 应用包。
     public func canSelfReplaceBundle(at bundleURL: URL) -> Bool {
@@ -172,10 +183,19 @@ public struct MacOSBundleUpdateInstaller: AppUpdateInstaller {
             && fileManager.isWritableFile(atPath: bundleURL.path)
     }
 
-    /// 调用 /usr/bin/ditto 解压压缩包至受控临时目录并校验应用包元数据与主可执行文件。
+    /// 调用 /usr/bin/ditto 解压压缩包至受控临时目录并校验应用包元数据、可执行文件与代码签名一致性。
     public func extractAndValidateBundle(zipURL: URL, expectedVersion: SemanticVersion) async throws -> URL {
-        try await Task.detached(priority: .utility) {
-            try Self.performExtractAndValidate(zipURL: zipURL, expectedVersion: expectedVersion)
+        let currentBundleURL = self.currentBundleURL
+        let enforceCodeSignature = self.enforceCodeSignature
+        let signatureVerifier = self.signatureVerifier
+        return try await Task.detached(priority: .utility) {
+            try Self.performExtractAndValidate(
+                zipURL: zipURL,
+                expectedVersion: expectedVersion,
+                currentBundleURL: currentBundleURL,
+                enforceCodeSignature: enforceCodeSignature,
+                signatureVerifier: signatureVerifier
+            )
         }.value
     }
 
@@ -204,8 +224,14 @@ public struct MacOSBundleUpdateInstaller: AppUpdateInstaller {
         try process.run()
     }
 
-    /// 在后台线程同步执行 ditto 解压、应用包查找与 Info.plist 完整性校验。
-    private static func performExtractAndValidate(zipURL: URL, expectedVersion: SemanticVersion) throws -> URL {
+    /// 在后台线程同步执行 ditto 解压、应用包查找、Info.plist 与代码签名一致性校验。
+    private static func performExtractAndValidate(
+        zipURL: URL,
+        expectedVersion: SemanticVersion,
+        currentBundleURL: URL?,
+        enforceCodeSignature: Bool,
+        signatureVerifier: BundleSignatureVerifier
+    ) throws -> URL {
         let fileManager = FileManager.default
         let stagingRoot = fileManager.temporaryDirectory
             .appendingPathComponent("\(AppConstants.updateStagingDirectoryPrefix)\(UUID().uuidString)", isDirectory: true)
@@ -217,6 +243,12 @@ public struct MacOSBundleUpdateInstaller: AppUpdateInstaller {
                 throw SmartDesktopError.actionFailed(UpdateSettingsText.errorInstallPrepareFailed)
             }
             try validateExtractedBundle(at: appURL, inside: extractDir, expectedVersion: expectedVersion)
+            if enforceCodeSignature, let currentBundleURL {
+                try signatureVerifier.verifyUpgradeCompatibility(
+                    currentBundleURL: currentBundleURL,
+                    candidateBundleURL: appURL
+                )
+            }
             return appURL
         } catch {
             try? fileManager.removeItem(at: stagingRoot)

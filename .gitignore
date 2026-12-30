@@ -35,6 +35,13 @@ coverage/
 .env.*
 !.env.example
 
+# Signing certificates & private keys
+.signing-out/
+*.p12
+*.cer
+*.key
+*.pem
+
 # Python caches
 __pycache__/
 *.py[cod]

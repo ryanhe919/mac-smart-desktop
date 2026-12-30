@@ -50,4 +50,85 @@ extension AppUITestConstants {
     static let updateInstallerValidDirName: String = "valid" // 安装器合法应用包测试子目录名
     static let updateInstallerWrongIdDirName: String = "wrong-id" // 安装器错误 Bundle ID 测试子目录名
     static let updateInstallerWrongVerDirName: String = "wrong-ver" // 安装器错误版本号测试子目录名
+
+    static let sigVerifierTempDirPrefix: String = "sd-sig-verifier-test-" // 签名核验器实机临时包测试目录前缀
+    static let sigVerifierKeychainFileName: String = "ephemeral-signing.keychain-db" // 隔离临时钥匙串文件名
+    static let sigVerifierKeychainPassword: String = "sd-ephemeral-kc-pass-2026" // 隔离临时钥匙串与测试 p12 导入密码
+    static let sigVerifierOpenSSLPath: String = "/usr/bin/openssl" // macOS 系统自带 OpenSSL 可执行文件路径
+    static let sigVerifierSecurityPath: String = "/usr/bin/security" // macOS 系统钥匙串管理 CLI 路径
+    static let sigVerifierCertPrimaryCN: String = "SmartDesktop Ephemeral Cert A" // 主固定自签名测试证书 CN 名称
+    static let sigVerifierCertSecondaryCN: String = "SmartDesktop Ephemeral Cert B" // 异源固定自签名测试证书 CN 名称
+    static let sigVerifierCertPrimaryPrefix: String = "cert-a" // 主测试证书临时文件名前缀
+    static let sigVerifierCertSecondaryPrefix: String = "cert-b" // 异源测试证书临时文件名前缀
+    static let sigVerifierCurrentV1DirName: String = "v0.1.0-current" // 当前运行版 v0.1.0 临时包目录名
+    static let sigVerifierCandidateV2DirName: String = "v0.2.0-candidate" // 同证书候选版 v0.2.0 临时包目录名
+    static let sigVerifierCandidateAdHocDirName: String = "v0.2.0-adhoc" // 降级 ad-hoc 候选版临时包目录名
+    static let sigVerifierCandidateForeignDirName: String = "v0.2.0-foreign" // 异源证书候选版临时包目录名
+    static let sigVerifierV1ScriptBody: String = "#!/bin/sh\necho smartdesktop-v0.1.0\n" // v0.1.0 临时应用包可执行内容
+    static let sigVerifierV2ScriptBody: String = "#!/bin/sh\necho smartdesktop-v0.2.0-updated\n" // v0.2.0 差异化临时应用包可执行内容
+    static let sigVerifierInfoPlistExecutableKey: String = "CFBundleExecutable" // Info.plist 主可执行文件名键
+    static let sigVerifierOpenSSLConfigTemplate: String = """
+    [req]
+    default_bits = 2048
+    prompt = no
+    default_md = sha256
+    distinguished_name = dn
+    x509_extensions = v3_codesign
+
+    [dn]
+    CN = %@
+
+    [v3_codesign]
+    basicConstraints = critical, CA:FALSE
+    keyUsage = critical, digitalSignature
+    extendedKeyUsage = critical, codeSigning
+    subjectKeyIdentifier = hash
+    """ // 生成临时自签名代码签名证书的 OpenSSL 配置模板
+    static let sigVerifierDesignatedReqFormat: String =
+        "=designated => identifier \"%@\" and certificate leaf = H\"%@\"" // 固定叶证书指定代码需求构造格式
+    static let sigVerifierCDHashKeyword: String = "cdhash" // 需防止退化出现的代码目录哈希关键词
+    static let sigVerifierCertLeafToken: String = "certificate leaf" // 固定叶证书需求表达式预期包含标识
+    static let sigVerifierKeychainPartitionList: String = "apple-tool:,apple:,codesign:" // 免交互授权 codesign 访问私钥的分区列表
+    static let sigVerifierAdHocSignTarget: String = "-" // codesign 临时 ad-hoc 签名身份占位符
+    static let sigVerifierCodesignForceFlag: String = "--force" // codesign 强制覆盖已有签名参数
+    static let sigVerifierCodesignKeychainFlag: String = "--keychain" // codesign 指定独立钥匙串路径参数
+    static let sigVerifierCodesignRequirementsFlag: String = "--requirements" // codesign 嵌入自定义指定代码需求参数
+    static let sigVerifierCodesignSignFlag: String = "--sign" // codesign 指定签名身份参数
+    static let sigVerifierSHA1LinePrefix: String = "SHA-1 hash:" // security find-certificate 输出的 SHA-1 行前缀
+    static let sigVerifierConfigExt: String = ".cnf" // 临时 OpenSSL 配置文件后缀
+    static let sigVerifierKeyExt: String = ".key" // 临时私钥文件后缀
+    static let sigVerifierPemExt: String = ".pem" // 临时 PEM 证书文件后缀
+    static let sigVerifierP12Ext: String = ".p12" // 临时 PKCS#12 证书包后缀
+    static let sigVerifierOpenSSLReqCmd: String = "req" // openssl 证书请求与自签子命令
+    static let sigVerifierOpenSSLX509Flag: String = "-x509" // openssl 生成自签名 X.509 证书标志
+    static let sigVerifierOpenSSLNewKeyFlag: String = "-newkey" // openssl 生成新密钥对参数标志
+    static let sigVerifierOpenSSLRSA2048Spec: String = "rsa:2048" // 测试证书快速生成的 2048 位 RSA 规格
+    static let sigVerifierOpenSSLNodesFlag: String = "-nodes" // openssl 临时私钥无口令标志
+    static let sigVerifierOpenSSLConfigFlag: String = "-config" // openssl 指定配置文件参数标志
+    static let sigVerifierOpenSSLKeyOutFlag: String = "-keyout" // openssl 私钥输出路径参数标志
+    static let sigVerifierOpenSSLOutFlag: String = "-out" // openssl 产物输出路径参数标志
+    static let sigVerifierOpenSSLDaysFlag: String = "-days" // openssl 证书有效天数参数标志
+    static let sigVerifierOpenSSLDaysValue: String = "1" // 测试证书短期有效天数
+    static let sigVerifierOpenSSLPkcs12Cmd: String = "pkcs12" // openssl PKCS#12 打包子命令
+    static let sigVerifierOpenSSLExportFlag: String = "-export" // openssl 导出 PKCS#12 标志
+    static let sigVerifierOpenSSLInKeyFlag: String = "-inkey" // openssl PKCS#12 输入私钥参数标志
+    static let sigVerifierOpenSSLInFlag: String = "-in" // openssl 输入证书路径参数标志
+    static let sigVerifierOpenSSLNameFlag: String = "-name" // openssl PKCS#12 别名参数标志
+    static let sigVerifierOpenSSLPassOutFlag: String = "-passout" // openssl 导出密码参数标志
+    static let sigVerifierOpenSSLPassPrefix: String = "pass:" // openssl 行内密码参数前缀
+    static let sigVerifierSecurityCreateCmd: String = "create-keychain" // security 创建独立钥匙串子命令
+    static let sigVerifierSecurityUnlockCmd: String = "unlock-keychain" // security 解锁临时钥匙串子命令
+    static let sigVerifierSecurityImportCmd: String = "import" // security 导入 p12 身份子命令
+    static let sigVerifierSecurityPartitionCmd: String = "set-key-partition-list" // security 设置无弹窗分区列表子命令
+    static let sigVerifierSecurityFindCertCmd: String = "find-certificate" // security 查询证书指纹子命令
+    static let sigVerifierSecurityDeleteCmd: String = "delete-keychain" // security 删除临时钥匙串子命令
+    static let sigVerifierSecurityPassFlag: String = "-p" // security 钥匙串密码参数标志
+    static let sigVerifierSecurityImportPassFlag: String = "-P" // security p12 导入密码参数标志
+    static let sigVerifierSecurityKeychainFlag: String = "-k" // security 目标钥匙串参数标志
+    static let sigVerifierSecurityAllowAppFlag: String = "-T" // security 授权可执行工具访问私钥参数标志
+    static let sigVerifierSecurityPartitionListFlag: String = "-S" // security 指定分区列表参数标志
+    static let sigVerifierSecuritySilentFlag: String = "-s" // security 静默执行分区配置参数标志
+    static let sigVerifierSecurityCertNameFlag: String = "-c" // security 按 CN 查找证书参数标志
+    static let sigVerifierSecurityPrintSHA1Flag: String = "-Z" // security 输出证书 SHA-1 指纹参数标志
+    static let sigVerifierTamperAppendText: String = "\n# tampered\n" // 签名后篡改可执行文件用于触发深度校验拦截的字节
 }

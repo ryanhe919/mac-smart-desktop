@@ -23,6 +23,20 @@ public extension AppConstants {
     static let updateCryptoChunkSize: Int = 65_536 // 计算文件 SHA-256 摘要单次读取的缓冲字节数
     static let updateProgressEmitStep: Double = 0.01 // 触发下载进度回调更新的最小百分比变化步长
     static let updateSHA256ByteHexFormat: String = "%02x" // SHA-256 字节转两位小写十六进制格式化模板
+    static let updateSHA1ByteHexFormat: String = "%02x" // SHA-1 字节转两位小写十六进制格式化模板
+    static let updateCodesignExecutablePath: String = "/usr/bin/codesign" // 检查与核验 macOS 应用包代码签名的系统 codesign 路径
+    static let updateCodesignDisplayFlag: String = "-dv" // codesign 显示详细签名元数据的标志
+    static let updateCodesignVerboseFlag: String = "--verbose=2" // codesign 输出签名类型与团队标识详尽字段的级别参数
+    static let updateCodesignExtractCertsPrefix: String = "--extract-certificates=" // codesign 导出签名证书链 DER 文件的参数前缀
+    static let updateCodesignRequirementDisplayFlag: String = "-d" // codesign 仅读取签名属性不执行校验的模式标志
+    static let updateCodesignRequirementFlag: String = "-r" // codesign 读取内部指定代码需求的标志
+    static let updateCodesignStdoutTarget: String = "-" // codesign 将指定代码需求输出至标准输出的目标占位符
+    static let updateCodesignVerifyFlag: String = "--verify" // codesign 校验应用包代码签名完整性的操作标志
+    static let updateCodesignDeepFlag: String = "--deep" // codesign 深度递归校验嵌套组件与二进制签名的标志
+    static let updateCodesignStrictFlag: String = "--strict" // codesign 启用严格密封资源与代码目录完整性校验的标志
+    static let updateCodesignCertTempDirPrefix: String = "SmartDesktopCert-" // 临时导出叶证书 DER 文件的受控目录名前缀
+    static let updateCodesignCertFilePrefix: String = "codesign" // codesign 导出证书链文件使用的统一名称前缀
+    static let updateCodesignLeafCertFileName: String = "codesign0" // codesign 导出的首张叶证书 DER 文件名
     static let updateReplaceScript: String = """
     PID="$1"
     STAGED="$2"
@@ -94,6 +108,8 @@ public enum UpdateSettingsText {
     public static let errorUntrustedRedirect: String = "安装包下载被重定向至不受信任的域名，已安全中止下载。" // 非白名单重定向拦截提示
     public static let errorArchiveTooLarge: String = "安装包体积超过安全上限，已中止下载。" // 压缩包超限提示
     public static let errorInstallPrepareFailed: String = "新版本应用包解压或签名信息校验失败，请重试或手动下载。" // 解压校验失败提示
+    public static let errorSignatureMismatch: String =
+        "新版本安装包签名证书与当前应用不一致，已中止更新以保护系统授权安全。" // 安装包代码签名完整性失败或证书不一致拦截提示
     public static let errorScheduleReplaceFailed: String = "无法启动原地更新脚本，请检查应用所在目录写入权限。" // 替换脚本启动失败提示
     public static let symbolSoftwareUpdate: String = "arrow.triangle.2.circlepath.circle.fill" // 软件更新主行方标图标
     public static let symbolAutoCheck: String = "clock.arrow.circlepath" // 自动检查更新行方标图标

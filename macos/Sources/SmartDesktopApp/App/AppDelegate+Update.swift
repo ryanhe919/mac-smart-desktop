@@ -5,9 +5,13 @@ import SmartDesktopCore
 
 /// 为 AppDelegate 扩展版本发布检查、状态栏与设置面板更新同步及后台周期检查调度能力。
 extension AppDelegate {
-    /// 装配默认配置的原生应用更新服务实例。
+    /// 装配默认配置的原生应用更新服务实例并绑定当前运行包的代码签名核验路径。
     func assembleUpdateService() {
-        updateService = AppUpdateService()
+        let currentBundleURL = Bundle.main.bundleURL
+        updateService = AppUpdateService(
+            bundleURL: currentBundleURL,
+            installer: MacOSBundleUpdateInstaller(currentBundleURL: currentBundleURL)
+        )
     }
 
     /// 绑定更新服务状态变更、重启退出、菜单栏检查入口与设置面板全部更新交互回调。
