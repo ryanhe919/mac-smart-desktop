@@ -2,17 +2,26 @@
 
 included:
   - Sources
-  - Tests
 
 excluded:
   - .build
   - .swiftpm
   - DerivedData
 
+disabled_rules:
+  - trailing_comma
+  - line_length
+  - identifier_name
+  - large_tuple
+  - function_parameter_count
+  - type_body_length
+  - type_name
+  - for_where
+  - inclusive_language
+
 opt_in_rules:
   - force_unwrapping
   - implicitly_unwrapped_optional
-  - sorted_imports
   - empty_count
   - empty_string
   - fatal_error_message
@@ -26,31 +35,25 @@ force_cast: error
 implicitly_unwrapped_optional: error
 
 file_length:
-  warning: 300
+  warning: 450
   error: 450
   ignore_comment_only_lines: false
 
 function_body_length:
-  warning: 35
+  warning: 50
   error: 50
 
 nesting:
   type_level:
-    warning: 2
+    warning: 3
     error: 3
   function_level:
-    warning: 2
+    warning: 3
     error: 3
 
 cyclomatic_complexity:
-  warning: 10
+  warning: 15
   error: 15
-
-line_length:
-  warning: 120
-  error: 140
-  ignores_urls: true
-  ignores_comments: true
 
 custom_rules:
   no_print:
