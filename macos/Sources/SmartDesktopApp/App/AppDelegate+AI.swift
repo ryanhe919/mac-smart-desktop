@@ -15,6 +15,7 @@ struct AIRuntimeComponents {
     let wallpaperManager: (any WallpaperManaging)?
     let critiqueService: VisualCritiqueService
     let layoutDesignService: AILayoutDesignService
+    let rustPluginGenerationService: RustPluginGenerationService?
     let generationService: WidgetGenerationService
     let agentService: DesktopAgentService
     let contextBriefService: ContextBriefService
@@ -28,7 +29,9 @@ extension AppDelegate {
         preferences: AIProviderPreferences,
         diagnosticsRecorder: DiagnosticsRecorder?,
         visualVerifierOverride: (any VisualVerifying)? = nil,
-        wallpaperManagerOverride: (any WallpaperManaging)? = nil
+        wallpaperManagerOverride: (any WallpaperManaging)? = nil,
+        pluginCompiler: (any RustPluginCompiling)? = nil,
+        pluginHost: (any RustPluginHosting)? = nil
     ) -> AIRuntimeComponents {
         let keyStore = KeychainCredentialStore()
         let gateway = LLMGateway(
@@ -42,6 +45,22 @@ extension AppDelegate {
             await MainActor.run {
                 service?.currentPreferences().autoReplaceWallpaperOnBeautify ?? true
             }
+        }
+        let autoApprovePluginsEnabled: @Sendable () async -> Bool = { [weak service] in
+            await MainActor.run {
+                service?.currentPreferences().autoApproveAIPlugins ?? false
+            }
+        }
+        let rustPluginService: RustPluginGenerationService? = if let pluginCompiler, let pluginHost {
+            RustPluginGenerationService(
+                store: service,
+                gateway: gateway,
+                compiler: pluginCompiler,
+                host: pluginHost,
+                autoApproveEnabled: autoApprovePluginsEnabled
+            )
+        } else {
+            nil
         }
         let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: activeVerifier)
         let layoutDesignService = AILayoutDesignService(
@@ -60,6 +79,7 @@ extension AppDelegate {
             layoutDesignService: layoutDesignService,
             wallpaperManager: activeWallpaperManager,
             autoReplaceWallpaperEnabled: autoReplaceEnabled,
+            rustPluginGenerationService: rustPluginService,
             diagnosticsRecorder: diagnosticsRecorder
         )
         return AIRuntimeComponents(
@@ -69,6 +89,7 @@ extension AppDelegate {
             wallpaperManager: activeWallpaperManager,
             critiqueService: critiqueService,
             layoutDesignService: layoutDesignService,
+            rustPluginGenerationService: rustPluginService,
             generationService: services.generation,
             agentService: services.agent,
             contextBriefService: ContextBriefService(gateway: gateway)
@@ -84,6 +105,7 @@ extension AppDelegate {
         layoutDesignService: AILayoutDesignService,
         wallpaperManager: (any WallpaperManaging)?,
         autoReplaceWallpaperEnabled: @escaping @Sendable () async -> Bool,
+        rustPluginGenerationService: RustPluginGenerationService?,
         diagnosticsRecorder: DiagnosticsRecorder?
     ) -> (generation: WidgetGenerationService, agent: DesktopAgentService) {
         let generation = WidgetGenerationService(
@@ -92,6 +114,7 @@ extension AppDelegate {
             visualVerifier: activeVerifier,
             critiqueService: critiqueService,
             layoutDesignService: layoutDesignService,
+            rustPluginGenerationService: rustPluginGenerationService,
             diagnosticsRecorder: diagnosticsRecorder
         )
         let agent = DesktopAgentService(
@@ -106,7 +129,8 @@ extension AppDelegate {
                 await MainActor.run {
                     service?.currentWorkContextSummary()
                 }
-            }
+            },
+            rustPluginGenerationService: rustPluginGenerationService
         )
         return (generation, agent)
     }
@@ -119,6 +143,7 @@ extension AppDelegate {
         guardChecker: ActionPathGuard,
         executor: SafeActionExecutor,
         aiRuntime: AIRuntimeComponents,
+        pluginRuntime: RustPluginRuntimeComponents,
         diagnostics: DiagnosticsRecorder,
         preferences: UserPreferences
     ) {
@@ -128,6 +153,7 @@ extension AppDelegate {
             actionExecutor: executor,
             promptHandler: aiRuntime.generationService,
             assistantHandler: aiRuntime.agentService,
+            pluginHost: pluginRuntime.host,
             diagnosticsRecorder: diagnostics
         )
         let host = WKWebViewHost(router: router)
@@ -141,11 +167,12 @@ extension AppDelegate {
         )
         diagnosticsRecorder = diagnostics
         autoPlanner = AutoPlanner(diagnosticsRecorder: diagnostics)
-        storeCoreModules(service: service, executor: executor, aiRuntime: aiRuntime)
+        storeCoreModules(service: service, executor: executor, aiRuntime: aiRuntime, pluginRuntime: pluginRuntime)
         storeShellModules(monitor: monitor, router: router, host: host, controller: controller)
         bindVisualVerifierLiveHooks()
         assembleControllers(
             service: service,
+            signalBus: pluginRuntime.signalBus,
             preferences: preferences,
             initialTheme: initialTheme,
             hasGeminiAPIKey: aiRuntime.credentialStore.hasGeminiAPIKey(),
@@ -255,12 +282,14 @@ extension AppDelegate {
     /// 组装采集协调器、全局热键、菜单栏、原生设置窗口与首次启动引导窗口控制器。
     func assembleControllers(
         service: DesktopStateService,
+        signalBus: SignalBus,
         preferences: UserPreferences,
         initialTheme: ThemeState,
         hasGeminiAPIKey: Bool,
         diagnosticsRecorder: DiagnosticsRecorder?
     ) {
         let coordinator = CollectorCoordinator(
+            signalBus: signalBus,
             initialPreferences: preferences,
             diagnosticsRecorder: diagnosticsRecorder
         )
@@ -297,11 +326,12 @@ extension AppDelegate {
         }
     }
 
-    /// 保存已装配的核心状态、安全执行与 AI 运行时模块引用。
+    /// 保存已装配的核心状态、安全执行、AI 与 Rust 插件运行时模块引用。
     func storeCoreModules(
         service: DesktopStateService,
         executor: SafeActionExecutor,
-        aiRuntime: AIRuntimeComponents
+        aiRuntime: AIRuntimeComponents,
+        pluginRuntime: RustPluginRuntimeComponents
     ) {
         stateService = service
         actionExecutor = executor
@@ -309,6 +339,10 @@ extension AppDelegate {
         llmGateway = aiRuntime.gateway
         visualVerifier = aiRuntime.visualVerifier
         wallpaperManager = aiRuntime.wallpaperManager
+        rustToolchainDetector = pluginRuntime.detector
+        rustPluginCompiler = pluginRuntime.compiler
+        rustPluginHost = pluginRuntime.host
+        rustPluginGenerationService = aiRuntime.rustPluginGenerationService
         widgetGenerationService = aiRuntime.generationService
         desktopAgentService = aiRuntime.agentService
         contextBriefService = aiRuntime.contextBriefService

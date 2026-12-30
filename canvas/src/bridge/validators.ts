@@ -20,6 +20,20 @@ import {
   CANVAS_COMMAND_PAYLOAD_KEYS,
 } from "./constants";
 import {
+  isPluginApproveResult,
+  isPluginId,
+  isPluginListResult,
+  isPluginPermissions,
+  isPluginScanLocalResult,
+  isPluginSetEnabledResult,
+  isPluginSignalData,
+  isPluginSignalTopic,
+  isPluginSignalsMap,
+  isPluginStateChangedPayload,
+  isRustPluginSummary,
+  isRustToolchainStatus,
+} from "./pluginValidators";
+import {
   isGridConfig,
   isGridRect,
   isHexColor,
@@ -50,6 +64,9 @@ import type {
   EmptyObject,
   KnownBridgeEvent,
   PlannerStatusPayload,
+  PluginApproveResult,
+  PluginScanLocalResult,
+  PluginSetEnabledResult,
   SignalTopic,
   StateSnapshot,
   WidgetInstance,
@@ -66,7 +83,15 @@ export {
   isGridRect,
   isHexColor,
   isHitRegion,
+  isPluginId,
+  isPluginPermissions,
+  isPluginSignalData,
+  isPluginSignalTopic,
+  isPluginSignalsMap,
+  isPluginStateChangedPayload,
   isRecord,
+  isRustPluginSummary,
+  isRustToolchainStatus,
   isSafeAction,
   isSignalTopic,
   isSignalUpdatedPayload,
@@ -173,6 +198,14 @@ function parseBridgeEventByTopic(
       return isCanvasCommandPayload(payload)
         ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.CANVAS_COMMAND, payload, ts }
         : null;
+    case BRIDGE_EVENT_TOPICS.PLUGIN_SIGNAL_UPDATED:
+      return isPluginSignalData(payload)
+        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.PLUGIN_SIGNAL_UPDATED, payload, ts }
+        : null;
+    case BRIDGE_EVENT_TOPICS.PLUGIN_STATE_CHANGED:
+      return isPluginStateChangedPayload(payload)
+        ? { kind: "event", topic: BRIDGE_EVENT_TOPICS.PLUGIN_STATE_CHANGED, payload, ts }
+        : null;
     default:
       return null;
   }
@@ -252,6 +285,21 @@ function isUndoTurnResult(value: unknown): value is AssistantUndoTurnResult {
   return isAssistantUndoTurnResult(value, isStateSnapshot);
 }
 
+/** 校验携带状态快照的 plugin.approve RPC 返回结果。 */
+function isApprovePluginResult(value: unknown): value is PluginApproveResult {
+  return isPluginApproveResult(value, isStateSnapshot);
+}
+
+/** 校验携带状态快照的 plugin.setEnabled RPC 返回结果。 */
+function isSetPluginEnabledResult(value: unknown): value is PluginSetEnabledResult {
+  return isPluginSetEnabledResult(value, isStateSnapshot);
+}
+
+/** 校验携带状态快照的 plugin.scanLocal RPC 返回结果。 */
+function isScanLocalPluginResult(value: unknown): value is PluginScanLocalResult {
+  return isPluginScanLocalResult(value, isStateSnapshot);
+}
+
 /** 每个 RPC 方法对应的入站结果校验守卫映射表。 */
 type MethodResultValidatorMap = {
   [K in BridgeMethodName]: (value: unknown) => value is BridgeMethodMap[K]["result"];
@@ -273,6 +321,11 @@ const METHOD_RESULT_VALIDATORS: MethodResultValidatorMap = {
   [BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE]: isSendMessageResult,
   [BRIDGE_METHODS.ASSISTANT_UNDO_TURN]: isUndoTurnResult,
   [BRIDGE_METHODS.ASSISTANT_RESET_SESSION]: isAssistantResetSessionResult,
+  [BRIDGE_METHODS.PLUGIN_LIST]: isPluginListResult,
+  [BRIDGE_METHODS.PLUGIN_APPROVE]: isApprovePluginResult,
+  [BRIDGE_METHODS.PLUGIN_SET_ENABLED]: isSetPluginEnabledResult,
+  [BRIDGE_METHODS.PLUGIN_REMOVE]: isSnapshotResult,
+  [BRIDGE_METHODS.PLUGIN_SCAN_LOCAL]: isScanLocalPluginResult,
 };
 
 /** 依据目标 RPC 方法名在边界校验并返回强类型结果对象。 */

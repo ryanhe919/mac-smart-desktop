@@ -42,3 +42,31 @@ export const SIZE_PRESET_GRID: Readonly<Record<SizeHint, SizePresetDimensions>> 
 
 /** 全部内置小组件默认支持的尺寸档位顺序列表。 */
 export const SUPPORTED_SIZES_ALL: readonly SizeHint[] = ["S", "M", "L"] as const; // 右键菜单尺寸切换选项顺序
+
+/** Rust 插件待授权、异常与停用门禁卡片使用的中文文案与状态常量集合。 */
+export const RUST_PLUGIN_GATE_CONSTANTS = {
+  SOURCE_AI_LABEL: "AI 编译", // AI 自动编写并编译的 Rust 插件来源徽章文案
+  SOURCE_LOCAL_LABEL: "本地", // 本地 Plugins 目录扫描发现的 Rust 插件来源徽章文案
+  BUILD_RUSTC_LABEL: "rustc", // 单文件零依赖 rustc 构建形态徽章文案
+  BUILD_CARGO_LABEL: "Cargo", // 本地标准 Cargo 项目构建形态徽章文案
+  STATUS_PENDING_LABEL: "待授权", // pending_approval 插件状态微标文案
+  STATUS_COMPILE_ERROR_LABEL: "编译失败", // compile_error 插件状态微标文案
+  STATUS_RUNTIME_ERROR_LABEL: "运行异常", // runtime_error 插件状态微标文案
+  STATUS_STOPPED_LABEL: "已停用", // stopped 插件状态微标文案
+  PERM_SYSTEM_METRICS_LABEL: "系统指标", // readSystemMetrics 权限胶囊展示文案
+  PERM_SUBPROCESS_LABEL: "本地子进程", // spawnSubprocess 权限胶囊展示文案
+  PERM_LOCALHOST_LABEL: "回环网络", // networkLocalhost 权限胶囊展示文案
+  PERM_FS_READ_LABEL: "只读路径", // readFilesystemPaths 非空时的权限胶囊展示文案
+  PERM_MINIMAL_LABEL: "最小只读权限", // 未声明额外敏感权限时的兜底权限胶囊文案
+  SOURCE_SHOW_LABEL: "查看 Rust 源码", // 折叠态展开源码预览按钮文案
+  SOURCE_HIDE_LABEL: "收起源码", // 展开态收起源码预览按钮文案
+  APPROVE_BUTTON_LABEL: "批准并运行", // 待授权卡片批准插件主操作按钮文案
+  APPROVE_LOADING_LABEL: "启动中…", // 批准或启动插件 RPC 执行中的加载态按钮文案
+  REMOVE_BUTTON_LABEL: "移除", // 移除插件及绑定卡片的次操作按钮文案
+  RETRY_ENABLE_LABEL: "重新启用", // 编译失败或运行异常卡片的重新启用快捷按钮文案
+  START_PLUGIN_LABEL: "启动插件", // 已停用卡片的重新启动插件主操作按钮文案
+  PROCESSING_LABEL: "处理中…", // 启停或移除插件执行中的通用加载态文案
+  STOPPED_NOTICE_TEXT: "该 Rust 插件当前已停用，重新启动后将恢复实时数据采集。", // stopped 态卡片主体说明文案
+  COMPILE_ERROR_FALLBACK: "Rust 插件编译未通过，请检查源码或本机工具链配置。", // compile_error 且无 lastError 时的兜底诊断说明
+  RUNTIME_ERROR_FALLBACK: "Rust 插件子进程异常退出并已触发熔断保护。", // runtime_error 且无 lastError 时的兜底诊断说明
+} as const;

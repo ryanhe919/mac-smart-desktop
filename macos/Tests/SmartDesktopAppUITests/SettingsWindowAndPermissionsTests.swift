@@ -259,9 +259,9 @@ struct SettingsWindowAndPermissionsTests {
         #expect(mock.recordedRequests().count == requestCountBeforeDone)
     }
 
-    /// 核验六大分页主高级分组标记与键盘上下方向键越界钳制行为。
+    /// 核验七大分页主高级分组标记与键盘上下方向键越界钳制行为。
     private func verifyTabMetadataAndKeyboardBounds(viewModel: SettingsViewModel) {
-        #expect(SettingsTab.allCases == [.general, .sensing, .permissions, .ai, .appearance, .diagnostics])
+        #expect(SettingsTab.allCases == [.general, .sensing, .permissions, .ai, .plugins, .appearance, .diagnostics])
         #expect(SettingsTab.allCases.count == AppUITestConstants.settingsTabCount)
         #expect(SettingsTab.primaryTabs.count == AppUITestConstants.settingsPrimaryTabCount)
         #expect(SettingsTab.advancedTabs == [.diagnostics])

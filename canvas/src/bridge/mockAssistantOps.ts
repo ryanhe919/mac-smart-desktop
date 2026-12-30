@@ -29,6 +29,7 @@ import {
   executeMockWallpaperIntent,
 } from "./mockAssistantScenarios";
 import { isMockLayoutBeautifyPrompt } from "./mockLayoutOps";
+import { executeMockRustPluginIntent, isMockRustPluginPrompt } from "./mockPluginOps";
 import { BridgeRpcError } from "./nativeBridge";
 import type {
   AssistantProgressPayload,
@@ -154,6 +155,9 @@ function replaceSnapshotInPlace(target: StateSnapshot, source: StateSnapshot): v
   target.widgets = cloned.widgets;
   target.archivedWidgets = cloned.archivedWidgets;
   target.signals = cloned.signals;
+  target.plugins = cloned.plugins;
+  target.pluginSignals = cloned.pluginSignals;
+  target.rustToolchain = cloned.rustToolchain;
   target.generatedAt = Date.now();
 }
 
@@ -237,7 +241,12 @@ function dispatchAssistantIntent(
     return executeMockRestoreIntent(ctx, trimmedMessage);
   }
   if (isExplicitCreate) {
-    return executeMockDesignIntent(ctx, trimmedMessage);
+    return isMockRustPluginPrompt(trimmedMessage)
+      ? executeMockRustPluginIntent(ctx, trimmedMessage)
+      : executeMockDesignIntent(ctx, trimmedMessage);
+  }
+  if (isMockRustPluginPrompt(trimmedMessage)) {
+    return executeMockRustPluginIntent(ctx, trimmedMessage);
   }
   return dispatchDesktopMutationIntent(ctx, trimmedMessage);
 }

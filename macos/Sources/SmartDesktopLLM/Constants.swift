@@ -178,7 +178,7 @@ public enum LLMConstants {
     public static let sandboxActionObjectPattern: String =
         #"SmartDesktop\s*\.\s*action\s*\(\s*\{[^}]*\btype\s*:\s*['\"]([A-Za-z0-9_]+)['\"]"# // 提取沙箱对象参数动作名的正则
     public static let sandboxSubscribeCallPattern: String =
-        #"SmartDesktop\s*\.\s*subscribe\s*\(\s*['\"]([A-Za-z0-9_.]+)['\"]"# // 提取沙箱订阅只读信号主题名的正则
+        #"SmartDesktop\s*\.\s*subscribe\s*\(\s*['\"]([A-Za-z0-9_.-]+)['\"]"# // 提取沙箱订阅只读信号主题名的正则
 
     public static let sandboxHintKeywords: [String] = [
         "倒计时",

@@ -258,6 +258,10 @@ public final class CollectorCoordinator: @unchecked Sendable {
             paths.count
         case .activeAppChanged:
             1
+        case .pluginSignalUpdated:
+            1
+        case let .pluginStateChanged(payload):
+            payload.plugins.count
         }
     }
 }

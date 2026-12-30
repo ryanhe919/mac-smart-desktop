@@ -18,7 +18,7 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
     let clock: any ClockProtocol
     let logger = AppLogger.logger(for: .llm)
 
-    /// 使用状态存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器、工作态提供器与诊断记录器初始化对话 Agent 服务。
+    /// 使用状态存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器、工作态提供器、Rust 插件生成服务与诊断记录器初始化对话 Agent 服务。
     public init(
         store: any SnapshotStoring,
         gateway: LLMGateway,
@@ -31,7 +31,8 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         clock: any ClockProtocol = SystemClock(),
         wallpaperManager: (any WallpaperManaging)? = nil,
         autoReplaceWallpaperEnabled: @escaping @Sendable () async -> Bool = { true },
-        workContextProvider: @escaping @Sendable () async -> String? = { nil }
+        workContextProvider: @escaping @Sendable () async -> String? = { nil },
+        rustPluginGenerationService: RustPluginGenerationService? = nil
     ) {
         self.store = store
         self.gateway = gateway
@@ -46,7 +47,8 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             visualVerifier: visualVerifier,
             layoutDesignService: layoutDesignService,
             clock: clock,
-            wallpaperManager: wallpaperManager
+            wallpaperManager: wallpaperManager,
+            rustPluginGenerationService: rustPluginGenerationService
         )
         self.promptBuilder = promptBuilder
         self.stepCodec = stepCodec

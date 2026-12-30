@@ -11,6 +11,13 @@ import { canvasLogger } from "./logger";
 import { createMockAssistantController } from "./mockAssistantOps";
 import { updateMockWidgetPlacement } from "./mockLayoutOps";
 import {
+  approveMockPlugin,
+  listMockPlugins,
+  removeMockPlugin,
+  scanLocalMockPlugins,
+  setMockPluginEnabled,
+} from "./mockPluginOps";
+import {
   archiveMockWidget,
   deleteMockWidget,
   mutateMockWidget,
@@ -88,6 +95,8 @@ function createMockListenersMap(): MockListenersMap {
     "theme.updated": new Set(),
     "assistant.progress": new Set(),
     "canvas.command": new Set(),
+    "plugin.signalUpdated": new Set(),
+    "plugin.stateChanged": new Set(),
   };
 }
 
@@ -218,6 +227,12 @@ function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
     [BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE]: (params) => assistantController.sendMessage(params),
     [BRIDGE_METHODS.ASSISTANT_UNDO_TURN]: (params) => assistantController.undoTurn(params),
     [BRIDGE_METHODS.ASSISTANT_RESET_SESSION]: (params) => assistantController.resetSession(params),
+    [BRIDGE_METHODS.PLUGIN_LIST]: () => listMockPlugins(snapshot),
+    [BRIDGE_METHODS.PLUGIN_APPROVE]: (params) => approveMockPlugin(snapshot, params.pluginId, emit),
+    [BRIDGE_METHODS.PLUGIN_SET_ENABLED]: (params) =>
+      setMockPluginEnabled(snapshot, params.pluginId, params.enabled, emit),
+    [BRIDGE_METHODS.PLUGIN_REMOVE]: (params) => removeMockPlugin(snapshot, params.pluginId, emit),
+    [BRIDGE_METHODS.PLUGIN_SCAN_LOCAL]: () => scanLocalMockPlugins(snapshot, emit),
   };
 }
 
@@ -328,5 +343,17 @@ export function createMockBridge(initialSnapshot?: StateSnapshot): BridgeClient 
     }
   };
 
-  return { mode: "mock", mockControls, request, subscribe, dispose };
+  return {
+    mode: "mock",
+    mockControls,
+    request,
+    subscribe,
+    listPlugins: () => request(BRIDGE_METHODS.PLUGIN_LIST, {}),
+    approvePlugin: (pluginId) => request(BRIDGE_METHODS.PLUGIN_APPROVE, { pluginId }),
+    setPluginEnabled: (pluginId, enabled) =>
+      request(BRIDGE_METHODS.PLUGIN_SET_ENABLED, { pluginId, enabled }),
+    removePlugin: (pluginId) => request(BRIDGE_METHODS.PLUGIN_REMOVE, { pluginId }),
+    scanLocalPlugins: () => request(BRIDGE_METHODS.PLUGIN_SCAN_LOCAL, {}),
+    dispose,
+  };
 }

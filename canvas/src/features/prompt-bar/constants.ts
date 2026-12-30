@@ -1,4 +1,4 @@
-// 定义 Smart Prompt Bar 与 Liquid Glass 悬浮对话助手面板的热区属性、文案、审校阈值与 13 工具标签常量。
+// 定义 Smart Prompt Bar 与 Liquid Glass 悬浮对话助手面板的热区属性、文案、审校阈值与 14 工具标签常量。
 import type { AssistantToolName } from "@bridge/types";
 
 /** 快捷示例建议芯片单条数据结构定义。 */
@@ -39,6 +39,10 @@ export const PROMPT_BAR_CONSTANTS = {
   STATUS_GENERATING_FALLBACK: "正在离屏渲染并执行可视化美学审校…", // planner.status 处于 generating 时的兜底文案
   STATUS_READY_FALLBACK: "美学验证通过", // 审校完成态缺少文案时的兜底展示文案
   STATUS_ERROR_FALLBACK: "未能完成组件生成，请调整描述后重试", // 规划器进入 error 态且无详细说明时的兜底文案
+  RUST_TOOLCHAIN_MISSING_CODE: "RUST_TOOLCHAIN_MISSING", // 本机缺失 Rust 工具链时的领域错误码标识
+  RUSTUP_KEYWORD: "rustup", // 检测错误文案是否已包含 rustup 安装说明的关键词
+  RUST_TOOLCHAIN_MISSING_GUIDE:
+    "未检测到本机 Rust 工具链（rustc），请先在终端安装 rustup：curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh", // 收到 RUST_TOOLCHAIN_MISSING 错误时的友好安装引导提示
   SUGGESTION_ARIA_PREFIX: "填充示例需求：", // 快捷示例建议芯片按钮无障碍标签前缀
   REVIEW_PROGRESS_THINKING: 0.25, // Stage 1 构思版式阶段的进度条缩放比例
   REVIEW_PROGRESS_VERIFYING: 0.55, // Stage 2 离屏审校阶段的进度条缩放比例
@@ -81,6 +85,7 @@ export const ASSISTANT_THREAD_CONSTANTS = {
   COLLAPSED_BUSY_REQUEST_ID: "assistant-live", // 面板收起且助手仍在执行时复用状态胶囊的请求标识
   TOOL_SUMMARY_MAX_LENGTH: 28, // 单个工具胶囊内嵌摘要的最大展示字符数
   WALLPAPER_TOOL_NAME: "generate_and_apply_wallpaper", // 生成并替换壁纸原子工具名称标识
+  RUST_PLUGIN_TOOL_NAME: "design_rust_plugin_widget", // 编写并编译 Rust 插件原子工具名称标识
   TOOL_CHIP_ICON_SIZE_PX: 10, // 工具步骤胶囊内嵌线性语义图标尺寸像素值
   TOOL_COLLAPSE_MIN_COMPLETED: 2, // 已完成工具步骤默认收束为单枚轻胶囊的最小数量阈值
   TOOL_SUMMARY_CHECK_MARK: "✓", // 已完成工具步骤收束轻胶囊前置翡翠对勾符号
@@ -90,7 +95,7 @@ export const ASSISTANT_THREAD_CONSTANTS = {
   TOOL_SUMMARY_CARET_EXPANDED: "▴", // 工具步骤收束轻胶囊处于展开态时的收起指示箭头
 } as const;
 
-/** 13 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */
+/** 14 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */
 export const ASSISTANT_TOOL_LABELS: Readonly<Record<AssistantToolName, string>> = {
   list_widgets: "读取桌面组件", // 查询当前活跃与归档小组件清单
   get_widget_detail: "查看组件详情", // 读取单个小组件配置与源码细节
@@ -105,6 +110,7 @@ export const ASSISTANT_TOOL_LABELS: Readonly<Record<AssistantToolName, string>> 
   design_widget: "设计新组件", // 生成全新 Apple Liquid Glass 小组件
   beautify_or_edit_widget: "美化与微调", // 原地升级或微调目标小组件样式与功能
   generate_and_apply_wallpaper: "生成并替换壁纸", // 调用生图模型生成适配壁纸并安全替换桌面背景
+  design_rust_plugin_widget: "编写并编译 Rust 插件", // 编写、审计、编译 Rust 采集插件并生成绑定沙箱小组件
 } as const;
 
 /** 四阶段可视化审校圆点序号固定列表。 */

@@ -16,6 +16,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public internal(set) var llmGateway: LLMGateway?
     public internal(set) var visualVerifier: OffscreenVisualVerifier?
     public internal(set) var wallpaperManager: (any WallpaperManaging)?
+    public internal(set) var rustToolchainDetector: RustToolchainDetector?
+    public internal(set) var rustPluginCompiler: RustPluginCompiler?
+    public internal(set) var rustPluginHost: RustPluginHost?
+    public internal(set) var rustPluginGenerationService: RustPluginGenerationService?
     public internal(set) var widgetGenerationService: WidgetGenerationService?
     public internal(set) var desktopAgentService: DesktopAgentService?
     public internal(set) var contextBriefService: ContextBriefService?
@@ -66,6 +70,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         signalConsumerTask = nil
         teardownUpdateRuntime()
         teardownM3Runtime()
+        teardownPluginRuntime()
         let coordinator = collectorCoordinator
         Task {
             await coordinator?.stopAll()
@@ -96,10 +101,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             reuseITerm2Tabs: preferences.enableITerm2,
             reuseChromeTabs: preferences.enableChrome
         )
+        let pluginRuntime = buildRustPluginRuntime()
         let aiRuntime = buildAIRuntime(
             service: service,
             preferences: preferences.ai,
-            diagnosticsRecorder: diagnostics
+            diagnosticsRecorder: diagnostics,
+            pluginCompiler: pluginRuntime.compiler,
+            pluginHost: pluginRuntime.host
         )
         assembleShellAndStoreModules(
             service: service,
@@ -108,6 +116,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             guardChecker: guardChecker,
             executor: executor,
             aiRuntime: aiRuntime,
+            pluginRuntime: pluginRuntime,
             diagnostics: diagnostics,
             preferences: preferences
         )
@@ -135,6 +144,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         bindWindowAndHotKeyCallbacks()
         bindAISettingsCallbacks()
+        bindPluginSettingsCallbacks()
         bindM3Callbacks()
         bindStatusBarActions()
         bindUpdateCallbacks()
@@ -188,6 +198,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.settingsWindowController?.updateSensingPaused(paused)
             Task { [weak self] in
                 await self?.collectorCoordinator?.setPaused(paused)
+                await self?.rustPluginHost?.setPaused(paused)
             }
         }
         statusBarController?.onOpenSettings = { [weak self] in
@@ -226,6 +237,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController?.showInitialDesktop()
         webViewHost?.loadCanvas()
         startSignalConsumer()
+        startPluginRuntime()
         startM3Runtime(preferences: preferences)
         startUpdateRuntime()
         Task { [weak self] in
@@ -277,6 +289,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             service.updateWorkContext(bundleId: bundleId, appName: appName)
             service.recordActivity(source: CoreConstants.activitySourceApp, entityKey: bundleId, summary: appName)
             _ = service.pruneExpiredActivitiesIfNeeded()
+        case let .pluginSignalUpdated(signal):
+            let updated = service.updatePluginSignal(signal)
+            router.pushPluginSignalUpdated(updated)
+        case let .pluginStateChanged(payload):
+            syncPluginStateToStoreAndCanvas(
+                plugins: payload.plugins,
+                toolchain: payload.rustToolchain
+            )
         }
     }
 

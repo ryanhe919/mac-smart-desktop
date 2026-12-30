@@ -2,7 +2,7 @@
 import Foundation
 import SmartDesktopCore
 
-/// 枚举本地感知采集层向核心状态服务发布的六类标准化实时信号。
+/// 枚举本地感知采集层向核心状态服务发布的八类标准化实时信号与插件事件。
 public enum CollectorSignal: Sendable, Equatable {
     case projectsUpdated([ProjectSignalItem])
     case portsUpdated([DevPortSignalItem])
@@ -10,6 +10,8 @@ public enum CollectorSignal: Sendable, Equatable {
     case activeAppChanged(bundleId: String, appName: String)
     case iTermSessionsUpdated(paths: Set<String>)
     case chromeTabsUpdated([ChromeTabSignalItem])
+    case pluginSignalUpdated(PluginSignalData)
+    case pluginStateChanged(PluginStateChangedPayload)
 }
 
 /// 抽象所有后台本地感知采集器的统一生命周期与手动刷新协议。

@@ -17,6 +17,56 @@
       ],
       "description": "Closed allowlist of read-only local signal topics subscribable by widgets."
     },
+    "PluginId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+      "description": "Canonical lowercase identifier for a registered Rust plugin."
+    },
+    "PluginSignalTopic": {
+      "type": "string",
+      "minLength": 12,
+      "maxLength": 72,
+      "pattern": "^plugin\\.[a-z][a-z0-9_-]{1,31}\\.[a-z][a-z0-9_-]{1,31}$",
+      "description": "Dynamic read-only signal topic emitted by a Rust plugin using the 'plugin.<pluginId>.<metric>' namespace."
+    },
+    "PluginPermissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "readSystemMetrics",
+        "readFilesystemPaths",
+        "networkLocalhost",
+        "spawnSubprocess"
+      ],
+      "properties": {
+        "readSystemMetrics": {
+          "type": "boolean",
+          "description": "Whether the plugin declares reading local system telemetry (CPU, memory, disk, battery, thermal)."
+        },
+        "readFilesystemPaths": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "description": "Declared read-only local filesystem paths inspected by the plugin for static audit and user review."
+        },
+        "networkLocalhost": {
+          "type": "boolean",
+          "description": "Whether the plugin declares loopback-only localhost network access (127.0.0.1 / ::1)."
+        },
+        "spawnSubprocess": {
+          "type": "boolean",
+          "description": "Whether the plugin declares spawning allowlisted read-only local diagnostic utilities."
+        }
+      },
+      "description": "Declared capability footprint of a Rust plugin reviewed by RustCodeAuditor and displayed in the approval card."
+    },
     "ActionType": {
       "type": "string",
       "enum": [
@@ -39,6 +89,12 @@
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/SignalTopic" },
           "description": "Read-only signal topics this widget is authorized to receive."
+        },
+        "pluginSubscriptions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/PluginSignalTopic" },
+          "description": "Optional read-only Rust plugin signal topics (plugin.<pluginId>.<metric>) this widget is authorized to receive."
         },
         "actions": {
           "type": "array",

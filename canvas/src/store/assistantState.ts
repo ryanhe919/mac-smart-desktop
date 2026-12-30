@@ -69,12 +69,13 @@ interface AssistantRuntimeRef {
   setErrorMessage: Dispatch<SetStateAction<string | null>>;
 }
 
-/** 订阅 assistant.progress 实时推送并维护运行期工具步骤与思考文案。 */
+/** 订阅 assistant.progress 实时推送并维护运行期工具步骤、思考文案与工具链缺失错误提示。 */
 function useAssistantProgressSubscription(
   client: BridgeClient,
   sessionId: string,
   setLiveToolProgress: Dispatch<SetStateAction<readonly AssistantLiveToolStep[]>>,
   setLiveThinkingMessage: Dispatch<SetStateAction<string | null>>,
+  setErrorMessage: Dispatch<SetStateAction<string | null>>,
 ): void {
   useEffect(() => {
     return client.subscribe(BRIDGE_EVENT_TOPICS.ASSISTANT_PROGRESS, (payload) => {
@@ -87,11 +88,20 @@ function useAssistantProgressSubscription(
       }
       if (payload.phase === "ready" || payload.phase === "error") {
         setLiveThinkingMessage(null);
+        if (
+          payload.phase === "error" &&
+          payload.errorCode === STORE_CONSTANTS.RUST_TOOLCHAIN_MISSING_CODE
+        ) {
+          const hint = payload.message.toLowerCase().includes(STORE_CONSTANTS.RUSTUP_KEYWORD)
+            ? payload.message
+            : STORE_CONSTANTS.RUST_TOOLCHAIN_MISSING_GUIDE;
+          setErrorMessage(hint);
+        }
         return;
       }
       setLiveToolProgress((prev) => mergeLiveToolStep(prev, payload));
     });
-  }, [client, sessionId, setLiveToolProgress, setLiveThinkingMessage]);
+  }, [client, sessionId, setLiveToolProgress, setLiveThinkingMessage, setErrorMessage]);
 }
 
 /** 构造发送消息与处理涉锁确认卡的交互回调集合。 */
@@ -258,6 +268,7 @@ export function useAssistantSession(
     assistantSessionId,
     setLiveToolProgress,
     setLiveThinkingMessage,
+    setErrorMessage,
   );
 
   const nextMessageId = useCallback((): string => {

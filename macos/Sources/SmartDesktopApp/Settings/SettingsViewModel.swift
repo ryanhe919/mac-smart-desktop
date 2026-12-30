@@ -4,12 +4,13 @@ import Observation
 import SmartDesktopCore
 import SmartDesktopLLM
 
-/// 标识原生设置窗口左侧边栏支持切换的六大功能分页。
+/// 标识原生设置窗口左侧边栏支持切换的七大功能分页。
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case general
     case sensing
     case permissions
     case ai
+    case plugins
     case appearance
     case diagnostics
 
@@ -40,6 +41,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .sensing: SettingsText.tabTitles.sensing
         case .permissions: SettingsText.tabTitles.permissions
         case .ai: AppConstants.settingsTabAI
+        case .plugins: RustPluginSettingsText.tabTitle
         case .appearance: SettingsText.tabTitles.appearance
         case .diagnostics: AppConstants.settingsTabDiagnostics
         }
@@ -52,6 +54,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .sensing: SettingsText.tabSubtitles.sensing
         case .permissions: SettingsText.tabSubtitles.permissions
         case .ai: SettingsText.tabSubtitles.ai
+        case .plugins: RustPluginSettingsText.tabSubtitle
         case .appearance: SettingsText.tabSubtitles.appearance
         case .diagnostics: SettingsText.tabSubtitles.diagnostics
         }
@@ -64,6 +67,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .sensing: SettingsText.tabSymbols.sensing
         case .permissions: SettingsText.tabSymbols.permissions
         case .ai: SettingsText.tabSymbols.ai
+        case .plugins: RustPluginSettingsText.tabSymbol
         case .appearance: SettingsText.tabSymbols.appearance
         case .diagnostics: SettingsText.tabSymbols.diagnostics
         }
@@ -76,6 +80,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .sensing: SettingsBadgeGradient(SettingsColors.grads.sensing)
         case .permissions: SettingsBadgeGradient(SettingsColors.grads.perm)
         case .ai: SettingsBadgeGradient(SettingsColors.grads.ai)
+        case .plugins: SettingsBadgeGradient(RustPluginSettingsText.tabGradient)
         case .appearance: SettingsBadgeGradient(SettingsColors.grads.appear)
         case .diagnostics: SettingsBadgeGradient(SettingsColors.grads.diag)
         }
@@ -137,6 +142,12 @@ public final class SettingsViewModel {
     public var availableDisplays: [(id: UInt32, name: String)] = []
     public var updateStatus: AppUpdateStatus = .idle
     public var canSelfInstallUpdate: Bool = true
+    public var rustPlugins: [RustPluginSummary] = []
+    public var rustToolchain: RustToolchainStatus = .unavailable()
+    public var isScanningPlugins: Bool = false
+    public var pluginBusyId: String?
+    public var pluginNotice: String?
+    public var isInstallHintCopied: Bool = false
 
     public var onCommitPreferences: ((UserPreferences) -> Void)?
     public var onPickWorkspaceDirectories: (() -> Void)?
@@ -157,12 +168,18 @@ public final class SettingsViewModel {
     public var onInstallUpdate: (() -> Void)?
     public var onOpenReleasePage: (() -> Void)?
     public var onVersionSkipped: ((String) -> Void)?
+    public var onScanLocalPlugins: (() async -> (plugins: [RustPluginSummary], toolchain: RustToolchainStatus))?
+    public var onApprovePlugin: ((String) async throws -> RustPluginSummary)?
+    public var onSetPluginEnabled: ((String, Bool) async throws -> RustPluginSummary)?
+    public var onRemovePlugin: ((String) async throws -> Void)?
+    public var onOpenPluginsDirectory: (() -> Void)?
 
     let permissionService: any SystemPermissionProviding
     let launchAtLoginService: any LaunchAtLoginManaging
     let homeDirectoryPath: String
     var probedFolderStates: [SystemPermissionID: SystemPermissionState] = [:]
     var copyResetTask: Task<Void, Never>?
+    var installHintCopyResetTask: Task<Void, Never>?
 
     /// 使用初始主题、窗口模式、感知状态、偏好、密钥状态及可注入权限与登录项服务创建设置视图模型。
     public init(

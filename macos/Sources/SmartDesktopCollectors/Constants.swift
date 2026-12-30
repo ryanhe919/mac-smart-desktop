@@ -292,4 +292,53 @@ public enum CollectorsConstants {
         "part",
         "tmp",
     ] // 收件箱扫描忽略的未完成临时下载扩展名集合
+
+    public static let rustcBinaryName: String = "rustc" // 本机 Rust 编译器可执行文件名
+    public static let cargoBinaryName: String = "cargo" // 本机 Cargo 构建工具可执行文件名
+    public static let rustCargoRelativeBin: String = ".cargo/bin" // 用户主目录下 rustup 默认工具链相对路径
+    public static let rustToolchainSearchDirs: [String] = [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+    ] // macOS .app 环境下补充探测 Rust 工具链的标准系统目录
+    public static let rustToolchainVersionFlag: String = "--version" // 工具链只读探测使用的版本参数
+    public static let rustToolchainProbeTimeoutSeconds: TimeInterval = 5.0 // 探测 rustc/cargo 版本的超时秒数
+    public static let rustCompileTimeoutSeconds: TimeInterval = 30.0 // 单文件 rustc 编译超时保护秒数
+    public static let cargoCompileTimeoutSeconds: TimeInterval = 90.0 // 本地 Cargo 项目发布构建超时秒数
+    public static let rustcEditionFlag: String = "--edition" // rustc 指定 Rust 版本标志名
+    public static let rustcEditionValue: String = "2021" // 插件默认编译采用的 Rust 2021 版本
+    public static let rustcOptimizeFlag: String = "-O" // rustc 开启发布级优化标志
+    public static let rustcOutputFlag: String = "-o" // rustc 指定输出二进制路径标志
+    public static let cargoBuildSubcommand: String = "build" // Cargo 编译子命令名
+    public static let cargoReleaseFlag: String = "--release" // Cargo 发布优化构建标志
+    public static let cargoManifestPathFlag: String = "--manifest-path" // Cargo 指定清单文件路径标志
+    public static let pluginManifestFileName: String = "manifest.json" // 插件目录元数据清单文件名
+    public static let pluginSourceHashFileName: String = "source.sha256" // 插件审计源码哈希记录文件名
+    public static let pluginStateFileName: String = "plugin-state.json" // 插件授权与启停本地持久化状态文件名
+    public static let pluginSourceDirName: String = "src" // 插件目录存放 Rust 源码的子目录名
+    public static let pluginMainSourceFileName: String = "main.rs" // 单文件插件入口源码文件名
+    public static let pluginBinDirName: String = "bin" // 插件目录存放编译产物可执行文件的子目录名
+    public static let pluginCargoManifestFileName: String = "Cargo.toml" // Cargo 形态插件的包清单文件名
+    public static let pluginCargoTargetDirName: String = "target" // Cargo 构建默认产物根目录名
+    public static let pluginCargoReleaseDirName: String = "release" // Cargo 发布构建产物子目录名
+    public static let pluginTempBinarySuffix: String = ".tmp" // 编译产物原子替换前使用的临时后缀
+    public static let pluginRustFileExtension: String = "rs" // Rust 源码文件扩展名
+    public static let pluginExecutablePosixMode: Int = 0o755 // 编译产物二进制文件赋予的可执行权限位
+    public static let pluginMaxNDJSONLineBytes: Int = 65_536 // 插件标准输出单行 NDJSON 帧允许的最大字节上限
+    public static let pluginMaxRestartAttempts: Int = 3 // 插件子进程异常退出后指数退避自动重启的最大次数
+    public static let pluginRestartBaseDelaySeconds: TimeInterval = 1.0 // 插件崩溃指数退避重启的基础等待秒数
+    public static let pluginShutdownGraceSeconds: TimeInterval = 2.0 // 停止插件子进程发送 SIGTERM 后等待退出的宽限秒数
+    public static let pluginShutdownPollIntervalMs: UInt64 = 50 // 等待插件子进程退出时的短轮询间隔毫秒数
+    public static let pluginTokenBucketBurst: Double = 2.0 // 插件信号令牌桶允许的最大突发帧数容量
+    public static let pluginSHA256ByteHexFormat: String = "%02x" // SHA-256 单字节小写两位十六进制格式化模板
+    public static let pluginPathEnvironmentKey: String = "PATH" // 子进程可执行文件搜索路径环境变量键名
+    public static let pluginPathSeparator: String = ":" // POSIX PATH 环境变量分隔符
+    public static let pluginNewlineByte: UInt8 = 0x0A // NDJSON 行分隔换行符字节值
+    public static let pluginCarriageReturnByte: UInt8 = 0x0D // NDJSON 可选回车符字节值
+    public static let pluginIgnoredCargoExtensions: Set<String> = [
+        "d",
+        "rlib",
+        "rmeta",
+        "dylib",
+        "a",
+    ] // 查找 Cargo 发布二进制产物时跳过的非可执行扩展名集合
 }

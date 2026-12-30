@@ -93,9 +93,12 @@ public struct StateSnapshot: Codable, Sendable, Equatable {
     public var widgets: [WidgetInstance]
     public var archivedWidgets: [WidgetInstance]
     public var signals: SignalsMap
+    public var plugins: [RustPluginSummary]
+    public var pluginSignals: [String: PluginSignalData]
+    public var rustToolchain: RustToolchainStatus
     public var generatedAt: Int64
 
-    /// 使用网格、窗口模式、主题、规划器、组件与信号集合初始化全量快照。
+    /// 使用网格、窗口模式、主题、规划器、组件、信号与插件状态初始化全量快照。
     public init(
         grid: GridConfig,
         windowMode: WindowMode,
@@ -104,6 +107,9 @@ public struct StateSnapshot: Codable, Sendable, Equatable {
         widgets: [WidgetInstance],
         archivedWidgets: [WidgetInstance],
         signals: SignalsMap,
+        plugins: [RustPluginSummary] = [],
+        pluginSignals: [String: PluginSignalData] = [:],
+        rustToolchain: RustToolchainStatus = .unavailable(),
         generatedAt: Int64
     ) {
         self.grid = grid
@@ -113,6 +119,9 @@ public struct StateSnapshot: Codable, Sendable, Equatable {
         self.widgets = widgets
         self.archivedWidgets = archivedWidgets
         self.signals = signals
+        self.plugins = plugins
+        self.pluginSignals = pluginSignals
+        self.rustToolchain = rustToolchain
         self.generatedAt = generatedAt
     }
 }

@@ -56,7 +56,13 @@ public struct SandboxCodeAuditor: Sendable {
         }
         violations.append(contentsOf: checkForbiddenPatterns(in: html))
         violations.append(contentsOf: checkUndeclaredActions(in: html, allowed: Set(capabilities.actions)))
-        violations.append(contentsOf: checkUndeclaredSubscriptions(in: html, allowed: Set(capabilities.subscriptions)))
+        violations.append(
+            contentsOf: checkUndeclaredSubscriptions(
+                in: html,
+                allowed: Set(capabilities.subscriptions),
+                allowedPluginTopics: Set(capabilities.pluginSubscriptions ?? [])
+            )
+        )
 
         guard violations.isEmpty else {
             return SandboxAuditResult(passed: false, violations: violations, metadata: nil)
@@ -112,24 +118,35 @@ public struct SandboxCodeAuditor: Sendable {
         return found
     }
 
-    /// 校验脚本订阅的每一项只读主题均属于合法信号白名单且已声明在能力列表中。
-    private func checkUndeclaredSubscriptions(in html: String, allowed: Set<SignalTopic>) -> [SandboxAuditViolation] {
+    /// 校验脚本订阅的每一项只读内置主题或 Rust 插件主题均合法且已声明在能力列表中。
+    private func checkUndeclaredSubscriptions(
+        in html: String,
+        allowed: Set<SignalTopic>,
+        allowedPluginTopics: Set<String>
+    ) -> [SandboxAuditViolation] {
         let topics = Set(extractCaptureGroup(pattern: LLMConstants.sandboxSubscribeCallPattern, in: html)).sorted()
         var found: [SandboxAuditViolation] = []
         for rawTopic in topics {
-            guard let topic = SignalTopic(rawValue: rawTopic) else {
-                found.append(
-                    SandboxAuditViolation(
-                        rule: "unknown_subscription",
-                        message: "Subscription topic '\(rawTopic)' is not in allowed read-only signal topics"
-                    )
-                )
+            if let topic = SignalTopic(rawValue: rawTopic) {
+                if !allowed.contains(topic) {
+                    let message = "Topic '\(rawTopic)' is subscribed in sandboxHtml but missing from capabilities"
+                    found.append(SandboxAuditViolation(rule: "undeclared_subscription", message: message))
+                }
                 continue
             }
-            if !allowed.contains(topic) {
-                let message = "Topic '\(rawTopic)' is subscribed in sandboxHtml but missing from capabilities"
-                found.append(SandboxAuditViolation(rule: "undeclared_subscription", message: message))
+            if PluginSignalTopicValidator.isValidPluginSignalTopic(rawTopic) {
+                if !allowedPluginTopics.contains(rawTopic) {
+                    let message = "Plugin topic '\(rawTopic)' is subscribed in sandboxHtml but missing from pluginSubscriptions"
+                    found.append(SandboxAuditViolation(rule: "undeclared_plugin_subscription", message: message))
+                }
+                continue
             }
+            found.append(
+                SandboxAuditViolation(
+                    rule: "unknown_subscription",
+                    message: "Subscription topic '\(rawTopic)' is not in allowed read-only signal topics"
+                )
+            )
         }
         return found
     }

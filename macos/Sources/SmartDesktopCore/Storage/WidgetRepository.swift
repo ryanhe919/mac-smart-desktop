@@ -89,6 +89,7 @@ public struct WidgetRepository: Sendable {
             .integer(widget.createdAt),
             .integer(widget.updatedAt),
             .integer(widget.lastInteractedAt),
+            .optionalText(widget.pluginId),
         ]
     }
 
@@ -120,6 +121,7 @@ public struct WidgetRepository: Sendable {
             ),
             priorityScore: row.double(at: 11),
             userPrompt: row.string(at: 12),
+            pluginId: row.string(at: 21),
             capabilities: capabilities,
             state: state,
             version: row.int(at: 17),
@@ -177,7 +179,7 @@ public struct WidgetRepository: Sendable {
     id, title, render_mode, source, status, locked, size_hint,
     grid_x, grid_y, grid_w, grid_h, priority_score, user_prompt,
     capabilities_json, state_json, spec_json, sandbox_bundle,
-    version, created_at, updated_at, last_interacted_at
+    version, created_at, updated_at, last_interacted_at, plugin_id
     """
 
     private static let selectAllSQL = "SELECT \(selectColumns) FROM widgets ORDER BY created_at ASC, id ASC;"
@@ -187,7 +189,7 @@ public struct WidgetRepository: Sendable {
     private static let upsertSQL = """
     INSERT INTO widgets (
         \(selectColumns)
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
         title = excluded.title,
         render_mode = excluded.render_mode,
@@ -208,6 +210,7 @@ public struct WidgetRepository: Sendable {
         version = excluded.version,
         created_at = excluded.created_at,
         updated_at = excluded.updated_at,
-        last_interacted_at = excluded.last_interacted_at;
+        last_interacted_at = excluded.last_interacted_at,
+        plugin_id = excluded.plugin_id;
     """
 }

@@ -7,6 +7,11 @@ import re
 from typing import Any
 
 import constants
+from plugin_checks import (
+    build_plugin_negative_cases,
+    check_plugin_contract_refs,
+    validate_plugin_positive_cases,
+)
 from schema_validator import SchemaRegistry, validate_instance
 
 
@@ -221,6 +226,8 @@ def validate_negative_contracts(registry: SchemaRegistry, repo_root: Path) -> li
     ]
     cases.extend(build_assistant_negative_cases(registry, repo_root, fixture))
     cases.extend(build_canvas_command_negative_cases(registry, repo_root))
+    cases.extend(build_plugin_negative_cases(registry, repo_root, fixture))
+    errors.extend(validate_plugin_positive_cases(registry, repo_root, fixture))
     for label, schema, base_path, payload in cases:
         if not validate_instance(registry, schema, base_path, payload, label):
             errors.append(f"负例校验失效（本应拒绝却通过）: {label}")
@@ -313,6 +320,13 @@ def check_rpc_and_event_closure(registry: SchemaRegistry, repo_root: Path) -> li
     if any(re.match(topic_pattern, name) is None for name in declared_topics):
         errors.append("存在不满足 BridgeEvent.topic 正则的事件主题名")
     errors.extend(check_method_ref_links(methods_doc[constants.DEFS_KEY], events_doc[constants.DEFS_KEY]))
+    errors.extend(
+        check_plugin_contract_refs(
+            envelope_defs,
+            methods_doc[constants.DEFS_KEY],
+            events_doc[constants.DEFS_KEY],
+        )
+    )
     return errors
 
 
@@ -324,7 +338,7 @@ def check_assistant_contract_refs(methods_defs: dict[str, Any], events_defs: dic
     raw_tools = events_defs[constants.DEF_ASSISTANT_TOOL_NAME]["enum"]
     tool_set = set(raw_tools)
     if len(raw_tools) != len(tool_set) or tool_set != constants.EXPECTED_ASSISTANT_TOOLS:
-        errors.append(f"AssistantToolName 枚举集合与预期 13 工具不一致: {tool_set ^ constants.EXPECTED_ASSISTANT_TOOLS}")
+        errors.append(f"AssistantToolName 枚举集合与预期 14 工具不一致: {tool_set ^ constants.EXPECTED_ASSISTANT_TOOLS}")
     if tool_set & constants.FORBIDDEN_SHELL_ACTIONS:
         errors.append(f"AssistantToolName 违规包含 Shell 动作: {tool_set & constants.FORBIDDEN_SHELL_ACTIONS}")
     ref_checks = [
@@ -408,6 +422,7 @@ def check_canvas_command_consumer(repo_root: Path) -> list[str]:
     const_src = (repo_root / constants.CANVAS_BRIDGE_CONSTANTS_PATH).read_text(encoding="utf-8")
     val_src = (repo_root / constants.CANVAS_VALIDATORS_PATH).read_text(encoding="utf-8")
     state_src = (repo_root / constants.CANVAS_DESKTOP_STATE_PATH).read_text(encoding="utf-8")
+    sync_src = (repo_root / constants.CANVAS_BRIDGE_EVENT_SYNC_PATH).read_text(encoding="utf-8")
     if re.search(constants.TS_CANVAS_COMMAND_TOPIC_PATTERN, const_src) is None:
         errors.append("Canvas BRIDGE_EVENT_TOPICS 缺失 CANVAS_COMMAND: 'canvas.command'")
     block_match = re.search(constants.TS_CANVAS_COMMANDS_BLOCK_PATTERN, const_src, re.DOTALL)
@@ -423,6 +438,6 @@ def check_canvas_command_consumer(repo_root: Path) -> list[str]:
                 errors.append(f"Canvas useDesktopState.ts 未消费 CANVAS_COMMANDS.{key_name}（存在死枚举）")
     if re.search(constants.TS_VALIDATOR_DISPATCH_PATTERN, val_src, re.DOTALL) is None:
         errors.append("Canvas validators.ts 未在 parseBridgeEventByTopic 校验分发 canvas.command")
-    if re.search(constants.TS_STATE_SUBSCRIBE_PATTERN, state_src, re.DOTALL) is None:
-        errors.append("Canvas useDesktopState.ts 未订阅 BRIDGE_EVENT_TOPICS.CANVAS_COMMAND")
+    if re.search(constants.TS_STATE_SUBSCRIBE_PATTERN, state_src + "\n" + sync_src, re.DOTALL) is None:
+        errors.append("Canvas store 层未订阅 BRIDGE_EVENT_TOPICS.CANVAS_COMMAND")
     return errors

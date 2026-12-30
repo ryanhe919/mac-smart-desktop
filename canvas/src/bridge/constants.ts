@@ -1,6 +1,32 @@
-// 定义 Native 与 Web 桥接通信通道、RPC 方法、事件主题与日志缓冲常量。
+// 定义 Native 与 Web 桥接通信通道、RPC 方法、事件主题、插件契约与错误码常量。
+export {
+  MOCK_ASSISTANT_CLEANUP_KEYWORDS,
+  MOCK_ASSISTANT_CLOCK_KEYWORDS,
+  MOCK_ASSISTANT_CONFIRM_PHRASES,
+  MOCK_ASSISTANT_CREATE_KEYWORDS,
+  MOCK_ASSISTANT_INCLUDE_LOCKED_KEYWORDS,
+  MOCK_ASSISTANT_INSPECT_KEYWORDS,
+  MOCK_ASSISTANT_MESSAGES,
+  MOCK_ASSISTANT_MOVE_RESIZE_KEYWORDS,
+  MOCK_ASSISTANT_RESTORE_KEYWORDS,
+  MOCK_ASSISTANT_WALLPAPER_KEYWORDS,
+  MOCK_BENTO_TEMPLATE_SLOTS,
+  MOCK_COMPACT_SANDBOX_KEYWORDS,
+  MOCK_CORE_WIDGET_IDS,
+  MOCK_FULL_DESKTOP_KEYWORDS,
+  MOCK_LAYOUT_BEAUTIFY_KEYWORDS,
+  MOCK_LAYOUT_PRUNE_KEYWORDS,
+  MOCK_NOTE_KEYWORDS,
+  MOCK_PLUGIN_SAMPLE_CONSTANTS,
+  MOCK_RUST_PLUGIN_KEYWORDS,
+  MOCK_SANDBOX_KEYWORDS,
+  MOCK_THEME_DEFAULTS,
+  MOCK_WALLPAPER_DARK_KEYWORDS,
+  MOCK_WALLPAPER_LIGHT_KEYWORDS,
+  MOCK_WALLPAPER_TONE_LABELS,
+} from "./mock/constants";
 
-/** Bridge 通道标识、超时阈值与日志缓冲核心常量集合。 */
+/** Bridge 通道标识、超时阈值、插件正则与日志缓冲核心常量集合。 */
 export const BRIDGE_CONSTANTS = {
   NATIVE_MESSAGE_HANDLER_NAME: "smartDesktop", // WKWebView 原生脚本消息处理器通道名称
   GLOBAL_BRIDGE_RECEIVER_KEY: "__SD_BRIDGE__", // 原生向 Web 推送封包的全局回调对象键名
@@ -16,14 +42,27 @@ export const BRIDGE_CONSTANTS = {
   LOGGER_SCOPE_VALIDATOR: "bridge.validator", // 入站协议边界校验日志作用域标识
   HEX_COLOR_PATTERN: /^#[0-9A-Fa-f]{6}$/, // 6 位十六进制 sRGB 颜色校验正则
   HTTP_URL_PATTERN: /^https?:\/\/.+/, // 允许在浏览器打开的 HTTP 或 HTTPS 地址校验正则
-  SHA256_HEX_PATTERN: /^[a-f0-9]{64}$/, // 沙箱微组件内容 SHA-256 64 位小写十六进制哈希校验正则
+  SHA256_HEX_PATTERN: /^[a-f0-9]{64}$/, // 沙箱与插件源码 SHA-256 64 位小写十六进制哈希校验正则
+  PLUGIN_ID_PATTERN: /^[a-z][a-z0-9_-]{1,31}$/, // Rust 插件小写标识符校验正则
+  PLUGIN_SIGNAL_TOPIC_PATTERN: /^plugin\.[a-z][a-z0-9_-]{1,31}\.[a-z][a-z0-9_-]{1,31}$/, // Rust 插件信号主题校验正则
   SANDBOX_BUNDLE_VERSION: 1, // 沙箱微组件元数据契约版本号
   SANDBOX_CSP_PROFILE: "strict_no_network", // 沙箱微组件零网络 CSP 配置档案名称
   MAX_ID_LENGTH: 128, // 协议标识符最大字符长度上限
   MAX_PROMPT_LENGTH: 1000, // 用户提交自然语言小组件需求的最大字符长度上限
   MAX_CORNER_RADIUS_PX: 9999, // 热区圆角值最大允许像素上限
   MAX_URL_LENGTH: 2048, // 安全动作 URL 参数最大字符长度上限
-  MAX_COPY_TEXT_LENGTH: 16384, // 剪贴板写入动作文本最大字符长度上限
+  MAX_COPY_TEXT_LENGTH: 16384, // 剪贴板写入动作文本与源码预览最大字符长度上限
+  MAX_PLUGIN_VERSION_LENGTH: 32, // Rust 插件语义化版本号最大字符长度上限
+  MAX_PLUGIN_PATH_LENGTH: 512, // Rust 插件只读路径或工具链路径最大字符长度上限
+  MAX_PLUGIN_FS_PATHS: 16, // Rust 插件声明只读路径数组最大条目数上限
+  MAX_PLUGIN_ERROR_LENGTH: 500, // Rust 插件脱敏诊断错误信息最大字符长度上限
+  MIN_PLUGIN_INTERVAL_MS: 500, // Rust 插件允许的最小采样间隔毫秒数
+  MAX_PLUGIN_INTERVAL_MS: 3_600_000, // Rust 插件允许的最大采样间隔毫秒数
+  PLUGIN_INSTALL_HINT: "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh", // 未安装 Rust 工具链时的非侵入安装命令指引
+  MOCK_PLUGIN_DEFAULT_INTERVAL_MS: 2000, // Mock 生成 Rust 插件默认采样间隔毫秒数
+  MOCK_PLUGIN_WIDGET_PREFIX: "w-rust-plugin-", // Mock 生成绑定 Rust 插件沙箱组件的编号前缀
+  MOCK_PLUGIN_ID_PREFIX: "sys-monitor-", // Mock 生成 Rust 插件默认标识符前缀
+  MOCK_PLUGIN_SCORE: 94, // Mock 对话助手生成 Rust 插件小组件的确定性视觉评分
   MAX_MOCK_ACTION_HISTORY: 100, // Mock 模式最多保留的安全动作历史记录条数
   SIZE_S_GRID_W: 2, // 小尺寸预设对应的网格宽度单元数
   SIZE_S_GRID_H: 2, // 小尺寸预设对应的网格高度单元数
@@ -51,7 +90,7 @@ export const BRIDGE_CONSTANTS = {
   MAX_ASSISTANT_SUMMARY_LENGTH: 200, // 工具摘要与实时进度消息最大字符长度上限
   MAX_ASSISTANT_REPLY_LENGTH: 2000, // 对话助手单轮自然语言回复最大字符长度上限
   MAX_ASSISTANT_UNDO_REPLY_LENGTH: 240, // 撤销回滚与锁定确认提示文本最大字符长度上限
-  MAX_WIDGET_TITLE_LENGTH: 80, // 锁定确认卡中单个小组件标题最大字符长度上限
+  MAX_WIDGET_TITLE_LENGTH: 80, // 锁定确认卡与插件名称最大字符长度上限
   MAX_ASSISTANT_STEP_INDEX: 20, // 单轮助手进度事件允许的最大步骤索引上限
   MAX_VISUAL_SCORE: 100, // 可视化美学评分百分制满分上限
   MOCK_ASSISTANT_MAX_CHECKPOINTS: 10, // Mock 对话助手单会话最多保留的可撤销轮次检查点数量
@@ -93,6 +132,11 @@ export const BRIDGE_METHODS = {
   ASSISTANT_SEND_MESSAGE: "assistant.sendMessage", // 向对话式桌面助手发送一轮自然语言消息或确认指令
   ASSISTANT_UNDO_TURN: "assistant.undoTurn", // 撤销对话助手最近或指定轮次的桌面变更检查点
   ASSISTANT_RESET_SESSION: "assistant.resetSession", // 重置对话助手会话上下文、确认态与撤销栈
+  PLUGIN_LIST: "plugin.list", // 查询全部已注册 Rust 插件列表与本机工具链探测状态
+  PLUGIN_APPROVE: "plugin.approve", // 批准指定 Rust 插件并启动后台子进程采集信号
+  PLUGIN_SET_ENABLED: "plugin.setEnabled", // 启用或停用指定已批准 Rust 插件子进程
+  PLUGIN_REMOVE: "plugin.remove", // 移除指定 Rust 插件及其关联产物与桌面绑定组件
+  PLUGIN_SCAN_LOCAL: "plugin.scanLocal", // 重新扫描本地 Plugins 目录并刷新工具链状态
 } as const;
 
 /** Native 推送至 Web 的全部标准事件主题名常量表。 */
@@ -104,6 +148,8 @@ export const BRIDGE_EVENT_TOPICS = {
   THEME_UPDATED: "theme.updated", // 系统外观、壁纸感知与无障碍状态事件主题
   ASSISTANT_PROGRESS: "assistant.progress", // 对话式桌面助手执行步骤的实时进度事件主题
   CANVAS_COMMAND: "canvas.command", // 原生菜单栏向画布下发打开抽屉或进入编辑态命令的事件主题
+  PLUGIN_SIGNAL_UPDATED: "plugin.signalUpdated", // 已批准 Rust 插件实时输出的单帧信号更新事件主题
+  PLUGIN_STATE_CHANGED: "plugin.stateChanged", // Rust 插件状态列表或工具链探测结果变更事件主题
 } as const;
 
 /** 跨端共享的机器可读领域错误码白名单列表。 */
@@ -118,8 +164,12 @@ export const BRIDGE_ERROR_CODES = [
   "ACTION_FAILED",
   "LLM_UNAVAILABLE",
   "LLM_INVALID_OUTPUT",
+  "RUST_TOOLCHAIN_MISSING",
+  "PLUGIN_COMPILE_FAILED",
+  "PLUGIN_AUDIT_FAILED",
+  "PLUGIN_NOT_FOUND",
   "INTERNAL_ERROR",
-] as const; // 与 bridge-envelope.schema.json 对齐的全部错误码集合
+] as const; // 与 bridge-envelope.schema.json 对齐的全部 15 项错误码集合
 
 /** 只读本地信号主题白名单列表。 */
 export const SIGNAL_TOPICS = [
@@ -164,7 +214,25 @@ export const PLANNER_STATES = ["idle", "thinking", "generating", "ready", "error
 /** 合法原生玻璃背板风格枚举值列表。 */
 export const HIT_REGION_GLASS_STYLES = ["clear", "regular", "none"] as const; // 与 methods.schema.json 对齐的热区原生玻璃样式集合
 
-/** 对话式桌面助手可调用的 13 个正交原子工具名称白名单列表。 */
+/** Rust 插件支持的构建形态枚举值列表。 */
+export const PLUGIN_BUILD_KINDS = ["rustc_single", "cargo"] as const; // 与 events.schema.json 对齐的插件构建形态集合
+
+/** Rust 插件支持的来源分类枚举值列表。 */
+export const PLUGIN_SOURCES = ["ai_generated", "local"] as const; // 与 events.schema.json 对齐的插件来源分类集合
+
+/** Rust 插件授权门禁状态枚举值列表。 */
+export const PLUGIN_APPROVAL_STATES = ["pending", "approved", "rejected"] as const; // 与 events.schema.json 对齐的插件授权态集合
+
+/** Rust 插件运行生命周期状态枚举值列表。 */
+export const PLUGIN_RUNTIME_STATUSES = [
+  "pending_approval",
+  "running",
+  "stopped",
+  "compile_error",
+  "runtime_error",
+] as const; // 与 events.schema.json 对齐的插件运行状态集合
+
+/** 对话式桌面助手可调用的 14 个正交原子工具名称白名单列表。 */
 export const ASSISTANT_TOOL_NAMES = [
   "list_widgets",
   "get_widget_detail",
@@ -179,7 +247,8 @@ export const ASSISTANT_TOOL_NAMES = [
   "design_widget",
   "beautify_or_edit_widget",
   "generate_and_apply_wallpaper",
-] as const; // 与 events.schema.json 对齐的 13 项桌面助手原子工具集合
+  "design_rust_plugin_widget",
+] as const; // 与 events.schema.json 对齐的 14 项桌面助手原子工具集合
 
 /** 对话式桌面助手实时进度事件执行阶段白名单列表。 */
 export const ASSISTANT_PROGRESS_PHASES = [
@@ -218,219 +287,5 @@ export const BRIDGE_ERROR_MESSAGES = {
   INVALID_FIXTURE: "桌面初始夹具数据未通过 StateSnapshot 契约校验", // 测试夹具与协议不匹配时的错误说明
   INVALID_SESSION_ID: "会话标识不能为空且长度不能超过 128 字符", // 对话助手 sessionId 非法时的参数校验错误说明
   NO_UNDO_CHECKPOINT: "当前会话暂无可撤销的桌面变更记录", // 撤销栈为空或目标轮次不存在时的错误说明
-} as const;
-
-/** Mock 对话助手在各类场景下使用的进度与回复文案常量集合。 */
-export const MOCK_ASSISTANT_MESSAGES = {
-  THINKING: "正在分析桌面组件与用户意图…", // 助手每轮开始思考时的实时进度文案
-  LISTING_WIDGETS: "读取当前桌面活跃组件清单…", // 调用 list_widgets 时的实时进度文案
-  CAPTURING_DESKTOP: "截取整桌画布并评估排版美学…", // 调用 capture_desktop_snapshot 时的实时进度文案
-  CAPTURING_WIDGET: "对新建或调整后的组件执行视觉自检…", // 调用 capture_widget_snapshot 时的实时进度文案
-  ARCHIVING_UNLOCKED: "正在收纳未锁定多余组件至历史抽屉…", // 收纳未锁定多余组件时的实时进度文案
-  ARCHIVING_CONFIRMED: "正在按确认指令收纳已锁定组件…", // 确认后收纳已锁定组件时的实时进度文案
-  ARRANGING_LAYOUT: "正在按 4-4-4 Bento 规则重排桌面布局…", // 整理桌面布局时的实时进度文案
-  DESIGNING_CLOCK: "正在设计 Apple Liquid Glass 极简模拟时钟…", // 新建模拟时钟时的实时进度文案
-  DESIGNING_WIDGET: "正在设计新的液态玻璃小组件…", // 新建自定义小组件时的实时进度文案
-  EDITING_WIDGET: "正在原地美化并微调目标小组件…", // 原地美化目标小组件时的实时进度文案
-  MOVING_WIDGET: "正在调整目标小组件的网格位置与尺寸…", // 移动或缩放单个小组件时的实时进度文案
-  LOCKING_WIDGET: "正在更新目标小组件的锁定状态…", // 切换目标小组件锁定状态时的实时进度文案
-  RESTORING_WIDGET: "正在从历史抽屉恢复小组件…", // 恢复已归档小组件时的实时进度文案
-  GENERATING_WALLPAPER: "正在调用生图模型生成适配壁纸并替换背景…", // 调用 generate_and_apply_wallpaper 时的实时进度文案
-  WALLPAPER_CAPTURE_SUMMARY: "已检视壁纸与玻璃对比度", // 壁纸替换场景完成离屏截图后的工具摘要文案
-  UNDO_REPLY: "已撤销上一轮桌面调整，恢复至变更前状态。", // 成功执行 assistant.undoTurn 后返回的提示文案
-  KEEP_ONLY_CLOCK_SUMMARY: "已保留现有时钟组件，未重复新建。", // 桌面已存在时钟时去重提示片段
-  LOCKED_CONFIRM_ARCHIVE_PREFIX: "以下已锁定组件默认受保护未自动收纳：", // 涉锁收纳二次确认卡提示前缀
-  LOCKED_CONFIRM_ARCHIVE_SUFFIX: "。是否确认一并收纳至历史抽屉？", // 涉锁收纳二次确认卡提示后缀
-  LOCKED_CONFIRM_MOVE_PREFIX: "目标组件处于锁定保护状态：", // 涉锁移动缩放二次确认卡提示前缀
-  LOCKED_CONFIRM_MOVE_SUFFIX: "。是否确认调整其位置或尺寸？", // 涉锁移动缩放二次确认卡提示后缀
-  LOCKED_CONFIRM_LAYOUT_PREFIX: "以下已锁定锚点默认保持原位：", // 涉锁布局重排二次确认卡提示前缀
-  LOCKED_CONFIRM_LAYOUT_SUFFIX: "。是否确认将其一并纳入 4-4-4 重排？", // 涉锁布局重排二次确认卡提示后缀
-} as const;
-
-/** Mock 对话助手识别用户确认涉锁操作的中文短语集合。 */
-export const MOCK_ASSISTANT_CONFIRM_PHRASES = [
-  "确认",
-  "确定",
-  "确认一并处理",
-  "一并处理",
-  "是的",
-  "好的",
-  "好",
-  "继续",
-] as const; // 当会话存在待确认涉锁操作时命中即触发确认执行
-
-/** Mock 对话助手识别清理或仅保留特定组件意图的关键词集合。 */
-export const MOCK_ASSISTANT_CLEANUP_KEYWORDS = [
-  "移除",
-  "清理",
-  "只保留",
-  "仅保留",
-  "多余",
-  "清空",
-  "删掉其余",
-  "去掉其余",
-] as const; // 命中清理或只保留语义时路由至收纳多余组件流程
-
-/** Mock 对话助手识别只读检查与排版诊断意图的关键词集合。 */
-export const MOCK_ASSISTANT_INSPECT_KEYWORDS = [
-  "检查",
-  "诊断",
-  "有哪些",
-  "列出",
-  "看看桌面",
-  "覆盖率",
-  "评估",
-] as const; // 命中只读检查意图时仅执行只读采集工具且零改动桌面
-
-/** Mock 对话助手识别模拟时钟或表盘需求的关键词集合。 */
-export const MOCK_ASSISTANT_CLOCK_KEYWORDS = ["时钟", "表盘", "clock"] as const; // 命中时钟关键词时优先匹配现有时钟或生成模拟时钟沙箱组件
-
-/** Mock 对话助手识别单组件移动或缩放意图的关键词集合。 */
-export const MOCK_ASSISTANT_MOVE_RESIZE_KEYWORDS = [
-  "移动",
-  "移到",
-  "放到",
-  "放大",
-  "缩小",
-  "调大",
-  "调小",
-  "改大",
-  "改小",
-  "加宽",
-  "拉高",
-] as const; // 命中位置或尺寸调整词时路由至单组件 move_resize_widgets 流程
-
-/** Mock 对话助手识别显式要求一并调整已锁定组件的关键词集合。 */
-export const MOCK_ASSISTANT_INCLUDE_LOCKED_KEYWORDS = [
-  "含锁定",
-  "包括锁定",
-  "连同锁定",
-  "强制重排",
-] as const; // 显式要求包含已锁定组件重排时触发涉锁二次确认
-
-/** Mock 对话助手识别恢复历史归档组件意图的关键词集合。 */
-export const MOCK_ASSISTANT_RESTORE_KEYWORDS = ["恢复", "找回", "放回桌面"] as const; // 命中恢复关键词时从历史抽屉恢复小组件
-
-/** Mock 对话助手识别新建小组件意图的动词关键词集合。 */
-export const MOCK_ASSISTANT_CREATE_KEYWORDS = [
-  "设计",
-  "做一个",
-  "新建",
-  "创建",
-  "建一个",
-  "生成",
-  "添加",
-] as const; // 命中新建动词时路由至 design_widget 流程
-
-/** Mock 决定生成隔离沙箱微组件的中文关键词集合。 */
-export const MOCK_SANDBOX_KEYWORDS = [
-  "倒计时",
-  "计时",
-  "热力图",
-  "自定义",
-  "沙箱",
-  "监控",
-  "图表",
-] as const; // 命中任意关键词时 Mock 确定性生成沙箱微组件
-
-/** Mock 决定生成紧凑小尺寸沙箱组件的计时类关键词集合。 */
-export const MOCK_COMPACT_SANDBOX_KEYWORDS = ["倒计时", "计时"] as const; // 命中计时关键词时分配 S 档 2x2 网格尺寸
-
-/** Mock 决定生成速记便签 Schema 组件的中文关键词集合。 */
-export const MOCK_NOTE_KEYWORDS = ["便签", "便利贴", "备忘", "速记", "笔记"] as const; // 命中任意关键词时 Mock 确定性生成 quick_note 组件
-
-/** Mock 识别整桌 AI 美化与 Bento 重排意图的关键词集合。 */
-export const MOCK_LAYOUT_BEAUTIFY_KEYWORDS = [
-  "美化",
-  "整理布局",
-  "重新排布",
-  "重排",
-  "排版",
-  "排布",
-  "bento",
-  "移除多余",
-  "清理小组件",
-  "清理桌面",
-  "删除多余",
-  "去掉重复",
-  "精简桌面",
-  "精简小组件",
-  "收纳多余",
-] as const; // 命中任意关键词且未指定单组件目标时 Mock 路由至 4-4-4 Bento 美化闭环
-
-/** Mock 识别需顺带清理收纳多余未锁定小组件的关键词集合。 */
-export const MOCK_LAYOUT_PRUNE_KEYWORDS = [
-  "移除",
-  "清理",
-  "删除",
-  "精简",
-  "去掉重复",
-  "收纳",
-] as const; // 命中任意关键词且存在超额未锁定自定义组件时先收纳多余组件再整理布局
-
-/** Mock 桌面内置的 5 张核心小组件固定标识符集合。 */
-export const MOCK_CORE_WIDGET_IDS = [
-  "w-project-pods",
-  "w-dev-ports",
-  "w-context-brief",
-  "w-inbox-dock",
-  "w-quick-note",
-] as const; // 与共享夹具对齐的 5 张核心小组件标识，清理多余组件时默认保留
-
-/** Mock 识别需解锁并全桌重排所有活跃组件（含已锁定锚点）的关键词集合。 */
-export const MOCK_FULL_DESKTOP_KEYWORDS = [
-  "整个桌面",
-  "全部",
-  "所有",
-  "整体",
-  "全部重排",
-  "全桌",
-  "all widgets",
-  "entire desktop",
-  "whole desktop",
-  "rearrange all",
-] as const; // 与原生 fullDesktopMoveLockedKeywords 对齐，命中或全员锁定时触发全桌 AI 放置并解锁
-
-/** 五大内置模板在 12x8 网格中的 4-4-4 黄金 Bento 基准坐标表。 */
-export const MOCK_BENTO_TEMPLATE_SLOTS = {
-  project_pods: { x: 0, y: 0, w: 4, h: 3 }, // 左轨主卡活跃项目舱黄金坐标
-  context_brief: { x: 0, y: 3, w: 4, h: 2 }, // 左轨无缝衔接上下文简报黄金坐标
-  dev_ports: { x: 8, y: 0, w: 4, h: 2 }, // 右轨顶部宽卡本地服务雷达黄金坐标
-  inbox_dock: { x: 8, y: 2, w: 2, h: 2 }, // 右轨左半双联方砖最近文件黄金坐标
-  quick_note: { x: 10, y: 2, w: 2, h: 2 }, // 右轨右半双联方砖快捷便签黄金坐标
-} as const;
-
-/** Mock 对话助手识别生成或替换适配桌面壁纸意图的关键词集合。 */
-export const MOCK_ASSISTANT_WALLPAPER_KEYWORDS = [
-  "壁纸",
-  "桌面背景",
-  "背景图",
-  "换背景",
-  "更换背景",
-  "背景不搭",
-  "wallpaper",
-] as const; // 命中壁纸或桌面背景替换关键词时路由至 generate_and_apply_wallpaper 场景
-
-/** Mock 壁纸生成识别深色或暗色视觉偏好的关键词集合。 */
-export const MOCK_WALLPAPER_DARK_KEYWORDS = ["暗色", "深色", "深邃", "夜景", "dark"] as const; // 命中暗色关键词时生成深色低反光玻璃适配壁纸
-
-/** Mock 壁纸生成识别浅色或明亮视觉偏好的关键词集合。 */
-export const MOCK_WALLPAPER_LIGHT_KEYWORDS = ["浅色", "亮色", "明亮", "暖浅", "light"] as const; // 命中浅色关键词时生成柔和浅色玻璃适配壁纸
-
-/** Mock 壁纸色调标识对应的中文展示标签映射表。 */
-export const MOCK_WALLPAPER_TONE_LABELS: Readonly<Record<"dark" | "light" | "vibrant", string>> = {
-  dark: "深色低噪玻璃", // 深色壁纸色调中文描述
-  light: "柔和浅色玻璃", // 浅色壁纸色调中文描述
-  vibrant: "低饱和渐变玻璃", // 高彩渐变壁纸色调中文描述
-} as const;
-
-/** Mock 预览切换外观与壁纸色调时的确定性基准参数。 */
-export const MOCK_THEME_DEFAULTS = {
-  DARK_ACCENT_COLOR: "#409CFF", // Mock 切换暗色外观时的默认系统强调色
-  LIGHT_ACCENT_COLOR: "#0062CC", // Mock 切换亮色外观时的默认系统强调色
-  LUMINANCE_DARK: 0.22, // Mock 切换深色壁纸时的默认相对亮度
-  LUMINANCE_DARK_GENERATED: 0.16, // Mock 自动生成深色适配壁纸时的低反光相对亮度
-  LUMINANCE_LIGHT: 0.82, // Mock 切换浅色壁纸时的默认相对亮度
-  LUMINANCE_LIGHT_GENERATED: 0.78, // Mock 自动生成浅色适配壁纸时的柔和相对亮度
-  LUMINANCE_VIBRANT: 0.48, // Mock 切换高彩壁纸时的默认相对亮度
+  PLUGIN_NOT_FOUND: "未找到对应标识的 Rust 插件", // 目标 Rust 插件不存在时的领域错误说明
 } as const;

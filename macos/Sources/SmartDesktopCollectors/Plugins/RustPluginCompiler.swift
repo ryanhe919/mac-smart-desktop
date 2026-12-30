@@ -1,0 +1,328 @@
+// 负责单文件 rustc 与本地 Cargo 插件的源码哈希计算、安全编译落盘与脱敏诊断报错。
+import CryptoKit
+import Foundation
+import SmartDesktopCore
+
+/// 实现 RustPluginCompiling 协议的本地 Rust 插件编译器与源码完整性校验器。
+public struct RustPluginCompiler: RustPluginCompiling, Sendable {
+    public let pluginsDirectoryURL: URL
+    private let detector: RustToolchainDetector
+    private let processRunner: any ProcessRunnerProtocol
+    private let fileSystem: any FileSystemProtocol
+    private let homeDirectoryPath: String
+
+    /// 使用插件根目录、工具链探测器、进程执行器与文件系统初始化插件编译器。
+    public init(
+        pluginsDirectoryURL: URL = Self.defaultPluginsDirectoryURL(),
+        detector: RustToolchainDetector = RustToolchainDetector(),
+        processRunner: any ProcessRunnerProtocol = LocalProcessRunner(),
+        fileSystem: any FileSystemProtocol = LocalFileSystem(),
+        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path
+    ) {
+        self.pluginsDirectoryURL = pluginsDirectoryURL
+        self.detector = detector
+        self.processRunner = processRunner
+        self.fileSystem = fileSystem
+        self.homeDirectoryPath = homeDirectoryPath
+    }
+
+    /// 返回生产默认插件根目录 ~/Library/Application Support/SmartDesktop/Plugins。
+    public static func defaultPluginsDirectoryURL() -> URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+        return appSupport
+            .appendingPathComponent(CoreConstants.applicationSupportDirectoryName, isDirectory: true)
+            .appendingPathComponent(CoreConstants.pluginsDirectoryName, isDirectory: true)
+    }
+
+    /// 只读探测本机 Rust 编译器与 Cargo 工具链状态。
+    public func detectToolchain() async -> RustToolchainStatus {
+        await detector.detect()
+    }
+
+    /// 校验插件清单、写入源码并调用 rustc 或 cargo 编译产出原子可执行二进制与哈希文件。
+    public func compile(_ request: RustPluginCompileRequest) async throws -> RustPluginCompileOutput {
+        try validateManifest(request.manifest)
+        let toolchain = await detector.detect()
+        let pluginDir = pluginsDirectoryURL.appendingPathComponent(request.manifest.id, isDirectory: true)
+        let srcDir = pluginDir.appendingPathComponent(CollectorsConstants.pluginSourceDirName, isDirectory: true)
+        let binDir = pluginDir.appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
+        try fileSystem.createDirectory(at: srcDir)
+        try fileSystem.createDirectory(at: binDir)
+
+        let binaryURL = binDir.appendingPathComponent(request.manifest.id, isDirectory: false)
+        switch request.manifest.buildKind {
+        case .rustcSingle:
+            try await compileSingleFile(
+                request: request,
+                toolchain: toolchain,
+                pluginDir: pluginDir,
+                srcDir: srcDir,
+                binaryURL: binaryURL
+            )
+        case .cargo:
+            try await compileCargoProject(
+                request: request,
+                toolchain: toolchain,
+                pluginDir: pluginDir,
+                binaryURL: binaryURL
+            )
+        }
+        let sourceHash = try Self.computeSourceHash(pluginDir: pluginDir, buildKind: request.manifest.buildKind)
+        try writeManifestAndHash(manifest: request.manifest, sourceHash: sourceHash, pluginDir: pluginDir)
+        let preview = Self.readSourcePreview(pluginDir: pluginDir)
+        return RustPluginCompileOutput(
+            manifest: request.manifest,
+            sourceHash: sourceHash,
+            binaryURL: binaryURL,
+            sourcePreview: preview
+        )
+    }
+
+    /// 确定性计算指定插件目录对应构建形态的源码 SHA-256 小写十六进制摘要。
+    public static func computeSourceHash(pluginDir: URL, buildKind: PluginBuildKind) throws -> String {
+        switch buildKind {
+        case .rustcSingle:
+            let mainFile = pluginDir
+                .appendingPathComponent(CollectorsConstants.pluginSourceDirName, isDirectory: true)
+                .appendingPathComponent(CollectorsConstants.pluginMainSourceFileName, isDirectory: false)
+            let data = try Data(contentsOf: mainFile)
+            return sha256Hex(of: data)
+        case .cargo:
+            var hasher = SHA256()
+            let files = try collectCargoSourceFiles(in: pluginDir)
+            guard !files.isEmpty else {
+                throw SmartDesktopError.pluginCompileFailed("Cargo 插件目录缺少 Cargo.toml 或 src/*.rs 源码文件")
+            }
+            for relativePath in files {
+                let fileURL = pluginDir.appendingPathComponent(relativePath, isDirectory: false)
+                let fileData = try Data(contentsOf: fileURL)
+                hasher.update(data: Data(relativePath.utf8))
+                hasher.update(data: Data([0]))
+                hasher.update(data: fileData)
+                hasher.update(data: Data([0]))
+            }
+            let digest = hasher.finalize()
+            return digest.map { String(format: CollectorsConstants.pluginSHA256ByteHexFormat, $0) }.joined()
+        }
+    }
+
+    /// 读取截断后的入口源码预览文本供画布待授权审查面板展示。
+    public static func readSourcePreview(pluginDir: URL) -> String? {
+        let mainFile = pluginDir
+            .appendingPathComponent(CollectorsConstants.pluginSourceDirName, isDirectory: true)
+            .appendingPathComponent(CollectorsConstants.pluginMainSourceFileName, isDirectory: false)
+        guard let raw = try? String(contentsOf: mainFile, encoding: .utf8) else {
+            return nil
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return nil
+        }
+        return String(raw.prefix(CoreConstants.pluginMaxSourcePreviewLength))
+    }
+
+    /// 脱敏用户主目录路径并将编译器错误输出裁剪至协议 500 字符上限。
+    public static func sanitizeCompilerError(_ raw: String, homeDirectoryPath: String) -> String {
+        let replaced = homeDirectoryPath.isEmpty
+            ? raw
+            : raw.replacingOccurrences(of: homeDirectoryPath, with: "~")
+        let trimmed = replaced.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return "Rust 编译失败，请检查源码语法与类型定义"
+        }
+        return String(trimmed.prefix(CoreConstants.pluginMaxLastErrorLength))
+    }
+
+    /// 校验插件清单的标识格式、声明主题前缀与采样间隔合法性。
+    private func validateManifest(_ manifest: RustPluginManifest) throws {
+        guard PluginSignalTopicValidator.isValidPluginId(manifest.id) else {
+            throw SmartDesktopError.invalidParams("Invalid Rust pluginId '\(manifest.id)'")
+        }
+        guard !manifest.topics.isEmpty else {
+            throw SmartDesktopError.invalidParams("Rust plugin manifest requires at least one topic")
+        }
+        for topic in manifest.topics {
+            guard PluginSignalTopicValidator.isTopic(topic, ownedBy: manifest.id) else {
+                throw SmartDesktopError.invalidParams("Plugin topic '\(topic)' must start with 'plugin.\(manifest.id).'")
+            }
+        }
+    }
+
+    /// 写入单文件 main.rs 并调用 rustc --edition 2021 -O 原子编译产出可执行文件。
+    private func compileSingleFile(
+        request: RustPluginCompileRequest,
+        toolchain: RustToolchainStatus,
+        pluginDir: URL,
+        srcDir: URL,
+        binaryURL: URL
+    ) async throws {
+        guard toolchain.available, let rustcPath = toolchain.rustcPath else {
+            throw SmartDesktopError.rustToolchainMissing(
+                "本机未安装 Rust 工具链，请先安装：\(toolchain.installHint)"
+            )
+        }
+        let mainFile = srcDir.appendingPathComponent(CollectorsConstants.pluginMainSourceFileName, isDirectory: false)
+        if let source = request.rustSource {
+            try source.write(to: mainFile, atomically: true, encoding: .utf8)
+        }
+        guard fileSystem.fileExists(atPath: mainFile.path) else {
+            throw SmartDesktopError.pluginCompileFailed("缺少插件入口源码 src/main.rs")
+        }
+        let tempBinaryURL = binaryURL.appendingPathExtension(
+            String(CollectorsConstants.pluginTempBinarySuffix.dropFirst())
+        )
+        try? FileManager.default.removeItem(at: tempBinaryURL)
+        let args = [
+            CollectorsConstants.rustcEditionFlag,
+            CollectorsConstants.rustcEditionValue,
+            CollectorsConstants.rustcOptimizeFlag,
+            mainFile.path,
+            CollectorsConstants.rustcOutputFlag,
+            tempBinaryURL.path,
+        ]
+        let output = try await processRunner.run(
+            executablePath: rustcPath,
+            arguments: args,
+            workingDirectory: pluginDir,
+            stdinData: nil,
+            environment: detector.makeToolchainEnvironment(),
+            timeoutSeconds: CollectorsConstants.rustCompileTimeoutSeconds
+        )
+        try finalizeCompiledBinary(output: output, builtBinaryURL: tempBinaryURL, targetBinaryURL: binaryURL)
+    }
+
+    /// 对本地 Cargo 项目执行 cargo build --release 并将发布产物原子复制至 bin/<id>。
+    private func compileCargoProject(
+        request: RustPluginCompileRequest,
+        toolchain: RustToolchainStatus,
+        pluginDir: URL,
+        binaryURL: URL
+    ) async throws {
+        guard let cargoPath = toolchain.cargoPath else {
+            throw SmartDesktopError.rustToolchainMissing(
+                "本机未安装 Cargo 工具链，请先安装：\(toolchain.installHint)"
+            )
+        }
+        let cargoTomlURL = pluginDir.appendingPathComponent(CollectorsConstants.pluginCargoManifestFileName)
+        guard fileSystem.fileExists(atPath: cargoTomlURL.path) else {
+            throw SmartDesktopError.pluginCompileFailed("Cargo 插件目录缺少 Cargo.toml")
+        }
+        let args = [
+            CollectorsConstants.cargoBuildSubcommand,
+            CollectorsConstants.cargoReleaseFlag,
+            CollectorsConstants.cargoManifestPathFlag,
+            cargoTomlURL.path,
+        ]
+        let output = try await processRunner.run(
+            executablePath: cargoPath,
+            arguments: args,
+            workingDirectory: pluginDir,
+            stdinData: nil,
+            environment: detector.makeToolchainEnvironment(),
+            timeoutSeconds: CollectorsConstants.cargoCompileTimeoutSeconds
+        )
+        guard !output.timedOut, output.exitCode == 0 else {
+            let reason = output.timedOut
+                ? "Cargo 编译超时（超过 \(Int(CollectorsConstants.cargoCompileTimeoutSeconds)) 秒）"
+                : Self.sanitizeCompilerError(output.stderr, homeDirectoryPath: homeDirectoryPath)
+            throw SmartDesktopError.pluginCompileFailed(reason)
+        }
+        let releaseArtifact = try locateCargoReleaseBinary(pluginDir: pluginDir, pluginId: request.manifest.id)
+        try atomicInstallBinary(from: releaseArtifact, to: binaryURL, move: false)
+    }
+
+    /// 校验 rustc 退出码并将编译成功的临时二进制原子替换到目标路径。
+    private func finalizeCompiledBinary(
+        output: ProcessOutput,
+        builtBinaryURL: URL,
+        targetBinaryURL: URL
+    ) throws {
+        guard !output.timedOut, output.exitCode == 0 else {
+            try? FileManager.default.removeItem(at: builtBinaryURL)
+            let reason = output.timedOut
+                ? "rustc 编译超时（超过 \(Int(CollectorsConstants.rustCompileTimeoutSeconds)) 秒）"
+                : Self.sanitizeCompilerError(output.stderr, homeDirectoryPath: homeDirectoryPath)
+            throw SmartDesktopError.pluginCompileFailed(reason)
+        }
+        try atomicInstallBinary(from: builtBinaryURL, to: targetBinaryURL, move: true)
+    }
+
+    /// 原子复制或移动产物文件至 bin/<id> 并设置 0755 可执行权限。
+    private func atomicInstallBinary(from sourceURL: URL, to targetURL: URL, move: Bool) throws {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: targetURL.path) {
+            try fm.removeItem(at: targetURL)
+        }
+        if move {
+            try fm.moveItem(at: sourceURL, to: targetURL)
+        } else {
+            try fm.copyItem(at: sourceURL, to: targetURL)
+        }
+        try fm.setAttributes(
+            [.posixPermissions: CollectorsConstants.pluginExecutablePosixMode],
+            ofItemAtPath: targetURL.path
+        )
+    }
+
+    /// 在 target/release 下按插件标识或 Cargo 包名定位编译产出的可执行二进制文件。
+    private func locateCargoReleaseBinary(pluginDir: URL, pluginId: String) throws -> URL {
+        let releaseDir = pluginDir
+            .appendingPathComponent(CollectorsConstants.pluginCargoTargetDirName, isDirectory: true)
+            .appendingPathComponent(CollectorsConstants.pluginCargoReleaseDirName, isDirectory: true)
+        let directCandidate = releaseDir.appendingPathComponent(pluginId, isDirectory: false)
+        if FileManager.default.isExecutableFile(atPath: directCandidate.path) {
+            return directCandidate
+        }
+        let entries = (try? fileSystem.contentsOfDirectory(at: releaseDir, includingHidden: false)) ?? []
+        for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let ext = entry.pathExtension.lowercased()
+            if CollectorsConstants.pluginIgnoredCargoExtensions.contains(ext) {
+                continue
+            }
+            if !fileSystem.directoryExists(atPath: entry.path),
+               FileManager.default.isExecutableFile(atPath: entry.path) {
+                return entry
+            }
+        }
+        throw SmartDesktopError.pluginCompileFailed("Cargo 构建完成但未在 target/release 中找到可执行二进制")
+    }
+
+    /// 原子写入规范 manifest.json 与 source.sha256 哈希防篡改文件。
+    private func writeManifestAndHash(manifest: RustPluginManifest, sourceHash: String, pluginDir: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let manifestData = try encoder.encode(manifest)
+        let manifestURL = pluginDir.appendingPathComponent(CollectorsConstants.pluginManifestFileName)
+        let hashURL = pluginDir.appendingPathComponent(CollectorsConstants.pluginSourceHashFileName)
+        try manifestData.write(to: manifestURL, options: .atomic)
+        try "\(sourceHash)\n".write(to: hashURL, atomically: true, encoding: .utf8)
+    }
+
+    /// 收集 Cargo 插件的 Cargo.toml 与 src 下全部 .rs 文件的排序相对路径。
+    private static func collectCargoSourceFiles(in pluginDir: URL) throws -> [String] {
+        let resolvedRoot = pluginDir.standardizedFileURL.resolvingSymlinksInPath()
+        let rootPrefix = resolvedRoot.path.hasSuffix("/") ? resolvedRoot.path : resolvedRoot.path + "/"
+        var relativePaths: [String] = []
+        let cargoToml = resolvedRoot.appendingPathComponent(CollectorsConstants.pluginCargoManifestFileName)
+        if FileManager.default.fileExists(atPath: cargoToml.path) {
+            relativePaths.append(CollectorsConstants.pluginCargoManifestFileName)
+        }
+        let srcDir = resolvedRoot.appendingPathComponent(CollectorsConstants.pluginSourceDirName, isDirectory: true)
+        if let enumerator = FileManager.default.enumerator(at: srcDir, includingPropertiesForKeys: nil) {
+            for case let fileURL as URL in enumerator where fileURL.pathExtension == CollectorsConstants.pluginRustFileExtension {
+                let resolvedPath = fileURL.standardizedFileURL.resolvingSymlinksInPath().path
+                if resolvedPath.hasPrefix(rootPrefix) {
+                    relativePaths.append(String(resolvedPath.dropFirst(rootPrefix.count)))
+                }
+            }
+        }
+        return relativePaths.sorted()
+    }
+
+    /// 计算字节缓冲区的 64 位小写十六进制 SHA-256 摘要。
+    private static func sha256Hex(of data: Data) -> String {
+        let digest = SHA256.hash(data: data)
+        return digest.map { String(format: CollectorsConstants.pluginSHA256ByteHexFormat, $0) }.joined()
+    }
+}

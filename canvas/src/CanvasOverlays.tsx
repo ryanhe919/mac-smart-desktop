@@ -103,7 +103,7 @@ export function HudBackdropOverlay({
   );
 }
 
-/** 解析桌面常态下需展示的规划器、助手或 RPC 错误文案，无报错时返回空值。 */
+/** 解析桌面常态下需展示的规划器、助手或 RPC 错误文案，缺失 Rust 工具链时提示安装 rustup。 */
 function resolveDesktopPromptError(
   plannerStatus: PlannerStatusPayload,
   promptErrorMessage: string | null,
@@ -116,6 +116,12 @@ function resolveDesktopPromptError(
     return promptErrorMessage;
   }
   if (plannerStatus.state === "error") {
+    if (plannerStatus.errorCode === PROMPT_BAR_CONSTANTS.RUST_TOOLCHAIN_MISSING_CODE) {
+      const raw = plannerStatus.message ?? "";
+      return raw.toLowerCase().includes(PROMPT_BAR_CONSTANTS.RUSTUP_KEYWORD)
+        ? raw
+        : PROMPT_BAR_CONSTANTS.RUST_TOOLCHAIN_MISSING_GUIDE;
+    }
     return plannerStatus.message ?? PROMPT_BAR_CONSTANTS.STATUS_ERROR_FALLBACK;
   }
   return null;

@@ -8,6 +8,13 @@ import {
   WALLPAPER_TONES,
   WINDOW_MODES,
 } from "./constants";
+import {
+  isPluginId,
+  isPluginSignalsMap,
+  isRustPluginSummary,
+  isRustToolchainStatus,
+  isUniquePluginTopicArray,
+} from "./pluginValidators";
 import type {
   GridConfig,
   GridRect,
@@ -169,18 +176,25 @@ export function isGridRect(value: unknown): value is GridRect {
   );
 }
 
-/** 校验任意值是否为合法的小组件实例结构。 */
+/** 校验任意值是否为合法的小组件实例结构，向后兼容省略 pluginId 与 pluginSubscriptions 的旧实例。 */
 export function isWidgetInstance(value: unknown): value is WidgetInstance {
   if (!isRecord(value) || !isGridRect(value.grid) || !isRecord(value.capabilities)) {
     return false;
   }
+  const hasValidPluginId =
+    value.pluginId === undefined || value.pluginId === null || isPluginId(value.pluginId);
+  const hasValidPluginSubs =
+    value.capabilities.pluginSubscriptions === undefined ||
+    isUniquePluginTopicArray(value.capabilities.pluginSubscriptions, false);
   const hasCore =
     isNonEmptyString(value.id) &&
     isNonEmptyString(value.title) &&
     typeof value.locked === "boolean" &&
     isFiniteNumber(value.priorityScore) &&
     isRecord(value.state) &&
-    isNonNegativeInt(value.version);
+    isNonNegativeInt(value.version) &&
+    hasValidPluginId &&
+    hasValidPluginSubs;
   if (!hasCore) {
     return false;
   }
@@ -274,6 +288,7 @@ export function isStateSnapshotWithErrorGuard(
   const hasWidgets = Array.isArray(value.widgets) && value.widgets.every(isWidgetInstance);
   const hasArchived =
     Array.isArray(value.archivedWidgets) && value.archivedWidgets.every(isWidgetInstance);
+  const hasPlugins = Array.isArray(value.plugins) && value.plugins.every(isRustPluginSummary);
   return (
     isGridConfig(value.grid) &&
     isOneOf(value.windowMode, WINDOW_MODES) &&
@@ -282,6 +297,9 @@ export function isStateSnapshotWithErrorGuard(
     hasWidgets &&
     hasArchived &&
     isSignalsMap(value.signals) &&
+    hasPlugins &&
+    isPluginSignalsMap(value.pluginSignals) &&
+    isRustToolchainStatus(value.rustToolchain) &&
     isNonNegativeInt(value.generatedAt)
   );
 }

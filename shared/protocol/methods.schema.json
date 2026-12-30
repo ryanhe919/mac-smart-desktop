@@ -18,7 +18,12 @@
     { "$ref": "#/$defs/ActionInvokeRequest" },
     { "$ref": "#/$defs/AssistantSendMessageRequest" },
     { "$ref": "#/$defs/AssistantUndoTurnRequest" },
-    { "$ref": "#/$defs/AssistantResetSessionRequest" }
+    { "$ref": "#/$defs/AssistantResetSessionRequest" },
+    { "$ref": "#/$defs/PluginListRequest" },
+    { "$ref": "#/$defs/PluginApproveRequest" },
+    { "$ref": "#/$defs/PluginSetEnabledRequest" },
+    { "$ref": "#/$defs/PluginRemoveRequest" },
+    { "$ref": "#/$defs/PluginScanLocalRequest" }
   ],
   "$defs": {
     "EmptyObject": {
@@ -559,6 +564,139 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128 },
         "method": { "const": "assistant.resetSession" },
         "params": { "$ref": "#/$defs/AssistantResetSessionParams" }
+      }
+    },
+    "PluginListParams": { "$ref": "#/$defs/EmptyObject" },
+    "PluginListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plugins", "rustToolchain"],
+      "properties": {
+        "plugins": {
+          "type": "array",
+          "items": { "$ref": "./events.schema.json#/$defs/RustPluginSummary" }
+        },
+        "rustToolchain": { "$ref": "./events.schema.json#/$defs/RustToolchainStatus" }
+      }
+    },
+    "PluginListRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "plugin.list" },
+        "params": { "$ref": "#/$defs/PluginListParams" }
+      }
+    },
+    "PluginApproveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pluginId"],
+      "properties": {
+        "pluginId": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginId" }
+      }
+    },
+    "PluginApproveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plugin", "snapshot"],
+      "properties": {
+        "plugin": { "$ref": "./events.schema.json#/$defs/RustPluginSummary" },
+        "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
+      }
+    },
+    "PluginApproveRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "plugin.approve" },
+        "params": { "$ref": "#/$defs/PluginApproveParams" }
+      }
+    },
+    "PluginSetEnabledParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pluginId", "enabled"],
+      "properties": {
+        "pluginId": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginId" },
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "PluginSetEnabledResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plugin", "snapshot"],
+      "properties": {
+        "plugin": { "$ref": "./events.schema.json#/$defs/RustPluginSummary" },
+        "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
+      }
+    },
+    "PluginSetEnabledRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "plugin.setEnabled" },
+        "params": { "$ref": "#/$defs/PluginSetEnabledParams" }
+      }
+    },
+    "PluginRemoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pluginId"],
+      "properties": {
+        "pluginId": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginId" }
+      }
+    },
+    "PluginRemoveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snapshot"],
+      "properties": {
+        "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
+      }
+    },
+    "PluginRemoveRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "plugin.remove" },
+        "params": { "$ref": "#/$defs/PluginRemoveParams" }
+      }
+    },
+    "PluginScanLocalParams": { "$ref": "#/$defs/EmptyObject" },
+    "PluginScanLocalResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plugins", "rustToolchain", "snapshot"],
+      "properties": {
+        "plugins": {
+          "type": "array",
+          "items": { "$ref": "./events.schema.json#/$defs/RustPluginSummary" }
+        },
+        "rustToolchain": { "$ref": "./events.schema.json#/$defs/RustToolchainStatus" },
+        "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
+      }
+    },
+    "PluginScanLocalRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "plugin.scanLocal" },
+        "params": { "$ref": "#/$defs/PluginScanLocalParams" }
       }
     }
   }

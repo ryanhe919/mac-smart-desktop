@@ -196,8 +196,8 @@ enum AppUITestConstants {
     static let permTotalAllInstalled: Int = 10 // 十项系统权限全部安装时的总计数量
     static let permTotalWithOneMissing: Int = 9 // 存在一项未安装应用时纳入统计的权限总数
     static let permTotalWithTwoMissing: Int = 8 // 存在两项未安装应用时纳入统计的权限总数
-    static let settingsTabCount: Int = 6 // 设置窗口侧边栏六大分页总数
-    static let settingsPrimaryTabCount: Int = 5 // 设置窗口侧边栏主分组分页数量
+    static let settingsTabCount: Int = 7 // 设置窗口侧边栏七大分页总数
+    static let settingsPrimaryTabCount: Int = 6 // 设置窗口侧边栏主分组分页数量
     static let settingsAdvancedTabCount: Int = 1 // 设置窗口侧边栏高级分组分页数量
     static let settingsAllCollectorsCount: Int = 6 // 本地感知模块全部启用的采集器数量
     static let settingsFakeHomePath: String = "/Users/developer" // 工作区路径缩写测试使用的固定虚拟主目录

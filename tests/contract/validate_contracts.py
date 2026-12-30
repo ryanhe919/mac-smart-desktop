@@ -184,7 +184,7 @@ def main() -> int:
             print(f"[CONTRACT_ERROR] {message}")
         print(f"跨端契约校验失败：共发现 {len(errors)} 处问题。")
         return constants.EXIT_FAILURE
-    print("[PASS] 跨端契约校验通过：6 个 Schema、1 份权威夹具、2 组命令正例、16 组安全负例与全链路数据流闭环 0 违规。")
+    print("[PASS] 跨端契约校验通过：6 个 Schema、1 份权威夹具、14 组正例、24 组安全负例与全链路数据流闭环 0 违规。")
     return constants.EXIT_OK
 
 

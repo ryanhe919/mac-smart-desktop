@@ -1,0 +1,135 @@
+// 扩展 AppDelegate 装配 Rust 插件工具链探测、编译器、宿主、设置页回调与退出清理。
+import AppKit
+import Foundation
+import SmartDesktopCollectors
+import SmartDesktopCore
+
+/// 封装启动期初始化完成的 Rust 插件工具链探测器、编译器、宿主与共享信号总线集合。
+struct RustPluginRuntimeComponents {
+    let signalBus: SignalBus
+    let detector: RustToolchainDetector
+    let compiler: RustPluginCompiler
+    let host: RustPluginHost
+}
+
+/// 为 AppDelegate 扩展 Rust 插件运行时装配、设置页交互接线、休眠联动与退出安全清理能力。
+extension AppDelegate {
+    /// 初始化共享 SignalBus、RustToolchainDetector、RustPluginCompiler 与 RustPluginHost。
+    func buildRustPluginRuntime() -> RustPluginRuntimeComponents {
+        let bus = SignalBus()
+        let detector = RustToolchainDetector()
+        let pluginsDir = RustPluginCompiler.defaultPluginsDirectoryURL()
+        let compiler = RustPluginCompiler(pluginsDirectoryURL: pluginsDir, detector: detector)
+        let host = RustPluginHost(pluginsDirectoryURL: pluginsDir, compiler: compiler, signalBus: bus)
+        return RustPluginRuntimeComponents(
+            signalBus: bus,
+            detector: detector,
+            compiler: compiler,
+            host: host
+        )
+    }
+
+    /// 绑定原生设置窗口「Rust 插件」分页的扫描、批准、启停、移除与打开目录回调。
+    func bindPluginSettingsCallbacks() {
+        settingsWindowController?.onScanLocalPlugins = { [weak self] in
+            guard let self, let host = rustPluginHost else {
+                return ([], .unavailable())
+            }
+            let scan = await host.scanLocalPlugins()
+            syncPluginStateToStoreAndCanvas(plugins: scan.plugins, toolchain: scan.toolchain)
+            return scan
+        }
+        settingsWindowController?.onApprovePlugin = { [weak self] id in
+            guard let self, let host = rustPluginHost else {
+                throw SmartDesktopError.internalError(AppConstants.bridgePluginHostUnavailableMessage)
+            }
+            let updated = try await host.approvePlugin(id: id)
+            let plugins = await host.listPlugins()
+            let toolchain = await host.currentToolchainStatus()
+            syncPluginStateToStoreAndCanvas(plugins: plugins, toolchain: toolchain)
+            return updated
+        }
+        settingsWindowController?.onSetPluginEnabled = { [weak self] id, enabled in
+            guard let self, let host = rustPluginHost else {
+                throw SmartDesktopError.internalError(AppConstants.bridgePluginHostUnavailableMessage)
+            }
+            let updated = try await host.setPluginEnabled(id: id, enabled: enabled)
+            let plugins = await host.listPlugins()
+            let toolchain = await host.currentToolchainStatus()
+            syncPluginStateToStoreAndCanvas(plugins: plugins, toolchain: toolchain)
+            return updated
+        }
+        settingsWindowController?.onRemovePlugin = { [weak self] id in
+            guard let self, let host = rustPluginHost else {
+                throw SmartDesktopError.internalError(AppConstants.bridgePluginHostUnavailableMessage)
+            }
+            try await host.removePlugin(id: id)
+            let plugins = await host.listPlugins()
+            let toolchain = await host.currentToolchainStatus()
+            handlePluginRemovedOnMain(pluginId: id, plugins: plugins, toolchain: toolchain)
+        }
+        settingsWindowController?.onOpenPluginsDirectory = { [weak self] in
+            self?.openPluginsDirectoryInFinder()
+        }
+    }
+
+    /// 在应用启动后异步探测本机 Rust 工具链并扫描本地 Plugins 目录。
+    func startPluginRuntime() {
+        guard let host = rustPluginHost else {
+            return
+        }
+        Task { [weak self] in
+            let scan = await host.scanLocalPlugins()
+            self?.syncPluginStateToStoreAndCanvas(plugins: scan.plugins, toolchain: scan.toolchain)
+        }
+    }
+
+    /// 在应用退出前以有界同步等待确保全部 Rust 插件子进程按 SIGTERM 到 SIGKILL 清理完毕。
+    func teardownPluginRuntime() {
+        guard let host = rustPluginHost else {
+            return
+        }
+        let semaphore = DispatchSemaphore(value: 0)
+        Task.detached(priority: .userInitiated) {
+            await host.stopAll()
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + AppConstants.pluginTerminateWaitSeconds)
+    }
+
+    /// 在主线程同步最新插件列表与工具链状态至状态服务、设置页与 Web 画布。
+    @MainActor
+    func syncPluginStateToStoreAndCanvas(
+        plugins: [RustPluginSummary],
+        toolchain: RustToolchainStatus
+    ) {
+        if let service = stateService {
+            let payload = service.updatePluginState(plugins: plugins, rustToolchain: toolchain)
+            bridgeRouter?.pushPluginStateChanged(payload)
+        }
+        settingsWindowController?.updatePluginState(plugins: plugins, toolchain: toolchain)
+    }
+
+    /// 在主线程清理已移除插件的桌面绑定组件、内存信号并向画布与设置页广播最新权威状态。
+    @MainActor
+    private func handlePluginRemovedOnMain(
+        pluginId: String,
+        plugins: [RustPluginSummary],
+        toolchain: RustToolchainStatus
+    ) {
+        if let service = stateService {
+            _ = try? service.removePluginData(pluginId: pluginId, removeBoundWidgets: true)
+            let payload = service.updatePluginState(plugins: plugins, rustToolchain: toolchain)
+            bridgeRouter?.pushPluginStateChanged(payload)
+            bridgeRouter?.pushStateSnapshot(service.currentSnapshot())
+        }
+        settingsWindowController?.updatePluginState(plugins: plugins, toolchain: toolchain)
+    }
+
+    /// 确保本地 Plugins 目录存在并在 macOS Finder 中打开供开发者放置本地插件。
+    private func openPluginsDirectoryInFinder() {
+        let dir = rustPluginHost?.pluginsDirectoryURL ?? RustPluginCompiler.defaultPluginsDirectoryURL()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(dir)
+    }
+}

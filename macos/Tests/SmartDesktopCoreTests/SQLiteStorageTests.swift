@@ -28,9 +28,9 @@ private final class ControlledClock: ClockProtocol, @unchecked Sendable {
 @Suite
 @MainActor
 struct SQLiteStorageTests {
-    /// 验证磁盘 SQLite 数据库启用 WAL 模式且多次重复打开保持 Migration v1 幂等。
+    /// 验证磁盘 SQLite 数据库启用 WAL 模式且多次重复打开保持 Migration v2 幂等。
     @Test
-    func diskDatabaseEnablesWALAndIdempotentMigrationV1() throws {
+    func diskDatabaseEnablesWALAndIdempotentMigrationV2() throws {
         let dir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let dbURL = dir.appendingPathComponent(CoreTestConstants.sqliteTempFileName)
@@ -38,12 +38,12 @@ struct SQLiteStorageTests {
         do {
             let firstOpen = try SQLiteDatabase(url: dbURL)
             #expect(try firstOpen.journalMode().lowercased() == CoreTestConstants.expectedWalMode)
-            #expect(try firstOpen.schemaVersion() == CoreConstants.sqliteSchemaVersionV1)
+            #expect(try firstOpen.schemaVersion() == CoreConstants.sqliteSchemaVersionV2)
         }
 
         let secondOpen = try SQLiteDatabase(url: dbURL)
         #expect(try secondOpen.journalMode().lowercased() == CoreTestConstants.expectedWalMode)
-        #expect(try secondOpen.schemaVersion() == CoreConstants.sqliteSchemaVersionV1)
+        #expect(try secondOpen.schemaVersion() == CoreConstants.sqliteSchemaVersionV2)
     }
 
     /// 验证 WidgetRepository 对 schema 与 sandbox 两种负载的批量写入、单条查询、覆盖更新与删除。

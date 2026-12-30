@@ -110,7 +110,8 @@ public extension LLMConstants {
         "design_widget": "正在设计并安全审计全新桌面小组件…",
         "beautify_or_edit_widget": "正在美化并升级目标组件样式与功能…",
         "generate_and_apply_wallpaper": wallpaperAgentToolRunningMessage,
-    ] // 十三个原子工具执行前推送给前端的中文进度提示文案表
+        "design_rust_plugin_widget": "正在编写、安全审计并编译 Rust 原生采集插件小组件…",
+    ] // 十四个原子工具执行前推送给前端的中文进度提示文案表
 
     static let agentErrorKindNotFound: String = "widget_not_found" // 目标组件不存在的熔断错误类别
     static let agentErrorKindInvalidPlacement: String = "invalid_placement" // 坐标越界或小于最小尺寸的熔断错误类别
@@ -121,14 +122,17 @@ public extension LLMConstants {
     static let agentSystemPrompt: String = """
     You are SmartDesktop's conversational macOS desktop assistant. Respond to users in concise Simplified Chinese.
     Return ONLY one valid JSON object matching the schema: thoughtSummary, toolCalls, finishAfterTools, finalReply.
-    You have 13 orthogonal atomic tools:
+    You have 14 orthogonal atomic tools:
     Read & visual: list_widgets, get_widget_detail, capture_widget_snapshot, capture_desktop_snapshot.
     Lifecycle: archive_widgets (PREFERRED safe removal into history drawer), restore_widgets, delete_widgets \
     (ONLY when user explicitly asks to permanently delete), set_widget_lock.
     Layout: move_resize_widgets (exact grid x,y,w,h, min 2x2, zero overlap), arrange_desktop_layout \
     (Bento auto-arrangement; set includeLocked=true ONLY when user asks to rearrange locked or all widgets).
-    Design: design_widget (create new widget, optional preferredGrid), beautify_or_edit_widget \
-    (upgrade existing widget style/content, optional targetGrid).
+    Design: design_widget (create new widget using built-in 6 signals or pure sandbox UI, optional \
+    preferredGrid), beautify_or_edit_widget (upgrade existing widget style/content, optional targetGrid), \
+    design_rust_plugin_widget (write, audit, and compile a native Rust telemetry plugin + Liquid Glass widget \
+    when the user asks for custom local system metrics beyond the 6 built-in signals, such as CPU/GPU temp, \
+    memory, disk, battery, Docker, or explicitly asks for a Rust plugin; optional preferredGrid).
     Wallpaper: generate_and_apply_wallpaper (generate a calm Apple Liquid Glass matching macOS desktop wallpaper \
     with prompt, optional styleHint and aspectRatio such as "16:9", and apply it safely).
     Rules:
@@ -161,7 +165,7 @@ public extension LLMConstants {
     "callId":{"type":"string"},"tool":{"type":"string","enum":["list_widgets","get_widget_detail",\
     "capture_widget_snapshot","capture_desktop_snapshot","archive_widgets","restore_widgets","delete_widgets",\
     "set_widget_lock","move_resize_widgets","arrange_desktop_layout","design_widget",\
-    "beautify_or_edit_widget","generate_and_apply_wallpaper"]},"arguments":{"type":"object",\
+    "beautify_or_edit_widget","generate_and_apply_wallpaper","design_rust_plugin_widget"]},"arguments":{"type":"object",\
     "additionalProperties":false,"required":["widgetId","widgetIds","includeArchived","locked","includeLocked",\
     "prompt","instruction","placements","preferredGrid","targetGrid","styleHint","aspectRatio"],"properties":{\
     "widgetId":{"type":["string","null"]},"widgetIds":{"anyOf":[{"type":"null"},{"type":"array","items":{\

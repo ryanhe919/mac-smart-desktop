@@ -10,7 +10,9 @@
     { "$ref": "#/$defs/WindowModeChangedEvent" },
     { "$ref": "#/$defs/ThemeUpdatedEvent" },
     { "$ref": "#/$defs/AssistantProgressEvent" },
-    { "$ref": "#/$defs/CanvasCommandEvent" }
+    { "$ref": "#/$defs/CanvasCommandEvent" },
+    { "$ref": "#/$defs/PluginSignalUpdatedEvent" },
+    { "$ref": "#/$defs/PluginStateChangedEvent" }
   ],
   "$defs": {
     "WindowMode": {
@@ -251,6 +253,206 @@
         "system.time": { "$ref": "#/$defs/SystemTimeData" }
       }
     },
+    "PluginBuildKind": {
+      "type": "string",
+      "enum": ["rustc_single", "cargo"],
+      "description": "Build mode for a Rust plugin: zero-dependency single-file rustc or standard local Cargo project."
+    },
+    "PluginSource": {
+      "type": "string",
+      "enum": ["ai_generated", "local"],
+      "description": "Origin of a Rust plugin: synthesized by SmartDesktop AI or manually placed in the local Plugins directory."
+    },
+    "PluginApprovalState": {
+      "type": "string",
+      "enum": ["pending", "approved", "rejected"],
+      "description": "User authorization gate status for executing a compiled Rust plugin binary."
+    },
+    "PluginRuntimeStatus": {
+      "type": "string",
+      "enum": ["pending_approval", "running", "stopped", "compile_error", "runtime_error"],
+      "description": "Current operational lifecycle state of a Rust plugin managed by RustPluginHost."
+    },
+    "RustToolchainStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "available",
+        "rustcPath",
+        "rustcVersion",
+        "cargoPath",
+        "cargoVersion",
+        "installHint",
+        "checkedAt"
+      ],
+      "properties": {
+        "available": {
+          "type": "boolean",
+          "description": "True when rustc is detected and executable in PATH or standard macOS toolchain locations."
+        },
+        "rustcPath": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Resolved absolute path to rustc when available, otherwise null."
+        },
+        "rustcVersion": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Parsed version banner returned by 'rustc --version', or null when missing."
+        },
+        "cargoPath": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Resolved absolute path to cargo when available, otherwise null."
+        },
+        "cargoVersion": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Parsed version banner returned by 'cargo --version', or null when missing."
+        },
+        "installHint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Non-intrusive rustup installation command shown when Rust toolchain is absent."
+        },
+        "checkedAt": {
+          "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs"
+        }
+      },
+      "description": "Structured probe result for local Rust compiler availability without auto-installing anything."
+    },
+    "RustPluginSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "description",
+        "version",
+        "buildKind",
+        "source",
+        "topics",
+        "permissions",
+        "intervalMs",
+        "approvalState",
+        "enabled",
+        "status",
+        "sourceHash",
+        "sourcePreview",
+        "lastError",
+        "lastSignalAt",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable plugin display name."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Concise summary of what metrics or signals this Rust plugin collects."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Semantic version declared in manifest.json."
+        },
+        "buildKind": { "$ref": "#/$defs/PluginBuildKind" },
+        "source": { "$ref": "#/$defs/PluginSource" },
+        "topics": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginSignalTopic"
+          },
+          "description": "Declared plugin signal topics this plugin is permitted to emit over NDJSON stdio."
+        },
+        "permissions": {
+          "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginPermissions"
+        },
+        "intervalMs": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 3600000,
+          "description": "Nominal sampling interval in milliseconds."
+        },
+        "approvalState": { "$ref": "#/$defs/PluginApprovalState" },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the user allows this approved plugin process to run."
+        },
+        "status": { "$ref": "#/$defs/PluginRuntimeStatus" },
+        "sourceHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex digest of the audited Rust source verified before execution."
+        },
+        "sourcePreview": {
+          "type": ["string", "null"],
+          "maxLength": 16384,
+          "description": "Bounded Rust source excerpt rendered inside the collapsible approval review panel."
+        },
+        "lastError": {
+          "type": ["string", "null"],
+          "maxLength": 500,
+          "description": "Latest sanitized audit, compile, or runtime diagnostic error message, or null when healthy."
+        },
+        "lastSignalAt": {
+          "oneOf": [
+            { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" },
+            { "type": "null" }
+          ],
+          "description": "Unix epoch ms of the latest accepted NDJSON signal emitted by this plugin, or null."
+        },
+        "createdAt": { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" },
+        "updatedAt": { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" }
+      },
+      "description": "Authoritative metadata and runtime summary for a registered Rust plugin."
+    },
+    "PluginSignalData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["topic", "data", "ts"],
+      "properties": {
+        "topic": {
+          "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginSignalTopic"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "JSON object payload emitted by the Rust plugin (capped at 64KB at RustPluginHost trust boundary)."
+        },
+        "ts": {
+          "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs"
+        }
+      },
+      "description": "Validated plugin telemetry frame forwarded from RustPluginHost NDJSON stdout to SignalBus and Web canvas."
+    },
+    "PluginSignalsMap": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginSignalTopic"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/PluginSignalData"
+      },
+      "description": "Latest cached telemetry frames emitted by approved Rust plugins, keyed by PluginSignalTopic."
+    },
     "StateSnapshot": {
       "type": "object",
       "additionalProperties": false,
@@ -262,6 +464,9 @@
         "widgets",
         "archivedWidgets",
         "signals",
+        "plugins",
+        "pluginSignals",
+        "rustToolchain",
         "generatedAt"
       ],
       "properties": {
@@ -298,6 +503,12 @@
           }
         },
         "signals": { "$ref": "#/$defs/SignalsMap" },
+        "plugins": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RustPluginSummary" }
+        },
+        "pluginSignals": { "$ref": "#/$defs/PluginSignalsMap" },
+        "rustToolchain": { "$ref": "#/$defs/RustToolchainStatus" },
         "generatedAt": { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" }
       }
     },
@@ -437,9 +648,10 @@
         "arrange_desktop_layout",
         "design_widget",
         "beautify_or_edit_widget",
-        "generate_and_apply_wallpaper"
+        "generate_and_apply_wallpaper",
+        "design_rust_plugin_widget"
       ],
-      "description": "Single source of truth for the 13 orthogonal atomic tools callable by DesktopAgentService."
+      "description": "Single source of truth for the 14 orthogonal atomic tools callable by DesktopAgentService."
     },
     "AssistantProgressPhase": {
       "type": "string",
@@ -520,6 +732,40 @@
         "kind": { "const": "event" },
         "topic": { "const": "canvas.command" },
         "payload": { "$ref": "#/$defs/CanvasCommandPayload" },
+        "ts": { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" }
+      }
+    },
+    "PluginSignalUpdatedEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "topic", "payload", "ts"],
+      "properties": {
+        "kind": { "const": "event" },
+        "topic": { "const": "plugin.signalUpdated" },
+        "payload": { "$ref": "#/$defs/PluginSignalData" },
+        "ts": { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" }
+      }
+    },
+    "PluginStateChangedPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plugins", "rustToolchain"],
+      "properties": {
+        "plugins": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RustPluginSummary" }
+        },
+        "rustToolchain": { "$ref": "#/$defs/RustToolchainStatus" }
+      }
+    },
+    "PluginStateChangedEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "topic", "payload", "ts"],
+      "properties": {
+        "kind": { "const": "event" },
+        "topic": { "const": "plugin.stateChanged" },
+        "payload": { "$ref": "#/$defs/PluginStateChangedPayload" },
         "ts": { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" }
       }
     }

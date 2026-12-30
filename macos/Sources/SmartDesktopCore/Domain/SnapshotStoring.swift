@@ -74,6 +74,20 @@ public protocol SnapshotStoring: AnyObject, Sendable {
     /// 重新生成并写入最新系统时间信号负载。
     @discardableResult
     func refreshSystemTime() -> SystemTimeData
+
+    /// 同步最新 Rust 插件摘要列表与工具链探测状态至内存快照并返回状态变更负载。
+    @discardableResult
+    func updatePluginState(
+        plugins: [RustPluginSummary],
+        rustToolchain: RustToolchainStatus
+    ) -> PluginStateChangedPayload
+
+    /// 将经单一信任边界校验的插件遥测信号帧写入内存快照缓存并更新对应插件最近信号时间。
+    @discardableResult
+    func updatePluginSignal(_ signal: PluginSignalData) -> PluginSignalData
+
+    /// 清理被移除插件关联的内存信号缓存、插件条目及绑定桌面组件并返回权威快照。
+    func removePluginData(pluginId: String, removeBoundWidgets: Bool) throws -> StateSnapshot
 }
 
 /// 为 SnapshotStoring 提供缺省参数的向后兼容便利实现与安全默认降级。

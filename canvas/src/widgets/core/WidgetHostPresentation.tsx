@@ -1,6 +1,8 @@
 // 提供小组件宿主外壳的顶标微标渲染、颜色与内容解析以及网格、动效和表面样式计算工具。
 import type {
   GridRect,
+  PluginSignalsMap,
+  RustPluginSummary,
   SafeAction,
   SandboxWidgetInstance,
   ThemeState,
@@ -10,6 +12,7 @@ import { CubeIcon } from "@design-system/Icons";
 import { SandboxWidgetHost } from "@widgets/sandbox/SandboxWidgetHost";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import type { BaseWidgetTemplate, WidgetActionContext } from "./BaseWidgetTemplate";
+import { RustPluginGateCard } from "./RustPluginGateCard";
 import { WIDGET_CORE_CONSTANTS } from "./constants";
 import type { DragPixelOffset, ResizePixelSize } from "./useWidgetGestures";
 
@@ -35,6 +38,12 @@ export interface ResolvePresentationParams {
   embeddedTitle: boolean;
   isEditing: boolean;
   isInteracting: boolean;
+  boundPlugin?: RustPluginSummary | undefined;
+  pluginSignals?: PluginSignalsMap | undefined;
+  isPluginPending?: boolean | undefined;
+  onApprovePlugin?: ((pluginId: string) => Promise<void>) | undefined;
+  onSetPluginEnabled?: ((pluginId: string, enabled: boolean) => Promise<void>) | undefined;
+  onRemovePlugin?: ((pluginId: string) => Promise<void>) | undefined;
   onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
   onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
 }
@@ -102,6 +111,21 @@ export function WidgetSurfaceContent({
   );
 }
 
+/** 判断绑定 Rust 插件是否处于需渲染待授权或异常门禁卡片的拦截状态。 */
+function shouldRenderPluginGate(
+  plugin: RustPluginSummary | undefined,
+): plugin is RustPluginSummary {
+  if (plugin === undefined) {
+    return false;
+  }
+  return (
+    plugin.status === "pending_approval" ||
+    plugin.status === "compile_error" ||
+    plugin.status === "runtime_error" ||
+    plugin.status === "stopped"
+  );
+}
+
 /** 构造隔离沙箱微组件的去重顶标展示信息与沙箱宿主主体节点。 */
 function resolveSandboxPresentation(
   widget: SandboxWidgetInstance,
@@ -117,6 +141,7 @@ function resolveSandboxPresentation(
       <SandboxWidgetHost
         widget={widget}
         signals={params.actionContext.signals}
+        {...(params.pluginSignals === undefined ? {} : { pluginSignals: params.pluginSignals })}
         theme={params.theme}
         isEditing={params.isEditing}
         isInteracting={params.isInteracting}
@@ -127,9 +152,31 @@ function resolveSandboxPresentation(
   };
 }
 
-/** 根据小组件模式与注册模板解析顶标文案、左右微标和业务主体节点。 */
+/** 根据小组件模式、绑定 Rust 插件状态与注册模板解析顶标文案、左右微标和业务主体节点。 */
 export function resolveWidgetPresentation(params: ResolvePresentationParams): WidgetPresentation {
-  const { widget, template, actionContext, isEditing } = params;
+  const { widget, template, actionContext, isEditing, boundPlugin } = params;
+  if (shouldRenderPluginGate(boundPlugin)) {
+    return {
+      eyebrowLabel: null,
+      eyebrowIcon: null,
+      eyebrowTrailing: null,
+      bodyNode: (
+        <RustPluginGateCard
+          plugin={boundPlugin}
+          {...(params.isPluginPending === undefined ? {} : { isPending: params.isPluginPending })}
+          {...(params.onApprovePlugin === undefined
+            ? {}
+            : { onApprovePlugin: params.onApprovePlugin })}
+          {...(params.onSetPluginEnabled === undefined
+            ? {}
+            : { onSetPluginEnabled: params.onSetPluginEnabled })}
+          {...(params.onRemovePlugin === undefined
+            ? {}
+            : { onRemovePlugin: params.onRemovePlugin })}
+        />
+      ),
+    };
+  }
   if (widget.renderMode === "sandbox") {
     return resolveSandboxPresentation(widget, params);
   }

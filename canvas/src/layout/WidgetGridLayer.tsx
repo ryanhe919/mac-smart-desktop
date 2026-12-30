@@ -59,33 +59,44 @@ export function WidgetGridLayer(props: WidgetGridLayerProps) {
     >
       <SnapPreviewGhost preview={snapPreview} reducedMotion={snapshot.theme.reducedMotion} />
       <ExitingWidgetLayer ghosts={exitingWidgets} />
-      {snapshot.widgets.map((widget) => (
-        <WidgetHost
-          key={widget.id}
-          widget={widget}
-          allWidgets={snapshot.widgets}
-          grid={snapshot.grid}
-          gridContainerRef={props.gridContainerRef}
-          signals={snapshot.signals}
-          theme={snapshot.theme}
-          registry={defaultWidgetRegistry}
-          isEditing={state.isEditMode}
-          isPending={state.pendingWidgetIds.has(widget.id)}
-          onToggleLock={(widgetId) => void state.toggleWidgetLock(widgetId)}
-          onOpenContextMenu={props.onOpenMenu}
-          onInvokeAction={state.invokeAction}
-          onUpdateState={state.updateWidgetState}
-          onRefreshSignals={() => state.refreshSignals()}
-          onCommitPlacement={(widgetId, grid, locked) =>
-            void state.updateWidgetPlacement(widgetId, grid, locked)
-          }
-          onSnapPreviewChange={props.onSnapPreviewChange}
-          onHoverChange={props.onHoverChange}
-          onSyncHitRegions={props.onSyncHitRegions}
-          onSetDragging={props.onSetDragging}
-          onNotifyToast={props.onNotifyToast}
-        />
-      ))}
+      {snapshot.widgets.map((widget) => {
+        const pluginId = widget.pluginId;
+        const isPluginPending =
+          pluginId !== undefined && pluginId !== null && state.pendingPluginIds.has(pluginId);
+        return (
+          <WidgetHost
+            key={widget.id}
+            widget={widget}
+            allWidgets={snapshot.widgets}
+            grid={snapshot.grid}
+            gridContainerRef={props.gridContainerRef}
+            signals={snapshot.signals}
+            plugins={state.plugins}
+            pluginSignals={state.pluginSignals}
+            isPluginPending={isPluginPending}
+            theme={snapshot.theme}
+            registry={defaultWidgetRegistry}
+            isEditing={state.isEditMode}
+            isPending={state.pendingWidgetIds.has(widget.id)}
+            onToggleLock={(widgetId) => void state.toggleWidgetLock(widgetId)}
+            onApprovePlugin={state.approvePlugin}
+            onSetPluginEnabled={state.setPluginEnabled}
+            onRemovePlugin={state.removePlugin}
+            onOpenContextMenu={props.onOpenMenu}
+            onInvokeAction={state.invokeAction}
+            onUpdateState={state.updateWidgetState}
+            onRefreshSignals={() => state.refreshSignals()}
+            onCommitPlacement={(widgetId, grid, locked) =>
+              void state.updateWidgetPlacement(widgetId, grid, locked)
+            }
+            onSnapPreviewChange={props.onSnapPreviewChange}
+            onHoverChange={props.onHoverChange}
+            onSyncHitRegions={props.onSyncHitRegions}
+            onSetDragging={props.onSetDragging}
+            onNotifyToast={props.onNotifyToast}
+          />
+        );
+      })}
     </main>
   );
 }

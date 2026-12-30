@@ -7,6 +7,16 @@ import type {
   GridRect,
   InboxRecentData,
   PlannerStatusPayload,
+  PluginApproveParams,
+  PluginApproveResult,
+  PluginListResult,
+  PluginRemoveParams,
+  PluginRemoveResult,
+  PluginScanLocalResult,
+  PluginSetEnabledParams,
+  PluginSetEnabledResult,
+  PluginSignalData,
+  PluginStateChangedPayload,
   PortsListeningData,
   ProjectsRecentData,
   SafeAction,
@@ -160,7 +170,7 @@ export interface ActionInvokeParams {
   action: SafeAction;
 }
 
-/** 对话式桌面助手可调用的 13 个正交原子工具名称联合类型。 */
+/** 对话式桌面助手可调用的 14 个正交原子工具名称联合类型。 */
 export type AssistantToolName =
   | "list_widgets"
   | "get_widget_detail"
@@ -174,7 +184,8 @@ export type AssistantToolName =
   | "arrange_desktop_layout"
   | "design_widget"
   | "beautify_or_edit_widget"
-  | "generate_and_apply_wallpaper";
+  | "generate_and_apply_wallpaper"
+  | "design_rust_plugin_widget";
 
 /** 对话式桌面助手实时进度事件执行阶段 7 态联合类型。 */
 export type AssistantProgressPhase =
@@ -323,6 +334,26 @@ export interface BridgeMethodMap {
     params: AssistantResetSessionParams;
     result: AssistantResetSessionResult;
   };
+  "plugin.list": {
+    params: EmptyObject;
+    result: PluginListResult;
+  };
+  "plugin.approve": {
+    params: PluginApproveParams;
+    result: PluginApproveResult;
+  };
+  "plugin.setEnabled": {
+    params: PluginSetEnabledParams;
+    result: PluginSetEnabledResult;
+  };
+  "plugin.remove": {
+    params: PluginRemoveParams;
+    result: PluginRemoveResult;
+  };
+  "plugin.scanLocal": {
+    params: EmptyObject;
+    result: PluginScanLocalResult;
+  };
 }
 
 /** 全部标准 RPC 方法名称联合类型。 */
@@ -337,6 +368,8 @@ export interface BridgeEventMap {
   "theme.updated": ThemeState;
   "assistant.progress": AssistantProgressPayload;
   "canvas.command": CanvasCommandPayload;
+  "plugin.signalUpdated": PluginSignalData;
+  "plugin.stateChanged": PluginStateChangedPayload;
 }
 
 /** 全部标准事件主题名称联合类型。 */
@@ -370,5 +403,10 @@ export interface BridgeClient {
     topic: T,
     listener: (payload: BridgeEventMap[T], ts: TimestampMs) => void,
   ): () => void;
+  listPlugins?(): Promise<PluginListResult>;
+  approvePlugin?(pluginId: string): Promise<PluginApproveResult>;
+  setPluginEnabled?(pluginId: string, enabled: boolean): Promise<PluginSetEnabledResult>;
+  removePlugin?(pluginId: string): Promise<PluginRemoveResult>;
+  scanLocalPlugins?(): Promise<PluginScanLocalResult>;
   dispose(): void;
 }

@@ -40,11 +40,12 @@ public final class AgentToolExecutor: Sendable {
     let aestheticEvaluator: LayoutAestheticEvaluator
     let layoutDesignService: AILayoutDesignService
     let wallpaperManager: (any WallpaperManaging)?
+    let rustPluginGenerationService: RustPluginGenerationService?
     let redactor: PrivacyRedactor
     let clock: any ClockProtocol
     let logger = AppLogger.logger(for: .llm)
 
-    /// 使用权威存储、大模型网关、会话存储、可选离屏验证器与壁纸管理器等依赖初始化工具执行器。
+    /// 使用权威存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器与 Rust 插件生成服务初始化工具执行器。
     public init(
         store: any SnapshotStoring,
         gateway: LLMGateway,
@@ -57,7 +58,8 @@ public final class AgentToolExecutor: Sendable {
         layoutDesignService: AILayoutDesignService? = nil,
         redactor: PrivacyRedactor = PrivacyRedactor(),
         clock: any ClockProtocol = SystemClock(),
-        wallpaperManager: (any WallpaperManaging)? = nil
+        wallpaperManager: (any WallpaperManaging)? = nil,
+        rustPluginGenerationService: RustPluginGenerationService? = nil
     ) {
         self.store = store
         self.gateway = gateway
@@ -68,6 +70,7 @@ public final class AgentToolExecutor: Sendable {
         self.layoutSolver = layoutSolver
         self.aestheticEvaluator = aestheticEvaluator
         self.wallpaperManager = wallpaperManager
+        self.rustPluginGenerationService = rustPluginGenerationService
         let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: visualVerifier)
         self.layoutDesignService = layoutDesignService ?? AILayoutDesignService(
             store: store,

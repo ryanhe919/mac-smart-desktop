@@ -237,6 +237,11 @@ struct SettingsRootView: View {
                 viewModel.runConnectionTests()
             }
             .disabled(viewModel.isCheckingHealth)
+        case .plugins:
+            toolbarActionButton(RustPluginSettingsText.toolbarScan, symbol: "arrow.clockwise") {
+                viewModel.scanLocalPlugins()
+            }
+            .disabled(viewModel.isScanningPlugins)
         case .appearance:
             toolbarActionButton(SettingsText.toolbar.refreshApp, symbol: "arrow.clockwise") {
                 viewModel.refreshAppearanceNow()
@@ -286,6 +291,8 @@ struct SettingsRootView: View {
             PermissionsSettingsView(viewModel: viewModel)
         case .ai:
             AISettingsView(viewModel: viewModel)
+        case .plugins:
+            RustPluginsSettingsView(viewModel: viewModel)
         case .appearance:
             AppearanceSettingsView(viewModel: viewModel)
         case .diagnostics:

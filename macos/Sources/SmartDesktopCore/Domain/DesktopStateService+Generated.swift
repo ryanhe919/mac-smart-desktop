@@ -145,6 +145,7 @@ extension DesktopStateService {
             grid: existing.grid,
             priorityScore: existing.priorityScore,
             userPrompt: widget.userPrompt ?? existing.userPrompt,
+            pluginId: widget.pluginId ?? existing.pluginId,
             capabilities: widget.capabilities,
             state: existing.state,
             version: existing.version + 1,

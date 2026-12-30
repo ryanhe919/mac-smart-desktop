@@ -1,0 +1,272 @@
+// 作为 Rust 插件运行时唯一宿主管理插件注册、授权、启停、删除与持久化状态。
+import Foundation
+import OSLog
+import SmartDesktopCore
+
+/// 持久化在各插件目录 plugin-state.json 中的用户授权与启停状态模型。
+struct PersistedPluginState: Codable, Sendable {
+    var approvalState: PluginApprovalState
+    var enabled: Bool
+    var createdAt: Int64
+    var updatedAt: Int64
+}
+
+/// 实现 RustPluginHosting 协议并作为 Rust 插件全生命周期与单一信任边界的并发安全宿主。
+public actor RustPluginHost: RustPluginHosting {
+    public nonisolated let pluginsDirectoryURL: URL
+
+    let compiler: any RustPluginCompiling
+    let signalBus: SignalBus
+    let fileSystem: any FileSystemProtocol
+    let clock: any ClockProtocol
+    let homeDirectoryPath: String
+    let logger = AppLogger.logger(for: .collectors)
+
+    var manifestsById: [String: RustPluginManifest] = [:]
+    var summariesById: [String: RustPluginSummary] = [:]
+    var runnersById: [String: RustPluginProcessRunner] = [:]
+    var restartCountsById: [String: Int] = [:]
+    var restartTasksById: [String: Task<Void, Never>] = [:]
+    var toolchainStatus: RustToolchainStatus = .unavailable()
+    var isPaused: Bool = false
+
+    /// 使用插件目录、编译器、事件总线、文件系统与时钟初始化 Rust 插件运行时宿主。
+    public init(
+        pluginsDirectoryURL: URL = RustPluginCompiler.defaultPluginsDirectoryURL(),
+        compiler: (any RustPluginCompiling)? = nil,
+        signalBus: SignalBus = SignalBus(),
+        fileSystem: any FileSystemProtocol = LocalFileSystem(),
+        clock: any ClockProtocol = SystemClock(),
+        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path
+    ) {
+        self.pluginsDirectoryURL = pluginsDirectoryURL
+        self.compiler = compiler ?? RustPluginCompiler(
+            pluginsDirectoryURL: pluginsDirectoryURL,
+            fileSystem: fileSystem,
+            homeDirectoryPath: homeDirectoryPath
+        )
+        self.signalBus = signalBus
+        self.fileSystem = fileSystem
+        self.clock = clock
+        self.homeDirectoryPath = homeDirectoryPath
+    }
+
+    /// 返回当前缓存的本机 Rust 工具链探测状态。
+    public func currentToolchainStatus() async -> RustToolchainStatus {
+        toolchainStatus
+    }
+
+    /// 返回按创建时间与标识稳定排序的全部已注册 Rust 插件摘要列表。
+    public func listPlugins() async -> [RustPluginSummary] {
+        sortedSummaries()
+    }
+
+    /// 扫描本地插件目录、探测工具链、校验源码哈希并按需编译发现的本地插件。
+    public func scanLocalPlugins() async -> (plugins: [RustPluginSummary], toolchain: RustToolchainStatus) {
+        toolchainStatus = await compiler.detectToolchain()
+        try? fileSystem.createDirectory(at: pluginsDirectoryURL)
+        let entries = (try? fileSystem.contentsOfDirectory(at: pluginsDirectoryURL, includingHidden: false)) ?? []
+        var discoveredIds: Set<String> = []
+        for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            guard fileSystem.directoryExists(atPath: entry.path) else {
+                continue
+            }
+            let pluginId = entry.lastPathComponent
+            guard PluginSignalTopicValidator.isValidPluginId(pluginId) else {
+                continue
+            }
+            if await loadOrCompilePluginDirectory(entry, pluginId: pluginId) {
+                discoveredIds.insert(pluginId)
+            }
+        }
+        await pruneRemovedDirectories(keeping: discoveredIds)
+        let list = sortedSummaries()
+        broadcastStateChanged()
+        return (list, toolchainStatus)
+    }
+
+    /// 注册 AI 或本地刚编译完成的插件，按自动批准偏好保持待批准或立即授权运行。
+    public func registerCompiledPlugin(
+        _ output: RustPluginCompileOutput,
+        autoApprove: Bool
+    ) async throws -> RustPluginSummary {
+        let nowMs = clock.nowTimestampMs()
+        let existingCreatedAt = summariesById[output.manifest.id]?.createdAt ?? nowMs
+        let approval: PluginApprovalState = autoApprove ? .approved : .pending
+        let persisted = PersistedPluginState(
+            approvalState: approval,
+            enabled: autoApprove,
+            createdAt: existingCreatedAt,
+            updatedAt: nowMs
+        )
+        try writePersistedState(persisted, to: pluginDirectoryURL(for: output.manifest.id))
+        manifestsById[output.manifest.id] = output.manifest
+        summariesById[output.manifest.id] = makeRegisteredSummary(
+            output: output,
+            approval: approval,
+            autoApprove: autoApprove,
+            createdAt: existingCreatedAt,
+            updatedAt: nowMs
+        )
+        if autoApprove, !isPaused {
+            try await startPluginProcess(id: output.manifest.id)
+        }
+        broadcastStateChanged()
+        guard let finalSummary = summariesById[output.manifest.id] else {
+            throw SmartDesktopError.pluginNotFound("Plugin '\(output.manifest.id)' not found after registration")
+        }
+        return finalSummary
+    }
+
+    /// 启动前强校验源码哈希与二进制存在性，批准插件并立即拉起子进程采集。
+    public func approvePlugin(id: String) async throws -> RustPluginSummary {
+        guard let manifest = manifestsById[id], var summary = summariesById[id] else {
+            throw SmartDesktopError.pluginNotFound("未找到插件 '\(id)'")
+        }
+        try verifySourceIntegrityAndBinary(pluginId: id, manifest: manifest, summary: &summary)
+        let nowMs = clock.nowTimestampMs()
+        summary.approvalState = .approved
+        summary.enabled = true
+        summary.lastError = nil
+        summary.updatedAt = nowMs
+        summariesById[id] = summary
+        restartCountsById[id] = 0
+        try persistSummaryState(summary)
+        if !isPaused {
+            try await startPluginProcess(id: id)
+        } else {
+            summariesById[id]?.status = .stopped
+        }
+        broadcastStateChanged()
+        return summariesById[id] ?? summary
+    }
+
+    /// 切换已批准插件的启停状态并同步启动或优雅终止其子进程。
+    public func setPluginEnabled(id: String, enabled: Bool) async throws -> RustPluginSummary {
+        guard let manifest = manifestsById[id], var summary = summariesById[id] else {
+            throw SmartDesktopError.pluginNotFound("未找到插件 '\(id)'")
+        }
+        if enabled, summary.approvalState != .approved {
+            throw SmartDesktopError.capabilityDenied("插件 '\(id)' 尚未获得人工批准，无法启用")
+        }
+        let nowMs = clock.nowTimestampMs()
+        if enabled {
+            try await enableApprovedPlugin(id: id, manifest: manifest, summary: &summary, nowMs: nowMs)
+        } else {
+            await stopPluginProcess(id: id)
+            summary.enabled = false
+            summary.status = summary.approvalState == .approved ? .stopped : .pendingApproval
+            summary.updatedAt = nowMs
+            summariesById[id] = summary
+            try persistSummaryState(summary)
+        }
+        broadcastStateChanged()
+        return summariesById[id] ?? summary
+    }
+
+    /// 优雅停止插件子进程并彻底删除本地插件目录与内存注册信息。
+    public func removePlugin(id: String) async throws {
+        guard summariesById[id] != nil || fileSystem.directoryExists(atPath: pluginDirectoryURL(for: id).path) else {
+            throw SmartDesktopError.pluginNotFound("未找到待移除插件 '\(id)'")
+        }
+        await stopPluginProcess(id: id)
+        let dir = pluginDirectoryURL(for: id)
+        if fileSystem.directoryExists(atPath: dir.path) {
+            try FileManager.default.removeItem(at: dir)
+        }
+        manifestsById.removeValue(forKey: id)
+        summariesById.removeValue(forKey: id)
+        restartCountsById.removeValue(forKey: id)
+        broadcastStateChanged()
+    }
+
+    /// 响应系统休眠或全局暂停开关暂停或恢复所有已批准且启用插件的子进程。
+    public func setPaused(_ paused: Bool) async {
+        guard paused != isPaused else {
+            return
+        }
+        isPaused = paused
+        if paused {
+            for pluginId in Array(runnersById.keys) {
+                await stopPluginProcess(id: pluginId)
+                if summariesById[pluginId]?.status == .running {
+                    summariesById[pluginId]?.status = .stopped
+                }
+            }
+            broadcastStateChanged()
+            return
+        }
+        for (pluginId, summary) in summariesById where summary.approvalState == .approved && summary.enabled {
+            do {
+                try await startPluginProcess(id: pluginId)
+            } catch {
+                logger.warning("Failed resuming plugin '\(pluginId, privacy: .public)': \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        broadcastStateChanged()
+    }
+
+    /// 在应用退出时取消全部重启任务并优雅回收全部运行中的插件子进程。
+    public func stopAll() async {
+        for task in restartTasksById.values {
+            task.cancel()
+        }
+        restartTasksById.removeAll()
+        let activeRunners = Array(runnersById.values)
+        runnersById.removeAll()
+        for runner in activeRunners {
+            await runner.stopGracefully()
+        }
+    }
+
+    /// 校验完整性并拉起已批准插件子进程。
+    private func enableApprovedPlugin(
+        id: String,
+        manifest: RustPluginManifest,
+        summary: inout RustPluginSummary,
+        nowMs: Int64
+    ) async throws {
+        try verifySourceIntegrityAndBinary(pluginId: id, manifest: manifest, summary: &summary)
+        summary.enabled = true
+        summary.lastError = nil
+        summary.updatedAt = nowMs
+        summariesById[id] = summary
+        restartCountsById[id] = 0
+        try persistSummaryState(summary)
+        if !isPaused {
+            try await startPluginProcess(id: id)
+        } else {
+            summariesById[id]?.status = .stopped
+        }
+    }
+
+    /// 基于编译产物与授权标志构造初始注册的插件摘要对象。
+    private func makeRegisteredSummary(
+        output: RustPluginCompileOutput,
+        approval: PluginApprovalState,
+        autoApprove: Bool,
+        createdAt: Int64,
+        updatedAt: Int64
+    ) -> RustPluginSummary {
+        RustPluginSummary(
+            id: output.manifest.id,
+            name: output.manifest.name,
+            description: output.manifest.description,
+            version: output.manifest.version,
+            buildKind: output.manifest.buildKind,
+            source: output.manifest.source,
+            topics: output.manifest.topics,
+            permissions: output.manifest.permissions,
+            intervalMs: output.manifest.intervalMs,
+            approvalState: approval,
+            enabled: autoApprove,
+            status: autoApprove ? .stopped : .pendingApproval,
+            sourceHash: output.sourceHash,
+            sourcePreview: output.sourcePreview,
+            lastError: nil,
+            lastSignalAt: nil,
+            createdAt: createdAt,
+            updatedAt: updatedAt
+        )
+    }
+}

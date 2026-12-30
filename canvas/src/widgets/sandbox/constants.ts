@@ -1,5 +1,5 @@
 // 定义隔离沙箱微组件宿主使用的 CSP 策略、通信消息类型、只读信号白名单与兜底主题常量。
-import type { SignalTopic, ThemeState } from "@bridge/types";
+import type { PluginSignalsMap, SignalTopic, ThemeState } from "@bridge/types";
 
 /** 沙箱微组件隔离属性、严苛 CSP、错误文案与宿主样式常量集合。 */
 export const SANDBOX_CONSTANTS = {
@@ -87,3 +87,6 @@ export const DEFAULT_SANDBOX_THEME: ThemeState = {
   reducedTransparency: false,
   reducedMotion: false,
 }; // 独立挂载沙箱宿主时的默认暗色 Apple Liquid Glass 主题兜底配置
+
+/** 未传入插件实时信号映射时沙箱宿主使用的共享空映射引用。 */
+export const EMPTY_SANDBOX_PLUGIN_SIGNALS: PluginSignalsMap = {} as const; // 保持独立渲染沙箱测试或无插件场景的稳定引用

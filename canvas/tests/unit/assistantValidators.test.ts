@@ -78,13 +78,14 @@ function cloneSnapshot(): StateSnapshot {
 }
 
 describe("assistantValidators trust-boundary checks", () => {
-  it("accepts all 13 tool names and 7 progress phases while rejecting unknown values", () => {
+  it("accepts all 14 tool names and 7 progress phases while rejecting unknown values", () => {
     expect(ASSISTANT_TOOL_NAMES).toHaveLength(C.EXPECTED_TOOL_COUNT);
     expect(ASSISTANT_PROGRESS_PHASES).toHaveLength(C.EXPECTED_PHASE_COUNT);
     for (const tool of ASSISTANT_TOOL_NAMES) {
       expect(isAssistantToolName(tool)).toBe(true);
     }
     expect(isAssistantToolName(C.WALLPAPER_TOOL_NAME)).toBe(true);
+    expect(isAssistantToolName(C.RUST_PLUGIN_TOOL_NAME)).toBe(true);
     for (const phase of ASSISTANT_PROGRESS_PHASES) {
       expect(isAssistantProgressPhase(phase)).toBe(true);
     }

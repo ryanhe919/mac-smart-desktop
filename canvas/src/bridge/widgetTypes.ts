@@ -7,6 +7,9 @@ import type {
   WALLPAPER_TONES,
   WINDOW_MODES,
 } from "./constants";
+import type { PluginSignalsMap, RustPluginSummary, RustToolchainStatus } from "./pluginTypes";
+
+export type * from "./pluginTypes";
 
 /** Unix Epoch 毫秒整型时间戳。 */
 export type TimestampMs = number;
@@ -99,9 +102,10 @@ export type ActionType =
   | "quick_look_file"
   | "copy_text";
 
-/** 单个小组件声明的只读订阅、动作与私有存储能力清单。 */
+/** 单个小组件声明的只读订阅、插件订阅、动作与私有存储能力清单。 */
 export interface WidgetCapabilities {
   subscriptions: SignalTopic[];
+  pluginSubscriptions?: string[];
   actions: ActionType[];
   storage: boolean;
 }
@@ -257,6 +261,7 @@ export interface WidgetBaseProperties {
   grid: GridRect;
   priorityScore: number;
   userPrompt: string | null;
+  pluginId?: string | null;
   capabilities: WidgetCapabilities;
   state: Record<string, unknown>;
   version: number;
@@ -398,5 +403,8 @@ export interface StateSnapshot {
   widgets: WidgetInstance[];
   archivedWidgets: WidgetInstance[];
   signals: SignalsMap;
+  plugins: RustPluginSummary[];
+  pluginSignals: PluginSignalsMap;
+  rustToolchain: RustToolchainStatus;
   generatedAt: TimestampMs;
 }

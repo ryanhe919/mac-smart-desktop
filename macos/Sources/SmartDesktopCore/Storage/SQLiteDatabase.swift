@@ -146,7 +146,7 @@ public final class SQLiteDatabase: @unchecked Sendable {
                 _ = try connection.query("PRAGMA journal_mode = WAL;") { $0.string(at: 0) ?? "" }
             }
         }
-        let currentVersion = try schemaVersion()
+        var currentVersion = try schemaVersion()
         if currentVersion < CoreConstants.sqliteSchemaVersionV1 {
             try inTransaction { connection in
                 for statement in SQLiteMigrations.migrationV1Statements {
@@ -154,7 +154,17 @@ public final class SQLiteDatabase: @unchecked Sendable {
                 }
                 try connection.execute("PRAGMA user_version = \(CoreConstants.sqliteSchemaVersionV1);")
             }
+            currentVersion = CoreConstants.sqliteSchemaVersionV1
             logger.info("Applied SQLite schema migration v\(CoreConstants.sqliteSchemaVersionV1)")
+        }
+        if currentVersion < CoreConstants.sqliteSchemaVersionV2 {
+            try inTransaction { connection in
+                for statement in SQLiteMigrations.migrationV2Statements {
+                    try connection.execute(statement)
+                }
+                try connection.execute("PRAGMA user_version = \(CoreConstants.sqliteSchemaVersionV2);")
+            }
+            logger.info("Applied SQLite schema migration v\(CoreConstants.sqliteSchemaVersionV2)")
         }
     }
 }

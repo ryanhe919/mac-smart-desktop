@@ -9,6 +9,7 @@ import {
   MOCK_SANDBOX_KEYWORDS,
 } from "./constants";
 import { executeMockLayoutBeautify, isMockLayoutBeautifyPrompt } from "./mockLayoutOps";
+import { createMockRustPluginBundle, isMockRustPluginPrompt } from "./mockPluginOps";
 import {
   buildMockBlocksSpec,
   buildMockSandboxHtml,
@@ -304,6 +305,10 @@ function executeMockPromptMutation(
     const target = requireActiveWidget(snapshot, targetWidgetId);
     applyInPlacePromptTweak(target, trimmedPrompt, now, baseEpochMs);
     return target.id;
+  }
+  if (isMockRustPluginPrompt(trimmedPrompt)) {
+    const bundle = createMockRustPluginBundle(snapshot, trimmedPrompt, sequence, now);
+    return bundle.widget.id;
   }
   const sizeHint = resolveNewPromptSizeHint(trimmedPrompt);
   const allocation = allocateMockPromptSlot(snapshot, sizeHint);

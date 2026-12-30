@@ -436,5 +436,16 @@
       "isoDate": "2026-12-29"
     }
   },
+  "plugins": [],
+  "pluginSignals": {},
+  "rustToolchain": {
+    "available": false,
+    "rustcPath": null,
+    "rustcVersion": null,
+    "cargoPath": null,
+    "cargoVersion": null,
+    "installHint": "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh",
+    "checkedAt": 1798516800000
+  },
   "generatedAt": 1798516800000
 }

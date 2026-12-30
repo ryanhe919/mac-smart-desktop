@@ -25,6 +25,13 @@ extension AgentToolExecutor {
                 targetGrid: targetGrid,
                 context: &context
             )
+        case let .designRustPluginWidget(prompt, preferredGrid):
+            await executeDesignRustPluginWidget(
+                call: call,
+                prompt: prompt,
+                preferredGrid: preferredGrid,
+                context: &context
+            )
         default:
             makeFailedOutput(
                 call: call,
@@ -101,6 +108,62 @@ extension AgentToolExecutor {
         return await persistEditedWidgetAndOptionalResize(
             call: call, existing: existing, updatedWidget: updated, targetGrid: targetGrid, context: &context
         )
+    }
+
+    /// 工具 14：委派专职 RustPluginGenerationService 编写、双审计、编译并落位 Rust 插件小组件。
+    private func executeDesignRustPluginWidget(
+        call: AgentPlannedToolCall,
+        prompt: String,
+        preferredGrid: GridRect?,
+        context: inout AgentTurnExecutionContext
+    ) async -> AgentToolExecutionOutput {
+        guard let rustService = rustPluginGenerationService else {
+            return makeFailedOutput(
+                call: call,
+                errorKind: LLMConstants.agentErrorKindGenerationFailed,
+                summary: "Rust 插件编译服务未启用，无法生成原生采集插件小组件"
+            )
+        }
+        await ensureCheckpointSaved(context: &context)
+        do {
+            let result = try await rustService.generateAndInstall(
+                prompt: prompt,
+                requestId: context.turnId,
+                preferredGrid: preferredGrid,
+                onStatus: nil
+            )
+            let stateText = result.autoApproved
+                ? "已自动批准并启动运行"
+                : "处于待批准状态，请在桌面卡片审查源码后点击「批准并运行」"
+            let summaryText = "已编译 Rust 插件「\(result.plugin.name)」并创建小组件「\(result.widget.title)」（\(stateText)）"
+            let rect = result.widget.grid
+            let obs = "[\(call.callId) design_rust_plugin_widget OK] pluginId=\(result.plugin.id) "
+                + "widgetId=\(result.widget.id) status=\(result.plugin.status.rawValue) "
+                + "grid=(\(rect.x),\(rect.y),\(rect.w),\(rect.h))"
+            return AgentToolExecutionOutput(
+                summary: makeSummary(
+                    callId: call.callId,
+                    tool: call.tool,
+                    status: .completed,
+                    summary: summaryText,
+                    affectedWidgetIds: [result.widget.id]
+                ),
+                observationForModel: obs,
+                mutatedSnapshot: result.snapshot
+            )
+        } catch let error as SmartDesktopError {
+            return makeFailedOutput(
+                call: call,
+                errorKind: error.code.rawValue.lowercased(),
+                summary: error.userMessage
+            )
+        } catch {
+            return makeFailedOutput(
+                call: call,
+                errorKind: LLMConstants.agentErrorKindGenerationFailed,
+                summary: "生成 Rust 插件小组件失败：\(error.localizedDescription)"
+            )
+        }
     }
 
     /// 调用大模型网关执行带沙箱安全审计与自修正重试的专职生成草稿管线。

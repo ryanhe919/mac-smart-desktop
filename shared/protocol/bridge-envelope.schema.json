@@ -28,6 +28,10 @@
         "ACTION_FAILED",
         "LLM_UNAVAILABLE",
         "LLM_INVALID_OUTPUT",
+        "RUST_TOOLCHAIN_MISSING",
+        "PLUGIN_COMPILE_FAILED",
+        "PLUGIN_AUDIT_FAILED",
+        "PLUGIN_NOT_FOUND",
         "INTERNAL_ERROR"
       ],
       "description": "Machine-readable domain error code shared across Native and Web."

@@ -27,17 +27,55 @@ public enum InboxItemKind: String, Codable, Sendable, CaseIterable, Equatable, H
     case screenshot
 }
 
-/// 声明单个小组件被授权的信号订阅、动作白名单与持久化存储能力。
+/// 声明单个小组件被授权的信号订阅、可选插件主题订阅、动作白名单与持久化存储能力。
 public struct WidgetCapabilities: Codable, Sendable, Equatable {
     public let subscriptions: [SignalTopic]
+    public let pluginSubscriptions: [String]?
     public let actions: [ActionType]
     public let storage: Bool
 
-    /// 使用订阅列表、动作白名单与存储权限初始化能力声明。
-    public init(subscriptions: [SignalTopic], actions: [ActionType], storage: Bool) {
+    /// 使用订阅列表、可选插件主题列表、动作白名单与存储权限初始化能力声明。
+    public init(
+        subscriptions: [SignalTopic],
+        pluginSubscriptions: [String]? = nil,
+        actions: [ActionType],
+        storage: Bool
+    ) {
         self.subscriptions = subscriptions
+        let normalized = pluginSubscriptions?.filter { !$0.isEmpty }
+        self.pluginSubscriptions = (normalized?.isEmpty == false) ? normalized : nil
         self.actions = actions
         self.storage = storage
+    }
+
+    /// 解码组件能力声明并向后兼容未包含 pluginSubscriptions 的历史数据。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        subscriptions = try container.decode([SignalTopic].self, forKey: .subscriptions)
+        let decodedPlugins = try container.decodeIfPresent([String].self, forKey: .pluginSubscriptions)
+        let normalized = decodedPlugins?.filter { !$0.isEmpty }
+        pluginSubscriptions = (normalized?.isEmpty == false) ? normalized : nil
+        actions = try container.decode([ActionType].self, forKey: .actions)
+        storage = try container.decode(Bool.self, forKey: .storage)
+    }
+
+    /// 编码组件能力声明并在 pluginSubscriptions 为空时省略该可选键以保持向后兼容。
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(subscriptions, forKey: .subscriptions)
+        if let pluginSubscriptions, !pluginSubscriptions.isEmpty {
+            try container.encode(pluginSubscriptions, forKey: .pluginSubscriptions)
+        }
+        try container.encode(actions, forKey: .actions)
+        try container.encode(storage, forKey: .storage)
+    }
+
+    /// 定义组件能力声明编解码使用的 JSON 字段键名。
+    private enum CodingKeys: String, CodingKey {
+        case subscriptions
+        case pluginSubscriptions
+        case actions
+        case storage
     }
 }
 

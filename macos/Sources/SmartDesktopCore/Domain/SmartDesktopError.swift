@@ -13,6 +13,10 @@ public enum BridgeErrorCode: String, Codable, Sendable, CaseIterable, Equatable 
     case actionFailed = "ACTION_FAILED"
     case llmUnavailable = "LLM_UNAVAILABLE"
     case llmInvalidOutput = "LLM_INVALID_OUTPUT"
+    case rustToolchainMissing = "RUST_TOOLCHAIN_MISSING"
+    case pluginCompileFailed = "PLUGIN_COMPILE_FAILED"
+    case pluginAuditFailed = "PLUGIN_AUDIT_FAILED"
+    case pluginNotFound = "PLUGIN_NOT_FOUND"
     case internalError = "INTERNAL_ERROR"
 }
 
@@ -40,6 +44,10 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
     case actionFailed(String)
     case llmUnavailable(String)
     case llmInvalidOutput(String)
+    case rustToolchainMissing(String)
+    case pluginCompileFailed(String)
+    case pluginAuditFailed(String)
+    case pluginNotFound(String)
     case internalError(String)
 
     /// 返回当前领域错误对应的跨端标准错误码。
@@ -80,7 +88,7 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
         }
     }
 
-    /// 解析权限、动作与模型运行时错误对应的错误码。
+    /// 解析权限、动作、插件与模型运行时错误对应的错误码。
     private var runtimeAndActionCode: BridgeErrorCode {
         switch self {
         case .capabilityDenied:
@@ -93,6 +101,14 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
             .llmUnavailable
         case .llmInvalidOutput:
             .llmInvalidOutput
+        case .rustToolchainMissing:
+            .rustToolchainMissing
+        case .pluginCompileFailed:
+            .pluginCompileFailed
+        case .pluginAuditFailed:
+            .pluginAuditFailed
+        case .pluginNotFound:
+            .pluginNotFound
         default:
             .internalError
         }
@@ -116,7 +132,7 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
         }
     }
 
-    /// 提取权限、动作与模型运行时错误携带的提示消息。
+    /// 提取权限、动作、插件与模型运行时错误携带的提示消息。
     private var runtimeAndActionMessage: String {
         switch self {
         case let .capabilityDenied(message):
@@ -128,6 +144,14 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
         case let .llmUnavailable(message):
             message
         case let .llmInvalidOutput(message):
+            message
+        case let .rustToolchainMissing(message):
+            message
+        case let .pluginCompileFailed(message):
+            message
+        case let .pluginAuditFailed(message):
+            message
+        case let .pluginNotFound(message):
             message
         case let .internalError(message):
             message

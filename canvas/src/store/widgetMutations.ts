@@ -2,6 +2,7 @@
 import {
   BRIDGE_METHODS,
   type BridgeClient,
+  BridgeRpcError,
   type GridRect,
   type SafeAction,
   type StateSnapshot,
@@ -79,8 +80,17 @@ function mergeWidgetPersistedState(
   );
 }
 
-/** 提取未知异常对象的用户可读提示文案。 */
+/** 提取未知异常对象的用户可读提示文案，并为缺失 Rust 工具链错误补全 rustup 安装指引。 */
 export function resolveErrorMessage(error: unknown, fallback: string): string {
+  if (
+    error instanceof BridgeRpcError &&
+    error.code === STORE_CONSTANTS.RUST_TOOLCHAIN_MISSING_CODE
+  ) {
+    if (error.message.toLowerCase().includes(STORE_CONSTANTS.RUSTUP_KEYWORD)) {
+      return error.message;
+    }
+    return STORE_CONSTANTS.RUST_TOOLCHAIN_MISSING_GUIDE;
+  }
   return error instanceof Error && error.message.length > 0 ? error.message : fallback;
 }
 

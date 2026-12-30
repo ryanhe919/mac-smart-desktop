@@ -264,4 +264,8 @@ enum SQLiteMigrations {
         );
         """,
     ]
+
+    static let migrationV2Statements: [String] = [
+        "ALTER TABLE widgets ADD COLUMN plugin_id TEXT;",
+    ]
 }

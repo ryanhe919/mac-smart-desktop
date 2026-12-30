@@ -13,6 +13,7 @@ import "@design-system/promptAndSandbox.css";
 import "@design-system/promptReviewStatus.css";
 import "@design-system/assistantThread.css";
 import "@design-system/assistantControls.css";
+import "@design-system/rustPluginGate.css";
 import "@design-system/glassOptics.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

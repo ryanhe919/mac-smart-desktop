@@ -89,7 +89,7 @@ public struct GeminiAPIProvider: LLMProvider {
             return override
         }
         switch request.taskKind {
-        case .widgetSandboxCodeGen:
+        case .widgetSandboxCodeGen, .rustPluginCodeGen:
             return proModel.trimmingCharacters(in: .whitespacesAndNewlines)
         case .wallpaperImageGen:
             return imageModel.trimmingCharacters(in: .whitespacesAndNewlines)

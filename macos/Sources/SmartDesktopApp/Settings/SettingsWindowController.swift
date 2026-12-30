@@ -26,6 +26,11 @@ public final class SettingsWindowController {
     public var onInstallUpdate: (() -> Void)?
     public var onOpenReleasePage: (() -> Void)?
     public var onVersionSkipped: ((String) -> Void)?
+    public var onScanLocalPlugins: (() async -> (plugins: [RustPluginSummary], toolchain: RustToolchainStatus))?
+    public var onApprovePlugin: ((String) async throws -> RustPluginSummary)?
+    public var onSetPluginEnabled: ((String, Bool) async throws -> RustPluginSummary)?
+    public var onRemovePlugin: ((String) async throws -> Void)?
+    public var onOpenPluginsDirectory: (() -> Void)?
 
     private var window: NSWindow?
     private var hasPositionedWindow: Bool = false
@@ -131,6 +136,11 @@ public final class SettingsWindowController {
         viewModel.canSelfInstallUpdate = canSelfInstall
     }
 
+    /// 同步最新 Rust 插件摘要列表与本机工具链状态到原生设置视图模型。
+    public func updatePluginState(plugins: [RustPluginSummary], toolchain: RustToolchainStatus) {
+        viewModel.updatePluginState(plugins: plugins, toolchain: toolchain)
+    }
+
     /// 调起系统原生 NSOpenPanel 选择一个或多个工作区项目目录。
     public func presentWorkspaceOpenPanel() {
         let panel = NSOpenPanel()
@@ -225,6 +235,27 @@ public final class SettingsWindowController {
         }
         viewModel.onVersionSkipped = { [weak self] version in
             self?.onVersionSkipped?(version)
+        }
+        viewModel.onScanLocalPlugins = { [weak self] in
+            await self?.onScanLocalPlugins?() ?? ([], .unavailable())
+        }
+        viewModel.onApprovePlugin = { [weak self] id in
+            guard let handler = self?.onApprovePlugin else {
+                throw SmartDesktopError.internalError(AppConstants.bridgePluginHostUnavailableMessage)
+            }
+            return try await handler(id)
+        }
+        viewModel.onSetPluginEnabled = { [weak self] id, enabled in
+            guard let handler = self?.onSetPluginEnabled else {
+                throw SmartDesktopError.internalError(AppConstants.bridgePluginHostUnavailableMessage)
+            }
+            return try await handler(id, enabled)
+        }
+        viewModel.onRemovePlugin = { [weak self] id in
+            try await self?.onRemovePlugin?(id)
+        }
+        viewModel.onOpenPluginsDirectory = { [weak self] in
+            self?.onOpenPluginsDirectory?()
         }
     }
 

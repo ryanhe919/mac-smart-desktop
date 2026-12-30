@@ -88,6 +88,8 @@ function createTopicListenersMap(): TopicListenersMap {
     "theme.updated": new Set(),
     "assistant.progress": new Set(),
     "canvas.command": new Set(),
+    "plugin.signalUpdated": new Set(),
+    "plugin.stateChanged": new Set(),
   };
 }
 
@@ -126,6 +128,16 @@ function dispatchValidatedEvent(listeners: TopicListenersMap, event: KnownBridge
       return;
     case "canvas.command":
       for (const fn of listeners["canvas.command"]) {
+        fn(event.payload, event.ts);
+      }
+      return;
+    case "plugin.signalUpdated":
+      for (const fn of listeners["plugin.signalUpdated"]) {
+        fn(event.payload, event.ts);
+      }
+      return;
+    case "plugin.stateChanged":
+      for (const fn of listeners["plugin.stateChanged"]) {
         fn(event.payload, event.ts);
       }
       return;
@@ -271,5 +283,16 @@ export function createNativeBridge(
     }
   };
 
-  return { mode: "native", request, subscribe, dispose };
+  return {
+    mode: "native",
+    request,
+    subscribe,
+    listPlugins: () => request(BRIDGE_METHODS.PLUGIN_LIST, {}),
+    approvePlugin: (pluginId) => request(BRIDGE_METHODS.PLUGIN_APPROVE, { pluginId }),
+    setPluginEnabled: (pluginId, enabled) =>
+      request(BRIDGE_METHODS.PLUGIN_SET_ENABLED, { pluginId, enabled }),
+    removePlugin: (pluginId) => request(BRIDGE_METHODS.PLUGIN_REMOVE, { pluginId }),
+    scanLocalPlugins: () => request(BRIDGE_METHODS.PLUGIN_SCAN_LOCAL, {}),
+    dispose,
+  };
 }

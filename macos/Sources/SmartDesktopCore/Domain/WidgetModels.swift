@@ -123,6 +123,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
     public var grid: GridRect
     public var priorityScore: Double
     public var userPrompt: String?
+    public var pluginId: String?
     public var capabilities: WidgetCapabilities
     public var state: JSONObject
     public var version: Int
@@ -168,6 +169,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
         grid: GridRect,
         priorityScore: Double,
         userPrompt: String?,
+        pluginId: String? = nil,
         capabilities: WidgetCapabilities,
         state: JSONObject,
         version: Int,
@@ -185,6 +187,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
         self.grid = grid
         self.priorityScore = priorityScore
         self.userPrompt = userPrompt
+        self.pluginId = pluginId
         self.capabilities = capabilities
         self.state = state
         self.version = version
@@ -207,6 +210,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
         grid = try container.decode(GridRect.self, forKey: .grid)
         priorityScore = try container.decode(Double.self, forKey: .priorityScore)
         userPrompt = try container.decode(String?.self, forKey: .userPrompt)
+        pluginId = try container.decodeIfPresent(String.self, forKey: .pluginId)
         capabilities = try container.decode(WidgetCapabilities.self, forKey: .capabilities)
         state = try container.decode(JSONObject.self, forKey: .state)
         version = try container.decode(Int.self, forKey: .version)
@@ -229,6 +233,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
         try container.encode(grid, forKey: .grid)
         try container.encode(priorityScore, forKey: .priorityScore)
         try container.encode(userPrompt, forKey: .userPrompt)
+        try container.encodeIfPresent(pluginId, forKey: .pluginId)
         try container.encode(capabilities, forKey: .capabilities)
         try container.encode(state, forKey: .state)
         try container.encode(version, forKey: .version)
@@ -282,6 +287,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
         case grid
         case priorityScore
         case userPrompt
+        case pluginId
         case capabilities
         case state
         case version

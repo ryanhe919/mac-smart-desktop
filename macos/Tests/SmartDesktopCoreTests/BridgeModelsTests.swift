@@ -145,9 +145,9 @@ struct BridgeModelsTests {
         }
     }
 
-    /// 验证全部 11 个 SmartDesktopError 领域错误案例完整一一映射至 BridgeErrorCode。
+    /// 验证全部 15 个 SmartDesktopError 领域错误案例完整一一映射至 BridgeErrorCode。
     @Test
-    func smartDesktopErrorMapsAllElevenBridgeErrorCodes() {
+    func smartDesktopErrorMapsAllFifteenBridgeErrorCodes() {
         let message = CoreTestConstants.sampleErrorMessage
         let pairs: [(SmartDesktopError, BridgeErrorCode)] = [
             (.invalidParams(message), .invalidParams),
@@ -160,6 +160,10 @@ struct BridgeModelsTests {
             (.actionFailed(message), .actionFailed),
             (.llmUnavailable(message), .llmUnavailable),
             (.llmInvalidOutput(message), .llmInvalidOutput),
+            (.rustToolchainMissing(message), .rustToolchainMissing),
+            (.pluginCompileFailed(message), .pluginCompileFailed),
+            (.pluginAuditFailed(message), .pluginAuditFailed),
+            (.pluginNotFound(message), .pluginNotFound),
             (.internalError(message), .internalError),
         ]
 

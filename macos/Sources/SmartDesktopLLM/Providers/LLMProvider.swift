@@ -2,12 +2,13 @@
 import Foundation
 import SmartDesktopCore
 
-/// 标识交由大模型网关路由执行的七类业务推理与生图任务类型。
+/// 标识交由大模型网关路由执行的八类业务推理与生图任务类型。
 public enum LLMTaskKind: String, Codable, Sendable, CaseIterable, Equatable {
     case contextSummarize = "context_summarize"
     case layoutPlan = "layout_plan"
     case widgetSchemaGen = "widget_schema_gen"
     case widgetSandboxCodeGen = "widget_sandbox_code_gen"
+    case rustPluginCodeGen = "rust_plugin_code_gen"
     case visualReview = "visual_review"
     case agentStep = "agent_step"
     case wallpaperImageGen = "wallpaper_image_gen"

@@ -321,6 +321,7 @@ extension AppDelegate {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.sleepStartedAtMs = SystemClock().nowTimestampMs()
+                await self?.rustPluginHost?.setPaused(true)
             }
         }
         let didWake = center.addObserver(
@@ -335,12 +336,18 @@ extension AppDelegate {
         workspaceSleepObservers = [willSleep, didWake]
     }
 
-    /// 计算本次系统休眠持续时长，刷新系统时间并按独立阈值触发自动排版与 AI 简报保鲜。
+    /// 计算本次系统休眠持续时长，刷新系统时间、恢复非暂停插件子进程并按独立阈值触发自动排版与 AI 简报保鲜。
     private func handleSystemDidWake() {
         let nowMs = SystemClock().nowTimestampMs()
         let durationMs = sleepStartedAtMs.map { max(0, nowMs - $0) } ?? 0
         sleepStartedAtMs = nil
         refreshAndPushSystemTimeIfNeeded(forcePush: true)
+        let isGloballyPaused = isSensingPaused || (settingsWindowController?.viewModel.isSensingPaused ?? false)
+        if !isGloballyPaused {
+            Task { [weak self] in
+                await self?.rustPluginHost?.setPaused(false)
+            }
+        }
         let didAutoPlan = triggerAutoPlanIfEligible(reason: .wakeAfterLongSleep, sleepDurationMs: durationMs)
         if !didAutoPlan, durationMs >= AppConstants.briefWakeRefreshThresholdMs {
             scheduleAIContextBriefRefresh(force: true)

@@ -353,6 +353,7 @@ public final class M0SnapshotStore: SnapshotStoring {
             grid: existing.grid,
             priorityScore: existing.priorityScore,
             userPrompt: widget.userPrompt ?? existing.userPrompt,
+            pluginId: widget.pluginId ?? existing.pluginId,
             capabilities: widget.capabilities,
             state: existing.state,
             version: existing.version + 1,
@@ -397,5 +398,44 @@ public final class M0SnapshotStore: SnapshotStoring {
         snapshot.signals.systemTime = systemTime
         snapshot.generatedAt = systemTime.now
         return systemTime
+    }
+
+    /// 同步最新 Rust 插件摘要列表与工具链探测状态至内存快照。
+    @discardableResult
+    public func updatePluginState(
+        plugins: [RustPluginSummary],
+        rustToolchain: RustToolchainStatus
+    ) -> PluginStateChangedPayload {
+        snapshot.plugins = plugins
+        snapshot.rustToolchain = rustToolchain
+        let validTopics = Set(plugins.flatMap(\.topics))
+        snapshot.pluginSignals = snapshot.pluginSignals.filter { validTopics.contains($0.key) }
+        snapshot.generatedAt = Self.timestampMs(from: nowProvider())
+        return PluginStateChangedPayload(plugins: plugins, rustToolchain: rustToolchain)
+    }
+
+    /// 缓存单条插件实时信号帧并刷新归属插件摘要的最近信号时间戳。
+    @discardableResult
+    public func updatePluginSignal(_ signal: PluginSignalData) -> PluginSignalData {
+        snapshot.pluginSignals[signal.topic] = signal
+        if let pluginId = PluginSignalTopicValidator.extractPluginId(from: signal.topic),
+           let index = snapshot.plugins.firstIndex(where: { $0.id == pluginId }) {
+            snapshot.plugins[index].lastSignalAt = signal.ts
+        }
+        snapshot.generatedAt = max(snapshot.generatedAt, signal.ts)
+        return signal
+    }
+
+    /// 清理被移除插件关联的内存信号缓存、插件条目与绑定组件并返回权威快照。
+    public func removePluginData(pluginId: String, removeBoundWidgets: Bool) throws -> StateSnapshot {
+        snapshot.plugins.removeAll { $0.id == pluginId }
+        let topicPrefix = "\(CoreConstants.pluginSignalTopicPrefix)\(pluginId)."
+        snapshot.pluginSignals = snapshot.pluginSignals.filter { !$0.key.hasPrefix(topicPrefix) }
+        if removeBoundWidgets {
+            snapshot.widgets.removeAll { $0.pluginId == pluginId }
+            snapshot.archivedWidgets.removeAll { $0.pluginId == pluginId }
+        }
+        snapshot.generatedAt = Self.timestampMs(from: nowProvider())
+        return snapshot
     }
 }

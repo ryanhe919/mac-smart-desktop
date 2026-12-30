@@ -73,6 +73,13 @@
           "maxLength": 1000,
           "description": "Original natural-language prompt retained for iterative tweaking."
         },
+        "pluginId": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+          "description": "Optional Rust plugin identifier binding this widget to its backing plugin lifecycle for approval and error cards."
+        },
         "capabilities": {
           "$ref": "./capabilities.schema.json#/$defs/WidgetCapabilities"
         },

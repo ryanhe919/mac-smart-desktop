@@ -13,10 +13,11 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
     let visualVerifier: (any VisualVerifying)?
     let critiqueService: VisualCritiqueService
     let layoutDesignService: AILayoutDesignService
+    let rustPluginGenerationService: RustPluginGenerationService?
     let diagnosticsRecorder: DiagnosticsRecorder?
     let logger = AppLogger.logger(for: .llm)
 
-    /// 使用权威状态存储、大模型网关、提示词构建器、安全审计器及可选视觉审校依赖初始化生成服务。
+    /// 使用权威状态存储、大模型网关、提示词构建器、安全审计器及可选视觉审校与 Rust 插件生成依赖初始化生成服务。
     public init(
         store: any SnapshotStoring,
         gateway: LLMGateway,
@@ -26,6 +27,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         visualVerifier: (any VisualVerifying)? = nil,
         critiqueService: VisualCritiqueService? = nil,
         layoutDesignService: AILayoutDesignService? = nil,
+        rustPluginGenerationService: RustPluginGenerationService? = nil,
         diagnosticsRecorder: DiagnosticsRecorder? = nil
     ) {
         self.store = store
@@ -46,10 +48,17 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             diagnosticsRecorder: diagnosticsRecorder,
             clock: clock
         )
+        self.rustPluginGenerationService = rustPluginGenerationService
         self.diagnosticsRecorder = diagnosticsRecorder
     }
 
-    /// 异步执行布局重排路由、新建或微调桌面小组件完整链路并返回更新后的权威状态快照。
+    /// 判断自然语言提示词是否明确要求 Rust 插件或需要自定义底层系统监控采集能力。
+    public static func isRustPluginIntent(_ prompt: String) -> Bool {
+        let lowercased = prompt.lowercased()
+        return LLMConstants.rustPluginIntentKeywords.contains { lowercased.contains($0) }
+    }
+
+    /// 异步执行布局重排路由、Rust 插件路由、新建或微调桌面小组件完整链路并返回权威状态快照。
     public func handlePrompt(
         requestId: String,
         params: WidgetSubmitPromptParams,
@@ -57,6 +66,16 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
     ) async throws -> WidgetSubmitPromptResult {
         if params.targetWidgetId == nil, Self.isLayoutDesignIntent(params.prompt) {
             return try await routeToLayoutDesign(requestId: requestId, prompt: params.prompt, onStatus: onStatus)
+        }
+        if params.targetWidgetId == nil,
+           Self.isRustPluginIntent(params.prompt),
+           let rustService = rustPluginGenerationService {
+            return try await routeToRustPluginGeneration(
+                service: rustService,
+                requestId: requestId,
+                prompt: params.prompt,
+                onStatus: onStatus
+            )
         }
         await emitStatus(
             PlannerStatusPayload(
@@ -77,6 +96,38 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
                     state: .error,
                     requestId: requestId,
                     targetWidgetId: params.targetWidgetId,
+                    message: domainError.userMessage,
+                    errorCode: domainError.code
+                ),
+                onStatus: onStatus
+            )
+            throw domainError
+        }
+    }
+
+    /// 将需要自定义系统采集能力的需求路由至专职 RustPluginGenerationService 并统一上报异常状态。
+    private func routeToRustPluginGeneration(
+        service: RustPluginGenerationService,
+        requestId: String,
+        prompt: String,
+        onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
+    ) async throws -> WidgetSubmitPromptResult {
+        do {
+            let result = try await service.generateAndInstall(
+                prompt: prompt,
+                requestId: requestId,
+                preferredGrid: nil,
+                onStatus: onStatus
+            )
+            return WidgetSubmitPromptResult(widgetId: result.widget.id, snapshot: result.snapshot)
+        } catch {
+            let domainError = (error as? SmartDesktopError) ?? .internalError(error.localizedDescription)
+            logger.error("Rust plugin widget generation failed: \(domainError.userMessage, privacy: .public)")
+            await emitStatus(
+                PlannerStatusPayload(
+                    state: .error,
+                    requestId: requestId,
+                    targetWidgetId: nil,
                     message: domainError.userMessage,
                     errorCode: domainError.code
                 ),

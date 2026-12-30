@@ -1,6 +1,5 @@
 // 管理桌面权威状态快照同步、编辑模式、历史收纳抽屉、主题变量挂载与全部交互动作回写。
 import {
-  BRIDGE_EVENT_TOPICS,
   BRIDGE_METHODS,
   type BridgeClient,
   type BridgeMode,
@@ -9,10 +8,11 @@ import {
   type CanvasUpdateHitRegionsParams,
   type GridRect,
   type MockBridgeControls,
+  type PluginSignalsMap,
+  type RustPluginSummary,
+  type RustToolchainStatus,
   type SafeAction,
   type SignalTopic,
-  type SignalUpdatedPayload,
-  type SignalsMap,
   type StateSnapshot,
   type WindowMode,
   canvasLogger,
@@ -29,7 +29,9 @@ import {
   useState,
 } from "react";
 import { type AssistantSessionHandle, useAssistantSession } from "./assistantState";
-import { STORE_CONSTANTS } from "./constants";
+import { subscribeBridgeEvents } from "./bridgeEventSync";
+import { EMPTY_PLUGINS, EMPTY_PLUGIN_SIGNALS, STORE_CONSTANTS } from "./constants";
+import { type PluginLifecycleActions, usePluginLifecycleMutations } from "./pluginMutations";
 import {
   resolveErrorMessage,
   usePromptSubmissionAction,
@@ -46,8 +48,11 @@ export type {
 } from "./assistantState";
 
 /** 画布核心状态与强类型操作动作返回契约。 */
-export interface DesktopStateHandle extends AssistantSessionHandle {
+export interface DesktopStateHandle extends AssistantSessionHandle, PluginLifecycleActions {
   snapshot: StateSnapshot | null;
+  plugins: readonly RustPluginSummary[];
+  pluginSignals: PluginSignalsMap;
+  rustToolchain: RustToolchainStatus | null;
   bridgeMode: BridgeMode;
   mockControls?: MockBridgeControls;
   isLoading: boolean;
@@ -76,59 +81,6 @@ export interface DesktopStateHandle extends AssistantSessionHandle {
   dismissHUD(): Promise<void>;
   refreshSignals(topics?: SignalTopic[]): Promise<void>;
   reportHitRegions(payload: CanvasUpdateHitRegionsParams): void;
-}
-
-/** 将单个信号主题增量更新载荷合并至全量信号映射表。 */
-function mergeSignalUpdate(signals: SignalsMap, update: SignalUpdatedPayload): SignalsMap {
-  switch (update.signal) {
-    case "projects.recent":
-      return { ...signals, "projects.recent": update.data };
-    case "ports.listening":
-      return { ...signals, "ports.listening": update.data };
-    case "context.brief":
-      return { ...signals, "context.brief": update.data };
-    case "inbox.recent":
-      return { ...signals, "inbox.recent": update.data };
-    case "chrome.recent":
-      return { ...signals, "chrome.recent": update.data };
-    case "system.time":
-      return { ...signals, "system.time": update.data };
-  }
-}
-
-/** 向 Bridge 订阅全部原生推送事件并返回统一退订清理函数。 */
-function subscribeBridgeEvents(
-  client: BridgeClient,
-  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
-  setErrorMessage: Dispatch<SetStateAction<string | null>>,
-  onCanvasCommand: (command: CanvasCommandName) => void,
-): () => void {
-  const unsubscribers = [
-    client.subscribe(BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT, (nextSnapshot) => {
-      setSnapshot(nextSnapshot);
-      setErrorMessage(null);
-    }),
-    client.subscribe(BRIDGE_EVENT_TOPICS.WINDOW_MODE_CHANGED, ({ mode }) => {
-      setSnapshot((prev) => (prev === null ? null : { ...prev, windowMode: mode }));
-    }),
-    client.subscribe(BRIDGE_EVENT_TOPICS.THEME_UPDATED, (theme) => {
-      setSnapshot((prev) => (prev === null ? null : { ...prev, theme }));
-    }),
-    client.subscribe(BRIDGE_EVENT_TOPICS.SIGNAL_UPDATED, (update) => {
-      setSnapshot((prev) =>
-        prev === null ? null : { ...prev, signals: mergeSignalUpdate(prev.signals, update) },
-      );
-    }),
-    client.subscribe(BRIDGE_EVENT_TOPICS.PLANNER_STATUS, (plannerStatus) => {
-      setSnapshot((prev) => (prev === null ? null : { ...prev, plannerStatus }));
-    }),
-    client.subscribe(BRIDGE_EVENT_TOPICS.CANVAS_COMMAND, ({ command }) => onCanvasCommand(command)),
-  ];
-  return () => {
-    for (const unsubscribe of unsubscribers) {
-      unsubscribe();
-    }
-  };
 }
 
 /** 负责挂载拉取初始快照与订阅 Bridge 增量事件生命周期的辅助 Hook。 */
@@ -389,6 +341,7 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     setPendingWidgetIds,
     setErrorMessage,
   });
+  const pluginActions = usePluginLifecycleMutations(client, setSnapshot, setErrorMessage);
   const interactionActions = useWidgetInteractionActions(client, setSnapshot);
   const submitPrompt = usePromptSubmissionAction(
     client,
@@ -409,6 +362,9 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
 
   const baseHandle: DesktopStateHandle = {
     snapshot,
+    plugins: snapshot?.plugins ?? EMPTY_PLUGINS,
+    pluginSignals: snapshot?.pluginSignals ?? EMPTY_PLUGIN_SIGNALS,
+    rustToolchain: snapshot?.rustToolchain ?? null,
     bridgeMode: client.mode,
     isLoading,
     errorMessage,
@@ -427,6 +383,7 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     clearPromptError,
     submitPrompt,
     ...assistant,
+    ...pluginActions,
     ...layoutMutations,
     ...interactionActions,
     dismissHUD,

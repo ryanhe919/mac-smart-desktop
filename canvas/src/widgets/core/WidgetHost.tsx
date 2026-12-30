@@ -2,6 +2,8 @@
 import type {
   GridConfig,
   GridRect,
+  PluginSignalsMap,
+  RustPluginSummary,
   SafeAction,
   SignalsMap,
   ThemeState,
@@ -53,11 +55,17 @@ export interface WidgetHostProps {
   grid: GridConfig;
   gridContainerRef: RefObject<HTMLElement | null>;
   signals: SignalsMap;
+  plugins?: readonly RustPluginSummary[];
+  pluginSignals?: PluginSignalsMap;
+  isPluginPending?: boolean;
   theme?: ThemeState;
   registry: WidgetRegistry;
   isEditing: boolean;
   isPending: boolean;
   onToggleLock: (widgetId: string) => void;
+  onApprovePlugin?: (pluginId: string) => Promise<void>;
+  onSetPluginEnabled?: (pluginId: string, enabled: boolean) => Promise<void>;
+  onRemovePlugin?: (pluginId: string) => Promise<void>;
   onOpenContextMenu: (widgetId: string, anchor: ContextMenuAnchor) => void;
   onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
   onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
@@ -294,6 +302,10 @@ function useWidgetHostModel(
     contentRef,
   );
   const embeddedTitle = useEmbeddedSandboxTitle(widget);
+  const boundPlugin =
+    widget.pluginId !== undefined && widget.pluginId !== null
+      ? props.plugins?.find((item) => item.id === widget.pluginId)
+      : undefined;
   const presentation = resolveWidgetPresentation({
     widget,
     template,
@@ -302,6 +314,12 @@ function useWidgetHostModel(
     embeddedTitle,
     isEditing,
     isInteracting: gestures.isInteracting,
+    boundPlugin,
+    pluginSignals: props.pluginSignals,
+    isPluginPending: props.isPluginPending,
+    onApprovePlugin: props.onApprovePlugin,
+    onSetPluginEnabled: props.onSetPluginEnabled,
+    onRemovePlugin: props.onRemovePlugin,
     onInvokeAction: props.onInvokeAction,
     onUpdateState: props.onUpdateState,
   });

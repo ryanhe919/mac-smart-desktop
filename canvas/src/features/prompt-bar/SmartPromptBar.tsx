@@ -85,6 +85,20 @@ interface PromptBarUpperSlotProps {
   onSelectSuggestion: (promptText: string) => void;
 }
 
+/** 将规划器错误态载荷格式化为用户可读提示，缺失 Rust 工具链时补全 rustup 安装指引。 */
+function resolvePlannerErrorMessage(plannerStatus: PlannerStatusPayload): string | null {
+  if (plannerStatus.state !== "error") {
+    return null;
+  }
+  if (plannerStatus.errorCode === PROMPT_BAR_CONSTANTS.RUST_TOOLCHAIN_MISSING_CODE) {
+    const raw = plannerStatus.message ?? "";
+    return raw.toLowerCase().includes(PROMPT_BAR_CONSTANTS.RUSTUP_KEYWORD)
+      ? raw
+      : PROMPT_BAR_CONSTANTS.RUST_TOOLCHAIN_MISSING_GUIDE;
+  }
+  return plannerStatus.message ?? PROMPT_BAR_CONSTANTS.STATUS_ERROR_FALLBACK;
+}
+
 /** 根据输入条属性与最近提交记录推导繁忙态、错误文案、聚焦键与重试资格。 */
 function resolvePromptBarViewState(
   props: SmartPromptBarProps,
@@ -105,11 +119,7 @@ function resolvePromptBarViewState(
     props.liveThinkingMessage,
   );
   const activeError =
-    props.assistantErrorMessage ??
-    errorMessage ??
-    (plannerStatus.state === "error"
-      ? (plannerStatus.message ?? PROMPT_BAR_CONSTANTS.STATUS_ERROR_FALLBACK)
-      : null);
+    props.assistantErrorMessage ?? errorMessage ?? resolvePlannerErrorMessage(plannerStatus);
   const currentTargetId = targetWidget?.id ?? null;
   const focusKey =
     props.isExiting === true || (!isHudMode && currentTargetId === null)

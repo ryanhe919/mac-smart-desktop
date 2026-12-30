@@ -34,6 +34,7 @@ enum AgentWidgetAssembler {
             grid: existing.grid,
             priorityScore: existing.priorityScore,
             userPrompt: prompt,
+            pluginId: existing.pluginId,
             capabilities: verified.draft.capabilities,
             state: existing.state,
             version: existing.version + 1,

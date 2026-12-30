@@ -49,6 +49,16 @@ EXPECTED_SAFE_ACTION_REF: str = "../widget-schema/capabilities.schema.json#/$def
 EXPECTED_ERROR_CODE_REF: str = "./bridge-envelope.schema.json#/$defs/BridgeErrorCode"  # 协议层引用统一错误码定义的相对指针
 EXPECTED_ASSISTANT_TOOL_REF: str = "./events.schema.json#/$defs/AssistantToolName"  # 方法契约跨文件引用对话助手工具枚举的相对指针
 EXPECTED_STATE_SNAPSHOT_REF: str = "./events.schema.json#/$defs/StateSnapshot"  # 方法契约跨文件引用桌面权威状态快照的相对指针
+EXPECTED_PLUGIN_ID_REF: str = "../widget-schema/capabilities.schema.json#/$defs/PluginId"  # 跨文件引用插件标识定义的相对指针
+EXPECTED_PLUGIN_TOPIC_REF: str = "../widget-schema/capabilities.schema.json#/$defs/PluginSignalTopic"  # 跨文件引用插件信号主题定义的相对指针
+EXPECTED_PLUGIN_PERMISSIONS_REF: str = "../widget-schema/capabilities.schema.json#/$defs/PluginPermissions"  # 跨文件引用插件权限清单定义的相对指针
+EXPECTED_PLUGIN_SUMMARY_REF: str = "./events.schema.json#/$defs/RustPluginSummary"  # 方法契约跨文件引用插件摘要定义的相对指针
+EXPECTED_RUST_TOOLCHAIN_REF: str = "./events.schema.json#/$defs/RustToolchainStatus"  # 方法契约跨文件引用工具链状态定义的相对指针
+LOCAL_PLUGIN_SUMMARY_REF: str = "#/$defs/RustPluginSummary"  # 事件 Schema 内部复用插件摘要定义的本地指针
+LOCAL_RUST_TOOLCHAIN_REF: str = "#/$defs/RustToolchainStatus"  # 事件 Schema 内部复用工具链状态定义的本地指针
+LOCAL_PLUGIN_SIGNAL_DATA_REF: str = "#/$defs/PluginSignalData"  # 事件 Schema 内部复用插件信号帧定义的本地指针
+LOCAL_PLUGIN_STATE_CHANGED_REF: str = "#/$defs/PluginStateChangedPayload"  # 事件 Schema 内部复用插件状态变更载荷的本地指针
+LOCAL_PLUGIN_SIGNALS_MAP_REF: str = "#/$defs/PluginSignalsMap"  # 事件 Schema 内部复用插件信号映射表的本地指针
 
 EXPECTED_RPC_METHODS: frozenset[str] = frozenset({
     "canvas.ready",
@@ -66,7 +76,12 @@ EXPECTED_RPC_METHODS: frozenset[str] = frozenset({
     "assistant.sendMessage",
     "assistant.undoTurn",
     "assistant.resetSession",
-})  # Web 到 Native 契约必须闭合的全部 15 个 RPC 方法名称集合
+    "plugin.list",
+    "plugin.approve",
+    "plugin.setEnabled",
+    "plugin.remove",
+    "plugin.scanLocal",
+})  # Web 到 Native 契约必须闭合的全部 20 个 RPC 方法名称集合
 
 EXPECTED_EVENT_TOPICS: frozenset[str] = frozenset({
     "state.snapshot",
@@ -76,7 +91,9 @@ EXPECTED_EVENT_TOPICS: frozenset[str] = frozenset({
     "theme.updated",
     "assistant.progress",
     "canvas.command",
-})  # Native 到 Web 契约必须闭合的全部 7 个事件主题名称集合
+    "plugin.signalUpdated",
+    "plugin.stateChanged",
+})  # Native 到 Web 契约必须闭合的全部 9 个事件主题名称集合
 
 EXPECTED_CANVAS_COMMANDS: frozenset[str] = frozenset({
     "open_drawer",
@@ -97,7 +114,26 @@ EXPECTED_ASSISTANT_TOOLS: frozenset[str] = frozenset({
     "design_widget",
     "beautify_or_edit_widget",
     "generate_and_apply_wallpaper",
-})  # 对话式桌面 Agent 必须闭合的全部 13 个正交原子工具枚举集合
+    "design_rust_plugin_widget",
+})  # 对话式桌面 Agent 必须闭合的全部 14 个正交原子工具枚举集合
+
+EXPECTED_BRIDGE_ERROR_CODES: frozenset[str] = frozenset({
+    "INVALID_PARAMS",
+    "UNKNOWN_METHOD",
+    "WIDGET_NOT_FOUND",
+    "WIDGET_LOCKED",
+    "LAYOUT_NO_SPACE",
+    "CAPABILITY_DENIED",
+    "ACTION_FORBIDDEN",
+    "ACTION_FAILED",
+    "LLM_UNAVAILABLE",
+    "LLM_INVALID_OUTPUT",
+    "RUST_TOOLCHAIN_MISSING",
+    "PLUGIN_COMPILE_FAILED",
+    "PLUGIN_AUDIT_FAILED",
+    "PLUGIN_NOT_FOUND",
+    "INTERNAL_ERROR",
+})  # 跨端桥接协议必须闭合的全部 15 个机器可读错误码集合
 
 TEMPLATE_ACTION_SPEC_DEFS: tuple[str, ...] = (
     "ProjectPodsSpec",
@@ -154,6 +190,7 @@ SWIFT_BRIDGE_ROUTER_PATH: str = "macos/Sources/SmartDesktopApp/Bridge/BridgeRout
 CANVAS_BRIDGE_CONSTANTS_PATH: str = "canvas/src/bridge/constants.ts"  # 画布桥接事件与指令常量定义文件路径
 CANVAS_VALIDATORS_PATH: str = "canvas/src/bridge/validators.ts"  # 画布唯一入站信任边界校验文件路径
 CANVAS_DESKTOP_STATE_PATH: str = "canvas/src/store/useDesktopState.ts"  # 画布状态订阅与命令分发消费者文件路径
+CANVAS_BRIDGE_EVENT_SYNC_PATH: str = "canvas/src/store/bridgeEventSync.ts"  # 画布桥接事件订阅同步模块文件路径
 SWIFT_CANVAS_COMMAND_TOPIC_PATTERN: str = r'case\s+canvasCommand\s*=\s*"canvas\.command"'  # 匹配 Swift BridgeEventTopic 声明 canvas.command 的正则
 SWIFT_CANVAS_COMMAND_ENUM_PATTERN: str = r"enum\s+CanvasCommandName\b[^{]*\{([^}]*)\}"  # 提取 Swift CanvasCommandName 枚举体源码的正则
 SWIFT_ENUM_CASE_VALUE_PATTERN: str = r'case\s+\w+\s*=\s*"([^"]+)"'  # 提取 Swift 字符串枚举分支原始值的正则
@@ -216,6 +253,44 @@ ICON_JPEG_HEADER: bytes = b"\xff\xd8\xff\xe0"  # JPEG 图像魔数前缀测试�
 ICON_WEBP_HEADER: bytes = b"RIFF\x00\x00\x00\x00WEBP"  # WebP 图像魔数前缀测试夹具
 ICON_INVALID_MAGIC_HEADER: bytes = b"GIF89a\x00\x00\x00\x00\x00\x00"  # 不受支持的非法图像魔数前缀夹具
 ICON_DRY_RUN_FLAG: str = "--dry-run"  # 图标工具链仅打印配置不发起请求的演练参数
+
+DEF_BRIDGE_ERROR_CODE: str = "BridgeErrorCode"  # 跨端共享机器可读错误码枚举定义名称
+DEF_BRIDGE_ERROR_RESPONSE: str = "BridgeErrorResponse"  # 桥接错误响应封包定义名称
+DEF_PLUGIN_ID: str = "PluginId"  # Rust 插件唯一标识符定义名称
+DEF_PLUGIN_SIGNAL_TOPIC: str = "PluginSignalTopic"  # Rust 插件动态信号主题定义名称
+DEF_PLUGIN_PERMISSIONS: str = "PluginPermissions"  # Rust 插件能力权限清单定义名称
+DEF_RUST_TOOLCHAIN_STATUS: str = "RustToolchainStatus"  # 本机 Rust 工具链探测状态定义名称
+DEF_RUST_PLUGIN_SUMMARY: str = "RustPluginSummary"  # Rust 插件权威元数据与运行摘要定义名称
+DEF_PLUGIN_SIGNAL_DATA: str = "PluginSignalData"  # Rust 插件单帧遥测信号定义名称
+DEF_PLUGIN_STATE_CHANGED_PAYLOAD: str = "PluginStateChangedPayload"  # 插件状态变更事件载荷定义名称
+DEF_PLUGIN_SIGNAL_UPDATED_EVENT: str = "PluginSignalUpdatedEvent"  # 插件实时信号推送事件定义名称
+DEF_PLUGIN_STATE_CHANGED_EVENT: str = "PluginStateChangedEvent"  # 插件状态变更推送事件定义名称
+DEF_PLUGIN_LIST_RESULT: str = "PluginListResult"  # plugin.list 响应结果定义名称
+DEF_PLUGIN_APPROVE_PARAMS: str = "PluginApproveParams"  # plugin.approve 请求参数定义名称
+DEF_PLUGIN_APPROVE_RESULT: str = "PluginApproveResult"  # plugin.approve 响应结果定义名称
+DEF_PLUGIN_SET_ENABLED_PARAMS: str = "PluginSetEnabledParams"  # plugin.setEnabled 请求参数定义名称
+DEF_PLUGIN_SET_ENABLED_RESULT: str = "PluginSetEnabledResult"  # plugin.setEnabled 响应结果定义名称
+DEF_PLUGIN_REMOVE_PARAMS: str = "PluginRemoveParams"  # plugin.remove 请求参数定义名称
+DEF_PLUGIN_REMOVE_RESULT: str = "PluginRemoveResult"  # plugin.remove 响应结果定义名称
+DEF_PLUGIN_SCAN_LOCAL_RESULT: str = "PluginScanLocalResult"  # plugin.scanLocal 响应结果定义名称
+
+PLUGIN_SAMPLE_ID: str = "gpu-thermal"  # Rust 插件契约正例使用的合法插件标识
+PLUGIN_SAMPLE_TOPIC: str = "plugin.gpu-thermal.metrics"  # Rust 插件契约正例使用的合法信号主题
+PLUGIN_SAMPLE_SHA256: str = "a" * 64  # Rust 插件契约正例使用的 64 位小写 SHA-256 哈希
+PLUGIN_SAMPLE_TS_MS: int = 1_798_516_905_000  # Rust 插件契约正负例使用的固定毫秒时间戳
+PLUGIN_SAMPLE_INTERVAL_MS: int = 2_000  # Rust 插件契约正例使用的合法采样间隔毫秒数
+PLUGIN_SAMPLE_INSTALL_HINT: str = "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"  # Rust 工具链缺失时的标准安装指引
+PLUGIN_NEW_ERROR_CODES: tuple[str, ...] = (
+    "RUST_TOOLCHAIN_MISSING",
+    "PLUGIN_COMPILE_FAILED",
+    "PLUGIN_AUDIT_FAILED",
+    "PLUGIN_NOT_FOUND",
+)  # ADR-0007 增量引入的 4 个 Rust 插件领域错误码
+NEGATIVE_PLUGIN_ID_UPPERCASE: str = "GpuThermal"  # 含大写字母应被 PluginId 拒绝的负例
+NEGATIVE_PLUGIN_ID_TRAVERSAL: str = "../escape"  # 含路径穿越应被 PluginId 拒绝的负例
+NEGATIVE_PLUGIN_TOPIC_BAD_PREFIX: str = "system.gpu-thermal.metrics"  # 非 plugin 前缀应被 PluginSignalTopic 拒绝的负例
+NEGATIVE_PLUGIN_TOPIC_UPPERCASE: str = "plugin.gpu-thermal.Metrics"  # 含大写字母应被 PluginSignalTopic 拒绝的负例
+NEGATIVE_BRIDGE_ERROR_CODE: str = "PLUGIN_RUN_SHELL"  # 未声明错误码应被 BridgeErrorCode 拒绝的负例
 
 EXIT_OK: int = 0  # 契约校验全部通过时的退出码
 EXIT_FAILURE: int = 1  # 契约校验发现缺陷时的退出码

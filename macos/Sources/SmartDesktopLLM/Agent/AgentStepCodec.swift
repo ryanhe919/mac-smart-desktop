@@ -104,6 +104,9 @@ public struct AgentStepCodec: Sendable {
         case .designWidget:
             let prompt = try Self.requiredPrompt(from: raw, tool: tool)
             return .designWidget(prompt: prompt, preferredGrid: raw.preferredGrid?.asGridRect())
+        case .designRustPluginWidget:
+            let prompt = try Self.requiredPrompt(from: raw, tool: tool)
+            return .designRustPluginWidget(prompt: prompt, preferredGrid: raw.preferredGrid?.asGridRect())
         case .beautifyOrEditWidget:
             let widgetId = try Self.requiredWidgetId(from: raw, tool: tool)
             let prompt = try Self.requiredPrompt(from: raw, tool: tool)

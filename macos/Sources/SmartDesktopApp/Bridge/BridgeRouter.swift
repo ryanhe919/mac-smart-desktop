@@ -22,6 +22,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     public var onActionExecuted: ((String, SafeAction) -> Void)?
     public var promptHandler: (any WidgetPromptHandling)?
     public var assistantHandler: (any DesktopAssistantHandling)?
+    public var pluginHost: (any RustPluginHosting)?
     public var diagnosticsRecorder: DiagnosticsRecorder?
 
     let store: any SnapshotStoring
@@ -32,13 +33,14 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
-    /// 使用状态存储、安全动作守卫与执行器、提示词与对话助手处理器、时钟与诊断记录器初始化路由器。
+    /// 使用状态存储、安全动作守卫与执行器、提示词与对话助手处理器、插件宿主、时钟与诊断记录器初始化路由器。
     public init(
         store: any SnapshotStoring,
         actionGuard: ActionPathGuard = ActionPathGuard(),
         actionExecutor: any SafeActionExecuting = SafeActionExecutor(),
         promptHandler: (any WidgetPromptHandling)? = nil,
         assistantHandler: (any DesktopAssistantHandling)? = nil,
+        pluginHost: (any RustPluginHosting)? = nil,
         nowProvider: @escaping @Sendable () -> Date = Date.init,
         diagnosticsRecorder: DiagnosticsRecorder? = nil
     ) {
@@ -47,6 +49,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         self.actionExecutor = actionExecutor
         self.promptHandler = promptHandler
         self.assistantHandler = assistantHandler
+        self.pluginHost = pluginHost
         self.nowProvider = nowProvider
         self.diagnosticsRecorder = diagnosticsRecorder
         super.init()
@@ -118,6 +121,9 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         if handleAssistantMethodAsync(request, startMs: startMs) {
             return
         }
+        if handlePluginMethodAsync(request, startMs: startMs) {
+            return
+        }
         let response = route(request)
         sendResponse(response, methodName: request.method, startMs: startMs)
     }
@@ -155,6 +161,16 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     /// 向画布推送原生菜单栏触发的闭合 UI 控制指令事件。
     public func pushCanvasCommand(_ command: CanvasCommandName) {
         sendEvent(topic: .canvasCommand, payload: CanvasCommandPayload(command: command))
+    }
+
+    /// 向画布推送经单一信任边界校验的 Rust 插件实时遥测信号帧。
+    public func pushPluginSignalUpdated(_ signal: PluginSignalData) {
+        sendEvent(topic: .pluginSignalUpdated, payload: signal)
+    }
+
+    /// 向画布推送 Rust 插件列表与本机工具链最新运行态摘要事件。
+    public func pushPluginStateChanged(_ payload: PluginStateChangedPayload) {
+        sendEvent(topic: .pluginStateChanged, payload: payload)
     }
 
     /// 对 JSON 字符串转义 U+2028 与 U+2029 后生成安全的前端接收调用脚本。

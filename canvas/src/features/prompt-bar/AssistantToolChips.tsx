@@ -1,6 +1,6 @@
 // 渲染桌面助手对话流中 4 态实时与终态工具执行步骤轨迹胶囊行，支持多步完成项轻量折叠。
 import type { AssistantToolCallStatus, AssistantToolName } from "@bridge/types";
-import { ImageFileIcon, LockIcon } from "@design-system/Icons";
+import { ImageFileIcon, LockIcon, TerminalIcon } from "@design-system/Icons";
 import { useState } from "react";
 import { ASSISTANT_THREAD_CONSTANTS, ASSISTANT_TOOL_LABELS } from "./constants";
 
@@ -32,14 +32,22 @@ function ToolStepIndicator({ status }: { status: AssistantToolChipStep["status"]
   return <span className={`sd-tool-chip-dot sd-tool-chip-dot--${status}`} aria-hidden="true" />;
 }
 
-/** 为壁纸生成替换工具渲染对应相框线性图标，其余工具维持原有状态圆点视觉。 */
+/** 为壁纸生成与 Rust 插件编译工具渲染对应线性语义图标，其余工具维持状态圆点视觉。 */
 function ToolStepGlyph({ tool }: { tool: AssistantToolName }) {
-  if (tool !== ASSISTANT_THREAD_CONSTANTS.WALLPAPER_TOOL_NAME) {
-    return null;
+  if (tool === ASSISTANT_THREAD_CONSTANTS.WALLPAPER_TOOL_NAME) {
+    return (
+      <ImageFileIcon
+        size={ASSISTANT_THREAD_CONSTANTS.TOOL_CHIP_ICON_SIZE_PX}
+        className="shrink-0"
+      />
+    );
   }
-  return (
-    <ImageFileIcon size={ASSISTANT_THREAD_CONSTANTS.TOOL_CHIP_ICON_SIZE_PX} className="shrink-0" />
-  );
+  if (tool === ASSISTANT_THREAD_CONSTANTS.RUST_PLUGIN_TOOL_NAME) {
+    return (
+      <TerminalIcon size={ASSISTANT_THREAD_CONSTANTS.TOOL_CHIP_ICON_SIZE_PX} className="shrink-0" />
+    );
+  }
+  return null;
 }
 
 /** 裁剪过长的工具步骤摘要以保持胶囊紧凑不挤占对话气泡宽度。 */

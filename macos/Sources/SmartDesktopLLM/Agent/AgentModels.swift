@@ -29,6 +29,7 @@ public enum AgentToolArguments: Sendable, Equatable {
     case designWidget(prompt: String, preferredGrid: GridRect?)
     case beautifyOrEditWidget(widgetId: String, prompt: String, targetGrid: GridRect?)
     case generateAndApplyWallpaper(prompt: String, styleHint: String?, aspectRatio: String?)
+    case designRustPluginWidget(prompt: String, preferredGrid: GridRect?)
 
     /// 返回当前强类型参数对应的规范工具名称枚举。
     public var toolName: AssistantToolName {
@@ -59,6 +60,8 @@ public enum AgentToolArguments: Sendable, Equatable {
             .beautifyOrEditWidget
         case .generateAndApplyWallpaper:
             .generateAndApplyWallpaper
+        case .designRustPluginWidget:
+            .designRustPluginWidget
         }
     }
 }

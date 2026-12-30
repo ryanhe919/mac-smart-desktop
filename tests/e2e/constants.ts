@@ -157,4 +157,18 @@ export const E2E_CONSTANTS = {
   REFLOW_MIN_HEIGHT_GROWTH_PX: 40, // 右轨端口组件由 M 扩至 L 预期的最小高度增长像素值
   REFLOW_MIN_NUDGE_Y_PX: 40, // 碰撞未锁定邻居向下局部轻推预期的最小纵向位移像素值
   REFLOW_SETTLE_WAIT_MS: 450, // 等待局部轻推 FLIP 动画落定后读取几何坐标的等待毫秒数
+  RUST_PLUGIN_PROMPT: "做一个实时监控本机 CPU、内存与电池温度的 Rust 系统监控小组件", // 触发 Mock 生成待授权 Rust 插件与绑定沙箱组件的自然语言指令
+  RUST_PLUGIN_TOOL_CHIP_SELECTOR: 'li[data-tool-name="design_rust_plugin_widget"]', // 对话助手第十四工具 Rust 插件编译胶囊选择器
+  RUST_PLUGIN_GATE_PENDING_SELECTOR: '[data-plugin-gate-status="pending_approval"]', // 桌面待授权 Rust 插件液态玻璃门禁卡片选择器
+  RUST_PLUGIN_SOURCE_TOGGLE_SELECTOR: '[data-plugin-source-toggle="true"]', // 待授权卡片展开收起 Rust 源码预览按钮选择器
+  RUST_PLUGIN_SOURCE_CODE_SELECTOR: ".sd-plugin-source-code", // 待授权卡片 SF Mono 源码预览代码块选择器
+  RUST_PLUGIN_APPROVE_BTN_SELECTOR: '[data-plugin-action="approve"]', // 待授权卡片「批准并运行」主操作按钮选择器
+  RUST_PLUGIN_REMOVE_BTN_SELECTOR: '[data-plugin-action="remove"]', // 待授权卡片「移除」清理操作按钮选择器
+  RUST_PLUGIN_WIDGET_SELECTOR: '[data-widget-id^="w-rust-plugin-"]', // 绑定 Rust 插件的桌面沙箱小组件宿主选择器
+  RUST_PLUGIN_SOURCE_SNIPPET: "fn main()", // 展开源码预览后预期可见的 Rust 入口函数片段
+  RUST_PLUGIN_LIVE_CPU_TEXT: "24.6%", // 批准运行后由 plugin.signalUpdated 推送至沙箱的实时 CPU 指标
+  RUST_PLUGIN_LIVE_MEM_TEXT: "18.4 GB", // 批准运行后由 plugin.signalUpdated 推送至沙箱的实时内存指标
+  RUST_PLUGIN_LIVE_TEMP_TEXT: "48.2°C", // 批准运行后由 plugin.signalUpdated 推送至沙箱的实时温度指标
+  RUST_PLUGIN_LIVE_BATTERY_TEXT: "电池 86%", // 批准运行后由 plugin.signalUpdated 推送至沙箱的实时电池指标
+  RUST_PLUGIN_LIVE_DISK_TEXT: "磁盘可用 246 GB", // 批准运行后由 plugin.signalUpdated 推送至沙箱的实时磁盘指标
 } as const;

@@ -1,0 +1,246 @@
+// 定义浏览器 Mock Bridge 规划器、对话助手意图路由、壁纸生成与 Rust 插件模拟常量。
+
+/** Mock 对话助手在各类场景下使用的进度与回复文案常量集合。 */
+export const MOCK_ASSISTANT_MESSAGES = {
+  THINKING: "正在分析桌面组件与用户意图…", // 助手每轮开始思考时的实时进度文案
+  LISTING_WIDGETS: "读取当前桌面活跃组件清单…", // 调用 list_widgets 时的实时进度文案
+  CAPTURING_DESKTOP: "截取整桌画布并评估排版美学…", // 调用 capture_desktop_snapshot 时的实时进度文案
+  CAPTURING_WIDGET: "对新建或调整后的组件执行视觉自检…", // 调用 capture_widget_snapshot 时的实时进度文案
+  ARCHIVING_UNLOCKED: "正在收纳未锁定多余组件至历史抽屉…", // 收纳未锁定多余组件时的实时进度文案
+  ARCHIVING_CONFIRMED: "正在按确认指令收纳已锁定组件…", // 确认后收纳已锁定组件时的实时进度文案
+  ARRANGING_LAYOUT: "正在按 4-4-4 Bento 规则重排桌面布局…", // 整理桌面布局时的实时进度文案
+  DESIGNING_CLOCK: "正在设计 Apple Liquid Glass 极简模拟时钟…", // 新建模拟时钟时的实时进度文案
+  DESIGNING_WIDGET: "正在设计新的液态玻璃小组件…", // 新建自定义小组件时的实时进度文案
+  DESIGNING_RUST_PLUGIN: "正在编写、审计并编译 Rust 采集插件…", // 调用 design_rust_plugin_widget 时的实时进度文案
+  EDITING_WIDGET: "正在原地美化并微调目标小组件…", // 原地美化目标小组件时的实时进度文案
+  MOVING_WIDGET: "正在调整目标小组件的网格位置与尺寸…", // 移动或缩放单个小组件时的实时进度文案
+  LOCKING_WIDGET: "正在更新目标小组件的锁定状态…", // 切换目标小组件锁定状态时的实时进度文案
+  RESTORING_WIDGET: "正在从历史抽屉恢复小组件…", // 恢复已归档小组件时的实时进度文案
+  GENERATING_WALLPAPER: "正在调用生图模型生成适配壁纸并替换背景…", // 调用 generate_and_apply_wallpaper 时的实时进度文案
+  WALLPAPER_CAPTURE_SUMMARY: "已检视壁纸与玻璃对比度", // 壁纸替换场景完成离屏截图后的工具摘要文案
+  UNDO_REPLY: "已撤销上一轮桌面调整，恢复至变更前状态。", // 成功执行 assistant.undoTurn 后返回的提示文案
+  KEEP_ONLY_CLOCK_SUMMARY: "已保留现有时钟组件，未重复新建。", // 桌面已存在时钟时去重提示片段
+  LOCKED_CONFIRM_ARCHIVE_PREFIX: "以下已锁定组件默认受保护未自动收纳：", // 涉锁收纳二次确认卡提示前缀
+  LOCKED_CONFIRM_ARCHIVE_SUFFIX: "。是否确认一并收纳至历史抽屉？", // 涉锁收纳二次确认卡提示后缀
+  LOCKED_CONFIRM_MOVE_PREFIX: "目标组件处于锁定保护状态：", // 涉锁移动缩放二次确认卡提示前缀
+  LOCKED_CONFIRM_MOVE_SUFFIX: "。是否确认调整其位置或尺寸？", // 涉锁移动缩放二次确认卡提示后缀
+  LOCKED_CONFIRM_LAYOUT_PREFIX: "以下已锁定锚点默认保持原位：", // 涉锁布局重排二次确认卡提示前缀
+  LOCKED_CONFIRM_LAYOUT_SUFFIX: "。是否确认将其一并纳入 4-4-4 重排？", // 涉锁布局重排二次确认卡提示后缀
+} as const;
+
+/** Mock 对话助手识别用户确认涉锁操作的中文短语集合。 */
+export const MOCK_ASSISTANT_CONFIRM_PHRASES = [
+  "确认",
+  "确定",
+  "确认一并处理",
+  "一并处理",
+  "是的",
+  "好的",
+  "好",
+  "继续",
+] as const; // 当会话存在待确认涉锁操作时命中即触发确认执行
+
+/** Mock 对话助手识别清理或仅保留特定组件意图的关键词集合。 */
+export const MOCK_ASSISTANT_CLEANUP_KEYWORDS = [
+  "移除",
+  "清理",
+  "只保留",
+  "仅保留",
+  "多余",
+  "清空",
+  "删掉其余",
+  "去掉其余",
+] as const; // 命中清理或只保留语义时路由至收纳多余组件流程
+
+/** Mock 对话助手识别只读检查与排版诊断意图的关键词集合。 */
+export const MOCK_ASSISTANT_INSPECT_KEYWORDS = [
+  "检查",
+  "诊断",
+  "有哪些",
+  "列出",
+  "看看桌面",
+  "覆盖率",
+  "评估",
+] as const; // 命中只读检查意图时仅执行只读采集工具且零改动桌面
+
+/** Mock 对话助手识别模拟时钟或表盘需求的关键词集合。 */
+export const MOCK_ASSISTANT_CLOCK_KEYWORDS = ["时钟", "表盘", "clock"] as const; // 命中时钟关键词时优先匹配现有时钟或生成模拟时钟沙箱组件
+
+/** Mock 对话助手识别单组件移动或缩放意图的关键词集合。 */
+export const MOCK_ASSISTANT_MOVE_RESIZE_KEYWORDS = [
+  "移动",
+  "移到",
+  "放到",
+  "放大",
+  "缩小",
+  "调大",
+  "调小",
+  "改大",
+  "改小",
+  "加宽",
+  "拉高",
+] as const; // 命中位置或尺寸调整词时路由至单组件 move_resize_widgets 流程
+
+/** Mock 对话助手识别显式要求一并调整已锁定组件的关键词集合。 */
+export const MOCK_ASSISTANT_INCLUDE_LOCKED_KEYWORDS = [
+  "含锁定",
+  "包括锁定",
+  "连同锁定",
+  "强制重排",
+] as const; // 显式要求包含已锁定组件重排时触发涉锁二次确认
+
+/** Mock 对话助手识别恢复历史归档组件意图的关键词集合。 */
+export const MOCK_ASSISTANT_RESTORE_KEYWORDS = ["恢复", "找回", "放回桌面"] as const; // 命中恢复关键词时从历史抽屉恢复小组件
+
+/** Mock 对话助手识别新建小组件意图的动词关键词集合。 */
+export const MOCK_ASSISTANT_CREATE_KEYWORDS = [
+  "设计",
+  "做一个",
+  "新建",
+  "创建",
+  "建一个",
+  "生成",
+  "添加",
+] as const; // 命中新建动词时路由至 design_widget 流程
+
+/** Mock 决定生成隔离沙箱微组件的中文关键词集合。 */
+export const MOCK_SANDBOX_KEYWORDS = [
+  "倒计时",
+  "计时",
+  "热力图",
+  "自定义",
+  "沙箱",
+  "监控",
+  "图表",
+] as const; // 命中任意关键词时 Mock 确定性生成沙箱微组件
+
+/** Mock 决定生成紧凑小尺寸沙箱组件的计时类关键词集合。 */
+export const MOCK_COMPACT_SANDBOX_KEYWORDS = ["倒计时", "计时"] as const; // 命中计时关键词时分配 S 档 2x2 网格尺寸
+
+/** Mock 决定生成速记便签 Schema 组件的中文关键词集合。 */
+export const MOCK_NOTE_KEYWORDS = ["便签", "便利贴", "备忘", "速记", "笔记"] as const; // 命中任意关键词时 Mock 确定性生成 quick_note 组件
+
+/** Mock 识别需要生成 Rust 原生采集插件小组件的关键词集合。 */
+export const MOCK_RUST_PLUGIN_KEYWORDS = [
+  "rust",
+  "cpu",
+  "内存",
+  "电池",
+  "温度",
+  "磁盘",
+  "功耗",
+  "docker",
+] as const; // 命中 Rust 或底层系统监控关键词时生成待授权插件与绑定沙箱组件
+
+/** Mock 识别整桌 AI 美化与 Bento 重排意图的关键词集合。 */
+export const MOCK_LAYOUT_BEAUTIFY_KEYWORDS = [
+  "美化",
+  "整理布局",
+  "重新排布",
+  "重排",
+  "排版",
+  "排布",
+  "bento",
+  "移除多余",
+  "清理小组件",
+  "清理桌面",
+  "删除多余",
+  "去掉重复",
+  "精简桌面",
+  "精简小组件",
+  "收纳多余",
+] as const; // 命中任意关键词且未指定单组件目标时 Mock 路由至 4-4-4 Bento 美化闭环
+
+/** Mock 识别需顺带清理收纳多余未锁定小组件的关键词集合。 */
+export const MOCK_LAYOUT_PRUNE_KEYWORDS = [
+  "移除",
+  "清理",
+  "删除",
+  "精简",
+  "去掉重复",
+  "收纳",
+] as const; // 命中任意关键词且存在超额未锁定自定义组件时先收纳多余组件再整理布局
+
+/** Mock 桌面内置的 5 张核心小组件固定标识符集合。 */
+export const MOCK_CORE_WIDGET_IDS = [
+  "w-project-pods",
+  "w-dev-ports",
+  "w-context-brief",
+  "w-inbox-dock",
+  "w-quick-note",
+] as const; // 与共享夹具对齐的 5 张核心小组件标识，清理多余组件时默认保留
+
+/** Mock 识别需解锁并全桌重排所有活跃组件（含已锁定锚点）的关键词集合。 */
+export const MOCK_FULL_DESKTOP_KEYWORDS = [
+  "整个桌面",
+  "全部",
+  "所有",
+  "整体",
+  "全部重排",
+  "全桌",
+  "all widgets",
+  "entire desktop",
+  "whole desktop",
+  "rearrange all",
+] as const; // 与原生 fullDesktopMoveLockedKeywords 对齐，命中或全员锁定时触发全桌 AI 放置并解锁
+
+/** 五大内置模板在 12x8 网格中的 4-4-4 黄金 Bento 基准坐标表。 */
+export const MOCK_BENTO_TEMPLATE_SLOTS = {
+  project_pods: { x: 0, y: 0, w: 4, h: 3 }, // 左轨主卡活跃项目舱黄金坐标
+  context_brief: { x: 0, y: 3, w: 4, h: 2 }, // 左轨无缝衔接上下文简报黄金坐标
+  dev_ports: { x: 8, y: 0, w: 4, h: 2 }, // 右轨顶部宽卡本地服务雷达黄金坐标
+  inbox_dock: { x: 8, y: 2, w: 2, h: 2 }, // 右轨左半双联方砖最近文件黄金坐标
+  quick_note: { x: 10, y: 2, w: 2, h: 2 }, // 右轨右半双联方砖快捷便签黄金坐标
+} as const;
+
+/** Mock 对话助手识别生成或替换适配桌面壁纸意图的关键词集合。 */
+export const MOCK_ASSISTANT_WALLPAPER_KEYWORDS = [
+  "壁纸",
+  "桌面背景",
+  "背景图",
+  "换背景",
+  "更换背景",
+  "背景不搭",
+  "wallpaper",
+] as const; // 命中壁纸或桌面背景替换关键词时路由至 generate_and_apply_wallpaper 场景
+
+/** Mock 壁纸生成识别深色或暗色视觉偏好的关键词集合。 */
+export const MOCK_WALLPAPER_DARK_KEYWORDS = ["暗色", "深色", "深邃", "夜景", "dark"] as const; // 命中暗色关键词时生成深色低反光玻璃适配壁纸
+
+/** Mock 壁纸生成识别浅色或明亮视觉偏好的关键词集合。 */
+export const MOCK_WALLPAPER_LIGHT_KEYWORDS = ["浅色", "亮色", "明亮", "暖浅", "light"] as const; // 命中浅色关键词时生成柔和浅色玻璃适配壁纸
+
+/** Mock 壁纸色调标识对应的中文展示标签映射表。 */
+export const MOCK_WALLPAPER_TONE_LABELS: Readonly<Record<"dark" | "light" | "vibrant", string>> = {
+  dark: "深色低噪玻璃", // 深色壁纸色调中文描述
+  light: "柔和浅色玻璃", // 浅色壁纸色调中文描述
+  vibrant: "低饱和渐变玻璃", // 高彩渐变壁纸色调中文描述
+} as const;
+
+/** Mock 预览切换外观与壁纸色调时的确定性基准参数。 */
+export const MOCK_THEME_DEFAULTS = {
+  DARK_ACCENT_COLOR: "#409CFF", // Mock 切换暗色外观时的默认系统强调色
+  LIGHT_ACCENT_COLOR: "#0062CC", // Mock 切换亮色外观时的默认系统强调色
+  LUMINANCE_DARK: 0.22, // Mock 切换深色壁纸时的默认相对亮度
+  LUMINANCE_DARK_GENERATED: 0.16, // Mock 自动生成深色适配壁纸时的低反光相对亮度
+  LUMINANCE_LIGHT: 0.82, // Mock 切换浅色壁纸时的默认相对亮度
+  LUMINANCE_LIGHT_GENERATED: 0.78, // Mock 自动生成浅色适配壁纸时的柔和相对亮度
+  LUMINANCE_VIBRANT: 0.48, // Mock 切换高彩壁纸时的默认相对亮度
+} as const;
+
+/** Mock Rust 插件模拟生成与实时推送信号使用的确定性默认参数集合。 */
+export const MOCK_PLUGIN_SAMPLE_CONSTANTS = {
+  DEFAULT_VERSION: "0.1.0", // Mock 生成 Rust 插件默认语义版本号
+  DEFAULT_METRIC_NAME: "metrics", // Mock 生成 Rust 插件默认信号指标尾段名称
+  DEFAULT_FS_PATH: "/System/Library/CoreServices/SystemVersion.plist", // Mock 插件声明的示例只读系统版本文件路径
+  MOCK_RUSTC_PATH: "/Users/developer/.cargo/bin/rustc", // Mock 模拟本机探测到的 rustc 示例绝对路径
+  MOCK_RUSTC_VERSION: "rustc 1.84.0 (mock)", // Mock 模拟 rustc --version 示例版本串
+  MOCK_CARGO_PATH: "/Users/developer/.cargo/bin/cargo", // Mock 模拟本机探测到的 cargo 示例绝对路径
+  MOCK_CARGO_VERSION: "cargo 1.84.0 (mock)", // Mock 模拟 cargo --version 示例版本串
+  SAMPLE_CPU_PERCENT: 24.6, // Mock 插件批准运行后推送的示例 CPU 占用率
+  SAMPLE_MEMORY_USED_GB: 18.4, // Mock 插件批准运行后推送的示例已用内存 GB
+  SAMPLE_MEMORY_TOTAL_GB: 32, // Mock 插件批准运行后推送的示例总内存 GB
+  SAMPLE_BATTERY_PERCENT: 86, // Mock 插件批准运行后推送的示例电池电量百分比
+  SAMPLE_TEMP_C: 48.2, // Mock 插件批准运行后推送的示例芯片温度摄氏度
+  SAMPLE_DISK_FREE_GB: 246, // Mock 插件批准运行后推送的示例磁盘可用空间 GB
+} as const;
