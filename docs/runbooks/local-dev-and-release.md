@@ -49,20 +49,83 @@ pnpm --dir canvas dev
 
 ---
 
-## 3. 独立发布打包与运行日志排查
+## 3. 应用图标生成、发布打包、Tag CD 与自动更新
 
-### 3.1 打包独立自包含 `SmartDesktop.app`
+### 3.1 使用 Nano Banana 3 重新生成或替换应用图标
+
+仓库提供零外部 Python 依赖的图标生成与 `.icns` 打包工具链（`scripts/generate-app-icon.sh`），默认调用 Google AI Studio 的 Nano Banana 3 模型（`gemini-nano-banana-3`）生成符合 Apple Liquid Glass 视觉规范的应用图标，并通过 macOS `sips` + `iconutil` 编译标准 10 档分辨率 `.icns`：
 
 ```bash
-./scripts/build-release.sh
+# 预检生效模型、接口端点、鉴权来源与输出路径（不发网络请求、不写盘）
+./scripts/generate-app-icon.sh --dry-run
+
+# 调用 Nano Banana 3 生成 AppIcon.png 并自动编译 AppIcon.icns
+GEMINI_API_KEY="your-api-key" ./scripts/generate-app-icon.sh
+
+# 覆写模型名或自定义图标提示词（亦支持 NANO_BANANA_MODEL 环境变量）
+./scripts/generate-app-icon.sh --model gemini-nano-banana-3 --prompt "Custom Apple Liquid Glass macOS icon..."
+
+# 已有高清源图时直接编译 AppIcon.icns（无需 API Key）
+./scripts/generate-app-icon.sh --from-image path/to/highres-icon.png
 ```
 
-打包流水线自动完成以下步骤并输出 `dist/SmartDesktop.app`：
-1. 执行 `pnpm --dir canvas build`（TypeScript 严格类型校验 + Vite 生产构建至 `canvas/dist`）；
-2. 执行 `swift build -c release --package-path macos` 编译原生 Release 二进制；
-3. 组装标准 App Bundle：将可执行文件写入 `Contents/MacOS/SmartDesktop`，将画布静态资源完整内嵌至 `Contents/Resources/canvas/`（运行态通过 `smartdesktop://app/` 零端口自定义 Scheme 加载），并复制 `Info.plist`。
+- **鉴权优先级**：优先读取 `GEMINI_API_KEY` 环境变量；若未设置且在 macOS 本机运行，自动尝试从登录钥匙串读取 `com.smartdesktop.app.llm` / `google_ai_studio_api_key`。
+- **产物落盘路径**：默认输出至 `macos/Sources/SmartDesktopApp/Resources/AppIcon.png` 与 `macos/Sources/SmartDesktopApp/Resources/AppIcon.icns`（均已在 `macos/Package.swift` 中配置 `exclude`，避免 SwiftPM 资源告警）。
 
-### 3.2 安装、启动与本地数据目录
+### 3.2 打包独立自包含 `SmartDesktop.app` 与分发安装包
+
+```bash
+# 默认本机架构快速打包，输出 dist/SmartDesktop.app
+./scripts/build-release.sh
+
+# 完整 Universal（Apple Silicon + Intel）正式发布打包（含 .zip、.dmg 与 SHA256SUMS.txt）
+./scripts/build-release.sh --version 0.2.0 --build-number 42 --arch universal --package
+
+# 复用已编译的 canvas/dist 加速重新组装
+./scripts/build-release.sh --skip-canvas --arch native --package
+```
+
+打包流水线自动完成以下步骤：
+1. 编译 `canvas/dist`（传入 `--skip-canvas` 时跳过并直接校验现有产物）；
+2. 按 `--arch`（`native` / `universal` / `arm64` / `x86_64`）编译 macOS Release 二进制；
+3. 组装 `dist/SmartDesktop.app`，内嵌 `Contents/Resources/canvas/`，通过 `PlistBuddy` 仅向产物 `Contents/Info.plist` 写入版本号、构建号与 `CFBundleIconFile=AppIcon`（不改源码目录 `Info.plist`）；
+4. 自动嵌入 `AppIcon.icns`（若仅存在 `AppIcon.png` 且本机有 `iconutil`，自动编译后嵌入）；
+5. 签名与校验：环境变量 `CODESIGN_IDENTITY` 非空时执行 Hardened Runtime 正式签名，否则执行干净的 ad-hoc 签名，并校验二进制、版本号、内嵌 `canvas/index.html` 与图标文件完整性；
+6. 传入 `--package` 时额外生成 `dist/SmartDesktop-<version>-macos-<arch>.zip`、含 `/Applications` 快捷方式的拖拽安装镜像 `dist/SmartDesktop-<version>-macos-<arch>.dmg` 及仅含文件名的 `dist/SHA256SUMS.txt`。
+
+### 3.3 手动打 Tag 触发 GitHub Release CD 发布新版本
+
+**方式一：使用发布辅助脚本（推荐）**
+
+```bash
+# 校验 SemVer、同步 Info.plist 版本号并创建本地 annotated tag（默认不自动推送）
+./scripts/tag-release.sh 0.2.0
+
+# 一步创建并推送分支与 Tag，立即触发 GitHub Actions Release CD
+./scripts/tag-release.sh 0.2.0 --push
+```
+
+**方式二：原生 Git Tag 推送**
+
+```bash
+git tag -a v0.2.0 -m "Release v0.2.0"
+git push origin v0.2.0
+```
+
+**方式三：GitHub Actions 手动调度（`workflow_dispatch`）**
+- 打开仓库 **Actions → Release CD → Run workflow**，可按需指定 `tag`、`prerelease` 及 `regenerate_icon`（设为 `true` 且仓库已配置 `GEMINI_API_KEY` Secret 时，流水线自动调用 Nano Banana 3 重新生成 `AppIcon.icns`）。
+
+**Release CD（`.github/workflows/release.yml`）执行链路：**
+1. `verify-release-gate`（Linux）：运行 `./scripts/check-standards.sh`、跨端契约与规范自测、Canvas 生产构建及单测；
+2. `build-and-publish-macos`（macOS）：校验 Tag 符合 SemVer、运行 `swift test --no-parallel`（严守压测物理隔离红线）、执行 `./scripts/build-release.sh --arch universal --package`、校验 `shasum -a 256 -c SHA256SUMS.txt` 与 `lipo -info` 双架构切片，随后幂等创建/更新 GitHub Release 并上传 `.zip`、`.dmg`、`SHA256SUMS.txt` 与自动变更日志。
+
+### 3.4 应用内自动更新检查、SHA-256 校验与一键重启更新机制
+
+- **版本探测**：SmartDesktop 支持自动周期检查与用户手动点击检查更新，向 GitHub Releases 查询最新稳定版本，使用语义化版本（SemVer）比对当前应用 `CFBundleShortVersionString`；发现更高版本后展示更新摘要与一键升级入口。
+- **资产下载与 SHA-256 强校验**：触发更新后，应用并行/顺序拉取对应版本的 `SmartDesktop-<version>-macos-universal.zip` 与 `SHA256SUMS.txt`，在本地计算下载压缩包的 SHA-256 摘要并与清单严格核对；若摘要不匹配、清单缺失或网络中断，立即终止更新流程并保持当前版本不受影响。
+- **安全替换与一键重启**：校验通过后在临时隔离目录解压并核验新版 `SmartDesktop.app` 结构与签名，随后通过后台替换流程原子替换当前 `.app` Bundle 并自动重新拉起新版本应用；升级过程全程保留 `~/Library/Application Support/SmartDesktop/state.db` 本地数据库与 macOS 钥匙串配置。
+
+### 3.5 本地安装、启动与运行日志排查
 
 ```bash
 # 直接试跑当前构建产物
@@ -74,8 +137,6 @@ cp -R dist/SmartDesktop.app /Applications/
 
 - **菜单栏常驻**：应用配置 `LSUIElement = true`，不占用 Dock 图标；可通过右上角菜单栏图标呼出/关闭 HUD、隐藏/显示画布、暂停/恢复自动感知、打开设置或退出应用。
 - **SQLite 数据文件**：`~/Library/Application Support/SmartDesktop/state.db`（WAL 模式，运行时伴随 `state.db-wal` / `state.db-shm` 临时文件）。
-
-### 3.3 运行日志排查
 
 生产 Swift 代码严禁裸 `print()`，统一通过 `os.Logger` 写入系统日志（子系统固定为 `com.smartdesktop.app`）：
 

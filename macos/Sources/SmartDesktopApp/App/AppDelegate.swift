@@ -29,6 +29,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public internal(set) var statusBarController: StatusBarController?
     public internal(set) var settingsWindowController: SettingsWindowController?
     public internal(set) var onboardingWindowController: OnboardingWindowController?
+    public internal(set) var updateService: AppUpdateService?
 
     private var signalConsumerTask: Task<Void, Never>?
     var workspaceSleepObservers: [any NSObjectProtocol] = []
@@ -56,6 +57,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationWillTerminate(_ notification: Notification) {
         signalConsumerTask?.cancel()
         signalConsumerTask = nil
+        teardownUpdateRuntime()
         teardownM3Runtime()
         let coordinator = collectorCoordinator
         Task {
@@ -102,6 +104,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             diagnostics: diagnostics,
             preferences: preferences
         )
+        assembleUpdateService()
     }
 
     /// 连接窗口双态、热键、外观主题、菜单栏、设置面板、采集器与 Bridge 双向数据流。
@@ -126,6 +129,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         bindAISettingsCallbacks()
         bindM3Callbacks()
         bindStatusBarActions()
+        bindUpdateCallbacks()
     }
 
     /// 绑定桌面窗口状态、屏幕拓扑、外观监听、双全局热键与设置页偏好回调。
@@ -213,6 +217,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         webViewHost?.loadCanvas()
         startSignalConsumer()
         startM3Runtime(preferences: preferences)
+        startUpdateRuntime()
         Task { [weak self] in
             await self?.collectorCoordinator?.applyPreferences(preferences)
         }

@@ -116,6 +116,8 @@ public struct UserPreferences: Codable, Sendable, Equatable {
     public var autoHideOnMirroring: Bool
     public var hudFollowsMouseScreen: Bool
     public var preferredDisplayId: UInt32?
+    public var autoCheckUpdates: Bool
+    public var skippedUpdateVersion: String?
 
     /// 使用全部偏好字段初始化强类型用户偏好配置模型。
     public init(
@@ -134,7 +136,9 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         stealthHotKeyPreset: StealthHotKeyPreset = .optionShiftH,
         autoHideOnMirroring: Bool = true,
         hudFollowsMouseScreen: Bool = true,
-        preferredDisplayId: UInt32? = nil
+        preferredDisplayId: UInt32? = nil,
+        autoCheckUpdates: Bool = true,
+        skippedUpdateVersion: String? = nil
     ) {
         self.workspaceRoots = workspaceRoots
         self.preferredEditorId = preferredEditorId
@@ -152,6 +156,8 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         self.autoHideOnMirroring = autoHideOnMirroring
         self.hudFollowsMouseScreen = hudFollowsMouseScreen
         self.preferredDisplayId = preferredDisplayId
+        self.autoCheckUpdates = autoCheckUpdates
+        self.skippedUpdateVersion = skippedUpdateVersion
     }
 
     /// 兼容不含新增壁纸、隐私、多屏、ai、Chrome 与引导标记的旧版持久化 JSON 并在缺失时回退安全默认值。
@@ -179,6 +185,8 @@ public struct UserPreferences: Codable, Sendable, Equatable {
         autoHideOnMirroring = try container.decodeIfPresent(Bool.self, forKey: .autoHideOnMirroring) ?? true
         hudFollowsMouseScreen = try container.decodeIfPresent(Bool.self, forKey: .hudFollowsMouseScreen) ?? true
         preferredDisplayId = try container.decodeIfPresent(UInt32.self, forKey: .preferredDisplayId)
+        autoCheckUpdates = try container.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? true
+        skippedUpdateVersion = try container.decodeIfPresent(String.self, forKey: .skippedUpdateVersion)
     }
 
     /// 构造默认关闭 iTerm2 与 Chrome 自动化权限且按需包含默认工作区的初始偏好配置。
@@ -209,7 +217,9 @@ public struct UserPreferences: Codable, Sendable, Equatable {
             stealthHotKeyPreset: .optionShiftH,
             autoHideOnMirroring: true,
             hudFollowsMouseScreen: true,
-            preferredDisplayId: nil
+            preferredDisplayId: nil,
+            autoCheckUpdates: true,
+            skippedUpdateVersion: nil
         )
     }
 }

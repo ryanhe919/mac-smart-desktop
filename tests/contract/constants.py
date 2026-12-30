@@ -202,5 +202,20 @@ SAMPLE_TEST_E2E_SH: str = "scripts/test-e2e-visual.sh"  # E2E 与视觉回归测
 SAMPLE_CI_YML: str = ".github/workflows/ci.yml"  # 默认 CI 流水线样本相对路径
 SAMPLE_STRESS_YML: str = ".github/workflows/stress-manual.yml"  # 手动压力测试工作流样本相对路径
 
+ICON_DEFAULT_MODEL: str = "gemini-nano-banana-3"  # Nano Banana 3 默认应用图标生成模型标识
+ICON_ENV_MODEL_VALUE: str = "gemini-nano-banana-env"  # 环境变量覆写模型名测试夹具
+ICON_CLI_MODEL_VALUE: str = "gemini-nano-banana-cli"  # 命令行参数覆写模型名测试夹具
+ICON_SAMPLE_PROMPT: str = "SmartDesktop Liquid Glass macOS App Icon"  # 图标生成请求体测试提示词
+ICON_EXPECTED_MODALITIES: list[str] = ["IMAGE", "TEXT"]  # 图标生成接口预期响应模态列表
+ICON_EXPECTED_ASPECT_RATIO: str = "1:1"  # 图标生成接口预期正方形宽高比
+ICON_SAMPLE_RAW_BYTES: bytes = b"smartdesktop-icon-inline-bytes-fixture"  # 响应内联图像 Base64 解码预期字节流
+ICON_VALID_PADDING_SIZE: int = 2048  # 构造合法图像魔数样本使用的填充字节长度
+ICON_TOO_SMALL_PADDING_SIZE: int = 64  # 构造过小体积非法图像样本的字节长度
+ICON_PNG_HEADER: bytes = b"\x89PNG\r\n\x1a\n"  # PNG 图像魔数前缀测试夹具
+ICON_JPEG_HEADER: bytes = b"\xff\xd8\xff\xe0"  # JPEG 图像魔数前缀测试夹具
+ICON_WEBP_HEADER: bytes = b"RIFF\x00\x00\x00\x00WEBP"  # WebP 图像魔数前缀测试夹具
+ICON_INVALID_MAGIC_HEADER: bytes = b"GIF89a\x00\x00\x00\x00\x00\x00"  # 不受支持的非法图像魔数前缀夹具
+ICON_DRY_RUN_FLAG: str = "--dry-run"  # 图标工具链仅打印配置不发起请求的演练参数
+
 EXIT_OK: int = 0  # 契约校验全部通过时的退出码
 EXIT_FAILURE: int = 1  # 契约校验发现缺陷时的退出码

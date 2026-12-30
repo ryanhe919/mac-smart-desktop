@@ -12,6 +12,7 @@ public final class StatusBarController: NSObject {
     public var onOpenDrawer: (() -> Void)?
     public var onEnterEditMode: (() -> Void)?
     public var onToggleSensingPaused: ((Bool) -> Void)?
+    public var onCheckForUpdates: (() -> Void)?
     public var onOpenSettings: (() -> Void)?
     public var onQuit: (() -> Void)?
 
@@ -21,6 +22,7 @@ public final class StatusBarController: NSObject {
     private let drawerMenuItem: NSMenuItem
     private let editModeMenuItem: NSMenuItem
     private let sensingMenuItem: NSMenuItem
+    private let checkForUpdatesMenuItem: NSMenuItem
     private var currentWindowMode: WindowMode = .desktop
     private var currentHotKeyDisplay: String = CoreConstants.defaultHotKeyDisplay
     private var currentStealthHotKeyPreset: StealthHotKeyPreset = .optionShiftH
@@ -51,6 +53,11 @@ public final class StatusBarController: NSObject {
         sensingMenuItem = NSMenuItem(
             title: AppConstants.menuTitlePauseSensing,
             action: #selector(handleToggleSensing),
+            keyEquivalent: ""
+        )
+        checkForUpdatesMenuItem = NSMenuItem(
+            title: AppConstants.menuTitleCheckForUpdates,
+            action: #selector(handleCheckForUpdates),
             keyEquivalent: ""
         )
         super.init()
@@ -120,6 +127,18 @@ public final class StatusBarController: NSObject {
         configureStatusButton()
     }
 
+    /// 同步发现的可更新版本号并动态切换菜单栏检查更新条目文案。
+    public func updateAvailableVersion(_ version: String?) {
+        if let version, !version.isEmpty {
+            checkForUpdatesMenuItem.title = String(
+                format: AppConstants.menuTitleUpdateAvailableFormat,
+                version
+            )
+        } else {
+            checkForUpdatesMenuItem.title = AppConstants.menuTitleCheckForUpdates
+        }
+    }
+
     /// 配置状态栏按钮的模板 SF Symbol 图标与无障碍标题。
     private func configureStatusButton() {
         guard let button = statusItem.button else {
@@ -142,6 +161,7 @@ public final class StatusBarController: NSObject {
         drawerMenuItem.target = self
         editModeMenuItem.target = self
         sensingMenuItem.target = self
+        checkForUpdatesMenuItem.target = self
 
         let settingsItem = NSMenuItem(
             title: AppConstants.menuTitleOpenSettings,
@@ -164,6 +184,7 @@ public final class StatusBarController: NSObject {
         menu.addItem(editModeMenuItem)
         menu.addItem(.separator())
         menu.addItem(sensingMenuItem)
+        menu.addItem(checkForUpdatesMenuItem)
         menu.addItem(settingsItem)
         menu.addItem(.separator())
         menu.addItem(quitItem)
@@ -194,6 +215,11 @@ public final class StatusBarController: NSObject {
     @objc private func handleToggleSensing() {
         updateSensingPaused(!isSensingPaused)
         onToggleSensingPaused?(isSensingPaused)
+    }
+
+    /// 响应菜单栏点击检查更新或发现新版本条目事件。
+    @objc private func handleCheckForUpdates() {
+        onCheckForUpdates?()
     }
 
     /// 响应菜单栏打开原生设置窗口点击事件。

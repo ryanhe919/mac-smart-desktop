@@ -135,6 +135,8 @@ public final class SettingsViewModel {
     public var isLaunchAtLoginApprovalRequired: Bool = false
     public var launchAtLoginNotice: String?
     public var availableDisplays: [(id: UInt32, name: String)] = []
+    public var updateStatus: AppUpdateStatus = .idle
+    public var canSelfInstallUpdate: Bool = true
 
     public var onCommitPreferences: ((UserPreferences) -> Void)?
     public var onPickWorkspaceDirectories: (() -> Void)?
@@ -150,6 +152,11 @@ public final class SettingsViewModel {
     public var onRefreshAppearance: (() -> Void)?
     public var onRestorePreviousWallpaper: (() async throws -> Bool)?
     public var onCheckPreviousWallpaper: (() async -> Bool)?
+    public var onCheckForUpdates: (() -> Void)?
+    public var onDownloadUpdate: (() -> Void)?
+    public var onInstallUpdate: (() -> Void)?
+    public var onOpenReleasePage: (() -> Void)?
+    public var onVersionSkipped: ((String) -> Void)?
 
     let permissionService: any SystemPermissionProviding
     let launchAtLoginService: any LaunchAtLoginManaging

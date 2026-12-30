@@ -215,6 +215,45 @@ public extension SettingsViewModel {
         commitPreferences(next)
     }
 
+    /// 更新后台静默自动检查新版本开关并立即提交偏好变更。
+    func setAutoCheckUpdates(_ enabled: Bool) {
+        var next = preferences
+        next.autoCheckUpdates = enabled
+        commitPreferences(next)
+    }
+
+    /// 记录当前发现的可更新版本为已跳过版本，提交偏好并通知更新服务同步状态。
+    func skipAvailableUpdateVersion() {
+        guard case let .available(release) = updateStatus else {
+            return
+        }
+        let versionText = release.version.description
+        var next = preferences
+        next.skippedUpdateVersion = versionText
+        commitPreferences(next)
+        onVersionSkipped?(versionText)
+    }
+
+    /// 触发手动立即检查 GitHub Releases 最新正式版本。
+    func checkForUpdatesNow() {
+        onCheckForUpdates?()
+    }
+
+    /// 触发下载并校验准备当前发现的新版本安装包。
+    func downloadUpdateNow() {
+        onDownloadUpdate?()
+    }
+
+    /// 触发原地替换应用包并重启至已校验就绪的新版本。
+    func installPreparedUpdateNow() {
+        onInstallUpdate?()
+    }
+
+    /// 在系统默认浏览器中打开当前新版本或项目 GitHub 发布页。
+    func openUpdateReleasePage() {
+        onOpenReleasePage?()
+    }
+
     /// 更新单项本地采集器开关并立即提交偏好变更。
     func setCollectorFlag(_ keyPath: WritableKeyPath<UserPreferences, Bool>, enabled: Bool) {
         var next = preferences

@@ -14,6 +14,7 @@ struct GeneralSettingsView: View {
             workspaceSection
             efficiencySection
             GeneralDisplayAndPrivacySection(viewModel: viewModel)
+            GeneralSoftwareUpdateSection(viewModel: viewModel)
         }
     }
 

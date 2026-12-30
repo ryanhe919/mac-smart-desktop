@@ -21,6 +21,11 @@ public final class SettingsWindowController {
     public var onRestorePreviousWallpaper: (() async throws -> Bool)?
     public var onCheckPreviousWallpaper: (() async -> Bool)?
     public var onFetchAvailableDisplays: (() -> [(id: UInt32, name: String)])?
+    public var onCheckForUpdates: (() -> Void)?
+    public var onDownloadUpdate: (() -> Void)?
+    public var onInstallUpdate: (() -> Void)?
+    public var onOpenReleasePage: (() -> Void)?
+    public var onVersionSkipped: ((String) -> Void)?
 
     private var window: NSWindow?
     private var hasPositionedWindow: Bool = false
@@ -68,7 +73,10 @@ public final class SettingsWindowController {
     }
 
     /// 刷新 CLI、诊断、开机自启、可选显示器与系统权限状态并前置展示原生设置窗口。
-    public func showWindow() {
+    public func showWindow(tab: SettingsTab? = nil) {
+        if let tab {
+            viewModel.selectedTab = tab
+        }
         viewModel.refreshDetectedCLIPaths()
         viewModel.refreshDiagnostics()
         viewModel.refreshPermissions()
@@ -115,6 +123,12 @@ public final class SettingsWindowController {
     /// 更新设置窗口展示的 Keychain 云端密钥配置存在状态。
     public func updateHasGeminiAPIKey(_ hasKey: Bool) {
         viewModel.hasGeminiAPIKey = hasKey
+    }
+
+    /// 同步软件更新状态机与当前环境是否支持原地替换安装的能力标记。
+    public func updateAppUpdateStatus(_ status: AppUpdateStatus, canSelfInstall: Bool) {
+        viewModel.updateStatus = status
+        viewModel.canSelfInstallUpdate = canSelfInstall
     }
 
     /// 调起系统原生 NSOpenPanel 选择一个或多个工作区项目目录。
@@ -191,6 +205,26 @@ public final class SettingsWindowController {
         }
         viewModel.onCheckPreviousWallpaper = { [weak self] in
             await self?.onCheckPreviousWallpaper?() ?? false
+        }
+        bindUpdateCallbacks()
+    }
+
+    /// 将软件更新检查、下载、重启安装、跳过版本与打开发布页回调转发至外部闭包。
+    private func bindUpdateCallbacks() {
+        viewModel.onCheckForUpdates = { [weak self] in
+            self?.onCheckForUpdates?()
+        }
+        viewModel.onDownloadUpdate = { [weak self] in
+            self?.onDownloadUpdate?()
+        }
+        viewModel.onInstallUpdate = { [weak self] in
+            self?.onInstallUpdate?()
+        }
+        viewModel.onOpenReleasePage = { [weak self] in
+            self?.onOpenReleasePage?()
+        }
+        viewModel.onVersionSkipped = { [weak self] version in
+            self?.onVersionSkipped?(version)
         }
     }
 

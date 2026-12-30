@@ -56,6 +56,8 @@ let package = Package(
             ],
             exclude: [
                 "Resources/Info.plist",
+                "Resources/AppIcon.icns",
+                "Resources/AppIcon.png",
             ],
             linkerSettings: [
                 .linkedFramework("Carbon"),

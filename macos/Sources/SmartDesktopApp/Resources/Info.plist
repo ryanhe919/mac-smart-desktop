@@ -8,6 +8,8 @@
     <string>SmartDesktop</string>
     <key>CFBundleExecutable</key>
     <string>SmartDesktop</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.smartdesktop.app</string>
     <key>CFBundleInfoDictionaryVersion</key>

@@ -19,7 +19,7 @@ TS_FORBIDDEN_CONSOLE_PATTERN: str = r"(?<![A-Za-z0-9_.])console\.log\s*\("  # �
 PYTHON_ENCODING_PATTERN: str = r"^#.*coding[:=]\s*[-\w.]+"  # 匹配 Python 文件编码声明注释的正则
 DIRECTIVE_COMMENT_PREFIXES: tuple[str, ...] = ("// @ts-", "/// <reference", "// eslint-", "// biome-")  # 不视作文件头功能注释的编译器与工具指令前缀
 
-STRESS_GUARD_FILES: tuple[str, ...] = ("scripts/test-fast.sh", "scripts/test-e2e-visual.sh", "scripts/check-standards.sh", ".github/workflows/ci.yml")  # 严禁接入压力测试的日常流程文件列表
+STRESS_GUARD_FILES: tuple[str, ...] = ("scripts/test-fast.sh", "scripts/test-e2e-visual.sh", "scripts/check-standards.sh", ".github/workflows/ci.yml", ".github/workflows/release.yml")  # 严禁接入压力测试的日常流程与发布文件列表
 STRESS_REQUIRED_FILES: frozenset[str] = frozenset({"scripts/test-fast.sh", ".github/workflows/ci.yml"})  # 仓库中必须存在的压测隔离核心守卫文件集合
 STRESS_WORKFLOW_FILE: str = ".github/workflows/stress-manual.yml"  # 仅允许手动触发的压力测试工作流路径
 STRESS_ALLOWED_TRIGGER: str = "workflow_dispatch"  # 压力测试工作流唯一允许的触发事件名称
