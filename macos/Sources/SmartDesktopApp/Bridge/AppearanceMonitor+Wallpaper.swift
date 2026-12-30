@@ -39,20 +39,71 @@ public extension AppearanceMonitor {
         guard frameCount > 0 else {
             return nil
         }
-        let options: [CFString: Any] = [
+        let samples = indexedWallpaperSamples(from: source, frameCount: frameCount).map(\.sample)
+        return selectRepresentativeSample(from: samples, appearance: appearance)
+    }
+
+    /// 从单帧或多帧动态壁纸图像源按明暗外观挑选代表帧并解码为指定最大边长的 CGImage。
+    nonisolated static func representativeFrameImage(
+        from source: CGImageSource,
+        appearance: AppearanceMode,
+        maxPixelSize: Int
+    ) -> CGImage? {
+        let frameCount = min(CGImageSourceGetCount(source), AppConstants.maxDynamicWallpaperFrames)
+        guard frameCount > 0, maxPixelSize > 0 else {
+            return nil
+        }
+        let selectedIndex = selectRepresentativeFrameIndex(
+            from: source,
+            frameCount: frameCount,
+            appearance: appearance
+        )
+        let decodeOptions: [CFString: Any] = [
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, selectedIndex, decodeOptions as CFDictionary)
+    }
+
+    /// 在多帧动态壁纸中按明暗外观挑选代表帧的索引。
+    private nonisolated static func selectRepresentativeFrameIndex(
+        from source: CGImageSource,
+        frameCount: Int,
+        appearance: AppearanceMode
+    ) -> Int {
+        guard frameCount > 1 else {
+            return 0
+        }
+        let indexedSamples = indexedWallpaperSamples(from: source, frameCount: frameCount)
+        guard let chosen = selectRepresentativeSample(
+            from: indexedSamples.map(\.sample),
+            appearance: appearance
+        ) else {
+            return 0
+        }
+        return indexedSamples.first { $0.sample == chosen }?.index ?? 0
+    }
+
+    /// 遍历动态壁纸各帧并按统一采样尺寸提取索引化的壁纸色调与相对亮度列表。
+    private nonisolated static func indexedWallpaperSamples(
+        from source: CGImageSource,
+        frameCount: Int
+    ) -> [(index: Int, sample: WallpaperSample)] {
+        let sampleOptions: [CFString: Any] = [
             kCGImageSourceThumbnailMaxPixelSize: AppConstants.wallpaperSampleSize,
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
         ]
-        var samples: [WallpaperSample] = []
-        samples.reserveCapacity(frameCount)
+        var indexedSamples: [(index: Int, sample: WallpaperSample)] = []
+        indexedSamples.reserveCapacity(frameCount)
         for index in 0 ..< frameCount {
-            if let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary),
+            if let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, index, sampleOptions as CFDictionary),
                let sample = sampleWallpaper(from: thumbnail) {
-                samples.append(sample)
+                indexedSamples.append((index, sample))
             }
         }
-        return selectRepresentativeSample(from: samples, appearance: appearance)
+        return indexedSamples
     }
 
     /// 在多帧壁纸采样结果中按亮暗外观分别选择最高或最低亮度代表帧。

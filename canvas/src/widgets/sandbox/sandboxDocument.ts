@@ -1,7 +1,7 @@
 // 组装含严格 CSP、HTML 壳清洗、19 项 Liquid Glass 变量、Bento 工具类与受控 SDK 的沙箱文档。
 import type { LiquidGlassTokenMap, ThemeState } from "@bridge/types";
 import { resolveLiquidGlassTokens } from "@design-system/themeTokens";
-import { SANDBOX_CONSTANTS, SANDBOX_MESSAGE_TYPES } from "./constants";
+import { HTML_ENTITY_DECODE_MAP, SANDBOX_CONSTANTS, SANDBOX_MESSAGE_TYPES } from "./constants";
 
 /** 组装隔离沙箱微组件 HTML 文档所需的输入参数定义。 */
 export interface AssembleSandboxDocumentParams {
@@ -76,6 +76,77 @@ export function normalizeSandboxHtml(rawHtml: string): NormalizedSandboxHtml {
   }
   const cleanedBody = bodyContent.replace(SANDBOX_CONSTANTS.SHELL_TAG_STRIP_PATTERN, "").trim();
   return { extractedCss: styles.join("\n"), bodyHtml: cleanedBody };
+}
+
+/** 还原常见 HTML 实体并折叠空白为小写文本以供沙箱标题去重比对。 */
+function normalizeComparableText(raw: string): string {
+  const decoded = raw.replace(
+    SANDBOX_CONSTANTS.HTML_ENTITY_PATTERN,
+    (entity) => HTML_ENTITY_DECODE_MAP[entity.toLowerCase()] ?? entity,
+  );
+  return decoded.replace(SANDBOX_CONSTANTS.WHITESPACE_COLLAPSE_PATTERN, " ").trim().toLowerCase();
+}
+
+/** 提取标题主分隔符之前的有效前缀并按 ASCII 与非 ASCII 最小长度过滤短词。 */
+function extractTitlePrefix(normalizedTitle: string): string | null {
+  const candidate =
+    normalizedTitle.split(SANDBOX_CONSTANTS.TITLE_PREFIX_SEPARATOR_PATTERN)[0]?.trim() ?? "";
+  if (candidate.length === 0 || candidate === normalizedTitle) {
+    return null;
+  }
+  const minLength = SANDBOX_CONSTANTS.ASCII_ONLY_PATTERN.test(candidate)
+    ? SANDBOX_CONSTANTS.MIN_ASCII_PREFIX_LENGTH
+    : SANDBOX_CONSTANTS.MIN_NON_ASCII_PREFIX_LENGTH;
+  return candidate.length >= minLength ? candidate : null;
+}
+
+/** 转义正则特殊元字符以便安全构造字面量词边界匹配模式。 */
+function escapeRegExp(raw: string): string {
+  return raw.replace(SANDBOX_CONSTANTS.REGEX_META_CHAR_PATTERN, "\\$&");
+}
+
+/** 判断候选题头是否在可见正文开头头部区域内满足词边界或子串匹配。 */
+function matchesVisibleHeaderText(visibleText: string, candidate: string): boolean {
+  if (!SANDBOX_CONSTANTS.ASCII_ONLY_PATTERN.test(candidate)) {
+    const matchIndex = visibleText.indexOf(candidate);
+    return matchIndex !== -1 && matchIndex < SANDBOX_CONSTANTS.TITLE_HEADER_ZONE_MAX_OFFSET;
+  }
+  const escaped = escapeRegExp(candidate);
+  const leading = SANDBOX_CONSTANTS.ASCII_WORD_START_PATTERN.test(candidate)
+    ? SANDBOX_CONSTANTS.WORD_BOUNDARY_TOKEN
+    : "";
+  const trailing = SANDBOX_CONSTANTS.ASCII_WORD_END_PATTERN.test(candidate)
+    ? SANDBOX_CONSTANTS.WORD_BOUNDARY_TOKEN
+    : "";
+  const match = new RegExp(`${leading}${escaped}${trailing}`).exec(visibleText);
+  return match !== null && match.index < SANDBOX_CONSTANTS.TITLE_HEADER_ZONE_MAX_OFFSET;
+}
+
+/** 判断沙箱 HTML 是否已自带标题或头部元素，供宿主外壳隐藏重复顶标。 */
+export function hasEmbeddedSandboxTitle(html: string, title: string): boolean {
+  const bodyHtml = normalizeSandboxHtml(html).bodyHtml;
+  const visibleMarkup = bodyHtml
+    .replace(SANDBOX_CONSTANTS.HTML_COMMENT_PATTERN, "")
+    .replace(SANDBOX_CONSTANTS.SCRIPT_TAG_PATTERN, "")
+    .replace(SANDBOX_CONSTANTS.STYLE_TAG_PATTERN, "");
+  if (
+    SANDBOX_CONSTANTS.EMBEDDED_HEADING_PATTERN.test(visibleMarkup) ||
+    SANDBOX_CONSTANTS.EMBEDDED_TITLE_CLASS_PATTERN.test(visibleMarkup)
+  ) {
+    return true;
+  }
+  const normalizedTitle = normalizeComparableText(title);
+  if (normalizedTitle.length < SANDBOX_CONSTANTS.MIN_TITLE_MATCH_LENGTH) {
+    return false;
+  }
+  const visibleText = normalizeComparableText(
+    visibleMarkup.replace(SANDBOX_CONSTANTS.HTML_TAG_STRIP_PATTERN, " "),
+  );
+  if (matchesVisibleHeaderText(visibleText, normalizedTitle)) {
+    return true;
+  }
+  const prefix = extractTitlePrefix(normalizedTitle);
+  return prefix !== null && matchesVisibleHeaderText(visibleText, prefix);
 }
 
 /** 生成沙箱内 8 个 Apple WidgetKit Bento 工具类样式（覆盖暗亮与降透明且零嵌套模糊）。 */

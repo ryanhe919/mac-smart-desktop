@@ -380,9 +380,11 @@ describe("App end-to-end canvas integration", () => {
       await screen.findByLabelText(BRIDGE_INTEGRATION_CONSTANTS.TEST_WIDGET_ARIA_LABEL);
 
       const root = document.documentElement;
-      expect(root.style.getPropertyValue("--sd-glass-blur")).toBe(
-        BRIDGE_INTEGRATION_CONSTANTS.EXPECTED_DARK_BLUR,
-      );
+      await waitFor(() => {
+        expect(root.style.getPropertyValue("--sd-glass-blur")).toBe(
+          BRIDGE_INTEGRATION_CONSTANTS.EXPECTED_DARK_BLUR,
+        );
+      });
       expect(root.style.getPropertyValue("--sd-glass-saturate")).toBe(
         BRIDGE_INTEGRATION_CONSTANTS.EXPECTED_DARK_SATURATE,
       );

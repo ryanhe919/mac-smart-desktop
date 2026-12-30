@@ -20,6 +20,12 @@ export const SCHEMA_WIDGET_CONSTANTS = {
   PORTS_ONLINE_UNIT: "在线", // 本地服务雷达顶标右侧在线计数胶囊单位文案
   BRIEF_SOURCE_RULE: "规则摘要", // 上下文简报为规则引擎生成时的来源胶囊文案
   BRIEF_SOURCE_AI: "AI 聚焦", // 上下文简报为大模型生成时的来源胶囊文案
+  BRIEF_UPDATED_PREFIX: "更新", // 上下文简报紧凑元信息行的更新时刻前缀文案
+  BRIEF_META_DOT: "·", // 上下文简报元信息行中更新时刻与主线数量的轻量分隔点
+  BRIEF_WORKSTREAM_UNIT: "条主线", // 上下文简报元信息行的工作流主线数量单位文案
+  BRIEF_TIME_FALLBACK: "--:--", // 上下文简报时间戳异常时的时刻兜底文案
+  TIME_PAD_LENGTH: 2, // 固定两位小时与分钟格式化的补零目标宽度
+  TIME_PAD_CHAR: "0", // 固定两位小时与分钟格式化的前导补零字符
   INBOX_COUNT_UNIT: "项", // 最近文件顶标右侧数量微胶囊单位文案
   MENU_OPEN_FINDER: "在 Finder 中打开", // 项目舱与上下文简报右键菜单打开目录文案
   MENU_OPEN_EDITOR: "在编辑器中打开", // 项目舱与上下文简报右键菜单启动默认代码编辑器文案
@@ -80,7 +86,7 @@ export const SCHEMA_WIDGET_CONSTANTS = {
   COMPACT_BRIEF_MAX_CHIPS: 2, // 上下文简报紧凑高度下展示的最大 Bento 主线芯片数
   LARGE_BRIEF_MAX_CHIPS: 4, // 上下文简报大尺寸高度下展示的最大 Bento 主线芯片数
   QUICK_NOTE_SAVE_DEBOUNCE_MS: 400, // 速记便签输入防抖持久化毫秒数
-  QUICK_NOTE_COPIED_MS: 1200, // 速记便签一键复制后展示翡翠绿对勾反馈的毫秒数
+  TRANSIENT_FEEDBACK_MS: 1000, // 便签、端口与最近文件一键复制后的翡翠绿对勾微确认持续毫秒数
   BYTES_PER_KB: 1024, // 文件大小千字节换算基数
   BYTES_PER_MB: 1048576, // 文件大小兆字节换算基数
   PROGRESS_DEFAULT_MAX: 100, // 积木进度条未声明上限时的默认最大值

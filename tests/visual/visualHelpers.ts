@@ -254,3 +254,72 @@ export async function assertReducedContextMenuSolid(
   expect(computed.backdropFilter).toBe(VISUAL_CONSTANTS.STYLE_NONE);
   expect(computed.textShadow).toBe(VISUAL_CONSTANTS.STYLE_NONE);
 }
+
+/** 核验红线 #15：快捷便签全出血零 14px 外框内距且上下文简报渲染更新时刻元信息行。 */
+export async function assertQuickNoteFullBleedAndBriefMeta(page: Page): Promise<void> {
+  const paddings = await page
+    .locator(
+      `[data-widget-id="${VISUAL_CONSTANTS.QUICK_NOTE_WIDGET_ID}"] ${VISUAL_CONSTANTS.SUBTLE_CARD_SELECTOR}`,
+    )
+    .evaluate((el) => {
+      const style = window.getComputedStyle(el);
+      return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft];
+    });
+  for (const pad of paddings) {
+    expect(pad).toBe(VISUAL_CONSTANTS.ZERO_PX_CSS);
+  }
+  const briefMeta = page.locator(VISUAL_CONSTANTS.CONTEXT_BRIEF_META_SELECTOR);
+  await expect(briefMeta).toBeVisible();
+  await expect(briefMeta).toContainText(VISUAL_CONSTANTS.BRIEF_META_REGEX);
+}
+
+/** 核验红线 #21：native 态悬停触发指针高光后底层卡片仍维持零底色、零背景图、零模糊与零阴影。 */
+export async function assertNativePointerSpecularIsolation(page: Page): Promise<void> {
+  await setRenderSurfaceMode(
+    page,
+    VISUAL_CONSTANTS.RENDER_SURFACE_NATIVE,
+    VISUAL_CONSTANTS.REDUCED_TRANSPARENCY_FALSE,
+  );
+  const projectShell = page.locator(`[data-widget-id="${VISUAL_CONSTANTS.PROJECT_WIDGET_ID}"]`);
+  const projectCard = projectShell.locator(VISUAL_CONSTANTS.SUBTLE_CARD_SELECTOR);
+  const box = await projectShell.boundingBox();
+  expect(box).not.toBeNull();
+  if (box === null) {
+    return;
+  }
+  await page.mouse.move(
+    box.x + VISUAL_CONSTANTS.HOVER_OFFSET_X,
+    box.y + VISUAL_CONSTANTS.HOVER_OFFSET_Y,
+  );
+  await expect(projectCard).toHaveAttribute(
+    VISUAL_CONSTANTS.POINTER_ACTIVE_ATTR,
+    VISUAL_CONSTANTS.POINTER_ACTIVE_TRUE,
+  );
+  const surface = await projectCard.evaluate(
+    (el, vars) => {
+      const style = window.getComputedStyle(el);
+      return {
+        ptrX: el.style.getPropertyValue(vars.ptrX),
+        ptrY: el.style.getPropertyValue(vars.ptrY),
+        backgroundColor: style.backgroundColor,
+        backgroundImage: style.backgroundImage,
+        backdropFilter: style.backdropFilter,
+        boxShadow: style.boxShadow,
+      };
+    },
+    { ptrX: VISUAL_CONSTANTS.PTR_X_CSS_VAR, ptrY: VISUAL_CONSTANTS.PTR_Y_CSS_VAR },
+  );
+  expect(surface.ptrX).toMatch(/^\d+px$/);
+  expect(surface.ptrY).toMatch(/^\d+px$/);
+  expect(surface.backgroundColor).toBe(VISUAL_CONSTANTS.TRANSPARENT_BG_CSS);
+  expect(surface.backgroundImage).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+  expect(surface.backdropFilter).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+  expect(surface.boxShadow).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+}
+
+/** 核验红线 #12：自带标题的沙箱微组件容器不渲染重复外层顶标。 */
+export async function assertSandboxNoDuplicateEyebrow(sandboxShell: Locator): Promise<void> {
+  await expect(sandboxShell.locator(VISUAL_CONSTANTS.SANDBOX_EYEBROW_ICON_SELECTOR)).toHaveCount(0);
+  await expect(sandboxShell.locator(VISUAL_CONSTANTS.WIDGET_EYEBROW_SELECTOR)).toHaveCount(0);
+  await expect(sandboxShell.locator(VISUAL_CONSTANTS.WIDGET_BODY_SELECTOR)).toBeVisible();
+}

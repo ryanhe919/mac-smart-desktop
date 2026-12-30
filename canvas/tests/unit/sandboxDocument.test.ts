@@ -1,7 +1,7 @@
 // 验证隔离沙箱 srcdoc 组装器输出的严苛 CSP、19 项 Liquid Glass 变量、工具类与受控 SDK 脚手架。
 import { resolveLiquidGlassTokens } from "@design-system/themeTokens";
 import { SANDBOX_CONSTANTS } from "@widgets/sandbox/constants";
-import { assembleSandboxDocument } from "@widgets/sandbox/sandboxDocument";
+import { assembleSandboxDocument, hasEmbeddedSandboxTitle } from "@widgets/sandbox/sandboxDocument";
 import { describe, expect, it } from "vitest";
 import {
   ALL_LIQUID_GLASS_TOKEN_NAMES,
@@ -64,5 +64,85 @@ describe("assembleSandboxDocument", () => {
     expect(doc).not.toContain(SANDBOX_DOC_TEST_CONSTANTS.INJECTION_STATE_VALUE);
     expect(doc).toContain('data-reduced-transparency="true"');
     expect(doc).toContain('data-reduced-motion="true"');
+  });
+});
+
+describe("hasEmbeddedSandboxTitle", () => {
+  it("detects h1-h3, header, semantic title classes, and visible title text", () => {
+    const title = SANDBOX_DOC_TEST_CONSTANTS.TITLE_SAMPLE_FULL;
+    expect(hasEmbeddedSandboxTitle(SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_H1, title)).toBe(true);
+    expect(hasEmbeddedSandboxTitle(SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_H2, title)).toBe(true);
+    expect(hasEmbeddedSandboxTitle(SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_H3, title)).toBe(true);
+    expect(hasEmbeddedSandboxTitle(SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_HEADER, title)).toBe(true);
+    expect(
+      hasEmbeddedSandboxTitle(SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_SANDBOX_CLASS, title),
+    ).toBe(true);
+    expect(hasEmbeddedSandboxTitle(SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_WIDGET_CLASS, title)).toBe(
+      true,
+    );
+    expect(hasEmbeddedSandboxTitle(SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_VISIBLE_TEXT, title)).toBe(
+      true,
+    );
+    expect(
+      hasEmbeddedSandboxTitle(
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_VISIBLE_TEXT,
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_SAMPLE_WITH_SUFFIX,
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores matches inside script/style tags and returns false for pure metric cards", () => {
+    const title = SANDBOX_DOC_TEST_CONSTANTS.TITLE_SAMPLE_FULL;
+    expect(
+      hasEmbeddedSandboxTitle(SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_SCRIPT_STYLE_ONLY, title),
+    ).toBe(false);
+    expect(hasEmbeddedSandboxTitle(SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_PURE_METRIC, title)).toBe(
+      false,
+    );
+    expect(
+      hasEmbeddedSandboxTitle(
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_PURE_METRIC,
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_SAMPLE_SHORT,
+      ),
+    ).toBe(false);
+  });
+
+  it("ignores HTML comments, short ASCII prefixes, substring word collisions, and tail-only mentions", () => {
+    expect(
+      hasEmbeddedSandboxTitle(
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_COMMENT_HEADING,
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_SAMPLE_FULL,
+      ),
+    ).toBe(false);
+    expect(
+      hasEmbeddedSandboxTitle(
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_BODY_DAILY,
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_SAMPLE_SHORT_ASCII_PREFIX,
+      ),
+    ).toBe(false);
+    expect(
+      hasEmbeddedSandboxTitle(
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_BODY_MAIN,
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_SAMPLE_SHORT_ASCII_PREFIX,
+      ),
+    ).toBe(false);
+    expect(
+      hasEmbeddedSandboxTitle(
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_BODY_REMAINING,
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_SAMPLE_ASCII_BOUNDARY,
+      ),
+    ).toBe(false);
+    expect(
+      hasEmbeddedSandboxTitle(
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_BODY_MAIN_WORD,
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_SAMPLE_ASCII_BOUNDARY,
+      ),
+    ).toBe(true);
+    expect(
+      hasEmbeddedSandboxTitle(
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_HTML_TAIL_ONLY,
+        SANDBOX_DOC_TEST_CONSTANTS.TITLE_SAMPLE_FULL,
+      ),
+    ).toBe(false);
   });
 });

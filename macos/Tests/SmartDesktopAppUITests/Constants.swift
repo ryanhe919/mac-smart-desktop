@@ -266,4 +266,14 @@ enum AppUITestConstants {
     static let settingsBlankAPIKey: String = "   \n\t  " // 验证纯空白密钥被拦截不提交的测试输入样本
     static let settingsPaddedAPIKey: String = "  AIzaSyTestRedactedKeyValue  " // 验证保存前自动去除首尾空白的测试密钥
     static let settingsModelPreviewSeparator: String = ", " // 本地模型健康检查预览列表拼接分隔符
+    static let hapticKindExpectedCount: Int = 3 // 原生触控板微震反馈支持的枚举档位总数
+    static let hapticEnvXCTestKey: String = "XCTestConfigurationFilePath" // 标识 XCTest 宿主的环境变量键名
+    static let hapticEnvSwiftTestingKey: String = "SWIFT_TESTING" // 标识 Swift Testing 宿主的环境变量键名
+    static let hapticEnvCIKey: String = "CI" // 标识持续集成无头环境的环境变量键名
+    static let hapticEnvUnrelatedKey: String = "HOME" // 不应触发无头判定的常规环境变量键名
+    static let hapticEnvDummyValue: String = "1" // 构造环境变量探测样本使用的占位非空值
+    static let hapticArgBinaryName: String = "SmartDesktop" // 模拟命令行参数首项的可执行程序名
+    static let hapticArgHeadless: String = "--headless" // 触发无头环境判定的命令行参数值
+    static let hapticArgUnrelated: String = "--verbose" // 不应触发无头判定的普通命令行参数值
+    static let hapticPermissionHostHeight: CGFloat = 680.0 // 独立承载权限页验证减弱动效切换的视图高度
 }

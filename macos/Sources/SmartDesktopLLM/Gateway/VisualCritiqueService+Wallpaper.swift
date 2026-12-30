@@ -18,13 +18,11 @@ extension VisualCritiqueService {
             : LLMConstants.visualCritiqueJSONSchema
     }
 
-    /// 为整桌可视化评审拼装包含强调色、壁纸色调与相对亮度的主题上下文行。
+    /// 为整桌可视化评审拼装包含强调色与实景桌面壁纸搭配评估要求的上下文引导行。
     static func wallpaperThemeContextLine(for theme: ThemeState) -> String {
-        let luminanceText = String(format: "%.2f", theme.wallpaperLuminance)
-        return "Theme context: accentColor=\(theme.accentColor), "
-            + "wallpaperTone=\(theme.wallpaperTone.rawValue), "
-            + "wallpaperLuminance=\(luminanceText). "
-            + "Assess whether the visible desktop wallpaper harmonizes with the translucent Liquid Glass widgets."
+        "Theme context: accentColor=\(theme.accentColor). "
+            + "Assess whether the visible real desktop wallpaper harmonizes with the translucent Liquid Glass "
+            + "widgets alongside the macOS menu bar and Dock."
     }
 
     /// 在单一信任边界将多模态壁纸搭配评估分钳制至 0...100 并截断清洗原因与推荐生图提示词。

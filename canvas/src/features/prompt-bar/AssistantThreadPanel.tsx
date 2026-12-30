@@ -165,12 +165,6 @@ function AssistantMessageFooter({
 
   return (
     <div className="sd-assistant-msg-footer">
-      {visualScore !== null ? (
-        <span className={scoreBadgeClass}>
-          {visualScore}
-          {PROMPT_BAR_CONSTANTS.REVIEW_SCORE_DENOMINATOR}
-        </span>
-      ) : null}
       {canUndo ? (
         <button
           type="button"
@@ -183,6 +177,12 @@ function AssistantMessageFooter({
             ? ASSISTANT_THREAD_CONSTANTS.UNDONE_LABEL
             : ASSISTANT_THREAD_CONSTANTS.UNDO_LABEL}
         </button>
+      ) : null}
+      {visualScore !== null ? (
+        <span className={`${scoreBadgeClass} sd-assistant-msg-score`}>
+          {visualScore}
+          {PROMPT_BAR_CONSTANTS.REVIEW_SCORE_DENOMINATOR}
+        </span>
       ) : null}
     </div>
   );
@@ -255,7 +255,9 @@ function LiveAssistantProgressBubble({
       aria-live="polite"
       className="sd-assistant-msg sd-assistant-msg--assistant sd-assistant-msg--live"
     >
-      {liveToolProgress.length > 0 ? <AssistantToolChips steps={liveToolProgress} /> : null}
+      {liveToolProgress.length > 0 ? (
+        <AssistantToolChips steps={liveToolProgress} isLive={true} />
+      ) : null}
       <p className="sd-assistant-live-text">{statusText}</p>
     </div>
   );

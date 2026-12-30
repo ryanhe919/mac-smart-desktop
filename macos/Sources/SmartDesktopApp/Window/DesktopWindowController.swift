@@ -35,8 +35,8 @@ public final class DesktopWindowController {
 
     private let evaluator = HitRegionEvaluator()
     private var previousActiveApp: NSRunningApplication?
-    private var hitRegions: [HitRegion] = []
-    private var isDraggingWidget: Bool = false
+    var hitRegions: [HitRegion] = []
+    var isDraggingWidget: Bool = false
     var isDesktopPromptFocused: Bool = false
     private var shouldRestoreHiddenOnHUDExit: Bool = false
     private var globalMouseMonitor: Any?

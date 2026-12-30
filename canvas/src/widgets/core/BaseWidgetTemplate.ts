@@ -51,6 +51,11 @@ export abstract class BaseWidgetTemplate {
     return widget.title;
   }
 
+  /** 返回当前模板是否采用全出血内边距布局以贴合外层玻璃卡圆角，默认返回 false。 */
+  isFullBleed(): boolean {
+    return false;
+  }
+
   /** 返回语义微标左侧 12px 单色线性微图标，默认不渲染图标。 */
   renderEyebrowIcon(): ReactNode {
     return null;

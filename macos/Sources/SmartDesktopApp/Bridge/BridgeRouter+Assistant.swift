@@ -34,7 +34,7 @@ extension BridgeRouter {
             startMs: startMs,
             decode: decodeAndValidateSendMessage
         ) { [weak self] handler, params in
-            try await handler.handleMessage(
+            let result = try await handler.handleMessage(
                 requestId: request.id,
                 params: params,
                 onProgress: { progress in
@@ -44,6 +44,12 @@ extension BridgeRouter {
                     self?.pushStateSnapshot(snapshot)
                 }
             )
+            let isPureFailure = !result.toolCalls.isEmpty
+                && result.toolCalls.allSatisfy { $0.status == .failed }
+            if !isPureFailure {
+                self?.performHapticFeedback(.levelChange)
+            }
+            return result
         }
     }
 
@@ -56,6 +62,7 @@ extension BridgeRouter {
         ) { [weak self] handler, params in
             let result = try await handler.undoTurn(params: params)
             self?.pushStateSnapshot(result.snapshot)
+            self?.performHapticFeedback(.generic)
             return result
         }
     }

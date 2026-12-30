@@ -217,10 +217,10 @@ export function EditModeOverlay({
             cornerRadius={CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX}
             glassStyle="regular"
             ariaLabel={CANVAS_CONSTANTS.EDIT_DONE_ARIA_LABEL}
-            className="sd-edit-done-pill pointer-events-auto text-[13px] leading-[18px] font-semibold"
+            className="sd-edit-done-pill sd-edit-done-pill--primary pointer-events-auto text-[13px] leading-[18px] font-semibold"
             onClick={onExit}
           >
-            <CheckIcon size={13} />
+            <CheckIcon size={13} className="sd-edit-done-icon shrink-0" />
             <span>{CANVAS_CONSTANTS.EDIT_DONE_LABEL}</span>
           </GlassPill>
           <GlassPill
@@ -232,7 +232,7 @@ export function EditModeOverlay({
             glassStyle="regular"
             ariaLabel={CANVAS_CONSTANTS.EDIT_DRAWER_ARIA_LABEL}
             ariaPressed={isDrawerOpen}
-            className="sd-edit-done-pill pointer-events-auto text-[13px] leading-[18px] font-medium"
+            className="sd-edit-drawer-pill pointer-events-auto text-[13px] leading-[18px] font-medium"
             onClick={onToggleDrawer}
           >
             <ArchiveIcon size={13} />

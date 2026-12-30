@@ -1,4 +1,4 @@
-/* 定义五大内置小组件的 Apple WidgetKit 英雄内衬卡、柔和行卡、流光竖条与暖金便签样式。 */
+/* 定义内置项目舱、端口雷达、收件浮岛与上下文简报的 Apple WidgetKit 英雄卡与内衬行样式。 */
 
 .sd-clamp-2 {
   display: -webkit-box;
@@ -102,6 +102,7 @@
   height: 100%;
   border-radius: 9999px;
   background: linear-gradient(90deg, #0a84ff 0%, #5ac8fa 100%);
+  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sd-pod-row,
@@ -197,6 +198,8 @@
 }
 
 .sd-brief-bar {
+  position: relative;
+  overflow: hidden;
   width: 2.5px;
   flex-shrink: 0;
   border-radius: 9999px;
@@ -309,104 +312,6 @@
   pointer-events: auto;
 }
 
-.sd-note-sheet {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 0.5px solid rgba(255, 179, 64, 0.22);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-[data-appearance="light"] .sd-note-sheet {
-  border-color: rgba(178, 96, 0, 0.18);
-}
-
-.sd-note-header-band {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  background: linear-gradient(180deg, rgba(255, 179, 64, 0.28) 0%, rgba(255, 159, 10, 0.12) 100%);
-  border-bottom: 0.5px solid rgba(255, 179, 64, 0.28);
-  color: #ffe3a3;
-  text-shadow: none;
-}
-
-[data-appearance="light"] .sd-note-header-band {
-  background: linear-gradient(180deg, rgba(255, 196, 46, 0.34) 0%, rgba(255, 159, 10, 0.14) 100%);
-  border-bottom-color: rgba(178, 96, 0, 0.2);
-  color: #7c4000;
-}
-
-[data-reduced-transparency="true"] .sd-note-header-band {
-  background: #3a2d18;
-}
-
-[data-reduced-transparency="true"][data-appearance="light"] .sd-note-header-band {
-  background: #fbe8c4;
-}
-
-.sd-note-band-icon {
-  color: #ffd166;
-}
-
-[data-appearance="light"] .sd-note-band-icon {
-  color: #9a5200;
-}
-
-.sd-note-copy-btn {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0.5px solid rgba(255, 214, 102, 0.34);
-  border-radius: 6px;
-  background: rgba(255, 179, 64, 0.16);
-  color: inherit;
-  cursor: pointer;
-  pointer-events: auto;
-  transition: background-color 120ms ease-out, transform 80ms ease-out;
-}
-
-.sd-note-copy-btn:hover {
-  background: rgba(255, 179, 64, 0.28);
-}
-
-.sd-note-copy-btn--copied {
-  color: var(--sd-success);
-  border-color: color-mix(in srgb, var(--sd-success) 45%, transparent);
-}
-
-.sd-note-body-inset {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  padding: 8px 10px;
-  background: rgba(255, 195, 80, 0.045);
-}
-
-[data-appearance="light"] .sd-note-body-inset {
-  background: rgba(255, 248, 225, 0.48);
-}
-
-[data-reduced-transparency="true"] .sd-note-body-inset {
-  background: #23201b;
-}
-
-[data-reduced-transparency="true"][data-appearance="light"] .sd-note-body-inset {
-  background: #fffbf0;
-}
-
 [data-reduced-motion="true"]
   :is(
     .sd-hero-pod,
@@ -414,20 +319,26 @@
     .sd-port-row,
     .sd-inbox-card,
     .sd-brief-chip,
-    .sd-inbox-hover-dock,
-    .sd-note-copy-btn
+    .sd-inbox-hover-dock
   ) {
   transition: opacity 120ms linear;
 }
 
+[data-reduced-motion="true"] .sd-heat-fill {
+  transition: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .sd-heat-fill {
+    transition: none;
+  }
+
   .sd-hero-pod,
   .sd-pod-row,
   .sd-port-row,
   .sd-inbox-card,
   .sd-brief-chip,
-  .sd-inbox-hover-dock,
-  .sd-note-copy-btn {
+  .sd-inbox-hover-dock {
     transition: opacity 120ms linear;
   }
 }

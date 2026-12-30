@@ -1,6 +1,7 @@
 // 实现临时收件浮岛小组件子类，支持分类渐变徽标、双形态自适应卡片与 Quick Look 预览。
 import type { InboxSignalItem, SizeHint, WidgetInstance } from "@bridge/types";
 import {
+  CheckIcon,
   CopyIcon,
   DocumentFileIcon,
   FinderIcon,
@@ -17,6 +18,7 @@ import {
 import type { ReactNode } from "react";
 import { WidgetEmptyState } from "./WidgetEmptyState";
 import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
+import { useTransientFeedback } from "./useTransientFeedback";
 
 /** 最近文件芯片分类视觉样式类型。 */
 type InboxChipCategory = "screenshot" | "pdf" | "generic";
@@ -227,10 +229,12 @@ function InboxFileRow({
   onRevealFinder: (filePath: string) => void;
   onCopyPath: (filePath: string) => void;
 }) {
+  const { active: copied, trigger: triggerCopied } = useTransientFeedback();
   const chipCategory = resolveInboxChipCategory(item);
   const cardClass = isNarrow ? "sd-inbox-card sd-inbox-card--narrow" : "sd-inbox-card";
   const actionsClass = isNarrow ? "sd-inbox-hover-dock" : "sd-widget-row-actions";
   const btnSizeClass = isNarrow ? "sd-quick-btn--compact" : "";
+  const copyToneClass = copied ? "sd-quick-btn--copied" : "sd-quick-btn--neutral";
 
   return (
     <li
@@ -284,16 +288,18 @@ function InboxFileRow({
         </button>
         <button
           type="button"
-          className={`sd-quick-btn sd-quick-btn--neutral ${btnSizeClass} sd-focus-ring`}
+          data-copied={copied ? "true" : undefined}
+          className={`sd-quick-btn ${copyToneClass} ${btnSizeClass} sd-focus-ring`}
           title={SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA}
           aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA} ${item.name}`}
           onClick={(event) => {
             event.stopPropagation();
             onCopyPath(item.path);
+            triggerCopied();
           }}
           onDoubleClick={(event) => event.stopPropagation()}
         >
-          <CopyIcon size={12} />
+          {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
         </button>
       </div>
     </li>

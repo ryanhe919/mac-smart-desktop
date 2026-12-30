@@ -333,11 +333,20 @@ describe("Conversational AssistantThreadPanel integration", () => {
       await waitFor(() => {
         expect(document.documentElement.dataset.wallpaperTone).toBe(C.WALLPAPER_TONE_REPLACED);
       });
+      const summaryBtn = thread.querySelector<HTMLButtonElement>(C.COMPLETED_SUMMARY_BTN_SELECTOR);
+      expect(summaryBtn).not.toBeNull();
+      expect(summaryBtn?.getAttribute("aria-expanded")).toBe("false");
+      expect(thread.querySelector(C.WALLPAPER_TOOL_SELECTOR)).toBeNull();
+      if (summaryBtn !== null) {
+        fireEvent.click(summaryBtn);
+        expect(summaryBtn.getAttribute("aria-expanded")).toBe("true");
+      }
       const wallpaperChip = thread.querySelector(C.WALLPAPER_TOOL_SELECTOR);
       expect(wallpaperChip).not.toBeNull();
       expect(wallpaperChip?.textContent).toContain(
         ASSISTANT_TOOL_LABELS.generate_and_apply_wallpaper,
       );
+      expect(thread.querySelector(C.WALLPAPER_GLYPH_SVG_SELECTOR)).not.toBeNull();
 
       const undoBtn = within(thread).getByRole("button", {
         name: ASSISTANT_THREAD_CONSTANTS.UNDO_ARIA_LABEL,

@@ -88,8 +88,8 @@ public extension LLMConstants {
     static let agentToolRunningMessageMap: [String: String] = [
         "list_widgets": "正在读取桌面与历史抽屉组件目录…",
         "get_widget_detail": "正在读取目标组件详细配置与源码…",
-        "capture_widget_snapshot": "正在离屏渲染并截取单组件特写图…",
-        "capture_desktop_snapshot": "正在离屏渲染整桌截图并评估美学分…",
+        "capture_widget_snapshot": "正在捕获带真实桌面环境的单组件特写合成图…",
+        "capture_desktop_snapshot": "正在捕获真实桌面合成图并评估美学与对比度…",
         "archive_widgets": "正在将目标组件收起至历史抽屉…",
         "restore_widgets": "正在从历史抽屉恢复组件至桌面…",
         "delete_widgets": "正在永久删除目标组件…",
@@ -128,9 +128,9 @@ public extension LLMConstants {
     3) NEVER try to bypass locked widgets by calling set_widget_lock(false) before archiving/deleting/moving \
     them in the same turn; native guard blocks that automatically. If any tool reports skipped_locked, \
     clearly tell the user which locked widgets were skipped and ask for confirmation.
-    4) When beautifying the desktop or debugging visual issues, call capture_desktop_snapshot (which renders the \
-    real macOS desktop wallpaper behind Liquid Glass widgets) or capture_widget_snapshot first (with \
-    finishAfterTools=false) so you can inspect the attached screenshot and DOM report in the next step.
+    4) When beautifying the desktop or debugging visual issues, call capture_desktop_snapshot or \
+    capture_widget_snapshot first (with finishAfterTools=false) so you can inspect the attached real desktop \
+    composite screenshot (real wallpaper, menu bar, Dock, glass contrast, and DOM report) in the next step.
     5) After visually inspecting the desktop, if the background wallpaper clearly clashes with the Liquid Glass \
     widgets and autoReplaceWallpaper=true in Desktop overview (OR whenever the user explicitly asks to generate \
     or replace the desktop wallpaper), call generate_and_apply_wallpaper with a clean English visual prompt \

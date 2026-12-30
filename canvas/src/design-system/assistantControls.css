@@ -148,11 +148,17 @@
 }
 
 .sd-assistant-msg-footer {
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   padding-top: 2px;
+}
+
+.sd-assistant-msg-score {
+  margin-left: auto;
 }
 
 .sd-assistant-undo-btn {
@@ -267,12 +273,14 @@
   color: #003b82;
 }
 
-[data-reduced-transparency="true"] .sd-tool-chip--completed {
+[data-reduced-transparency="true"] .sd-tool-chip--completed,
+[data-reduced-transparency="true"] .sd-tool-chip--summary:hover {
   background: #1b3524;
   color: #b8fac8;
 }
 
-[data-reduced-transparency="true"][data-appearance="light"] .sd-tool-chip--completed {
+[data-reduced-transparency="true"][data-appearance="light"] .sd-tool-chip--completed,
+[data-reduced-transparency="true"][data-appearance="light"] .sd-tool-chip--summary:hover {
   background: #ddf4e4;
   color: #0a4a1d;
 }
@@ -307,7 +315,8 @@
 [data-reduced-motion="true"] .sd-assistant-header-btn,
 [data-reduced-motion="true"] .sd-locked-confirm-primary,
 [data-reduced-motion="true"] .sd-locked-confirm-secondary,
-[data-reduced-motion="true"] .sd-assistant-undo-btn {
+[data-reduced-motion="true"] .sd-assistant-undo-btn,
+[data-reduced-motion="true"] .sd-tool-chip--summary {
   transition: opacity 120ms linear;
 }
 
@@ -329,7 +338,8 @@
   .sd-assistant-header-btn,
   .sd-locked-confirm-primary,
   .sd-locked-confirm-secondary,
-  .sd-assistant-undo-btn {
+  .sd-assistant-undo-btn,
+  .sd-tool-chip--summary {
     transition: opacity 120ms linear;
   }
 

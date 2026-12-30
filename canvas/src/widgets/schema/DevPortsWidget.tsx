@@ -1,6 +1,6 @@
 // 实现本地开发服务端口雷达小组件子类，呈现柔和行卡、大号焦点端口与 8 档框架彩色微标签。
 import type { DevPortSignalItem, SizeHint, WidgetInstance } from "@bridge/types";
-import { CopyIcon, ExternalLinkIcon, ServerPortIcon } from "@design-system/Icons";
+import { CheckIcon, CopyIcon, ExternalLinkIcon, ServerPortIcon } from "@design-system/Icons";
 import {
   BaseWidgetTemplate,
   type WidgetActionContext,
@@ -10,6 +10,7 @@ import {
 import type { ReactNode } from "react";
 import { WidgetEmptyState } from "./WidgetEmptyState";
 import { FRAMEWORK_BADGE_RULES, SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
+import { useTransientFeedback } from "./useTransientFeedback";
 
 /** 渲染本地监听服务端口雷达并响应单击操作或双击在 Chrome 中打开 localhost 地址。 */
 export class DevPortsWidget extends BaseWidgetTemplate {
@@ -191,8 +192,12 @@ function DevPortRow({
   onOpenChrome: (url: string) => void;
   onCopyUrl: (url: string) => void;
 }) {
+  const { active: copied, trigger: triggerCopied } = useTransientFeedback();
   const frameworkLabel = entry.framework ?? entry.processName;
   const frameworkModifier = resolveFrameworkBadgeModifier(entry.framework, entry.processName);
+  const copyBtnClass = copied
+    ? "sd-quick-btn sd-quick-btn--copied sd-quick-btn--compact sd-focus-ring"
+    : "sd-quick-btn sd-quick-btn--neutral sd-quick-btn--compact sd-focus-ring";
 
   return (
     <li
@@ -240,16 +245,18 @@ function DevPortRow({
         </button>
         <button
           type="button"
-          className="sd-quick-btn sd-quick-btn--neutral sd-quick-btn--compact sd-focus-ring"
+          data-copied={copied ? "true" : undefined}
+          className={copyBtnClass}
           title={SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA}
           aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA} ${entry.url}`}
           onClick={(event) => {
             event.stopPropagation();
             onCopyUrl(entry.url);
+            triggerCopied();
           }}
           onDoubleClick={(event) => event.stopPropagation()}
         >
-          <CopyIcon size={12} />
+          {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
         </button>
       </div>
     </li>

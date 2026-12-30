@@ -8,13 +8,10 @@ import type {
   WidgetInstance,
 } from "@bridge/types";
 import { GlassSurface } from "@design-system/GlassSurface";
-import { CubeIcon } from "@design-system/Icons";
-import { SandboxWidgetHost } from "@widgets/sandbox/SandboxWidgetHost";
 import { DEFAULT_SANDBOX_THEME } from "@widgets/sandbox/constants";
+import { hasEmbeddedSandboxTitle } from "@widgets/sandbox/sandboxDocument";
 import {
-  type CSSProperties,
   type MouseEventHandler,
-  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -23,11 +20,20 @@ import {
   useRef,
   useState,
 } from "react";
-import type { BaseWidgetTemplate, WidgetActionContext } from "./BaseWidgetTemplate";
+import type { WidgetActionContext } from "./BaseWidgetTemplate";
 import { WidgetEditControls } from "./WidgetEditControls";
+import {
+  WidgetSurfaceContent,
+  buildShellStyle,
+  buildSurfaceClassName,
+  buildSurfaceEnterStyle,
+  resolveContextMenuItemId,
+  resolveWidgetColors,
+  resolveWidgetPresentation,
+} from "./WidgetHostPresentation";
 import type { WidgetRegistry } from "./WidgetRegistry";
 import { WIDGET_CORE_CONSTANTS } from "./constants";
-import { type DragPixelOffset, type ResizePixelSize, useWidgetGestures } from "./useWidgetGestures";
+import { useWidgetGestures } from "./useWidgetGestures";
 
 /** 右键菜单展开锚点视口坐标与可选命中的行级条目标识。 */
 export interface ContextMenuAnchor {
@@ -58,134 +64,6 @@ export interface WidgetHostProps {
   onSyncHitRegions: () => void;
   onSetDragging: (isDragging: boolean) => void;
   onNotifyToast: (message: string) => void;
-}
-
-/** 渲染顶部 11px 极轻语义微标行及右侧可选状态微胶囊槽位（无底色无分割线）。 */
-function WidgetEyebrow({
-  label,
-  icon,
-  trailing,
-}: {
-  label: string;
-  icon: ReactNode;
-  trailing: ReactNode;
-}) {
-  return (
-    <div className="mb-2 flex shrink-0 items-center justify-between gap-1.5">
-      <div className="flex min-w-0 items-center gap-1 text-[11px] leading-[14px] font-semibold tracking-[0.02em] sd-text-secondary">
-        {icon}
-        <span className="sd-truncate">{label}</span>
-      </div>
-      {trailing}
-    </div>
-  );
-}
-
-/** 根据小组件模式与注册模板解析顶标文案、左右微标和业务主体节点。 */
-function resolveWidgetPresentation(
-  widget: WidgetInstance,
-  template: BaseWidgetTemplate | undefined,
-  actionContext: WidgetActionContext,
-  theme: ThemeState,
-  isEditing: boolean,
-  isInteracting: boolean,
-  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>,
-  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>,
-): {
-  eyebrowLabel: string | null;
-  eyebrowIcon: ReactNode;
-  eyebrowTrailing: ReactNode;
-  bodyNode: ReactNode;
-} {
-  if (widget.renderMode === "sandbox") {
-    return {
-      eyebrowLabel: widget.title,
-      eyebrowIcon: <CubeIcon size={12} className="sd-eyebrow-icon-sandbox shrink-0" />,
-      eyebrowTrailing: null,
-      bodyNode: (
-        <SandboxWidgetHost
-          widget={widget}
-          signals={actionContext.signals}
-          theme={theme}
-          isEditing={isEditing}
-          isInteracting={isInteracting}
-          onInvokeAction={onInvokeAction}
-          onUpdateState={onUpdateState}
-        />
-      ),
-    };
-  }
-  if (template === undefined) {
-    return {
-      eyebrowLabel: widget.title,
-      eyebrowIcon: null,
-      eyebrowTrailing: null,
-      bodyNode: (
-        <div className="text-[12px] leading-[16px] sd-text-secondary">
-          {WIDGET_CORE_CONSTANTS.UNKNOWN_TEMPLATE_FALLBACK}
-        </div>
-      ),
-    };
-  }
-  const renderContext = { ...actionContext, isEditing };
-  return {
-    eyebrowLabel: template.getEyebrowLabel(widget),
-    eyebrowIcon: template.renderEyebrowIcon(),
-    eyebrowTrailing: template.renderEyebrowTrailing?.(renderContext) ?? null,
-    bodyNode: template.renderBody(renderContext),
-  };
-}
-
-/** 计算宿主容器在网格坐标与拖拽缩放实时状态下的布局样式。 */
-function buildShellStyle(
-  grid: GridRect,
-  dragOffset: DragPixelOffset | null,
-  resizeSize: ResizePixelSize | null,
-): CSSProperties {
-  const base: CSSProperties = {
-    gridColumn: `${grid.x + 1} / span ${grid.w}`,
-    gridRow: `${grid.y + 1} / span ${grid.h}`,
-  };
-  if (dragOffset !== null) {
-    return {
-      ...base,
-      transform: `translate3d(${dragOffset.dx}px, ${dragOffset.dy}px, 0) scale(${WIDGET_CORE_CONSTANTS.DRAG_SCALE})`,
-      zIndex: 35,
-    };
-  }
-  if (resizeSize !== null) {
-    return {
-      ...base,
-      width: `${resizeSize.width}px`,
-      height: `${resizeSize.height}px`,
-      zIndex: 35,
-    };
-  }
-  return base;
-}
-
-/** 计算玻璃卡片外壳在不同编辑、悬浮与交互状态下的样式类名组合。 */
-function buildSurfaceClassName(
-  isEditing: boolean,
-  locked: boolean,
-  isInteracting: boolean,
-  isHovered: boolean,
-): string {
-  const editClass = isEditing
-    ? locked
-      ? "sd-widget-editing--locked cursor-default"
-      : isInteracting
-        ? "sd-widget-editing cursor-grabbing"
-        : "sd-widget-editing cursor-grab"
-    : "";
-  return [
-    "pointer-events-auto sd-widget-enter flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden p-[14px]",
-    editClass,
-    isInteracting ? "sd-widget-dragging" : "",
-    isHovered ? "sd-widget-hovered" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
 }
 
 /** 管理桌面常态小组件指针悬浮状态并在变更后立即同步原生热区。 */
@@ -235,15 +113,6 @@ function useDesktopHoverState(
   return { isDesktopHovered, handleMouseEnter, handleMouseLeave };
 }
 
-/** 从右键事件目标节点向上查找最近标注了行级菜单标识的祖先元素属性值。 */
-function resolveContextMenuItemId(target: EventTarget | null): string | undefined {
-  const startElement =
-    target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
-  const itemElement = startElement?.closest(WIDGET_CORE_CONSTANTS.MENU_ITEM_ID_SELECTOR);
-  const itemId = itemElement?.getAttribute(WIDGET_CORE_CONSTANTS.MENU_ITEM_ID_ATTR);
-  return itemId !== null && itemId !== undefined && itemId.length > 0 ? itemId : undefined;
-}
-
 /** 构造绑定当前小组件标识的模板动作与持久化回调上下文。 */
 function useWidgetActionContext(props: WidgetHostProps): WidgetActionContext {
   const { widget, signals, onInvokeAction, onUpdateState, onRefreshSignals } = props;
@@ -259,34 +128,85 @@ function useWidgetActionContext(props: WidgetHostProps): WidgetActionContext {
   );
 }
 
-/** 渲染无冗余窗口标题栏的 Apple 原生桌面小组件通用宿主外壳。 */
-export function WidgetHost(props: WidgetHostProps) {
-  const { widget, registry, isEditing, isPending } = props;
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  const actionContext = useWidgetActionContext(props);
-  const template =
-    widget.renderMode === "schema" ? registry.resolve(widget.spec.template) : undefined;
-  const tintHex =
-    widget.renderMode === "sandbox"
-      ? WIDGET_CORE_CONSTANTS.SANDBOX_GLASS_TINT_HEX
-      : (template?.getGlassTintHex() ?? null);
-  const accentHex =
-    widget.renderMode === "sandbox"
-      ? WIDGET_CORE_CONSTANTS.SANDBOX_GLASS_TINT_HEX
-      : (template?.getAccentHex() ?? null);
-  const gestures = useWidgetGestures({
-    widget,
+/** 计算小组件宿主壳与玻璃表面所需的实时玻璃样式、几何定位和状态类名集合。 */
+function buildWidgetHostStyles(
+  widget: WidgetInstance,
+  isEditing: boolean,
+  isFullBleed: boolean,
+  reducedMotion: boolean,
+  isHovered: boolean,
+  gestures: ReturnType<typeof useWidgetGestures>,
+) {
+  return {
+    glassStyle: gestures.isInteracting
+      ? WIDGET_CORE_CONSTANTS.GLASS_STYLE_DRAGGING
+      : WIDGET_CORE_CONSTANTS.GLASS_STYLE_IDLE,
+    shellClassName: gestures.isInteracting
+      ? "sd-widget-shell sd-widget-dragging"
+      : "sd-widget-shell",
+    shellStyle: buildShellStyle(widget.grid, gestures.dragOffset, gestures.resizeSize),
+    surfaceEnterStyle: buildSurfaceEnterStyle(widget.grid, reducedMotion),
+    surfaceClassName: buildSurfaceClassName(
+      isEditing,
+      widget.locked,
+      gestures.isInteracting,
+      isHovered,
+      isFullBleed,
+    ),
+  };
+}
+
+/** 缓存隔离沙箱微组件的内嵌标题检测结果，避免高频交互重渲染重复扫描 HTML。 */
+function useEmbeddedSandboxTitle(widget: WidgetInstance): boolean {
+  const sandboxHtml = widget.renderMode === "sandbox" ? widget.sandbox.html : null;
+  return useMemo(
+    () => (sandboxHtml === null ? false : hasEmbeddedSandboxTitle(sandboxHtml, widget.title)),
+    [sandboxHtml, widget.title],
+  );
+}
+
+/** 构造小组件玻璃卡片右键菜单打开回调并附带命中的行级条目标识。 */
+function buildContextMenuHandler(
+  widgetId: string,
+  onOpenContextMenu: (widgetId: string, anchor: ContextMenuAnchor) => void,
+): MouseEventHandler<HTMLElement> {
+  return (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const targetItemId = resolveContextMenuItemId(event.target);
+    onOpenContextMenu(widgetId, {
+      x: event.clientX,
+      y: event.clientY,
+      ...(targetItemId === undefined ? {} : { targetItemId }),
+    });
+  };
+}
+
+/** 封装小组件拖拽与缩放手势钩子调用以精简宿主模型组装逻辑。 */
+function useHostGestures(props: WidgetHostProps, cardRef: RefObject<HTMLDivElement | null>) {
+  return useWidgetGestures({
+    widget: props.widget,
     allWidgets: props.allWidgets,
     grid: props.grid,
     gridContainerRef: props.gridContainerRef,
     cardRef,
-    isEditing,
+    isEditing: props.isEditing,
     onSyncHitRegions: props.onSyncHitRegions,
     onSetDragging: props.onSetDragging,
     onSnapPreviewChange: props.onSnapPreviewChange,
     onCommitPlacement: props.onCommitPlacement,
     onNotifyToast: props.onNotifyToast,
   });
+}
+
+/** 汇总小组件宿主所需的模板解析、手势、悬浮、缓存去重标题与交互样式状态。 */
+function useWidgetHostModel(props: WidgetHostProps, cardRef: RefObject<HTMLDivElement | null>) {
+  const { widget, registry, isEditing } = props;
+  const actionContext = useWidgetActionContext(props);
+  const template =
+    widget.renderMode === "schema" ? registry.resolve(widget.spec.template) : undefined;
+  const { tintHex, accentHex } = resolveWidgetColors(widget, template);
+  const gestures = useHostGestures(props, cardRef);
   const hover = useDesktopHoverState(
     widget.id,
     isEditing,
@@ -294,19 +214,40 @@ export function WidgetHost(props: WidgetHostProps) {
     props.onHoverChange,
     props.onSyncHitRegions,
   );
-  const { eyebrowLabel, eyebrowIcon, eyebrowTrailing, bodyNode } = resolveWidgetPresentation(
+  const embeddedTitle = useEmbeddedSandboxTitle(widget);
+  const effectiveTheme = props.theme ?? DEFAULT_SANDBOX_THEME;
+  const presentation = resolveWidgetPresentation({
     widget,
     template,
     actionContext,
-    props.theme ?? DEFAULT_SANDBOX_THEME,
+    theme: effectiveTheme,
+    embeddedTitle,
     isEditing,
-    gestures.isInteracting,
-    props.onInvokeAction,
-    props.onUpdateState,
+    isInteracting: gestures.isInteracting,
+    onInvokeAction: props.onInvokeAction,
+    onUpdateState: props.onUpdateState,
+  });
+  const styles = buildWidgetHostStyles(
+    widget,
+    isEditing,
+    template?.isFullBleed() ?? false,
+    effectiveTheme.reducedMotion,
+    hover.isDesktopHovered,
+    gestures,
   );
-  const glassStyle = gestures.isInteracting
-    ? WIDGET_CORE_CONSTANTS.GLASS_STYLE_DRAGGING
-    : WIDGET_CORE_CONSTANTS.GLASS_STYLE_IDLE;
+  const handleDoubleClick = () => {
+    if (!isEditing) {
+      template?.handlePrimaryDoubleClick?.(actionContext);
+    }
+  };
+  return { tintHex, accentHex, gestures, hover, presentation, handleDoubleClick, ...styles };
+}
+
+/** 渲染无冗余窗口标题栏的 Apple 原生桌面小组件通用宿主外壳。 */
+export function WidgetHost(props: WidgetHostProps) {
+  const { widget, isEditing, isPending } = props;
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const model = useWidgetHostModel(props, cardRef);
 
   return (
     <div
@@ -316,65 +257,36 @@ export function WidgetHost(props: WidgetHostProps) {
       data-hit-region="true"
       data-hit-id={widget.id}
       data-corner-radius={String(WIDGET_CORE_CONSTANTS.OUTER_CORNER_RADIUS_PX)}
-      data-glass-style={glassStyle}
-      data-tint-color={tintHex ?? undefined}
-      data-hovered={String(hover.isDesktopHovered)}
-      className={gestures.isInteracting ? "sd-widget-shell sd-widget-dragging" : "sd-widget-shell"}
-      style={buildShellStyle(widget.grid, gestures.dragOffset, gestures.resizeSize)}
-      onMouseEnter={hover.handleMouseEnter}
-      onMouseLeave={hover.handleMouseLeave}
+      data-glass-style={model.glassStyle}
+      data-tint-color={model.tintHex ?? undefined}
+      data-hovered={String(model.hover.isDesktopHovered)}
+      className={model.shellClassName}
+      style={model.shellStyle}
+      onMouseEnter={model.hover.handleMouseEnter}
+      onMouseLeave={model.hover.handleMouseLeave}
     >
       <GlassSurface
-        tier={gestures.isInteracting ? "regular" : "subtle"}
-        tintColor={tintHex}
-        accentColor={accentHex}
+        tier={model.gestures.isInteracting ? "regular" : "subtle"}
+        tintColor={model.tintHex}
+        accentColor={model.accentHex}
         hitRegion={false}
         ariaLabel={widget.title}
-        className={buildSurfaceClassName(
-          isEditing,
-          widget.locked,
-          gestures.isInteracting,
-          hover.isDesktopHovered,
-        )}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          const targetItemId = resolveContextMenuItemId(event.target);
-          props.onOpenContextMenu(widget.id, {
-            x: event.clientX,
-            y: event.clientY,
-            ...(targetItemId === undefined ? {} : { targetItemId }),
-          });
-        }}
-        onDoubleClick={() => {
-          if (!isEditing) {
-            template?.handlePrimaryDoubleClick?.(actionContext);
-          }
-        }}
-        onPointerDown={gestures.handleCardPointerDown}
+        style={model.surfaceEnterStyle}
+        className={model.surfaceClassName}
+        onContextMenu={buildContextMenuHandler(widget.id, props.onOpenContextMenu)}
+        onDoubleClick={model.handleDoubleClick}
+        onPointerDown={model.gestures.handleCardPointerDown}
       >
-        {eyebrowLabel !== null ? (
-          <WidgetEyebrow label={eyebrowLabel} icon={eyebrowIcon} trailing={eyebrowTrailing} />
-        ) : null}
-        <div
-          data-widget-body={WIDGET_CORE_CONSTANTS.WIDGET_BODY_ATTR_VALUE}
-          className={
-            isEditing
-              ? "pointer-events-none min-h-0 flex-1 overflow-hidden"
-              : "min-h-0 flex-1 overflow-hidden"
-          }
-        >
-          {bodyNode}
-        </div>
+        <WidgetSurfaceContent presentation={model.presentation} isEditing={isEditing} />
       </GlassSurface>
       <WidgetEditControls
         title={widget.title}
         locked={widget.locked}
         isEditing={isEditing}
         isPending={isPending}
-        isResizing={gestures.isResizing}
+        isResizing={model.gestures.isResizing}
         onToggleLock={() => props.onToggleLock(widget.id)}
-        onResizePointerDown={gestures.handleResizePointerDown}
+        onResizePointerDown={model.gestures.handleResizePointerDown}
       />
     </div>
   );

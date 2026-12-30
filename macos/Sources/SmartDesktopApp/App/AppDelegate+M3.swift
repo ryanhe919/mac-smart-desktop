@@ -33,6 +33,7 @@ extension AppDelegate {
             guard let self, let monitor = self.appearanceMonitor else {
                 return
             }
+            self.visualVerifier?.invalidateBackdropCache()
             monitor.refreshAndEmitIfNeeded()
             self.settingsWindowController?.updateTheme(monitor.currentTheme)
             self.settingsWindowController?.viewModel.refreshWallpaperRestoreState()
@@ -57,6 +58,7 @@ extension AppDelegate {
                     guard let self else {
                         return
                     }
+                    self.visualVerifier?.invalidateBackdropCache()
                     self.appearanceMonitor?.refreshAndEmitIfNeeded(overrideWallpaperURL: appliedURL)
                     if let theme = self.appearanceMonitor?.currentTheme {
                         self.settingsWindowController?.updateTheme(theme)

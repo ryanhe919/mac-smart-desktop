@@ -1,6 +1,7 @@
-// 渲染桌面助手对话流中 4 态实时与终态工具执行步骤轨迹胶囊行。
+// 渲染桌面助手对话流中 4 态实时与终态工具执行步骤轨迹胶囊行，支持多步完成项轻量折叠。
 import type { AssistantToolCallStatus, AssistantToolName } from "@bridge/types";
 import { ImageFileIcon, LockIcon } from "@design-system/Icons";
+import { useState } from "react";
 import { ASSISTANT_THREAD_CONSTANTS, ASSISTANT_TOOL_LABELS } from "./constants";
 
 /** 单个工具步骤胶囊的统一展示数据结构。 */
@@ -14,12 +15,19 @@ export interface AssistantToolChipStep {
 /** 工具步骤胶囊行组件属性契约。 */
 export interface AssistantToolChipsProps {
   steps: readonly AssistantToolChipStep[];
+  isLive?: boolean;
 }
 
 /** 根据工具步骤状态渲染对应的圆点或琥珀锁图标指示器。 */
 function ToolStepIndicator({ status }: { status: AssistantToolChipStep["status"] }) {
   if (status === "skipped_locked") {
-    return <LockIcon locked={true} size={10} className="sd-tool-chip-lock shrink-0" />;
+    return (
+      <LockIcon
+        locked={true}
+        size={ASSISTANT_THREAD_CONSTANTS.TOOL_CHIP_ICON_SIZE_PX}
+        className="sd-tool-chip-lock shrink-0"
+      />
+    );
   }
   return <span className={`sd-tool-chip-dot sd-tool-chip-dot--${status}`} aria-hidden="true" />;
 }
@@ -44,36 +52,91 @@ function formatStepSummary(summary: string, toolLabel: string): string | null {
   return trimmed.length > maxLen ? `${trimmed.slice(0, maxLen)}…` : trimmed;
 }
 
-/** 渲染零二次模糊的 20px 高工具步骤轨迹胶囊集合。 */
-export function AssistantToolChips({ steps }: AssistantToolChipsProps) {
+/** 渲染单条工具执行步骤明细胶囊项。 */
+function ToolStepChipItem({ step }: { step: AssistantToolChipStep }) {
+  const label = ASSISTANT_TOOL_LABELS[step.tool];
+  const detail = formatStepSummary(step.summary, label);
+  return (
+    <li
+      data-tool-name={step.tool}
+      data-tool-status={step.status}
+      title={step.summary}
+      className={`sd-tool-chip sd-tool-chip--${step.status}`}
+    >
+      <ToolStepIndicator status={step.status} />
+      <ToolStepGlyph tool={step.tool} />
+      <span className="sd-tool-chip-label">{label}</span>
+      {detail !== null ? (
+        <span className="sd-tool-chip-meta sd-mono-tabular sd-truncate">{detail}</span>
+      ) : null}
+    </li>
+  );
+}
+
+/** 渲染已完成多步工具轨迹的可点击 20px 轻量化折叠切换胶囊。 */
+function CompletedStepsSummaryPill({
+  completedCount,
+  expanded,
+  onToggle,
+}: {
+  completedCount: number;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const summaryText = `${ASSISTANT_THREAD_CONSTANTS.TOOL_SUMMARY_PREFIX}${completedCount}${ASSISTANT_THREAD_CONSTANTS.TOOL_SUMMARY_SUFFIX}`;
+  const caret = expanded
+    ? ASSISTANT_THREAD_CONSTANTS.TOOL_SUMMARY_CARET_EXPANDED
+    : ASSISTANT_THREAD_CONSTANTS.TOOL_SUMMARY_CARET_COLLAPSED;
+
+  return (
+    <li className="sd-tool-chip-summary-item">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        data-tool-summary="completed"
+        className="sd-tool-chip sd-tool-chip--completed sd-tool-chip--summary sd-focus-ring"
+        onClick={onToggle}
+      >
+        <span className="sd-tool-chip-check" aria-hidden="true">
+          {ASSISTANT_THREAD_CONSTANTS.TOOL_SUMMARY_CHECK_MARK}
+        </span>
+        <span className="sd-tool-chip-label sd-tabular">{summaryText}</span>
+        <span className="sd-tool-chip-caret" aria-hidden="true">
+          {caret}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** 渲染零二次模糊的 20px 高工具步骤轨迹胶囊集合，执行中全展开、终态自动收束多项完成步骤并外显警示项。 */
+export function AssistantToolChips({ steps, isLive = false }: AssistantToolChipsProps) {
+  const [expanded, setExpanded] = useState<boolean>(false);
   if (steps.length === 0) {
     return null;
   }
+  const hasRunning = isLive || steps.some((step) => step.status === "running");
+  const completedCount = steps.filter((step) => step.status === "completed").length;
+  const collapsible =
+    !hasRunning && completedCount >= ASSISTANT_THREAD_CONSTANTS.TOOL_COLLAPSE_MIN_COMPLETED;
+  const visibleSteps =
+    collapsible && !expanded ? steps.filter((step) => step.status !== "completed") : steps;
+
   return (
     <ul
       aria-label={ASSISTANT_THREAD_CONSTANTS.LIVE_TOOL_LIST_ARIA_LABEL}
       className="sd-tool-chip-row"
     >
-      {steps.map((step) => {
-        const label = ASSISTANT_TOOL_LABELS[step.tool];
-        const detail = formatStepSummary(step.summary, label);
-        return (
-          <li
-            key={step.callId}
-            data-tool-name={step.tool}
-            data-tool-status={step.status}
-            title={step.summary}
-            className={`sd-tool-chip sd-tool-chip--${step.status}`}
-          >
-            <ToolStepIndicator status={step.status} />
-            <ToolStepGlyph tool={step.tool} />
-            <span className="sd-tool-chip-label">{label}</span>
-            {detail !== null ? (
-              <span className="sd-tool-chip-meta sd-mono-tabular sd-truncate">{detail}</span>
-            ) : null}
-          </li>
-        );
-      })}
+      {collapsible ? (
+        <CompletedStepsSummaryPill
+          completedCount={completedCount}
+          expanded={expanded}
+          onToggle={() => setExpanded((prev) => !prev)}
+        />
+      ) : null}
+      {visibleSteps.map((step) => (
+        <ToolStepChipItem key={step.callId} step={step} />
+      ))}
     </ul>
   );
 }

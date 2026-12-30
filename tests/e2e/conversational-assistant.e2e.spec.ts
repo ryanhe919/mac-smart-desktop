@@ -109,12 +109,19 @@ test.describe("Conversational Desktop Assistant E2E", () => {
 
     const thread = page.getByLabel(E2E_CONSTANTS.ASSISTANT_THREAD_ARIA, { exact: true });
     await expect(thread).toBeVisible();
+    const summaryBtn = thread.locator(E2E_CONSTANTS.ASSISTANT_TOOL_SUMMARY_SELECTOR);
+    await expect(summaryBtn).toBeVisible();
+    await expect(summaryBtn).toHaveAttribute("aria-expanded", "false");
+    await expect(thread.locator(E2E_CONSTANTS.ASSISTANT_WALLPAPER_CHIP_SELECTOR)).toHaveCount(0);
+    await summaryBtn.click();
+    await expect(summaryBtn).toHaveAttribute("aria-expanded", "true");
     await expect(thread.locator(E2E_CONSTANTS.ASSISTANT_CAPTURE_DESKTOP_CHIP_SELECTOR)).toHaveCount(
       1,
     );
     const wallpaperChip = thread.locator(E2E_CONSTANTS.ASSISTANT_WALLPAPER_CHIP_SELECTOR);
     await expect(wallpaperChip).toHaveCount(1);
     await expect(wallpaperChip).toContainText(E2E_CONSTANTS.ASSISTANT_WALLPAPER_CHIP_LABEL);
+    await expect(thread.locator(E2E_CONSTANTS.ASSISTANT_WALLPAPER_GLYPH_SELECTOR)).toHaveCount(1);
     await expect(root).toHaveAttribute(
       "data-wallpaper-tone",
       E2E_CONSTANTS.ASSISTANT_WALLPAPER_REPLACED_TONE,

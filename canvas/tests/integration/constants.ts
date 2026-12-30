@@ -333,7 +333,9 @@ export const ASSISTANT_DIALOG_TEST_CONSTANTS = {
   THREAD_RECT_HEIGHT_PX: 280, // 热区测试模拟悬浮对话面板高度像素
   EXPECTED_EXPANDED_MSG_COUNT_TEXT: "对话 (2)", // 单轮问答收起后重展轻胶囊预期展示的消息计数文案
   WALLPAPER_REPLACE_PROMPT: "帮我生成一张浅色极简壁纸替换当前桌面背景", // 对话助手触发换浅色适配壁纸的测试指令
-  WALLPAPER_TOOL_SELECTOR: '[data-tool-name="generate_and_apply_wallpaper"]', // 壁纸生图替换工具胶囊 DOM 选择器
+  WALLPAPER_TOOL_SELECTOR: 'li[data-tool-name="generate_and_apply_wallpaper"]', // 壁纸生图替换工具胶囊 DOM 选择器
+  WALLPAPER_GLYPH_SVG_SELECTOR: 'li[data-tool-name="generate_and_apply_wallpaper"] svg', // 壁纸工具胶囊内嵌 ImageFileIcon 矢量图选择器
+  COMPLETED_SUMMARY_BTN_SELECTOR: 'button[data-tool-summary="completed"]', // 多步已完成工具收束摘要按钮选择器
   WALLPAPER_TONE_INITIAL: "dark", // 共享夹具初始桌面壁纸色调数据属性值
   WALLPAPER_TONE_REPLACED: "light", // 替换浅色壁纸后由 theme.updated 驱动的新色调数据属性值
 } as const;
@@ -380,4 +382,51 @@ export const CONTEXT_TARGETING_TEST_CONSTANTS = {
     "在 Finder 中打开",
     "打开关联网页",
   ] as const, // 含外部链接的项目行右键菜单项预期严格顺序
+} as const;
+
+/** P1/P2 显示质感、指针镜面高光、全出血便签、统一复制确认、去重标题与微动效集成测试常量集合。 */
+export const VISUAL_POLISH_TEST_CONSTANTS = {
+  SURFACE_ARIA_LABEL: "光学高光测试卡片", // 指针跟随镜面高光测试使用的玻璃卡片无障碍标签
+  CARD_RECT_LEFT: 100, // 模拟玻璃卡片左边界视口坐标像素值
+  CARD_RECT_TOP: 50, // 模拟玻璃卡片顶边界视口坐标像素值
+  CARD_RECT_WIDTH: 320, // 模拟玻璃卡片宽度像素值
+  CARD_RECT_HEIGHT: 200, // 模拟玻璃卡片高度像素值
+  POINTER_CLIENT_X: 164, // 模拟指针在卡片内移动的视口 X 坐标
+  POINTER_CLIENT_Y: 92, // 模拟指针在卡片内移动的视口 Y 坐标
+  EXPECTED_PTR_X: "64px", // 指针相对卡片左边界的预期水平坐标变量值
+  EXPECTED_PTR_Y: "42px", // 指针相对卡片顶边界的预期垂直坐标变量值
+  RAF_FLUSH_MS: 20, // 推进假时钟以冲洗单帧 requestAnimationFrame 的毫秒数
+  FEEDBACK_BEFORE_RESET_MS: 999, // 复制确认复原前 1 毫秒检查点
+  FEEDBACK_RESET_STEP_MS: 1, // 跨越 1000 毫秒复原阈值的最小推进步长
+  DEV_PORT_COPY_ARIA: "复制 http://localhost:5173", // 端口雷达首行复制按钮无障碍标签
+  INBOX_COPY_ARIA: "复制 Screenshot 2026-12-29 at 11.42.10.png", // 最近文件首行复制按钮无障碍标签
+  BRIEF_META_PATTERN: /更新 \d{2}:\d{2}/, // 上下文简报元信息行更新时刻校验正则
+  BRIEF_WORKSTREAM_COUNT_TEXT: "2 条主线", // 共享夹具上下文简报预期主线数量文案
+  SANDBOX_WITH_TITLE_ID: "w-sb-dedup-titled", // 自带标题沙箱测试组件标识
+  SANDBOX_WITH_TITLE_NAME: "极简模拟时钟", // 自带标题沙箱测试组件标题
+  SANDBOX_WITH_TITLE_HTML: "<div><h2>极简模拟时钟</h2><span>12:00</span></div>", // 自带 h2 标题的沙箱片段
+  SANDBOX_NO_TITLE_ID: "w-sb-dedup-plain", // 无标题沙箱测试组件标识
+  SANDBOX_NO_TITLE_NAME: "自定义纯净指标", // 无标题沙箱测试组件预期保留外层顶标文案
+  SANDBOX_NO_TITLE_HTML: '<div class="sd-bento-tile"><span class="sd-hero-value">42%</span></div>', // 纯指标无标题沙箱片段
+  TOOL_SUMMARY_EXPECTED_TEXT: "已完成 2 步", // 终态多项完成工具步骤折叠按钮预期摘要文案
+  TOOL_CALL_ID_1: "call-polish-1", // 工具步骤测试首条调用标识
+  TOOL_CALL_ID_2: "call-polish-2", // 工具步骤测试次条调用标识
+  TOOL_CALL_ID_3: "call-polish-3", // 工具步骤测试第三条涉锁跳过调用标识
+  TOOL_CALL_ID_4: "call-polish-4", // 工具步骤测试第四条失败调用标识
+  ASSISTANT_MSG_ID: "msg-polish-footer-1", // 底栏左撤销右评分测试助手消息标识
+  ASSISTANT_TURN_ID: "turn-polish-footer-1", // 底栏左撤销右评分测试轮次标识
+  ASSISTANT_REPLY_TEXT: "已完成桌面布局优化。", // 底栏左撤销右评分测试回复文案
+  ASSISTANT_VISUAL_SCORE: 92, // 底栏左撤销右评分测试视觉评分样本
+  STAGGER_MID_GRID: { x: 2, y: 1, w: 2, h: 2 }, // 验证 72ms 阶梯延迟使用的网格坐标
+  STAGGER_CAPPED_GRID: { x: 8, y: 3, w: 2, h: 2 }, // 验证 240ms 上限封顶延迟使用的网格坐标
+  EXPECTED_DELAY_ZERO: "0ms", // 原点卡片或减弱动效下预期的入场延迟变量值
+  EXPECTED_DELAY_MID: "72ms", // 网格坐标 (2,1) 预期的入场延迟变量值
+  EXPECTED_DELAY_CAPPED: "240ms", // 网格坐标 (8,3) 封顶预期的入场延迟变量值
+  WIDGET_EYEBROW_SELECTOR: '[data-widget-eyebrow="true"]', // 小组件显式外层语义微标属性选择器
+  GLASS_OPTICS_CSS_REL_PATH: "../../src/design-system/glassOptics.css", // 光学与错峰样式表相对当前集成测试文件的路径
+  NATIVE_STAGGER_BLOCK_PATTERN:
+    /\[data-render-surface="native"\]\s+\.sd-glass-card\.sd-widget-enter\s*\{[^}]*\}/, // 匹配原生渲染面归零入场错峰延迟规则块的正则
+  NATIVE_STAGGER_ZERO_DECL: "animation-delay: 0ms;", // 原生渲染面预期归零入场错峰延迟的样式声明
+  EXPECTED_COMPUTED_DELAY_ZERO: "0s", // CSSOM 计算样式归一化零入场延迟预期值
+  MOCK_STAGGER_DECL: "animation-delay: var(--sd-enter-delay, 0ms);", // Mock 渲染面保留坐标错峰延迟的样式声明
 } as const;

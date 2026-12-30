@@ -115,6 +115,9 @@ struct WidgetTweakPromptAndBudgetTests {
         #expect(legacyReq.userPrompt.count < legacyHTML.count)
         #expect(legacyReq.userPrompt.contains(LLMTestConstants.legacyWrapperNoteMarker))
         #expect(legacyReq.systemPrompt.contains(LLMTestConstants.compactOutputPromptMarker))
+        #expect(legacyReq.systemPrompt.contains(LLMTestConstants.singleHeadingBentoPromptMarker))
+        #expect(legacyReq.systemPrompt.contains(LLMTestConstants.autoHideDuplicateEyebrowMarker))
+        #expect(LLMConstants.widgetGeneratorSystemPrompt.contains(LLMTestConstants.singleHeadingBentoPromptMarker))
         #expect(!plainReq.userPrompt.contains(LLMTestConstants.legacyWrapperNoteMarker))
         #expect(plainReq.userPrompt.contains(LLMTestConstants.validSandboxHTML))
     }

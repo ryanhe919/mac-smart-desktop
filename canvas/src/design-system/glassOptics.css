@@ -1,0 +1,215 @@
+/* 定义 Liquid Glass 指针镜面高光、mock 微噪点与环境辉、简报节奏、编辑三胶囊层次与错峰入场样式。 */
+
+:root {
+  --sd-glass-grain-uri: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' fill-opacity='0.025' opacity='0.025'/%3E%3C/svg%3E");
+}
+
+.sd-glass-card::before {
+  z-index: 2;
+}
+
+[data-render-surface="mock"] .sd-glass-card.sd-widget-enter {
+  animation-delay: var(--sd-enter-delay, 0ms);
+}
+
+[data-render-surface="native"] .sd-glass-card.sd-widget-enter {
+  animation-delay: 0ms;
+}
+
+[data-reduced-motion="false"][data-reduced-transparency="false"]
+  .sd-glass-card[data-pointer-active="true"]::before {
+  background: radial-gradient(
+      220px circle at var(--sd-ptr-x, 50%) var(--sd-ptr-y, 50%),
+      rgba(255, 255, 255, 0.48) 0%,
+      rgba(255, 255, 255, 0.14) 48%,
+      transparent 72%
+    ), var(--sd-specular-gradient);
+}
+
+[data-appearance="light"][data-reduced-motion="false"][data-reduced-transparency="false"]
+  .sd-glass-card[data-pointer-active="true"]::before {
+  background: radial-gradient(
+      220px circle at var(--sd-ptr-x, 50%) var(--sd-ptr-y, 50%),
+      rgba(255, 255, 255, 0.9) 0%,
+      rgba(255, 255, 255, 0.3) 48%,
+      transparent 72%
+    ), var(--sd-specular-gradient);
+}
+
+[data-render-surface="mock"][data-reduced-transparency="false"]
+  :is(.sd-glass-subtle, .sd-glass-regular) {
+  background-image: var(--sd-glass-grain-uri);
+}
+
+[data-render-surface="mock"][data-reduced-transparency="false"]
+  :is(
+    .sd-glass-subtle.sd-glass-tinted,
+    .sd-glass-regular.sd-glass-tinted:not(.sd-widget-dragging)
+  ) {
+  background-image: var(--sd-glass-grain-uri),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--sd-widget-tint) 14%, transparent) 0%,
+      color-mix(in srgb, var(--sd-widget-tint) 5%, transparent) 56%,
+      transparent 100%
+    );
+}
+
+[data-render-surface="mock"][data-reduced-transparency="false"][data-appearance="light"]
+  :is(
+    .sd-glass-subtle.sd-glass-tinted,
+    .sd-glass-regular.sd-glass-tinted:not(.sd-widget-dragging)
+  ) {
+  background-image: var(--sd-glass-grain-uri),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--sd-widget-tint) 10%, transparent) 0%,
+      color-mix(in srgb, var(--sd-widget-tint) 3%, transparent) 56%,
+      transparent 100%
+    );
+}
+
+[data-render-surface="mock"][data-reduced-transparency="false"] .sd-glass-subtle.sd-glass-tinted {
+  box-shadow: var(--sd-rt-subtle-inner-glow), var(--sd-rt-subtle-shadow), 0 12px 30px -8px
+    color-mix(in srgb, var(--sd-widget-tint) 10%, transparent);
+}
+
+[data-render-surface="mock"][data-reduced-transparency="false"]
+  .sd-glass-subtle.sd-glass-tinted.sd-widget-hovered {
+  box-shadow: var(--sd-rt-subtle-inner-glow), 0 12px 30px -4px rgba(0, 0, 0, 0.28), 0 2px 6px 0
+    rgba(0, 0, 0, 0.18), 0 14px 34px -8px color-mix(in srgb, var(--sd-widget-tint) 16%, transparent);
+}
+
+[data-render-surface="mock"][data-reduced-transparency="false"][data-appearance="light"]
+  .sd-glass-subtle.sd-glass-tinted.sd-widget-hovered {
+  box-shadow:
+    var(--sd-rt-subtle-inner-glow), 0 12px 28px -4px rgba(15, 23, 42, 0.11), 0 2px 6px 0
+    rgba(15, 23, 42, 0.06), 0 0 0 0.5px rgba(15, 23, 42, 0.1), 0 14px 34px -8px
+    color-mix(in srgb, var(--sd-widget-tint) 16%, transparent);
+}
+
+.sd-brief-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  margin-bottom: 8px;
+  padding-left: 12.5px;
+  font-size: 10.5px;
+  line-height: 14px;
+  color: var(--sd-text-secondary);
+}
+
+.sd-brief-bar--ai::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.85) 50%,
+    transparent 100%
+  );
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+  animation: sd-brief-bar-shimmer 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+}
+
+@keyframes sd-brief-bar-shimmer {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+.sd-edit-done-pill--primary,
+[data-render-surface="native"][data-reduced-transparency="false"] .sd-edit-done-pill--primary {
+  min-width: 84px;
+  --sd-specular-gradient: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sd-accent) 56%, var(--sd-glass-specular-border)) 0%,
+    color-mix(in srgb, var(--sd-accent) 26%, rgba(255, 255, 255, 0.28)) 48%,
+    color-mix(in srgb, var(--sd-accent) 44%, var(--sd-glass-specular-border)) 100%
+  );
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sd-accent) 11%, transparent) 0%,
+    color-mix(in srgb, var(--sd-accent) 4%, transparent) 100%
+  );
+}
+
+[data-render-surface="native"][data-reduced-transparency="false"] .sd-edit-beautify-pill {
+  --sd-specular-gradient: linear-gradient(
+    135deg,
+    color-mix(in srgb, #5e5ce6 40%, var(--sd-glass-specular-border)) 0%,
+    rgba(255, 255, 255, 0.18) 48%,
+    color-mix(in srgb, #5e5ce6 32%, var(--sd-glass-specular-border)) 100%
+  );
+}
+
+[data-reduced-transparency="true"] .sd-edit-done-pill--primary {
+  --sd-specular-gradient: linear-gradient(135deg, var(--sd-accent) 0%, var(--sd-accent) 100%);
+  background-image: none;
+}
+
+.sd-edit-done-icon {
+  color: var(--sd-accent);
+}
+
+.sd-edit-drawer-pill {
+  height: 34px;
+  padding: 0 13px;
+  color: var(--sd-text-secondary);
+  animation: sd-edit-pill-enter 160ms cubic-bezier(0.22, 1.08, 0.36, 1) backwards;
+}
+
+.sd-edit-drawer-pill:hover,
+.sd-edit-drawer-pill[aria-pressed="true"] {
+  color: var(--sd-text-primary);
+}
+
+[data-reduced-motion="true"] .sd-glass-card.sd-widget-enter,
+[data-render-surface="mock"][data-reduced-motion="true"] .sd-glass-card.sd-widget-enter {
+  animation-delay: 0ms;
+}
+
+[data-reduced-motion="true"] .sd-brief-bar--ai::after {
+  animation: none;
+  opacity: 0;
+}
+
+[data-reduced-motion="true"] .sd-edit-drawer-pill {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-glass-card.sd-widget-enter,
+  [data-render-surface="mock"] .sd-glass-card.sd-widget-enter {
+    animation-delay: 0ms;
+  }
+
+  [data-reduced-motion="false"][data-reduced-transparency="false"]
+    .sd-glass-card[data-pointer-active="true"]::before,
+  [data-appearance="light"][data-reduced-motion="false"][data-reduced-transparency="false"]
+    .sd-glass-card[data-pointer-active="true"]::before {
+    background: var(--sd-specular-gradient);
+  }
+
+  .sd-brief-bar--ai::after {
+    animation: none;
+    opacity: 0;
+  }
+
+  .sd-edit-drawer-pill {
+    animation: none;
+  }
+}

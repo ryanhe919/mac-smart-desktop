@@ -321,8 +321,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         bridgeRouter?.pushWindowModeChanged(mode)
     }
 
-    /// 将系统主题与壁纸变化同步至状态服务、窗口玻璃背板、设置窗与 Web 画布。
+    /// 将系统主题与壁纸变化同步至状态服务、视觉背景缓存、窗口玻璃背板、设置窗与 Web 画布。
     private func handleThemeChanged(_ theme: ThemeState) {
+        visualVerifier?.invalidateBackdropCache()
         stateService?.updateTheme(theme)
         windowController?.updateThemeState(theme)
         settingsWindowController?.updateTheme(theme)
