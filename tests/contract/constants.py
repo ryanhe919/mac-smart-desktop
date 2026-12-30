@@ -1,5 +1,7 @@
 # 定义跨端契约校验与规范巡检测试使用的统一常量。
 
+from __future__ import annotations
+
 from pathlib import Path
 
 CONTRACT_DIR: Path = Path(__file__).resolve().parent  # 契约测试套件所在目录路径

@@ -1,5 +1,7 @@
 # 校验跨端契约的端到端数据流闭环与关键安全负例拦截能力。
 
+from __future__ import annotations
+
 import copy
 import json
 from pathlib import Path

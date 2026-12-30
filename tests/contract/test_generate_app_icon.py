@@ -1,5 +1,7 @@
 # 验证 Nano Banana 3 应用图标生成工具链的模型解析、请求体构造、响应提取、图像校验与干跑入口。
 
+from __future__ import annotations
+
 import base64
 import contextlib
 import io

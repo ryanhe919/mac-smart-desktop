@@ -1,5 +1,7 @@
 # 提供 Swift 与 TypeScript 源码的轻量词法扫描与非代码区掩码工具。
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import constants

@@ -1,5 +1,7 @@
 # 巡检仓库源码注释、文件行数、跨层依赖、生产日志与压测隔离规范。
 
+from __future__ import annotations
+
 from pathlib import Path
 import re
 import sys

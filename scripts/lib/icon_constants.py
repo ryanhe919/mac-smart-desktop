@@ -1,5 +1,7 @@
 # 定义 SmartDesktop 应用图标生成与 macOS 图标集编译使用的统一常量。
 
+from __future__ import annotations
+
 from pathlib import Path
 
 REPO_ROOT: Path = Path(__file__).resolve().parents[2]  # 仓库根目录绝对路径

@@ -1,5 +1,7 @@
 # 校验 Python、Swift 与 TypeScript 源码的函数、方法与计算属性体内零注释规范。
 
+from __future__ import annotations
+
 import ast
 from dataclasses import dataclass
 import io

@@ -1,5 +1,7 @@
 # 验证规范巡检脚本对注释红线、跨层依赖、生产日志与压测隔离不存在假阴性与假阳性。
 
+from __future__ import annotations
+
 from pathlib import Path
 import subprocess
 import sys

@@ -1,5 +1,7 @@
 # 调用 Nano Banana 3 接口或本地源图生成 SmartDesktop 高清应用图标与 macOS .icns 图标包。
 
+from __future__ import annotations
+
 import argparse
 import base64
 import json

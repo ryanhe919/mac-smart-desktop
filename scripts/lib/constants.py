@@ -1,5 +1,7 @@
 # 定义 SmartDesktop 仓库规范巡检使用的统一常量与规则配置。
 
+from __future__ import annotations
+
 MAX_FILE_LINES: int = 450  # 单个源码文件允许的硬性最大行数
 SOURCE_EXTENSIONS: tuple[str, ...] = (".swift", ".ts", ".tsx", ".py")  # 纳入规范巡检的源码文件扩展名
 SWIFT_EXTENSION: str = ".swift"  # Swift 源码文件扩展名

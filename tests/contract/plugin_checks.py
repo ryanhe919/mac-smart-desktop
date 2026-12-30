@@ -1,5 +1,7 @@
 # 校验 ADR-0007 Rust 插件跨文件引用闭合性、正例封包与安全负例拦截能力。
 
+from __future__ import annotations
+
 import copy
 from pathlib import Path
 from typing import Any

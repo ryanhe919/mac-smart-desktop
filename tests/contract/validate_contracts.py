@@ -1,5 +1,7 @@
 # 校验共享 JSON Schema 合法性、夹具一致性、安全红线与端到端跨文件数据流闭环。
 
+from __future__ import annotations
+
 import hashlib
 import json
 from pathlib import Path

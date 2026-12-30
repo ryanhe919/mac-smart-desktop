@@ -1,5 +1,7 @@
 # 提供仅依赖标准库的 JSON Schema Draft 2020-12 跨文件引用解析与数据校验引擎。
 
+from __future__ import annotations
+
 import json
 from pathlib import Path
 import re
