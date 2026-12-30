@@ -8,7 +8,7 @@ import {
   type WidgetInstance,
   canvasLogger,
 } from "@bridge/index";
-import { type Dispatch, type SetStateAction, useCallback } from "react";
+import { type Dispatch, type SetStateAction, useCallback, useRef } from "react";
 import { STORE_CONSTANTS } from "./constants";
 
 /** 组件异步突变动作共享的状态写入依赖集合。 */
@@ -20,9 +20,44 @@ export interface WidgetMutationDeps {
   setErrorMessage: Dispatch<SetStateAction<string | null>>;
 }
 
+/** 记录乐观位置提交前需用于局部回滚的网格与锁定快照。 */
+interface PlacementRollbackSnapshot {
+  readonly grid: GridRect;
+  readonly locked: boolean;
+}
+
 /** 在活跃组件列表中替换为最新返回的小组件实例。 */
 function replaceActiveWidget(widgets: WidgetInstance[], updated: WidgetInstance): WidgetInstance[] {
   return widgets.map((item) => (item.id === updated.id ? updated : item));
+}
+
+/** 在发起位置同步请求前乐观更新目标小组件的网格坐标与锁定状态。 */
+function applyOptimisticPlacement(
+  widgets: WidgetInstance[],
+  widgetId: string,
+  grid: GridRect,
+  locked: boolean,
+): WidgetInstance[] {
+  return widgets.map((item) => (item.id === widgetId ? { ...item, grid, locked } : item));
+}
+
+/** 在乐观位置提交失败时仅回滚目标小组件的网格与锁定字段并保留并发状态更新。 */
+function rollbackOptimisticPlacement(
+  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
+  widgetId: string,
+  previous: PlacementRollbackSnapshot | null,
+): void {
+  if (previous === null) {
+    return;
+  }
+  setSnapshot((prev) =>
+    prev === null
+      ? null
+      : {
+          ...prev,
+          widgets: applyOptimisticPlacement(prev.widgets, widgetId, previous.grid, previous.locked),
+        },
+  );
 }
 
 /** 在活跃组件列表中局部合并指定小组件的私有持久化状态与时间戳。 */
@@ -73,13 +108,101 @@ async function runPendingWidgetTask(
   }
 }
 
+/** 构造带并发乱序保护与局部回滚能力的乐观小组件位置更新回调。 */
+function useOptimisticPlacementMutation(
+  deps: WidgetMutationDeps,
+  snapshotRef: { readonly current: StateSnapshot | null },
+) {
+  const { client, setSnapshot, setPendingWidgetIds, setErrorMessage } = deps;
+  const placementSeqRef = useRef<Map<string, number>>(new Map());
+
+  return useCallback(
+    async (widgetId: string, grid: GridRect, locked: boolean): Promise<void> => {
+      const current = snapshotRef.current?.widgets.find((item) => item.id === widgetId);
+      const previous: PlacementRollbackSnapshot | null =
+        current === undefined ? null : { grid: current.grid, locked: current.locked };
+      const seq = (placementSeqRef.current.get(widgetId) ?? 0) + 1;
+      placementSeqRef.current.set(widgetId, seq);
+
+      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
+        setSnapshot((prev) =>
+          prev === null
+            ? null
+            : { ...prev, widgets: applyOptimisticPlacement(prev.widgets, widgetId, grid, locked) },
+        );
+        try {
+          const result = await client.request(BRIDGE_METHODS.WIDGET_UPDATE_PLACEMENT, {
+            widgetId,
+            grid,
+            locked,
+          });
+          if (placementSeqRef.current.get(widgetId) !== seq) {
+            return;
+          }
+          setSnapshot((prev) =>
+            prev === null
+              ? null
+              : { ...prev, widgets: replaceActiveWidget(prev.widgets, result.widget) },
+          );
+        } catch (error: unknown) {
+          if (placementSeqRef.current.get(widgetId) !== seq) {
+            return;
+          }
+          rollbackOptimisticPlacement(setSnapshot, widgetId, previous);
+          throw error;
+        }
+      });
+    },
+    [client, snapshotRef, setSnapshot, setPendingWidgetIds, setErrorMessage],
+  );
+}
+
+/** 构造小组件收纳、恢复与永久删除三项全量快照替换回调。 */
+function useArchiveLifecycleMutations(deps: WidgetMutationDeps) {
+  const { client, setSnapshot, setPendingWidgetIds, setErrorMessage } = deps;
+
+  const archiveWidget = useCallback(
+    async (widgetId: string): Promise<void> => {
+      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
+        const result = await client.request(BRIDGE_METHODS.WIDGET_ARCHIVE, { widgetId });
+        setSnapshot(result.snapshot);
+      });
+    },
+    [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
+  );
+
+  const restoreWidget = useCallback(
+    async (widgetId: string, locked: boolean): Promise<void> => {
+      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
+        const result = await client.request(BRIDGE_METHODS.WIDGET_RESTORE, { widgetId, locked });
+        setSnapshot(result.snapshot);
+      });
+    },
+    [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
+  );
+
+  const deleteWidget = useCallback(
+    async (widgetId: string): Promise<void> => {
+      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
+        const result = await client.request(BRIDGE_METHODS.WIDGET_DELETE, { widgetId });
+        setSnapshot(result.snapshot);
+      });
+    },
+    [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
+  );
+
+  return { archiveWidget, restoreWidget, deleteWidget };
+}
+
 /** 构造小组件锁定、落位更新、收纳、恢复与永久删除五项布局生命周期突变回调。 */
 export function useWidgetLayoutMutations(deps: WidgetMutationDeps) {
   const { client, snapshot, setSnapshot, setPendingWidgetIds, setErrorMessage } = deps;
+  const snapshotRef = useRef<StateSnapshot | null>(snapshot);
+  snapshotRef.current = snapshot;
 
   const toggleWidgetLock = useCallback(
     async (widgetId: string): Promise<void> => {
-      const target = snapshot?.widgets.find((item) => item.id === widgetId);
+      const target = snapshotRef.current?.widgets.find((item) => item.id === widgetId);
       if (target === undefined) {
         return;
       }
@@ -91,81 +214,17 @@ export function useWidgetLayoutMutations(deps: WidgetMutationDeps) {
         setSnapshot((prev) =>
           prev === null
             ? null
-            : {
-                ...prev,
-                widgets: replaceActiveWidget(prev.widgets, result.widget),
-              },
-        );
-      });
-    },
-    [client, snapshot, setSnapshot, setPendingWidgetIds, setErrorMessage],
-  );
-
-  const updateWidgetPlacement = useCallback(
-    async (widgetId: string, grid: GridRect, locked: boolean): Promise<void> => {
-      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
-        const result = await client.request(BRIDGE_METHODS.WIDGET_UPDATE_PLACEMENT, {
-          widgetId,
-          grid,
-          locked,
-        });
-        setSnapshot((prev) =>
-          prev === null
-            ? null
-            : {
-                ...prev,
-                widgets: replaceActiveWidget(prev.widgets, result.widget),
-              },
+            : { ...prev, widgets: replaceActiveWidget(prev.widgets, result.widget) },
         );
       });
     },
     [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
   );
 
-  const archiveWidget = useCallback(
-    async (widgetId: string): Promise<void> => {
-      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
-        const result = await client.request(BRIDGE_METHODS.WIDGET_ARCHIVE, {
-          widgetId,
-        });
-        setSnapshot(result.snapshot);
-      });
-    },
-    [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
-  );
+  const updateWidgetPlacement = useOptimisticPlacementMutation(deps, snapshotRef);
+  const lifecycle = useArchiveLifecycleMutations(deps);
 
-  const restoreWidget = useCallback(
-    async (widgetId: string, locked: boolean): Promise<void> => {
-      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
-        const result = await client.request(BRIDGE_METHODS.WIDGET_RESTORE, {
-          widgetId,
-          locked,
-        });
-        setSnapshot(result.snapshot);
-      });
-    },
-    [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
-  );
-
-  const deleteWidget = useCallback(
-    async (widgetId: string): Promise<void> => {
-      await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
-        const result = await client.request(BRIDGE_METHODS.WIDGET_DELETE, {
-          widgetId,
-        });
-        setSnapshot(result.snapshot);
-      });
-    },
-    [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
-  );
-
-  return {
-    toggleWidgetLock,
-    updateWidgetPlacement,
-    archiveWidget,
-    restoreWidget,
-    deleteWidget,
-  };
+  return { toggleWidgetLock, updateWidgetPlacement, ...lifecycle };
 }
 
 /** 构造小组件私有状态回写与白名单安全原生动作调用回调。 */
@@ -176,10 +235,7 @@ export function useWidgetInteractionActions(
   const updateWidgetState = useCallback(
     async (widgetId: string, state: Record<string, unknown>): Promise<void> => {
       try {
-        const result = await client.request(BRIDGE_METHODS.WIDGET_UPDATE_STATE, {
-          widgetId,
-          state,
-        });
+        const res = await client.request(BRIDGE_METHODS.WIDGET_UPDATE_STATE, { widgetId, state });
         setSnapshot((prev) =>
           prev === null
             ? null
@@ -187,9 +243,9 @@ export function useWidgetInteractionActions(
                 ...prev,
                 widgets: mergeWidgetPersistedState(
                   prev.widgets,
-                  result.widgetId,
+                  res.widgetId,
                   state,
-                  result.updatedAt,
+                  res.updatedAt,
                 ),
               },
         );
@@ -204,10 +260,7 @@ export function useWidgetInteractionActions(
   const invokeAction = useCallback(
     async (widgetId: string, action: SafeAction): Promise<void> => {
       try {
-        await client.request(BRIDGE_METHODS.ACTION_INVOKE, {
-          widgetId,
-          action,
-        });
+        await client.request(BRIDGE_METHODS.ACTION_INVOKE, { widgetId, action });
       } catch (error: unknown) {
         const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
         canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, {

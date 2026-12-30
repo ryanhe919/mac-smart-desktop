@@ -24,7 +24,9 @@ export interface GlassPillProps {
   glassStyle?: HitRegionGlassStyle;
   disabled?: boolean;
   ariaLabel?: string;
+  ariaHidden?: boolean;
   ariaPressed?: boolean;
+  overlayExiting?: string;
   title?: string;
   className?: string;
   style?: CSSProperties;
@@ -82,41 +84,35 @@ function buildPillClassName(
     .join(" ");
 }
 
+/** 组装胶囊原语跨按钮与容器形态复用的无障碍与原生热区属性集合。 */
+function buildPillSharedProps(props: GlassPillProps, mergedClassName: string) {
+  const hitRegion = props.hitRegion === true;
+  return {
+    className: mergedClassName,
+    style: props.style,
+    "aria-label": props.ariaHidden === true ? undefined : props.ariaLabel,
+    "aria-hidden": props.ariaHidden === true ? true : undefined,
+    "data-overlay-exiting": props.overlayExiting,
+    title: props.title,
+    "data-hit-region": hitRegion ? "true" : undefined,
+    "data-hit-id": hitRegion ? props.hitId : undefined,
+    "data-corner-radius":
+      hitRegion && props.cornerRadius !== undefined ? String(props.cornerRadius) : undefined,
+    "data-glass-style": hitRegion ? props.glassStyle : undefined,
+  };
+}
+
 /** 渲染支持静态胶囊展示与可点击交互按钮双态的 Floating Pill Glass 原语。 */
-export function GlassPill({
-  size = "md",
-  tone = "default",
-  hitRegion = false,
-  hitId,
-  cornerRadius,
-  glassStyle,
-  disabled = false,
-  ariaLabel,
-  ariaPressed,
-  title,
-  className,
-  style,
-  onClick,
-  children,
-}: GlassPillProps) {
+export function GlassPill(props: GlassPillProps) {
+  const { size = "md", tone = "default", disabled = false, ariaPressed, onClick, children } = props;
   const mergedClassName = buildPillClassName(
     size,
     tone,
     onClick !== undefined,
     disabled,
-    className,
+    props.className,
   );
-  const sharedProps = {
-    className: mergedClassName,
-    style,
-    "aria-label": ariaLabel,
-    title,
-    "data-hit-region": hitRegion ? "true" : undefined,
-    "data-hit-id": hitRegion ? hitId : undefined,
-    "data-corner-radius":
-      hitRegion && cornerRadius !== undefined ? String(cornerRadius) : undefined,
-    "data-glass-style": hitRegion ? glassStyle : undefined,
-  };
+  const sharedProps = buildPillSharedProps(props, mergedClassName);
 
   if (onClick !== undefined) {
     return (

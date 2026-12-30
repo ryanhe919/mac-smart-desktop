@@ -1,5 +1,6 @@
 // 渲染 HUD 与编辑态复用的四阶段可视化审校进度胶囊、阶段点阵、GPU 进度条与评分徽标。
 import type { PlannerStatusPayload } from "@bridge/types";
+import { LAYOUT_CONSTANTS } from "@layout/constants";
 import type { AssistantLiveToolStep } from "@store/assistantState";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -194,7 +195,8 @@ export function PromptStatusPill({
   return (
     <output
       aria-live="polite"
-      data-hit-region="true"
+      data-hit-region={LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
+      data-hit-untransformed={LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
       data-hit-id={PROMPT_BAR_CONSTANTS.STATUS_HIT_REGION_ID}
       data-corner-radius={String(PROMPT_BAR_CONSTANTS.CORNER_RADIUS_PX)}
       data-glass-style={PROMPT_BAR_CONSTANTS.GLASS_STYLE}

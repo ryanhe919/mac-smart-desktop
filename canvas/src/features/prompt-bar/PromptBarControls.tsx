@@ -1,9 +1,10 @@
 // 封装 Smart Prompt Bar 的错误提示条、多意图建议芯片、重展胶囊、微调标签与尾端控制按钮子组件。
-import type { WidgetInstance } from "@bridge/types";
+import type { PlannerStatusPayload, WidgetInstance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
 import { ArchiveIcon, CloseIcon, RefreshIcon, SparklesIcon } from "@design-system/Icons";
 import type { FormEvent, KeyboardEvent, MouseEvent, RefObject } from "react";
 import { CANVAS_CONSTANTS } from "../../constants";
+import { PromptStatusPill } from "./PromptStatusPill";
 import { ASSISTANT_THREAD_CONSTANTS, PROMPT_BAR_CONSTANTS, PROMPT_SUGGESTIONS } from "./constants";
 
 /** 智能需求输入表单子组件属性契约。 */
@@ -256,4 +257,94 @@ export function PromptBarTrailingControls(props: PromptBarTrailingControlsProps)
       </GlassPill>
     </div>
   );
+}
+
+/** 渲染输入条退场期间与激活态右侧按钮对齐的无障碍惰性图标与标签镜像。 */
+export function ExitingPromptTrailingMirror({
+  isHudMode,
+  archivedCount,
+  isDrawerOpen,
+}: {
+  isHudMode: boolean;
+  archivedCount: number;
+  isDrawerOpen: boolean;
+}) {
+  const pillBase =
+    "sd-glass-pill inline-flex min-h-[32px] shrink-0 items-center justify-center gap-1.5 px-3 text-[12px] leading-[16px] font-medium";
+  const drawerClass = isDrawerOpen ? `${pillBase} sd-pill-accent-tint` : pillBase;
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <span className="sd-glass-pill sd-pill-accent-solid inline-flex min-h-[32px] shrink-0 items-center justify-center px-3.5 text-[12px] leading-[16px] font-medium opacity-45">
+        {PROMPT_BAR_CONSTANTS.SUBMIT_CREATE_LABEL}
+      </span>
+      {isHudMode ? (
+        <>
+          <span className={drawerClass}>
+            <ArchiveIcon size={13} />
+            <span>{CANVAS_CONSTANTS.HUD_DRAWER_LABEL}</span>
+            {archivedCount > 0 ? (
+              <span className="sd-mono-tabular text-[11px] opacity-80">({archivedCount})</span>
+            ) : null}
+          </span>
+          <span className={pillBase}>
+            <span>{CANVAS_CONSTANTS.HUD_DISMISS_LABEL}</span>
+            <span className="sd-mono-tabular text-[11px] opacity-80">Esc</span>
+          </span>
+        </>
+      ) : (
+        <span className={pillBase}>
+          <span>{PROMPT_BAR_CONSTANTS.CANCEL_LABEL}</span>
+          <span className="sd-mono-tabular text-[11px] opacity-80">Esc</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** 渲染对话流未展开时输入条上方的辅助状态胶囊、错误条、重展入口或建议芯片行。 */
+export function PromptBarSecondarySlot({
+  isBarExiting,
+  showCollapsedStatus,
+  collapsedStatusPayload,
+  isStatusSubmitting,
+  activeError,
+  canRetry,
+  assistantMessageCount,
+  isHudMode,
+  hasTargetWidget,
+  onExpandAssistant,
+  onRetry,
+  onSelectSuggestion,
+}: {
+  isBarExiting: boolean;
+  showCollapsedStatus: boolean;
+  collapsedStatusPayload: PlannerStatusPayload;
+  isStatusSubmitting: boolean;
+  activeError: string | null;
+  canRetry: boolean;
+  assistantMessageCount: number;
+  isHudMode: boolean;
+  hasTargetWidget: boolean;
+  onExpandAssistant: () => void;
+  onRetry: () => void;
+  onSelectSuggestion: (promptText: string) => void;
+}) {
+  if (isBarExiting) {
+    return null;
+  }
+  if (showCollapsedStatus) {
+    return (
+      <PromptStatusPill plannerStatus={collapsedStatusPayload} isSubmitting={isStatusSubmitting} />
+    );
+  }
+  if (activeError !== null) {
+    return <PromptErrorBanner errorText={activeError} canRetry={canRetry} onRetry={onRetry} />;
+  }
+  if (assistantMessageCount > 0) {
+    return <ExpandAssistantPill count={assistantMessageCount} onExpand={onExpandAssistant} />;
+  }
+  if (isHudMode && !hasTargetWidget) {
+    return <PromptSuggestionRow onSelect={onSelectSuggestion} />;
+  }
+  return null;
 }

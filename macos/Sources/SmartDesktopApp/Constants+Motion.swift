@@ -1,0 +1,87 @@
+// 扩展 AppConstants 定义原生液态玻璃底座与 HUD 窗口全场景同频动效时长、曲线与变换常量。
+import CoreGraphics
+import Foundation
+
+/// 为原生外壳常量集合补充小组件、浮层玻璃底座与 HUD 浮现的动效同步参数。
+public extension AppConstants {
+    static let layoutReflowAnimationDuration: TimeInterval = 0.38 // AI 布局重排位移动画时长秒数
+    static let layoutResizeAnimationDuration: TimeInterval = 0.36 // 小组件尺寸缩放形变动画时长秒数
+    static let layoutSettleAnimationDuration: TimeInterval = 0.26 // 拖拽或缩放松手吸附落位动画时长秒数
+    static let widgetMountAnimationDuration: TimeInterval = 0.26 // 新组件挂载入场动画时长秒数
+    static let widgetExitAnimationDuration: TimeInterval = 0.20 // 组件归档退场动画时长秒数
+    static let contextMenuHitRegionId: String = "sd-context-menu" // 右键上下文菜单上报的稳定热区标识
+    static let historyDrawerHitRegionId: String = "sd-history-drawer" // 历史收纳抽屉上报的稳定热区标识
+    static let assistantThreadHitRegionId: String = "sd-assistant-thread" // 悬浮对话助手面板上报的稳定热区标识
+    static let editBeautifyHitRegionId: String = "sd-edit-beautify" // 编辑模式 AI 美化布局顶部胶囊热区标识
+    static let editDoneHitRegionId: String = "sd-edit-done" // 编辑模式完成顶部胶囊热区标识
+    static let editDrawerHitRegionId: String = "sd-edit-drawer" // 编辑模式历史抽屉顶部胶囊热区标识
+    static let contextMenuEnterDuration: TimeInterval = 0.13 // 右键菜单玻璃底座入场动画时长秒数
+    static let contextMenuExitDuration: TimeInterval = 0.09 // 右键菜单玻璃底座退场动画时长秒数
+    static let contextMenuEnterScale: CGFloat = 0.96 // 右键菜单入场起始中心缩放比例
+    static let contextMenuExitScale: CGFloat = 0.97 // 右键菜单退场目标中心缩放比例
+    static let historyDrawerEnterDuration: TimeInterval = 0.18 // 历史收纳抽屉玻璃底座入场动画时长秒数
+    static let historyDrawerExitDuration: TimeInterval = 0.14 // 历史收纳抽屉玻璃底座退场动画时长秒数
+    static let historyDrawerEnterOffsetX: CGFloat = 16.0 // 历史收纳抽屉入场起始向右偏移像素
+    static let historyDrawerExitOffsetX: CGFloat = 14.0 // 历史收纳抽屉退场目标向右偏移像素
+    static let historyDrawerScale: CGFloat = 0.985 // 历史收纳抽屉进退场中心缩放比例
+    static let assistantThreadEnterDuration: TimeInterval = 0.18 // 悬浮对话面板玻璃底座入场动画时长秒数
+    static let assistantThreadExitDuration: TimeInterval = 0.13 // 悬浮对话面板玻璃底座退场动画时长秒数
+    static let assistantThreadEnterOffsetY: CGFloat = -8.0 // 悬浮对话面板入场 AppKit 起始纵向偏移像素
+    static let assistantThreadExitOffsetY: CGFloat = -6.0 // 悬浮对话面板退场 AppKit 目标纵向偏移像素
+    static let assistantThreadEnterScale: CGFloat = 0.98 // 悬浮对话面板入场起始中心缩放比例
+    static let assistantThreadExitScale: CGFloat = 0.985 // 悬浮对话面板退场目标中心缩放比例
+    static let floatingPillEnterDuration: TimeInterval = 0.15 // 常规悬浮胶囊玻璃底座入场动画时长秒数
+    static let floatingPillExitDuration: TimeInterval = 0.13 // 常规悬浮胶囊玻璃底座退场动画时长秒数
+    static let floatingPillOffsetY: CGFloat = -6.0 // 底部常规悬浮胶囊进退场 AppKit 纵向偏移像素
+    static let topEditPillEnterOffsetY: CGFloat = 8.0 // 顶部编辑胶囊入场 AppKit 起始纵向偏移像素
+    static let topEditPillExitOffsetY: CGFloat = 6.0 // 顶部编辑胶囊退场 AppKit 目标纵向偏移像素
+    static let floatingPillEnterScale: CGFloat = 0.97 // 常规悬浮胶囊入场起始中心缩放比例
+    static let floatingPillExitScale: CGFloat = 0.98 // 常规悬浮胶囊退场目标中心缩放比例
+    static let hudEnterAnimationDuration: TimeInterval = 0.15 // 原生 HUD 窗口浮现过渡动画时长秒数
+    static let hudEnterInitialOpacity: Float = 0.92 // 原生 HUD 窗口浮现过渡起始不透明度
+    static let frameAnimationEpsilon: CGFloat = 1.0 // 忽略亚像素布局抖动的最小矩形变化阈值像素
+    static let widgetMountInitialScale: CGFloat = 0.94 // 新组件入场动画起始中心缩放比例
+    static let widgetMountOffsetY: CGFloat = -6.0 // 新组件入场动画 AppKit 起始纵向偏移像素
+    static let widgetExitTargetScale: CGFloat = 0.94 // 组件归档退场动画目标中心缩放比例
+    static let widgetExitOffsetY: CGFloat = -8.0 // 组件归档退场动画 AppKit 目标纵向偏移像素
+    static let opacityHidden: Float = 0.0 // 图层完全透明不透明度数值
+    static let opacityVisible: Float = 1.0 // 图层完全不透明不透明度数值
+    static let centerAnchorRatio: CGFloat = 0.5 // 围绕视图中心计算缩放变换的锚点比例
+    static let unitScaleZ: CGFloat = 1.0 // 三维缩放变换矩阵 Z 轴单位缩放系数
+    static let layoutReflowCurveC1X: Float = 0.22 // 布局重排缓动曲线控制点一横坐标
+    static let layoutReflowCurveC1Y: Float = 1.0 // 布局重排缓动曲线控制点一纵坐标
+    static let layoutReflowCurveC2X: Float = 0.36 // 布局重排缓动曲线控制点二横坐标
+    static let layoutReflowCurveC2Y: Float = 1.0 // 布局重排缓动曲线控制点二纵坐标
+    static let layoutSpringCurveC1X: Float = 0.22 // 尺寸缩放与松手落位微过冲曲线控制点一横坐标
+    static let layoutSpringCurveC1Y: Float = 1.06 // 尺寸缩放与松手落位微过冲曲线控制点一纵坐标
+    static let layoutSpringCurveC2X: Float = 0.36 // 尺寸缩放与松手落位微过冲曲线控制点二横坐标
+    static let layoutSpringCurveC2Y: Float = 1.0 // 尺寸缩放与松手落位微过冲曲线控制点二纵坐标
+    static let widgetMountCurveC1X: Float = 0.20 // 新组件挂载入场缓动曲线控制点一横坐标
+    static let widgetMountCurveC1Y: Float = 1.06 // 新组件挂载入场缓动曲线控制点一纵坐标
+    static let widgetMountCurveC2X: Float = 0.32 // 新组件挂载入场缓动曲线控制点二横坐标
+    static let widgetMountCurveC2Y: Float = 1.0 // 新组件挂载入场缓动曲线控制点二纵坐标
+    static let widgetExitCurveC1X: Float = 0.40 // 组件归档与抽屉退场缓动曲线控制点一横坐标
+    static let widgetExitCurveC1Y: Float = 0.0 // 组件归档与抽屉退场缓动曲线控制点一纵坐标
+    static let widgetExitCurveC2X: Float = 1.0 // 组件归档与抽屉退场缓动曲线控制点二横坐标
+    static let widgetExitCurveC2Y: Float = 1.0 // 组件归档与抽屉退场缓动曲线控制点二纵坐标
+    static let contextMenuEnterCurveC1X: Float = 0.20 // 右键菜单入场缓动曲线控制点一横坐标
+    static let contextMenuEnterCurveC1Y: Float = 1.04 // 右键菜单入场缓动曲线控制点一纵坐标
+    static let contextMenuEnterCurveC2X: Float = 0.32 // 右键菜单入场缓动曲线控制点二横坐标
+    static let contextMenuEnterCurveC2Y: Float = 1.0 // 右键菜单入场缓动曲线控制点二纵坐标
+    static let contextMenuExitCurveC1X: Float = 0.42 // 右键菜单退场缓动曲线控制点一横坐标
+    static let contextMenuExitCurveC1Y: Float = 0.0 // 右键菜单退场缓动曲线控制点一纵坐标
+    static let contextMenuExitCurveC2X: Float = 1.0 // 右键菜单退场缓动曲线控制点二横坐标
+    static let contextMenuExitCurveC2Y: Float = 1.0 // 右键菜单退场缓动曲线控制点二纵坐标
+    static let overlaySpringCurveC1X: Float = 0.22 // 浮层入场微过冲缓动曲线控制点一横坐标
+    static let overlaySpringCurveC1Y: Float = 1.08 // 浮层入场微过冲缓动曲线控制点一纵坐标
+    static let overlaySpringCurveC2X: Float = 0.36 // 浮层入场微过冲缓动曲线控制点二横坐标
+    static let overlaySpringCurveC2Y: Float = 1.0 // 浮层入场微过冲缓动曲线控制点二纵坐标
+    static let overlayFastExitCurveC1X: Float = 0.40 // 对话面板与悬浮胶囊快收退场控制点一横坐标
+    static let overlayFastExitCurveC1Y: Float = 0.0 // 对话面板与悬浮胶囊快收退场控制点一纵坐标
+    static let overlayFastExitCurveC2X: Float = 0.20 // 对话面板与悬浮胶囊快收退场控制点二横坐标
+    static let overlayFastExitCurveC2Y: Float = 1.0 // 对话面板与悬浮胶囊快收退场控制点二纵坐标
+    static let frameTransitionAnimationKey: String = "sdFrameTransition" // 玻璃底座几何形变与位移过渡动画键名
+    static let widgetLifecycleAnimationKey: String = "sdWidgetLifecycle" // 玻璃底座入场与退场生命周期动画键名
+    static let hudEnterAnimationKey: String = "sdHUDEnter" // 原生 HUD 浮现过渡动画注册键名
+    static let opacityAnimationKeyPath: String = "opacity" // Core Animation 图层透明度动画属性键路径
+}

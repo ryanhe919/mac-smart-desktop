@@ -1,8 +1,21 @@
 // 渲染桌面编辑态小组件左上角锁定切换圆标与右下角同心圆弧缩放手柄控件。
 import { LockIcon, ResizeArcIcon } from "@design-system/Icons";
-import type { PointerEventHandler } from "react";
+import { type PointerEventHandler, useEffect, useRef, useState } from "react";
 import { CANVAS_CONSTANTS } from "../../constants";
 import { WIDGET_CORE_CONSTANTS } from "./constants";
+
+/** 根据锁定状态与切换脉冲相位组合锁圆标样式类名。 */
+function buildLockBadgeClassName(locked: boolean, pulsePhase: number): string {
+  const pulseClass =
+    pulsePhase === 0
+      ? ""
+      : pulsePhase % 2 === 1
+        ? "sd-edit-lock-badge--pulse"
+        : "sd-edit-lock-badge--pulse-alt";
+  return ["sd-edit-lock-badge", locked ? "sd-edit-lock-badge--locked" : "", pulseClass]
+    .filter(Boolean)
+    .join(" ");
+}
 
 /** 编辑态左上角 24x24 锁定与解锁圆标按钮组件。 */
 function EditLockBadge({
@@ -14,6 +27,17 @@ function EditLockBadge({
   disabled: boolean;
   onToggle: () => void;
 }) {
+  const prevLockedRef = useRef<boolean>(locked);
+  const [pulsePhase, setPulsePhase] = useState<number>(0);
+
+  useEffect(() => {
+    if (prevLockedRef.current === locked) {
+      return;
+    }
+    prevLockedRef.current = locked;
+    setPulsePhase((prev) => prev + 1);
+  }, [locked]);
+
   const ariaLabel = locked
     ? CANVAS_CONSTANTS.TOGGLE_LOCK_ARIA_UNLOCK
     : CANVAS_CONSTANTS.TOGGLE_LOCK_ARIA_LOCK;
@@ -32,7 +56,8 @@ function EditLockBadge({
       }}
     >
       <span
-        className={locked ? "sd-edit-lock-badge sd-edit-lock-badge--locked" : "sd-edit-lock-badge"}
+        data-lock-pulse={pulsePhase > 0 ? String(pulsePhase) : undefined}
+        className={buildLockBadgeClassName(locked, pulsePhase)}
       >
         <LockIcon locked={locked} size={12} />
       </span>
