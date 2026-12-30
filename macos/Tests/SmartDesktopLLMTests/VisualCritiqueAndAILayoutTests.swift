@@ -263,7 +263,8 @@ struct VisualCritiqueAndAILayoutTests {
         let stateService = try makeSevenLockedLegacyStateService()
         let initial = stateService.currentSnapshot().widgets
         #expect(initial.count == LLMTestConstants.sevenLockedWidgetCount)
-        #expect(initial.allSatisfy(\.locked))
+        let allInitiallyLocked = initial.allSatisfy(\.locked)
+        #expect(allInitiallyLocked)
         #expect(initial.reduce(0) { $0 + $1.grid.w * $1.grid.h } == LLMTestConstants.sevenLockedLegacyCells)
 
         let provider = TaskScriptedProvider(
