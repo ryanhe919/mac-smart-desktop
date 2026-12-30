@@ -130,14 +130,10 @@ public final class CollectorCoordinator: @unchecked Sendable {
             return []
         }
         let targetTopics = topics ?? SignalTopic.allCases
-        let refreshProjects = state.prefs.enableProjectGit
-            && (targetTopics.contains(.projectsRecent) || targetTopics.contains(.contextBrief))
-        let refreshPorts = state.prefs.enableDevPorts
-            && (targetTopics.contains(.portsListening) || targetTopics.contains(.contextBrief))
-        let refreshInbox = state.prefs.enableInbox
-            && (targetTopics.contains(.inboxRecent) || targetTopics.contains(.contextBrief))
-        let refreshChrome = state.prefs.enableChrome
-            && (targetTopics.contains(.chromeRecent) || targetTopics.contains(.contextBrief))
+        let refreshProjects = shouldRefresh(enabled: state.prefs.enableProjectGit, topic: .projectsRecent, targetTopics: targetTopics)
+        let refreshPorts = shouldRefresh(enabled: state.prefs.enableDevPorts, topic: .portsListening, targetTopics: targetTopics)
+        let refreshInbox = shouldRefresh(enabled: state.prefs.enableInbox, topic: .inboxRecent, targetTopics: targetTopics)
+        let refreshChrome = shouldRefresh(enabled: state.prefs.enableChrome, topic: .chromeRecent, targetTopics: targetTopics)
         let refreshITerm = state.prefs.enableITerm2 && refreshProjects
 
         await withTaskGroup(of: Void.self) { group in
@@ -158,6 +154,15 @@ public final class CollectorCoordinator: @unchecked Sendable {
             }
         }
         return scheduledTopics(for: topics)
+    }
+
+    /// 判断指定采集器在当前偏好开关与目标刷新主题下是否需要立即执行刷新。
+    private func shouldRefresh(
+        enabled: Bool,
+        topic: SignalTopic,
+        targetTopics: [SignalTopic]
+    ) -> Bool {
+        enabled && (targetTopics.contains(topic) || targetTopics.contains(.contextBrief))
     }
 
     /// 停止全部运行中的采集器并关闭事件总线订阅流以安全退出应用。

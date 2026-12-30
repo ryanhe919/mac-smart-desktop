@@ -28,6 +28,7 @@ function makeGridWidget(id: string, grid: GridRect, locked: boolean): WidgetInst
     lastInteractedAt: GC.BASE_TIMESTAMP_MS,
     renderMode: "schema",
     spec: {
+      schemaVersion: 1,
       template: "quick_note",
       config: { placeholder: "note", monospace: true, copyable: true },
     },

@@ -97,6 +97,39 @@ final class RustPluginProcessRunner: @unchecked Sendable {
 
     /// 直接拉起编译产物二进制并挂载非阻塞 stdout/stderr 管道读取回调。
     func start() throws {
+        let configured = makeConfiguredProcess()
+        lock.withLock {
+            process = configured.process
+            stdoutPipe = configured.stdoutPipe
+            stderrPipe = configured.stderrPipe
+            stoppedIntentionally = false
+            stdoutBuffer.removeAll(keepingCapacity: false)
+            discardingOversizedLine = false
+            stderrTail = ""
+            rateLimiter = PluginSignalRateLimiter(intervalMs: intervalMs, nowSeconds: Date().timeIntervalSince1970)
+        }
+        attachProcessHandlers(
+            process: configured.process,
+            stdoutPipe: configured.stdoutPipe,
+            stderrPipe: configured.stderrPipe
+        )
+        do {
+            try configured.process.run()
+        } catch {
+            configured.stdoutPipe.fileHandleForReading.readabilityHandler = nil
+            configured.stderrPipe.fileHandleForReading.readabilityHandler = nil
+            configured.process.terminationHandler = nil
+            lock.withLock {
+                process = nil
+                stdoutPipe = nil
+                stderrPipe = nil
+            }
+            throw error
+        }
+    }
+
+    /// 构造配置好二进制路径、工作目录与空标准输入的插件子进程及管道对。
+    private func makeConfiguredProcess() -> (process: Process, stdoutPipe: Pipe, stderrPipe: Pipe) {
         let proc = Process()
         let outPipe = Pipe()
         let errPipe = Pipe()
@@ -106,18 +139,11 @@ final class RustPluginProcessRunner: @unchecked Sendable {
         proc.standardInput = FileHandle.nullDevice
         proc.standardOutput = outPipe
         proc.standardError = errPipe
+        return (proc, outPipe, errPipe)
+    }
 
-        lock.withLock {
-            process = proc
-            stdoutPipe = outPipe
-            stderrPipe = errPipe
-            stoppedIntentionally = false
-            stdoutBuffer.removeAll(keepingCapacity: false)
-            discardingOversizedLine = false
-            stderrTail = ""
-            rateLimiter = PluginSignalRateLimiter(intervalMs: intervalMs, nowSeconds: Date().timeIntervalSince1970)
-        }
-
+    /// 为插件子进程绑定 stdout/stderr 非阻塞管道读取与退出回调。
+    private func attachProcessHandlers(process proc: Process, stdoutPipe outPipe: Pipe, stderrPipe errPipe: Pipe) {
         outPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let chunk = handle.availableData
             if chunk.isEmpty {
@@ -136,19 +162,6 @@ final class RustPluginProcessRunner: @unchecked Sendable {
         }
         proc.terminationHandler = { [weak self] terminated in
             self?.handleTermination(exitCode: terminated.terminationStatus)
-        }
-        do {
-            try proc.run()
-        } catch {
-            outPipe.fileHandleForReading.readabilityHandler = nil
-            errPipe.fileHandleForReading.readabilityHandler = nil
-            proc.terminationHandler = nil
-            lock.withLock {
-                process = nil
-                stdoutPipe = nil
-                stderrPipe = nil
-            }
-            throw error
         }
     }
 

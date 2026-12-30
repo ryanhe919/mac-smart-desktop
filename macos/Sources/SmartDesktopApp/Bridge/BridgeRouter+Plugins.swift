@@ -32,10 +32,7 @@ extension BridgeRouter {
         dispatchPluginRequest(
             request,
             startMs: startMs,
-            decode: { params in
-                try validateEmptyParams(params)
-                return EmptyObject()
-            }
+            decode: decodeEmptyPluginParams
         ) { host, _ in
             let plugins = await host.listPlugins()
             let toolchain = await host.currentToolchainStatus()
@@ -111,10 +108,7 @@ extension BridgeRouter {
         dispatchPluginRequest(
             request,
             startMs: startMs,
-            decode: { params in
-                try validateEmptyParams(params)
-                return EmptyObject()
-            }
+            decode: decodeEmptyPluginParams
         ) { [weak self] host, _ in
             let scan = await host.scanLocalPlugins()
             guard let self else {
@@ -199,6 +193,12 @@ extension BridgeRouter {
                 )
             }
         }
+    }
+
+    /// 在单一信任边界校验空参数插件 RPC 请求并返回空参数占位对象。
+    private func decodeEmptyPluginParams(_ rawParams: JSONObject?) throws -> EmptyObject {
+        try validateEmptyParams(rawParams)
+        return EmptyObject()
     }
 
     /// 在单一信任边界解码并校验 plugin.approve 的插件标识格式。

@@ -389,10 +389,11 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
             ignoredSegments: CollectorsConstants.defaultIgnoredDirectories,
             onChangedPaths: { [weak self] paths in
                 self?.recordFSEventPaths(paths)
+            },
+            onChange: { [weak self] in
+                self?.scheduleDebouncedRefresh()
             }
-        ) { [weak self] in
-            self?.scheduleDebouncedRefresh()
-        }
+        )
         let oldWatcher = lock.withLock { () -> DirectoryWatcher? in
             let previous = watcher
             watcher = newWatcher

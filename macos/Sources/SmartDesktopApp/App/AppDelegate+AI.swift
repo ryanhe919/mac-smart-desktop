@@ -41,44 +41,17 @@ extension AppDelegate {
         )
         let (ownedVerifier, activeVerifier) = resolveVisualVerifiers(override: visualVerifierOverride)
         let activeWallpaperManager = resolveWallpaperManager(override: wallpaperManagerOverride)
-        let autoReplaceEnabled: @Sendable () async -> Bool = { [weak service] in
-            await MainActor.run {
-                service?.currentPreferences().autoReplaceWallpaperOnBeautify ?? true
-            }
-        }
-        let autoApprovePluginsEnabled: @Sendable () async -> Bool = { [weak service] in
-            await MainActor.run {
-                service?.currentPreferences().autoApproveAIPlugins ?? false
-            }
-        }
-        let rustPluginService: RustPluginGenerationService? = if let pluginCompiler, let pluginHost {
-            RustPluginGenerationService(
-                store: service,
-                gateway: gateway,
-                compiler: pluginCompiler,
-                host: pluginHost,
-                autoApproveEnabled: autoApprovePluginsEnabled
-            )
-        } else {
-            nil
-        }
-        let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: activeVerifier)
-        let layoutDesignService = AILayoutDesignService(
-            store: service,
+        let rustPluginService = buildRustPluginGenerationService(
+            service: service,
             gateway: gateway,
-            critiqueService: critiqueService,
-            diagnosticsRecorder: diagnosticsRecorder,
-            wallpaperManager: activeWallpaperManager,
-            autoReplaceWallpaperEnabled: autoReplaceEnabled
+            pluginCompiler: pluginCompiler,
+            pluginHost: pluginHost
         )
         let services = buildGenerationAndAgentServices(
             service: service,
             gateway: gateway,
             activeVerifier: activeVerifier,
-            critiqueService: critiqueService,
-            layoutDesignService: layoutDesignService,
             wallpaperManager: activeWallpaperManager,
-            autoReplaceWallpaperEnabled: autoReplaceEnabled,
             rustPluginGenerationService: rustPluginService,
             diagnosticsRecorder: diagnosticsRecorder
         )
@@ -87,8 +60,8 @@ extension AppDelegate {
             gateway: gateway,
             visualVerifier: ownedVerifier,
             wallpaperManager: activeWallpaperManager,
-            critiqueService: critiqueService,
-            layoutDesignService: layoutDesignService,
+            critiqueService: services.critique,
+            layoutDesignService: services.layoutDesign,
             rustPluginGenerationService: rustPluginService,
             generationService: services.generation,
             agentService: services.agent,
@@ -96,18 +69,58 @@ extension AppDelegate {
         )
     }
 
-    /// 组装传统单轮组件生成服务与对话式桌面 Agent 服务实例对。
+    /// 按可选插件编译与宿主依赖构建自主 Rust 插件生成服务实例。
+    private func buildRustPluginGenerationService(
+        service: DesktopStateService,
+        gateway: LLMGateway,
+        pluginCompiler: (any RustPluginCompiling)?,
+        pluginHost: (any RustPluginHosting)?
+    ) -> RustPluginGenerationService? {
+        guard let pluginCompiler, let pluginHost else {
+            return nil
+        }
+        let autoApprovePluginsEnabled: @Sendable () async -> Bool = { [weak service] in
+            await MainActor.run {
+                service?.currentPreferences().autoApproveAIPlugins ?? false
+            }
+        }
+        return RustPluginGenerationService(
+            store: service,
+            gateway: gateway,
+            compiler: pluginCompiler,
+            host: pluginHost,
+            autoApproveEnabled: autoApprovePluginsEnabled
+        )
+    }
+
+    /// 组装视觉审校、布局设计、传统单轮组件生成与对话式桌面 Agent 服务集合。
     private func buildGenerationAndAgentServices(
         service: DesktopStateService,
         gateway: LLMGateway,
         activeVerifier: (any VisualVerifying)?,
-        critiqueService: VisualCritiqueService,
-        layoutDesignService: AILayoutDesignService,
         wallpaperManager: (any WallpaperManaging)?,
-        autoReplaceWallpaperEnabled: @escaping @Sendable () async -> Bool,
         rustPluginGenerationService: RustPluginGenerationService?,
         diagnosticsRecorder: DiagnosticsRecorder?
-    ) -> (generation: WidgetGenerationService, agent: DesktopAgentService) {
+    ) -> (
+        critique: VisualCritiqueService,
+        layoutDesign: AILayoutDesignService,
+        generation: WidgetGenerationService,
+        agent: DesktopAgentService
+    ) {
+        let autoReplaceEnabled: @Sendable () async -> Bool = { [weak service] in
+            await MainActor.run {
+                service?.currentPreferences().autoReplaceWallpaperOnBeautify ?? true
+            }
+        }
+        let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: activeVerifier)
+        let layoutDesignService = AILayoutDesignService(
+            store: service,
+            gateway: gateway,
+            critiqueService: critiqueService,
+            diagnosticsRecorder: diagnosticsRecorder,
+            wallpaperManager: wallpaperManager,
+            autoReplaceWallpaperEnabled: autoReplaceEnabled
+        )
         let generation = WidgetGenerationService(
             store: service,
             gateway: gateway,
@@ -124,7 +137,7 @@ extension AppDelegate {
             layoutDesignService: layoutDesignService,
             diagnosticsRecorder: diagnosticsRecorder,
             wallpaperManager: wallpaperManager,
-            autoReplaceWallpaperEnabled: autoReplaceWallpaperEnabled,
+            autoReplaceWallpaperEnabled: autoReplaceEnabled,
             workContextProvider: { [weak service] in
                 await MainActor.run {
                     service?.currentWorkContextSummary()
@@ -132,7 +145,7 @@ extension AppDelegate {
             },
             rustPluginGenerationService: rustPluginGenerationService
         )
-        return (generation, agent)
+        return (critiqueService, layoutDesignService, generation, agent)
     }
 
     /// 装配 Bridge、WebView、双态窗口及辅助控制器并将全部运行时模块保存至组合根。

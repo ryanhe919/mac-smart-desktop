@@ -235,9 +235,12 @@ describe("pluginValidators trust-boundary checks", () => {
       }),
     ).toBeNull();
 
-    const { pluginId: _omittedPluginId, ...legacyBase } = structuredClone(
-      snapshot.archivedWidgets[1],
-    );
+    const archivedTemplate = snapshot.archivedWidgets[1];
+    expect(archivedTemplate).toBeDefined();
+    if (!archivedTemplate) {
+      return;
+    }
+    const { pluginId: _omittedPluginId, ...legacyBase } = structuredClone(archivedTemplate);
     const { pluginSubscriptions: _omittedPluginSubs, ...legacyCaps } = legacyBase.capabilities;
     const legacyWidget = { ...legacyBase, capabilities: legacyCaps };
     expect(isWidgetInstance(legacyWidget)).toBe(true);
