@@ -83,10 +83,7 @@ public final class SystemDesktopBackdropCapturer: DesktopBackdropCapturing {
             storeCache(snapshot: sckSnapshot, key: cacheKey)
             return sckSnapshot
         }
-        guard let wallpaperURL else {
-            return nil
-        }
-        guard let fileSnapshot = await Self.captureFromWallpaperFile(
+        guard let wallpaperURL, let fileSnapshot = await Self.captureFromWallpaperFile(
             url: wallpaperURL,
             appearance: theme.appearance,
             geometry: geometry
@@ -142,10 +139,7 @@ public final class SystemDesktopBackdropCapturer: DesktopBackdropCapturing {
         displayID: CGDirectDisplayID,
         geometry: DesktopCaptureGeometry
     ) async -> DesktopBackdropSnapshot? {
-        guard CGPreflightScreenCaptureAccess() else {
-            return nil
-        }
-        guard let box = await Self.captureViaScreenCaptureKit(
+        guard CGPreflightScreenCaptureAccess(), let box = await Self.captureViaScreenCaptureKit(
             displayID: displayID,
             outputSize: geometry.outputDesktopSize,
             includeOwnDesktopWindowID: nil,

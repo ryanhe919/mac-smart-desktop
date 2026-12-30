@@ -99,10 +99,7 @@ public final class SystemPermissionService: SystemPermissionProviding {
 
     /// 仅在目标应用已安装且正在运行时以不弹窗模式查询 AppleEvents 自动化授权状态。
     private func probeAutomationPassively(for id: SystemPermissionID) -> SystemPermissionState {
-        guard let bundleId = id.bundleIdentifier else {
-            return .notInstalled
-        }
-        guard applicationURL(for: id, bundleId: bundleId) != nil else {
+        guard let bundleId = id.bundleIdentifier, applicationURL(for: id, bundleId: bundleId) != nil else {
             return .notInstalled
         }
         let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)

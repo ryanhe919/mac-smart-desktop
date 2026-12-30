@@ -103,18 +103,16 @@ extension WidgetGenerationService {
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async -> (widget: WidgetInstance, report: VisualCritiqueReport, rounds: Int) {
         guard !report1.passed,
-              !shouldSkipRefinementForBudget(since: pipelineStartMs, report: report1, widgetId: initialWidget.id) else {
-            return (initialWidget, report1, 1)
-        }
-        guard let refined = await attemptVisualRefinement(
-            requestId: requestId,
-            initialWidget: initialWidget,
-            report1: report1,
-            context: context,
-            snapshot: snapshot,
-            targetWidget: targetWidget,
-            onStatus: onStatus
-        ) else {
+              !shouldSkipRefinementForBudget(since: pipelineStartMs, report: report1, widgetId: initialWidget.id),
+              let refined = await attemptVisualRefinement(
+                  requestId: requestId,
+                  initialWidget: initialWidget,
+                  report1: report1,
+                  context: context,
+                  snapshot: snapshot,
+                  targetWidget: targetWidget,
+                  onStatus: onStatus
+              ) else {
             return (initialWidget, report1, 1)
         }
         if isBetterWidgetReview(candidate: refined.report, than: report1) {

@@ -15,25 +15,18 @@ extension OffscreenVisualVerifier {
         guard let capturer = backdropCapturer,
               let contextProvider = liveDesktopContextProvider,
               let domEvaluator = liveDOMScriptEvaluator,
-              let context = contextProvider() else {
-            return nil
-        }
-        guard isEligibleForLiveCapture(context: context, snapshot: snapshot) else {
-            return nil
-        }
-        guard let backdropTimeout = remainingStepTimeoutMs(
-            maxStepMs: AppConstants.desktopBackdropTimeoutMs,
-            startMs: startMs
-        ) else {
+              let context = contextProvider(),
+              isEligibleForLiveCapture(context: context, snapshot: snapshot),
+              let backdropTimeout = remainingStepTimeoutMs(
+                  maxStepMs: AppConstants.desktopBackdropTimeoutMs,
+                  startMs: startMs
+              ) else {
             return nil
         }
         let captured = await runAsyncWithTimeout(timeoutMs: backdropTimeout, fallback: nil) {
             await capturer.captureLiveDesktopComposite(context: context)
         }
-        guard let liveBackdrop = captured else {
-            return nil
-        }
-        guard let allDOMIssues = await inspectLiveDOMIssues(evaluator: domEvaluator, startMs: startMs) else {
+        guard let liveBackdrop = captured, let allDOMIssues = await inspectLiveDOMIssues(evaluator: domEvaluator, startMs: startMs) else {
             return nil
         }
         let domIssues = Self.filterDOMIssues(allDOMIssues, for: targetWidgetId)

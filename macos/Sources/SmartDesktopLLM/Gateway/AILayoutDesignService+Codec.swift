@@ -62,10 +62,7 @@ extension AILayoutDesignService {
             entries: decoded.placements,
             activeWidgets: remainingWidgets,
             allowMovingLocked: allowMovingLocked
-        ) else {
-            return nil
-        }
-        guard let validated = validateCandidateCoverageAndOverlap(
+        ), let validated = validateCandidateCoverageAndOverlap(
             placements: placements,
             archiveWidgetIds: safeArchiveIds,
             snapshot: snapshot,

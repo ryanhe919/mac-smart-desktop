@@ -17,10 +17,7 @@ extension LayoutSolver {
         var seen: Set<String> = []
         var selected: [String] = []
         for id in requestedIds {
-            guard selected.count < maxArchivable, seen.insert(id).inserted else {
-                continue
-            }
-            guard let widget = activeById[id] else {
+            guard selected.count < maxArchivable, seen.insert(id).inserted, let widget = activeById[id] else {
                 continue
             }
             if widget.locked, !allowMovingLocked {
