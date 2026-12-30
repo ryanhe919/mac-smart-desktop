@@ -36,7 +36,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     var sleepStartedAtMs: Int64?
     var startupPlanTask: Task<Void, Never>?
     var topProjectStabilityTask: Task<Void, Never>?
+    var pendingStabilityProjectId: String?
     var contextBriefTask: Task<Void, Never>?
+    var debouncedBriefTask: Task<Void, Never>?
+    var periodicBriefTask: Task<Void, Never>?
+    var hasReceivedInitialSignal: Bool = false
+    var lastAIBriefRefreshAtMs: Int64 = 0
+    var isSensingPaused: Bool = false
+    var isCanvasVisible: Bool = true
     let logger = AppLogger.logger(for: .core)
 
     /// 初始化应用生命周期代理。
@@ -119,9 +126,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.handleSignalRefreshRequest(topics: topics) ?? []
         }
         bridgeRouter?.onActionExecuted = { [weak self] widgetId, action in
+            let entityKey = self?.stateService?.projectIdMatching(action: action) ?? widgetId
             self?.stateService?.recordActivity(
                 source: CoreConstants.activitySourceWidgetClick,
-                entityKey: widgetId,
+                entityKey: entityKey,
                 summary: action.actionType.rawValue
             )
         }
@@ -138,6 +146,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.handleWindowModeChanged(mode)
         }
         windowController?.onCanvasVisibilityChanged = { [weak self] visible in
+            self?.isCanvasVisible = visible
             self?.statusBarController?.updateCanvasVisibility(visible)
         }
         windowController?.onScreensChanged = { [weak self] screens in
@@ -175,6 +184,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.handleEnterEditModeCommand()
         }
         statusBarController?.onToggleSensingPaused = { [weak self] paused in
+            self?.isSensingPaused = paused
             self?.settingsWindowController?.updateSensingPaused(paused)
             Task { [weak self] in
                 await self?.collectorCoordinator?.setPaused(paused)
@@ -240,59 +250,123 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 将单条后台采集信号落入状态服务并推送受影响主题的增量更新事件。
+    /// 将单条后台采集信号落入状态服务并按需推送受影响主题及调度上下文简报刷新。
     private func handleCollectorSignal(_ signal: CollectorSignal) {
         guard let service = stateService, let router = bridgeRouter else {
             return
         }
         switch signal {
         case let .projectsUpdated(items):
-            let updated = service.updateProjectsSignal(items)
-            collectorCoordinator?.updateKnownProjects(updated.projects.items)
-            router.pushSignalUpdated(.projectsRecent(updated.projects))
-            router.pushSignalUpdated(.contextBrief(updated.brief))
-            observeTopProjectChange(topProjectId: updated.projects.items.first?.id)
+            handleProjectsUpdated(items, service: service, router: router)
         case let .portsUpdated(items):
-            let updated = service.updatePortsSignal(items)
-            router.pushSignalUpdated(.portsListening(updated.ports))
-            router.pushSignalUpdated(.projectsRecent(updated.projects))
-            router.pushSignalUpdated(.contextBrief(updated.brief))
+            handlePortsUpdated(items, service: service, router: router)
         case let .inboxUpdated(items):
-            let updated = service.updateInboxSignal(items)
-            router.pushSignalUpdated(.inboxRecent(updated.inbox))
-            router.pushSignalUpdated(.contextBrief(updated.brief))
+            handleInboxUpdated(items, service: service, router: router)
         case let .iTermSessionsUpdated(paths):
             if let updatedProjects = service.updateITermSessions(paths) {
                 router.pushSignalUpdated(.projectsRecent(updatedProjects))
+                observeTopProjectChange(topProjectId: updatedProjects.items.first?.id)
             }
         case let .chromeTabsUpdated(items):
             let updated = service.updateChromeSignal(items)
             collectorCoordinator?.updateKnownProjects(updated.projects.items)
             router.pushSignalUpdated(.chromeRecent(updated.chrome))
             router.pushSignalUpdated(.projectsRecent(updated.projects))
+            observeTopProjectChange(topProjectId: updated.projects.items.first?.id)
         case let .activeAppChanged(bundleId, appName):
+            service.updateWorkContext(bundleId: bundleId, appName: appName)
             service.recordActivity(source: CoreConstants.activitySourceApp, entityKey: bundleId, summary: appName)
-            _ = service.pruneExpiredActivities()
+            _ = service.pruneExpiredActivitiesIfNeeded()
         }
     }
 
-    /// 响应画布主动刷新请求并异步驱动对应已启用采集器立即重新采集。
+    /// 处理项目信号更新、同步已知项目表、仅在简报变化时推送并调度自动规划与 AI 简报。
+    private func handleProjectsUpdated(
+        _ items: [ProjectSignalItem],
+        service: DesktopStateService,
+        router: BridgeRouter
+    ) {
+        let beforeSnapshot = service.currentSnapshot()
+        let beforeTop = beforeSnapshot.signals.projectsRecent.items.first?.id
+        let updated = service.updateProjectsSignal(items)
+        collectorCoordinator?.updateKnownProjects(updated.projects.items)
+        router.pushSignalUpdated(.projectsRecent(updated.projects))
+        if updated.brief != beforeSnapshot.signals.contextBrief {
+            router.pushSignalUpdated(.contextBrief(updated.brief))
+        }
+        let afterTop = updated.projects.items.first?.id
+        observeTopProjectChange(topProjectId: afterTop)
+        noteInitialOrSignificantSignal(hasMajorShift: afterTop != nil && afterTop != beforeTop)
+    }
+
+    /// 处理监听端口信号更新、同步回填已知项目表以便 Chrome 关联新端口并按需推送简报。
+    private func handlePortsUpdated(
+        _ items: [DevPortSignalItem],
+        service: DesktopStateService,
+        router: BridgeRouter
+    ) {
+        let beforeSnapshot = service.currentSnapshot()
+        let beforePorts = Set(beforeSnapshot.signals.portsListening.items.map(\.port))
+        let updated = service.updatePortsSignal(items)
+        collectorCoordinator?.updateKnownProjects(updated.projects.items)
+        router.pushSignalUpdated(.portsListening(updated.ports))
+        router.pushSignalUpdated(.projectsRecent(updated.projects))
+        if updated.brief != beforeSnapshot.signals.contextBrief {
+            router.pushSignalUpdated(.contextBrief(updated.brief))
+        }
+        observeTopProjectChange(topProjectId: updated.projects.items.first?.id)
+        let afterPorts = Set(updated.ports.items.map(\.port))
+        noteInitialOrSignificantSignal(hasMajorShift: !afterPorts.subtracting(beforePorts).isEmpty)
+    }
+
+    /// 处理收件箱信号更新并在简报或当日新增文件变化时推送与调度 AI 简报刷新。
+    private func handleInboxUpdated(
+        _ items: [InboxSignalItem],
+        service: DesktopStateService,
+        router: BridgeRouter
+    ) {
+        let nowMs = SystemClock().nowTimestampMs()
+        let beforeSnapshot = service.currentSnapshot()
+        let beforeFreshIds = Set(
+            beforeSnapshot.signals.inboxRecent.items
+                .filter { RuleContextBriefBuilder.isFreshInboxItem($0, nowMs: nowMs) }
+                .map(\.id)
+        )
+        let updated = service.updateInboxSignal(items)
+        router.pushSignalUpdated(.inboxRecent(updated.inbox))
+        if updated.brief != beforeSnapshot.signals.contextBrief {
+            router.pushSignalUpdated(.contextBrief(updated.brief))
+        }
+        let afterFreshIds = Set(
+            updated.inbox.items
+                .filter { RuleContextBriefBuilder.isFreshInboxItem($0, nowMs: nowMs) }
+                .map(\.id)
+        )
+        noteInitialOrSignificantSignal(hasMajorShift: !afterFreshIds.subtracting(beforeFreshIds).isEmpty)
+    }
+
+    /// 响应画布主动刷新请求并异步驱动对应已启用采集器刷新，含简报主题时强制刷新 AI 简报。
     private func handleSignalRefreshRequest(topics: [SignalTopic]?) -> [SignalTopic] {
         guard let coordinator = collectorCoordinator else {
             return []
         }
         let scheduled = coordinator.scheduledTopics(for: topics)
-        Task {
+        let wantsBrief = topics == nil || (topics?.contains(.contextBrief) ?? false)
+        Task { @MainActor [weak self] in
             _ = await coordinator.refreshAllNow(topics: topics)
+            if wantsBrief {
+                self?.scheduleAIContextBriefRefresh(force: true)
+            }
         }
         return scheduled
     }
 
-    /// 持久化用户偏好变更并即时热重载动作守卫、标签页复用、双热键、多屏镜像与采集器配置。
+    /// 持久化用户偏好变更并即时热重载动作守卫、标签页复用、双热键、多屏镜像、采集器与 AI 简报。
     func handlePreferencesChanged(_ updated: UserPreferences) {
         guard let service = stateService else {
             return
         }
+        let previous = service.currentPreferences()
         do {
             let persisted = try service.updatePreferences(updated)
             actionExecutor?.defaultPreferredEditorId = persisted.preferredEditorId
@@ -310,8 +384,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             settingsWindowController?.updatePreferences(persisted)
             hotReloadLLMGateway(with: persisted.ai)
+            let shouldRefreshBrief = previous.workspaceRoots != persisted.workspaceRoots
+                || previous.ai != persisted.ai
             Task { [weak self] in
                 await self?.collectorCoordinator?.applyPreferences(persisted)
+                if shouldRefreshBrief {
+                    await MainActor.run {
+                        self?.scheduleAIContextBriefRefresh(force: true)
+                    }
+                }
             }
         } catch {
             logger.error("Failed persisting updated preferences: \(error.localizedDescription, privacy: .public)")

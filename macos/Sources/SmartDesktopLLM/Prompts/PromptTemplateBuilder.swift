@@ -144,7 +144,8 @@ public struct PromptTemplateBuilder: Sendable {
             "Modify existing widget (preserve user intent while applying the tweak):",
             "id: \(widget.id)",
             "title: \(redactor.redactText(widget.title))",
-            "renderMode: \(widget.renderMode.rawValue), sizeHint: \(widget.sizeHint.rawValue)",
+            "renderMode: \(widget.renderMode.rawValue), sizeHint: \(widget.sizeHint.rawValue), "
+                + "grid=\(widget.grid.w)x\(widget.grid.h) at (\(widget.grid.x),\(widget.grid.y))",
         ]
         if let prompt = widget.userPrompt, !prompt.isEmpty {
             lines.append("previousPrompt: \(redactor.redactText(prompt))")

@@ -42,6 +42,14 @@ export const LAYOUT_CONSTANTS = {
   DRAG_AUTO_LOCK_TOAST_MS: 1800, // 拖拽自动锁定轻提示显示时长毫秒数
   MIN_REGION_DIMENSION_PX: 1, // 有效交互热区矩形允许的最小宽高像素阈值
   MIN_CELL_DIMENSION_PX: 1, // 网格单元格换算保护的最小宽高像素阈值
+  CENTER_ZONE_MIN_COLUMNS: 6, // 启用水平中央壁纸呼吸区惩罚的最小网格总列数
+  CENTER_ZONE_COL_DIVISOR: 3, // 划分左轨、中央呼吸区与右轨的等分列除数
+  CENTER_ZONE_MIN_ROWS: 4, // 启用垂直中央视觉区惩罚的最小网格总行数
+  CENTER_ZONE_ROW_DIVISOR: 4, // 计算上下边缘安全行数的总行除数
+  CENTER_COL_PENALTY_WEIGHT: 40, // 候选落位每侵入一列中央呼吸区叠加的距离惩罚权重
+  CENTER_CORE_CELL_PENALTY_WEIGHT: 25, // 候选落位每侵入一个核心中央单元格叠加的距离惩罚权重
+  OPPOSITE_RAIL_PENALTY_WEIGHT: 32, // 候选落位跨越画布中线迁移至对侧轨道时的距离惩罚权重
+  HALF_DIVISOR: 2, // 计算网格中线与矩形水平中心点使用的二分除数
   MOTION_SUBPIXEL_EPSILON_PX: 1, // 判定小组件位置变化时忽略的亚像素位移阈值
   MOTION_SCALE_EPSILON: 0.015, // 判定小组件尺寸形变时忽略的微小缩放误差阈值
   CONTAINER_RESIZE_EPSILON_PX: 2, // 判定画布容器尺寸突变以跳过布局动效的像素阈值

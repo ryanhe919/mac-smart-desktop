@@ -20,6 +20,7 @@ public final class InboxCollector: SignalCollector, @unchecked Sendable {
 
     private var emitHandler: (@Sendable (CollectorSignal) -> Void)?
     private var watcher: DirectoryWatcher?
+    private var lastEmittedItems: [InboxSignalItem]?
     private var isPaused: Bool = false
     private var isRunning: Bool = false
     private var scanTask: Task<Void, Never>?
@@ -168,6 +169,7 @@ public final class InboxCollector: SignalCollector, @unchecked Sendable {
         lock.withLock {
             emitHandler = emit
             isRunning = true
+            lastEmittedItems = nil
         }
         startWatcher()
         await refreshNow()
@@ -178,6 +180,7 @@ public final class InboxCollector: SignalCollector, @unchecked Sendable {
         let resources = lock.withLock { () -> (DirectoryWatcher?, Task<Void, Never>?) in
             isRunning = false
             emitHandler = nil
+            lastEmittedItems = nil
             let currentWatcher = watcher
             let currentTask = scanTask
             watcher = nil
@@ -193,7 +196,7 @@ public final class InboxCollector: SignalCollector, @unchecked Sendable {
         lock.withLock { isPaused = paused }
     }
 
-    /// 立即扫描已配置的下载与截图目录并向事件总线发布近期收件列表。
+    /// 立即扫描已配置的下载与截图目录并在列表发生实质变化时发布至事件总线。
     public func refreshNow() async {
         let context = lock.withLock { () -> (emit: (@Sendable (CollectorSignal) -> Void)?, active: Bool) in
             (emitHandler, isRunning && !isPaused)
@@ -207,7 +210,16 @@ public final class InboxCollector: SignalCollector, @unchecked Sendable {
             fallbackTimestampMs: clock.nowTimestampMs(),
             maxItems: CollectorsConstants.maxInboxItemsCount
         )
-        emit(.inboxUpdated(items))
+        let shouldEmit = lock.withLock { () -> Bool in
+            guard lastEmittedItems != items else {
+                return false
+            }
+            lastEmittedItems = items
+            return true
+        }
+        if shouldEmit {
+            emit(.inboxUpdated(items))
+        }
     }
 
     /// 启动监听全部存在目标目录的带去抖目录监视器。

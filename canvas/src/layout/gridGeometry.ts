@@ -65,6 +65,64 @@ function overlapsAnyRect(candidate: GridRect, rects: readonly GridRect[]): boole
   return rects.some((other) => doGridRectsOverlap(candidate, other));
 }
 
+/** 计算两个一维闭开区间之间的重叠单元长度。 */
+function computeSpanOverlap(startA: number, endA: number, startB: number, endB: number): number {
+  return Math.max(0, Math.min(endA, endB) - Math.max(startA, startB));
+}
+
+/** 计算候选网格矩形侵入桌面水平中央壁纸呼吸区的列数。 */
+function computeCenterColOverlap(candidate: GridRect, grid: GridConfig): number {
+  if (grid.columns < LAYOUT_CONSTANTS.CENTER_ZONE_MIN_COLUMNS) {
+    return 0;
+  }
+  const sideCols = Math.floor(grid.columns / LAYOUT_CONSTANTS.CENTER_ZONE_COL_DIVISOR);
+  return computeSpanOverlap(
+    candidate.x,
+    candidate.x + candidate.w,
+    sideCols,
+    grid.columns - sideCols,
+  );
+}
+
+/** 计算候选网格矩形侵入桌面垂直中央视觉区的行数。 */
+function computeCenterRowOverlap(candidate: GridRect, grid: GridConfig): number {
+  if (grid.rows < LAYOUT_CONSTANTS.CENTER_ZONE_MIN_ROWS) {
+    return 0;
+  }
+  const edgeRows = Math.floor(grid.rows / LAYOUT_CONSTANTS.CENTER_ZONE_ROW_DIVISOR);
+  return computeSpanOverlap(candidate.y, candidate.y + candidate.h, edgeRows, grid.rows - edgeRows);
+}
+
+/** 判断候选落位中心点是否相对期望位置跨越画布水平中线切换至对侧轨道。 */
+function switchesGridRail(candidate: GridRect, desiredX: number, grid: GridConfig): boolean {
+  const halfColumns = grid.columns / LAYOUT_CONSTANTS.HALF_DIVISOR;
+  const desiredCenterX = desiredX + candidate.w / LAYOUT_CONSTANTS.HALF_DIVISOR;
+  const candidateCenterX = candidate.x + candidate.w / LAYOUT_CONSTANTS.HALF_DIVISOR;
+  return (
+    (desiredCenterX < halfColumns && candidateCenterX > halfColumns) ||
+    (desiredCenterX > halfColumns && candidateCenterX < halfColumns)
+  );
+}
+
+/** 评估候选落位与期望坐标的距离以及对中央壁纸呼吸区与跨轨道迁移的惩罚分。 */
+function scoreCenterAwareCandidate(
+  candidate: GridRect,
+  desiredX: number,
+  desiredY: number,
+  grid: GridConfig,
+): number {
+  const distSq = (candidate.x - desiredX) ** 2 + (candidate.y - desiredY) ** 2;
+  const centerColOverlap = computeCenterColOverlap(candidate, grid);
+  const centerRowOverlap = computeCenterRowOverlap(candidate, grid);
+  const centerPenalty =
+    centerColOverlap * LAYOUT_CONSTANTS.CENTER_COL_PENALTY_WEIGHT +
+    centerColOverlap * centerRowOverlap * LAYOUT_CONSTANTS.CENTER_CORE_CELL_PENALTY_WEIGHT;
+  const railPenalty = switchesGridRail(candidate, desiredX, grid)
+    ? LAYOUT_CONSTANTS.OPPOSITE_RAIL_PENALTY_WEIGHT
+    : 0;
+  return distSq + centerPenalty + railPenalty;
+}
+
 /** 在整张画布网格内搜索距期望原点最近且不与障碍列表重叠的合法落位。 */
 export function findNearestFreeRect(
   desiredX: number,
@@ -95,7 +153,37 @@ export function findNearestFreeRect(
   return best;
 }
 
-/** 根据拖拽像素偏移计算吸附至合法非重叠单元格的目标移动网格矩形。 */
+/** 在整张画布网格内搜索优先同侧轨道且避开中央壁纸呼吸区的最近合法无碰撞落位。 */
+export function findNearestFreeRectAvoidingCenter(
+  desiredX: number,
+  desiredY: number,
+  w: number,
+  h: number,
+  grid: GridConfig,
+  obstacles: readonly GridRect[],
+): GridRect | null {
+  const maxX = Math.max(0, grid.columns - w);
+  const maxY = Math.max(0, grid.rows - h);
+  let best: GridRect | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (let y = 0; y <= maxY; y += 1) {
+    for (let x = 0; x <= maxX; x += 1) {
+      const candidate: GridRect = { x, y, w, h };
+      if (overlapsAnyRect(candidate, obstacles)) {
+        continue;
+      }
+      const score = scoreCenterAwareCandidate(candidate, desiredX, desiredY, grid);
+      if (score < bestScore) {
+        bestScore = score;
+        best = candidate;
+      }
+    }
+  }
+  return best;
+}
+
+/** 根据拖拽像素偏移计算吸附至合法非重叠或可局部轻推目标单元格的移动网格矩形。 */
 export function computeSnappedMoveGrid(
   origin: GridRect,
   deltaX: number,
@@ -118,9 +206,10 @@ export function computeSnappedMoveGrid(
     return freeAll;
   }
   const lockedObstacles = otherWidgets.filter((item) => item.locked).map((item) => item.grid);
-  return (
-    findNearestFreeRect(desiredX, desiredY, origin.w, origin.h, grid, lockedObstacles) ?? origin
-  );
+  if (!overlapsAnyRect(direct, lockedObstacles)) {
+    return direct;
+  }
+  return origin;
 }
 
 /** 根据缩放拖拽像素偏移计算合法尺寸范围内且不重叠的目标缩放网格矩形。 */
@@ -179,7 +268,7 @@ function findLargestNonOverlappingSize(
   return best;
 }
 
-/** 根据目标预设尺寸档位计算避让其他组件的合法落位网格矩形。 */
+/** 根据目标预设尺寸档位计算原地扩缩或避开中央壁纸呼吸区的合法落位网格矩形。 */
 export function computeSizePresetGrid(
   widget: WidgetInstance,
   presetSize: { w: number; h: number },
@@ -191,14 +280,12 @@ export function computeSizePresetGrid(
   const desiredX = clampInt(widget.grid.x, 0, Math.max(0, grid.columns - w));
   const desiredY = clampInt(widget.grid.y, 0, Math.max(0, grid.rows - h));
   const direct: GridRect = { x: desiredX, y: desiredY, w, h };
-  const allObstacles = otherWidgets.map((item) => item.grid);
-  if (!overlapsAnyRect(direct, allObstacles)) {
+  const lockedObstacles = otherWidgets.filter((item) => item.locked).map((item) => item.grid);
+  if (!overlapsAnyRect(direct, lockedObstacles)) {
     return direct;
   }
-  const freeAll = findNearestFreeRect(desiredX, desiredY, w, h, grid, allObstacles);
-  if (freeAll !== null) {
-    return freeAll;
-  }
-  const lockedObstacles = otherWidgets.filter((item) => item.locked).map((item) => item.grid);
-  return findNearestFreeRect(desiredX, desiredY, w, h, grid, lockedObstacles) ?? direct;
+  const allObstacles = otherWidgets.map((item) => item.grid);
+  return (
+    findNearestFreeRectAvoidingCenter(desiredX, desiredY, w, h, grid, allObstacles) ?? widget.grid
+  );
 }

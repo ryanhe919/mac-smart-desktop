@@ -1,10 +1,10 @@
-// 在用户显式开启时只读采集运行中 Google Chrome 近期标签页并按隐私规则关联本地项目。
+// 在用户显式开启时只读采集运行中 Google Chrome 近期标签页、保真访问时间并息屏暂停。
 import AppKit
 import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 默认关闭且仅在 Chrome 运行时经只读 AppleScript 感知近期标签并过滤隐私域名的采集器。
+/// 默认关闭且支持前台激活优先、访问时间戳保真、信号去重与息屏暂停的 Chrome 采集器。
 public final class ChromeCollector: SignalCollector, @unchecked Sendable {
     public let collectorId: String = CollectorsConstants.collectorIdChrome
 
@@ -18,7 +18,12 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
     private var knownProjects: [ProjectSignalItem]
     private var emitHandler: (@Sendable (CollectorSignal) -> Void)?
     private var pollTask: Task<Void, Never>?
+    private var sleepObservers: [any NSObjectProtocol] = []
+    private var visitedAtByURL: [String: Int64] = [:]
+    private var lastFrontActiveURL: String?
+    private var lastEmittedTabs: [ChromeTabSignalItem]?
     private var isPaused: Bool = false
+    private var isScreenAsleep: Bool = false
     private var isRunning: Bool = false
 
     /// 使用子进程执行器、Chrome 运行探测闭包、时钟、初始项目列表与轮询间隔初始化采集器。
@@ -65,59 +70,38 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
         knownProjects: [ProjectSignalItem],
         nowMs: Int64
     ) -> [ChromeTabSignalItem] {
-        var results: [ChromeTabSignalItem] = []
-        var seenUrls: Set<String> = []
-        for rawLine in output.split(whereSeparator: \.isNewline) {
-            guard let (rawTitle, rawURL) = splitTabLine(String(rawLine)),
-                  let parsed = sanitizeValidHTTPURL(rawURL),
-                  seenUrls.insert(parsed.normalizedURL).inserted else {
-                continue
-            }
-            let title = rawTitle.isEmpty ? parsed.host : rawTitle
-            let projectId = matchProjectId(
-                title: title,
-                host: parsed.host,
-                port: parsed.port,
-                pathSegments: parsed.pathSegments,
-                knownProjects: knownProjects
-            )
-            results.append(
-                ChromeTabSignalItem(
-                    id: stableTabId(for: parsed.normalizedURL),
-                    title: title,
-                    url: parsed.normalizedURL,
-                    domain: parsed.host,
-                    projectId: projectId,
-                    lastVisitedAt: nowMs
-                )
-            )
-            if results.count >= CollectorsConstants.chromeMaxTabsCount {
-                break
-            }
-        }
-        return results
+        parseAnnotatedTabsOutput(output, knownProjects: knownProjects, nowMs: nowMs).map(\.item)
     }
 
-    /// 启动低频轮询并立即执行一次受控的 Chrome 近期标签页只读采集。
+    /// 启动息屏暂停监听与低频轮询并立即执行一次受控的 Chrome 标签页只读采集。
     public func start(emit: @escaping @Sendable (CollectorSignal) -> Void) async {
         lock.withLock {
             emitHandler = emit
             isRunning = true
+            lastEmittedTabs = nil
         }
+        installSleepObservers()
         await refreshNow()
         startPollingLoop()
     }
 
-    /// 停止低频轮询协程并清理回调句柄。
+    /// 停止低频轮询协程、移除息屏休眠监听并清理回调句柄。
     public func stop() async {
-        let currentTask = lock.withLock { () -> Task<Void, Never>? in
+        let resources = lock.withLock { () -> (Task<Void, Never>?, [any NSObjectProtocol]) in
             isRunning = false
             emitHandler = nil
+            lastEmittedTabs = nil
             let task = pollTask
+            let observers = sleepObservers
             pollTask = nil
-            return task
+            sleepObservers = []
+            return (task, observers)
         }
-        currentTask?.cancel()
+        resources.0?.cancel()
+        let center = NSWorkspace.shared.notificationCenter
+        for observer in resources.1 {
+            center.removeObserver(observer)
+        }
     }
 
     /// 同步最新活跃项目列表以实时维护端口与仓库链接到项目的关联规则。
@@ -130,23 +114,37 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
         lock.withLock { isPaused = paused }
     }
 
-    /// 仅当 Chrome 正在运行时读取各窗口近期标签并经脱敏关联后发布至事件总线。
+    /// 仅当 Chrome 运行且未息屏时读取标签、维护真实访问时间并在变化时发布至事件总线。
     public func refreshNow() async {
         let context = lock.withLock { () -> ([ProjectSignalItem], (@Sendable (CollectorSignal) -> Void)?, Bool) in
-            (knownProjects, emitHandler, isRunning && !isPaused)
+            (knownProjects, emitHandler, isRunning && !isPaused && !isScreenAsleep)
         }
         guard context.2, let emit = context.1 else {
             return
         }
-        guard isChromeRunningProvider() else {
-            emit(.chromeTabsUpdated([]))
-            return
+        let items: [ChromeTabSignalItem]
+        if isChromeRunningProvider() {
+            items = await queryChromeTabs(knownProjects: context.0)
+        } else {
+            lock.withLock {
+                visitedAtByURL.removeAll()
+                lastFrontActiveURL = nil
+            }
+            items = []
         }
-        let items = await queryChromeTabs(knownProjects: context.0)
-        emit(.chromeTabsUpdated(items))
+        let shouldEmit = lock.withLock { () -> Bool in
+            guard lastEmittedTabs != items else {
+                return false
+            }
+            lastEmittedTabs = items
+            return true
+        }
+        if shouldEmit {
+            emit(.chromeTabsUpdated(items))
+        }
     }
 
-    /// 通过受控子进程执行只读 AppleScript 并调用纯解析函数生成标签信号列表。
+    /// 通过受控子进程执行只读 AppleScript 并结合访问时间内存表组装保真标签列表。
     private func queryChromeTabs(knownProjects: [ProjectSignalItem]) async -> [ChromeTabSignalItem] {
         do {
             let output = try await processRunner.run(
@@ -158,15 +156,60 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
             guard !output.timedOut, output.exitCode == 0 else {
                 return []
             }
-            return Self.parseTabsOutput(
+            let nowMs = clock.nowTimestampMs()
+            let annotated = Self.parseAnnotatedTabsOutput(
                 output.stdout,
                 knownProjects: knownProjects,
-                nowMs: clock.nowTimestampMs()
+                nowMs: nowMs
             )
+            return applyTrackedVisitedTimestamps(to: annotated, nowMs: nowMs)
         } catch {
             logger.debug("Chrome tab query failed: \(error.localizedDescription, privacy: .public)")
             return []
         }
+    }
+
+    /// 仅对新出现或刚切换激活的前台标签刷新 lastVisitedAt，后台休眠标签保持原始访问时间。
+    private func applyTrackedVisitedTimestamps(
+        to annotated: [AnnotatedChromeTab],
+        nowMs: Int64
+    ) -> [ChromeTabSignalItem] {
+        lock.withLock {
+            let currentURLs = Set(annotated.map(\.item.url))
+            visitedAtByURL = visitedAtByURL.filter { currentURLs.contains($0.key) }
+            let frontURL = annotated.first(where: \.isFrontActive)?.item.url
+            let frontSwitched = frontURL != nil && frontURL != lastFrontActiveURL
+            lastFrontActiveURL = frontURL
+            return annotated.map { entry in
+                let timestamp = resolveTrackedTimestampLocked(
+                    for: entry,
+                    frontSwitched: frontSwitched,
+                    nowMs: nowMs
+                )
+                return ChromeTabSignalItem(
+                    id: entry.item.id,
+                    title: entry.item.title,
+                    url: entry.item.url,
+                    domain: entry.item.domain,
+                    projectId: entry.item.projectId,
+                    lastVisitedAt: timestamp
+                )
+            }
+        }
+    }
+
+    /// 在持锁状态下按新增或前台切换规则解析单条标签的保真访问时间戳。
+    private func resolveTrackedTimestampLocked(
+        for entry: AnnotatedChromeTab,
+        frontSwitched: Bool,
+        nowMs: Int64
+    ) -> Int64 {
+        let url = entry.item.url
+        if let existing = visitedAtByURL[url], !(entry.isFrontActive && frontSwitched) {
+            return existing
+        }
+        visitedAtByURL[url] = nowMs
+        return nowMs
     }
 
     /// 启动按低频间隔执行 Chrome 标签采集的可取消后台轮询任务。
@@ -189,13 +232,86 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
         previous?.cancel()
     }
 
-    /// 按分隔符切分单行 AppleScript 输出为修剪后的标题与原始链接文本。
-    private static func splitTabLine(_ line: String) -> (title: String, rawURL: String)? {
+    /// 注册息屏、休眠与唤醒通知，在屏幕休眠期间自动暂停 Chrome 标签轮询。
+    private func installSleepObservers() {
+        let center = NSWorkspace.shared.notificationCenter
+        let sleepNames: [NSNotification.Name] = [
+            NSWorkspace.screensDidSleepNotification,
+            NSWorkspace.willSleepNotification,
+        ]
+        let wakeNames: [NSNotification.Name] = [
+            NSWorkspace.screensDidWakeNotification,
+            NSWorkspace.didWakeNotification,
+        ]
+        var created: [any NSObjectProtocol] = []
+        for name in sleepNames {
+            created.append(center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                self?.lock.withLock { self?.isScreenAsleep = true }
+            })
+        }
+        for name in wakeNames {
+            created.append(center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                self?.lock.withLock { self?.isScreenAsleep = false }
+                Task { [weak self] in
+                    await self?.refreshNow()
+                }
+            })
+        }
+        let previous = lock.withLock { () -> [any NSObjectProtocol] in
+            let old = sleepObservers
+            sleepObservers = created
+            return old
+        }
+        for observer in previous {
+            center.removeObserver(observer)
+        }
+    }
+
+    /// 解析 AppleScript 返回文本为附带前台激活标记的脱敏标签列表。
+    private static func parseAnnotatedTabsOutput(
+        _ output: String,
+        knownProjects: [ProjectSignalItem],
+        nowMs: Int64
+    ) -> [AnnotatedChromeTab] {
+        var results: [AnnotatedChromeTab] = []
+        var seenUrls: Set<String> = []
+        for rawLine in output.split(whereSeparator: \.isNewline) {
+            guard let (rawTitle, rawURL, isFrontActive) = splitTabLine(String(rawLine)),
+                  let parsed = sanitizeValidHTTPURL(rawURL),
+                  seenUrls.insert(parsed.normalizedURL).inserted else {
+                continue
+            }
+            let title = rawTitle.isEmpty ? parsed.host : rawTitle
+            let projectId = matchProjectId(
+                title: title,
+                host: parsed.host,
+                port: parsed.port,
+                pathSegments: parsed.pathSegments,
+                knownProjects: knownProjects
+            )
+            let item = ChromeTabSignalItem(
+                id: stableTabId(for: parsed.normalizedURL),
+                title: title,
+                url: parsed.normalizedURL,
+                domain: parsed.host,
+                projectId: projectId,
+                lastVisitedAt: nowMs
+            )
+            results.append(AnnotatedChromeTab(item: item, isFrontActive: isFrontActive))
+            if results.count >= CollectorsConstants.chromeMaxTabsCount {
+                break
+            }
+        }
+        return results
+    }
+
+    /// 按分隔符切分单行 AppleScript 输出为修剪后的标题、链接及可选前台激活标记。
+    private static func splitTabLine(_ line: String) -> (title: String, rawURL: String, isFrontActive: Bool)? {
         let separator: Character = line.contains(CollectorsConstants.chromeTabFieldSeparator)
             ? CollectorsConstants.chromeTabFieldSeparator
             : CollectorsConstants.chromeTabFallbackSeparator
-        let parts = line.split(separator: separator, maxSplits: 1, omittingEmptySubsequences: false)
-        guard parts.count == 2 else {
+        let parts = line.split(separator: separator, maxSplits: 2, omittingEmptySubsequences: false)
+        guard parts.count >= 2 else {
             return nil
         }
         let title = String(parts[0]).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -203,7 +319,8 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
         guard !rawURL.isEmpty else {
             return nil
         }
-        return (title, rawURL)
+        let flag = parts.count == 3 ? String(parts[2]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        return (title, rawURL, flag == CollectorsConstants.chromeFrontActiveFlag)
     }
 
     /// 校验 http 或 https 协议、过滤隐私黑名单域名并剥离敏感查询参数与片段。
@@ -286,4 +403,10 @@ private struct SanitizedTabURL {
     let host: String
     let port: Int?
     let pathSegments: [String]
+}
+
+/// 封装解析后的标签信号条目及其是否来自前台窗口当前激活标签的标记。
+private struct AnnotatedChromeTab {
+    let item: ChromeTabSignalItem
+    let isFrontActive: Bool
 }

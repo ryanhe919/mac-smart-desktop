@@ -59,7 +59,11 @@ struct ContextBriefServiceTests {
         )
         let gateway = makeGateway(routeMode: .localOnly, local: localProvider)
         let redactor = PrivacyRedactor(homeDirectoryPath: LLMTestConstants.fakeHomeDir)
-        let service = ContextBriefService(gateway: gateway, redactor: redactor)
+        let service = ContextBriefService(
+            gateway: gateway,
+            redactor: redactor,
+            clock: makeFreshBriefClock()
+        )
 
         let sensitiveProject = makeSampleProject(
             commitMsg: "chore: fix \(LLMTestConstants.sampleGeminiKey) and \(LLMTestConstants.samplePasswordAssignment)",
@@ -110,7 +114,10 @@ struct ContextBriefServiceTests {
             id: LLMConstants.providerIdLocal,
             outcome: .success(LLMTestConstants.briefValidJSON)
         )
-        let localService = ContextBriefService(gateway: makeGateway(routeMode: .localOnly, local: localProvider))
+        let localService = ContextBriefService(
+            gateway: makeGateway(routeMode: .localOnly, local: localProvider),
+            clock: makeFreshBriefClock()
+        )
         let localBrief = await localService.generateBrief(
             projects: [makeSampleProject()],
             ports: makeSamplePorts(),
@@ -129,7 +136,10 @@ struct ContextBriefServiceTests {
             id: LLMConstants.providerIdGemini,
             outcome: .success(LLMTestConstants.briefValidJSON)
         )
-        let cloudService = ContextBriefService(gateway: makeGateway(routeMode: .cloudOnly, gemini: cloudProvider))
+        let cloudService = ContextBriefService(
+            gateway: makeGateway(routeMode: .cloudOnly, gemini: cloudProvider),
+            clock: makeFreshBriefClock()
+        )
         let cloudBrief = await cloudService.generateBrief(
             projects: [makeSampleProject()],
             ports: makeSamplePorts(),
@@ -145,7 +155,10 @@ struct ContextBriefServiceTests {
             id: LLMConstants.providerIdLocal,
             outcome: .failure(.llmUnavailable(LLMTestConstants.offlineLocalReason))
         )
-        let offlineService = ContextBriefService(gateway: makeGateway(routeMode: .localOnly, local: offlineProvider))
+        let offlineService = ContextBriefService(
+            gateway: makeGateway(routeMode: .localOnly, local: offlineProvider),
+            clock: makeFreshBriefClock()
+        )
         let offlineBrief = await offlineService.generateBrief(
             projects: [makeSampleProject()],
             ports: makeSamplePorts(),
@@ -159,7 +172,10 @@ struct ContextBriefServiceTests {
             id: LLMConstants.providerIdLocal,
             outcome: .success(LLMTestConstants.malformedDraftJSON)
         )
-        let badJSONService = ContextBriefService(gateway: makeGateway(routeMode: .localOnly, local: badJSONProvider))
+        let badJSONService = ContextBriefService(
+            gateway: makeGateway(routeMode: .localOnly, local: badJSONProvider),
+            clock: makeFreshBriefClock()
+        )
         let badJSONBrief = await badJSONService.generateBrief(
             projects: [makeSampleProject()],
             ports: makeSamplePorts(),
@@ -172,7 +188,10 @@ struct ContextBriefServiceTests {
             id: LLMConstants.providerIdLocal,
             outcome: .success(LLMTestConstants.briefBlankSummaryJSON)
         )
-        let blankService = ContextBriefService(gateway: makeGateway(routeMode: .localOnly, local: blankProvider))
+        let blankService = ContextBriefService(
+            gateway: makeGateway(routeMode: .localOnly, local: blankProvider),
+            clock: makeFreshBriefClock()
+        )
         let blankBrief = await blankService.generateBrief(
             projects: [makeSampleProject()],
             ports: [],
@@ -200,6 +219,14 @@ struct ContextBriefServiceTests {
             codexProvider: BriefMockProvider(id: LLMConstants.providerIdCodex, outcome: fallbackFailure),
             localProvider: local ?? BriefMockProvider(id: LLMConstants.providerIdLocal, outcome: fallbackFailure),
             geminiProvider: gemini ?? BriefMockProvider(id: LLMConstants.providerIdGemini, outcome: fallbackFailure)
+        )
+    }
+
+    /// 构造与样本信号时间对齐的确定性测试时钟以确保样本位于新鲜度窗口内。
+    private func makeFreshBriefClock() -> IncrementingTestClock {
+        IncrementingTestClock(
+            startSeconds: LLMTestConstants.briefFreshClockSeconds,
+            stepSeconds: LLMTestConstants.briefClockStepZeroSeconds
         )
     }
 

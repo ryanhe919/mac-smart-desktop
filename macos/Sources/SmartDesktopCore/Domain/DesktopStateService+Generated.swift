@@ -1,7 +1,7 @@
-// 扩展 DesktopStateService 支持 AI 生成组件绕锁落位、原地微调与规划状态同步。
+// 扩展 DesktopStateService 支持 AI 生成组件首选网格局部重排落位、原地微调与规划状态同步。
 import Foundation
 
-/// 为 DesktopStateService 扩展生成式组件的创建落位、原地微调与规划状态更新能力。
+/// 为 DesktopStateService 扩展生成式组件的创建落位、局部重排、原地微调与规划状态更新能力。
 extension DesktopStateService {
     /// 更新权威状态快照中记录的规划器执行阶段负载并返回最新状态。
     @discardableResult
@@ -13,10 +13,41 @@ extension DesktopStateService {
 
     /// 新建生成组件时绕开锁定锚点落位并写库，微调已有组件时保持原坐标与锁态并递增版本。
     public func upsertGeneratedWidget(_ widget: WidgetInstance, isNew: Bool) throws -> StateSnapshot {
+        try upsertGeneratedWidget(widget, isNew: isNew, preferredGrid: nil)
+    }
+
+    /// 按可选首选网格坐标落位新建生成组件，微调已有组件时保持原坐标与锁态并递增版本。
+    public func upsertGeneratedWidget(
+        _ widget: WidgetInstance,
+        isNew: Bool,
+        preferredGrid: GridRect?
+    ) throws -> StateSnapshot {
         if isNew {
-            return try insertNewGeneratedWidget(widget)
+            return try insertNewGeneratedWidget(widget, preferredGrid: preferredGrid)
         }
         return try updateExistingGeneratedWidget(widget)
+    }
+
+    /// 按锚点安全局部重排策略提交目标坐标变更，自动轻推碰撞未锁定邻居并保留全部锁定标记。
+    @discardableResult
+    public func applyPlacementWithLocalReflow(
+        placements: [String: GridRect],
+        allowMovingLocked: Bool,
+        updatedAtMs: Int64
+    ) throws -> StateSnapshot {
+        let result = try layoutSolver.resolvePlacementWithLocalReflow(
+            targetPlacements: placements,
+            activeWidgets: snapshot.widgets,
+            grid: snapshot.grid,
+            allowMovingLocked: allowMovingLocked,
+            updatedAtMs: updatedAtMs
+        )
+        if !result.changed.isEmpty {
+            try widgetRepository.upsertBatch(result.changed)
+        }
+        snapshot.widgets = result.updated
+        snapshot.generatedAt = max(snapshot.generatedAt, updatedAtMs)
+        return snapshot
     }
 
     /// 原子恢复检查点中的全部活跃与历史抽屉组件并清除检查点之后新建的组件。
@@ -30,25 +61,71 @@ extension DesktopStateService {
         return snapshot
     }
 
-    /// 为新建生成组件求解绕开全部锁定锚点的网格空位并原子落盘 SQLite。
-    private func insertNewGeneratedWidget(_ widget: WidgetInstance) throws -> StateSnapshot {
-        let resolution = try layoutSolver.findPlacement(
-            forSize: widget.sizeHint,
-            grid: snapshot.grid,
-            existingActive: snapshot.widgets
-        )
+    /// 为新建生成组件优先按首选网格局部重排无驱逐落位，冲突或无首选时回退绕锁空位求解。
+    private func insertNewGeneratedWidget(
+        _ widget: WidgetInstance,
+        preferredGrid: GridRect?
+    ) throws -> StateSnapshot {
         let timestampMs = clock.nowTimestampMs()
+        if let preferredGrid,
+           let placed = try tryInsertWithPreferredGrid(widget, preferredGrid: preferredGrid, timestampMs: timestampMs) {
+            return placed
+        }
+        let dims = preferredGrid.map { (w: $0.w, h: $0.h) } ?? LayoutSolver.dimensions(for: widget.sizeHint)
+        let resolution = try layoutSolver.findPlacement(
+            w: dims.w,
+            h: dims.h,
+            grid: snapshot.grid,
+            existingActive: snapshot.widgets,
+            preferredRect: preferredGrid
+        )
         let evicted = buildEvictedActiveWidgets(ids: resolution.evictedWidgetIds, timestampMs: timestampMs)
+        var placed = makePlacedNewWidget(widget, rect: resolution.rect, timestampMs: timestampMs)
+        placed.sizeHint = LayoutSolver.inferredSizeHint(for: resolution.rect)
+        try widgetRepository.upsertBatch(evicted + [placed])
+        applyInsertionToSnapshot(placed: placed, evicted: evicted, timestampMs: timestampMs)
+        return snapshot
+    }
+
+    /// 当首选网格合法且不撞锁定锚点时直接借助局部重排落位并轻推未锁定邻居，实现零驱逐插入。
+    private func tryInsertWithPreferredGrid(
+        _ widget: WidgetInstance,
+        preferredGrid: GridRect,
+        timestampMs: Int64
+    ) throws -> StateSnapshot? {
+        let seed = makePlacedNewWidget(widget, rect: preferredGrid, timestampMs: timestampMs)
+        let combined = snapshot.widgets + [seed]
+        guard let reflow = try? layoutSolver.resolvePlacementWithLocalReflow(
+            targetPlacements: [seed.id: preferredGrid],
+            activeWidgets: combined,
+            grid: snapshot.grid,
+            allowMovingLocked: false,
+            updatedAtMs: timestampMs
+        ) else {
+            return nil
+        }
+        let changed = collectChangedWidgets(before: snapshot.widgets, after: reflow.updated)
+        try widgetRepository.upsertBatch(changed)
+        snapshot.widgets = reflow.updated
+        snapshot.generatedAt = timestampMs
+        return snapshot
+    }
+
+    /// 构造新建组件落位后的标准活跃实例副本。
+    private func makePlacedNewWidget(
+        _ widget: WidgetInstance,
+        rect: GridRect,
+        timestampMs: Int64
+    ) -> WidgetInstance {
         var placed = widget
-        placed.grid = resolution.rect
+        placed.grid = rect
+        placed.sizeHint = LayoutSolver.inferredSizeHint(for: rect)
         placed.status = .active
         placed.locked = false
         placed.updatedAt = timestampMs
         placed.lastInteractedAt = timestampMs
         placed.version = max(CoreConstants.generatedWidgetInitialVersion, widget.version)
-        try widgetRepository.upsertBatch(evicted + [placed])
-        applyInsertionToSnapshot(placed: placed, evicted: evicted, timestampMs: timestampMs)
-        return snapshot
+        return placed
     }
 
     /// 原地更新指定已有组件的内容与能力声明，严格保持原网格坐标与锁定状态不变。

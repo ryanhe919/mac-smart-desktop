@@ -31,6 +31,7 @@ export const BRIDGE_CONSTANTS = {
   SIZE_M_GRID_H: 2, // 中尺寸预设对应的网格高度单元数
   SIZE_L_GRID_W: 4, // 大尺寸预设对应的网格宽度单元数
   SIZE_L_GRID_H: 3, // 大尺寸预设对应的网格高度单元数
+  MIN_GRID_SPAN: 1, // 小组件网格宽高允许的最小单元格跨度
   MOCK_PROMPT_WIDGET_ID_PREFIX: "w-prompt-", // Mock 生成用户需求小组件的递增标识符前缀
   MOCK_PROMPT_REQUEST_ID_PREFIX: "plan-mock-", // Mock 规划状态事件的请求关联标识符前缀
   MOCK_PROMPT_MAX_TITLE_LENGTH: 18, // Mock 根据自然语言需求推导小组件标题的最大字符数
@@ -210,6 +211,7 @@ export const BRIDGE_ERROR_MESSAGES = {
   INVALID_ACTION: "安全动作参数未通过白名单契约校验", // 动作载荷不合法时的错误说明
   DISPOSED: "Bridge 客户端已销毁，取消待处理请求", // 客户端释放时中止悬挂请求的说明
   WIDGET_NOT_FOUND: "未找到对应标识的小组件实例", // Mock 模式下目标组件不存在的错误说明
+  INVALID_GRID_PLACEMENT: "组件网格坐标或尺寸超出画布合法边界", // 提交越界或非法网格落位时的参数错误说明
   LAYOUT_NO_SPACE: "当前桌面暂无可用空位，请先整理或收纳部分小组件", // 恢复小组件时桌面网格无非重叠空位的错误说明
   INVALID_PROMPT: "需求描述不能为空且长度不能超过 1000 字符", // 提交空需求或超长需求时的参数校验错误说明
   METHOD_NOT_IMPLEMENTED: "当前 Mock Bridge 尚未实现该 RPC 方法", // 未覆盖方法在 Mock 下的提示文案

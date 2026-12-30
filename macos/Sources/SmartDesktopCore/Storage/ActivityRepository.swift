@@ -73,6 +73,26 @@ public struct ActivityRepository: Sendable {
         try database.runStatement(Self.pruneEventsSQL, bindings: [.integer(cutoffMs)])
     }
 
+    /// 统计指定来源在给定时间窗口内按实体键分组的活动交互次数映射。
+    public func fetchEntityCounts(source: String, sinceMs: Int64) throws -> [String: Int] {
+        let pairs = try database.query(
+            Self.selectEntityCountsSQL,
+            bindings: [.text(source), .integer(sinceMs)]
+        ) { row in
+            try (row.requiredString(at: 0), Int(row.requiredInt64(at: 1)))
+        }
+        return Dictionary(uniqueKeysWithValues: pairs)
+    }
+
+    /// 清理历史上下文简报快照仅保留最近的指定条数并返回本次删除条数。
+    @discardableResult
+    public func pruneContextSnapshots(
+        keepLatest: Int = CoreConstants.contextSnapshotKeepLatestCount
+    ) throws -> Int {
+        let clampedKeep = max(1, keepLatest)
+        return try database.runStatement(Self.pruneSnapshotsSQL, bindings: [.integer(Int64(clampedKeep))])
+    }
+
     /// 将最新生成的上下文简报持久化写入 context_snapshots 表。
     public func saveContextSnapshot(
         _ brief: ContextBriefData,
@@ -146,5 +166,21 @@ public struct ActivityRepository: Sendable {
     FROM context_snapshots
     ORDER BY created_at DESC, id DESC
     LIMIT 1;
+    """
+
+    private static let selectEntityCountsSQL = """
+    SELECT entity_key, COUNT(*)
+    FROM activity_events
+    WHERE source = ? AND entity_key IS NOT NULL AND created_at >= ?
+    GROUP BY entity_key;
+    """
+
+    private static let pruneSnapshotsSQL = """
+    DELETE FROM context_snapshots
+    WHERE id NOT IN (
+        SELECT id FROM context_snapshots
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
+    );
     """
 }

@@ -187,7 +187,7 @@ struct LayoutAestheticAndAILayoutTests {
         #expect(hasAnyOverlap(Array(fullMap.values)) == false)
     }
 
-    /// 验证 applyAILayout 在局部整理时绝对保锁不动，全桌重排后 AI 放置组件默认解锁且保留内容落盘 SQLite。
+    /// 验证 applyAILayout 在局部整理时绝对保锁不动，全桌重排移动锁定组件后完整保留原锁定标记与内容落盘 SQLite。
     @Test
     @MainActor
     func applyAILayoutEnforcesLockContractAndPersistsFullRepackToSQLite() throws {
@@ -225,15 +225,16 @@ struct LayoutAestheticAndAILayoutTests {
             updatedAtMs: CoreTestConstants.aiLayoutUpdatedAtMs + 100
         )
         let reopened = try DesktopStateService(database: SQLiteDatabase(url: dbURL))
-        #expect(reopened.currentSnapshot().widgets.allSatisfy { !$0.locked })
         let persistedNote = try #require(reopened.widget(id: M1SeedConstants.quickNoteId))
         let persistedPods = try #require(reopened.widget(id: M1SeedConstants.projectPodsId))
+        let persistedPorts = try #require(reopened.widget(id: M1SeedConstants.devPortsId))
         #expect(persistedNote.grid == GridRect(x: 2, y: 2, w: 2, h: 2))
-        #expect(persistedNote.locked == false)
+        #expect(persistedNote.locked == true)
         #expect(persistedNote.state == lockedNoteBefore.state)
         #expect(persistedNote.userPrompt == lockedNoteBefore.userPrompt)
         #expect(persistedPods.grid == GridRect(x: 8, y: 0, w: 4, h: 3))
-        #expect(persistedPods.locked == false)
+        #expect(persistedPods.locked == true)
+        #expect(persistedPorts.locked == false)
     }
 
     /// 验证 applyAILayout 在单一边界拒绝越界坐标与重叠排布且保持已存快照无污染。

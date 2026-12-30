@@ -34,10 +34,24 @@ public protocol SnapshotStoring: AnyObject, Sendable {
     /// 落位新建生成组件或原地微调已有组件内容并持久化返回最新全量状态快照。
     func upsertGeneratedWidget(_ widget: WidgetInstance, isNew: Bool) throws -> StateSnapshot
 
+    /// 按可选首选网格坐标落位新建生成组件或原地微调已有组件并持久化返回最新全量快照。
+    func upsertGeneratedWidget(
+        _ widget: WidgetInstance,
+        isNew: Bool,
+        preferredGrid: GridRect?
+    ) throws -> StateSnapshot
+
     /// 原子提交经视觉验证的 AI 布局坐标变更与可选冗余组件收纳并按锁定契约保留既有内容。
     func applyAILayout(
         placements: [String: GridRect],
         archiveWidgetIds: [String],
+        allowMovingLocked: Bool,
+        updatedAtMs: Int64
+    ) throws -> StateSnapshot
+
+    /// 按锚点安全局部重排策略提交目标坐标变更，自动轻推碰撞未锁定邻居并保留全部锁定标记。
+    func applyPlacementWithLocalReflow(
+        placements: [String: GridRect],
         allowMovingLocked: Bool,
         updatedAtMs: Int64
     ) throws -> StateSnapshot
@@ -62,11 +76,34 @@ public protocol SnapshotStoring: AnyObject, Sendable {
     func refreshSystemTime() -> SystemTimeData
 }
 
-/// 为 SnapshotStoring 提供缺省空归档列表的向后兼容 AI 布局提交便利方法。
+/// 为 SnapshotStoring 提供缺省参数的向后兼容便利实现与安全默认降级。
 public extension SnapshotStoring {
     /// 原子提交经视觉验证的 AI 布局坐标变更且不归档任何活跃组件。
     @discardableResult
     func applyAILayout(
+        placements: [String: GridRect],
+        allowMovingLocked: Bool,
+        updatedAtMs: Int64
+    ) throws -> StateSnapshot {
+        try applyAILayout(
+            placements: placements,
+            archiveWidgetIds: [],
+            allowMovingLocked: allowMovingLocked,
+            updatedAtMs: updatedAtMs
+        )
+    }
+
+    /// 默认忽略首选网格参数并委托至基础生成组件持久化方法以兼容测试替身。
+    func upsertGeneratedWidget(
+        _ widget: WidgetInstance,
+        isNew: Bool,
+        preferredGrid _: GridRect?
+    ) throws -> StateSnapshot {
+        try upsertGeneratedWidget(widget, isNew: isNew)
+    }
+
+    /// 默认降级调用零重叠 AI 布局提交方法以兼容仅实现基础协议的测试替身。
+    func applyPlacementWithLocalReflow(
         placements: [String: GridRect],
         allowMovingLocked: Bool,
         updatedAtMs: Int64

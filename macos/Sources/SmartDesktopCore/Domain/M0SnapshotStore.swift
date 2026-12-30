@@ -74,23 +74,39 @@ public final class M0SnapshotStore: SnapshotStoring {
         return snapshot.widgets[index]
     }
 
-    /// 更新指定活跃小组件的网格坐标与锁定状态并返回更新后的实例。
+    /// 借助锚点安全局部重排更新目标活跃小组件坐标与锁定状态并同步轻推碰撞未锁定邻居。
     public func updatePlacement(widgetId: String, grid: GridRect, locked: Bool) throws -> WidgetInstance {
-        guard grid.x + grid.w <= snapshot.grid.columns,
-              grid.y + grid.h <= snapshot.grid.rows else {
-            throw SmartDesktopError.invalidParams("Grid placement exceeds canvas grid boundaries")
-        }
-        guard let index = snapshot.widgets.firstIndex(where: { $0.id == widgetId }) else {
+        guard snapshot.widgets.contains(where: { $0.id == widgetId }) else {
             throw SmartDesktopError.widgetNotFound("Widget '\(widgetId)' not found")
         }
         let timestampMs = Self.timestampMs(from: nowProvider())
-        snapshot.widgets[index].grid = grid
-        snapshot.widgets[index].locked = locked
-        snapshot.widgets[index].updatedAt = timestampMs
-        snapshot.widgets[index].lastInteractedAt = timestampMs
-        snapshot.widgets[index].version += 1
+        let reflow = try LayoutSolver().resolvePlacementWithLocalReflow(
+            targetPlacements: [widgetId: grid],
+            activeWidgets: snapshot.widgets,
+            grid: snapshot.grid,
+            allowMovingLocked: true,
+            updatedAtMs: timestampMs,
+            minDimension: 1
+        )
+        var updatedWidgets = reflow.updated
+        guard let targetIndex = updatedWidgets.firstIndex(where: { $0.id == widgetId }) else {
+            throw SmartDesktopError.widgetNotFound("Widget '\(widgetId)' not found")
+        }
+        let original = snapshot.widgets.first { $0.id == widgetId }
+        var target = updatedWidgets[targetIndex]
+        if target.locked != locked || target.grid == original?.grid {
+            target.locked = locked
+            target.sizeHint = LayoutSolver.inferredSizeHint(for: target.grid)
+            target.updatedAt = timestampMs
+            target.lastInteractedAt = timestampMs
+            if target.version == original?.version {
+                target.version += 1
+            }
+            updatedWidgets[targetIndex] = target
+        }
+        snapshot.widgets = updatedWidgets
         snapshot.generatedAt = timestampMs
-        return snapshot.widgets[index]
+        return target
     }
 
     /// 校验存储权限后持久化指定活跃小组件的私有状态并返回更新时间戳结果。
@@ -127,19 +143,41 @@ public final class M0SnapshotStore: SnapshotStoring {
         return snapshot
     }
 
-    /// 从历史抽屉恢复指定小组件至桌面活跃列表并返回最新全量状态快照。
+    /// 借助锚点排版器寻找绕开锁定与活跃组件的合法空位并从历史抽屉恢复目标小组件。
     public func restoreWidget(widgetId: String, locked: Bool) throws -> StateSnapshot {
         guard let index = snapshot.archivedWidgets.firstIndex(where: { $0.id == widgetId }) else {
             throw SmartDesktopError.widgetNotFound("Archived widget '\(widgetId)' not found")
         }
+        let candidate = snapshot.archivedWidgets[index]
+        let resolution = try LayoutSolver().findPlacement(
+            w: candidate.grid.w,
+            h: candidate.grid.h,
+            grid: snapshot.grid,
+            existingActive: snapshot.widgets,
+            preferredRect: candidate.grid
+        )
         let timestampMs = Self.timestampMs(from: nowProvider())
-        var widget = snapshot.archivedWidgets.remove(at: index)
-        widget.status = .active
-        widget.locked = locked
-        widget.updatedAt = timestampMs
-        widget.lastInteractedAt = timestampMs
-        widget.version += 1
-        snapshot.widgets.append(widget)
+        let evictedIds = Set(resolution.evictedWidgetIds)
+        let evicted = snapshot.widgets.filter { evictedIds.contains($0.id) }.map { item -> WidgetInstance in
+            var archived = item
+            archived.status = .archived
+            archived.locked = false
+            archived.updatedAt = timestampMs
+            archived.version += 1
+            return archived
+        }
+        var restored = snapshot.archivedWidgets.remove(at: index)
+        restored.grid = resolution.rect
+        restored.status = .active
+        restored.locked = locked
+        restored.updatedAt = timestampMs
+        restored.lastInteractedAt = timestampMs
+        restored.version += 1
+        snapshot.widgets.removeAll { evictedIds.contains($0.id) }
+        snapshot.widgets.append(restored)
+        for item in evicted {
+            snapshot.archivedWidgets.insert(item, at: 0)
+        }
         snapshot.generatedAt = timestampMs
         return snapshot
     }
@@ -162,11 +200,39 @@ public final class M0SnapshotStore: SnapshotStoring {
 
     /// 新建生成组件时绕开锁定锚点落位，微调已有组件时保持原坐标与锁态并递增版本。
     public func upsertGeneratedWidget(_ widget: WidgetInstance, isNew: Bool) throws -> StateSnapshot {
+        try upsertGeneratedWidget(widget, isNew: isNew, preferredGrid: nil)
+    }
+
+    /// 按可选首选网格坐标落位新建生成组件，微调已有组件时保持原坐标与锁态并递增版本。
+    public func upsertGeneratedWidget(
+        _ widget: WidgetInstance,
+        isNew: Bool,
+        preferredGrid: GridRect?
+    ) throws -> StateSnapshot {
         let timestampMs = Self.timestampMs(from: nowProvider())
         if isNew {
-            return try insertNewGeneratedWidget(widget, timestampMs: timestampMs)
+            return try insertNewGeneratedWidget(widget, preferredGrid: preferredGrid, timestampMs: timestampMs)
         }
         return try updateExistingGeneratedWidget(widget, timestampMs: timestampMs)
+    }
+
+    /// 按锚点安全局部重排策略提交目标坐标变更，自动轻推碰撞未锁定邻居并保留全部锁定标记。
+    @discardableResult
+    public func applyPlacementWithLocalReflow(
+        placements: [String: GridRect],
+        allowMovingLocked: Bool,
+        updatedAtMs: Int64
+    ) throws -> StateSnapshot {
+        let result = try LayoutSolver().resolvePlacementWithLocalReflow(
+            targetPlacements: placements,
+            activeWidgets: snapshot.widgets,
+            grid: snapshot.grid,
+            allowMovingLocked: allowMovingLocked,
+            updatedAtMs: updatedAtMs
+        )
+        snapshot.widgets = result.updated
+        snapshot.generatedAt = max(snapshot.generatedAt, updatedAtMs)
+        return snapshot
     }
 
     /// 原子校验并应用 AI 布局坐标变更与冗余组件收纳，保护未授权锁定锚点。
@@ -201,29 +267,38 @@ public final class M0SnapshotStore: SnapshotStoring {
         return snapshot
     }
 
-    /// 为新建生成组件求解绕开锁定锚点的合法空位并写入内存快照。
-    private func insertNewGeneratedWidget(_ widget: WidgetInstance, timestampMs: Int64) throws -> StateSnapshot {
-        let resolution = try LayoutSolver().findPlacement(
-            forSize: widget.sizeHint,
+    /// 为新建生成组件优先按首选网格局部重排无驱逐落位，否则求解绕开锁定锚点的合法空位。
+    private func insertNewGeneratedWidget(
+        _ widget: WidgetInstance,
+        preferredGrid: GridRect?,
+        timestampMs: Int64
+    ) throws -> StateSnapshot {
+        let solver = LayoutSolver()
+        if let preferredGrid {
+            let seed = makePlacedWidget(widget, rect: preferredGrid, timestampMs: timestampMs)
+            if let reflow = try? solver.resolvePlacementWithLocalReflow(
+                targetPlacements: [seed.id: preferredGrid],
+                activeWidgets: snapshot.widgets + [seed],
+                grid: snapshot.grid,
+                allowMovingLocked: false,
+                updatedAtMs: timestampMs
+            ) {
+                snapshot.widgets = reflow.updated
+                snapshot.generatedAt = timestampMs
+                return snapshot
+            }
+        }
+        let dims = preferredGrid.map { (w: $0.w, h: $0.h) } ?? LayoutSolver.dimensions(for: widget.sizeHint)
+        let resolution = try solver.findPlacement(
+            w: dims.w,
+            h: dims.h,
             grid: snapshot.grid,
-            existingActive: snapshot.widgets
+            existingActive: snapshot.widgets,
+            preferredRect: preferredGrid
         )
         let evictedIds = Set(resolution.evictedWidgetIds)
-        let evicted = snapshot.widgets.filter { evictedIds.contains($0.id) }.map { item -> WidgetInstance in
-            var archived = item
-            archived.status = .archived
-            archived.locked = false
-            archived.updatedAt = timestampMs
-            archived.version += 1
-            return archived
-        }
-        var placed = widget
-        placed.grid = resolution.rect
-        placed.status = .active
-        placed.locked = false
-        placed.updatedAt = timestampMs
-        placed.lastInteractedAt = timestampMs
-        placed.version = max(CoreConstants.generatedWidgetInitialVersion, widget.version)
+        let evicted = buildArchivedEvictions(ids: evictedIds, timestampMs: timestampMs)
+        let placed = makePlacedWidget(widget, rect: resolution.rect, timestampMs: timestampMs)
         snapshot.widgets.removeAll { evictedIds.contains($0.id) }
         snapshot.widgets.append(placed)
         for item in evicted {
@@ -231,6 +306,35 @@ public final class M0SnapshotStore: SnapshotStoring {
         }
         snapshot.generatedAt = timestampMs
         return snapshot
+    }
+
+    /// 构造落位至指定矩形的新建生成组件活跃副本。
+    private func makePlacedWidget(
+        _ widget: WidgetInstance,
+        rect: GridRect,
+        timestampMs: Int64
+    ) -> WidgetInstance {
+        var placed = widget
+        placed.grid = rect
+        placed.sizeHint = LayoutSolver.inferredSizeHint(for: rect)
+        placed.status = .active
+        placed.locked = false
+        placed.updatedAt = timestampMs
+        placed.lastInteractedAt = timestampMs
+        placed.version = max(CoreConstants.generatedWidgetInitialVersion, widget.version)
+        return placed
+    }
+
+    /// 将指定待腾挪组件标识集合转换为已归档历史抽屉组件副本列表。
+    private func buildArchivedEvictions(ids: Set<String>, timestampMs: Int64) -> [WidgetInstance] {
+        snapshot.widgets.filter { ids.contains($0.id) }.map { item in
+            var archived = item
+            archived.status = .archived
+            archived.locked = false
+            archived.updatedAt = timestampMs
+            archived.version += 1
+            return archived
+        }
     }
 
     /// 原地更新既有活跃组件内容与能力声明，严格保持原坐标与锁定状态不变。

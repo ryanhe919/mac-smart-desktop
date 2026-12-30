@@ -153,4 +153,8 @@ export const E2E_CONSTANTS = {
   ASSISTANT_WALLPAPER_CHIP_LABEL: "生成并替换壁纸", // 第十三工具胶囊预期展示的中文标签文案
   ASSISTANT_WALLPAPER_INITIAL_TONE: "light", // 亮色暖壁纸预设初始 data-wallpaper-tone 属性值
   ASSISTANT_WALLPAPER_REPLACED_TONE: "dark", // 替换深色壁纸后预期的 data-wallpaper-tone 属性值
+  REFLOW_EXPECTED_UNLOCKED_ATTR: "false", // 右键切尺寸后未锁定组件应保留的 data-locked 属性值
+  REFLOW_MIN_HEIGHT_GROWTH_PX: 40, // 右轨端口组件由 M 扩至 L 预期的最小高度增长像素值
+  REFLOW_MIN_NUDGE_Y_PX: 40, // 碰撞未锁定邻居向下局部轻推预期的最小纵向位移像素值
+  REFLOW_SETTLE_WAIT_MS: 450, // 等待局部轻推 FLIP 动画落定后读取几何坐标的等待毫秒数
 } as const;

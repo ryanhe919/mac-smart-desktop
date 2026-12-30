@@ -57,7 +57,7 @@ public extension DesktopStateService {
         return snapshot
     }
 
-    /// 持久化并推送 AI 或规则引擎生成的最新上下文简报至 context_snapshots 表与权威快照。
+    /// 持久化并推送 AI 或规则引擎生成的最新上下文简报至 context_snapshots 表并滚动裁剪旧快照。
     @discardableResult
     func updateContextBrief(
         _ brief: ContextBriefData,
@@ -68,25 +68,34 @@ public extension DesktopStateService {
         let resolvedModel = modelUsed ?? Self.defaultModelId(for: brief.sourceMode)
         do {
             try activityRepository.saveContextSnapshot(brief, modelUsed: resolvedModel)
+            _ = try activityRepository.pruneContextSnapshots(keepLatest: CoreConstants.contextSnapshotKeepLatestCount)
         } catch {
             logger.error("Failed persisting updated context brief: \(error.localizedDescription, privacy: .public)")
         }
         return brief
     }
 
-    /// 提取当前存在实时数据的活跃信号主题集合供 AutoPlanner 计算组件信号活跃加权。
+    /// 按新鲜度与紧迫度窗口提取当前真实活跃信号主题集合供 AutoPlanner 计算组件加权。
     func activeSignalTopics() -> Set<SignalTopic> {
+        let nowMs = clock.nowTimestampMs()
+        let fresh = RuleContextBriefBuilder.filterFreshSignals(
+            projects: snapshot.signals.projectsRecent.items,
+            ports: snapshot.signals.portsListening.items,
+            inbox: snapshot.signals.inboxRecent.items,
+            chromeTabs: snapshot.signals.chromeRecent.items,
+            nowMs: nowMs
+        )
         var active: Set<SignalTopic> = [.systemTime]
-        if !snapshot.signals.projectsRecent.items.isEmpty {
+        if !fresh.projects.isEmpty {
             active.insert(.projectsRecent)
         }
-        if !snapshot.signals.portsListening.items.isEmpty {
+        if !fresh.ports.isEmpty {
             active.insert(.portsListening)
         }
-        if !snapshot.signals.inboxRecent.items.isEmpty {
+        if !fresh.inbox.isEmpty {
             active.insert(.inboxRecent)
         }
-        if !snapshot.signals.chromeRecent.items.isEmpty {
+        if !fresh.chromeTabs.isEmpty {
             active.insert(.chromeRecent)
         }
         if !snapshot.signals.contextBrief.workstreams.isEmpty {

@@ -256,7 +256,7 @@ struct LayoutSolverTests {
             sizeBytes: CoreTestConstants.briefInboxFileSize,
             fileExtension: "png",
             thumbnailUrl: nil,
-            addedAt: CoreTestConstants.initialClockMs
+            addedAt: CoreTestConstants.advancedClockMs - CoreTestConstants.briefFreshInboxAgeMs
         )
 
         let populated = builder.build(
@@ -270,7 +270,7 @@ struct LayoutSolverTests {
         #expect(populated.summary.contains("SmartDesktop"))
         #expect(populated.summary.contains("feat/m1"))
         #expect(populated.summary.contains("Vite :5173"))
-        #expect(populated.summary.contains("1 个近期文件"))
+        #expect(populated.summary.count <= CoreConstants.briefMaxSummaryChars)
         #expect(populated.workstreams.count == CoreConstants.maxBriefWorkstreams)
         let firstStream = try #require(populated.workstreams.first)
         #expect(firstStream.title == "SmartDesktop")

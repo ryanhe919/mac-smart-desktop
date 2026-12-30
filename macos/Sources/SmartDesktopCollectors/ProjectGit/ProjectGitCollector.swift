@@ -1,4 +1,4 @@
-// 监听授权工作区目录变更并通过安全子进程采集本地 Git 仓库实时状态与热度。
+// 监听授权工作区目录变更并以受控深度与有界并发采集本地 Git 仓库真实活跃度与状态。
 import AppKit
 import Foundation
 import OSLog
@@ -21,6 +21,8 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
     private var isPaused: Bool = false
     private var isRunning: Bool = false
     private var scanTask: Task<Void, Never>?
+    private var lastFSEventByPath: [String: Int64] = [:]
+    private var lastEmittedProjects: [ProjectSignalItem]?
 
     /// 使用授权工作区根目录列表与外部进程、文件系统、时钟依赖初始化项目采集器。
     public init(
@@ -50,6 +52,7 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
         let rootsToWatch = lock.withLock { () -> [URL] in
             emitHandler = emit
             isRunning = true
+            lastEmittedProjects = nil
             return workspaceRoots
         }
         restartWatcher(for: rootsToWatch)
@@ -62,6 +65,7 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
         let resources = lock.withLock { () -> (DirectoryWatcher?, (any NSObjectProtocol)?, Task<Void, Never>?) in
             isRunning = false
             emitHandler = nil
+            lastEmittedProjects = nil
             let currentWatcher = watcher
             let currentObserver = wakeObserver
             let currentTask = scanTask
@@ -81,6 +85,7 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
     public func updateWorkspaceRoots(_ roots: [URL]) async {
         let running = lock.withLock { () -> Bool in
             workspaceRoots = roots
+            lastEmittedProjects = nil
             return isRunning
         }
         guard running else {
@@ -95,7 +100,7 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
         lock.withLock { isPaused = paused }
     }
 
-    /// 立即扫描全部工作区内的 Git 仓库并向事件总线发布最新活跃项目列表。
+    /// 立即扫描全部工作区内的 Git 仓库并在项目摘要发生实质变化时发布最新列表。
     public func refreshNow() async {
         let context = lock.withLock { () -> ([URL], (@Sendable (CollectorSignal) -> Void)?, Bool) in
             (workspaceRoots, emitHandler, isRunning && !isPaused)
@@ -104,22 +109,23 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
             return
         }
         let items = await scanWorkspaceRoots(context.0)
-        emit(.projectsUpdated(items))
+        let shouldEmit = lock.withLock { () -> Bool in
+            guard lastEmittedProjects != items else {
+                return false
+            }
+            lastEmittedProjects = items
+            return true
+        }
+        if shouldEmit {
+            emit(.projectsUpdated(items))
+        }
     }
 
-    /// 扫描指定工作区目录集合中全部本地 Git 仓库并返回按热度降序排列的项目信号。
+    /// 以有界并发扫描指定工作区目录集合中全部本地 Git 仓库并返回按热度降序排列的项目信号。
     public func scanWorkspaceRoots(_ roots: [URL]) async -> [ProjectSignalItem] {
         let repositories = discoverGitRepositories(in: roots)
         let nowMs = clock.nowTimestampMs()
-        var results: [ProjectSignalItem] = []
-        for repoURL in repositories {
-            if Task.isCancelled {
-                break
-            }
-            if let item = await inspectRepository(at: repoURL, nowMs: nowMs) {
-                results.append(item)
-            }
-        }
+        let results = await inspectRepositoriesBounded(repositories, nowMs: nowMs)
         return results
             .sorted { lhs, rhs in
                 if lhs.heatScore != rhs.heatScore {
@@ -134,7 +140,38 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
             .map(\.self)
     }
 
-    /// 发现所有授权工作区自身或其直接子目录中包含 .git 标记的去重仓库路径列表。
+    /// 限制并发度上限并发检查多个 Git 仓库，兼顾扫描吞吐与低系统负载。
+    private func inspectRepositoriesBounded(
+        _ repositories: [URL],
+        nowMs: Int64
+    ) async -> [ProjectSignalItem] {
+        guard !repositories.isEmpty else {
+            return []
+        }
+        let maxConcurrency = max(1, CollectorsConstants.maxConcurrentGitInspections)
+        var results: [ProjectSignalItem] = []
+        await withTaskGroup(of: ProjectSignalItem?.self) { group in
+            var nextIndex = 0
+            while nextIndex < min(maxConcurrency, repositories.count) {
+                let repoURL = repositories[nextIndex]
+                nextIndex += 1
+                group.addTask { await self.inspectRepository(at: repoURL, nowMs: nowMs) }
+            }
+            for await item in group {
+                if let item {
+                    results.append(item)
+                }
+                if !Task.isCancelled, nextIndex < repositories.count {
+                    let repoURL = repositories[nextIndex]
+                    nextIndex += 1
+                    group.addTask { await self.inspectRepository(at: repoURL, nowMs: nowMs) }
+                }
+            }
+        }
+        return results
+    }
+
+    /// 在受控深度二以内发现所有授权工作区包含 .git 标记的去重仓库路径并在命中 .git 时立即停止下钻。
     private func discoverGitRepositories(in roots: [URL]) -> [URL] {
         var seenPaths: Set<String> = []
         var repositories: [URL] = []
@@ -143,33 +180,51 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
             guard fileSystem.directoryExists(atPath: standardizedRoot.path) else {
                 continue
             }
-            if hasGitMarker(at: standardizedRoot), seenPaths.insert(standardizedRoot.path).inserted {
-                repositories.append(standardizedRoot)
-                continue
-            }
-            guard let children = try? fileSystem.contentsOfDirectory(
+            collectRepositories(
                 at: standardizedRoot,
-                includingHidden: false
-            ) else {
-                continue
-            }
-            for child in children {
-                let standardizedChild = child.standardizedFileURL
-                guard !CollectorsConstants.defaultIgnoredDirectories.contains(standardizedChild.lastPathComponent),
-                      let attrs = try? fileSystem.attributes(at: standardizedChild),
-                      attrs.isDirectory,
-                      !attrs.isPackage,
-                      hasGitMarker(at: standardizedChild),
-                      seenPaths.insert(standardizedChild.path).inserted else {
-                    continue
-                }
-                repositories.append(standardizedChild)
-            }
+                remainingDepth: CollectorsConstants.maxGitDiscoveryDepth,
+                seenPaths: &seenPaths,
+                into: &repositories
+            )
         }
         return repositories
     }
 
-    /// 对单个 Git 仓库执行只读 status 与 log 命令并组装完整项目信号条目。
+    /// 按剩余允许深度递归发现 Git 仓库，命中 .git 立即停止下钻并跳过忽略目录。
+    private func collectRepositories(
+        at directoryURL: URL,
+        remainingDepth: Int,
+        seenPaths: inout Set<String>,
+        into repositories: inout [URL]
+    ) {
+        if hasGitMarker(at: directoryURL) {
+            if seenPaths.insert(directoryURL.path).inserted {
+                repositories.append(directoryURL)
+            }
+            return
+        }
+        guard remainingDepth > 0,
+              let children = try? fileSystem.contentsOfDirectory(at: directoryURL, includingHidden: false) else {
+            return
+        }
+        for child in children {
+            let standardizedChild = child.standardizedFileURL
+            guard !CollectorsConstants.defaultIgnoredDirectories.contains(standardizedChild.lastPathComponent),
+                  let attrs = try? fileSystem.attributes(at: standardizedChild),
+                  attrs.isDirectory,
+                  !attrs.isPackage else {
+                continue
+            }
+            collectRepositories(
+                at: standardizedChild,
+                remainingDepth: remainingDepth - 1,
+                seenPaths: &seenPaths,
+                into: &repositories
+            )
+        }
+    }
+
+    /// 对单个 Git 仓库执行只读 status 与 log 命令并融合真实 mtime 与 FSEvents 计算准确活跃度。
     private func inspectRepository(at repoURL: URL, nowMs: Int64) async -> ProjectSignalItem? {
         let rootPath = repoURL.standardizedFileURL.path
         let statusOutput = await runGitCommand(args: CollectorsConstants.gitStatusArgs, repoPath: rootPath)
@@ -178,12 +233,14 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
             ?? GitStatusSummary(branch: ProjectDiscovery.readGitBranch(in: repoURL), dirtyCount: 0, aheadCount: 0)
         let logSummary = logOutput.map(ProjectGitParser.parseGitLogOutput)
             ?? GitLogSummary(lastCommitAtMs: nil, lastCommitMsg: nil)
-        let modifiedDate = (try? fileSystem.attributes(at: repoURL))?.modifiedAt
-        let dirModifiedMs = modifiedDate.map { SystemClock.timestampMs(from: $0) } ?? 0
-        let lastActiveAt = max(dirModifiedMs, logSummary.lastCommitAtMs ?? 0)
-        let effectiveActiveAt = lastActiveAt > 0 ? lastActiveAt : nowMs
+        let lastActiveAt = resolveRealLastActiveAt(
+            repoURL: repoURL,
+            rootPath: rootPath,
+            statusOutput: statusOutput,
+            lastCommitAtMs: logSummary.lastCommitAtMs
+        )
         let heat = ProjectGitParser.computeHeatScore(
-            lastActiveAtMs: effectiveActiveAt,
+            lastActiveAtMs: lastActiveAt,
             lastCommitAtMs: logSummary.lastCommitAtMs,
             dirtyCount: statusSummary.dirtyCount,
             aheadCount: statusSummary.aheadCount,
@@ -198,13 +255,102 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
             aheadCount: statusSummary.aheadCount,
             lastCommitMsg: logSummary.lastCommitMsg,
             lastCommitAt: logSummary.lastCommitAtMs,
-            lastActiveAt: effectiveActiveAt,
+            lastActiveAt: lastActiveAt,
             heatScore: heat,
             activePorts: [],
             hasITermSession: false,
             linkedUrls: [],
             preferredIde: nil
         )
+    }
+
+    /// 综合目录、最近提交、.git/index、采样脏文件 mtime 与 FSEvents 触发时间求真实最近活跃时刻。
+    private func resolveRealLastActiveAt(
+        repoURL: URL,
+        rootPath: String,
+        statusOutput: String?,
+        lastCommitAtMs: Int64?
+    ) -> Int64 {
+        let dirModifiedMs = modifiedAtMs(for: repoURL)
+        let indexModifiedMs = gitIndexModifiedAtMs(in: repoURL)
+        let dirtyModifiedMs = sampleDirtyFilesModifiedAtMs(in: repoURL, statusOutput: statusOutput)
+        let fsEventMs = latestFSEventMs(forRepoPath: rootPath)
+        return max(dirModifiedMs, lastCommitAtMs ?? 0, indexModifiedMs, dirtyModifiedMs, fsEventMs)
+    }
+
+    /// 读取普通仓库或工作树 .git/index 文件的修改毫秒时间戳。
+    private func gitIndexModifiedAtMs(in repoURL: URL) -> Int64 {
+        let gitEntryURL = repoURL.appendingPathComponent(CoreConstants.gitDirectoryName)
+        if fileSystem.directoryExists(atPath: gitEntryURL.path) {
+            return modifiedAtMs(for: gitEntryURL.appendingPathComponent(CollectorsConstants.gitIndexFileName))
+        }
+        guard let pointer = try? fileSystem.readUTF8String(at: gitEntryURL) else {
+            return 0
+        }
+        let trimmed = pointer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix(CoreConstants.gitDirPointerPrefix) else {
+            return 0
+        }
+        let rawDir = String(trimmed.dropFirst(CoreConstants.gitDirPointerPrefix.count))
+        let gitDirURL = URL(fileURLWithPath: rawDir, relativeTo: repoURL).standardizedFileURL
+        return modifiedAtMs(for: gitDirURL.appendingPathComponent(CollectorsConstants.gitIndexFileName))
+    }
+
+    /// 读取 git status 返回的前若干条脏文件的最新真实磁盘修改毫秒时间戳。
+    private func sampleDirtyFilesModifiedAtMs(in repoURL: URL, statusOutput: String?) -> Int64 {
+        guard let statusOutput else {
+            return 0
+        }
+        let relativePaths = ProjectGitParser.extractDirtyRelativePaths(
+            from: statusOutput,
+            limit: CollectorsConstants.maxDirtyFilesToStat
+        )
+        var latestMs: Int64 = 0
+        for relativePath in relativePaths {
+            let fileURL = repoURL.appendingPathComponent(relativePath)
+            latestMs = max(latestMs, modifiedAtMs(for: fileURL))
+        }
+        return latestMs
+    }
+
+    /// 读取单个文件或目录属性中的修改毫秒时间戳，不可读时返回零。
+    private func modifiedAtMs(for url: URL) -> Int64 {
+        guard let modifiedAt = (try? fileSystem.attributes(at: url))?.modifiedAt else {
+            return 0
+        }
+        return SystemClock.timestampMs(from: modifiedAt)
+    }
+
+    /// 记录 FSEvents 上报的变更路径时间戳供后续精准回填仓库真实活跃时刻。
+    private func recordFSEventPaths(_ paths: [String]) {
+        let nowMs = clock.nowTimestampMs()
+        lock.withLock {
+            for rawPath in paths {
+                let normalized = URL(fileURLWithPath: rawPath).standardizedFileURL.path
+                lastFSEventByPath[normalized] = nowMs
+            }
+            if lastFSEventByPath.count > CollectorsConstants.maxTrackedFSEventPaths {
+                let retained = lastFSEventByPath
+                    .sorted { $0.value > $1.value }
+                    .prefix(CollectorsConstants.retainedFSEventPaths)
+                    .map { ($0.key, $0.value) }
+                lastFSEventByPath = Dictionary(uniqueKeysWithValues: retained)
+            }
+        }
+    }
+
+    /// 查找指定仓库根路径下最近一次 FSEvents 文件变更触发的毫秒时间戳。
+    private func latestFSEventMs(forRepoPath rootPath: String) -> Int64 {
+        let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+        return lock.withLock {
+            var latest: Int64 = 0
+            for (path, ts) in lastFSEventByPath where path == rootPath || path.hasPrefix(prefix) {
+                if ts > latest {
+                    latest = ts
+                }
+            }
+            return latest
+        }
     }
 
     /// 直接通过二进制参数数组运行只读 git 子命令并在失败或超时时返回空值。
@@ -232,7 +378,7 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
         return fileSystem.fileExists(atPath: markerPath)
     }
 
-    /// 按最新工作区目录列表重建并启动带 3 秒去抖的 FSEvents 监听器。
+    /// 按最新工作区目录列表重建并启动带 3 秒去抖与路径追踪的 FSEvents 监听器。
     private func restartWatcher(for roots: [URL]) {
         let existingPaths = roots
             .map(\.standardizedFileURL.path)
@@ -240,7 +386,10 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
         let newWatcher = DirectoryWatcher(
             label: "project-git",
             debounceSeconds: CollectorsConstants.gitDebounceSeconds,
-            ignoredSegments: CollectorsConstants.defaultIgnoredDirectories
+            ignoredSegments: CollectorsConstants.defaultIgnoredDirectories,
+            onChangedPaths: { [weak self] paths in
+                self?.recordFSEventPaths(paths)
+            }
         ) { [weak self] in
             self?.scheduleDebouncedRefresh()
         }

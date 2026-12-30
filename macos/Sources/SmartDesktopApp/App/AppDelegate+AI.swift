@@ -101,7 +101,12 @@ extension AppDelegate {
             layoutDesignService: layoutDesignService,
             diagnosticsRecorder: diagnosticsRecorder,
             wallpaperManager: wallpaperManager,
-            autoReplaceWallpaperEnabled: autoReplaceWallpaperEnabled
+            autoReplaceWallpaperEnabled: autoReplaceWallpaperEnabled,
+            workContextProvider: { [weak service] in
+                await MainActor.run {
+                    service?.currentWorkContextSummary()
+                }
+            }
         )
         return (generation, agent)
     }

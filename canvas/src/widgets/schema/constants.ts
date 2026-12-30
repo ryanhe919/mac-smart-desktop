@@ -21,9 +21,16 @@ export const SCHEMA_WIDGET_CONSTANTS = {
   BRIEF_SOURCE_RULE: "规则摘要", // 上下文简报为规则引擎生成时的来源胶囊文案
   BRIEF_SOURCE_AI: "AI 聚焦", // 上下文简报为大模型生成时的来源胶囊文案
   BRIEF_UPDATED_PREFIX: "更新", // 上下文简报紧凑元信息行的更新时刻前缀文案
+  BRIEF_STALE_LABEL: "较旧", // 当天超过新鲜阈值时在更新时刻后附加的新鲜度提示文案
+  BRIEF_YESTERDAY_PREFIX: "昨日", // 上下文简报生成于前一自然日时使用的日期前缀文案
+  BRIEF_DATE_SLASH: "/", // 上下文简报跨多日展示月日格式时使用的分隔符
   BRIEF_META_DOT: "·", // 上下文简报元信息行中更新时刻与主线数量的轻量分隔点
   BRIEF_WORKSTREAM_UNIT: "条主线", // 上下文简报元信息行的工作流主线数量单位文案
   BRIEF_TIME_FALLBACK: "--:--", // 上下文简报时间戳异常时的时刻兜底文案
+  BRIEF_STALE_THRESHOLD_MS: 7_200_000, // 同一自然日内判定上下文简报较旧的两小时毫秒阈值
+  MS_PER_DAY: 86_400_000, // 计算两个自然日午夜时间差使用的单日毫秒数
+  YESTERDAY_DAY_DIFF: 1, // 判定上下文简报生成于昨天的自然日差值
+  MONTH_INDEX_OFFSET: 1, // 将 JavaScript 零基月份索引换算为公历月份的偏移量
   TIME_PAD_LENGTH: 2, // 固定两位小时与分钟格式化的补零目标宽度
   TIME_PAD_CHAR: "0", // 固定两位小时与分钟格式化的前导补零字符
   INBOX_COUNT_UNIT: "项", // 最近文件顶标右侧数量微胶囊单位文案

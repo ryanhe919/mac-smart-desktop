@@ -13,11 +13,12 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
     let stepCodec: AgentStepCodec
     let wallpaperManager: (any WallpaperManaging)?
     let autoReplaceWallpaperEnabled: @Sendable () async -> Bool
+    let workContextProvider: @Sendable () async -> String?
     let diagnosticsRecorder: DiagnosticsRecorder?
     let clock: any ClockProtocol
     let logger = AppLogger.logger(for: .llm)
 
-    /// 使用状态存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器与诊断记录器初始化对话 Agent 服务。
+    /// 使用状态存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器、工作态提供器与诊断记录器初始化对话 Agent 服务。
     public init(
         store: any SnapshotStoring,
         gateway: LLMGateway,
@@ -29,13 +30,15 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         diagnosticsRecorder: DiagnosticsRecorder? = nil,
         clock: any ClockProtocol = SystemClock(),
         wallpaperManager: (any WallpaperManaging)? = nil,
-        autoReplaceWallpaperEnabled: @escaping @Sendable () async -> Bool = { true }
+        autoReplaceWallpaperEnabled: @escaping @Sendable () async -> Bool = { true },
+        workContextProvider: @escaping @Sendable () async -> String? = { nil }
     ) {
         self.store = store
         self.gateway = gateway
         self.sessionStore = sessionStore
         self.wallpaperManager = wallpaperManager
         self.autoReplaceWallpaperEnabled = autoReplaceWallpaperEnabled
+        self.workContextProvider = workContextProvider
         toolExecutor = AgentToolExecutor(
             store: store,
             gateway: gateway,
@@ -262,6 +265,7 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         let snapshot = await loadSnapshot()
         let history = await sessionStore.history(for: params.sessionId)
         let autoReplaceWallpaper = await autoReplaceWallpaperEnabled()
+        let workContext = await workContextProvider()
         let attachments = state.nextStepAttachments
         state.nextStepAttachments = []
         let request = promptBuilder.buildStepRequest(
@@ -273,7 +277,8 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             stepObservations: state.observations,
             stepIndex: stepIndex,
             attachments: attachments,
-            autoReplaceWallpaper: autoReplaceWallpaper
+            autoReplaceWallpaper: autoReplaceWallpaper,
+            workContextDescription: workContext
         )
         let response = try await gateway.complete(request)
         return try stepCodec.decodeDecision(from: response.content)

@@ -19,6 +19,12 @@ public extension AppConstants {
     static let menuTitleOpenDrawer: String = "打开历史收纳抽屉" // 菜单栏打开历史收纳抽屉条目文案
     static let menuTitleEnterEditMode: String = "编辑桌面布局" // 菜单栏进入桌面布局编辑模式条目文案
     static let keycapLetterH: String = "H" // 隐身快捷键物理键帽字母 H 展示文本
+    static let briefStartupDebounceNanos: UInt64 = 1_500_000_000 // 首轮感知信号落稳后触发 AI 简报的 1.5 秒去抖
+    static let briefPeriodicCheckIntervalNanos: UInt64 = 1_200_000_000_000 // 桌面可见时保鲜检查简报与日期的 20 分钟周期
+    static let briefWakeRefreshThresholdMs: Int64 = 900_000 // 短休眠唤醒后独立刷新简报的 15 分钟休眠阈值
+    static let briefSignificantChangeDebounceNanos: UInt64 = 30_000_000_000 // 重大上下文切换后触发 AI 简报的 30 秒去抖
+    static let briefMinRefreshIntervalMs: Int64 = 180_000 // 自动触发 AI 简报刷新之间的最短 3 分钟冷却间隔
+    static let autoPlanCooldownRetryBufferMs: Int64 = 1_000 // 自动排版冷却结束补算重试的 1 秒安全缓冲
 }
 
 /// 定义通用设置页新增启动、隐身隐私与多显示器布局分组的文案、图标及布局常量。

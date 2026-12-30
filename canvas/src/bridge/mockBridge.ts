@@ -9,6 +9,7 @@ import {
 } from "./constants";
 import { canvasLogger } from "./logger";
 import { createMockAssistantController } from "./mockAssistantOps";
+import { updateMockWidgetPlacement } from "./mockLayoutOps";
 import {
   archiveMockWidget,
   deleteMockWidget,
@@ -188,7 +189,9 @@ function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
     [BRIDGE_METHODS.WIDGET_SET_LOCKED]: (params) =>
       mutateMockWidget(snapshot, params.widgetId, params.locked),
     [BRIDGE_METHODS.WIDGET_UPDATE_PLACEMENT]: (params) =>
-      mutateMockWidget(snapshot, params.widgetId, params.locked, params.grid),
+      updateMockWidgetPlacement(snapshot, params.widgetId, params.grid, params.locked, (next) =>
+        emit(BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT, next),
+      ),
     [BRIDGE_METHODS.WIDGET_UPDATE_STATE]: (params) =>
       updateMockWidgetState(snapshot, params.widgetId, params.state),
     [BRIDGE_METHODS.WIDGET_ARCHIVE]: (params) => archiveMockWidget(snapshot, params.widgetId),

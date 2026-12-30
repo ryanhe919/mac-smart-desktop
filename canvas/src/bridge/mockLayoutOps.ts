@@ -1,7 +1,13 @@
-// 实现 Mock Bridge 的 4-4-4 黄金 Bento 布局美化重排与四阶段可视化审校进度模拟逻辑。
-import { areGridRectsEqual, doGridRectsOverlap, findNearestFreeRect } from "@layout/gridGeometry";
+// 实现 Mock Bridge 的 4-4-4 黄金 Bento 布局美化重排、局部轻推落位与四阶段审校进度模拟逻辑。
+import {
+  areGridRectsEqual,
+  doGridRectsOverlap,
+  findNearestFreeRect,
+  findNearestFreeRectAvoidingCenter,
+} from "@layout/gridGeometry";
 import {
   BRIDGE_CONSTANTS,
+  BRIDGE_ERROR_MESSAGES,
   BRIDGE_EVENT_TOPICS,
   MOCK_BENTO_TEMPLATE_SLOTS,
   MOCK_CORE_WIDGET_IDS,
@@ -9,10 +15,12 @@ import {
   MOCK_LAYOUT_BEAUTIFY_KEYWORDS,
   MOCK_LAYOUT_PRUNE_KEYWORDS,
 } from "./constants";
+import { BridgeRpcError } from "./nativeBridge";
 import type {
   GridConfig,
   GridRect,
   PlannerStatusPayload,
+  SizeHint,
   StateSnapshot,
   TimestampMs,
   WidgetInstance,
@@ -230,4 +238,111 @@ export function executeMockLayoutBeautify(
     widgetId: BRIDGE_CONSTANTS.LAYOUT_PLAN_WIDGET_ID,
     snapshot: structuredClone(snapshot),
   };
+}
+
+/** 校验网格坐标与宽高是否完全位于画布网格合法边界内。 */
+function isValidGridPlacement(rect: GridRect, grid: GridConfig): boolean {
+  return (
+    Number.isInteger(rect.x) &&
+    Number.isInteger(rect.y) &&
+    Number.isInteger(rect.w) &&
+    Number.isInteger(rect.h) &&
+    rect.x >= 0 &&
+    rect.y >= 0 &&
+    rect.w >= BRIDGE_CONSTANTS.MIN_GRID_SPAN &&
+    rect.h >= BRIDGE_CONSTANTS.MIN_GRID_SPAN &&
+    rect.x + rect.w <= grid.columns &&
+    rect.y + rect.h <= grid.rows
+  );
+}
+
+/** 按网格面积推断与原生排版器一致的标准语义尺寸档位。 */
+function resolvePlacementSizeHint(rect: GridRect): SizeHint {
+  const area = rect.w * rect.h;
+  const smallMaxArea = BRIDGE_CONSTANTS.SIZE_S_GRID_W * BRIDGE_CONSTANTS.SIZE_S_GRID_H;
+  if (area <= smallMaxArea) {
+    return "S";
+  }
+  const mediumMaxArea = BRIDGE_CONSTANTS.SIZE_M_GRID_W * BRIDGE_CONSTANTS.SIZE_M_GRID_H;
+  if (area <= mediumMaxArea) {
+    return "M";
+  }
+  return "L";
+}
+
+/** 为与目标新落位发生碰撞的未锁定邻居依次求解避开中央呼吸区的局部轻推新坐标。 */
+function solveUnlockedNeighborReflow(
+  desiredGrid: GridRect,
+  others: readonly WidgetInstance[],
+  grid: GridConfig,
+): Map<string, GridRect> {
+  const colliding = others
+    .filter((item) => !item.locked && doGridRectsOverlap(desiredGrid, item.grid))
+    .sort(
+      (a, b) => a.grid.y - b.grid.y || a.grid.x - b.grid.x || b.priorityScore - a.priorityScore,
+    );
+  const stationary = others.filter(
+    (item) => item.locked || !doGridRectsOverlap(desiredGrid, item.grid),
+  );
+  const occupied: GridRect[] = [desiredGrid, ...stationary.map((item) => item.grid)];
+  const relocated = new Map<string, GridRect>();
+  for (const neighbor of colliding) {
+    const nextRect = findNearestFreeRectAvoidingCenter(
+      neighbor.grid.x,
+      neighbor.grid.y,
+      neighbor.grid.w,
+      neighbor.grid.h,
+      grid,
+      occupied,
+    );
+    if (nextRect === null) {
+      throw new BridgeRpcError("LAYOUT_NO_SPACE", BRIDGE_ERROR_MESSAGES.LAYOUT_NO_SPACE);
+    }
+    relocated.set(neighbor.id, nextRect);
+    occupied.push(nextRect);
+  }
+  return relocated;
+}
+
+/** 在 Mock 快照内执行锚点安全局部轻推落位更新，并在发生邻居位移时同步推送全量快照。 */
+export function updateMockWidgetPlacement(
+  snapshot: StateSnapshot,
+  widgetId: string,
+  grid: GridRect,
+  locked: boolean,
+  emitSnapshot: (nextSnapshot: StateSnapshot) => void,
+): { widget: WidgetInstance } {
+  if (!isValidGridPlacement(grid, snapshot.grid)) {
+    throw new BridgeRpcError("INVALID_PARAMS", BRIDGE_ERROR_MESSAGES.INVALID_GRID_PLACEMENT);
+  }
+  const target = snapshot.widgets.find((item) => item.id === widgetId);
+  if (target === undefined) {
+    throw new BridgeRpcError("WIDGET_NOT_FOUND", BRIDGE_ERROR_MESSAGES.WIDGET_NOT_FOUND);
+  }
+  const others = snapshot.widgets.filter((item) => item.id !== widgetId);
+  if (others.some((item) => item.locked && doGridRectsOverlap(grid, item.grid))) {
+    throw new BridgeRpcError("LAYOUT_NO_SPACE", BRIDGE_ERROR_MESSAGES.LAYOUT_NO_SPACE);
+  }
+  const relocated = solveUnlockedNeighborReflow(grid, others, snapshot.grid);
+  const now = Date.now();
+  target.grid = structuredClone(grid);
+  target.locked = locked;
+  target.sizeHint = resolvePlacementSizeHint(grid);
+  target.version += 1;
+  target.updatedAt = now;
+  target.lastInteractedAt = now;
+  for (const widget of snapshot.widgets) {
+    const nextRect = relocated.get(widget.id);
+    if (nextRect !== undefined) {
+      widget.grid = nextRect;
+      widget.sizeHint = resolvePlacementSizeHint(nextRect);
+      widget.version += 1;
+      widget.updatedAt = now;
+    }
+  }
+  snapshot.generatedAt = now;
+  if (relocated.size > 0) {
+    emitSnapshot(snapshot);
+  }
+  return { widget: structuredClone(target) };
 }

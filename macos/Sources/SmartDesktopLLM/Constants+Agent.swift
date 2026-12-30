@@ -11,6 +11,17 @@ public extension LLMConstants {
     static let agentMaxPromptSummaryChars: Int = 80 // 注入桌面索引的单组件提示词摘要最大字符数
     static let agentMaxDetailHTMLChars: Int = 4000 // 单组件详情返回沙箱源码的最大截断字符数
     static let agentMaxToolResultChars: Int = 3500 // 注入下一推理步的单条工具结果最大字符数
+    static let briefMaxFreshProjects: Int = 3 // 上下文简报提示词最多纳入的新鲜活跃项目条数
+    static let briefMaxFreshPorts: Int = 4 // 上下文简报提示词最多纳入的本机监听端口条数
+    static let briefMaxFreshInbox: Int = 3 // 上下文简报提示词最多纳入的 24 小时内收件条数
+    static let briefMaxFreshChromeTabs: Int = 4 // 上下文简报提示词最多纳入的 24 小时内浏览器标签条数
+    static let briefTimeOfDayFormat: String = "HH:mm" // 注入简报提示词的当前时分格式模板
+    static let briefJustNowThresholdMs: Int64 = 60_000 // 相对时间年龄显示为刚刚的毫秒上限
+    static let briefOneHourMs: Int64 = 3_600_000 // 相对时间年龄从分钟切至小时的毫秒分界
+    static let briefTwoDaysMs: Int64 = 172_800_000 // 相对时间年龄显示为昨天的毫秒上限
+    static let agentMaxContextProjects: Int = 3 // 注入对话助手桌面总览的 Top 新鲜活跃项目上限
+    static let agentMaxContextPorts: Int = 4 // 注入对话助手桌面总览的活跃开发端口上限
+    static let agentMaxContextInbox: Int = 3 // 注入对话助手桌面总览的近 24 小时收件条目上限
     static let agentTurnIdPrefix: String = "turn-" // 对话轮次唯一标识前缀
     static let agentTurnIdHexLength: Int = 12 // 对话轮次标识截取的随机十六进制长度
     static let agentCallIdPrefix: String = "c" // 模型省略 callId 时的确定性回退前缀
@@ -136,6 +147,11 @@ public extension LLMConstants {
     or replace the desktop wallpaper), call generate_and_apply_wallpaper with a clean English visual prompt \
     (open center, no text/logos/watermarks).
     6) Never invent widget IDs; use only IDs from the provided desktop index or tool results.
+    7) When the user only asks to modify, beautify, edit, move, or resize a single widget, ONLY call \
+    beautify_or_edit_widget or move_resize_widgets (both tools automatically perform safe local reflow to \
+    gently nudge colliding unlocked neighbors while keeping all other widgets untouched). NEVER call \
+    arrange_desktop_layout to rearrange the entire desktop unless the user explicitly asks to organize, \
+    tidy, or rearrange the whole desktop layout.
     """ // 对话式桌面 Agent 结构化 ReAct 步进编排统一系统提示词
 
     static let agentStepDecisionJSONSchema: String = """

@@ -16,7 +16,7 @@ import {
 } from "@features/prompt-bar/PromptStatusPill";
 import { PROMPT_BAR_CONSTANTS } from "@features/prompt-bar/constants";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
-import { computeSizePresetGrid } from "@layout/gridGeometry";
+import { areGridRectsEqual, computeSizePresetGrid } from "@layout/gridGeometry";
 import { useAnimatedPresence, useAnimatedSnapshot } from "@layout/useAnimatedPresence";
 import type { DesktopStateHandle } from "@store/useDesktopState";
 import { type WidgetMenuItem, resolveActiveSizeTier } from "@widgets/core/BaseWidgetTemplate";
@@ -264,11 +264,11 @@ export function ActiveWidgetContextMenu(props: ActiveWidgetContextMenuProps) {
   );
   const handleSelectSize = (size: SizeHint): void => {
     const others = snapshot.widgets.filter((item) => item.id !== widget.id);
-    props.onCommitPlacement(
-      widget.id,
-      computeSizePresetGrid(widget, SIZE_PRESET_GRID[size], snapshot.grid, others),
-      true,
-    );
+    const nextGrid = computeSizePresetGrid(widget, SIZE_PRESET_GRID[size], snapshot.grid, others);
+    if (areGridRectsEqual(nextGrid, widget.grid)) {
+      return;
+    }
+    props.onCommitPlacement(widget.id, nextGrid, widget.locked);
   };
 
   return (

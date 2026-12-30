@@ -81,7 +81,7 @@ public enum ProjectGitParser {
         return GitLogSummary(lastCommitAtMs: timestampMs, lastCommitMsg: message)
     }
 
-    /// 结合最近活跃与提交时间指数衰减以及未提交与未推送加权计算归一化项目热度分。
+    /// 结合最近活跃与提交时间指数衰减以及带时间衰减的未提交与未推送加权计算归一化项目热度分。
     public static func computeHeatScore(
         lastActiveAtMs: Int64,
         lastCommitAtMs: Int64?,
@@ -92,15 +92,77 @@ public enum ProjectGitParser {
         let latestMs = max(lastActiveAtMs, lastCommitAtMs ?? 0)
         let ageHours = max(0.0, Double(max(0, nowMs - latestMs)) / CollectorsConstants.millisecondsPerHour)
         let decay = pow(0.5, ageHours / CollectorsConstants.heatHalfLifeHours)
+        let changeDecay = pow(0.5, ageHours / CollectorsConstants.heatChangeHalfLifeHours)
         var raw = decay * CollectorsConstants.heatBaseWeight
         if dirtyCount > 0 {
-            raw += CollectorsConstants.heatDirtyBonus
+            raw += CollectorsConstants.heatDirtyBonus * changeDecay
         }
         if aheadCount > 0 {
-            raw += CollectorsConstants.heatAheadBonus
+            raw += CollectorsConstants.heatAheadBonus * changeDecay
         }
         let clamped = min(CollectorsConstants.heatMaxScore, max(CollectorsConstants.heatMinScore, raw))
         return (clamped * CollectorsConstants.heatRoundingScale).rounded() / CollectorsConstants.heatRoundingScale
+    }
+
+    /// 从 git status --porcelain=v2 输出提取最多 limit 条工作区脏文件相对路径用于采样真实 mtime。
+    public static func extractDirtyRelativePaths(
+        from output: String,
+        limit: Int = CollectorsConstants.maxDirtyFilesToStat
+    ) -> [String] {
+        guard limit > 0 else {
+            return []
+        }
+        var paths: [String] = []
+        var seen: Set<String> = []
+        for rawLine in output.split(whereSeparator: \.isNewline) {
+            let line = String(rawLine)
+            guard let relativePath = extractDirtyPath(from: line),
+                  !relativePath.isEmpty,
+                  seen.insert(relativePath).inserted else {
+                continue
+            }
+            paths.append(relativePath)
+            if paths.count >= limit {
+                break
+            }
+        }
+        return paths
+    }
+
+    /// 从单行 porcelain v2 脏文件条目中解析目标相对路径。
+    private static func extractDirtyPath(from line: String) -> String? {
+        if line.hasPrefix("? ") {
+            return String(line.dropFirst(2))
+        }
+        if line.hasPrefix("1 ") {
+            return suffixAfterSpaces(line, count: CollectorsConstants.gitPorcelainRegularSpaceCount)
+        }
+        if line.hasPrefix("2 ") {
+            guard let tail = suffixAfterSpaces(line, count: CollectorsConstants.gitPorcelainRenameSpaceCount) else {
+                return nil
+            }
+            return tail.split(separator: "\t", maxSplits: 1).first.map(String.init)
+        }
+        if line.hasPrefix("u ") {
+            return suffixAfterSpaces(line, count: CollectorsConstants.gitPorcelainUnmergedSpaceCount)
+        }
+        return nil
+    }
+
+    /// 返回字符串跳过指定数量单个空格分隔字段后的尾部路径文本。
+    private static func suffixAfterSpaces(_ text: String, count: Int) -> String? {
+        var remaining = count
+        var index = text.startIndex
+        while index < text.endIndex, remaining > 0 {
+            if text[index] == " " {
+                remaining -= 1
+            }
+            index = text.index(after: index)
+        }
+        guard remaining == 0, index < text.endIndex else {
+            return nil
+        }
+        return String(text[index...])
     }
 
     /// 基于规范化项目根目录路径计算跨运行稳定的 64 位 FNV-1a 项目唯一标识。

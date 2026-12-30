@@ -69,7 +69,10 @@ public struct LayoutSolver: Sendable {
             markOccupied(lockedWidget.grid, on: &occupied, grid: grid)
         }
         let totalBudget = Int(Double(grid.columns * grid.rows) * grid.maxCoverageRatio)
-        let remainingBudget = max(0, totalBudget - countOccupied(occupied))
+        let existingActiveArea = widgets
+            .filter { $0.status == .active && previouslyActiveIds.contains($0.id) }
+            .reduce(0) { $0 + $1.grid.w * $1.grid.h }
+        let effectiveBudget = max(totalBudget, existingActiveArea)
         let preferences = Self.makePreferenceMatrix(grid: grid)
         let unlockedCandidates = sortCandidates(
             widgets.filter { $0.status == .active && !$0.locked },
@@ -81,8 +84,10 @@ public struct LayoutSolver: Sendable {
             unlockedCandidates,
             lockedActive: lockedActive,
             preArchived: preArchived,
+            previouslyActiveIds: previouslyActiveIds,
             grid: grid,
-            remainingBudget: remainingBudget,
+            totalBudget: totalBudget,
+            effectiveBudget: effectiveBudget,
             preferences: preferences,
             occupied: &occupied
         )
@@ -145,18 +150,21 @@ public struct LayoutSolver: Sendable {
         _ candidates: [WidgetInstance],
         lockedActive: [WidgetInstance],
         preArchived: [WidgetInstance],
+        previouslyActiveIds: Set<String>,
         grid: GridConfig,
-        remainingBudget: Int,
+        totalBudget: Int,
+        effectiveBudget: Int,
         preferences: [[Double]],
         occupied: inout [[Bool]]
     ) -> LayoutPlan {
-        var budgetLeft = remainingBudget
+        var usedArea = countOccupied(occupied)
         var active = lockedActive
         var archived = preArchived
         var overflowCount = 0
         for candidate in candidates {
             let area = candidate.grid.w * candidate.grid.h
-            guard area <= budgetLeft else {
+            let allowedBudget = previouslyActiveIds.contains(candidate.id) ? effectiveBudget : totalBudget
+            guard usedArea + area <= allowedBudget else {
                 archived.append(asArchived(candidate))
                 overflowCount += 1
                 continue
@@ -173,7 +181,7 @@ public struct LayoutSolver: Sendable {
                 var placed = candidate
                 placed.grid = placedRect
                 markOccupied(placedRect, on: &occupied, grid: grid)
-                budgetLeft -= area
+                usedArea += area
                 active.append(placed)
             } else {
                 archived.append(asArchived(candidate))

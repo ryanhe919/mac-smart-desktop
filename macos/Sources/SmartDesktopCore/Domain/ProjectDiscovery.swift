@@ -3,12 +3,16 @@ import Foundation
 
 /// 轻量发现工作区近期活跃本地项目并解析 Git 当前分支名。
 public enum ProjectDiscovery {
-    /// 返回当前用户主目录下的默认本地项目工作区路径。
+    /// 按常见代码目录候选顺序探测并返回当前用户首个真实存在的工作区根目录。
     public static func defaultWorkspaceRoot() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-            CoreConstants.defaultProjectsRelativePath,
-            isDirectory: true
-        )
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        for relativePath in CoreConstants.defaultWorkspaceCandidatePaths {
+            let candidate = home.appendingPathComponent(relativePath, isDirectory: true)
+            if isExistingDirectory(at: candidate) {
+                return candidate
+            }
+        }
+        return home.appendingPathComponent(CoreConstants.defaultProjectsRelativePath, isDirectory: true)
     }
 
     /// 扫描工作区子目录返回按修改时间倒序排列的项目信号，目录缺失或为空时回退至种子项目。

@@ -1,4 +1,4 @@
-// 提供无子进程依赖的 lsof 监听端口、进程目录解析与开发框架推断纯函数。
+// 提供无子进程依赖的 lsof 与 ps 解析、系统噪声过滤、开发框架推断与项目归属纯函数。
 import Foundation
 import SmartDesktopCore
 
@@ -16,7 +16,7 @@ public struct ListeningSocketRecord: Sendable, Equatable {
     }
 }
 
-/// 收口 lsof 机器输出解析、常见开发框架识别与项目目录归属匹配的纯函数集合。
+/// 收口 lsof 与 ps 机器输出解析、噪声进程过滤、开发框架识别与项目归属匹配的纯函数集合。
 public enum DevPortParser {
     /// 解析 lsof -iTCP -sTCP:LISTEN -P -n -F pcn 标准输出并按端口号去重排序。
     public static func parseListeningSocketsOutput(_ output: String) -> [ListeningSocketRecord] {
@@ -65,10 +65,48 @@ public enum DevPortParser {
         return cwdByPid
     }
 
-    /// 结合进程名、监听端口与工作目录路径推断常见本地开发服务框架名称。
-    public static func inferFramework(processName: String, port: Int, cwd: String?) -> String? {
+    /// 解析 /bin/ps -o pid=,args= -p <pids> 输出构建进程号到完整命令行参数的映射表。
+    public static func parseProcessArgsOutput(_ output: String) -> [Int: String] {
+        var argsByPid: [Int: String] = [:]
+        for rawLine in output.split(whereSeparator: \.isNewline) {
+            let trimmed = String(rawLine).trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else {
+                continue
+            }
+            let parts = trimmed.split(maxSplits: 1, omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
+            guard parts.count == 2, let pid = Int(parts[0]) else {
+                continue
+            }
+            argsByPid[pid] = String(parts[1]).trimmingCharacters(in: .whitespaces)
+        }
+        return argsByPid
+    }
+
+    /// 判断给定进程名是否属于应过滤的 macOS 系统常驻或媒体后台噪声进程。
+    public static func isSystemNoiseProcess(_ processName: String) -> Bool {
+        let lower = processName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        return CollectorsConstants.systemNoiseProcessNames.contains(lower)
+    }
+
+    /// 判断给定进程名是否需要补充批量 ps 命令行参数以便精准识别具体开发框架。
+    public static func shouldInspectCommandArgs(processName: String) -> Bool {
+        let lower = processName.lowercased()
+        return containsAny(lower, keywords: CollectorsConstants.genericArgInspectProcessKeywords)
+    }
+
+    /// 结合进程名、命令行参数、监听端口与工作目录路径精准推断常见本地开发服务框架名称。
+    public static func inferFramework(
+        processName: String,
+        port: Int,
+        cwd: String?,
+        commandArgs: String? = nil
+    ) -> String? {
         let lowerProcess = processName.lowercased()
         let lowerCwd = (cwd ?? "").lowercased()
+        let lowerArgs = (commandArgs ?? "").lowercased()
+        if let fromArgs = inferFrameworkFromArgs(lowerArgs) {
+            return fromArgs
+        }
         if lowerProcess.contains("ollama") || port == CollectorsConstants.ollamaDefaultPort {
             return CollectorsConstants.frameworkNameOllama
         }
@@ -89,6 +127,29 @@ public enum DevPortParser {
         return inferLanguageRuntime(lowerProcess: lowerProcess)
     }
 
+    /// 按关联项目优先、已识别开发框架其次、端口号升序的规则排序并截断监听端口列表。
+    public static func prioritizeAndLimit(
+        _ items: [DevPortSignalItem],
+        maxCount: Int = CollectorsConstants.maxDevPortsCount
+    ) -> [DevPortSignalItem] {
+        items
+            .sorted { lhs, rhs in
+                let leftLinked = lhs.projectId != nil
+                let rightLinked = rhs.projectId != nil
+                if leftLinked != rightLinked {
+                    return leftLinked
+                }
+                let leftHasFramework = lhs.framework != nil
+                let rightHasFramework = rhs.framework != nil
+                if leftHasFramework != rightHasFramework {
+                    return leftHasFramework
+                }
+                return lhs.port < rhs.port
+            }
+            .prefix(max(0, maxCount))
+            .map(\.self)
+    }
+
     /// 按最长项目根目录前缀匹配给定进程工作目录归属的代码项目。
     public static func matchProject(cwd: String?, projects: [ProjectSignalItem]) -> ProjectSignalItem? {
         guard let cwd, !cwd.isEmpty else {
@@ -101,6 +162,52 @@ public enum DevPortParser {
                 return normalizedCwd == root || normalizedCwd.hasPrefix(root + "/")
             }
             .max { $0.rootPath.count < $1.rootPath.count }
+    }
+
+    /// 从完整命令行参数中按特异性顺序识别主流前后端与工具链开发框架。
+    private static func inferFrameworkFromArgs(_ lowerArgs: String) -> String? {
+        guard !lowerArgs.isEmpty else {
+            return nil
+        }
+        if lowerArgs.contains("storybook") {
+            return CollectorsConstants.frameworkNameStorybook
+        }
+        if lowerArgs.contains("astro") {
+            return CollectorsConstants.frameworkNameAstro
+        }
+        if lowerArgs.contains("nuxt") || lowerArgs.contains("nuxi") {
+            return CollectorsConstants.frameworkNameNuxt
+        }
+        if lowerArgs.contains("next-server") || lowerArgs.contains("next dev") || lowerArgs.contains("/.bin/next") {
+            return CollectorsConstants.frameworkNameNextJS
+        }
+        if lowerArgs.contains("vite") {
+            return CollectorsConstants.frameworkNameVite
+        }
+        return inferBackendFrameworkFromArgs(lowerArgs)
+    }
+
+    /// 从命令行参数中识别 Python、Ruby 与 Rust 后端开发服务框架。
+    private static func inferBackendFrameworkFromArgs(_ lowerArgs: String) -> String? {
+        if lowerArgs.contains("fastapi") {
+            return CollectorsConstants.frameworkNameFastAPI
+        }
+        if lowerArgs.contains("uvicorn") {
+            return CollectorsConstants.frameworkNameUvicorn
+        }
+        if lowerArgs.contains("manage.py") || lowerArgs.contains("django") {
+            return CollectorsConstants.frameworkNameDjango
+        }
+        if lowerArgs.contains("flask") {
+            return CollectorsConstants.frameworkNameFlask
+        }
+        if lowerArgs.contains("rails") || lowerArgs.contains("puma") {
+            return CollectorsConstants.frameworkNameRails
+        }
+        if lowerArgs.contains("cargo") {
+            return CollectorsConstants.frameworkNameCargo
+        }
+        return nil
     }
 
     /// 从 lsof 地址字段提取末尾有效 TCP 监听端口号。
@@ -126,6 +233,9 @@ public enum DevPortParser {
         }
         if containsAny(lowerProcess, keywords: CollectorsConstants.swiftProcessKeywords) {
             return CollectorsConstants.frameworkNameSwift
+        }
+        if lowerProcess.contains("cargo") {
+            return CollectorsConstants.frameworkNameCargo
         }
         if CollectorsConstants.goProcessKeywords.contains(lowerProcess) || lowerProcess.hasPrefix("go-") {
             return CollectorsConstants.frameworkNameGo

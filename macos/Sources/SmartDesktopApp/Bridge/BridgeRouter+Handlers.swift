@@ -158,16 +158,30 @@ extension BridgeRouter {
         return response
     }
 
-    /// 处理 widget.updatePlacement 请求并回写组件网格位置与锁定状态。
+    /// 处理 widget.updatePlacement 请求，若有邻居因局部重排让位则同步推送最新全量状态快照。
     private func handleUpdatePlacement(_ request: BridgeRequest) throws -> BridgeResponse {
         let params: WidgetUpdatePlacementParams = try decodeRequiredParams(request.params)
         try validateWidgetId(params.widgetId)
+        let beforeOtherRects = Dictionary(
+            uniqueKeysWithValues: store.currentSnapshot().widgets
+                .filter { $0.id != params.widgetId }
+                .map { ($0.id, $0.grid) }
+        )
         let updated = try store.updatePlacement(
             widgetId: params.widgetId,
             grid: params.grid,
             locked: params.locked
         )
+        let afterSnapshot = store.currentSnapshot()
+        let afterOtherRects = Dictionary(
+            uniqueKeysWithValues: afterSnapshot.widgets
+                .filter { $0.id != params.widgetId }
+                .map { ($0.id, $0.grid) }
+        )
         let response = try BridgeResponse.success(id: request.id, payload: WidgetMutationResult(widget: updated))
+        if afterOtherRects != beforeOtherRects {
+            pushStateSnapshot(afterSnapshot)
+        }
         performHapticFeedback(.alignment)
         return response
     }

@@ -7,6 +7,7 @@ import { SCHEMA_WIDGET_CONSTANTS, WORKSTREAM_DOT_CLASSES } from "./constants";
 export interface ContextBriefSummaryLeadProps {
   summary: string;
   generatedAt: TimestampMs;
+  nowMs: TimestampMs;
   workstreamCount: number;
   isAiFocused: boolean;
   isLarge: boolean;
@@ -40,12 +41,8 @@ export interface WorkstreamChipGridProps {
   onSelectAction: (action: SafeAction) => void;
 }
 
-/** 将上下文简报毫秒时间戳格式化为两位小时与分钟组成的固定 HH:mm 时刻文案。 */
-function formatBriefTimestamp(timestampMs: TimestampMs): string {
-  const date = new Date(timestampMs);
-  if (Number.isNaN(date.getTime())) {
-    return SCHEMA_WIDGET_CONSTANTS.BRIEF_TIME_FALLBACK;
-  }
+/** 将有效日期对象格式化为两位小时与分钟组成的固定 HH:mm 时刻文案。 */
+function formatHourMinute(date: Date): string {
   const hours = String(date.getHours()).padStart(
     SCHEMA_WIDGET_CONSTANTS.TIME_PAD_LENGTH,
     SCHEMA_WIDGET_CONSTANTS.TIME_PAD_CHAR,
@@ -55,6 +52,46 @@ function formatBriefTimestamp(timestampMs: TimestampMs): string {
     SCHEMA_WIDGET_CONSTANTS.TIME_PAD_CHAR,
   );
   return `${hours}:${minutes}`;
+}
+
+/** 计算两个本地日期对象之间相隔的自然日天数。 */
+function computeCalendarDayDiff(genDate: Date, nowDate: Date): number {
+  const genDayStart = new Date(
+    genDate.getFullYear(),
+    genDate.getMonth(),
+    genDate.getDate(),
+  ).getTime();
+  const nowDayStart = new Date(
+    nowDate.getFullYear(),
+    nowDate.getMonth(),
+    nowDate.getDate(),
+  ).getTime();
+  return Math.round((nowDayStart - genDayStart) / SCHEMA_WIDGET_CONSTANTS.MS_PER_DAY);
+}
+
+/** 结合当前系统时间将简报生成时间戳格式化为含新鲜度与跨日日期感知的元信息文案。 */
+export function formatBriefFreshnessLabel(generatedAt: TimestampMs, nowMs: TimestampMs): string {
+  const genDate = new Date(generatedAt);
+  if (Number.isNaN(genDate.getTime())) {
+    return `${SCHEMA_WIDGET_CONSTANTS.BRIEF_UPDATED_PREFIX} ${SCHEMA_WIDGET_CONSTANTS.BRIEF_TIME_FALLBACK}`;
+  }
+  const hhmm = formatHourMinute(genDate);
+  const nowDate = new Date(nowMs);
+  if (Number.isNaN(nowDate.getTime())) {
+    return `${SCHEMA_WIDGET_CONSTANTS.BRIEF_UPDATED_PREFIX} ${hhmm}`;
+  }
+  const dayDiff = computeCalendarDayDiff(genDate, nowDate);
+  if (dayDiff === 0) {
+    const isStale = nowMs - generatedAt >= SCHEMA_WIDGET_CONSTANTS.BRIEF_STALE_THRESHOLD_MS;
+    return isStale
+      ? `${SCHEMA_WIDGET_CONSTANTS.BRIEF_UPDATED_PREFIX} ${hhmm}${SCHEMA_WIDGET_CONSTANTS.PROJECT_BADGE_SEPARATOR}${SCHEMA_WIDGET_CONSTANTS.BRIEF_STALE_LABEL}`
+      : `${SCHEMA_WIDGET_CONSTANTS.BRIEF_UPDATED_PREFIX} ${hhmm}`;
+  }
+  if (dayDiff === SCHEMA_WIDGET_CONSTANTS.YESTERDAY_DAY_DIFF) {
+    return `${SCHEMA_WIDGET_CONSTANTS.BRIEF_YESTERDAY_PREFIX} ${hhmm}`;
+  }
+  const month = genDate.getMonth() + SCHEMA_WIDGET_CONSTANTS.MONTH_INDEX_OFFSET;
+  return `${month}${SCHEMA_WIDGET_CONSTANTS.BRIEF_DATE_SLASH}${genDate.getDate()} ${hhmm}`;
 }
 
 /** 根据主线索引解析对应的星云紫系发光圆点样式类名。 */
@@ -67,6 +104,7 @@ function resolveWorkstreamDotClass(index: number): string {
 export function ContextBriefSummaryLead({
   summary,
   generatedAt,
+  nowMs,
   workstreamCount,
   isAiFocused,
   isLarge,
@@ -86,9 +124,7 @@ export function ContextBriefSummaryLead({
         </p>
       </div>
       <div className="sd-brief-meta sd-mono-tabular">
-        <span>
-          {SCHEMA_WIDGET_CONSTANTS.BRIEF_UPDATED_PREFIX} {formatBriefTimestamp(generatedAt)}
-        </span>
+        <span>{formatBriefFreshnessLabel(generatedAt, nowMs)}</span>
         {workstreamCount > 0 ? (
           <>
             <span aria-hidden="true">{SCHEMA_WIDGET_CONSTANTS.BRIEF_META_DOT}</span>
@@ -184,7 +220,7 @@ export function WorkstreamChipGrid({
     <div className={chipsGridClass}>
       {workstreams.map((stream, index) => (
         <WorkstreamChip
-          key={stream.title}
+          key={`${stream.title}-${index}`}
           index={index}
           item={stream}
           dotClassName={resolveWorkstreamDotClass(index)}

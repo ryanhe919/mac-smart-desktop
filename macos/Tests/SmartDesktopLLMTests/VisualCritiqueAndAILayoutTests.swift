@@ -184,9 +184,8 @@ struct VisualCritiqueAndAILayoutTests {
         )
         let res1 = try await improveSvc.designLayout(requestId: "r-improve", prompt: LLMTestConstants.layoutFullRearrangePrompt, onStatus: { _ in })
         #expect(res1.snapshot.widgets.first { $0.id == M1SeedConstants.projectPodsId }?.grid == GridRect(x: 8, y: 0, w: 4, h: 3))
-        #expect(res1.snapshot.widgets.allSatisfy { !$0.locked })
         #expect(diagnostics.snapshot().visualReviews.last?.rounds == 2)
-        try assertUnlockedAndContentPreserved(lockedBefore, in: stateImproved)
+        try assertLockStateAndContentPreserved(lockedBefore, in: stateImproved)
 
         let stateMonotonic = try makeStateService()
         let regressProvider = TaskScriptedProvider(
@@ -256,7 +255,7 @@ struct VisualCritiqueAndAILayoutTests {
         #expect(noteAfter.grid == noteBefore.grid && noteAfter.locked)
     }
 
-    /// 验证七组件五十八格全锁桌面重排时突破六十五分限制并在首轮达标收敛同时统一置为未锁定。
+    /// 验证七组件五十八格全锁桌面重排时突破六十五分限制并在首轮达标收敛同时完整保留原锁定标记。
     @Test
     @MainActor
     func aiLayoutDesignServiceBreaksSixtyFiveCapAndConvergesRoundOneOnSevenLockedDesktop() async throws {
@@ -293,7 +292,8 @@ struct VisualCritiqueAndAILayoutTests {
         #expect(review.overallScore >= CoreConstants.aestheticPassThreshold)
         #expect(provider.requests().filter { $0.taskKind == .layoutPlan }.count == 1)
         #expect(result.snapshot.widgets.count == LLMTestConstants.sevenLockedWidgetCount)
-        #expect(result.snapshot.widgets.allSatisfy { !$0.locked })
+        let allStillLocked = result.snapshot.widgets.allSatisfy(\.locked)
+        #expect(allStillLocked)
         #expect(result.snapshot.widgets.first { $0.id == LLMTestConstants.sevenLockedSecondLeftId }?.grid == GridRect(x: 0, y: 3, w: 4, h: 2))
         #expect(result.snapshot.widgets.first { $0.id == LLMTestConstants.sevenLockedSecondRightId }?.grid == GridRect(x: 8, y: 3, w: 4, h: 2))
         #expect(collector.events.last?.state == .ready)
@@ -413,16 +413,16 @@ struct VisualCritiqueAndAILayoutTests {
         )
     }
 
-    /// 断言全桌重排后所有原锁定组件均解除锁定且私有状态与用户提示词保持完整不变。
+    /// 断言全桌重排后所有原锁定组件均保留原锁定状态且私有状态与用户提示词保持完整不变。
     @MainActor
-    private func assertUnlockedAndContentPreserved(
+    private func assertLockStateAndContentPreserved(
         _ expected: [String: (Bool, [String: JSONValue], String?)],
         in service: DesktopStateService
     ) throws {
         #expect(!expected.isEmpty)
         for (id, meta) in expected {
             let current = try #require(service.widget(id: id))
-            #expect(current.locked == false)
+            #expect(current.locked == meta.0)
             #expect(current.state == meta.1)
             #expect(current.userPrompt == meta.2)
         }

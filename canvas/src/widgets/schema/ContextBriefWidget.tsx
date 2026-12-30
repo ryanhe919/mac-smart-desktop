@@ -128,18 +128,20 @@ export class ContextBriefWidget extends BaseWidgetTemplate {
     }
     const isLarge = context.widget.grid.h >= SCHEMA_WIDGET_CONSTANTS.LARGE_GRID_HEIGHT_THRESHOLD;
     const chipLimit = resolveBriefChipLimit(context.widget.spec.config.maxWorkstreams, isLarge);
+    const visibleWorkstreams = brief.workstreams.slice(0, chipLimit);
 
     return (
       <div className="flex h-full min-h-0 flex-col justify-between">
         <ContextBriefSummaryLead
           summary={brief.summary}
           generatedAt={brief.generatedAt}
-          workstreamCount={brief.workstreams.length}
+          nowMs={context.signals["system.time"].now}
+          workstreamCount={visibleWorkstreams.length}
           isAiFocused={brief.sourceMode !== "rule"}
           isLarge={isLarge}
         />
         <WorkstreamChipGrid
-          workstreams={brief.workstreams.slice(0, chipLimit)}
+          workstreams={visibleWorkstreams}
           resolveAction={(stream) =>
             buildWorkstreamPrimaryAction(resolveWorkstreamTarget(stream, context.signals))
           }

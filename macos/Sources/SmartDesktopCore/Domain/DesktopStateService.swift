@@ -12,6 +12,7 @@ public final class DesktopStateService: SnapshotStoring {
     public let preferencesRepository: PreferencesRepository
     public let layoutSolver: LayoutSolver
     public let briefBuilder: RuleContextBriefBuilder
+    public let workContextTracker: WorkContextTracker
 
     let clock: any ClockProtocol
     let timeZoneProvider: @Sendable () -> TimeZone
@@ -20,6 +21,7 @@ public final class DesktopStateService: SnapshotStoring {
     var preferences: UserPreferences
     var activeITermPaths: Set<String> = []
     var linkedUrlsByProjectId: [String: [String]] = [:]
+    var lastActivityPruneAtMs: Int64 = 0
 
     /// 从指定 SQLite 数据库加载或首次种入五个默认组件并初始化权威桌面状态服务。
     public init(
@@ -39,6 +41,7 @@ public final class DesktopStateService: SnapshotStoring {
         preferencesRepository = PreferencesRepository(database: database)
         self.layoutSolver = layoutSolver
         self.briefBuilder = briefBuilder
+        workContextTracker = WorkContextTracker()
         self.clock = clock
         self.timeZoneProvider = timeZoneProvider
 
@@ -64,6 +67,7 @@ public final class DesktopStateService: SnapshotStoring {
                 .filter { !$0.linkedUrls.isEmpty }
                 .map { ($0.id, Array($0.linkedUrls.prefix(CoreConstants.maxProjectLinkedUrls))) }
         )
+        lastActivityPruneAtMs = timestampMs
         _ = pruneExpiredActivities()
     }
 
@@ -116,26 +120,43 @@ public final class DesktopStateService: SnapshotStoring {
         return updated
     }
 
-    /// 校验网格边界后更新活跃小组件坐标与锁定状态并立即写库。
+    /// 借助锚点安全局部重排更新目标组件网格坐标与锁定状态，原子保存被轻推邻居并返回最新实例。
     public func updatePlacement(widgetId: String, grid: GridRect, locked: Bool) throws -> WidgetInstance {
-        guard grid.x + grid.w <= snapshot.grid.columns,
-              grid.y + grid.h <= snapshot.grid.rows else {
-            throw SmartDesktopError.invalidParams("Grid placement exceeds canvas grid boundaries")
-        }
-        guard let index = snapshot.widgets.firstIndex(where: { $0.id == widgetId }) else {
+        guard snapshot.widgets.contains(where: { $0.id == widgetId }) else {
             throw SmartDesktopError.widgetNotFound("Widget '\(widgetId)' not found")
         }
         let timestampMs = clock.nowTimestampMs()
-        var updated = snapshot.widgets[index]
-        updated.grid = grid
-        updated.locked = locked
-        updated.updatedAt = timestampMs
-        updated.lastInteractedAt = timestampMs
-        updated.version += 1
-        try widgetRepository.upsert(updated)
-        snapshot.widgets[index] = updated
+        let reflow = try layoutSolver.resolvePlacementWithLocalReflow(
+            targetPlacements: [widgetId: grid],
+            activeWidgets: snapshot.widgets,
+            grid: snapshot.grid,
+            allowMovingLocked: true,
+            updatedAtMs: timestampMs,
+            minDimension: 1
+        )
+        var updatedWidgets = reflow.updated
+        guard let targetIndex = updatedWidgets.firstIndex(where: { $0.id == widgetId }) else {
+            throw SmartDesktopError.widgetNotFound("Widget '\(widgetId)' not found")
+        }
+        let original = snapshot.widgets.first { $0.id == widgetId }
+        var target = updatedWidgets[targetIndex]
+        if target.locked != locked || target.grid == original?.grid {
+            target.locked = locked
+            target.sizeHint = LayoutSolver.inferredSizeHint(for: target.grid)
+            target.updatedAt = timestampMs
+            target.lastInteractedAt = timestampMs
+            if target.version == original?.version {
+                target.version += 1
+            }
+            updatedWidgets[targetIndex] = target
+        }
+        let persistedChanges = collectChangedWidgets(before: snapshot.widgets, after: updatedWidgets)
+        if !persistedChanges.isEmpty {
+            try widgetRepository.upsertBatch(persistedChanges)
+        }
+        snapshot.widgets = updatedWidgets
         snapshot.generatedAt = timestampMs
-        return updated
+        return target
     }
 
     /// 校验存储权限后更新指定小组件私有 JSON 状态并立即写库。
@@ -271,5 +292,11 @@ public final class DesktopStateService: SnapshotStoring {
             snapshot.archivedWidgets.insert(item, at: 0)
         }
         snapshot.generatedAt = timestampMs
+    }
+
+    /// 比较变更前后活跃组件列表并提取所有发生坐标、锁态或版本差异的待落盘实例。
+    func collectChangedWidgets(before: [WidgetInstance], after: [WidgetInstance]) -> [WidgetInstance] {
+        let beforeById = Dictionary(uniqueKeysWithValues: before.map { ($0.id, $0) })
+        return after.filter { beforeById[$0.id] != $0 }
     }
 }

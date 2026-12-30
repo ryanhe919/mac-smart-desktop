@@ -99,7 +99,7 @@ extension LayoutSolver {
         return (updated, changed)
     }
 
-    /// 按锁定权限规则应用 AI 目标坐标，且凡由 AI 放置的组件统一置为未锁定状态。
+    /// 按锁定权限规则应用 AI 目标坐标并完整保留原有锁定标记与同步尺寸档位。
     private static func resolveUpdatedWidget(
         _ widget: WidgetInstance,
         placements: [String: GridRect],
@@ -109,17 +109,12 @@ extension LayoutSolver {
         if widget.locked, !allowMovingLocked {
             return widget
         }
-        guard let targetRect = placements[widget.id] else {
-            return widget
-        }
-        let shouldUnlock = widget.locked
-        guard targetRect != widget.grid || shouldUnlock else {
+        guard let targetRect = placements[widget.id], targetRect != widget.grid else {
             return widget
         }
         var updated = widget
         updated.grid = targetRect
         updated.sizeHint = inferredSizeHint(for: targetRect)
-        updated.locked = false
         updated.updatedAt = updatedAtMs
         updated.version += 1
         return updated

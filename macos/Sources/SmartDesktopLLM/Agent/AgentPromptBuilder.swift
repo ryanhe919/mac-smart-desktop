@@ -11,7 +11,7 @@ public struct AgentPromptBuilder: Sendable {
         self.redactor = redactor
     }
 
-    /// 构建包含系统规则、当前桌面精简表、对话历史、本轮观测与可选瞬时截图的推理请求。
+    /// 构建包含系统规则、当前桌面精简表、脱敏工作区上下文、对话历史、本轮观测与可选瞬时截图的推理请求。
     public func buildStepRequest(
         snapshot: StateSnapshot,
         params: AssistantSendMessageParams,
@@ -21,13 +21,15 @@ public struct AgentPromptBuilder: Sendable {
         stepObservations: [String],
         stepIndex: Int,
         attachments: [LLMImageAttachment],
-        autoReplaceWallpaper: Bool = true
+        autoReplaceWallpaper: Bool = true,
+        workContextDescription: String? = nil
     ) -> LLMRequest {
         var sections: [String] = [
             buildDesktopOverviewSection(
                 snapshot: snapshot,
                 focusedWidgetId: params.focusedWidgetId,
-                autoReplaceWallpaper: autoReplaceWallpaper
+                autoReplaceWallpaper: autoReplaceWallpaper,
+                workContextDescription: workContextDescription
             ),
         ]
         if let pendingSection = buildPendingConfirmationSection(
@@ -64,11 +66,12 @@ public struct AgentPromptBuilder: Sendable {
         )
     }
 
-    /// 构造包含网格预算、主题壁纸状态、聚焦组件、活跃组件精简表与抽屉索引的脱敏桌面全貌段落。
+    /// 构造包含网格预算、主题壁纸、实时脱敏工作区感知、聚焦组件、活跃组件精简表与抽屉索引的桌面全貌段落。
     private func buildDesktopOverviewSection(
         snapshot: StateSnapshot,
         focusedWidgetId: String?,
-        autoReplaceWallpaper: Bool
+        autoReplaceWallpaper: Bool,
+        workContextDescription: String?
     ) -> String {
         let grid = snapshot.grid
         let totalCells = grid.columns * grid.rows
@@ -85,8 +88,13 @@ public struct AgentPromptBuilder: Sendable {
             "Theme: appearance=\(theme.appearance.rawValue), accentColor=\(theme.accentColor), "
                 + "wallpaperTone=\(theme.wallpaperTone.rawValue), wallpaperLuminance=\(luminanceText), "
                 + "autoReplaceWallpaper=\(autoReplaceWallpaper)",
-            "Active widgets (\(snapshot.widgets.count)):",
         ]
+        appendWorkspaceContextLines(
+            signals: snapshot.signals,
+            workContextDescription: workContextDescription,
+            to: &lines
+        )
+        lines.append("Active widgets (\(snapshot.widgets.count)):")
         if snapshot.widgets.isEmpty {
             lines.append("- (none)")
         } else {
@@ -99,6 +107,53 @@ public struct AgentPromptBuilder: Sendable {
             lines.append("Archived drawer widgets: \(archivedBrief)")
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// 注入脱敏实时工作态、上下文简报、Top 3 新鲜项目、活跃开发端口与近 24 小时收件条目。
+    private func appendWorkspaceContextLines(
+        signals: SignalsMap,
+        workContextDescription: String?,
+        to lines: inout [String]
+    ) {
+        let nowMs = max(signals.systemTime.now, signals.projectsRecent.updatedAt)
+        let fresh = RuleContextBriefBuilder.filterFreshSignals(
+            projects: signals.projectsRecent.items,
+            ports: signals.portsListening.items,
+            inbox: signals.inboxRecent.items,
+            chromeTabs: signals.chromeRecent.items,
+            nowMs: nowMs
+        )
+        if let work = workContextDescription?.trimmingCharacters(in: .whitespacesAndNewlines), !work.isEmpty {
+            lines.append("Work mode: \(redactor.redactText(work))")
+        }
+        let safeBrief = redactor.redactText(signals.contextBrief.summary)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !safeBrief.isEmpty {
+            lines.append("Context brief: \(safeBrief)")
+        }
+        if !fresh.projects.isEmpty {
+            let projectTokens = fresh.projects.prefix(LLMConstants.agentMaxContextProjects).map { project in
+                let branch = project.gitBranch.map { redactor.redactText($0) } ?? "-"
+                let ports = project.activePorts.map { ":\($0)" }.joined(separator: ",")
+                return "\(redactor.redactText(project.name))(\(branch),dirty=\(project.dirtyCount),"
+                    + "ahead=\(project.aheadCount),ports=[\(ports)],iterm=\(project.hasITermSession))"
+            }
+            lines.append("Active fresh projects: \(projectTokens.joined(separator: "; "))")
+        }
+        if !fresh.ports.isEmpty {
+            let portTokens = fresh.ports.prefix(LLMConstants.agentMaxContextPorts).map { port in
+                let label = port.framework.map { redactor.redactText($0) } ?? port.processName
+                let proj = port.projectName.map { "(\(redactor.redactText($0)))" } ?? ""
+                return ":\(port.port) \(label)\(proj)"
+            }
+            lines.append("Active dev ports: \(portTokens.joined(separator: ", "))")
+        }
+        if !fresh.inbox.isEmpty {
+            let inboxTokens = fresh.inbox.prefix(LLMConstants.agentMaxContextInbox).map { item in
+                "\(item.kind.rawValue):\(redactor.redactText(item.name))"
+            }
+            lines.append("Recent 24h inbox: \(inboxTokens.joined(separator: ", "))")
+        }
     }
 
     /// 将单个活跃组件压缩为含标识、标题、渲染模式、坐标、锁态与脱敏提示词摘要的一行。

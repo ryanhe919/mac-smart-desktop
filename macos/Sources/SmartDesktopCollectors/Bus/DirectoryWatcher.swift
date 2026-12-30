@@ -9,6 +9,7 @@ final class DirectoryWatcher: @unchecked Sendable {
     private let queue: DispatchQueue
     private let debounceSeconds: TimeInterval
     private let ignoredSegments: [String]
+    private let onChangedPaths: (@Sendable ([String]) -> Void)?
     private let onChange: @Sendable () -> Void
     private let logger = AppLogger.logger(for: .collectors)
 
@@ -16,16 +17,18 @@ final class DirectoryWatcher: @unchecked Sendable {
     private var pendingWorkItem: DispatchWorkItem?
     private var isStopped = false
 
-    /// 使用队列标识、去抖秒数、忽略路径片段与防抖后回调初始化目录监听器。
+    /// 使用队列标识、去抖秒数、忽略路径片段、可选路径回调与防抖后回调初始化目录监听器。
     init(
         label: String,
         debounceSeconds: TimeInterval,
         ignoredSegments: [String] = CollectorsConstants.defaultIgnoredDirectories,
+        onChangedPaths: (@Sendable ([String]) -> Void)? = nil,
         onChange: @escaping @Sendable () -> Void
     ) {
         queue = DispatchQueue(label: CollectorsConstants.fsWatcherQueuePrefix + label, qos: .utility)
         self.debounceSeconds = max(0, debounceSeconds)
         self.ignoredSegments = ignoredSegments
+        self.onChangedPaths = onChangedPaths
         self.onChange = onChange
     }
 
@@ -100,11 +103,20 @@ final class DirectoryWatcher: @unchecked Sendable {
         }
     }
 
-    /// 处理 FSEvents 底层投递的一批变更路径并在有效变更时重置去抖定时器。
+    /// 处理 FSEvents 底层投递的一批变更路径并在有效变更时通知路径回调与重置去抖定时器。
     fileprivate func handleEventPaths(_ paths: [String]) {
-        guard !isStopped, Self.containsRelevantPath(paths, ignoredSegments: ignoredSegments) else {
+        guard !isStopped else {
             return
         }
+        let relevantPaths = paths.filter { path in
+            !ignoredSegments.contains { segment in
+                path.contains("/\(segment)/") || path.hasSuffix("/\(segment)")
+            }
+        }
+        guard !relevantPaths.isEmpty else {
+            return
+        }
+        onChangedPaths?(relevantPaths)
         pendingWorkItem?.cancel()
         let callback = onChange
         let workItem = DispatchWorkItem { [weak self] in

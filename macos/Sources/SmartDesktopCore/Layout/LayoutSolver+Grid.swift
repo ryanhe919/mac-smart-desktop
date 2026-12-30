@@ -180,7 +180,7 @@ extension LayoutSolver {
     }
 
     /// 判断目标矩形是否完全落在网格边界内且不与任何已占用单元重叠。
-    private func canPlace(_ rect: GridRect, in grid: GridConfig, occupied: [[Bool]]) -> Bool {
+    func canPlace(_ rect: GridRect, in grid: GridConfig, occupied: [[Bool]]) -> Bool {
         guard rect.x >= 0,
               rect.y >= 0,
               rect.x + rect.w <= grid.columns,

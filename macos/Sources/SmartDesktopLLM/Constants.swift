@@ -418,10 +418,13 @@ public enum LLMConstants {
     public static let contextBriefTimeoutSeconds: TimeInterval = 20.0 // 自动上下文简报生成的宽松超时秒数
     public static let maxContextChromeTabsInPrompt: Int = 6 // 注入上下文简报提示词的近期浏览器标签上限
     public static let contextBriefSystemPrompt: String = """
-    You summarize a macOS developer's current workspace signals into concise Simplified Chinese.
+    You summarize a macOS developer's CURRENT active workspace signals into crisp Simplified Chinese.
     Return ONLY one JSON object: {"summary":"...","workstreams":[{"title":"...","detail":"...",
-    "projectId":null,"filePath":null}]}. Keep summary within 2 short sentences and at most 3 workstreams.
-    Only copy projectId or filePath verbatim from the provided context when clearly matched; otherwise null.
+    "projectId":null,"filePath":null}]}.
+    Rules: (1) Focus STRICTLY on currently active or recent workstreams and ignore stale historical items;
+    (2) Keep summary to 1-2 concise Simplified Chinese sentences (<= 80 characters total);
+    (3) Return 0-3 workstreams matching only genuine fresh activity — NEVER pad with filler or old files;
+    (4) Only copy projectId or filePath verbatim from the provided context when clearly matched; otherwise null.
     """ // 自动上下文简报生成使用的结构化系统提示词模板
     public static let contextBriefJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["summary","workstreams"],"properties":{\

@@ -118,25 +118,16 @@ extension AgentToolExecutor {
         }
     }
 
-    /// 将新建生成组件落盘并尝试应用合法无冲突的首选网格坐标。
+    /// 将新建生成组件优先按合法首选网格以局部重排无驱逐落盘并返回真实最终坐标。
     private func persistNewDesignedWidget(
         call: AgentPlannedToolCall,
         widget: WidgetInstance,
         preferredGrid: GridRect?
     ) async -> AgentToolExecutionOutput {
         do {
-            var latest = try await upsertWidgetOnMain(widget, isNew: true)
-            if let preferredGrid,
-               validatePlacementBounds(
-                   [AgentGridPlacement(widgetId: widget.id, rect: preferredGrid)],
-                   grid: latest.grid
-               ) == nil,
-               let repositioned = try? await applyLayoutOnMain(
-                   placements: [widget.id: preferredGrid],
-                   allowMovingLocked: false
-               ) {
-                latest = repositioned
-            }
+            let snapshot = await loadSnapshot()
+            let validPreferred = validatePreferredGrid(preferredGrid, widgetId: widget.id, grid: snapshot.grid)
+            let latest = try await upsertWidgetOnMain(widget, isNew: true, preferredGrid: validPreferred)
             let placedRect = latest.widgets.first { $0.id == widget.id }?.grid ?? widget.grid
             let obs = "[\(call.callId) design_widget OK] id=\(widget.id) title=\"\(widget.title)\" "
                 + "mode=\(widget.renderMode.rawValue) "
@@ -159,6 +150,19 @@ extension AgentToolExecutor {
                 summary: "新建组件落盘失败：\(error.localizedDescription)"
             )
         }
+    }
+
+    /// 校验可选首选网格坐标合法性，越界或小于最小尺寸时返回空值交由默认求解器处理。
+    private func validatePreferredGrid(
+        _ preferredGrid: GridRect?,
+        widgetId: String,
+        grid: GridConfig
+    ) -> GridRect? {
+        guard let preferredGrid else {
+            return nil
+        }
+        let check = validatePlacementBounds([AgentGridPlacement(widgetId: widgetId, rect: preferredGrid)], grid: grid)
+        return check == nil ? preferredGrid : nil
     }
 
     /// 持久化原地美化改造后的组件内容，并在额外请求尺寸调整时执行锁定守卫与安全缩放。
@@ -193,7 +197,7 @@ extension AgentToolExecutor {
         )
     }
 
-    /// 对美化改造附带的尺寸变更请求执行锁定守卫与零重叠校验，保持内容升级不丢失。
+    /// 对美化改造附带的尺寸变更请求执行锁定守卫与锚点安全局部重排，严禁静默吞错。
     private func applyOptionalEditResize(
         call: AgentPlannedToolCall,
         existing: WidgetInstance,
@@ -204,47 +208,104 @@ extension AgentToolExecutor {
     ) async -> AgentToolExecutionOutput {
         let decision = context.lockedGuard.evaluate(operation: .moveResize, targets: [existing])
         if let confirmation = decision.confirmation {
-            let pending = PendingLockedAction(
+            return makeBeautifyLockedOutput(
+                call: call,
+                existing: existing,
+                updatedWidget: updatedWidget,
+                targetGrid: targetGrid,
                 confirmation: confirmation,
-                pendingPlacements: [existing.id: targetGrid],
-                createdAtMs: clock.nowTimestampMs()
-            )
-            return AgentToolExecutionOutput(
-                summary: makeSummary(
-                    callId: call.callId,
-                    tool: call.tool,
-                    status: .skippedLocked,
-                    summary: "已升级「\(updatedWidget.title)」样式内容，但组件已锁定未调整尺寸（待确认）",
-                    affectedWidgetIds: [existing.id]
-                ),
-                observationForModel: "[\(call.callId) beautify_or_edit_widget PARTIAL_LOCKED] "
-                    + "content updated; resize skipped: \(confirmation.promptText)",
-                mutatedSnapshot: currentSnapshot,
-                pendingLockedAction: pending
+                snapshot: currentSnapshot
             )
         }
         let placement = AgentGridPlacement(widgetId: existing.id, rect: targetGrid)
-        if validatePlacementBounds([placement], grid: currentSnapshot.grid) == nil {
-            let allowLocked = context.lockedGuard.isConfirmed(widgetId: existing.id, for: .moveResize)
-            let preserveIds = (existing.locked && allowLocked) ? [existing.id] : []
-            if let resized = try? await applyLayoutOnMain(
-                placements: [existing.id: targetGrid],
-                allowMovingLocked: allowLocked,
-                preserveLockedIds: preserveIds
-            ) {
-                return makeBeautifyCompletedOutput(call: call, widget: updatedWidget, snapshot: resized)
-            }
+        if let boundsError = validatePlacementBounds([placement], grid: currentSnapshot.grid) {
+            return makeBeautifyResizeConflictOutput(
+                call: call,
+                widget: updatedWidget,
+                snapshot: currentSnapshot,
+                reason: boundsError
+            )
         }
-        return makeBeautifyCompletedOutput(call: call, widget: updatedWidget, snapshot: currentSnapshot)
+        let allowLocked = context.lockedGuard.isConfirmed(widgetId: existing.id, for: .moveResize)
+        do {
+            let resized = try await applyLocalReflowOnMain(
+                placements: [existing.id: targetGrid],
+                allowMovingLocked: allowLocked
+            )
+            return makeBeautifyCompletedOutput(call: call, widget: updatedWidget, snapshot: resized)
+        } catch {
+            return makeBeautifyResizeConflictOutput(
+                call: call,
+                widget: updatedWidget,
+                snapshot: currentSnapshot,
+                reason: error.localizedDescription
+            )
+        }
     }
 
-    /// 构造美化改造组件顺利落盘后的标准化工具输出。
+    /// 构造内容已升级但目标尺寸因锁定守卫待确认而跳过的标准化工具输出。
+    private func makeBeautifyLockedOutput(
+        call: AgentPlannedToolCall,
+        existing: WidgetInstance,
+        updatedWidget: WidgetInstance,
+        targetGrid: GridRect,
+        confirmation: AssistantLockedConfirmation,
+        snapshot: StateSnapshot
+    ) -> AgentToolExecutionOutput {
+        let pending = PendingLockedAction(
+            confirmation: confirmation,
+            pendingPlacements: [existing.id: targetGrid],
+            createdAtMs: clock.nowTimestampMs()
+        )
+        let actualRect = snapshot.widgets.first { $0.id == existing.id }?.grid ?? existing.grid
+        return AgentToolExecutionOutput(
+            summary: makeSummary(
+                callId: call.callId,
+                tool: call.tool,
+                status: .skippedLocked,
+                summary: "已升级「\(updatedWidget.title)」样式内容，但组件已锁定未调整尺寸（待确认）",
+                affectedWidgetIds: [existing.id]
+            ),
+            observationForModel: "[\(call.callId) beautify_or_edit_widget PARTIAL_LOCKED] "
+                + "content updated; grid=(\(actualRect.x),\(actualRect.y),\(actualRect.w),\(actualRect.h)); "
+                + "resize skipped: \(confirmation.promptText)",
+            mutatedSnapshot: snapshot,
+            pendingLockedAction: pending
+        )
+    }
+
+    /// 构造内容升级成功但目标尺寸因锁定冲突或无空位未能应用的诚实反馈结果。
+    private func makeBeautifyResizeConflictOutput(
+        call: AgentPlannedToolCall,
+        widget: WidgetInstance,
+        snapshot: StateSnapshot,
+        reason: String
+    ) -> AgentToolExecutionOutput {
+        let actualRect = snapshot.widgets.first { $0.id == widget.id }?.grid ?? widget.grid
+        return AgentToolExecutionOutput(
+            summary: makeSummary(
+                callId: call.callId,
+                tool: call.tool,
+                status: .completed,
+                summary: "已升级「\(widget.title)」内容，但目标尺寸未生效：\(reason)",
+                affectedWidgetIds: [widget.id]
+            ),
+            observationForModel: "[\(call.callId) beautify_or_edit_widget PARTIAL_RESIZE_CONFLICT] "
+                + "id=\(widget.id) title=\"\(widget.title)\" content updated; "
+                + "actual grid=(\(actualRect.x),\(actualRect.y),\(actualRect.w),\(actualRect.h)); "
+                + "resize failed: \(reason)",
+            mutatedSnapshot: snapshot
+        )
+    }
+
+    /// 构造美化改造组件顺利落盘后附带真实最终网格坐标的标准化工具输出。
     private func makeBeautifyCompletedOutput(
         call: AgentPlannedToolCall,
         widget: WidgetInstance,
         snapshot: StateSnapshot
     ) -> AgentToolExecutionOutput {
-        AgentToolExecutionOutput(
+        let actualRect = snapshot.widgets.first { $0.id == widget.id }?.grid ?? widget.grid
+        return AgentToolExecutionOutput(
             summary: makeSummary(
                 callId: call.callId,
                 tool: call.tool,
@@ -253,7 +314,8 @@ extension AgentToolExecutor {
                 affectedWidgetIds: [widget.id]
             ),
             observationForModel: "[\(call.callId) beautify_or_edit_widget OK] id=\(widget.id) "
-                + "title=\"\(widget.title)\" mode=\(widget.renderMode.rawValue)",
+                + "title=\"\(widget.title)\" mode=\(widget.renderMode.rawValue) "
+                + "grid=(\(actualRect.x),\(actualRect.y),\(actualRect.w),\(actualRect.h))",
             mutatedSnapshot: snapshot
         )
     }
@@ -270,9 +332,13 @@ extension AgentToolExecutor {
         return [cached.image]
     }
 
-    /// 在主线程提交新建或原地改造的小组件并持久化返回最新权威快照。
+    /// 在主线程提交新建或原地改造的小组件并按可选首选网格持久化返回最新权威快照。
     @MainActor
-    private func upsertWidgetOnMain(_ widget: WidgetInstance, isNew: Bool) throws -> StateSnapshot {
-        try store.upsertGeneratedWidget(widget, isNew: isNew)
+    private func upsertWidgetOnMain(
+        _ widget: WidgetInstance,
+        isNew: Bool,
+        preferredGrid: GridRect? = nil
+    ) throws -> StateSnapshot {
+        try store.upsertGeneratedWidget(widget, isNew: isNew, preferredGrid: preferredGrid)
     }
 }

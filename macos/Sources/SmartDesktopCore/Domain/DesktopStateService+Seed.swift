@@ -3,7 +3,7 @@ import Foundation
 
 /// 为 DesktopStateService 扩展初始快照引导、默认种子构造与信号交叉关联能力。
 extension DesktopStateService {
-    /// 从持久化仓储引导初始桌面状态快照并在首次空库时种入五个默认组件。
+    /// 从持久化仓储引导初始桌面状态快照，淘汰过期旧简报并对持久化项目重算实时衰减热度。
     static func bootstrapSnapshot(
         widgetRepository: WidgetRepository,
         projectRepository: ProjectRepository,
@@ -16,10 +16,20 @@ extension DesktopStateService {
         timestampMs: Int64
     ) throws -> StateSnapshot {
         let allWidgets = try loadOrSeedWidgets(using: widgetRepository, timestampMs: timestampMs)
-        let persistedProjects = try projectRepository.fetchAllSortedByHeat().map { $0.toSignalItem() }
+        let persistedProjects = try loadRescoredBootstrapProjects(
+            projectRepository: projectRepository,
+            activityRepository: activityRepository,
+            timestampMs: timestampMs
+        )
         let systemTime = M0SnapshotStore.makeSystemTimeData(nowDate: nowDate, timeZone: timeZone)
-        let brief = (try? activityRepository.fetchLatestContextSnapshot())
-            ?? briefBuilder.build(projects: persistedProjects, ports: [], inbox: [], generatedAt: timestampMs)
+        let brief = resolveBootstrapBrief(
+            loaded: try? activityRepository.fetchLatestContextSnapshot(),
+            projects: persistedProjects,
+            briefBuilder: briefBuilder,
+            nowDate: nowDate,
+            timeZone: timeZone,
+            timestampMs: timestampMs
+        )
         let signals = SignalsMap(
             projectsRecent: ProjectsRecentData(items: persistedProjects, updatedAt: timestampMs),
             portsListening: PortsListeningData(items: [], updatedAt: timestampMs),
@@ -38,6 +48,68 @@ extension DesktopStateService {
             signals: signals,
             generatedAt: timestampMs
         )
+    }
+
+    /// 读取持久化项目列表并结合近期交互次数按当前时刻重算衰减热度并重新排序。
+    private static func loadRescoredBootstrapProjects(
+        projectRepository: ProjectRepository,
+        activityRepository: ActivityRepository,
+        timestampMs: Int64
+    ) throws -> [ProjectSignalItem] {
+        let rawProjects = try projectRepository.fetchAllSortedByHeat().map { $0.toSignalItem() }
+        let sinceMs = max(0, timestampMs - CoreConstants.recentInteractionWindowMs)
+        let interactions = (try? activityRepository.fetchEntityCounts(
+            source: CoreConstants.activitySourceWidgetClick,
+            sinceMs: sinceMs
+        )) ?? [:]
+        return enrichProjects(
+            rawProjects,
+            ports: [],
+            iTermPaths: [],
+            nowMs: timestampMs,
+            interactionCounts: interactions
+        )
+    }
+
+    /// 校验启动读取的持久化上下文简报是否在两小时且同一自然日有效期内，过期则即时重建当前简报。
+    static func resolveBootstrapBrief(
+        loaded: ContextBriefData?,
+        projects: [ProjectSignalItem],
+        briefBuilder: RuleContextBriefBuilder,
+        nowDate: Date,
+        timeZone: TimeZone,
+        timestampMs: Int64
+    ) -> ContextBriefData {
+        if let loaded,
+           isSnapshotFreshOnStartup(loaded: loaded, nowDate: nowDate, timeZone: timeZone, timestampMs: timestampMs) {
+            return loaded
+        }
+        return briefBuilder.build(
+            projects: projects,
+            ports: [],
+            inbox: [],
+            generatedAt: timestampMs
+        )
+    }
+
+    /// 判断持久化上下文简报是否未超过两小时 TTL 且仍与当前时间位于同一自然日。
+    private static func isSnapshotFreshOnStartup(
+        loaded: ContextBriefData,
+        nowDate: Date,
+        timeZone: TimeZone,
+        timestampMs: Int64
+    ) -> Bool {
+        guard loaded.generatedAt > 0 else {
+            return false
+        }
+        let ageMs = timestampMs - loaded.generatedAt
+        guard ageMs >= 0, ageMs <= CoreConstants.briefStartupSnapshotTTLMs else {
+            return false
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let loadedDate = Date(timeIntervalSince1970: Double(loaded.generatedAt) / CoreConstants.millisecondsPerSecond)
+        return calendar.isDate(loadedDate, inSameDayAs: nowDate)
     }
 
     /// 读取已有组件或在首次空库时原子种入五个零重叠默认核心组件。

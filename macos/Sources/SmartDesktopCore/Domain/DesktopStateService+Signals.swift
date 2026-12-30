@@ -1,4 +1,4 @@
-// 实现 DesktopStateService 的实时信号聚合、主题窗口状态更新与活动事件滚动清理。
+// 实现 DesktopStateService 的跨信号热度重排、简报保鲜、工作态追踪与活动滚动清理。
 import Foundation
 import OSLog
 
@@ -29,16 +29,51 @@ public extension DesktopStateService {
         return systemTime
     }
 
-    /// 合并实时采集的项目信号、同步 SQLite 项目表并重算规则上下文简报。
+    /// 记录最新前台应用切换并更新实时工作上下文状态。
+    @discardableResult
+    func updateWorkContext(bundleId: String, appName: String) -> WorkContextSnapshot {
+        workContextTracker.recordActiveApp(
+            bundleId: bundleId,
+            appName: appName,
+            atMs: clock.nowTimestampMs()
+        )
+    }
+
+    /// 返回当前工作上下文的紧凑中文描述供规则简报、AI 简报与对话助手消费。
+    func currentWorkContextSummary() -> String? {
+        workContextTracker.currentSnapshot(atMs: clock.nowTimestampMs())?.summaryText
+    }
+
+    /// 根据安全动作中的路径或本地端口归因匹配对应的项目唯一标识。
+    func projectIdMatching(action: SafeAction) -> String? {
+        let projects = snapshot.signals.projectsRecent.items
+        switch action {
+        case let .openProjectEditor(projectPath, _):
+            return Self.bestMatchingProject(forPath: projectPath, in: projects)?.id
+        case let .openInITerm2(directoryPath):
+            return Self.bestMatchingProject(forPath: directoryPath, in: projects)?.id
+        case let .revealInFinder(filePath), let .quickLookFile(filePath):
+            return Self.bestMatchingProject(forPath: filePath, in: projects)?.id
+        case let .openInChrome(url):
+            return Self.matchProjectByURL(url, in: projects)?.id
+        case .copyText:
+            return nil
+        }
+    }
+
+    /// 合并实时采集的项目信号、按跨信号热度重排落库并按保鲜策略更新上下文简报。
     func updateProjectsSignal(
         _ items: [ProjectSignalItem]
     ) -> (projects: ProjectsRecentData, brief: ContextBriefData) {
         let timestampMs = clock.nowTimestampMs()
+        let beforeContext = captureBriefContextState(nowMs: timestampMs)
         let enriched = Self.enrichProjects(
             items,
             ports: snapshot.signals.portsListening.items,
             iTermPaths: activeITermPaths,
-            linkedUrlsByProject: linkedUrlsByProjectId
+            linkedUrlsByProject: linkedUrlsByProjectId,
+            nowMs: timestampMs,
+            interactionCounts: recentProjectInteractionCounts(nowMs: timestampMs)
         )
         let records = enriched.map(ProjectRecord.init(signal:))
         do {
@@ -49,46 +84,50 @@ public extension DesktopStateService {
         }
         let projectsData = ProjectsRecentData(items: enriched, updatedAt: timestampMs)
         snapshot.signals.projectsRecent = projectsData
-        let brief = rebuildAndPersistBrief(timestampMs: timestampMs)
+        let brief = rebuildAndPersistBriefIfNeeded(timestampMs: timestampMs, previousState: beforeContext)
         snapshot.generatedAt = timestampMs
         return (projectsData, brief)
     }
 
-    /// 合并实时监听端口信号、回填项目关联端口并重算规则上下文简报。
+    /// 合并实时监听端口信号、回填项目端口并重算热度重排与按需更新上下文简报。
     func updatePortsSignal(
         _ items: [DevPortSignalItem]
     ) -> (ports: PortsListeningData, projects: ProjectsRecentData, brief: ContextBriefData) {
         let timestampMs = clock.nowTimestampMs()
+        let beforeContext = captureBriefContextState(nowMs: timestampMs)
         let knownProjects = snapshot.signals.projectsRecent.items
         let correlatedPorts = Self.correlatePorts(items, with: knownProjects)
         let enrichedProjects = Self.enrichProjects(
             knownProjects,
             ports: correlatedPorts,
             iTermPaths: activeITermPaths,
-            linkedUrlsByProject: linkedUrlsByProjectId
+            linkedUrlsByProject: linkedUrlsByProjectId,
+            nowMs: timestampMs,
+            interactionCounts: recentProjectInteractionCounts(nowMs: timestampMs)
         )
         let portsData = PortsListeningData(items: correlatedPorts, updatedAt: timestampMs)
         let projectsData = ProjectsRecentData(items: enrichedProjects, updatedAt: timestampMs)
         snapshot.signals.portsListening = portsData
         snapshot.signals.projectsRecent = projectsData
-        let brief = rebuildAndPersistBrief(timestampMs: timestampMs)
+        let brief = rebuildAndPersistBriefIfNeeded(timestampMs: timestampMs, previousState: beforeContext)
         snapshot.generatedAt = timestampMs
         return (portsData, projectsData, brief)
     }
 
-    /// 更新临时收件箱信号并重算规则上下文简报。
+    /// 更新临时收件箱信号并按新鲜度与保鲜策略更新上下文简报。
     func updateInboxSignal(
         _ items: [InboxSignalItem]
     ) -> (inbox: InboxRecentData, brief: ContextBriefData) {
         let timestampMs = clock.nowTimestampMs()
+        let beforeContext = captureBriefContextState(nowMs: timestampMs)
         let inboxData = InboxRecentData(items: items, updatedAt: timestampMs)
         snapshot.signals.inboxRecent = inboxData
-        let brief = rebuildAndPersistBrief(timestampMs: timestampMs)
+        let brief = rebuildAndPersistBriefIfNeeded(timestampMs: timestampMs, previousState: beforeContext)
         snapshot.generatedAt = timestampMs
         return (inboxData, brief)
     }
 
-    /// 合并实时采集的 Chrome 标签并将关联项目链接去重回填至项目表 linked_urls_json。
+    /// 合并实时采集的 Chrome 标签并将关联链接回填项目、重算综合热度与排序。
     func updateChromeSignal(
         _ items: [ChromeTabSignalItem]
     ) -> (chrome: ChromeRecentData, projects: ProjectsRecentData) {
@@ -108,7 +147,9 @@ public extension DesktopStateService {
             snapshot.signals.projectsRecent.items,
             ports: snapshot.signals.portsListening.items,
             iTermPaths: activeITermPaths,
-            linkedUrlsByProject: linkedUrlsByProjectId
+            linkedUrlsByProject: linkedUrlsByProjectId,
+            nowMs: timestampMs,
+            interactionCounts: recentProjectInteractionCounts(nowMs: timestampMs)
         )
         let records = enrichedProjects.map(ProjectRecord.init(signal:))
         if !records.isEmpty {
@@ -126,20 +167,22 @@ public extension DesktopStateService {
         return (chromeData, projectsData)
     }
 
-    /// 更新 iTerm2 活跃会话目录集合并在项目徽章状态变化时返回最新项目信号。
+    /// 更新 iTerm2 活跃会话目录集合并在项目状态或排位变化时返回最新项目信号。
     func updateITermSessions(_ paths: Set<String>) -> ProjectsRecentData? {
         activeITermPaths = paths
+        let timestampMs = clock.nowTimestampMs()
         let previousItems = snapshot.signals.projectsRecent.items
         let enriched = Self.enrichProjects(
             previousItems,
             ports: snapshot.signals.portsListening.items,
             iTermPaths: paths,
-            linkedUrlsByProject: linkedUrlsByProjectId
+            linkedUrlsByProject: linkedUrlsByProjectId,
+            nowMs: timestampMs,
+            interactionCounts: recentProjectInteractionCounts(nowMs: timestampMs)
         )
         guard enriched != previousItems else {
             return nil
         }
-        let timestampMs = clock.nowTimestampMs()
         let projectsData = ProjectsRecentData(items: enriched, updatedAt: timestampMs)
         snapshot.signals.projectsRecent = projectsData
         snapshot.generatedAt = timestampMs
@@ -161,6 +204,17 @@ public extension DesktopStateService {
         }
     }
 
+    /// 按每小时最多一次的节流节奏清理超过 14 天保留窗口的历史活动事件。
+    @discardableResult
+    func pruneExpiredActivitiesIfNeeded() -> Int {
+        let nowMs = clock.nowTimestampMs()
+        guard nowMs - lastActivityPruneAtMs >= CoreConstants.activityPruneMinIntervalMs else {
+            return 0
+        }
+        lastActivityPruneAtMs = nowMs
+        return pruneExpiredActivities()
+    }
+
     /// 清理超过 14 天保留窗口的历史活动事件并返回清理记录条数。
     @discardableResult
     func pruneExpiredActivities() -> Int {
@@ -174,123 +228,84 @@ public extension DesktopStateService {
         }
     }
 
-    /// 基于当前最新项目、端口与收件信号重算规则上下文简报并写入快照表。
-    private func rebuildAndPersistBrief(timestampMs: Int64) -> ContextBriefData {
-        let brief = briefBuilder.build(
+    /// 查询近 72 小时内按项目标识分组的小组件交互次数映射用于项目综合热度加权。
+    private func recentProjectInteractionCounts(nowMs: Int64) -> [String: Int] {
+        let sinceMs = max(0, nowMs - CoreConstants.recentInteractionWindowMs)
+        return (try? activityRepository.fetchEntityCounts(
+            source: CoreConstants.activitySourceWidgetClick,
+            sinceMs: sinceMs
+        )) ?? [:]
+    }
+
+    /// 捕获信号更新前的关键上下文指纹以便识别是否发生重大工作流切换。
+    private func captureBriefContextState(nowMs: Int64) -> BriefContextFingerprint {
+        let fresh = RuleContextBriefBuilder.filterFreshSignals(
             projects: snapshot.signals.projectsRecent.items,
             ports: snapshot.signals.portsListening.items,
             inbox: snapshot.signals.inboxRecent.items,
+            chromeTabs: snapshot.signals.chromeRecent.items,
+            nowMs: nowMs
+        )
+        return BriefContextFingerprint(
+            topFreshProjectId: fresh.projects.first?.id,
+            listeningPorts: Set(fresh.ports.map(\.port)),
+            freshInboxIds: Set(fresh.inbox.map(\.id))
+        )
+    }
+
+    /// 保护未过期 AI 简报不被规则简报覆写，并在规则内容未变时避免伪造时间戳与重复写库。
+    private func rebuildAndPersistBriefIfNeeded(
+        timestampMs: Int64,
+        previousState: BriefContextFingerprint
+    ) -> ContextBriefData {
+        let currentBrief = snapshot.signals.contextBrief
+        let afterState = captureBriefContextState(nowMs: timestampMs)
+        let hasMajorShift = afterState.hasMajorShift(comparedTo: previousState)
+        let ageMs = max(0, timestampMs - currentBrief.generatedAt)
+        if currentBrief.sourceMode != .rule,
+           ageMs < CoreConstants.briefAIFreshnessTTLMs,
+           !hasMajorShift {
+            return currentBrief
+        }
+        let candidate = briefBuilder.build(
+            projects: snapshot.signals.projectsRecent.items,
+            ports: snapshot.signals.portsListening.items,
+            inbox: snapshot.signals.inboxRecent.items,
+            chromeTabs: snapshot.signals.chromeRecent.items,
+            workContextDescription: currentWorkContextSummary(),
             generatedAt: timestampMs
         )
-        snapshot.signals.contextBrief = brief
+        if currentBrief.sourceMode == .rule,
+           currentBrief.summary == candidate.summary,
+           currentBrief.workstreams == candidate.workstreams,
+           ageMs < CoreConstants.briefAIFreshnessTTLMs {
+            return currentBrief
+        }
+        snapshot.signals.contextBrief = candidate
         do {
-            try activityRepository.saveContextSnapshot(brief, modelUsed: CoreConstants.contextBriefRuleModelId)
+            try activityRepository.saveContextSnapshot(candidate, modelUsed: CoreConstants.contextBriefRuleModelId)
+            _ = try activityRepository.pruneContextSnapshots(keepLatest: CoreConstants.contextSnapshotKeepLatestCount)
         } catch {
             logger.error("Failed persisting context brief snapshot: \(error.localizedDescription, privacy: .public)")
         }
-        return brief
+        return candidate
     }
+}
 
-    /// 将监听端口、iTerm2 活跃路径与 Chrome 关联链接归属信息叠加到项目信号列表中。
-    internal static func enrichProjects(
-        _ projects: [ProjectSignalItem],
-        ports: [DevPortSignalItem],
-        iTermPaths: Set<String>,
-        linkedUrlsByProject: [String: [String]] = [:]
-    ) -> [ProjectSignalItem] {
-        projects.map { project in
-            let matching = ports.filter { portMatchesProject($0, project: project) }.map(\.port)
-            let matchedPorts = Array(Set(matching)).sorted()
-            let hasITerm = iTermPaths.contains { pathMatchesRoot($0, rootPath: project.rootPath) }
-            let mergedUrls = mergeLinkedUrls(
-                primary: linkedUrlsByProject[project.id] ?? [],
-                fallback: project.linkedUrls
-            )
-            return ProjectSignalItem(
-                id: project.id,
-                name: project.name,
-                rootPath: project.rootPath,
-                gitBranch: project.gitBranch,
-                dirtyCount: project.dirtyCount,
-                aheadCount: project.aheadCount,
-                lastCommitMsg: project.lastCommitMsg,
-                lastCommitAt: project.lastCommitAt,
-                lastActiveAt: project.lastActiveAt,
-                heatScore: project.heatScore,
-                activePorts: matchedPorts,
-                hasITermSession: hasITerm,
-                linkedUrls: mergedUrls,
-                preferredIde: project.preferredIde
-            )
-        }
-    }
+/// 封装用于判定是否发生重大上下文切换的新鲜主项目、监听端口与当日收件指纹。
+private struct BriefContextFingerprint: Equatable {
+    let topFreshProjectId: String?
+    let listeningPorts: Set<Int>
+    let freshInboxIds: Set<String>
 
-    /// 合并主备项目关联链接列表，按首次出现顺序去重并截断至最多四条。
-    internal static func mergeLinkedUrls(primary: [String], fallback: [String]) -> [String] {
-        var result: [String] = []
-        var seen: Set<String> = []
-        for url in primary + fallback {
-            guard !url.isEmpty, seen.insert(url).inserted else {
-                continue
-            }
-            result.append(url)
-            if result.count >= CoreConstants.maxProjectLinkedUrls {
-                break
-            }
-        }
-        return result
-    }
-
-    /// 按最长目录前缀将实时监听端口的工作目录归属到已知代码项目。
-    internal static func correlatePorts(
-        _ ports: [DevPortSignalItem],
-        with projects: [ProjectSignalItem]
-    ) -> [DevPortSignalItem] {
-        ports.map { port in
-            guard let cwd = port.cwd,
-                  let matched = bestMatchingProject(forPath: cwd, in: projects) else {
-                return port
-            }
-            return DevPortSignalItem(
-                port: port.port,
-                pid: port.pid,
-                processName: port.processName,
-                framework: port.framework,
-                url: port.url,
-                cwd: cwd,
-                projectId: matched.id,
-                projectName: matched.name
-            )
-        }
-    }
-
-    /// 判断单条端口信号是否已归属或工作目录落在目标项目根目录下。
-    private static func portMatchesProject(_ port: DevPortSignalItem, project: ProjectSignalItem) -> Bool {
-        if port.projectId == project.id {
+    /// 判断当前指纹相对旧指纹是否出现了主项目切换、新监听端口或新增当日收件文件。
+    func hasMajorShift(comparedTo previous: BriefContextFingerprint) -> Bool {
+        if topFreshProjectId != previous.topFreshProjectId {
             return true
         }
-        return port.cwd.map { pathMatchesRoot($0, rootPath: project.rootPath) } ?? false
-    }
-
-    /// 按最长根目录前缀查找包含指定工作目录的最佳匹配项目。
-    private static func bestMatchingProject(
-        forPath path: String,
-        in projects: [ProjectSignalItem]
-    ) -> ProjectSignalItem? {
-        projects
-            .filter { pathMatchesRoot(path, rootPath: $0.rootPath) }
-            .max { $0.rootPath.count < $1.rootPath.count }
-    }
-
-    /// 判断目标路径是否等于指定项目根目录或位于其子目录下。
-    private static func pathMatchesRoot(_ path: String, rootPath: String) -> Bool {
-        let normalizedPath = trimTrailingSlash(path)
-        let normalizedRoot = trimTrailingSlash(rootPath)
-        return normalizedPath == normalizedRoot || normalizedPath.hasPrefix(normalizedRoot + "/")
-    }
-
-    /// 移除非根路径末尾多余的斜杠以便规范前缀比对。
-    private static func trimTrailingSlash(_ path: String) -> String {
-        (path.count > 1 && path.hasSuffix("/")) ? String(path.dropLast()) : path
+        if !listeningPorts.subtracting(previous.listeningPorts).isEmpty {
+            return true
+        }
+        return !freshInboxIds.subtracting(previous.freshInboxIds).isEmpty
     }
 }

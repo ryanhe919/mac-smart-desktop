@@ -161,7 +161,7 @@ public enum CoreConstants {
     public static let sizeHintMediumWidth: Int = 4 // M 档位语义尺寸默认网格宽度
     public static let sizeHintMediumHeight: Int = 2 // M 档位语义尺寸默认网格高度
     public static let sizeHintLargeWidth: Int = 4 // L 档位语义尺寸默认网格宽度
-    public static let sizeHintLargeHeight: Int = 4 // L 档位语义尺寸默认网格高度
+    public static let sizeHintLargeHeight: Int = 3 // L 档位语义尺寸默认网格高度（与前端 4×3 及种子保持一致）
     public static let aiDefaultOllamaBaseURL: String = "http://127.0.0.1:11434" // 本地模型默认 Ollama 服务根地址
     public static let aiDefaultLocalModel: String = "qwen2.5-coder:7b" // 本地模型默认代码与组件生成模型名
     public static let aiDefaultGeminiFastModel: String = "gemini-2.5-flash" // 云端 API 默认轻量规划与 Schema 模型名

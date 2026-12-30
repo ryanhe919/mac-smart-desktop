@@ -258,7 +258,7 @@ describe("Motion and overlay regression guards (B2, B5, B6, B7, B8, B9, Moderate
     });
   });
 
-  it("rolls back only grid and locked on placement failure while preserving concurrent updateWidgetState edits", async () => {
+  it("rolls back grid while preserving lock state and concurrent updateWidgetState edits on placement failure", async () => {
     const seeded = cloneFixtureSnapshot();
     seeded.widgets = seeded.widgets.map((item) =>
       item.id === MC.QUICK_NOTE_WIDGET_ID ? { ...item, locked: false } : item,
@@ -277,7 +277,7 @@ describe("Motion and overlay regression guards (B2, B5, B6, B7, B8, B9, Moderate
         CONTEXT_MENU_SIZE_LABELS.M,
       );
       expect(noteShell?.style.gridColumn).not.toBe(origCol);
-      expect(noteShell?.getAttribute("data-locked")).toBe("true");
+      expect(noteShell?.getAttribute("data-locked")).toBe("false");
 
       const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", {
         name: MC.QUICK_NOTE_ARIA,

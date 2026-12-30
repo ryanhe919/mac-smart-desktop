@@ -53,6 +53,7 @@ public enum CollectorsConstants {
     public static let chromeLocalhostHosts: Set<String> = ["localhost", "127.0.0.1", "::1"] // 本地开发服务器主机名集合
     public static let chromeGitHosts: [String] = ["github.com", "gitlab.com", "bitbucket.org"] // 代码托管平台主机名列表
     public static let chromeMinProjectNameLength: Int = 3 // 标题匹配项目名称所需的最小字符长度
+    public static let chromeFrontActiveFlag: String = "1" // Chrome 前台窗口当前激活标签附加标记字段
     public static let chromePrivacyDomainBlacklist: [String] = [
         "1password.com",
         "bitwarden.com",
@@ -103,6 +104,28 @@ public enum CollectorsConstants {
     tell application "Google Chrome"
         set sep to character id 31
         set outputLines to {}
+        try
+            if (count of windows) > 0 then
+                set ft to active tab of front window
+                set fTitle to title of ft
+                if fTitle is missing value then set fTitle to ""
+                set fURL to URL of ft
+                if fURL is not missing value and fURL is not "" then
+                    set end of outputLines to (fTitle & sep & fURL & sep & "1")
+                end if
+            end if
+        end try
+        repeat with w in windows
+            try
+                set at to active tab of w
+                set aTitle to title of at
+                if aTitle is missing value then set aTitle to ""
+                set aURL to URL of at
+                if aURL is not missing value and aURL is not "" then
+                    set end of outputLines to (aTitle & sep & aURL)
+                end if
+            end try
+        end repeat
         repeat with w in windows
             repeat with t in tabs of w
                 try
@@ -118,10 +141,18 @@ public enum CollectorsConstants {
         set AppleScript's text item delimiters to linefeed
         return outputLines as text
     end tell
-    """ // 只读查询运行中 Google Chrome 各窗口标签标题与链接的轻量 AppleScript 模板
+    """ // 优先读取前台窗口激活标签、其余窗口活跃标签及常规标签的只读 Google Chrome AppleScript 模板
     public static let iTerm2AppleScript: String = """
     tell application "iTerm2"
         set outputLines to {}
+        try
+            if (count of windows) > 0 then
+                set curPath to variable named "path" of current session of current tab of current window
+                if curPath is not missing value and curPath is not "" then
+                    set end of outputLines to curPath
+                end if
+            end if
+        end try
         repeat with w in windows
             repeat with t in tabs of w
                 repeat with s in sessions of t
@@ -137,7 +168,7 @@ public enum CollectorsConstants {
         set AppleScript's text item delimiters to linefeed
         return outputLines as text
     end tell
-    """ // 查询 iTerm2 各活跃会话当前目录的轻量 AppleScript 模板
+    """ // 优先采集当前窗口活跃会话目录再汇总其余会话目录的 iTerm2 只读 AppleScript 模板
 
     public static let defaultIgnoredDirectories: [String] = [
         ".git/objects",
@@ -150,8 +181,18 @@ public enum CollectorsConstants {
     public static let maxProjectsCount: Int = 12 // 活跃项目信号最多保留的项目条数
     public static let maxDevPortsCount: Int = 16 // 本地监听端口雷达最多保留的端口条数
     public static let maxInboxItemsCount: Int = 10 // 临时收件浮岛最多保留的近期文件条数
+    public static let maxGitDiscoveryDepth: Int = 2 // 工作区 Git 仓库受控发现的最大下钻目录深度
+    public static let maxDirtyFilesToStat: Int = 12 // 单个仓库采样真实 mtime 的脏文件数量上限
+    public static let maxConcurrentGitInspections: Int = 4 // 多仓库并发执行只读 Git 检查的最大并发度
+    public static let maxTrackedFSEventPaths: Int = 192 // FSEvents 路径时间戳内存表触发裁剪的上限条数
+    public static let retainedFSEventPaths: Int = 96 // FSEvents 路径时间戳内存表裁剪后保留的最新条数
+    public static let gitIndexFileName: String = "index" // Git 暂存区索引文件名用于读取最近活跃 mtime
+    public static let gitPorcelainRegularSpaceCount: Int = 8 // porcelain v2 普通变更行路径前的空格分隔数
+    public static let gitPorcelainRenameSpaceCount: Int = 9 // porcelain v2 重命名变更行路径前的空格分隔数
+    public static let gitPorcelainUnmergedSpaceCount: Int = 10 // porcelain v2 冲突变更行路径前的空格分隔数
     public static let millisecondsPerHour: Double = 3_600_000.0 // 单小时对应的毫秒数用于热度时间衰减
     public static let heatHalfLifeHours: Double = 72.0 // 项目活跃热度衰减半衰期小时数
+    public static let heatChangeHalfLifeHours: Double = 96.0 // 未提交与未推送改动热度加分的衰减半衰期小时数
     public static let heatBaseWeight: Double = 0.72 // 时间衰减在项目综合热度中的基础权重
     public static let heatDirtyBonus: Double = 0.18 // 存在未提交改动时叠加的热度加分
     public static let heatAheadBonus: Double = 0.10 // 存在未推送提交时叠加的热度加分
@@ -159,6 +200,8 @@ public enum CollectorsConstants {
     public static let heatMaxScore: Double = 1.0 // 项目综合活跃热度的最高上限分
     public static let heatRoundingScale: Double = 100.0 // 项目热度保留两位小数的舍入系数
 
+    public static let psExecutablePath: String = "/bin/ps" // 系统进程命令行参数批量查询工具绝对路径
+    public static let psCommandTimeoutSeconds: TimeInterval = 3.0 // 批量 ps 命令参数查询超时秒数
     public static let localhostURLPrefix: String = "http://localhost:" // 本地监听服务默认拼接 URL 前缀
     public static let lsofEscapedSpace: String = "\\x20" // lsof 字段输出中转义空格的编码表示
     public static let lsofPidFieldPrefix: Character = "p" // lsof -F 进程标识字段前缀字符
@@ -169,6 +212,14 @@ public enum CollectorsConstants {
     public static let frameworkNameDocker: String = "Docker" // Docker 容器运行时服务框架名
     public static let frameworkNameVite: String = "Vite" // Vite 前端构建开发服务框架名
     public static let frameworkNameNextJS: String = "Next.js" // Next.js 全栈框架名
+    public static let frameworkNameNuxt: String = "Nuxt" // Nuxt 全栈框架名
+    public static let frameworkNameAstro: String = "Astro" // Astro 静态与岛屿架构框架名
+    public static let frameworkNameStorybook: String = "Storybook" // Storybook 组件开发服务框架名
+    public static let frameworkNameFastAPI: String = "FastAPI" // FastAPI Python 接口框架名
+    public static let frameworkNameDjango: String = "Django" // Django Python 全栈框架名
+    public static let frameworkNameFlask: String = "Flask" // Flask Python 轻量 Web 框架名
+    public static let frameworkNameRails: String = "Rails" // Ruby on Rails Web 框架名
+    public static let frameworkNameCargo: String = "Cargo" // Rust Cargo 开发服务框架名
     public static let frameworkNameNode: String = "Node" // Node.js 运行时服务框架名
     public static let frameworkNamePython: String = "Python" // Python 服务运行时框架名
     public static let frameworkNameGo: String = "Go" // Go 语言服务运行时框架名
@@ -181,6 +232,35 @@ public enum CollectorsConstants {
     public static let dockerProcessKeywords: [String] = ["docker", "vpnkit", "orbstack", "colima"] // Docker 生态进程名关键字列表
     public static let goProcessKeywords: [String] = ["go", "air", "dlv"] // Go 生态进程名关键字列表
     public static let swiftProcessKeywords: [String] = ["swift", "vapor", "hummingbird"] // Swift 生态进程名关键字列表
+    public static let genericArgInspectProcessKeywords: [String] = [
+        "node",
+        "bun",
+        "deno",
+        "python",
+        "ruby",
+        "cargo",
+        "go",
+    ] // 需要通过批量 ps 命令行参数精细识别框架的通用运行时进程关键字列表
+    public static let systemNoiseProcessNames: Set<String> = [
+        "controlcenter",
+        "rapportd",
+        "airplayxpchelper",
+        "mdnsresponder",
+        "sharingd",
+        "spotify",
+        "identityservicesd",
+        "bluetoothd",
+        "remoted",
+        "mediaremoted",
+        "apsd",
+        "cloudd",
+        "bird",
+        "commcenter",
+        "coreaudiod",
+        "windowserver",
+        "loginwindow",
+        "siri",
+    ] // 未关联代码项目时过滤的 macOS 系统常驻与媒体后台噪声进程小写名集合
 
     public static let downloadsRelativePath: String = "Downloads" // 用户默认下载目录相对路径
     public static let desktopRelativePath: String = "Desktop" // 系统截图默认保存目录相对路径

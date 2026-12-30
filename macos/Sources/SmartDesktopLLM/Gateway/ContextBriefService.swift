@@ -1,4 +1,4 @@
-// 脱敏聚合多源桌面信号并通过四通道网关生成结构化上下文简报，异常时无缝回退规则引擎。
+// 脱敏过滤新鲜多源桌面信号并通过四通道网关生成精炼中文上下文简报，空态或异常时回退规则引擎。
 import Foundation
 import OSLog
 import SmartDesktopCore
@@ -24,22 +24,61 @@ public final class ContextBriefService: Sendable {
         self.clock = clock
     }
 
-    /// 脱敏汇总项目、端口、收件箱与 Chrome 标签后请求结构化简报，离线或出错自动回退规则模式。
+    /// 过滤新鲜信号并注入当前时间、工作态与相对年龄后请求结构化简报，无新鲜信号或出错自动回退规则引擎。
     public func generateBrief(
         projects: [ProjectSignalItem],
         ports: [DevPortSignalItem],
         inbox: [InboxSignalItem],
-        chromeTabs: [ChromeTabSignalItem] = []
+        chromeTabs: [ChromeTabSignalItem] = [],
+        workContextDescription: String? = nil,
+        systemTime: SystemTimeData? = nil
     ) async -> ContextBriefData {
-        let startMs = clock.nowTimestampMs()
-        guard !projects.isEmpty || !ports.isEmpty || !inbox.isEmpty || !chromeTabs.isEmpty else {
-            return fallbackBuilder.build(projects: projects, ports: ports, inbox: inbox, generatedAt: startMs)
-        }
-        let prompt = buildRedactedContextPrompt(
+        let nowDate = clock.now()
+        let startMs = SystemClock.timestampMs(from: nowDate)
+        let fresh = RuleContextBriefBuilder.filterFreshSignals(
             projects: projects,
             ports: ports,
             inbox: inbox,
-            chromeTabs: chromeTabs
+            chromeTabs: chromeTabs,
+            nowMs: startMs
+        )
+        if !fresh.isEmpty,
+           let llmBrief = await requestLLMBrief(
+               fresh: fresh,
+               workContextDescription: workContextDescription,
+               systemTime: systemTime,
+               nowDate: nowDate,
+               nowMs: startMs
+           ) {
+            return llmBrief
+        }
+        return fallbackBuilder.build(
+            projects: projects,
+            ports: ports,
+            inbox: inbox,
+            chromeTabs: chromeTabs,
+            workContextDescription: workContextDescription,
+            generatedAt: clock.nowTimestampMs()
+        )
+    }
+
+    /// 构造过滤后的上下文简报推理请求并经单一边界解码为结构化简报，失败时返回空值。
+    private func requestLLMBrief(
+        fresh: FreshBriefSignals,
+        workContextDescription: String?,
+        systemTime: SystemTimeData?,
+        nowDate: Date,
+        nowMs: Int64
+    ) async -> ContextBriefData? {
+        let prompt = buildRedactedContextPrompt(
+            projects: Array(fresh.projects.prefix(LLMConstants.briefMaxFreshProjects)),
+            ports: Array(fresh.ports.prefix(LLMConstants.briefMaxFreshPorts)),
+            inbox: Array(fresh.inbox.prefix(LLMConstants.briefMaxFreshInbox)),
+            chromeTabs: Array(fresh.chromeTabs.prefix(LLMConstants.briefMaxFreshChromeTabs)),
+            workContextDescription: workContextDescription,
+            systemTime: systemTime,
+            nowDate: nowDate,
+            nowMs: nowMs
         )
         let request = LLMRequest(
             taskKind: .contextSummarize,
@@ -52,8 +91,8 @@ public final class ContextBriefService: Sendable {
             let response = try await gateway.complete(request)
             if let parsed = decodeAndNormalizeBrief(
                 from: response,
-                projects: projects,
-                inbox: inbox,
+                projects: fresh.projects,
+                inbox: fresh.inbox,
                 generatedAt: clock.nowTimestampMs()
             ) {
                 return parsed
@@ -62,43 +101,54 @@ public final class ContextBriefService: Sendable {
         } catch {
             logger.debug("LLM context brief unavailable, falling back to rule engine: \(error.localizedDescription, privacy: .public)")
         }
-        return fallbackBuilder.build(
-            projects: projects,
-            ports: ports,
-            inbox: inbox,
-            generatedAt: clock.nowTimestampMs()
-        )
+        return nil
     }
 
-    /// 构建全部路径、文本与链接均经隐私脱敏后的多源信号提示词摘要。
+    /// 构建包含当前日期时刻、工作态及脱敏新鲜信号与相对时间年龄的提示词摘要。
     public func buildRedactedContextPrompt(
         projects: [ProjectSignalItem],
         ports: [DevPortSignalItem],
         inbox: [InboxSignalItem],
-        chromeTabs: [ChromeTabSignalItem]
+        chromeTabs: [ChromeTabSignalItem],
+        workContextDescription: String? = nil,
+        systemTime: SystemTimeData? = nil,
+        nowDate: Date? = nil,
+        nowMs: Int64? = nil
     ) -> String {
-        var sections = ["Current workspace signals:"]
-        appendProjectsSection(projects, to: &sections)
+        let resolvedDate = nowDate ?? clock.now()
+        let resolvedNowMs = nowMs ?? SystemClock.timestampMs(from: resolvedDate)
+        let dateTimeLabel = Self.formatDateTimeHeader(systemTime: systemTime, nowDate: resolvedDate)
+        var sections = ["Current time: \(dateTimeLabel)"]
+        if let work = workContextDescription?.trimmingCharacters(in: .whitespacesAndNewlines), !work.isEmpty {
+            sections.append("Current work mode: \(redactor.redactText(work))")
+        }
+        sections.append("Fresh active workspace signals:")
+        appendProjectsSection(projects, nowMs: resolvedNowMs, to: &sections)
         appendPortsSection(ports, to: &sections)
-        appendInboxSection(inbox, to: &sections)
-        appendChromeSection(chromeTabs, to: &sections)
+        appendInboxSection(inbox, nowMs: resolvedNowMs, to: &sections)
+        appendChromeSection(chromeTabs, nowMs: resolvedNowMs, to: &sections)
         return sections.joined(separator: "\n")
     }
 
-    /// 将脱敏后的活跃项目状态摘要追加至提示词分段列表。
-    private func appendProjectsSection(_ projects: [ProjectSignalItem], to sections: inout [String]) {
+    /// 将脱敏后的新鲜活跃项目与相对时间年龄追加至提示词分段列表。
+    private func appendProjectsSection(
+        _ projects: [ProjectSignalItem],
+        nowMs: Int64,
+        to sections: inout [String]
+    ) {
         guard !projects.isEmpty else {
             return
         }
-        sections.append("Projects:")
-        for project in projects.prefix(LLMConstants.maxContextProjectsInPrompt) {
+        sections.append("Projects (fresh <=72h or live port/terminal):")
+        for project in projects.prefix(LLMConstants.briefMaxFreshProjects) {
             let branch = project.gitBranch.map { redactor.redactText($0) } ?? "unknown"
             let commit = project.lastCommitMsg.map { redactor.redactText($0) } ?? "-"
             let portsText = project.activePorts.map { ":\($0)" }.joined(separator: ",")
             let urls = project.linkedUrls.compactMap { redactor.redactURL($0) }.joined(separator: ", ")
-            let line = "- id=\(project.id) name=\(redactor.redactText(project.name)) branch=\(branch) "
-                + "dirty=\(project.dirtyCount) ahead=\(project.aheadCount) ports=[\(portsText)] "
-                + "iterm=\(project.hasITermSession) commit=\(commit) urls=[\(urls)]"
+            let ageText = Self.formatRelativeAge(timestampMs: project.lastActiveAt, nowMs: nowMs)
+            let line = "- id=\(project.id) name=\(redactor.redactText(project.name)) age=\(ageText) "
+                + "branch=\(branch) dirty=\(project.dirtyCount) ahead=\(project.aheadCount) "
+                + "ports=[\(portsText)] iterm=\(project.hasITermSession) commit=\(commit) urls=[\(urls)]"
             sections.append(line)
         }
     }
@@ -109,40 +159,90 @@ public final class ContextBriefService: Sendable {
             return
         }
         sections.append("Listening Ports:")
-        for port in ports.prefix(LLMConstants.maxContextPortsInPrompt) {
+        for port in ports.prefix(LLMConstants.briefMaxFreshPorts) {
             let fw = port.framework.map { redactor.redactText($0) } ?? port.processName
             let projectTag = port.projectId ?? "unlinked"
             sections.append("- :\(port.port) \(fw) projectId=\(projectTag)")
         }
     }
 
-    /// 将脱敏后的收件箱近期文件摘要追加至提示词分段列表。
-    private func appendInboxSection(_ inbox: [InboxSignalItem], to sections: inout [String]) {
+    /// 将脱敏后的 24 小时内收件箱文件与相对时间年龄追加至提示词分段列表。
+    private func appendInboxSection(
+        _ inbox: [InboxSignalItem],
+        nowMs: Int64,
+        to sections: inout [String]
+    ) {
         guard !inbox.isEmpty else {
             return
         }
-        sections.append("Recent Inbox:")
-        for item in inbox.prefix(LLMConstants.maxContextInboxInPrompt) {
+        sections.append("Recent Inbox (<=24h):")
+        for item in inbox.prefix(LLMConstants.briefMaxFreshInbox) {
             let safeName = redactor.redactText(item.name)
-            sections.append("- \(item.kind.rawValue) \(safeName)")
+            let ageText = Self.formatRelativeAge(timestampMs: item.addedAt, nowMs: nowMs)
+            sections.append("- \(item.kind.rawValue) \(safeName) age=\(ageText)")
         }
     }
 
-    /// 将脱敏后的近期 Chrome 标签摘要追加至提示词分段列表。
-    private func appendChromeSection(_ chromeTabs: [ChromeTabSignalItem], to sections: inout [String]) {
-        let safeTabs = chromeTabs.prefix(LLMConstants.maxContextChromeTabsInPrompt).compactMap { tab -> String? in
+    /// 将脱敏后的近期 Chrome 标签与相对访问年龄追加至提示词分段列表。
+    private func appendChromeSection(
+        _ chromeTabs: [ChromeTabSignalItem],
+        nowMs: Int64,
+        to sections: inout [String]
+    ) {
+        let safeTabs = chromeTabs.prefix(LLMConstants.briefMaxFreshChromeTabs).compactMap { tab -> String? in
             guard let safeURL = redactor.redactURL(tab.url) else {
                 return nil
             }
             let safeTitle = redactor.redactText(tab.title)
             let projectTag = tab.projectId ?? "none"
-            return "- \(safeTitle) (\(safeURL)) projectId=\(projectTag)"
+            let ageText = Self.formatRelativeAge(timestampMs: tab.lastVisitedAt, nowMs: nowMs)
+            return "- \(safeTitle) (\(safeURL)) age=\(ageText) projectId=\(projectTag)"
         }
         guard !safeTabs.isEmpty else {
             return
         }
-        sections.append("Chrome Tabs:")
+        sections.append("Chrome Tabs (<=24h):")
         sections.append(contentsOf: safeTabs)
+    }
+
+    /// 格式化提示词头部使用的当前 ISO 日期与二十四小时制时分字符串。
+    private static func formatDateTimeHeader(systemTime: SystemTimeData?, nowDate: Date) -> String {
+        let timeZone = systemTime.flatMap { TimeZone(identifier: $0.timezone) } ?? .current
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: CoreConstants.posixLocaleIdentifier)
+        dateFormatter.timeZone = timeZone
+        dateFormatter.dateFormat = CoreConstants.isoDateFormat
+        let isoDate = systemTime?.isoDate ?? dateFormatter.string(from: nowDate)
+        let timeFormatter = DateFormatter()
+        timeFormatter.locale = Locale(identifier: CoreConstants.posixLocaleIdentifier)
+        timeFormatter.timeZone = timeZone
+        timeFormatter.dateFormat = LLMConstants.briefTimeOfDayFormat
+        let timeOfDay = timeFormatter.string(from: nowDate)
+        return "\(isoDate) \(timeOfDay)"
+    }
+
+    /// 将毫秒时间戳相对当前时刻格式化为紧凑的中文相对时间年龄文本。
+    public static func formatRelativeAge(timestampMs: Int64, nowMs: Int64) -> String {
+        guard timestampMs > 0 else {
+            return "未知"
+        }
+        let deltaMs = max(0, nowMs - timestampMs)
+        if deltaMs < LLMConstants.briefJustNowThresholdMs {
+            return "刚刚"
+        }
+        if deltaMs < LLMConstants.briefOneHourMs {
+            let minutes = max(1, Int(Double(deltaMs) / CoreConstants.millisecondsPerMinute))
+            return "\(minutes)分钟前"
+        }
+        if deltaMs < CoreConstants.millisecondsPerDay {
+            let hours = max(1, Int(Double(deltaMs) / CoreConstants.millisecondsPerHour))
+            return "\(hours)小时前"
+        }
+        if deltaMs < LLMConstants.briefTwoDaysMs {
+            return "昨天"
+        }
+        let days = max(2, Int(deltaMs / CoreConstants.millisecondsPerDay))
+        return "\(days)天前"
     }
 
     /// 在单一信任边界解码模型简报 JSON、过滤无效关联标识并标记本地或云端来源模式。

@@ -64,16 +64,15 @@ extension AgentToolExecutor {
         if !allowedPlacements.isEmpty {
             await ensureCheckpointSaved(context: &context)
             do {
-                latestSnapshot = try await applyLayoutOnMain(
+                latestSnapshot = try await applyLocalReflowOnMain(
                     placements: allowedPlacements,
-                    allowMovingLocked: !confirmedLockedIds.isEmpty,
-                    preserveLockedIds: confirmedLockedIds
+                    allowMovingLocked: !confirmedLockedIds.isEmpty
                 )
             } catch {
                 return makeFailedOutput(
                     call: call,
                     errorKind: LLMConstants.agentErrorKindPlacementConflict,
-                    summary: "目标坐标与其他组件重叠或越界：\(error.localizedDescription)"
+                    summary: "目标坐标与锁定组件冲突或桌面无合法空位：\(error.localizedDescription)"
                 )
             }
         }
@@ -144,6 +143,19 @@ extension AgentToolExecutor {
             }
         }
         return nil
+    }
+
+    /// 在主线程通过锚点安全局部重排提交目标坐标变更，自动轻推碰撞未锁定邻居并保留原有锁定标记。
+    @MainActor
+    func applyLocalReflowOnMain(
+        placements: [String: GridRect],
+        allowMovingLocked: Bool
+    ) throws -> StateSnapshot {
+        try store.applyPlacementWithLocalReflow(
+            placements: placements,
+            allowMovingLocked: allowMovingLocked,
+            updatedAtMs: clock.nowTimestampMs()
+        )
     }
 
     /// 在主线程通过权威状态存储原子提交经校验的网格坐标变更，并按需为二次确认移动的锁定项保留锁态。

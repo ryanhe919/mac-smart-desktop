@@ -65,22 +65,30 @@ public final class AutoPlanner: @unchecked Sendable {
         self.diagnosticsRecorder = diagnosticsRecorder
     }
 
-    /// 结合时间指数衰减、未提交变更、活跃端口、iTerm2 会话与近期交互计算归一化项目综合热度。
+    /// 结合时间指数衰减、带衰减未提交与待推送变更、活跃端口、终端、链接与近期交互计算归一化项目热度。
     public static func computeProjectHeat(
         lastActiveAt: Int64,
         nowMs: Int64,
         dirtyCount: Int,
         hasActivePort: Bool,
         hasITermSession: Bool,
-        recentInteractionCount: Int
+        recentInteractionCount: Int,
+        aheadCount: Int = 0,
+        hasLinkedUrls: Bool = false
     ) -> Double {
         let ageHours = max(0.0, Double(max(0, nowMs - lastActiveAt)) / CoreConstants.millisecondsPerHour)
         let decay = pow(0.5, ageHours / CoreConstants.autoPlanProjectHalfLifeHours)
+        let changeDecay = pow(0.5, ageHours / CoreConstants.autoPlanDirtyHalfLifeHours)
         var score = decay * CoreConstants.autoPlanHeatDecayWeight
         if dirtyCount > 0 {
             let dirtyBonus = CoreConstants.autoPlanHeatDirtyBaseBonus
                 + Double(dirtyCount) * CoreConstants.autoPlanHeatDirtyStepBonus
-            score += min(CoreConstants.autoPlanHeatDirtyMaxBonus, dirtyBonus)
+            score += min(CoreConstants.autoPlanHeatDirtyMaxBonus, dirtyBonus) * changeDecay
+        }
+        if aheadCount > 0 {
+            let aheadBonus = CoreConstants.autoPlanHeatAheadBaseBonus
+                + Double(aheadCount) * CoreConstants.autoPlanHeatAheadStepBonus
+            score += min(CoreConstants.autoPlanHeatAheadMaxBonus, aheadBonus) * changeDecay
         }
         if hasActivePort {
             score += CoreConstants.autoPlanHeatActivePortBonus
@@ -88,11 +96,24 @@ public final class AutoPlanner: @unchecked Sendable {
         if hasITermSession {
             score += CoreConstants.autoPlanHeatITermBonus
         }
+        if hasLinkedUrls {
+            score += CoreConstants.autoPlanHeatLinkedUrlsBonus
+        }
         if recentInteractionCount > 0 {
             let interactionBonus = Double(recentInteractionCount) * CoreConstants.autoPlanHeatInteractionStepBonus
             score += min(CoreConstants.autoPlanHeatInteractionMaxBonus, interactionBonus)
         }
         return clampScore(score)
+    }
+
+    /// 返回当前时刻距离自动重排冷却期结束的剩余毫秒数，冷却已满或无历史记录时返回零。
+    public func remainingCooldownMs(nowMs: Int64) -> Int64 {
+        lock.withLock {
+            guard let lastPlan = lastAutoPlanAtMs else {
+                return 0
+            }
+            return max(0, CoreConstants.autoPlanCooldownMs - max(0, nowMs - lastPlan))
+        }
     }
 
     /// 结合点击交互时效指数衰减与订阅信号活跃度计算未锁定组件综合优先级。
