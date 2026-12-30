@@ -7,6 +7,10 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -53,26 +57,45 @@ jobs:
 
   macos-swift-and-visual:
     name: Swift, E2E & Visual Regression (macOS)
-    runs-on: macos-26-intel
+    runs-on: ${{ fromJson(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"macos-26-intel"' || '["self-hosted","macOS","ARM64","YF-MacbookPro"]') }}
     timeout-minutes: 30
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Select Xcode & local Homebrew toolchain
+        run: |
+          if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" ]]; then
+            if [[ -d /opt/homebrew/bin ]]; then
+              echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+              export PATH="/opt/homebrew/bin:$PATH"
+            fi
+            echo "Using local self-hosted Xcode toolchain: $(xcode-select -p)"
+          fi
+          swift --version
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
         with:
           version: 10
 
-      - name: Setup Node.js
+      - name: Setup Node.js (hosted with pnpm cache)
+        if: runner.environment != 'self-hosted'
         uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: "pnpm"
           cache-dependency-path: canvas/pnpm-lock.yaml
 
+      - name: Setup Node.js (self-hosted local store)
+        if: runner.environment == 'self-hosted'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
       - name: Cache SwiftPM build artifacts
+        if: runner.environment != 'self-hosted'
         uses: actions/cache@v6
         with:
           path: macos/.build
@@ -82,6 +105,7 @@ jobs:
 
       - name: Cache Playwright Chromium
         id: playwright-cache
+        if: runner.environment != 'self-hosted'
         uses: actions/cache@v6
         with:
           path: ~/Library/Caches/ms-playwright
@@ -94,7 +118,7 @@ jobs:
         run: pnpm --dir canvas build
 
       - name: Install Playwright Chromium browser
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        if: runner.environment == 'self-hosted' || steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm --dir canvas exec playwright install chromium
 
       - name: Run macOS static standards check

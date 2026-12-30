@@ -9,15 +9,29 @@ on:
         default: "Manual stability verification"
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   stress:
     name: Manual Stress & Stability Suite
-    runs-on: macos-26-intel
+    runs-on:
+      - self-hosted
+      - macOS
+      - ARM64
+      - YF-MacbookPro
     timeout-minutes: 30
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Select Xcode & local Homebrew toolchain
+        run: |
+          if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" && -d /opt/homebrew/bin ]]; then
+            echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+          fi
+          swift --version
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -28,8 +42,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "24"
-          cache: "pnpm"
-          cache-dependency-path: canvas/pnpm-lock.yaml
 
       - name: Install canvas dependencies when initialized
         run: |
