@@ -1,4 +1,4 @@
-// 提供隔离临时目录与独立临时钥匙串的实机代码签名测试沙箱，绝不修改用户默认钥匙串列表。
+// 提供隔离临时目录、独立临时钥匙串及无损搜索列表挂载还原的实机代码签名测试沙箱。
 import Foundation
 import SmartDesktopCore
 @testable import SmartDesktopApp
@@ -7,46 +7,35 @@ import SmartDesktopCore
 struct EphemeralSigningSandbox {
     let rootURL: URL
     let keychainURL: URL
+    private let originalKeychains: [String]
 
-    /// 创建独立临时根目录并在其中初始化解锁状态且隔离的临时测试钥匙串。
+    /// 创建独立临时根目录、初始化解锁状态的临时钥匙串并无损挂载到用户搜索列表。
     init() throws {
+        let existingKeychains = try Self.readUserKeychains()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(
             "\(AppUITestConstants.sigVerifierTempDirPrefix)\(UUID().uuidString)",
             isDirectory: true
         )
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let keychain = root.appendingPathComponent(AppUITestConstants.sigVerifierKeychainFileName)
+        do {
+            try Self.prepareEphemeralKeychain(at: keychain, originalKeychains: existingKeychains)
+        } catch {
+            Self.restoreAndDeleteKeychain(at: keychain, originalKeychains: existingKeychains, rootURL: root)
+            throw error
+        }
         rootURL = root
-        keychainURL = root.appendingPathComponent(AppUITestConstants.sigVerifierKeychainFileName)
-        try Self.runTool(
-            executablePath: AppUITestConstants.sigVerifierSecurityPath,
-            arguments: [
-                AppUITestConstants.sigVerifierSecurityCreateCmd,
-                AppUITestConstants.sigVerifierSecurityPassFlag,
-                AppUITestConstants.sigVerifierKeychainPassword,
-                keychainURL.path,
-            ]
-        )
-        try Self.runTool(
-            executablePath: AppUITestConstants.sigVerifierSecurityPath,
-            arguments: [
-                AppUITestConstants.sigVerifierSecurityUnlockCmd,
-                AppUITestConstants.sigVerifierSecurityPassFlag,
-                AppUITestConstants.sigVerifierKeychainPassword,
-                keychainURL.path,
-            ]
-        )
+        keychainURL = keychain
+        originalKeychains = existingKeychains
     }
 
-    /// 删除隔离临时钥匙串并递归清理全部临时证书与应用包测试目录。
+    /// 严格恢复用户原有钥匙串搜索列表、删除临时钥匙串并递归清理全部临时测试目录。
     func cleanup() {
-        _ = try? Self.runTool(
-            executablePath: AppUITestConstants.sigVerifierSecurityPath,
-            arguments: [
-                AppUITestConstants.sigVerifierSecurityDeleteCmd,
-                keychainURL.path,
-            ]
+        Self.restoreAndDeleteKeychain(
+            at: keychainURL,
+            originalKeychains: originalKeychains,
+            rootURL: rootURL
         )
-        try? FileManager.default.removeItem(at: rootURL)
     }
 
     /// 使用系统 OpenSSL 生成临时自签名代码签名证书、导入隔离钥匙串并返回 40 位小写 SHA-1 指纹。
@@ -133,7 +122,7 @@ struct EphemeralSigningSandbox {
     }
 
     /// 使用隔离钥匙串内的固定自签名证书与叶证书指纹需求对指定应用包执行深度签名。
-    func signWithFixedSelfSignedCertificate(appURL: URL, commonName: String, leafSHA1: String) throws {
+    func signWithFixedSelfSignedCertificate(appURL: URL, commonName _: String, leafSHA1: String) throws {
         let requirement = String(
             format: AppUITestConstants.sigVerifierDesignatedReqFormat,
             CoreConstants.updateBundleIdentifier,
@@ -149,7 +138,7 @@ struct EphemeralSigningSandbox {
                 AppUITestConstants.sigVerifierCodesignRequirementsFlag,
                 requirement,
                 AppUITestConstants.sigVerifierCodesignSignFlag,
-                commonName,
+                leafSHA1.uppercased(),
                 appURL.path,
             ]
         )
@@ -212,6 +201,8 @@ struct EphemeralSigningSandbox {
                 AppUITestConstants.sigVerifierKeychainPassword,
                 AppUITestConstants.sigVerifierSecurityAllowAppFlag,
                 AppConstants.updateCodesignExecutablePath,
+                AppUITestConstants.sigVerifierSecurityAllowAppFlag,
+                AppUITestConstants.sigVerifierSecurityPath,
             ]
         )
         try Self.runTool(
@@ -255,22 +246,142 @@ struct EphemeralSigningSandbox {
         throw SmartDesktopError.actionFailed(UpdateSettingsText.errorSignatureMismatch)
     }
 
-    /// 同步执行系统外部命令行工具、返回标准输出并在非零退出时抛出错误。
+    /// 读取并解析当前用户作用域下的既有钥匙串搜索路径列表以供退出时无损恢复。
+    private static func readUserKeychains() throws -> [String] {
+        let output = try runTool(
+            executablePath: AppUITestConstants.sigVerifierSecurityPath,
+            arguments: [
+                AppUITestConstants.sigVerifierSecurityListCmd,
+                AppUITestConstants.sigVerifierSecurityDomainFlag,
+                AppUITestConstants.sigVerifierSecurityUserDomain,
+            ]
+        )
+        let quoteSet = CharacterSet(charactersIn: AppUITestConstants.sigVerifierQuoteCharacterSet)
+        return output
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: quoteSet) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// 将当前用户作用域下的钥匙串搜索列表精确设置为指定路径数组。
+    private static func setUserKeychains(_ keychains: [String]) throws {
+        try runTool(
+            executablePath: AppUITestConstants.sigVerifierSecurityPath,
+            arguments: [
+                AppUITestConstants.sigVerifierSecurityListCmd,
+                AppUITestConstants.sigVerifierSecurityDomainFlag,
+                AppUITestConstants.sigVerifierSecurityUserDomain,
+                AppUITestConstants.sigVerifierSecuritySetListFlag,
+            ] + keychains
+        )
+    }
+
+    /// 创建、配置锁定超时、解锁临时钥匙串并将其前置挂载到用户钥匙串搜索列表。
+    private static func prepareEphemeralKeychain(at keychainURL: URL, originalKeychains: [String]) throws {
+        try runTool(
+            executablePath: AppUITestConstants.sigVerifierSecurityPath,
+            arguments: [
+                AppUITestConstants.sigVerifierSecurityCreateCmd,
+                AppUITestConstants.sigVerifierSecurityPassFlag,
+                AppUITestConstants.sigVerifierKeychainPassword,
+                keychainURL.path,
+            ]
+        )
+        try runTool(
+            executablePath: AppUITestConstants.sigVerifierSecurityPath,
+            arguments: [
+                AppUITestConstants.sigVerifierSecuritySetSettingsCmd,
+                AppUITestConstants.sigVerifierSecuritySettingsLockTimeoutFlag,
+                AppUITestConstants.sigVerifierKeychainLockTimeoutSeconds,
+                keychainURL.path,
+            ]
+        )
+        try runTool(
+            executablePath: AppUITestConstants.sigVerifierSecurityPath,
+            arguments: [
+                AppUITestConstants.sigVerifierSecurityUnlockCmd,
+                AppUITestConstants.sigVerifierSecurityPassFlag,
+                AppUITestConstants.sigVerifierKeychainPassword,
+                keychainURL.path,
+            ]
+        )
+        try setUserKeychains([keychainURL.path] + originalKeychains)
+    }
+
+    /// 优先恢复原有用户钥匙串搜索列表，再删除临时钥匙串并移除临时测试目录。
+    private static func restoreAndDeleteKeychain(
+        at keychainURL: URL,
+        originalKeychains: [String],
+        rootURL: URL
+    ) {
+        _ = try? setUserKeychains(originalKeychains)
+        _ = try? runTool(
+            executablePath: AppUITestConstants.sigVerifierSecurityPath,
+            arguments: [
+                AppUITestConstants.sigVerifierSecurityDeleteCmd,
+                keychainURL.path,
+            ]
+        )
+        try? FileManager.default.removeItem(at: rootURL)
+    }
+
+    /// 将子进程标准错误字节解码并截断为便于排查的诊断信息文本。
+    private static func formatStderrDiagnostic(_ data: Data) -> String {
+        let raw = (String(data: data, encoding: .utf8) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard raw.count > AppUITestConstants.sigVerifierStderrDiagnosticLimit else {
+            return raw
+        }
+        return "\(raw.prefix(AppUITestConstants.sigVerifierStderrDiagnosticLimit))\(AppUITestConstants.sigVerifierDiagnosticEllipsis)"
+    }
+
+    /// 同步执行系统外部命令行工具、并行排空标准输出与错误并在非零退出时抛出附带诊断信息的错误。
     @discardableResult
     private static func runTool(executablePath: String, arguments: [String]) throws -> String {
         let process = Process()
         let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = arguments
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = stdoutPipe
-        process.standardError = FileHandle.nullDevice
+        process.standardError = stderrPipe
         try process.run()
-        let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            throw SmartDesktopError.actionFailed("\(executablePath) exited with \(process.terminationStatus)")
+
+        let stderrResult = PipeReadResult()
+        let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            stderrResult.store(stderrPipe.fileHandleForReading.readDataToEndOfFile())
+            group.leave()
         }
-        return String(data: data, encoding: .utf8) ?? ""
+        let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+        group.wait()
+        process.waitUntilExit()
+
+        guard process.terminationStatus == 0 else {
+            let detail = formatStderrDiagnostic(stderrResult.load())
+            let suffix = detail.isEmpty ? "" : ": \(detail)"
+            throw SmartDesktopError.actionFailed(
+                "\(executablePath) exited with \(process.terminationStatus)\(suffix)"
+            )
+        }
+        return String(data: stdoutData, encoding: .utf8) ?? ""
+    }
+}
+
+/// 在子进程执行期间线程安全地保存异步管道读取字节数据的容器。
+private final class PipeReadResult: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+
+    /// 保存从子进程管道读取到的完整字节数据。
+    func store(_ newData: Data) {
+        lock.withLock { data = newData }
+    }
+
+    /// 读取已保存的子进程管道完整字节数据。
+    func load() -> Data {
+        lock.withLock { data }
     }
 }

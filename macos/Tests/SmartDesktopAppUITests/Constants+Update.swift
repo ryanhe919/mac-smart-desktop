@@ -117,11 +117,18 @@ extension AppUITestConstants {
     static let sigVerifierOpenSSLPassOutFlag: String = "-passout" // openssl 导出密码参数标志
     static let sigVerifierOpenSSLPassPrefix: String = "pass:" // openssl 行内密码参数前缀
     static let sigVerifierSecurityCreateCmd: String = "create-keychain" // security 创建独立钥匙串子命令
+    static let sigVerifierSecuritySetSettingsCmd: String = "set-keychain-settings" // security 配置钥匙串锁定策略子命令
     static let sigVerifierSecurityUnlockCmd: String = "unlock-keychain" // security 解锁临时钥匙串子命令
+    static let sigVerifierSecurityListCmd: String = "list-keychains" // security 查询与设置钥匙串搜索列表子命令
     static let sigVerifierSecurityImportCmd: String = "import" // security 导入 p12 身份子命令
     static let sigVerifierSecurityPartitionCmd: String = "set-key-partition-list" // security 设置无弹窗分区列表子命令
     static let sigVerifierSecurityFindCertCmd: String = "find-certificate" // security 查询证书指纹子命令
     static let sigVerifierSecurityDeleteCmd: String = "delete-keychain" // security 删除临时钥匙串子命令
+    static let sigVerifierSecurityDomainFlag: String = "-d" // security 指定钥匙串作用域参数标志
+    static let sigVerifierSecurityUserDomain: String = "user" // security 当前用户级钥匙串作用域名称
+    static let sigVerifierSecuritySetListFlag: String = "-s" // security 覆盖写入钥匙串搜索列表参数标志
+    static let sigVerifierSecuritySettingsLockTimeoutFlag: String = "-lut" // security 设置休眠锁定与超时参数标志
+    static let sigVerifierKeychainLockTimeoutSeconds: String = "21600" // 临时钥匙串防中途自动锁定的超时秒数
     static let sigVerifierSecurityPassFlag: String = "-p" // security 钥匙串密码参数标志
     static let sigVerifierSecurityImportPassFlag: String = "-P" // security p12 导入密码参数标志
     static let sigVerifierSecurityKeychainFlag: String = "-k" // security 目标钥匙串参数标志
@@ -130,5 +137,8 @@ extension AppUITestConstants {
     static let sigVerifierSecuritySilentFlag: String = "-s" // security 静默执行分区配置参数标志
     static let sigVerifierSecurityCertNameFlag: String = "-c" // security 按 CN 查找证书参数标志
     static let sigVerifierSecurityPrintSHA1Flag: String = "-Z" // security 输出证书 SHA-1 指纹参数标志
+    static let sigVerifierQuoteCharacterSet: String = "\"" // 解析钥匙串路径输出时需剥离的双引号字符集
+    static let sigVerifierStderrDiagnosticLimit: Int = 512 // 子进程失败时附加标准错误诊断文本的最大字符长度
+    static let sigVerifierDiagnosticEllipsis: String = "..." // 诊断错误文本截断时追加的省略号后缀
     static let sigVerifierTamperAppendText: String = "\n# tampered\n" // 签名后篡改可执行文件用于触发深度校验拦截的字节
 }
