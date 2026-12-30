@@ -189,7 +189,7 @@ public final class ContextBriefService: Sendable {
         for item in rawItems {
             let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
             let detail = item.detail.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !title.isEmpty && !detail.isEmpty else {
+            guard !title.isEmpty, !detail.isEmpty else {
                 continue
             }
             let validProject = item.projectId.flatMap { projectsById[$0] }

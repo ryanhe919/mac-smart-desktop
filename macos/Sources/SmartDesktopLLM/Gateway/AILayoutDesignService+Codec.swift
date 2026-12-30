@@ -196,7 +196,7 @@ extension AILayoutDesignService {
             guard let widget = activeById[entry.widgetId] else {
                 continue
             }
-            if widget.locked && !allowMovingLocked {
+            if widget.locked, !allowMovingLocked {
                 placements[widget.id] = widget.grid
                 continue
             }

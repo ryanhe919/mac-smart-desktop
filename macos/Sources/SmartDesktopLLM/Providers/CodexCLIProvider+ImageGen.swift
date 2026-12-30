@@ -219,9 +219,8 @@ extension CodexCLIProvider: ImageGeneratingProvider {
         if let explicit = codexHomePath?.trimmingCharacters(in: .whitespacesAndNewlines), !explicit.isEmpty {
             return WallpaperImageGenSupport.expandTildePath(explicit, isDirectory: true)
         }
-        if let envHome = ProcessInfo.processInfo.environment[LLMConstants.codexHomeEnvironmentKey]?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-           !envHome.isEmpty {
+        let rawEnvHome = ProcessInfo.processInfo.environment[LLMConstants.codexHomeEnvironmentKey]
+        if let envHome = rawEnvHome?.trimmingCharacters(in: .whitespacesAndNewlines), !envHome.isEmpty {
             return WallpaperImageGenSupport.expandTildePath(envHome, isDirectory: true)
         }
         return FileManager.default.homeDirectoryForCurrentUser
