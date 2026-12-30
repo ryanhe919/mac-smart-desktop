@@ -90,6 +90,9 @@ jobs:
       - name: Install canvas dependencies
         run: pnpm --dir canvas install --frozen-lockfile
 
+      - name: Build canvas production bundle
+        run: pnpm --dir canvas build
+
       - name: Install Playwright Chromium browser
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm --dir canvas exec playwright install chromium

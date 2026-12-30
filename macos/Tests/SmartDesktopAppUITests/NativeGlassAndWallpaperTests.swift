@@ -300,7 +300,7 @@ struct NativeGlassAndWallpaperTests {
         /// 验证 macOS 26+ 非激活桌面窗口在挂载及失活通知后仍维持活跃液态玻璃折射参数。
         @Test
         func desktopCanvasWindowPreservesActiveGlassRefractionWhenInactive() throws {
-            guard #available(macOS 26.0, *) else {
+            guard #available(macOS 26.0, *), hasActiveConsoleDisplaySession() else {
                 return
             }
             _ = NSApplication.shared
@@ -331,6 +331,15 @@ struct NativeGlassAndWallpaperTests {
 
             #expect(controller.window.isKeyWindow == false)
             try assertActiveGlassBackgroundFilter(in: glassView)
+        }
+
+        /// 检测当前进程是否处于非 CI 且存在活跃控制台图形会话的本地显示器环境。
+        private func hasActiveConsoleDisplaySession() -> Bool {
+            guard ProcessInfo.processInfo.environment[AppUITestConstants.ciEnvironmentKey] == nil else {
+                return false
+            }
+            let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+            return session?[kCGSessionOnConsoleKey as String] as? Bool == true
         }
 
         /// 安全触发目标对象上的无参数无返回值 Objective-C 选择器。

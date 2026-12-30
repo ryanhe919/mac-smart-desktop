@@ -40,6 +40,11 @@ public final class DesktopCanvasWindow: NSWindow {
         true
     }
 
+    /// 保持无边框桌面画布按控制器计算的显示器可见矩形精确定位，禁止系统自动钳位偏移。
+    override public func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect {
+        frameRect
+    }
+
     /// 仅在控制器确认需要原生消费取消操作（如 HUD 态）时拦截，其余交由默认响应链透传。
     override public func cancelOperation(_ sender: Any?) {
         if onEscapePressed?() == true {

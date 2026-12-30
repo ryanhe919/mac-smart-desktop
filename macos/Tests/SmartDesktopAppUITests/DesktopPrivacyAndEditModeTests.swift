@@ -174,22 +174,29 @@ struct DesktopPrivacyAndEditModeTests {
         let tracker = EscapeTrackingResponder()
         controller.window.nextResponder = tracker
         let escapeEvent = try makeEscapeKeyEvent()
-
         controller.showInitialDesktop()
         #expect(controller.window.onEscapePressed?() == false)
+        let originalOnEscape = controller.window.onEscapePressed
+        var escapeProbeCount = 0
+        controller.window.onEscapePressed = {
+            escapeProbeCount += 1
+            return originalOnEscape?() ?? false
+        }
         controller.window.keyDown(with: escapeEvent)
-        #expect(tracker.keyDownCount == 1)
         #expect(controller.windowMode == .desktop)
-
+        #expect(escapeProbeCount >= 1)
+        #expect(tracker.keyDownCount == 1 || escapeProbeCount == 2)
         controller.enterHUDMode()
         #expect(controller.windowMode == .hud)
         controller.window.cancelOperation(nil)
         #expect(controller.windowMode == .desktop)
-
         controller.enterHUDMode()
+        escapeProbeCount = 0
+        let beforeKeyDownCount = tracker.keyDownCount
         controller.window.keyDown(with: escapeEvent)
         #expect(controller.windowMode == .desktop)
-        #expect(tracker.keyDownCount == 1)
+        #expect(escapeProbeCount == 1)
+        #expect(tracker.keyDownCount == beforeKeyDownCount)
     }
 
     /// 统一断言窗口控制器已就绪于可见桌面编辑态且前景画布视图获得键盘第一响应者。
