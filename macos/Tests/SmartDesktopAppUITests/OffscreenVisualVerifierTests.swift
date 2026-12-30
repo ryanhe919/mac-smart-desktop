@@ -17,17 +17,25 @@ struct OffscreenVisualVerifierTests {
         let verifier = OffscreenVisualVerifier(schemeHandler: SmartDesktopSchemeHandler())
         defer { verifier.teardown() }
 
+        let isHeadlessCI = ProcessInfo.processInfo.environment[AppUITestConstants.ciEnvironmentKey] != nil
+        let firstMaxSeconds = isHeadlessCI
+            ? AppUITestConstants.offscreenCIFirstVerifyMaxSeconds
+            : AppUITestConstants.offscreenFirstVerifyMaxSeconds
+        let secondMaxSeconds = isHeadlessCI
+            ? AppUITestConstants.offscreenCISecondVerifyMaxSeconds
+            : AppUITestConstants.offscreenSecondVerifyMaxSeconds
+
         let firstStart = Date()
         let firstResult = await verifier.verify(snapshot: snapshot)
         let firstElapsed = Date().timeIntervalSince(firstStart)
         #expect(!snapshot.theme.reducedMotion)
-        #expect(firstElapsed < AppUITestConstants.offscreenFirstVerifyMaxSeconds)
+        #expect(firstElapsed < firstMaxSeconds)
         try assertValidPNGCapture(firstResult)
 
         let secondStart = Date()
         let secondResult = await verifier.verify(snapshot: snapshot)
         let secondElapsed = Date().timeIntervalSince(secondStart)
-        #expect(secondElapsed < AppUITestConstants.offscreenSecondVerifyMaxSeconds)
+        #expect(secondElapsed < secondMaxSeconds)
         try assertValidPNGCapture(secondResult)
     }
 

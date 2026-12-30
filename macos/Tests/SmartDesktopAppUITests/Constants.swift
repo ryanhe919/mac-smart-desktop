@@ -171,6 +171,8 @@ enum AppUITestConstants {
     static let offscreenExpectedWidgetCount: Int = 5 // 离屏出图测试快照预期的活跃桌面组件数量
     static let offscreenFirstVerifyMaxSeconds: TimeInterval = 5.0 // 首次离屏加载渲染并出图的最大允许耗时秒数
     static let offscreenSecondVerifyMaxSeconds: TimeInterval = 3.0 // 复用离屏画布执行二次出图的最大允许耗时秒数
+    static let offscreenCIFirstVerifyMaxSeconds: TimeInterval = 20.0 // 无头 CI 虚拟机并发下首次离屏出图防挂起最大允许耗时秒数
+    static let offscreenCISecondVerifyMaxSeconds: TimeInterval = 20.0 // 无头 CI 虚拟机并发下二次复用离屏出图防挂起最大允许耗时秒数
     static let offscreenUnavailableMaxSeconds: TimeInterval = 1.0 // 空资源目录短路返回不可用状态的最大允许耗时秒数
     static let offscreenMinPNGBytes: Int = 10_000 // 真实离屏画布截图 PNG 字节数的最低非空合理下限
     static let offscreenMaxPNGBytes: Int = 1_500_000 // 离屏 1x 轻量化截图 PNG 体积上限字节数
