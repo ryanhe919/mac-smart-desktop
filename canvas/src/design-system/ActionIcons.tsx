@@ -165,3 +165,92 @@ export function ChevronRightIcon({ size = 10, className }: IconProps) {
     </svg>
   );
 }
+
+/** 渲染样式工坊入口与 style_widget 工具胶囊使用的调色盘线性图标。 */
+export function PaletteIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M8 2.2a5.8 5.8 0 1 0 0 11.6c.95 0 1.45-.58 1.45-1.26 0-.42-.16-.75-.32-1.02-.22-.37.04-.84.47-.84h1.36A2.84 2.84 0 0 0 13.8 7.84 5.65 5.65 0 0 0 8 2.2Z" />
+      <circle cx="5.4" cy="6.4" r="0.7" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="4.9" r="0.7" fill="currentColor" stroke="none" />
+      <circle cx="10.6" cy="6.4" r="0.7" fill="currentColor" stroke="none" />
+      <circle cx="5.2" cy="9.4" r="0.7" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** 渲染插件参数设置入口与编辑态齿轮微标使用的调节滑块线性图标。 */
+export function SlidersIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
+      <circle cx="5.5" cy="4.5" r="1.4" fill="currentColor" />
+      <circle cx="10.5" cy="8" r="1.4" fill="currentColor" />
+      <circle cx="6.5" cy="11.5" r="1.4" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** 渲染迷你胶囊折叠与展开操作使用的紧凑胶囊线性图标。 */
+export function CollapsePillIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="2" y="5.2" width="12" height="5.6" rx="2.8" />
+      <path d="M5.5 8h5" />
+    </svg>
+  );
+}
+
+/** 渲染 WCAG 主色护盾与安全对比度提示使用的盾牌线性图标。 */
+export function ShieldIcon({ size = 13, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M8 2.2 13 4.2v3.6c0 3-2.1 5.1-5 6-2.9-.9-5-3-5-6V4.2L8 2.2Z" />
+      <path d="M5.7 8.2 7.2 9.7 10.4 6.5" />
+    </svg>
+  );
+}

@@ -122,6 +122,9 @@ extension DesktopStateService {
         placed.sizeHint = LayoutSolver.inferredSizeHint(for: rect)
         placed.status = .active
         placed.locked = false
+        if placed.appearance == nil {
+            placed.appearance = preferences.defaultWidgetAppearance
+        }
         placed.updatedAt = timestampMs
         placed.lastInteractedAt = timestampMs
         placed.version = max(CoreConstants.generatedWidgetInitialVersion, widget.version)
@@ -148,6 +151,7 @@ extension DesktopStateService {
             pluginId: widget.pluginId ?? existing.pluginId,
             capabilities: widget.capabilities,
             state: existing.state,
+            appearance: widget.appearance ?? existing.appearance,
             version: existing.version + 1,
             createdAt: existing.createdAt,
             updatedAt: timestampMs,

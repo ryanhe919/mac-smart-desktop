@@ -18,7 +18,7 @@ import {
   canvasLogger,
   getBridgeClient,
 } from "@bridge/index";
-import { applyThemeTokensToRoot } from "@design-system/themeTokens";
+import { applyCircadianSpecularAngle, applyThemeTokensToRoot } from "@design-system/themeTokens";
 import {
   type Dispatch,
   type SetStateAction,
@@ -28,6 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { type WidgetAppearanceActions, useWidgetAppearanceMutations } from "./appearanceMutations";
 import { type AssistantSessionHandle, useAssistantSession } from "./assistantState";
 import { subscribeBridgeEvents } from "./bridgeEventSync";
 import { EMPTY_PLUGINS, EMPTY_PLUGIN_SIGNALS, STORE_CONSTANTS } from "./constants";
@@ -40,6 +41,10 @@ import {
 } from "./widgetMutations";
 
 export type {
+  AppearancePreviewEntry,
+  WidgetAppearanceActions,
+} from "./appearanceMutations";
+export type {
   AssistantLiveToolStep,
   AssistantSessionHandle,
   AssistantThreadMessage,
@@ -48,7 +53,10 @@ export type {
 } from "./assistantState";
 
 /** 画布核心状态与强类型操作动作返回契约。 */
-export interface DesktopStateHandle extends AssistantSessionHandle, PluginLifecycleActions {
+export interface DesktopStateHandle
+  extends AssistantSessionHandle,
+    PluginLifecycleActions,
+    WidgetAppearanceActions {
   snapshot: StateSnapshot | null;
   plugins: readonly RustPluginSummary[];
   pluginSignals: PluginSignalsMap;
@@ -299,6 +307,13 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     }
   }, [currentTheme, client.mode]);
 
+  const systemTimeNow = snapshot?.signals["system.time"].now;
+  useEffect(() => {
+    if (systemTimeNow !== undefined && typeof document !== "undefined") {
+      applyCircadianSpecularAngle(systemTimeNow, document.documentElement);
+    }
+  }, [systemTimeNow]);
+
   useWindowModeTransitions(
     snapshot?.windowMode,
     setIsEditMode,
@@ -342,6 +357,7 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     setErrorMessage,
   });
   const pluginActions = usePluginLifecycleMutations(client, setSnapshot, setErrorMessage);
+  const appearanceActions = useWidgetAppearanceMutations(client, setSnapshot, setErrorMessage);
   const interactionActions = useWidgetInteractionActions(client, setSnapshot);
   const submitPrompt = usePromptSubmissionAction(
     client,
@@ -384,6 +400,7 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     submitPrompt,
     ...assistant,
     ...pluginActions,
+    ...appearanceActions,
     ...layoutMutations,
     ...interactionActions,
     dismissHUD,

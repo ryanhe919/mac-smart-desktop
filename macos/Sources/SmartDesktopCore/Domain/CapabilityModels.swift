@@ -27,53 +27,92 @@ public enum InboxItemKind: String, Codable, Sendable, CaseIterable, Equatable, H
     case screenshot
 }
 
-/// 声明单个小组件被授权的信号订阅、可选插件主题订阅、动作白名单与持久化存储能力。
+/// 声明单个小组件被授权的信号订阅、可选插件主题订阅、插件指令白名单、动作白名单与持久化存储能力。
 public struct WidgetCapabilities: Codable, Sendable, Equatable {
     public let subscriptions: [SignalTopic]
     public let pluginSubscriptions: [String]?
+    public let pluginCommands: [String]
     public let actions: [ActionType]
     public let storage: Bool
 
-    /// 使用订阅列表、可选插件主题列表、动作白名单与存储权限初始化能力声明。
+    /// 使用订阅列表、可选插件主题列表、可选插件指令白名单、动作白名单与存储权限初始化能力声明。
     public init(
         subscriptions: [SignalTopic],
         pluginSubscriptions: [String]? = nil,
+        pluginCommands: [String] = [],
         actions: [ActionType],
         storage: Bool
     ) {
         self.subscriptions = subscriptions
         let normalized = pluginSubscriptions?.filter { !$0.isEmpty }
         self.pluginSubscriptions = (normalized?.isEmpty == false) ? normalized : nil
+        self.pluginCommands = Self.normalizeValidCommands(pluginCommands)
         self.actions = actions
         self.storage = storage
     }
 
-    /// 解码组件能力声明并向后兼容未包含 pluginSubscriptions 的历史数据。
+    /// 解码组件能力声明并向后兼容未包含 pluginSubscriptions 或 pluginCommands 的历史数据。
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         subscriptions = try container.decode([SignalTopic].self, forKey: .subscriptions)
         let decodedPlugins = try container.decodeIfPresent([String].self, forKey: .pluginSubscriptions)
         let normalized = decodedPlugins?.filter { !$0.isEmpty }
         pluginSubscriptions = (normalized?.isEmpty == false) ? normalized : nil
+        let decodedCommands = try container.decodeIfPresent([String].self, forKey: .pluginCommands) ?? []
+        pluginCommands = try Self.validateAndDeduplicateCommands(decodedCommands, in: container)
         actions = try container.decode([ActionType].self, forKey: .actions)
         storage = try container.decode(Bool.self, forKey: .storage)
     }
 
-    /// 编码组件能力声明并在 pluginSubscriptions 为空时省略该可选键以保持向后兼容。
+    /// 编码组件能力声明并在可选插件订阅或插件指令为空时省略对应键以保持向后兼容。
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(subscriptions, forKey: .subscriptions)
         if let pluginSubscriptions, !pluginSubscriptions.isEmpty {
             try container.encode(pluginSubscriptions, forKey: .pluginSubscriptions)
         }
+        if !pluginCommands.isEmpty {
+            try container.encode(pluginCommands, forKey: .pluginCommands)
+        }
         try container.encode(actions, forKey: .actions)
         try container.encode(storage, forKey: .storage)
+    }
+
+    /// 过滤并按首次出现顺序去重合法的插件双向指令名称。
+    private static func normalizeValidCommands(_ rawCommands: [String]) -> [String] {
+        var seen: Set<String> = []
+        return rawCommands.filter { command in
+            PluginSignalTopicValidator.isValidPluginCommandName(command) && seen.insert(command).inserted
+        }
+    }
+
+    /// 校验解码得到的全部插件双向指令名称合法并按序去重。
+    private static func validateAndDeduplicateCommands(
+        _ rawCommands: [String],
+        in container: KeyedDecodingContainer<CodingKeys>
+    ) throws -> [String] {
+        var seen: Set<String> = []
+        var result: [String] = []
+        for command in rawCommands {
+            guard PluginSignalTopicValidator.isValidPluginCommandName(command) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .pluginCommands,
+                    in: container,
+                    debugDescription: "Invalid plugin command name '\(command)'"
+                )
+            }
+            if seen.insert(command).inserted {
+                result.append(command)
+            }
+        }
+        return result
     }
 
     /// 定义组件能力声明编解码使用的 JSON 字段键名。
     private enum CodingKeys: String, CodingKey {
         case subscriptions
         case pluginSubscriptions
+        case pluginCommands
         case actions
         case storage
     }

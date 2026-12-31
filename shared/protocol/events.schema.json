@@ -273,6 +273,94 @@
       "enum": ["pending_approval", "running", "stopped", "compile_error", "runtime_error"],
       "description": "Current operational lifecycle state of a Rust plugin managed by RustPluginHost."
     },
+    "PluginFieldType": {
+      "type": "string",
+      "enum": ["string", "integer", "number", "boolean", "enum", "path"],
+      "description": "Lightweight atomic field type shared by plugin command parameter schemas and Inspector config forms."
+    },
+    "PluginFieldSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "label", "type"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Machine-readable field key."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable field label rendered in Inspector forms."
+        },
+        "type": { "$ref": "#/$defs/PluginFieldType" },
+        "required": {
+          "type": "boolean",
+          "description": "Whether this field must be provided by the caller."
+        },
+        "defaultValue": {
+          "description": "Optional default JSON value of any type."
+        },
+        "min": {
+          "type": "number",
+          "description": "Optional inclusive lower numeric bound for integer or number fields."
+        },
+        "max": {
+          "type": "number",
+          "description": "Optional inclusive upper numeric bound for integer or number fields."
+        },
+        "options": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Allowed option values when type is 'enum'."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional concise help text describing this field."
+        }
+      },
+      "description": "Lightweight declarative field specification shared by PluginCommandSpec.paramsSchema and RustPluginSummary.configSchema."
+    },
+    "PluginCommandSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "label"],
+      "properties": {
+        "name": {
+          "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginCommandName"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable command label."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional concise summary of what this command performs."
+        },
+        "mutating": {
+          "type": "boolean",
+          "description": "When true, the canvas requires an in-place 3-second double confirmation before invoking."
+        },
+        "paramsSchema": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PluginFieldSpec" },
+          "description": "Optional declarative parameter schema validated by RustPluginHost before dispatching."
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 30000,
+          "description": "Optional per-command timeout in milliseconds (500..30000)."
+        }
+      },
+      "description": "Declarative specification of a bidirectional command exposed by a v2 Rust plugin."
+    },
     "RustToolchainStatus": {
       "type": "object",
       "additionalProperties": false,
@@ -322,6 +410,16 @@
         },
         "checkedAt": {
           "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["bundled", "managed", "custom", "system", "none"],
+          "description": "Active Rust toolchain resolution tier (ADR-0010)."
+        },
+        "diagnostic": {
+          "type": ["string", "null"],
+          "maxLength": 500,
+          "description": "Optional human-readable diagnostic reason when the toolchain or linker is unavailable."
         }
       },
       "description": "Structured probe result for local Rust compiler availability without auto-installing anything."
@@ -420,7 +518,38 @@
           "description": "Unix epoch ms of the latest accepted NDJSON signal emitted by this plugin, or null."
         },
         "createdAt": { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" },
-        "updatedAt": { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" }
+        "updatedAt": { "$ref": "./bridge-envelope.schema.json#/$defs/TimestampMs" },
+        "protocolVersion": {
+          "type": "integer",
+          "enum": [1, 2],
+          "description": "Optional stdio NDJSON protocol version (1 = read-only stdout, 2 = bidirectional NDJSON-RPC v2)."
+        },
+        "commands": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PluginCommandSpec" },
+          "description": "Optional bidirectional commands declared in manifest.json."
+        },
+        "configSchema": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PluginFieldSpec" },
+          "description": "Optional declarative configuration schema driving the Inspector form."
+        },
+        "config": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Optional current persisted plugin configuration object."
+        },
+        "snapshotCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Optional count of rollback snapshots currently stored on disk for this plugin."
+        },
+        "samplePayloads": {
+          "type": ["object", "null"],
+          "additionalProperties": { "type": "object" },
+          "description": "Optional verified sample payloads keyed by topic for mock preview before user approval, or null."
+        }
       },
       "description": "Authoritative metadata and runtime summary for a registered Rust plugin."
     },
@@ -650,9 +779,10 @@
         "beautify_or_edit_widget",
         "generate_and_apply_wallpaper",
         "design_rust_plugin_widget",
-        "save_user_preference"
+        "save_user_preference",
+        "style_widget"
       ],
-      "description": "Single source of truth for the 15 orthogonal atomic tools callable by DesktopAgentService, including local redacted preference memory maintenance via save_user_preference (arbitrary shell tools are strictly excluded)."
+      "description": "Single source of truth for the 16 orthogonal atomic tools callable by DesktopAgentService, including local redacted preference memory maintenance via save_user_preference and lightweight per-widget appearance/backdrop styling via style_widget (arbitrary shell tools are strictly excluded)."
     },
     "AssistantProgressPhase": {
       "type": "string",

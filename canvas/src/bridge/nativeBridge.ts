@@ -370,6 +370,12 @@ export function createNativeBridge(
       request(BRIDGE_METHODS.PLUGIN_SET_ENABLED, { pluginId, enabled }),
     removePlugin: (pluginId) => request(BRIDGE_METHODS.PLUGIN_REMOVE, { pluginId }),
     scanLocalPlugins: () => request(BRIDGE_METHODS.PLUGIN_SCAN_LOCAL, {}),
+    invokePluginCommand: (params) => request(BRIDGE_METHODS.PLUGIN_INVOKE_COMMAND, params),
+    updatePluginConfig: (params) => request(BRIDGE_METHODS.PLUGIN_UPDATE_CONFIG, params),
+    getPluginLogs: (params) => request(BRIDGE_METHODS.PLUGIN_GET_LOGS, params),
+    rollbackPlugin: (params) => request(BRIDGE_METHODS.PLUGIN_ROLLBACK, params),
+    updateWidgetAppearance: (params) => request(BRIDGE_METHODS.WIDGET_UPDATE_APPEARANCE, params),
+    pickBackdropAsset: (params) => request(BRIDGE_METHODS.WIDGET_PICK_BACKDROP_ASSET, params),
     dispose: () => disposeNativeBridgeState(pending),
   };
 }

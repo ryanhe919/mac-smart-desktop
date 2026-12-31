@@ -44,9 +44,27 @@ export function resolveRpcTimeoutPolicy(
       heartbeatTopic: BRIDGE_EVENT_TOPICS.PLANNER_STATUS,
     };
   }
-  if (method === BRIDGE_METHODS.PLUGIN_SCAN_LOCAL || method === BRIDGE_METHODS.PLUGIN_APPROVE) {
+  if (
+    method === BRIDGE_METHODS.PLUGIN_SCAN_LOCAL ||
+    method === BRIDGE_METHODS.PLUGIN_APPROVE ||
+    method === BRIDGE_METHODS.PLUGIN_ROLLBACK
+  ) {
     return {
       idleTimeoutMs: config.pluginBuildTimeoutMs,
+      maxTimeoutMs: null,
+      heartbeatTopic: null,
+    };
+  }
+  if (method === BRIDGE_METHODS.PLUGIN_INVOKE_COMMAND) {
+    return {
+      idleTimeoutMs: BRIDGE_CONSTANTS.PLUGIN_COMMAND_RPC_TIMEOUT_MS,
+      maxTimeoutMs: null,
+      heartbeatTopic: null,
+    };
+  }
+  if (method === BRIDGE_METHODS.WIDGET_PICK_BACKDROP_ASSET) {
+    return {
+      idleTimeoutMs: BRIDGE_CONSTANTS.BACKDROP_PICK_RPC_TIMEOUT_MS,
       maxTimeoutMs: null,
       heartbeatTopic: null,
     };

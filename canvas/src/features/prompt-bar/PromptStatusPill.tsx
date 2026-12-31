@@ -1,5 +1,6 @@
 // 渲染 HUD 与编辑态复用的四阶段可视化审校进度胶囊、阶段点阵、GPU 进度条与评分徽标。
 import type { PlannerStatusPayload } from "@bridge/types";
+import { resolveRustForgeStep, useForgeStopwatch } from "@layout/GhostForgeCard";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import type { AssistantLiveToolStep } from "@store/assistantState";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import {
   PROMPT_BAR_CONSTANTS,
   REVIEW_REFINE_KEYWORDS,
   REVIEW_STEP_INDICES,
+  RUST_FORGE_STAGES,
 } from "./constants";
 
 /** 当对话面板不可见且助手后台执行中时合成单行进度胶囊所需的状态载荷。 */
@@ -175,19 +177,35 @@ function resolveScoreBadgeClass(score: number, stage: VisualReviewStageModel): s
   return "sd-review-score-badge sd-review-score-badge--refine sd-mono-tabular";
 }
 
-/** 渲染四阶段可视化审校实时进度胶囊与完成态评分高亮胶囊。 */
+/** 判断当前状态文案是否处于 Rust 插件锻造编译流水线阶段。 */
+function isRustForgeMessage(message: string): boolean {
+  const lowered = message.toLowerCase();
+  return lowered.includes("rust") || lowered.includes("插件") || lowered.includes("rustc");
+}
+
+/** 渲染四阶段可视化审校与 Rust 5 阶段锻造实时进度胶囊及完成态评分高亮胶囊。 */
 export function PromptStatusPill({
   plannerStatus,
   isSubmitting,
+  reducedMotion = false,
 }: {
   plannerStatus: PlannerStatusPayload;
   isSubmitting: boolean;
+  reducedMotion?: boolean;
 }) {
   const isVisible = usePromptStatusVisible(plannerStatus, isSubmitting);
+  const stage = resolveVisualReviewStage(plannerStatus, isSubmitting);
+  const isForgeActive = isVisible && !stage.isDone && isRustForgeMessage(stage.message);
+  const elapsedLabel = useForgeStopwatch(isForgeActive, reducedMotion);
   if (!isVisible) {
     return null;
   }
-  const stage = resolveVisualReviewStage(plannerStatus, isSubmitting);
+  const forgeStep = isForgeActive ? resolveRustForgeStep(stage.message) : null;
+  const forgeStageMeta = forgeStep !== null ? RUST_FORGE_STAGES[forgeStep - 1] : undefined;
+  const displayMessage =
+    forgeStageMeta !== undefined
+      ? `[${forgeStageMeta.step}/5 ${forgeStageMeta.label}] ${stage.message}`
+      : stage.message;
   const barFillClass = stage.isDone
     ? "sd-review-bar-fill sd-review-bar-fill--done"
     : "sd-review-bar-fill";
@@ -200,7 +218,7 @@ export function PromptStatusPill({
       data-hit-id={PROMPT_BAR_CONSTANTS.STATUS_HIT_REGION_ID}
       data-corner-radius={String(PROMPT_BAR_CONSTANTS.CORNER_RADIUS_PX)}
       data-glass-style={PROMPT_BAR_CONSTANTS.GLASS_STYLE}
-      data-review-stage={String(stage.step)}
+      data-review-stage={String(forgeStep ?? stage.step)}
       className="sd-glass-pill sd-prompt-status-pill pointer-events-auto"
     >
       <span className="sd-review-dots" aria-hidden="true">
@@ -209,8 +227,13 @@ export function PromptStatusPill({
         ))}
       </span>
       <span className="sd-truncate text-[12px] leading-[16px] font-medium sd-text-primary">
-        {stage.message}
+        {displayMessage}
       </span>
+      {isForgeActive ? (
+        <span className="sd-review-score-badge sd-review-score-badge--neutral sd-mono-tabular">
+          {elapsedLabel}
+        </span>
+      ) : null}
       {stage.score !== null ? (
         <span className={resolveScoreBadgeClass(stage.score, stage)}>
           {stage.score}

@@ -17,6 +17,10 @@ public enum BridgeErrorCode: String, Codable, Sendable, CaseIterable, Equatable 
     case pluginCompileFailed = "PLUGIN_COMPILE_FAILED"
     case pluginAuditFailed = "PLUGIN_AUDIT_FAILED"
     case pluginNotFound = "PLUGIN_NOT_FOUND"
+    case pluginNotRunning = "PLUGIN_NOT_RUNNING"
+    case pluginCommandTimeout = "PLUGIN_COMMAND_TIMEOUT"
+    case pluginCommandFailed = "PLUGIN_COMMAND_FAILED"
+    case pluginRollbackFailed = "PLUGIN_ROLLBACK_FAILED"
     case internalError = "INTERNAL_ERROR"
 }
 
@@ -48,6 +52,10 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
     case pluginCompileFailed(String)
     case pluginAuditFailed(String)
     case pluginNotFound(String)
+    case pluginNotRunning(String)
+    case pluginCommandTimeout(String)
+    case pluginCommandFailed(String)
+    case pluginRollbackFailed(String)
     case internalError(String)
 
     /// 返回当前领域错误对应的跨端标准错误码。
@@ -109,6 +117,14 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
             .pluginAuditFailed
         case .pluginNotFound:
             .pluginNotFound
+        case .pluginNotRunning:
+            .pluginNotRunning
+        case .pluginCommandTimeout:
+            .pluginCommandTimeout
+        case .pluginCommandFailed:
+            .pluginCommandFailed
+        case .pluginRollbackFailed:
+            .pluginRollbackFailed
         default:
             .internalError
         }
@@ -152,6 +168,14 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
         case let .pluginAuditFailed(message):
             message
         case let .pluginNotFound(message):
+            message
+        case let .pluginNotRunning(message):
+            message
+        case let .pluginCommandTimeout(message):
+            message
+        case let .pluginCommandFailed(message):
+            message
+        case let .pluginRollbackFailed(message):
             message
         case let .internalError(message):
             message

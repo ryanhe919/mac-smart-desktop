@@ -1,9 +1,9 @@
-// 作为 Rust 插件运行时唯一宿主管理插件注册、授权、启停、删除与持久化状态。
+// 作为 Rust 插件运行时唯一宿主管理插件注册、授权、启停、删除、休眠与 SQLite/分层持久化状态。
 import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 持久化在各插件目录 plugin-state.json 中的用户授权与启停状态模型。
+/// 持久化在各插件目录 plugin-state.json 中的历史用户授权与启停状态模型。
 struct PersistedPluginState: Codable, Sendable {
     var approvalState: PluginApprovalState
     var enabled: Bool
@@ -20,35 +20,50 @@ public actor RustPluginHost: RustPluginHosting {
     let fileSystem: any FileSystemProtocol
     let clock: any ClockProtocol
     let homeDirectoryPath: String
+    let pluginRepository: PluginRepository?
+    let stableWindowMs: Int64
     let logger = AppLogger.logger(for: .collectors)
 
     var manifestsById: [String: RustPluginManifest] = [:]
     var summariesById: [String: RustPluginSummary] = [:]
     var runnersById: [String: RustPluginProcessRunner] = [:]
+    var nextGeneration: UInt64 = 0
     var restartCountsById: [String: Int] = [:]
     var restartTasksById: [String: Task<Void, Never>] = [:]
+    var configJSONById: [String: String] = [:]
+    var intervalOverrideById: [String: Int] = [:]
+    var activeSnapshotIdById: [String: String] = [:]
+    var protocolVersionById: [String: Int] = [:]
+    var kvStoreById: [String: [String: JSONValue]] = [:]
+    var kvFlushTasksById: [String: Task<Void, Never>] = [:]
+    var logRateById: [String: (secondBucket: Int64, count: Int)] = [:]
     var toolchainStatus: RustToolchainStatus = .unavailable()
     var isPaused: Bool = false
 
-    /// 使用插件目录、编译器、事件总线、文件系统与时钟初始化 Rust 插件运行时宿主。
+    /// 使用插件目录、编译器、事件总线、文件系统、时钟与可选 SQLite 插件仓储初始化宿主。
     public init(
         pluginsDirectoryURL: URL = RustPluginCompiler.defaultPluginsDirectoryURL(),
         compiler: (any RustPluginCompiling)? = nil,
         signalBus: SignalBus = SignalBus(),
         fileSystem: any FileSystemProtocol = LocalFileSystem(),
         clock: any ClockProtocol = SystemClock(),
-        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path
+        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path,
+        pluginRepository: PluginRepository? = nil,
+        stableWindowSeconds: TimeInterval = CollectorsConstants.pluginStableWindowSeconds
     ) {
         self.pluginsDirectoryURL = pluginsDirectoryURL
         self.compiler = compiler ?? RustPluginCompiler(
             pluginsDirectoryURL: pluginsDirectoryURL,
             fileSystem: fileSystem,
-            homeDirectoryPath: homeDirectoryPath
+            homeDirectoryPath: homeDirectoryPath,
+            clock: clock
         )
         self.signalBus = signalBus
         self.fileSystem = fileSystem
         self.clock = clock
         self.homeDirectoryPath = homeDirectoryPath
+        self.pluginRepository = pluginRepository
+        stableWindowMs = Int64(max(0, stableWindowSeconds) * CoreConstants.millisecondsPerSecond)
     }
 
     /// 返回当前缓存的本机 Rust 工具链探测状态。
@@ -61,10 +76,13 @@ public actor RustPluginHost: RustPluginHosting {
         sortedSummaries()
     }
 
-    /// 扫描本地插件目录、探测工具链、校验源码哈希并按需编译发现的本地插件。
+    /// 扫描本地插件目录、迁移历史状态文件、探测工具链、校验源码哈希并按需编译发现的本地插件。
     public func scanLocalPlugins() async -> (plugins: [RustPluginSummary], toolchain: RustToolchainStatus) {
         toolchainStatus = await compiler.detectToolchain()
         try? fileSystem.createDirectory(at: pluginsDirectoryURL)
+        if let repository = pluginRepository {
+            _ = try? repository.migrateLegacyStateFiles(in: pluginsDirectoryURL)
+        }
         let entries = (try? fileSystem.contentsOfDirectory(at: pluginsDirectoryURL, includingHidden: false)) ?? []
         var discoveredIds: Set<String> = []
         for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
@@ -93,21 +111,16 @@ public actor RustPluginHost: RustPluginHosting {
         let nowMs = clock.nowTimestampMs()
         let existingCreatedAt = summariesById[output.manifest.id]?.createdAt ?? nowMs
         let approval: PluginApprovalState = autoApprove ? .approved : .pending
-        let persisted = PersistedPluginState(
-            approvalState: approval,
-            enabled: autoApprove,
-            createdAt: existingCreatedAt,
-            updatedAt: nowMs
-        )
-        try writePersistedState(persisted, to: pluginDirectoryURL(for: output.manifest.id))
-        manifestsById[output.manifest.id] = output.manifest
-        summariesById[output.manifest.id] = makeRegisteredSummary(
+        let summary = makeRegisteredSummary(
             output: output,
             approval: approval,
             autoApprove: autoApprove,
             createdAt: existingCreatedAt,
             updatedAt: nowMs
         )
+        manifestsById[output.manifest.id] = output.manifest
+        summariesById[output.manifest.id] = summary
+        try persistSummaryState(summary)
         if autoApprove, !isPaused {
             try await startPluginProcess(id: output.manifest.id)
         }
@@ -125,10 +138,18 @@ public actor RustPluginHost: RustPluginHosting {
         }
         try verifySourceIntegrityAndBinary(pluginId: id, manifest: manifest, summary: &summary)
         let nowMs = clock.nowTimestampMs()
+        if let snapshotId = try? RustPluginCompiler.createSnapshotIfExisting(
+            pluginDir: pluginDirectoryURL(for: id),
+            pluginId: id,
+            timestampMs: nowMs
+        ) {
+            activeSnapshotIdById[id] = snapshotId
+        }
         summary.approvalState = .approved
         summary.enabled = true
         summary.lastError = nil
         summary.updatedAt = nowMs
+        enrichSummary(&summary, manifest: manifest)
         summariesById[id] = summary
         restartCountsById[id] = 0
         try persistSummaryState(summary)
@@ -153,7 +174,7 @@ public actor RustPluginHost: RustPluginHosting {
         if enabled {
             try await enableApprovedPlugin(id: id, manifest: manifest, summary: &summary, nowMs: nowMs)
         } else {
-            await stopPluginProcess(id: id)
+            await stopPluginProcess(id: id, reason: CollectorsConstants.pluginShutdownReasonDisabled)
             summary.enabled = false
             summary.status = summary.approvalState == .approved ? .stopped : .pendingApproval
             summary.updatedAt = nowMs
@@ -164,23 +185,22 @@ public actor RustPluginHost: RustPluginHosting {
         return summariesById[id] ?? summary
     }
 
-    /// 优雅停止插件子进程并彻底删除本地插件目录与内存注册信息。
+    /// 优雅停止插件子进程并彻底删除本地插件目录、SQLite 记录与内存注册信息。
     public func removePlugin(id: String) async throws {
         guard summariesById[id] != nil || fileSystem.directoryExists(atPath: pluginDirectoryURL(for: id).path) else {
             throw SmartDesktopError.pluginNotFound("未找到待移除插件 '\(id)'")
         }
-        await stopPluginProcess(id: id)
+        await stopPluginProcess(id: id, reason: CollectorsConstants.pluginShutdownReasonDisabled)
+        clearPluginTransientState(id: id)
         let dir = pluginDirectoryURL(for: id)
         if fileSystem.directoryExists(atPath: dir.path) {
             try FileManager.default.removeItem(at: dir)
         }
-        manifestsById.removeValue(forKey: id)
-        summariesById.removeValue(forKey: id)
-        restartCountsById.removeValue(forKey: id)
+        try? pluginRepository?.delete(id: id)
         broadcastStateChanged()
     }
 
-    /// 响应系统休眠或全局暂停开关暂停或恢复所有已批准且启用插件的子进程。
+    /// 响应系统休眠或全局暂停开关，向插件发送 shutdown 帧等待刷盘后暂停或唤醒后核验哈希恢复运行。
     public func setPaused(_ paused: Bool) async {
         guard paused != isPaused else {
             return
@@ -188,11 +208,12 @@ public actor RustPluginHost: RustPluginHosting {
         isPaused = paused
         if paused {
             for pluginId in Array(runnersById.keys) {
-                await stopPluginProcess(id: pluginId)
+                await stopPluginProcess(id: pluginId, reason: CollectorsConstants.pluginShutdownReasonSleep)
                 if summariesById[pluginId]?.status == .running {
                     summariesById[pluginId]?.status = .stopped
                 }
             }
+            flushAllPluginKVNow()
             broadcastStateChanged()
             return
         }
@@ -206,7 +227,7 @@ public actor RustPluginHost: RustPluginHosting {
         broadcastStateChanged()
     }
 
-    /// 在应用退出时取消全部重启任务并优雅回收全部运行中的插件子进程。
+    /// 在应用退出时取消全部重启任务、发送优雅退出帧并刷盘 KV 回收全部运行中的插件子进程。
     public func stopAll() async {
         for task in restartTasksById.values {
             task.cancel()
@@ -215,8 +236,24 @@ public actor RustPluginHost: RustPluginHosting {
         let activeRunners = Array(runnersById.values)
         runnersById.removeAll()
         for runner in activeRunners {
-            await runner.stopGracefully()
+            await runner.stopGracefully(reason: CollectorsConstants.pluginShutdownReasonAppExit)
         }
+        flushAllPluginKVNow()
+    }
+
+    /// 清理指定插件在宿主内存中的所有状态缓存与待执行任务句柄。
+    func clearPluginTransientState(id: String) {
+        kvFlushTasksById[id]?.cancel()
+        kvFlushTasksById.removeValue(forKey: id)
+        manifestsById.removeValue(forKey: id)
+        summariesById.removeValue(forKey: id)
+        restartCountsById.removeValue(forKey: id)
+        configJSONById.removeValue(forKey: id)
+        intervalOverrideById.removeValue(forKey: id)
+        activeSnapshotIdById.removeValue(forKey: id)
+        protocolVersionById.removeValue(forKey: id)
+        kvStoreById.removeValue(forKey: id)
+        logRateById.removeValue(forKey: id)
     }
 
     /// 校验完整性并拉起已批准插件子进程。
@@ -240,7 +277,7 @@ public actor RustPluginHost: RustPluginHosting {
         }
     }
 
-    /// 基于编译产物与授权标志构造初始注册的插件摘要对象。
+    /// 基于编译产物与授权标志构造初始注册的插件摘要对象并填充 v2 元数据与样本载荷。
     private func makeRegisteredSummary(
         output: RustPluginCompileOutput,
         approval: PluginApprovalState,
@@ -248,7 +285,7 @@ public actor RustPluginHost: RustPluginHosting {
         createdAt: Int64,
         updatedAt: Int64
     ) -> RustPluginSummary {
-        RustPluginSummary(
+        var summary = RustPluginSummary(
             id: output.manifest.id,
             name: output.manifest.name,
             description: output.manifest.description,
@@ -257,7 +294,7 @@ public actor RustPluginHost: RustPluginHosting {
             source: output.manifest.source,
             topics: output.manifest.topics,
             permissions: output.manifest.permissions,
-            intervalMs: output.manifest.intervalMs,
+            intervalMs: intervalOverrideById[output.manifest.id] ?? output.manifest.intervalMs,
             approvalState: approval,
             enabled: autoApprove,
             status: autoApprove ? .stopped : .pendingApproval,
@@ -268,5 +305,7 @@ public actor RustPluginHost: RustPluginHosting {
             createdAt: createdAt,
             updatedAt: updatedAt
         )
+        enrichSummary(&summary, manifest: output.manifest)
+        return summary
     }
 }

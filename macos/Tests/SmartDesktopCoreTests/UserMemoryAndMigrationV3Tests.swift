@@ -29,7 +29,7 @@ private final class MemoryControlledClock: ClockProtocol, @unchecked Sendable {
 @Suite
 @MainActor
 struct UserMemoryAndMigrationV3Tests {
-    /// 验证新建与旧版 V2 数据库打开时均升级至 user_version 3 并创建 user_memories 表与更新时间索引。
+    /// 验证新建与旧版 V2 数据库打开时均升级至 user_version 4 并创建 user_memories 表与更新时间索引。
     @Test
     func sqliteMigrationV3CreatesUserMemoriesTableAndPreservesV2Widgets() throws {
         let dir = try makeTempDirectory()
@@ -38,7 +38,7 @@ struct UserMemoryAndMigrationV3Tests {
         try seedLegacyV2Database(at: dbURL)
 
         let migratedDB = try SQLiteDatabase(url: dbURL)
-        #expect(try migratedDB.schemaVersion() == CoreConstants.sqliteSchemaVersionV3)
+        #expect(try migratedDB.schemaVersion() == CoreConstants.sqliteSchemaVersionV4)
         let columns = try migratedDB.query("PRAGMA table_info(\(CoreTestConstants.memoryTableName));") {
             $0.string(at: 1) ?? ""
         }

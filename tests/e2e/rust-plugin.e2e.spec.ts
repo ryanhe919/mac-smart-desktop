@@ -21,14 +21,26 @@ test.describe("Rust Plugin Extension System E2E", () => {
 
     const gateCard = pluginWidget.locator(E2E_CONSTANTS.RUST_PLUGIN_GATE_PENDING_SELECTOR);
     await expect(gateCard).toBeVisible();
-    await expect(gateCard.locator(E2E_CONSTANTS.RUST_PLUGIN_SOURCE_CODE_SELECTOR)).toHaveCount(0);
 
-    await gateCard.locator(E2E_CONSTANTS.RUST_PLUGIN_SOURCE_TOGGLE_SELECTOR).click();
-    const sourceCode = gateCard.locator(E2E_CONSTANTS.RUST_PLUGIN_SOURCE_CODE_SELECTOR);
+    const reviewBtn = gateCard.locator(E2E_CONSTANTS.RUST_PLUGIN_REVIEW_BTN_SELECTOR);
+    const reviewContainer =
+      (await reviewBtn.count()) > 0
+        ? page.locator(E2E_CONSTANTS.RUST_PLUGIN_REVIEW_POPOVER_SELECTOR)
+        : gateCard;
+    if ((await reviewBtn.count()) > 0) {
+      await reviewBtn.click();
+      await expect(reviewContainer).toBeVisible();
+    }
+    await expect(
+      reviewContainer.locator(E2E_CONSTANTS.RUST_PLUGIN_SOURCE_CODE_SELECTOR),
+    ).toHaveCount(0);
+
+    await reviewContainer.locator(E2E_CONSTANTS.RUST_PLUGIN_SOURCE_TOGGLE_SELECTOR).click();
+    const sourceCode = reviewContainer.locator(E2E_CONSTANTS.RUST_PLUGIN_SOURCE_CODE_SELECTOR);
     await expect(sourceCode).toBeVisible();
     await expect(sourceCode).toContainText(E2E_CONSTANTS.RUST_PLUGIN_SOURCE_SNIPPET);
 
-    await gateCard.locator(E2E_CONSTANTS.RUST_PLUGIN_APPROVE_BTN_SELECTOR).click();
+    await reviewContainer.locator(E2E_CONSTANTS.RUST_PLUGIN_APPROVE_BTN_SELECTOR).click();
     await expect(gateCard).toHaveCount(0);
 
     const sandboxIframe = pluginWidget.locator("iframe");

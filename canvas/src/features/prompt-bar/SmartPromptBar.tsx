@@ -14,12 +14,19 @@ import { type LastDockTrailingSnapshot, PromptBarDockPill } from "./PromptBarDoc
 import { resolveAssistantStatusPayload, usePromptStatusVisible } from "./PromptStatusPill";
 import { PROMPT_BAR_CONSTANTS, type PromptSuggestionItem } from "./constants";
 
+/** 外部一键触发预填到 Smart Prompt Bar 输入框的诊断或指令草稿结构。 */
+export interface PromptPrefillDraft {
+  readonly text: string;
+  readonly seq: number;
+}
+
 /** Smart Prompt Bar 智能对话与微调输入条组件属性契约。 */
 export interface SmartPromptBarProps {
   isHudMode: boolean;
   isExiting?: boolean;
   reducedMotion: boolean;
   targetWidget: WidgetInstance | null;
+  prefillDraft?: PromptPrefillDraft | null;
   plannerStatus: PlannerStatusPayload;
   isSubmitting: boolean;
   errorMessage: string | null;
@@ -351,6 +358,15 @@ function useSmartPromptBarController(props: SmartPromptBarProps, isBarExiting: b
     props.isSubmitting || props.isAssistantBusy,
   );
   usePromptAutoFocus(inputRef, view.focusKey);
+  const lastAppliedPrefillRef = useRef<number>(0);
+  useEffect(() => {
+    const draft = props.prefillDraft;
+    if (draft !== undefined && draft !== null && draft.seq !== lastAppliedPrefillRef.current) {
+      lastAppliedPrefillRef.current = draft.seq;
+      setValue(draft.text);
+      inputRef.current?.focus();
+    }
+  }, [props.prefillDraft]);
   const executeSubmit = usePromptSubmitHandler(
     props,
     view.isBusy,

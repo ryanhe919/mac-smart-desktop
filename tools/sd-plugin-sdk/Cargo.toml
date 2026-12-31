@@ -1,0 +1,9 @@
+[package]
+name = "sd_plugin_sdk"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency std-only micro-SDK for SmartDesktop native Rust plugins"
+
+[lib]
+name = "sd_plugin_sdk"
+path = "src/lib.rs"

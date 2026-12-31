@@ -13,15 +13,30 @@ struct FixedPluginClock: ClockProtocol {
     }
 }
 
+/// 记录单次子进程调用的可执行路径、参数、工作目录与环境变量快照。
+struct RecordedPluginInvocation: Sendable {
+    let path: String
+    let args: [String]
+    let workingDirectory: URL?
+    let environment: [String: String]?
+}
+
 /// 拦截外部进程调用并按自定义回调返回模拟结果或落盘模拟产物的进程执行器桩。
 final class ScriptedPluginProcessRunner: ProcessRunnerProtocol, @unchecked Sendable {
     private let lock = NSLock()
-    private var invocations: [(path: String, args: [String])] = []
-    private let handler: @Sendable (String, [String], URL?) throws -> ProcessOutput
+    private var detailedInvocations: [RecordedPluginInvocation] = []
+    private let handler: @Sendable (String, [String], URL?, [String: String]?) throws -> ProcessOutput
 
-    /// 使用执行拦截回调初始化脚本化进程执行器桩。
+    /// 使用三参数执行拦截回调初始化脚本化进程执行器桩。
     init(handler: @escaping @Sendable (String, [String], URL?) throws -> ProcessOutput) {
-        self.handler = handler
+        self.handler = { path, args, workDir, _ in
+            try handler(path, args, workDir)
+        }
+    }
+
+    /// 使用包含环境变量的四参数执行拦截回调初始化脚本化进程执行器桩。
+    init(detailedHandler: @escaping @Sendable (String, [String], URL?, [String: String]?) throws -> ProcessOutput) {
+        handler = detailedHandler
     }
 
     /// 转发四参数进程调用至统一六参数实现。
@@ -41,7 +56,7 @@ final class ScriptedPluginProcessRunner: ProcessRunnerProtocol, @unchecked Senda
         )
     }
 
-    /// 记录调用参数并执行测试回调返回确定性子进程输出。
+    /// 记录调用参数与环境变量并执行测试回调返回确定性子进程输出。
     func run(
         executablePath: String,
         arguments: [String],
@@ -50,13 +65,24 @@ final class ScriptedPluginProcessRunner: ProcessRunnerProtocol, @unchecked Senda
         environment: [String: String]?,
         timeoutSeconds: TimeInterval
     ) async throws -> ProcessOutput {
-        lock.withLock { invocations.append((executablePath, arguments)) }
-        return try handler(executablePath, arguments, workingDirectory)
+        let record = RecordedPluginInvocation(
+            path: executablePath,
+            args: arguments,
+            workingDirectory: workingDirectory,
+            environment: environment
+        )
+        lock.withLock { detailedInvocations.append(record) }
+        return try handler(executablePath, arguments, workingDirectory, environment)
     }
 
     /// 返回迄今记录的全部子进程调用路径与参数序列。
     func recordedInvocations() -> [(path: String, args: [String])] {
-        lock.withLock { invocations }
+        lock.withLock { detailedInvocations.map { ($0.path, $0.args) } }
+    }
+
+    /// 返回迄今记录的包含工作目录与环境变量在内的完整子进程调用列表。
+    func recordedDetailedInvocations() -> [RecordedPluginInvocation] {
+        lock.withLock { detailedInvocations }
     }
 }
 
@@ -97,18 +123,55 @@ func makeTempPluginsRoot() throws -> URL {
     return dir
 }
 
-/// 构造带确定性可执行路径判定回调的 RustToolchainDetector 实例。
+/// 创建包含真实开发者目录与可选可执行 clang 的临时 Xcode CLT 测试夹具目录。
+func makeMockCLTDirectory(
+    withExecutableClang: Bool = true,
+    useXcodeToolchainSubpath: Bool = false
+) throws -> (devDir: URL, clangPath: String) {
+    let devDir = FileManager.default.temporaryDirectory.appendingPathComponent(
+        "\(CollectorsTestConstants.pluginCLTTempPrefix)\(UUID().uuidString)",
+        isDirectory: true
+    )
+    let subpath = useXcodeToolchainSubpath
+        ? CollectorsConstants.cltToolchainClangSubpath
+        : CollectorsConstants.cltDirectClangSubpath
+    let clangURL = devDir.appendingPathComponent(subpath, isDirectory: false)
+    try FileManager.default.createDirectory(
+        at: clangURL.deletingLastPathComponent(),
+        withIntermediateDirectories: true
+    )
+    try CollectorsTestConstants.pluginMockShellScript.write(to: clangURL, atomically: true, encoding: .utf8)
+    let mode = withExecutableClang
+        ? CollectorsTestConstants.pluginExecutableMode
+        : CollectorsTestConstants.pluginNonExecutableMode
+    try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: clangURL.path)
+    return (devDir, clangURL.path)
+}
+
+/// 构造带确定性可执行路径判定回调并可选挂载真实 CLT 临时目录的 RustToolchainDetector 实例。
 func makeMockToolchainDetector(
     runner: ScriptedPluginProcessRunner,
     rustcPath: String?,
-    cargoPath: String?
+    cargoPath: String?,
+    cltDirectoryURL: URL? = nil
 ) -> RustToolchainDetector {
-    RustToolchainDetector(
+    let directClang = cltDirectoryURL?.appendingPathComponent(CollectorsConstants.cltDirectClangSubpath).path
+    let xcodeClang = cltDirectoryURL?.appendingPathComponent(CollectorsConstants.cltToolchainClangSubpath).path
+    return RustToolchainDetector(
         processRunner: runner,
         clock: FixedPluginClock(seconds: CollectorsTestConstants.pluginClockSeconds),
         homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir,
         environment: ["PATH": ""],
-        isExecutable: { path in path == rustcPath || path == cargoPath }
+        isExecutable: { path in
+            if path == rustcPath || path == cargoPath {
+                return true
+            }
+            if path == directClang || path == xcodeClang {
+                return FileManager.default.isExecutableFile(atPath: path)
+            }
+            return false
+        },
+        bundledToolchainDirectoryURL: nil
     )
 }
 

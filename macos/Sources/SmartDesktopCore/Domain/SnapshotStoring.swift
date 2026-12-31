@@ -22,6 +22,17 @@ public protocol SnapshotStoring: AnyObject, Sendable {
     /// 校验存储权限后持久化指定活跃小组件的私有状态并返回更新结果。
     func updateState(widgetId: String, state: JSONObject) throws -> WidgetUpdateStateResult
 
+    /// 更新指定活跃小组件（或全桌活跃小组件）外观配置并可选写入新建默认外观偏好。
+    func updateWidgetAppearance(
+        id: String,
+        appearance: WidgetAppearance?,
+        applyToAll: Bool,
+        setAsDefault: Bool
+    ) throws -> (widget: WidgetInstance, snapshot: StateSnapshot)
+
+    /// 汇总全部活跃组件、历史抽屉与默认外观中引用的背景图资产标识供孤儿回收使用。
+    func referencedWidgetAssetRefs() -> Set<String>
+
     /// 将指定活跃小组件收纳至历史抽屉并返回最新全量状态快照。
     func archiveWidget(widgetId: String) throws -> StateSnapshot
 
@@ -166,5 +177,21 @@ public extension SnapshotStoring {
     @discardableResult
     func clearUserMemories() throws -> [UserMemoryItem] {
         []
+    }
+
+    /// 默认抛出组件不存在错误以兼容未实现外观更新的轻量测试替身。
+    func updateWidgetAppearance(
+        id: String,
+        appearance _: WidgetAppearance?,
+        applyToAll _: Bool,
+        setAsDefault _: Bool
+    ) throws -> (widget: WidgetInstance, snapshot: StateSnapshot) {
+        throw SmartDesktopError.widgetNotFound("Widget '\(id)' not found")
+    }
+
+    /// 默认扫描当前快照活跃与历史组件提取已引用的背景图资产标识集合。
+    func referencedWidgetAssetRefs() -> Set<String> {
+        let snapshot = currentSnapshot()
+        return Set((snapshot.widgets + snapshot.archivedWidgets).compactMap { $0.appearance?.referencedBackdropAssetRef })
     }
 }

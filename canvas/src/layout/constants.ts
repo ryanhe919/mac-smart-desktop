@@ -63,6 +63,8 @@ export const LAYOUT_CONSTANTS = {
   MOTION_CONTENT_OPACITY_EASING: "ease-out", // 缩放形变期间内部内容稳定过渡缓动函数
   MOTION_SAMPLED_EASING: "linear", // 预采样分段贝塞尔关键帧播放使用的线性缓动标识
   MOTION_SNAP_GHOST_GLIDE_MS: 160, // 编辑态吸附预览虚框跨格滑行动效时长毫秒数
+  MOTION_SNAP_PULSE_MS: 180, // M4 吸附预览虚框跨格脉冲微光持续时长毫秒数
+  SNAP_SIZE_SEPARATOR: "×", // M4 吸附预览虚框右下角尺码角标宽高分隔符
   MOTION_WIDGET_EXIT_MS: 200, // 组件归档或删除后无交互退出幽灵保留时长毫秒数
   BEZIER_NEWTON_MAX_ITERATIONS: 8, // 三次贝塞尔曲线牛顿迭代求解最大步数
   BEZIER_BISECT_MAX_ITERATIONS: 16, // 三次贝塞尔曲线二分兜底求解最大步数

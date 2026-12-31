@@ -31,6 +31,11 @@
       "pattern": "^plugin\\.[a-z][a-z0-9_-]{1,31}\\.[a-z][a-z0-9_-]{1,31}$",
       "description": "Dynamic read-only signal topic emitted by a Rust plugin using the 'plugin.<pluginId>.<metric>' namespace."
     },
+    "PluginCommandName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+      "description": "Canonical lowercase identifier for an allowlisted bidirectional Rust plugin command."
+    },
     "PluginPermissions": {
       "type": "object",
       "additionalProperties": false,
@@ -95,6 +100,12 @@
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginSignalTopic" },
           "description": "Optional read-only Rust plugin signal topics (plugin.<pluginId>.<metric>) this widget is authorized to receive."
+        },
+        "pluginCommands": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/PluginCommandName" },
+          "description": "Optional allowlist of bidirectional Rust plugin commands this widget is authorized to invoke."
         },
         "actions": {
           "type": "array",

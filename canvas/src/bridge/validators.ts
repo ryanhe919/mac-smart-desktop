@@ -1,5 +1,14 @@
 // 在 Bridge 唯一信任边界校验外部入站响应、事件封包与全部 RPC 方法返回结构。
 import {
+  isWidgetAppearance,
+  isWidgetBackdropConfig,
+  isWidgetBackdropImageConfig,
+  isWidgetBackdropMeshConfig,
+  isWidgetDecorationsConfig,
+  isWidgetPickBackdropAssetResult,
+  isWidgetUpdateAppearanceResult,
+} from "./appearanceValidators";
+import {
   isAssistantLockedConfirmation,
   isAssistantProgressPayload,
   isAssistantProgressPhase,
@@ -22,15 +31,22 @@ import {
 } from "./constants";
 import {
   isPluginApproveResult,
+  isPluginCommandName,
+  isPluginCommandSpec,
+  isPluginFieldSpec,
+  isPluginGetLogsResult,
   isPluginId,
+  isPluginInvokeCommandResult,
   isPluginListResult,
   isPluginPermissions,
+  isPluginRollbackResult,
   isPluginScanLocalResult,
   isPluginSetEnabledResult,
   isPluginSignalData,
   isPluginSignalTopic,
   isPluginSignalsMap,
   isPluginStateChangedPayload,
+  isPluginUpdateConfigResult,
   isRustPluginSummary,
   isRustToolchainStatus,
 } from "./pluginValidators";
@@ -66,11 +82,15 @@ import type {
   KnownBridgeEvent,
   PlannerStatusPayload,
   PluginApproveResult,
+  PluginRollbackResult,
   PluginScanLocalResult,
   PluginSetEnabledResult,
+  PluginUpdateConfigResult,
   SignalTopic,
   StateSnapshot,
   WidgetInstance,
+  WidgetPickBackdropAssetResult,
+  WidgetUpdateAppearanceResult,
 } from "./types";
 
 export {
@@ -85,6 +105,9 @@ export {
   isGridRect,
   isHexColor,
   isHitRegion,
+  isPluginCommandName,
+  isPluginCommandSpec,
+  isPluginFieldSpec,
   isPluginId,
   isPluginPermissions,
   isPluginSignalData,
@@ -98,6 +121,11 @@ export {
   isSignalTopic,
   isSignalUpdatedPayload,
   isThemeState,
+  isWidgetAppearance,
+  isWidgetBackdropConfig,
+  isWidgetBackdropImageConfig,
+  isWidgetBackdropMeshConfig,
+  isWidgetDecorationsConfig,
   isWidgetInstance,
   isWindowModeChangedPayload,
 };
@@ -302,6 +330,26 @@ function isScanLocalPluginResult(value: unknown): value is PluginScanLocalResult
   return isPluginScanLocalResult(value, isStateSnapshot);
 }
 
+/** 校验携带状态快照的 plugin.updateConfig RPC 返回结果。 */
+function isUpdatePluginConfigResult(value: unknown): value is PluginUpdateConfigResult {
+  return isPluginUpdateConfigResult(value, isStateSnapshot);
+}
+
+/** 校验携带状态快照的 plugin.rollback RPC 返回结果。 */
+function isRollbackPluginResult(value: unknown): value is PluginRollbackResult {
+  return isPluginRollbackResult(value, isStateSnapshot);
+}
+
+/** 校验携带状态快照的 widget.updateAppearance RPC 返回结果。 */
+function isUpdateAppearanceResult(value: unknown): value is WidgetUpdateAppearanceResult {
+  return isWidgetUpdateAppearanceResult(value, isWidgetInstance, isStateSnapshot);
+}
+
+/** 校验携带可选快照的 widget.pickBackdropAsset RPC 返回结果。 */
+function isPickBackdropAssetResult(value: unknown): value is WidgetPickBackdropAssetResult {
+  return isWidgetPickBackdropAssetResult(value, isWidgetInstance, isStateSnapshot);
+}
+
 /** 每个 RPC 方法对应的入站结果校验守卫映射表。 */
 type MethodResultValidatorMap = {
   [K in BridgeMethodName]: (value: unknown) => value is BridgeMethodMap[K]["result"];
@@ -315,6 +363,8 @@ const METHOD_RESULT_VALIDATORS: MethodResultValidatorMap = {
   [BRIDGE_METHODS.WIDGET_UPDATE_PLACEMENT]: isWidgetResult,
   [BRIDGE_METHODS.WIDGET_SET_LOCKED]: isWidgetResult,
   [BRIDGE_METHODS.WIDGET_UPDATE_STATE]: isWidgetStateResult,
+  [BRIDGE_METHODS.WIDGET_UPDATE_APPEARANCE]: isUpdateAppearanceResult,
+  [BRIDGE_METHODS.WIDGET_PICK_BACKDROP_ASSET]: isPickBackdropAssetResult,
   [BRIDGE_METHODS.WIDGET_ARCHIVE]: isSnapshotResult,
   [BRIDGE_METHODS.WIDGET_RESTORE]: isWidgetIdSnapshotResult,
   [BRIDGE_METHODS.WIDGET_DELETE]: isSnapshotResult,
@@ -328,6 +378,10 @@ const METHOD_RESULT_VALIDATORS: MethodResultValidatorMap = {
   [BRIDGE_METHODS.PLUGIN_SET_ENABLED]: isSetPluginEnabledResult,
   [BRIDGE_METHODS.PLUGIN_REMOVE]: isSnapshotResult,
   [BRIDGE_METHODS.PLUGIN_SCAN_LOCAL]: isScanLocalPluginResult,
+  [BRIDGE_METHODS.PLUGIN_INVOKE_COMMAND]: isPluginInvokeCommandResult,
+  [BRIDGE_METHODS.PLUGIN_UPDATE_CONFIG]: isUpdatePluginConfigResult,
+  [BRIDGE_METHODS.PLUGIN_GET_LOGS]: isPluginGetLogsResult,
+  [BRIDGE_METHODS.PLUGIN_ROLLBACK]: isRollbackPluginResult,
 };
 
 /** 依据目标 RPC 方法名在边界校验并返回强类型结果对象。 */

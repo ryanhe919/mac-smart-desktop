@@ -14,12 +14,23 @@ export const SANDBOX_CONSTANTS = {
   ERROR_CODE_CAPABILITY_DENIED: "CAPABILITY_DENIED", // 未声明订阅、存储或动作能力时的领域错误码
   ERROR_CODE_ACTION_FORBIDDEN: "ACTION_FORBIDDEN", // 调用非法或伪造非白名单动作时的领域错误码
   ERROR_CODE_INVALID_PARAMS: "INVALID_PARAMS", // 沙箱消息载荷不符合契约时的领域错误码
+  ERROR_CODE_PLUGIN_COMMAND_TIMEOUT: "PLUGIN_COMMAND_TIMEOUT", // 沙箱调用插件命令客户端超时兜底错误码
+  ERROR_CODE_PLUGIN_COMMAND_FAILED: "PLUGIN_COMMAND_FAILED", // 沙箱调用插件命令执行失败的兜底错误码
   ERROR_MSG_SUBSCRIBE_DENIED: "沙箱组件未声明该只读信号主题的订阅权限", // 越权订阅信号主题时的错误提示
   ERROR_MSG_INVALID_TOPIC: "沙箱订阅请求的信号主题不在只读白名单内", // 订阅非法主题时的错误提示
   ERROR_MSG_STORAGE_DENIED: "沙箱组件未声明私有状态存储权限", // 越权写入私有状态时的错误提示
   ERROR_MSG_STORAGE_INVALID: "沙箱私有存储载荷必须为普通对象", // 写入非对象存储载荷时的错误提示
   ERROR_MSG_ACTION_FORBIDDEN: "动作未通过白名单安全契约校验，已拒绝执行", // 伪造或非法安全动作被拦截时的错误提示
   ERROR_MSG_ACTION_DENIED: "沙箱组件未声明该安全动作的调用权限", // 越权调用未声明安全动作时的错误提示
+  ERROR_MSG_PLUGIN_COMMAND_DENIED: "沙箱组件未声明该 Rust 插件命令的调用权限", // 越权调用未声明插件命令时的错误提示
+  ERROR_MSG_PLUGIN_COMMAND_INVALID: "沙箱插件命令名称或参数未通过契约校验", // 非法插件命令名或非对象参数时的错误提示
+  ERROR_MSG_PLUGIN_COMMAND_UNAVAILABLE: "当前宿主未启用双向插件命令通道", // 宿主未注入插件命令回调时的兜底提示
+  ERROR_MSG_PLUGIN_COMMAND_TIMEOUT: "Rust 插件命令执行超时", // 客户端超时兜底触发时的错误提示
+  PLUGIN_INVOKE_DEFAULT_TIMEOUT_MS: 10_000, // 沙箱调用插件命令的客户端默认超时毫秒数
+  PLUGIN_INVOKE_MIN_TIMEOUT_MS: 500, // 沙箱调用插件命令允许的最小超时毫秒数
+  PLUGIN_INVOKE_MAX_TIMEOUT_MS: 30_000, // 沙箱调用插件命令允许的最大超时毫秒数
+  PLUGIN_CALL_ID_PREFIX: "sd-pc-", // 沙箱双向插件命令请求关联标识前缀
+  POINTER_THROTTLE_MS: 33, // M1 沙箱内部指针坐标向宿主透传的 30fps 节流毫秒间隔
   FALLBACK_TOKEN_RADIX: 36, // 无 crypto.randomUUID 环境生成回退随机令牌的进制基数
   FALLBACK_TOKEN_SLICE_START: 2, // 截取回退随机小数字符串的起始偏移量
   DOCUMENT_SHELL_DETECT_PATTERN: /<!doctype|<html\b|<head\b|<body\b/i, // 检测 AI 沙箱片段是否误含完整 HTML 文档壳的正则
@@ -78,6 +89,10 @@ export const SANDBOX_MESSAGE_TYPES = {
   THEME: "sd:theme", // 宿主向沙箱实时推送 Apple Liquid Glass 变量与外观状态
   ERROR: "sd:error", // 宿主向沙箱返回能力越权或参数非法诊断错误
   HEALTH: "sd:sandbox:health", // 沙箱向宿主上报运行期脚本异常、空白渲染与布局溢出健康遥测
+  PLUGIN_INVOKE: "sd:plugin:invoke", // 沙箱向宿主发起受控双向 Rust 插件命令调用
+  PLUGIN_RESULT: "sd:plugin:result", // 宿主向沙箱回传双向插件命令执行结果或拒绝错误
+  PLUGIN_CONFIG: "sd:plugin:config", // 宿主向沙箱实时推送热更新后的插件配置对象
+  POINTER: "sd:pointer", // 沙箱以 30fps 节流向宿主透传相对指针坐标以接续 M1 追光与 M2 微倾
 } as const;
 
 /** 沙箱微组件允许按能力白名单订阅的只读本地信号主题列表。 */

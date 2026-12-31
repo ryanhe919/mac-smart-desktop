@@ -40,9 +40,13 @@ export interface ActiveWidgetContextMenuProps {
   menuState: OpenMenuState | null;
   snapshot: StateSnapshot;
   isEditMode: boolean;
+  collapsedWidgetIds?: ReadonlySet<string>;
   onSetEditMode: (editing: boolean) => void;
   onToggleLock: (widgetId: string) => void;
+  onToggleCollapse?: (widgetId: string) => void;
   onCommitPlacement: (widgetId: string, grid: GridRect, locked: boolean) => void;
+  onOpenStyleStudio: (widgetId: string) => void;
+  onOpenPluginInspector?: (widgetId: string) => void;
   onTweakPrompt: (widgetId: string) => void;
   onArchiveWidget: (widgetId: string) => void;
   onOpenDrawer: () => void;
@@ -277,19 +281,33 @@ export function ActiveWidgetContextMenu(props: ActiveWidgetContextMenuProps) {
     props.onCommitPlacement(widget.id, nextGrid, widget.locked);
   };
 
+  const hasBoundPlugin =
+    widget.pluginId !== undefined &&
+    widget.pluginId !== null &&
+    snapshot.plugins.some((item) => item.id === widget.pluginId);
+  const isCollapsed = props.collapsedWidgetIds?.has(widget.id) === true;
+
   return (
     <WidgetContextMenu
       widget={widget}
       anchor={activeMenuState.anchor}
       isEditing={isEditMode}
       isExiting={isExiting}
+      isCollapsed={isCollapsed}
       activeSize={resolveActiveSizeTier(widget)}
       supportedSizes={supportedSizes}
       extraItems={extraItems}
       archivedCount={snapshot.archivedWidgets.length}
       onToggleEditMode={() => props.onSetEditMode(!isEditMode)}
       onToggleLock={() => props.onToggleLock(widget.id)}
+      {...(props.onToggleCollapse === undefined
+        ? {}
+        : { onToggleCollapse: () => props.onToggleCollapse?.(widget.id) })}
       onSelectSize={handleSelectSize}
+      onOpenStyleStudio={() => props.onOpenStyleStudio(widget.id)}
+      {...(hasBoundPlugin && props.onOpenPluginInspector !== undefined
+        ? { onOpenPluginInspector: () => props.onOpenPluginInspector?.(widget.id) }
+        : {})}
       onTweakPrompt={() => props.onTweakPrompt(widget.id)}
       onArchive={() => props.onArchiveWidget(widget.id)}
       onOpenDrawer={props.onOpenDrawer}

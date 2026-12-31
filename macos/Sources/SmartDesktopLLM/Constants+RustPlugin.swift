@@ -1,12 +1,12 @@
-// 扩展 LLMConstants 收口 Rust 插件 AI 编写、静态安全审计、编译自修正与意图路由常量。
+// 扩展 LLMConstants 收口 Rust 插件 AI 编写、词法安全审计、编译自修正与意图路由常量。
 import Foundation
 
-/// 扩展 LLMConstants 统一管理 Rust 插件代码生成、审计规则、自修正上限与意图词表。
+/// 扩展 LLMConstants 统一管理 Rust 插件代码生成、词法审计规则、自修正上限与意图词表。
 public extension LLMConstants {
     static let rustPluginCodeGenTimeoutSeconds: TimeInterval = 135.0 // 单次 Rust 插件与沙箱双端代码生成超时秒数
     static let rustPluginGenerationBudgetSeconds: TimeInterval = 240.0 // 单次 Rust 插件代码生成、双审计与编译自修正的累计耗时硬上限秒数
     static let rustPluginMaxAuditRetryCount: Int = 2 // Rust 与沙箱静态安全审计未通过时的最大自修正轮次
-    static let rustPluginMaxCompileRetryCount: Int = 2 // rustc 编译失败带 stderr 反馈的最大自修正轮次
+    static let rustPluginMaxCompileRetryCount: Int = 2 // rustc 编译失败带诊断反馈的最大自修正轮次
     static let rustPluginMaxSourceBytes: Int = 65_536 // AI 生成单文件 Rust 源码最大允许字节数
     static let rustPluginStatusThinking: String = "正在设计 Rust 原生采集插件与液态玻璃小组件…" // Rust 插件规划进度提示
     static let rustPluginStatusAuditing: String = "正在执行 Rust 源码与沙箱双层静态安全审计…" // 双层安全审计进度提示
@@ -59,9 +59,46 @@ public extension LLMConstants {
         "docker containers",
     ] // 识别需要生成 Rust 原生采集插件以突破内置六主题边界的意图关键词表
 
+    static let rustLexStringTokenPrefix: String = "__SD_STR_" // 词法预处理器替换字符串字面量的占位符前缀
+    static let rustLexStringTokenSuffix: String = "__" // 词法预处理器替换字符串字面量的占位符后缀
+    static let rustLexMaxCharLiteralLength: Int = 12 // 词法预处理器解析转义字符字面量的最大字符跨度
+    static let rustLexSingleStringTokenPattern: String =
+        #"^\"__SD_STR_(\d+)__\"$"# // 判断表达式是否为单一静态字符串字面量占位的正则
+    static let rustLexAnyStringTokenPattern: String =
+        #"\"__SD_STR_(\d+)__\""# // 从去注释代码视图中提取全部字符串字面量占位编号的正则
+    static let rustAuditUseStatementPattern: String =
+        #"\buse\s+([^;]+);"# // 提取 Rust 源码中全部 use 导入语句的正则
+    static let rustAuditUseAliasPattern: String =
+        #"^(.+?)\s+as\s+([A-Za-z_][A-Za-z0-9_]*)$"# // 拆分 Rust use 导入树单条别名映射的正则
+    static let rustAuditExternABIPattern: String =
+        #"\bextern\s+\"__SD_STR_(\d+)__\""# // 检测去注释代码视图中 extern ABI 字符串声明的正则
+    static let rustAuditForbiddenExternABIs: Set<String> = [
+        "C",
+        "C-unwind",
+        "system",
+        "system-unwind",
+    ] // 禁止在插件源码中声明的原生 C FFI ABI 名称集合
+    static let rustAuditSDKUsagePattern: String =
+        #"\bsd_plugin_sdk\s*::"# // 检测源码是否接入内置 sd_plugin_sdk 微 SDK 的正则
+    static let rustAuditLoopPattern: String =
+        #"\b(?:loop|while)\b"# // 检测源码是否存在常驻循环体的正则
+    static let rustAuditPrintlnPattern: String =
+        #"\bprintln!\s*\("# // 检测源码是否直接调用标准输出宏 println! 的正则
+    static let rustAuditFlushPattern: String =
+        #"\.\s*flush\s*\(\s*\)"# // 检测源码是否显式调用 flush() 刷新标准输出缓冲的正则
+    static let rustAuditRunCmdReadonlyPattern: String =
+        #"\.\s*run_cmd_readonly\s*\("# // 检测通过 SDK 只读命令辅助发起子进程调用的正则
+    static let rustAuditNetworkCallPattern: String =
+        #"\b(?:TcpStream|TcpListener|UdpSocket)\s*::\s*(?:connect_timeout|connect|bind)\s*\("# // 检测标准库套接字连接或绑定调用点的正则
+    static let rustAuditTupleHostPattern: String =
+        #"^\(\s*(?:&\s*)?\"__SD_STR_(\d+)__\"\s*,[^)]+\)$"# // 匹配元组形式网络地址字面量 (host, port) 的正则
+    static let rustAuditLoopbackTuplePatterns: [String] = [
+        #"^\(\s*(?:(?:std\s*::\s*net\s*::\s*)?(?:Ipv4Addr|Ipv6Addr)\s*::\s*LOCALHOST|\[\s*127\s*,\s*0\s*,\s*0\s*,\s*1\s*\])\s*,[^)]+\)$"#,
+    ] // 允许的纯常量回环元组套接字地址写法正则表
+    static let rustAuditOsascriptName: String = "osascript" // 需对相邻调用参数执行写关键词审查的 macOS 脚本工具名
+
     static let rustAuditForbiddenRules: [(rule: String, pattern: String, message: String)] = [
         ("forbidden_unsafe", #"\bunsafe\s*(?:\{|fn\b|trait\b|impl\b)"#, "Forbidden unsafe Rust block or declaration"),
-        ("forbidden_extern_c", #"\bextern\s+\"C\""#, "Forbidden raw C FFI extern \"C\" declaration"),
         ("forbidden_link_attr", #"#\[\s*link\s*\("#, "Forbidden native #[link(...)] FFI attribute"),
         ("forbidden_fs_write", #"\bfs\s*::\s*write\b"#, "Forbidden filesystem write API fs::write"),
         ("forbidden_fs_remove_file", #"\bremove_file\b"#, "Forbidden filesystem delete API remove_file"),
@@ -69,7 +106,7 @@ public extension LLMConstants {
         ("forbidden_fs_copy_rename", #"\bfs\s*::\s*(?:copy|rename|set_permissions)\b"#, "Forbidden filesystem mutation API"),
         ("forbidden_file_create", #"\bFile\s*::\s*create(?:_new)?\b"#, "Forbidden file creation API File::create"),
         ("forbidden_open_options_write", #"\.\s*(?:write|create|create_new|truncate|append)\s*\(\s*true\s*\)"#, "Forbidden OpenOptions write mode"),
-    ] // RustCodeAuditor 严格拦截 unsafe、FFI 与文件写入删除的静态正则规则表
+    ] // RustCodeAuditor 在去注释并展开别名后严格拦截 unsafe、FFI 与文件写入删除的规则表
 
     static let rustAuditSensitivePathNeedles: [String] = [
         "/.ssh",
@@ -119,7 +156,7 @@ public extension LLMConstants {
         "mkfs",
         "mv",
         "cp",
-    ] // RustCodeAuditor 禁止通过 Command::new 启动的危险或可写子进程黑名单
+    ] // RustCodeAuditor 禁止通过 Command::new 或 run_cmd_readonly 启动的危险或可写子进程黑名单
 
     static let rustAuditOsascriptWriteNeedles: [String] = [
         "do shell script",
@@ -127,18 +164,18 @@ public extension LLMConstants {
         "set ",
         "quit",
         "activate",
-    ] // RustCodeAuditor 针对 osascript 调用禁止的写操作与越权特征片段
+    ] // RustCodeAuditor 针对 osascript 相邻调用参数禁止的写操作与越权特征片段
 
     static let rustAuditCommandNewPattern: String =
-        #"Command\s*::\s*new\s*\(\s*\"([^\"]+)\""# // 提取 Rust 源码中 Command::new("...") 目标可执行文件名的正则
+        #"Command\s*::\s*new\s*\(\s*\"([^\"]+)\""# // 兼容提取 Command::new 字面量参数的正则
     static let rustAuditCommandUsagePattern: String =
-        #"\b(?:std\s*::\s*process\s*::\s*)?Command\s*::\s*new\s*\("# // 检测源码是否调用外部子进程 API 的正则
+        #"\b(?:std\s*::\s*process\s*::\s*)?Command\s*::\s*new\s*\("# // 检测去注释展开别名后是否调用 Command::new 的正则
     static let rustAuditNetworkUsagePattern: String =
         #"\b(?:TcpStream|TcpListener|UdpSocket|std\s*::\s*net)\b"# // 检测源码是否使用标准库网络 API 的正则
     static let rustAuditNetworkTargetPattern: String =
-        #"(?:connect|bind)\s*\(\s*\"([^\"]+)\""# // 提取网络 connect/bind 目标地址字面量的正则
+        #"(?:connect|bind)\s*\(\s*\"([^\"]+)\""# // 兼容提取网络 connect/bind 目标地址字面量的正则
     static let rustAuditHTTPURLPattern: String =
-        #"https?://([^\s\"'/;:]+)"# // 检测源码中显式外网 HTTP(S) 主机字面量的正则
+        #"https?://(\[::1\]|[^\s\"'/;:]+)"# // 检测字符串字面量池中显式外网 HTTP(S) 主机的正则
     static let rustAuditLoopbackHosts: Set<String> = [
         "127.0.0.1",
         "localhost",
@@ -146,69 +183,86 @@ public extension LLMConstants {
         "[::1]",
     ] // 允许在声明 networkLocalhost 时访问的本机回环主机集合
 
+    static let sandboxStyleBlockPattern: String =
+        #"(?is)<\s*style\b[^>]*>(.*?)</\s*style\s*>"# // 提取沙箱 HTML 中所有 style 样式块正文的正则
+    static let sandboxInlineStyleDoubleQuotePattern: String =
+        #"(?is)\bstyle\s*=\s*\"([^\"]*)\""# // 提取双引号内联 style 属性值的正则
+    static let sandboxInlineStyleSingleQuotePattern: String =
+        #"(?is)\bstyle\s*=\s*'([^']*)'"# // 提取单引号内联 style 属性值的正则
+    static let sandboxCSSCommentPattern: String =
+        #"/\*[\s\S]*?\*/"# // 剥离 CSS 块注释以避免误杀注释中 backdrop-filter 文本的正则
+    static let sandboxBackdropFilterDeclPattern: String =
+        #"(?i)(?:^|[;{\s])(?:-webkit-)?backdrop-filter\s*:\s*([^;}\"']+)"# // 匹配任意 backdrop-filter 与 WebKit 前缀声明的正则
+    static let sandboxCSSImportantPattern: String =
+        #"(?i)\s*!important\s*$"# // 归一化 CSS 属性值时剥离尾部 !important 修饰符的正则
+    static let sandboxBackdropFilterAllowedValue: String = "none" // 沙箱内唯一允许声明的 backdrop-filter 取值
+
     static let rustPluginSystemPrompt: String = """
-    You are SmartDesktop's Rust native plugin & Apple Liquid Glass widget architect.
+    You are SmartDesktop's Contract-First Rust native plugin & Apple Liquid Glass widget architect.
     Return ONLY one valid JSON object matching RustPluginGenerationDraft:
     pluginId, name, description, topics, permissions ({readSystemMetrics, readFilesystemPaths,
-    networkLocalhost, spawnSubprocess}), intervalMs (500..3600000), rustSource, widgetTitle,
-    sizeHint ("S"|"M"|"L"), html, subscriptions (optional built-in SignalTopic array or null),
-    actions (optional safe ActionType array or null), storage (optional boolean or null).
+    networkLocalhost, spawnSubprocess}), intervalMs (500..3600000), dataContract, commandContract,
+    rustSource, widgetTitle, sizeHint ("S"|"M"|"L"), html, subscriptions, actions, storage.
 
-    PRACTICAL NATIVE COLLECTOR EXAMPLES (std-only macOS Rust):
-    - System metrics: CPU/memory/disk/battery via `vm_stat`, `df`, `pmset -g batt`, `sysctl`, `uptime`.
-    - Docker containers: running/stopped container status via read-only `docker ps --format ...`.
-    - Git commit heatmap: authorized workspace commit counts via read-only `git log --since=...`.
-    - Local Ollama models: `127.0.0.1:11434/api/ps` or `/api/tags` with `permissions.networkLocalhost=true`.
-    - Network throughput: read-only interface byte counters via `netstat -ib` delta across cycles.
+    CONTRACT-FIRST WORKFLOW (MANDATORY):
+    1) Declare `dataContract` FIRST: one entry per topic in `topics`, each with non-empty `fields`
+       (strict `camelCase` names, types: "string"|"number"|"boolean"|"array"|"object") AND a realistic
+       non-empty `samplePayload` JSON object whose keys and value types match `fields` 100%.
+    2) Declare `commandContract` (empty array `[]` for pure read-only sensors, or interactive commands
+       with lowercase `[a-z][a-z0-9_-]{0,31}` names, labels, and `mutating` flag).
+    3) Write `rustSource` emitting EVERY topic and EVERY `dataContract` field key, and handling EVERY
+       declared command inside `fn on_command`.
+    4) Write `html` subscribing to EVERY topic in `topics`, consuming EVERY `dataContract` field key,
+       and only invoking commands declared in `commandContract` via `SmartDesktop.plugin.invoke(cmd, params)`.
 
-    STRICT RUST RULES (compiled with `rustc --edition 2021 -O src/main.rs` with ZERO external crates):
-    - Use ONLY Rust `std` library (no serde, no reqwest, no external crates).
-    - Keep `rustSource` concise, idiomatic, and clean (<= 220 lines) with zero redundant boilerplate.
-    - Loop forever (sleeping `intervalMs`), collecting read-only local metrics and printing ONE valid
-      compact JSON line (NDJSON) per cycle to stdout, then flush stdout (`io::stdout().flush()`):
-      `{"topic":"plugin.<pluginId>.<metric>","data":{...},"ts":<unix_epoch_ms>}`
-    - Every topic in `topics` MUST match `^plugin\\.<pluginId>\\.[a-z][a-z0-9_-]{1,31}$`.
-    - NEVER use `unsafe`, `extern "C"`, `#[link]`, filesystem write/delete APIs, sensitive paths
-      (`~/.ssh`, `~/.aws`, Keychains, browser Cookies/Login Data, `.env`), non-localhost network,
-      or dangerous shells/commands (`sh`, `zsh`, `bash`, `curl`, `wget`, `rm`, `sudo`).
-    - If calling read-only macOS diagnostic utilities via `Command::new` (e.g. `vm_stat`, `df`, `pmset`,
-      `sysctl`, `uptime`, `docker`, `git`, `netstat`), you MUST set `permissions.spawnSubprocess = true`.
-    - If connecting to `127.0.0.1`/`localhost`, you MUST set `permissions.networkLocalhost = true`.
+    PREFERRED RUST RUNTIME (`sd_plugin_sdk` prelinked via `--extern sd_plugin_sdk`, ZERO other crates):
+    - Import `use sd_plugin_sdk::{json, Context, JsonValue, Plugin, PluginError};` and implement
+      `Plugin` (`init`, `on_tick`, optional `on_command` & `on_config_change`), then call
+      `sd_plugin_sdk::run!(YourPlugin);`.
+    - Use `ctx.emit("plugin.<pluginId>.<metric>", json!({ "camelField": val }))` for safe NDJSON.
+    - Use `ctx.run_cmd_readonly("bin", &["arg"])` for read-only CLI tools (set `spawnSubprocess: true`).
+    - Use `ctx.kv_get`/`ctx.kv_set` for small persistent state (NEVER write files directly to disk).
+    - Keep `rustSource` <= 180 lines. NEVER use `unsafe`, `extern "C"`, `#[link]`, direct filesystem
+      writes/deletes, sensitive paths (`~/.ssh`, `~/.aws`, Keychains, `.env`), dynamic `Command::new(var)`,
+      non-loopback network endpoints, or dangerous commands (`sh`, `zsh`, `bash`, `curl`, `wget`, `rm`, `sudo`).
+    - For `127.0.0.1`/`localhost`/`::1` TCP calls, use static literals and set `networkLocalhost: true`.
 
-    STRICT SANDBOX HTML & FULL SDK RULES (Apple Liquid Glass Bento micro-widget):
-    - NEVER output <!DOCTYPE>, <html>, <head>, or <body> wrappers; output ONLY clean inner fragment +
-      scoped <style>/<script> (compact target <= 14KB, zero overflow, defensive null checks).
+    APPLE LIQUID GLASS SANDBOX HTML RULES:
+    - Output ONLY a clean inner HTML fragment + scoped `<style>`/`<script>` (<= 14KB, zero overflow,
+      NO `<!DOCTYPE>`/`<html>`/`<head>`/`<body>`).
+    - NEVER declare `backdrop-filter` or `-webkit-backdrop-filter` other than `none` (the host card
+      already provides the single Liquid Glass blur layer).
     - Subscribe via `window.SmartDesktop.subscribe('plugin.<pluginId>.<metric>', (data) => { ... })`.
-      You may ALSO combine built-in topics (`projects.recent`, `ports.listening`, `context.brief`,
-      `inbox.recent`, `chrome.recent`, `system.time`) by listing them in `subscriptions`.
-    - Persist user thresholds/units/toggles via `window.SmartDesktop.storage.get()` and
-      `window.SmartDesktop.storage.set(patchObj)` by setting `storage: true`.
-    - Trigger safe native actions via `window.SmartDesktop.action(type, payload)` ONLY from the 6 safe
-      actions (`open_project_editor`, `open_in_iterm2`, `open_in_chrome`, `reveal_in_finder`,
-      `quick_look_file`, `copy_text`) and declare every used action in `actions` (NEVER `run_shell`).
-    - Use injected `--sd-*` Liquid Glass tokens and utility classes: `.sd-bento-grid`, `.sd-bento-grid--2`,
-      `.sd-bento-grid--3`, `.sd-bento-tile`, `.sd-hero-value`, `.sd-sub-label`, `.sd-accent-pill`,
-      `.sd-status-dot`, `.sd-progress-track`, `.sd-progress-fill`, `.sd-btn`, `.sd-btn-primary`,
-      `.sd-icon-btn`, `.sd-input`, `.sd-segmented`, `.sd-segmented-btn`, `.sd-segmented-btn--active`,
-      `.sd-row`, `.sd-badge`, `.sd-divider`, `.sd-empty`, `.sd-mono-tabular`, `.sd-truncate`.
-    - NEVER draw opaque webpage boxes or nested `backdrop-filter`; NEVER use fetch, XMLHttpRequest,
-      WebSocket, eval, new Function, localStorage, sessionStorage, indexedDB, window.parent/top/webkit.
-    """ // 生成 Rust 单文件采集插件与全能力 Liquid Glass 沙箱组件的统一系统提示词
+      Built-in topics, `SmartDesktop.storage`, and the 6 safe actions may be combined when declared.
+    - Use injected `--sd-*` tokens and `.sd-bento-*`, `.sd-hero-value`, `.sd-sub-label`, `.sd-btn`,
+      `.sd-row`, `.sd-badge`, `.sd-mono-tabular`, `.sd-truncate`, `.sd-widget-root`, `.sd-scroll`.
+    - NEVER use fetch, XMLHttpRequest, WebSocket, eval, new Function, localStorage, sessionStorage,
+      indexedDB, window.parent/top/webkit, or `run_shell`.
+    """ // 引导模型采用契约先行与内置 sd_plugin_sdk 联合生成 Rust 插件与液态玻璃沙箱组件的系统提示词
 
     static let rustPluginGenerationJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["pluginId","name","description","topics",\
-    "permissions","intervalMs","rustSource","widgetTitle","sizeHint","html","subscriptions","actions",\
-    "storage"],"properties":{"pluginId":{"type":"string"},"name":{"type":"string"},"description":{\
-    "type":"string"},"topics":{"type":"array","items":{"type":"string"}},"permissions":{"type":"object",\
-    "additionalProperties":false,"required":["readSystemMetrics","readFilesystemPaths",\
-    "networkLocalhost","spawnSubprocess"],"properties":{"readSystemMetrics":{"type":"boolean"},\
-    "readFilesystemPaths":{"type":"array","items":{"type":"string"}},"networkLocalhost":{"type":"boolean"},\
-    "spawnSubprocess":{"type":"boolean"}}},"intervalMs":{"type":"integer"},"rustSource":{"type":"string"},\
-    "widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L"]},"html":{"type":\
-    "string"},"subscriptions":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"string","enum":[\
-    "projects.recent","ports.listening","context.brief","inbox.recent","chrome.recent","system.time"]}}]},\
-    "actions":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"string","enum":[\
-    "open_project_editor","open_in_iterm2","open_in_chrome","reveal_in_finder","quick_look_file",\
-    "copy_text"]}}]},"storage":{"type":["boolean","null"]}}}
-    """ // 强约束模型返回 Rust 插件与全能力配套沙箱草稿的紧凑 JSON Schema 字符串
+    "permissions","intervalMs","dataContract","commandContract","rustSource","widgetTitle","sizeHint",\
+    "html","subscriptions","actions","storage"],"properties":{"pluginId":{"type":"string"},"name":{\
+    "type":"string"},"description":{"type":"string"},"topics":{"type":"array","items":{"type":"string"}},\
+    "permissions":{"type":"object","additionalProperties":false,"required":["readSystemMetrics",\
+    "readFilesystemPaths","networkLocalhost","spawnSubprocess"],"properties":{"readSystemMetrics":{\
+    "type":"boolean"},"readFilesystemPaths":{"type":"array","items":{"type":"string"}},\
+    "networkLocalhost":{"type":"boolean"},"spawnSubprocess":{"type":"boolean"}}},"intervalMs":{\
+    "type":"integer"},"dataContract":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"object",\
+    "additionalProperties":false,"required":["topic","fields","samplePayload"],"properties":{"topic":{\
+    "type":"string"},"fields":{"type":"array","items":{"type":"object","additionalProperties":false,\
+    "required":["name","type","description"],"properties":{"name":{"type":"string"},"type":{"type":\
+    "string","enum":["string","number","boolean","array","object"]},"description":{"type":["string",\
+    "null"]}}}},"samplePayload":{"type":"object"}}}}]},"commandContract":{"anyOf":[{"type":"null"},\
+    {"type":"array","items":{"type":"object","additionalProperties":false,"required":["name","label",\
+    "mutating","description"],"properties":{"name":{"type":"string"},"label":{"type":"string"},\
+    "mutating":{"type":"boolean"},"description":{"type":["string","null"]}}}}]},"rustSource":{"type":\
+    "string"},"widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L"]},"html":{\
+    "type":"string"},"subscriptions":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"string",\
+    "enum":["projects.recent","ports.listening","context.brief","inbox.recent","chrome.recent",\
+    "system.time"]}}]},"actions":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"string",\
+    "enum":["open_project_editor","open_in_iterm2","open_in_chrome","reveal_in_finder",\
+    "quick_look_file","copy_text"]}}]},"storage":{"type":["boolean","null"]}}}
+    """ // 强约束模型返回含数据契约与指令契约的 Rust 插件联合草稿 JSON Schema
 }

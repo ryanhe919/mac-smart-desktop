@@ -107,6 +107,22 @@ public actor AgentSessionStore {
         sessions[sessionId]?.checkpoints.count ?? 0
     }
 
+    /// 返回所有会话撤销检查点栈中仍引用的组件背景图资产标识集合以保护孤儿回收。
+    public func referencedWidgetAssetRefs() -> Set<String> {
+        var refs: Set<String> = []
+        for state in sessions.values {
+            for record in state.checkpoints {
+                let widgets = record.checkpoint.activeWidgets + record.checkpoint.archivedWidgets
+                for widget in widgets {
+                    if let assetRef = widget.appearance?.referencedBackdropAssetRef {
+                        refs.insert(assetRef)
+                    }
+                }
+            }
+        }
+        return refs
+    }
+
     /// 彻底清空指定会话的多轮对话历史、待确认锁定态与全部内存撤销检查点。
     public func reset(sessionId: String) {
         sessions.removeValue(forKey: sessionId)

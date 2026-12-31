@@ -1,6 +1,8 @@
 // 在沙箱唯一信任边界执行内置与 Rust 插件只读信号订阅、私有存储与安全动作白名单校验。
 import { canvasLogger } from "@bridge/logger";
 import type {
+  PluginInvokeCommandParams,
+  PluginInvokeCommandResult,
   PluginSignalsMap,
   SafeAction,
   SandboxWidgetInstance,
@@ -9,13 +11,24 @@ import type {
 } from "@bridge/types";
 import { isPluginSignalTopic, isRecord, isSafeAction, isSignalTopic } from "@bridge/validators";
 import { resolveLiquidGlassTokens } from "@design-system/themeTokens";
+import type { SandboxAppearanceSyncPayload } from "@design-system/widgetAppearance";
 import { SANDBOX_CONSTANTS, SANDBOX_MESSAGE_TYPES } from "./constants";
+import { handleSandboxPluginInvoke, handleSandboxPointer } from "./sandboxPluginBoundary";
 
 /** 沙箱经认证信道上报的运行期脚本异常、空白渲染与布局溢出健康遥测。 */
 export interface SandboxHealthReport {
   runtimeError: string | null;
   isBlank: boolean;
   isOverflowing: boolean;
+}
+
+/** 沙箱以 30fps 节流向宿主透传的相对指针坐标与离焦事件结构。 */
+export interface SandboxPointerEvent {
+  active: boolean;
+  rx?: number;
+  ry?: number;
+  ratioX?: number;
+  ratioY?: number;
 }
 
 /** 供边界消息处理器读取当前组件权威配置与回调的上下文对象。 */
@@ -25,8 +38,13 @@ export interface SandboxBoundaryContext {
   pluginSignals: PluginSignalsMap;
   subscribedTopics: Set<string>;
   lastPushedSignals: Record<string, unknown>;
+  isPointerRelayBlocked: boolean;
   onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
   onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
+  onInvokePluginCommand?:
+    | ((params: PluginInvokeCommandParams) => Promise<PluginInvokeCommandResult>)
+    | undefined;
+  onSandboxPointer?: ((pointer: SandboxPointerEvent) => void) | undefined;
   onReportHealth?: (health: SandboxHealthReport) => void;
 }
 
@@ -61,16 +79,18 @@ export function replySandboxError(
   });
 }
 
-/** 向沙箱子窗口实时推送最新 Apple Liquid Glass 变量与系统外观状态。 */
+/** 向沙箱子窗口实时推送最新 Apple Liquid Glass 变量、系统外观与单卡风格同步载荷。 */
 export function postThemeToSandbox(
   iframe: HTMLIFrameElement | null,
   channelToken: string,
   theme: ThemeState,
+  appearanceSync?: SandboxAppearanceSyncPayload,
 ): void {
   postToSandboxWindow(iframe?.contentWindow, channelToken, {
     type: SANDBOX_MESSAGE_TYPES.THEME,
     tokens: resolveLiquidGlassTokens(theme),
     theme,
+    ...(appearanceSync === undefined ? {} : { appearanceSync }),
   });
 }
 
@@ -277,6 +297,12 @@ export function dispatchSandboxMessage(
       return;
     case SANDBOX_MESSAGE_TYPES.HEALTH:
       handleSandboxHealth(data, ctx);
+      return;
+    case SANDBOX_MESSAGE_TYPES.PLUGIN_INVOKE:
+      handleSandboxPluginInvoke(frameWindow, channelToken, data, ctx);
+      return;
+    case SANDBOX_MESSAGE_TYPES.POINTER:
+      handleSandboxPointer(data, ctx);
       return;
     default:
       return;

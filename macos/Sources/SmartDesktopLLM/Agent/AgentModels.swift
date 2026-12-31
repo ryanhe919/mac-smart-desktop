@@ -1,4 +1,4 @@
-// 定义对话式桌面 Agent 步进决策、十五工具强类型参数、锁定挂起态与会话历史模型。
+// 定义对话式桌面 Agent 步进决策、十六工具强类型参数、锁定挂起态与会话历史模型。
 import Foundation
 import SmartDesktopCore
 
@@ -14,7 +14,64 @@ public struct AgentGridPlacement: Sendable, Equatable {
     }
 }
 
-/// 封装十五个正交原子工具在单一信任边界校验解码后的强类型入参枚举。
+/// 封装第十六号轻量外观换肤工具 style_widget 经单边界校验后的强类型参数集合。
+public struct AgentStyleWidgetArguments: Sendable, Equatable {
+    public let widgetId: String
+    public let preset: WidgetStylePreset?
+    public let backdropKind: WidgetBackdropKind?
+    public let aiBackdropPrompt: String?
+    public let builtinAssetId: String?
+    public let blurRadiusPx: Double?
+    public let opacity: Double?
+    public let scrimStrength: WidgetBackdropScrimStrength?
+    public let scrimOpacityFloor: Double?
+    public let inkMode: WidgetInkMode?
+    public let accentOverride: String?
+    public let borderStyle: WidgetBorderStyle?
+    public let cornerStyle: WidgetCornerStyle?
+    public let density: WidgetDensity?
+    public let decorations: WidgetDecorationsConfig?
+    public let clearBackdrop: Bool?
+
+    /// 使用目标组件标识与各项可选视觉预设、背景图及细节修饰参数初始化外观调整入参。
+    public init(
+        widgetId: String,
+        preset: WidgetStylePreset? = nil,
+        backdropKind: WidgetBackdropKind? = nil,
+        aiBackdropPrompt: String? = nil,
+        builtinAssetId: String? = nil,
+        blurRadiusPx: Double? = nil,
+        opacity: Double? = nil,
+        scrimStrength: WidgetBackdropScrimStrength? = nil,
+        scrimOpacityFloor: Double? = nil,
+        inkMode: WidgetInkMode? = nil,
+        accentOverride: String? = nil,
+        borderStyle: WidgetBorderStyle? = nil,
+        cornerStyle: WidgetCornerStyle? = nil,
+        density: WidgetDensity? = nil,
+        decorations: WidgetDecorationsConfig? = nil,
+        clearBackdrop: Bool? = nil
+    ) {
+        self.widgetId = widgetId
+        self.preset = preset
+        self.backdropKind = backdropKind
+        self.aiBackdropPrompt = aiBackdropPrompt
+        self.builtinAssetId = builtinAssetId
+        self.blurRadiusPx = blurRadiusPx
+        self.opacity = opacity
+        self.scrimStrength = scrimStrength
+        self.scrimOpacityFloor = scrimOpacityFloor
+        self.inkMode = inkMode
+        self.accentOverride = accentOverride
+        self.borderStyle = borderStyle
+        self.cornerStyle = cornerStyle
+        self.density = density
+        self.decorations = decorations
+        self.clearBackdrop = clearBackdrop
+    }
+}
+
+/// 封装十六个正交原子工具在单一信任边界校验解码后的强类型入参枚举。
 public enum AgentToolArguments: Sendable, Equatable {
     case listWidgets(includeArchived: Bool)
     case getWidgetDetail(widgetId: String)
@@ -31,6 +88,7 @@ public enum AgentToolArguments: Sendable, Equatable {
     case generateAndApplyWallpaper(prompt: String, styleHint: String?, aspectRatio: String?)
     case designRustPluginWidget(prompt: String, preferredGrid: GridRect?)
     case saveUserPreference(action: UserMemoryMutationAction, key: String?, value: String?)
+    case styleWidget(AgentStyleWidgetArguments)
 
     /// 返回当前强类型参数对应的规范工具名称枚举。
     public var toolName: AssistantToolName {
@@ -65,6 +123,8 @@ public enum AgentToolArguments: Sendable, Equatable {
             .designRustPluginWidget
         case .saveUserPreference:
             .saveUserPreference
+        case .styleWidget:
+            .styleWidget
         }
     }
 }

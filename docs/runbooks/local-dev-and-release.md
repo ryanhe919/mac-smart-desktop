@@ -272,3 +272,44 @@ security delete-generic-password -s "com.smartdesktop.app.llm" -a "google_ai_stu
 **方式三：GitHub Actions 手动触发**
 1. 打开仓库 **Actions** 页面，选择工作流 **Stress Tests (Manual Only)**（对应 `.github/workflows/stress-manual.yml`）；
 2. 点击 **Run workflow**，填写本次触发原因（`reason`）后手动启动，等待 `macos-15` Runner 输出指标结果。
+
+---
+
+## 6. 便携 Rust 工具链组装与双轨 Inside-Out 签名发布（ADR-0010）
+
+SmartDesktop 支持免 Xcode CLT 的同构便携 Rust 工具链（`sd-darwin-ld` + Clean-room MIT Darwin `.tbd` stub + 预编译 `libsd_plugin_sdk.rlib`），并通过 `build-release.sh` 提供标准轻装版（`--variant slim`）与 ARM64 全量离线版（`--variant full-arm64`）双轨构建。
+
+### 6.1 本机快速组装与 `env -i` 隔离冒烟
+
+```bash
+# 从本机已装 rustc 离线组装便携工具链并执行 env -i PATH=/nonexistent 隔离编译运行冒烟
+./scripts/prepare-rust-toolchain.sh \
+  --from-local-rustc \
+  --output-dir dist/rust-toolchain-arm64 \
+  --smoke-test
+
+# 从官方锁定版本（带 SHA-256 校验）组装、Inside-Out 签名并打包 .tar.zst + .sha256
+./scripts/prepare-rust-toolchain.sh \
+  --rust-version 1.85.0 \
+  --arch arm64 \
+  --output-dir dist/rust-toolchain-arm64 \
+  --output-archive dist/smartdesktop-rust-toolchain-1.85.0-arm64.tar.zst \
+  --sign \
+  --smoke-test
+```
+
+### 6.2 双轨变体与 Inside-Out 逐一 Mach-O 签名
+
+`scripts/build-release.sh` 已彻底废除 `codesign --deep`，改为严格 Inside-Out 签名（全部 `.dylib` → `Contents/Helpers/` 内 Mach-O → `Contents/MacOS/SmartDesktop` → 外层 `.app`），并在签后逐一断言 0 个未签名 Mach-O：
+
+```bash
+# 1) 默认标准轻装版（~22 MB，不内嵌工具链）
+./scripts/build-release.sh --variant slim --arch universal --package
+
+# 2) ARM64 全量离线版（内嵌便携工具链至 Contents/Helpers/rust-toolchain/）
+./scripts/build-release.sh \
+  --variant full-arm64 \
+  --toolchain-dir dist/rust-toolchain-arm64 \
+  --package
+```
+

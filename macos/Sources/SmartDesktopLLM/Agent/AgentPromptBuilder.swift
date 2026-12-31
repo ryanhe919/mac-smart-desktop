@@ -238,9 +238,10 @@ public struct AgentPromptBuilder: Sendable {
         let rect = widget.grid
         let promptSnippet = summarizePrompt(widget.userPrompt)
         let promptPart = promptSnippet.map { " prompt=\"\($0)\"" } ?? ""
+        let presetPart = widget.appearance?.preset.map { " preset=\($0.rawValue)" } ?? ""
         return "- id=\(widget.id) title=\"\(safeTitle)\" mode=\(widget.renderMode.rawValue) "
             + "template=\(templateLabel) grid=(\(rect.x),\(rect.y),\(rect.w),\(rect.h)) "
-            + "size=\(widget.sizeHint.rawValue) locked=\(widget.locked)\(promptPart)"
+            + "size=\(widget.sizeHint.rawValue) locked=\(widget.locked)\(presetPart)\(promptPart)"
     }
 
     /// 构造上一轮跳过锁定组件待确认上下文及本轮是否已确认放行的说明段落。

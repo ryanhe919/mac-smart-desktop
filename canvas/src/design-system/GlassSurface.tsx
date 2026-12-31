@@ -1,15 +1,23 @@
-// 封装 Apple Liquid Glass 外层卡片表面原语并同步原生点击穿透、玻璃背板属性与指针镜面高光。
-import type { HitRegionGlassStyle } from "@bridge/types";
+// 封装 Apple Liquid Glass 外层卡片表面原语并同步原生热区、M1 双层追光淡出与 M2 内部微倾回调。
+import type {
+  HitRegionGlassStyle,
+  WidgetBorderStyle,
+  WidgetDensity,
+  WidgetStylePreset,
+} from "@bridge/types";
 import {
   type CSSProperties,
+  type DragEventHandler,
   type MouseEventHandler,
   type PointerEventHandler,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useRef,
 } from "react";
 import { POINTER_SPECULAR_CONSTANTS } from "./constants";
+import type { ResolvedCardInk } from "./widgetAppearance";
 
 /** 外层玻璃表面支持的材质层级类型。 */
 export type GlassSurfaceTier = "subtle" | "regular";
@@ -27,9 +35,26 @@ interface PointerPosition {
   y: number;
 }
 
-/** 指针跟随镜面高光 rAF 调度所需的单卡片可变状态容器。 */
+/** 内部内容层 M2 微距 3D 倾斜与视差所需的归一化指针比例状态。 */
+export interface PointerTiltPayload {
+  active: boolean;
+  ratioX: number;
+  ratioY: number;
+}
+
+/** 沙箱 iframe 以 30fps 节流透传的外部相对指针坐标载荷。 */
+export interface ExternalPointerRelay {
+  active: boolean;
+  rx?: number;
+  ry?: number;
+  ratioX?: number;
+  ratioY?: number;
+}
+
+/** 指针跟随镜面高光 rAF 调度与离焦 240ms 平滑淡出清理状态容器。 */
 interface PointerSpecularState {
   rafId: number | null;
+  fadeTimerId: number | null;
   target: HTMLElement | null;
   position: PointerPosition | null;
 }
@@ -43,12 +68,25 @@ export interface GlassSurfaceProps {
   hitId?: string;
   cornerRadius?: number;
   glassStyle?: HitRegionGlassStyle;
+  widgetPreset?: WidgetStylePreset;
+  cardInk?: ResolvedCardInk;
+  hasBackdrop?: boolean;
+  density?: WidgetDensity;
+  borderStyle?: WidgetBorderStyle;
+  cursorSpecularDisabled?: boolean;
+  externalPointer?: ExternalPointerRelay | null;
+  onPointerTilt?: (payload: PointerTiltPayload) => void;
+  backdropNode?: ReactNode;
   className?: string;
   style?: CSSProperties;
   ariaLabel?: string;
   onContextMenu?: MouseEventHandler<HTMLElement>;
   onDoubleClick?: MouseEventHandler<HTMLElement>;
   onPointerDown?: PointerEventHandler<HTMLElement>;
+  onDragEnter?: DragEventHandler<HTMLElement>;
+  onDragOver?: DragEventHandler<HTMLElement>;
+  onDragLeave?: DragEventHandler<HTMLElement>;
+  onDrop?: DragEventHandler<HTMLElement>;
   children: ReactNode;
 }
 
@@ -92,85 +130,196 @@ function isPointerSpecularSuppressed(element: HTMLElement): boolean {
   );
 }
 
-/** 清除玻璃卡片宿主元素上的指针镜面高光运行时属性与坐标变量。 */
-function clearPointerSpecular(element: HTMLElement | null): void {
+/** 取消挂起的离焦淡出清理定时器。 */
+function clearFadeTimer(state: PointerSpecularState): void {
+  if (state.fadeTimerId !== null) {
+    window.clearTimeout(state.fadeTimerId);
+    state.fadeTimerId = null;
+  }
+}
+
+/** 立即移除玻璃卡片上的全部实时与淡出残影指针坐标属性。 */
+function purgePointerSpecularVars(element: HTMLElement | null): void {
   if (element === null) {
     return;
   }
   element.removeAttribute(POINTER_SPECULAR_CONSTANTS.POINTER_ACTIVE_ATTR);
   element.style.removeProperty(POINTER_SPECULAR_CONSTANTS.PTR_X_VAR);
   element.style.removeProperty(POINTER_SPECULAR_CONSTANTS.PTR_Y_VAR);
+  element.style.removeProperty(POINTER_SPECULAR_CONSTANTS.PTR_LAST_X_VAR);
+  element.style.removeProperty(POINTER_SPECULAR_CONSTANTS.PTR_LAST_Y_VAR);
+  element.style.removeProperty(POINTER_SPECULAR_CONSTANTS.PTR_OPACITY_VAR);
 }
 
-/** 将相对玻璃卡片左上角的指针坐标写入运行时 CSS 变量并点亮 1px 镜面高光。 */
-function applyPointerSpecularPosition(element: HTMLElement, position: PointerPosition): void {
-  const rect = element.getBoundingClientRect();
-  const relX = Math.round(position.x - rect.left);
-  const relY = Math.round(position.y - rect.top);
-  element.style.setProperty(POINTER_SPECULAR_CONSTANTS.PTR_X_VAR, `${relX}px`);
-  element.style.setProperty(POINTER_SPECULAR_CONSTANTS.PTR_Y_VAR, `${relY}px`);
+/** 执行 M1 离焦平滑淡出：即时卸载活跃坐标并延迟 240ms 再清理淡出驻留坐标变量。 */
+function fadeOutPointerSpecular(state: PointerSpecularState, element: HTMLElement | null): void {
+  if (state.rafId !== null) {
+    window.cancelAnimationFrame(state.rafId);
+    state.rafId = null;
+  }
+  clearFadeTimer(state);
+  if (element === null) {
+    return;
+  }
+  element.removeAttribute(POINTER_SPECULAR_CONSTANTS.POINTER_ACTIVE_ATTR);
+  element.style.removeProperty(POINTER_SPECULAR_CONSTANTS.PTR_X_VAR);
+  element.style.removeProperty(POINTER_SPECULAR_CONSTANTS.PTR_Y_VAR);
+  element.style.setProperty(POINTER_SPECULAR_CONSTANTS.PTR_OPACITY_VAR, "0");
+  state.fadeTimerId = window.setTimeout(() => {
+    state.fadeTimerId = null;
+    element.style.removeProperty(POINTER_SPECULAR_CONSTANTS.PTR_LAST_X_VAR);
+    element.style.removeProperty(POINTER_SPECULAR_CONSTANTS.PTR_LAST_Y_VAR);
+    element.style.removeProperty(POINTER_SPECULAR_CONSTANTS.PTR_OPACITY_VAR);
+  }, POINTER_SPECULAR_CONSTANTS.FADE_OUT_MS);
+}
+
+/** 将相对玻璃卡片左上角的像素坐标写入双层追光变量并点亮镜面高光与反光膜。 */
+function applyRelativeSpecularCoords(element: HTMLElement, relX: number, relY: number): void {
+  const xPx = `${Math.round(relX)}px`;
+  const yPx = `${Math.round(relY)}px`;
+  element.style.setProperty(POINTER_SPECULAR_CONSTANTS.PTR_X_VAR, xPx);
+  element.style.setProperty(POINTER_SPECULAR_CONSTANTS.PTR_Y_VAR, yPx);
+  element.style.setProperty(POINTER_SPECULAR_CONSTANTS.PTR_LAST_X_VAR, xPx);
+  element.style.setProperty(POINTER_SPECULAR_CONSTANTS.PTR_LAST_Y_VAR, yPx);
+  element.style.setProperty(POINTER_SPECULAR_CONSTANTS.PTR_OPACITY_VAR, "1");
   element.setAttribute(
     POINTER_SPECULAR_CONSTANTS.POINTER_ACTIVE_ATTR,
     POINTER_SPECULAR_CONSTANTS.POINTER_ACTIVE_VALUE,
   );
 }
 
-/** 取消挂起的指针高光帧回调并重置卡片宿主的高光坐标属性。 */
-function resetPointerSpecularState(
+/** 计算并写入视口指针坐标对应的局部追光位置，返回归一化卡片比例供 M2 微倾使用。 */
+function applyPointerSpecularPosition(
+  element: HTMLElement,
+  position: PointerPosition,
+): PointerTiltPayload {
+  const rect = element.getBoundingClientRect();
+  const relX = position.x - rect.left;
+  const relY = position.y - rect.top;
+  applyRelativeSpecularCoords(element, relX, relY);
+  const ratioX = rect.width > 0 ? Math.min(1, Math.max(0, relX / rect.width)) : 0.5;
+  const ratioY = rect.height > 0 ? Math.min(1, Math.max(0, relY / rect.height)) : 0.5;
+  return { active: true, ratioX, ratioY };
+}
+
+/** 取消挂起的指针高光与淡出定时器并立即清除全部指针变量。 */
+function resetPointerSpecularImmediate(
   state: PointerSpecularState,
-  fallbackTarget?: HTMLElement,
+  fallbackTarget?: HTMLElement | null,
 ): void {
   if (state.rafId !== null) {
     window.cancelAnimationFrame(state.rafId);
     state.rafId = null;
   }
-  clearPointerSpecular(fallbackTarget ?? state.target);
+  clearFadeTimer(state);
+  purgePointerSpecularVars(fallbackTarget ?? state.target);
   state.target = null;
   state.position = null;
 }
 
-/** 在动画帧回调中将最新指针坐标同步到玻璃卡片宿主节点。 */
-function flushPointerSpecularState(state: PointerSpecularState): void {
+/** 在动画帧回调中同步双层光标追光变量并通知内部内容层更新 M2 微距倾斜。 */
+function flushPointerSpecularState(
+  state: PointerSpecularState,
+  onPointerTilt?: (payload: PointerTiltPayload) => void,
+): void {
   state.rafId = null;
   if (
     state.target === null ||
     state.position === null ||
     isPointerSpecularSuppressed(state.target)
   ) {
-    clearPointerSpecular(state.target);
+    purgePointerSpecularVars(state.target);
+    onPointerTilt?.({ active: false, ratioX: 0.5, ratioY: 0.5 });
     return;
   }
-  applyPointerSpecularPosition(state.target, state.position);
+  clearFadeTimer(state);
+  const tilt = applyPointerSpecularPosition(state.target, state.position);
+  onPointerTilt?.(tilt);
 }
 
-/** 通过 rAF 合帧直接更新玻璃卡片指针镜面高光变量并在离焦、取消或卸载时自动清理。 */
-function usePointerSpecularRim(): {
+/** 将沙箱 iframe 30fps 节流透传的指针坐标接入同一套 M1 追光与 M2 微倾管线。 */
+function useExternalSandboxPointerRelay(
+  sectionRef: RefObject<HTMLElement | null>,
+  stateRef: RefObject<PointerSpecularState>,
+  externalPointer: ExternalPointerRelay | null | undefined,
+  disabled: boolean,
+  onPointerTilt?: (payload: PointerTiltPayload) => void,
+): void {
+  useEffect(() => {
+    const element = sectionRef.current;
+    if (element === null || externalPointer === undefined || externalPointer === null) {
+      return;
+    }
+    if (disabled || isPointerSpecularSuppressed(element) || !externalPointer.active) {
+      fadeOutPointerSpecular(stateRef.current, element);
+      onPointerTilt?.({ active: false, ratioX: 0.5, ratioY: 0.5 });
+      return;
+    }
+    clearFadeTimer(stateRef.current);
+    applyRelativeSpecularCoords(element, externalPointer.rx ?? 0, externalPointer.ry ?? 0);
+    onPointerTilt?.({
+      active: true,
+      ratioX: externalPointer.ratioX ?? 0.5,
+      ratioY: externalPointer.ratioY ?? 0.5,
+    });
+  }, [sectionRef, stateRef, externalPointer, disabled, onPointerTilt]);
+}
+
+/** 通过 rAF 合帧更新 M1 双层光标追光、离焦 240ms 平滑淡出及 M2 倾斜比例回调。 */
+function usePointerSpecularRim(
+  sectionRef: RefObject<HTMLElement | null>,
+  disabled: boolean,
+  externalPointer: ExternalPointerRelay | null | undefined,
+  onPointerTilt?: (payload: PointerTiltPayload) => void,
+): {
   handlePointerMove: PointerEventHandler<HTMLElement>;
   handlePointerLeave: PointerEventHandler<HTMLElement>;
 } {
-  const stateRef = useRef<PointerSpecularState>({ rafId: null, target: null, position: null });
+  const stateRef = useRef<PointerSpecularState>({
+    rafId: null,
+    fadeTimerId: null,
+    target: null,
+    position: null,
+  });
 
   useEffect(() => {
     const state = stateRef.current;
-    return () => resetPointerSpecularState(state);
-  }, []);
-
-  const handlePointerMove: PointerEventHandler<HTMLElement> = useCallback((event) => {
-    const state = stateRef.current;
-    if (isPointerSpecularSuppressed(event.currentTarget)) {
-      resetPointerSpecularState(state, event.currentTarget);
-      return;
+    if (disabled) {
+      resetPointerSpecularImmediate(state, sectionRef.current);
+      onPointerTilt?.({ active: false, ratioX: 0.5, ratioY: 0.5 });
     }
-    state.target = event.currentTarget;
-    state.position = { x: event.clientX, y: event.clientY };
-    if (state.rafId === null) {
-      state.rafId = window.requestAnimationFrame(() => flushPointerSpecularState(state));
-    }
-  }, []);
+    return () => resetPointerSpecularImmediate(state, sectionRef.current);
+  }, [disabled, sectionRef, onPointerTilt]);
 
-  const handlePointerLeave: PointerEventHandler<HTMLElement> = useCallback((event) => {
-    resetPointerSpecularState(stateRef.current, event.currentTarget);
-  }, []);
+  useExternalSandboxPointerRelay(sectionRef, stateRef, externalPointer, disabled, onPointerTilt);
+
+  const handlePointerMove: PointerEventHandler<HTMLElement> = useCallback(
+    (event) => {
+      const state = stateRef.current;
+      if (disabled || isPointerSpecularSuppressed(event.currentTarget)) {
+        resetPointerSpecularImmediate(state, event.currentTarget);
+        onPointerTilt?.({ active: false, ratioX: 0.5, ratioY: 0.5 });
+        return;
+      }
+      state.target = event.currentTarget;
+      state.position = { x: event.clientX, y: event.clientY };
+      if (state.rafId === null) {
+        state.rafId = window.requestAnimationFrame(() =>
+          flushPointerSpecularState(state, onPointerTilt),
+        );
+      }
+    },
+    [disabled, onPointerTilt],
+  );
+
+  const handlePointerLeave: PointerEventHandler<HTMLElement> = useCallback(
+    (event) => {
+      fadeOutPointerSpecular(stateRef.current, event.currentTarget);
+      stateRef.current.position = null;
+      onPointerTilt?.({ active: false, ratioX: 0.5, ratioY: 0.5 });
+    },
+    [onPointerTilt],
+  );
 
   return { handlePointerMove, handlePointerLeave };
 }
@@ -208,7 +357,7 @@ function buildSurfaceClassName(
     .join(" ");
 }
 
-/** 渲染遵循 Apple Liquid Glass 双层原生融合与单层模糊规范的外层卡片容器。 */
+/** 渲染遵循 Apple Liquid Glass 双层原生融合、M1 追光平滑淡出与单层模糊规范的外层卡片容器。 */
 export function GlassSurface(props: GlassSurfaceProps) {
   const {
     tier = "subtle",
@@ -218,17 +367,30 @@ export function GlassSurface(props: GlassSurfaceProps) {
     hitId,
     cornerRadius,
     glassStyle,
+    cursorSpecularDisabled = false,
   } = props;
-  const { handlePointerMove, handlePointerLeave } = usePointerSpecularRim();
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const { handlePointerMove, handlePointerLeave } = usePointerSpecularRim(
+    sectionRef,
+    cursorSpecularDisabled,
+    props.externalPointer,
+    props.onPointerTilt,
+  );
   const hasTint = typeof tintColor === "string" && tintColor.length > 0;
 
   return (
     <section
+      ref={sectionRef}
       className={buildSurfaceClassName(tier, hasTint, props.className)}
       style={buildSurfaceStyle(props.style, tintColor, accentColor)}
       aria-label={props.ariaLabel}
       data-glass-tier={tier}
       data-tinted={hasTint ? "true" : undefined}
+      data-widget-preset={props.widgetPreset}
+      data-card-ink={props.cardInk}
+      data-has-backdrop={props.hasBackdrop !== undefined ? String(props.hasBackdrop) : undefined}
+      data-density={props.density}
+      data-border-style={props.borderStyle}
       data-hit-region={hitRegion ? "true" : undefined}
       data-hit-id={hitRegion ? hitId : undefined}
       data-corner-radius={
@@ -241,7 +403,12 @@ export function GlassSurface(props: GlassSurfaceProps) {
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       onPointerCancel={handlePointerLeave}
+      onDragEnter={props.onDragEnter}
+      onDragOver={props.onDragOver}
+      onDragLeave={props.onDragLeave}
+      onDrop={props.onDrop}
     >
+      {props.backdropNode}
       {props.children}
     </section>
   );

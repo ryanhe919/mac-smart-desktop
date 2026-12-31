@@ -35,6 +35,204 @@
       "type": "string",
       "enum": ["neutral", "accent", "success", "warning", "danger"]
     },
+    "WidgetStylePreset": {
+      "type": "string",
+      "enum": [
+        "liquid_glass",
+        "frosted_photo",
+        "aurora_mesh",
+        "tinted_frost",
+        "editorial_mono",
+        "warm_paper",
+        "neon_telemetry"
+      ],
+      "description": "Curated widget visual preset controlling glass material, backdrop rendering, and typography character (ADR-0011)."
+    },
+    "WidgetBackdropKind": {
+      "type": "string",
+      "enum": ["none", "image", "mesh", "solid"],
+      "description": "Backdrop surface layer kind rendered by outer WidgetHost behind the content frame."
+    },
+    "WidgetBackdropImageSource": {
+      "type": "string",
+      "enum": ["builtin", "user_file", "ai_generated", "plugin_signal"],
+      "description": "Controlled origin of a widget backdrop image asset served via smartdesktop://assets/ or bundled presets."
+    },
+    "WidgetBackdropScrimStrength": {
+      "type": "string",
+      "enum": ["auto", "light", "medium", "strong"],
+      "description": "Dominant-color WCAG readability scrim strength tier."
+    },
+    "WidgetInkMode": {
+      "type": "string",
+      "enum": ["auto", "system", "force_light", "force_dark"],
+      "description": "Per-card foreground ink polarity strategy synchronized into Sandbox iframes via data-card-ink."
+    },
+    "WidgetBorderStyle": {
+      "type": "string",
+      "enum": ["specular", "hairline", "glow", "none"],
+      "description": "Outer card border treatment."
+    },
+    "WidgetCornerStyle": {
+      "type": "string",
+      "enum": ["default", "compact", "sharp"],
+      "description": "Concentric outer corner radius tier synchronized with NativeGlassBackdropView (22px | 16px | 12px)."
+    },
+    "WidgetDensity": {
+      "type": "string",
+      "enum": ["compact", "comfortable", "spacious"],
+      "description": "Inner padding and spacing density tier (10px | 14px | 18px)."
+    },
+    "WidgetBackdropImageConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "assetRef"],
+      "properties": {
+        "source": { "$ref": "#/$defs/WidgetBackdropImageSource" },
+        "assetRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Controlled backdrop asset identifier (builtin preset ID, WidgetAssets <sha16>.webp filename, or plugin signal asset ref)."
+        },
+        "focalPoint": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number", "minimum": 0, "maximum": 100 },
+            "y": { "type": "number", "minimum": 0, "maximum": 100 }
+          },
+          "description": "CSS object-position focal point percentages in [0, 100]."
+        },
+        "blurRadiusPx": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40,
+          "description": "CoreImage pre-baked Gaussian blur radius in px (default 22)."
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 1.0,
+          "description": "Backdrop image opacity in [0.25, 1.0] (default 0.68)."
+        },
+        "scrimStrength": { "$ref": "#/$defs/WidgetBackdropScrimStrength" },
+        "scrimOpacityFloor": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 0.85,
+          "description": "Hard WCAG readability floor for the dominant-color scrim opacity (>= 0.20)."
+        },
+        "vignette": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Directional top/bottom and corner vignette intensity in [0, 1] (default 0.65)."
+        },
+        "dominantColor": {
+          "$ref": "./theme-tokens.schema.json#/$defs/HexColor",
+          "description": "6-digit sRGB hex dominant color extracted once at native asset ingestion."
+        },
+        "avgLuminance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Average WCAG relative luminance of the backdrop image in [0, 1]."
+        },
+        "p90Luminance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "90th-percentile highlight relative luminance in [0, 1] driving deterministic WCAG AA scrim calculation."
+        },
+        "prompt": {
+          "type": ["string", "null"],
+          "maxLength": 400,
+          "description": "Optional AI backdrop generation prompt retained for iterative regeneration."
+        }
+      },
+      "description": "Blurred backdrop image configuration and precomputed optical metadata."
+    },
+    "WidgetBackdropMeshConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "colors": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "items": { "$ref": "./theme-tokens.schema.json#/$defs/HexColor" },
+          "description": "2 to 3 neighboring 6-digit hex color stops for the aurora mesh gradient."
+        },
+        "angleDeg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 360,
+          "description": "Mesh gradient orientation angle in degrees [0, 360]."
+        },
+        "intensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Aurora mesh color intensity in [0, 1]."
+        }
+      },
+      "description": "Image-free aurora mesh radial gradient configuration."
+    },
+    "WidgetBackdropConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/WidgetBackdropKind" },
+        "image": { "$ref": "#/$defs/WidgetBackdropImageConfig" },
+        "mesh": { "$ref": "#/$defs/WidgetBackdropMeshConfig" },
+        "solidColor": {
+          "$ref": "./theme-tokens.schema.json#/$defs/HexColor",
+          "description": "6-digit sRGB hex fill color used when kind is solid."
+        }
+      },
+      "description": "Backdrop surface layer configuration rendered behind widget content."
+    },
+    "WidgetDecorationsConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "showEyebrow": { "type": "boolean" },
+        "topAccentBar": { "type": "boolean" },
+        "grainOverlay": { "type": "boolean" },
+        "cursorSpecular": { "type": "boolean" }
+      },
+      "description": "Optional fine-grained surface decoration toggles."
+    },
+    "WidgetAppearance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preset": { "$ref": "#/$defs/WidgetStylePreset" },
+        "backdrop": { "$ref": "#/$defs/WidgetBackdropConfig" },
+        "inkMode": { "$ref": "#/$defs/WidgetInkMode" },
+        "accentOverride": {
+          "oneOf": [
+            { "$ref": "./theme-tokens.schema.json#/$defs/HexColor" },
+            { "type": "null" }
+          ],
+          "description": "Optional 6-digit hex accent color override; null resets to template/system default."
+        },
+        "surfaceOpacity": {
+          "type": "number",
+          "minimum": 0.6,
+          "maximum": 1.4,
+          "description": "Optional surface opacity multiplier in [0.6, 1.4]."
+        },
+        "borderStyle": { "$ref": "#/$defs/WidgetBorderStyle" },
+        "cornerStyle": { "$ref": "#/$defs/WidgetCornerStyle" },
+        "density": { "$ref": "#/$defs/WidgetDensity" },
+        "decorations": { "$ref": "#/$defs/WidgetDecorationsConfig" }
+      },
+      "description": "Orthogonal per-widget visual appearance configuration (ADR-0011). Omitting falls back to liquid_glass."
+    },
     "WidgetBaseProperties": {
       "type": "object",
       "required": [
@@ -87,6 +285,13 @@
           "type": "object",
           "additionalProperties": true,
           "description": "Per-widget private persisted JSON state (e.g. quick_note text or sandbox storage)."
+        },
+        "appearance": {
+          "oneOf": [
+            { "$ref": "#/$defs/WidgetAppearance" },
+            { "type": "null" }
+          ],
+          "description": "Optional per-widget visual appearance configuration (ADR-0011). Omitting or null falls back to liquid_glass."
         },
         "version": { "type": "integer", "minimum": 1 },
         "createdAt": { "type": "integer", "minimum": 0 },

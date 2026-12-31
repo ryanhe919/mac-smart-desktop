@@ -4,9 +4,10 @@ import Foundation
 /// 管理桌面状态快照并支持锁定、位置调整、状态回写、归档恢复、删除与时间刷新。
 @MainActor
 public final class M0SnapshotStore: SnapshotStoring {
-    private var snapshot: StateSnapshot
-    private let nowProvider: @Sendable () -> Date
+    var snapshot: StateSnapshot
+    let nowProvider: @Sendable () -> Date
     private let timeZoneProvider: @Sendable () -> TimeZone
+    var defaultWidgetAppearance: WidgetAppearance?
 
     /// 使用初始主题、窗口模式、可注入时钟与可选工作区目录初始化内存状态存储。
     public init(
@@ -319,6 +320,9 @@ public final class M0SnapshotStore: SnapshotStoring {
         placed.sizeHint = LayoutSolver.inferredSizeHint(for: rect)
         placed.status = .active
         placed.locked = false
+        if placed.appearance == nil {
+            placed.appearance = defaultWidgetAppearance
+        }
         placed.updatedAt = timestampMs
         placed.lastInteractedAt = timestampMs
         placed.version = max(CoreConstants.generatedWidgetInitialVersion, widget.version)
@@ -356,6 +360,7 @@ public final class M0SnapshotStore: SnapshotStoring {
             pluginId: widget.pluginId ?? existing.pluginId,
             capabilities: widget.capabilities,
             state: existing.state,
+            appearance: widget.appearance ?? existing.appearance,
             version: existing.version + 1,
             createdAt: existing.createdAt,
             updatedAt: timestampMs,

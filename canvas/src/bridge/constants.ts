@@ -54,6 +54,16 @@ export const BRIDGE_CONSTANTS = {
   SHA256_HEX_PATTERN: /^[a-f0-9]{64}$/, // 沙箱与插件源码 SHA-256 64 位小写十六进制哈希校验正则
   PLUGIN_ID_PATTERN: /^[a-z][a-z0-9_-]{1,31}$/, // Rust 插件小写标识符校验正则
   PLUGIN_SIGNAL_TOPIC_PATTERN: /^plugin\.[a-z][a-z0-9_-]{1,31}\.[a-z][a-z0-9_-]{1,31}$/, // Rust 插件信号主题校验正则
+  PLUGIN_COMMAND_NAME_PATTERN: /^[a-z][a-z0-9_-]{0,31}$/, // Rust 插件双向命令名称白名单校验正则
+  PLUGIN_COMMAND_MIN_TIMEOUT_MS: 500, // 单个双向插件命令允许的最小超时毫秒数
+  PLUGIN_COMMAND_MAX_TIMEOUT_MS: 30_000, // 单个双向插件命令允许的最大超时毫秒数
+  PLUGIN_COMMAND_RPC_TIMEOUT_MS: 35_000, // plugin.invokeCommand 原生 RPC 含余量超时毫秒数
+  PLUGIN_MAX_LOG_LIMIT: 200, // plugin.getLogs 允许单次拉取的最大日志行数上限
+  PLUGIN_DEFAULT_LOG_LIMIT: 30, // plugin.getLogs 默认拉取的最近日志行数
+  PLUGIN_MAX_SNAPSHOT_COUNT: 10, // 单个 Rust 插件磁盘最多保留的回滚快照数量上限
+  MAX_PLUGIN_FIELD_KEY_LENGTH: 64, // PluginFieldSpec 键名最大字符长度上限
+  MAX_PLUGIN_FIELD_LABEL_LENGTH: 80, // PluginFieldSpec 与 PluginCommandSpec 标签最大字符长度上限
+  MAX_PLUGIN_FIELD_DESC_LENGTH: 240, // PluginFieldSpec 与 PluginCommandSpec 说明最大字符长度上限
   SANDBOX_BUNDLE_VERSION: 1, // 沙箱微组件元数据契约版本号
   SANDBOX_CSP_PROFILE: "strict_no_network", // 沙箱微组件零网络 CSP 配置档案名称
   MAX_ID_LENGTH: 128, // 协议标识符最大字符长度上限
@@ -65,6 +75,7 @@ export const BRIDGE_CONSTANTS = {
   MAX_PLUGIN_PATH_LENGTH: 512, // Rust 插件只读路径或工具链路径最大字符长度上限
   MAX_PLUGIN_FS_PATHS: 16, // Rust 插件声明只读路径数组最大条目数上限
   MAX_PLUGIN_ERROR_LENGTH: 500, // Rust 插件脱敏诊断错误信息最大字符长度上限
+  MAX_TOOLCHAIN_DIAGNOSTIC_LENGTH: 500, // Rust 工具链不可用时的可选诊断说明最大字符长度上限
   MIN_PLUGIN_INTERVAL_MS: 500, // Rust 插件允许的最小采样间隔毫秒数
   MAX_PLUGIN_INTERVAL_MS: 3_600_000, // Rust 插件允许的最大采样间隔毫秒数
   PLUGIN_INSTALL_HINT: "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh", // 未安装 Rust 工具链时的非侵入安装命令指引
@@ -118,6 +129,25 @@ export const BRIDGE_CONSTANTS = {
   MOCK_ASSISTANT_INSPECT_WARN_SCORE: 78, // Mock 对话助手检查超覆盖率桌面时的确定性美学评分
   MOCK_ASSISTANT_RESIZE_MIN_SPAN: 2, // Mock 助手缩放单个小组件时允许的最小网格跨度
   MOCK_ASSISTANT_RESIZE_DELTA: 1, // Mock 助手单次放大或缩小组件的网格增量单元数
+  BACKDROP_PICK_RPC_TIMEOUT_MS: 120_000, // 本地选图或 AI 生成氛围背景图 RPC 专用超时毫秒数
+  MAX_ASSET_REF_LENGTH: 256, // 背景图资产引用标识最大字符长度上限
+  MAX_BACKDROP_PROMPT_LENGTH: 400, // AI 生成背景图提示词最大字符长度上限
+  MIN_BLUR_RADIUS_PX: 0, // 背景图预模糊半径最小像素下限
+  MAX_BLUR_RADIUS_PX: 40, // 背景图预模糊半径最大像素上限
+  DEFAULT_BLUR_RADIUS_PX: 22, // 背景图预模糊默认高斯半径像素值
+  MIN_BACKDROP_OPACITY: 0.25, // 背景图不透明度最小合法下限
+  MAX_BACKDROP_OPACITY: 1, // 背景图不透明度最大合法上限
+  DEFAULT_BACKDROP_OPACITY: 0.68, // 背景图默认推荐不透明度
+  MIN_SCRIM_OPACITY_FLOOR: 0.2, // WCAG 主色护盾最小硬下限不透明度
+  MAX_SCRIM_OPACITY_FLOOR: 0.85, // WCAG 主色护盾不透明度最大合法上限
+  MIN_SURFACE_OPACITY: 0.6, // 卡片表面透明度乘数最小合法下限
+  MAX_SURFACE_OPACITY: 1.4, // 卡片表面透明度乘数最大合法上限
+  MIN_FOCAL_PERCENT: 0, // 背景图焦点坐标最小百分比值
+  MAX_FOCAL_PERCENT: 100, // 背景图焦点坐标最大百分比值
+  MIN_MESH_COLORS: 2, // 极光柔光网颜色数组最小色标数量
+  MAX_MESH_COLORS: 3, // 极光柔光网颜色数组最大色标数量
+  MIN_MESH_ANGLE_DEG: 0, // 极光柔光网渐变角度最小值
+  MAX_MESH_ANGLE_DEG: 360, // 极光柔光网渐变角度最大值
 } as const;
 
 /** Bridge 通信封包类型常量表。 */
@@ -136,6 +166,8 @@ export const BRIDGE_METHODS = {
   WIDGET_UPDATE_PLACEMENT: "widget.updatePlacement", // 提交组件网格坐标与锁定状态变更
   WIDGET_SET_LOCKED: "widget.setLocked", // 切换指定小组件的锁定状态
   WIDGET_UPDATE_STATE: "widget.updateState", // 回写指定小组件的私有持久化 JSON 状态
+  WIDGET_UPDATE_APPEARANCE: "widget.updateAppearance", // 更新单个或全部小组件的视觉风格与背景图配置
+  WIDGET_PICK_BACKDROP_ASSET: "widget.pickBackdropAsset", // 唤起本地选图或 AI 生图以获取预烘焙背景图资产
   WIDGET_ARCHIVE: "widget.archive", // 将指定小组件收纳至历史抽屉
   WIDGET_RESTORE: "widget.restore", // 从历史抽屉恢复指定小组件至桌面
   WIDGET_DELETE: "widget.delete", // 永久删除指定小组件
@@ -149,6 +181,10 @@ export const BRIDGE_METHODS = {
   PLUGIN_SET_ENABLED: "plugin.setEnabled", // 启用或停用指定已批准 Rust 插件子进程
   PLUGIN_REMOVE: "plugin.remove", // 移除指定 Rust 插件及其关联产物与桌面绑定组件
   PLUGIN_SCAN_LOCAL: "plugin.scanLocal", // 重新扫描本地 Plugins 目录并刷新工具链状态
+  PLUGIN_INVOKE_COMMAND: "plugin.invokeCommand", // 向运行中 v2 Rust 插件下发受控双向指令并等待结构化结果
+  PLUGIN_UPDATE_CONFIG: "plugin.updateConfig", // 热更新 Rust 插件持久化参数配置与可选采样周期
+  PLUGIN_GET_LOGS: "plugin.getLogs", // 拉取指定 Rust 插件最近轮转诊断日志行
+  PLUGIN_ROLLBACK: "plugin.rollback", // 将指定 Rust 插件回滚至已批准历史快照版本
 } as const;
 
 /** Native 推送至 Web 的全部标准事件主题名常量表。 */
@@ -180,8 +216,12 @@ export const BRIDGE_ERROR_CODES = [
   "PLUGIN_COMPILE_FAILED",
   "PLUGIN_AUDIT_FAILED",
   "PLUGIN_NOT_FOUND",
+  "PLUGIN_NOT_RUNNING",
+  "PLUGIN_COMMAND_TIMEOUT",
+  "PLUGIN_COMMAND_FAILED",
+  "PLUGIN_ROLLBACK_FAILED",
   "INTERNAL_ERROR",
-] as const; // 与 bridge-envelope.schema.json 对齐的全部 15 项错误码集合
+] as const; // 与 bridge-envelope.schema.json 对齐的全部 19 项错误码集合
 
 /** 只读本地信号主题白名单列表。 */
 export const SIGNAL_TOPICS = [
@@ -244,7 +284,23 @@ export const PLUGIN_RUNTIME_STATUSES = [
   "runtime_error",
 ] as const; // 与 events.schema.json 对齐的插件运行状态集合
 
-/** 对话式桌面助手可调用的 15 个正交原子工具名称白名单列表。 */
+/** 本机 Rust 工具链解析来源层级枚举值列表。 */
+export const RUST_TOOLCHAIN_SOURCES = ["bundled", "managed", "custom", "system", "none"] as const; // 与 events.schema.json 对齐的 Rust 工具链来源层级集合
+
+/** 插件命令参数与配置表单声明支持的原子字段类型枚举值列表。 */
+export const PLUGIN_FIELD_TYPES = [
+  "string",
+  "integer",
+  "number",
+  "boolean",
+  "enum",
+  "path",
+] as const; // 与 events.schema.json 对齐的 6 项轻量字段类型集合
+
+/** Rust 插件支持的 stdio NDJSON 协议版本号白名单列表。 */
+export const PLUGIN_PROTOCOL_VERSIONS = [1, 2] as const; // 1 为只读单向 stdout，2 为双向 NDJSON-RPC v2
+
+/** 对话式桌面助手可调用的 16 个正交原子工具名称白名单列表。 */
 export const ASSISTANT_TOOL_NAMES = [
   "list_widgets",
   "get_widget_detail",
@@ -261,7 +317,48 @@ export const ASSISTANT_TOOL_NAMES = [
   "generate_and_apply_wallpaper",
   "design_rust_plugin_widget",
   "save_user_preference",
-] as const; // 与 events.schema.json 对齐的 15 项桌面助手原子工具集合
+  "style_widget",
+] as const; // 与 events.schema.json 对齐的 16 项桌面助手原子工具集合
+
+/** 7 套内置小组件视觉风格预设枚举白名单列表。 */
+export const WIDGET_STYLE_PRESETS = [
+  "liquid_glass",
+  "frosted_photo",
+  "aurora_mesh",
+  "tinted_frost",
+  "editorial_mono",
+  "warm_paper",
+  "neon_telemetry",
+] as const; // 与 widget-spec.schema.json 对齐的 7 套小组件风格预设枚举集合
+
+/** 外层卡片背景表面渲染类型白名单列表。 */
+export const WIDGET_BACKDROP_KINDS = ["none", "image", "mesh", "solid"] as const; // 与 widget-spec.schema.json 对齐的背景种类集合
+
+/** 小组件受控背景图片资产来源白名单列表。 */
+export const WIDGET_BACKDROP_IMAGE_SOURCES = [
+  "builtin",
+  "user_file",
+  "ai_generated",
+  "plugin_signal",
+] as const; // 与 widget-spec.schema.json 对齐的背景图来源集合
+
+/** 主色护盾暗角强度档位白名单列表。 */
+export const WIDGET_BACKDROP_SCRIM_STRENGTHS = ["auto", "light", "medium", "strong"] as const; // 与 widget-spec.schema.json 对齐的护盾强度集合
+
+/** 单卡前景墨水极性策略白名单列表。 */
+export const WIDGET_INK_MODES = ["auto", "system", "force_light", "force_dark"] as const; // 与 widget-spec.schema.json 对齐的墨水极性集合
+
+/** 外层卡片描边视觉风格白名单列表。 */
+export const WIDGET_BORDER_STYLES = ["specular", "hairline", "glow", "none"] as const; // 与 widget-spec.schema.json 对齐的边框风格集合
+
+/** 外层卡片同心圆角档位白名单列表。 */
+export const WIDGET_CORNER_STYLES = ["default", "compact", "sharp"] as const; // 与 widget-spec.schema.json 对齐的圆角档位集合
+
+/** 卡片内容区留白密度档位白名单列表。 */
+export const WIDGET_DENSITIES = ["compact", "comfortable", "spacious"] as const; // 与 widget-spec.schema.json 对齐的内容密度集合
+
+/** 原生受控获取小组件背景图资产模式白名单列表。 */
+export const WIDGET_PICK_BACKDROP_MODES = ["file_picker", "ai_generate"] as const; // 与 methods.schema.json 对齐的选图与生图模式集合
 
 /** 一键创意提案条目允许的唯一属性键名白名单列表。 */
 export const ASSISTANT_SUGGESTED_ACTION_KEYS = ["label", "prompt"] as const; // 与 methods.schema.json AssistantSuggestedAction additionalProperties: false 对齐的键列表
@@ -312,4 +409,9 @@ export const BRIDGE_ERROR_MESSAGES = {
   INVALID_SESSION_ID: "会话标识不能为空且长度不能超过 128 字符", // 对话助手 sessionId 非法时的参数校验错误说明
   NO_UNDO_CHECKPOINT: "当前会话暂无可撤销的桌面变更记录", // 撤销栈为空或目标轮次不存在时的错误说明
   PLUGIN_NOT_FOUND: "未找到对应标识的 Rust 插件", // 目标 Rust 插件不存在时的领域错误说明
+  PLUGIN_NOT_RUNNING: "目标 Rust 插件当前未处于运行状态，无法执行指令", // 向未运行插件下发指令时的领域错误说明
+  PLUGIN_COMMAND_DENIED: "当前小组件未声明该插件指令的调用权限", // 越权调用未声明插件指令时的错误说明
+  PLUGIN_COMMAND_FAILED: "Rust 插件指令执行失败", // 插件命令返回业务错误时的兜底说明
+  PLUGIN_ROLLBACK_FAILED: "当前插件没有可供回滚的历史快照版本", // 插件快照不足导致回滚失败时的领域错误说明
+  INVALID_APPEARANCE: "小组件外观配置未通过契约边界校验", // 提交非法外观预设或越界光学参数时的错误说明
 } as const;

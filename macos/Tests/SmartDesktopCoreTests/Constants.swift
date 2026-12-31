@@ -28,7 +28,7 @@ enum CoreTestConstants {
     static let expectedBlocksChildCount: Int = 3 // 夹具积木堆叠容器预期子节点数量
     static let expectedProjectPodsId: String = "w-project-pods" // 夹具活跃项目舱组件标识
     static let expectedQuickNoteId: String = "w-quick-note" // 夹具速记便签组件标识
-    static let expectedErrorCodeCount: Int = 15 // 跨端共享机器可读错误码枚举总数
+    static let expectedErrorCodeCount: Int = 19 // 跨端共享机器可读错误码枚举总数
 
     static let sampleRequestId: String = "req-core-001" // 协议请求测试关联标识
     static let sampleResponseId: String = "resp-core-001" // 协议响应测试关联标识

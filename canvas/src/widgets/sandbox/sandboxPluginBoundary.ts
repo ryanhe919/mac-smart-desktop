@@ -1,0 +1,172 @@
+// 在沙箱唯一信任边界执行双向 Rust 插件命令能力白名单校验与 M1 指针坐标协同分发。
+import { canvasLogger } from "@bridge/logger";
+import { BridgeRpcError } from "@bridge/nativeBridge";
+import type { PluginInvokeCommandParams } from "@bridge/types";
+import { isPluginCommandName, isRecord } from "@bridge/validators";
+import { SANDBOX_CONSTANTS, SANDBOX_MESSAGE_TYPES } from "./constants";
+import type { SandboxBoundaryContext } from "./sandboxBoundaryHandlers";
+
+/** 向沙箱子窗口投递附带信道令牌的结构化消息。 */
+function sendSandboxEnvelope(
+  frameWindow: Window,
+  channelToken: string,
+  payload: Record<string, unknown>,
+): void {
+  frameWindow.postMessage(
+    { channelToken, ...payload },
+    SANDBOX_CONSTANTS.POST_MESSAGE_TARGET_ORIGIN,
+  );
+}
+
+/** 向沙箱子窗口回传双向插件命令结构化错误结果封包。 */
+function replyPluginCommandError(
+  frameWindow: Window,
+  channelToken: string,
+  callId: string,
+  code: string,
+  message: string,
+): void {
+  sendSandboxEnvelope(frameWindow, channelToken, {
+    type: SANDBOX_MESSAGE_TYPES.PLUGIN_RESULT,
+    callId,
+    ok: false,
+    error: { code, message },
+  });
+}
+
+/** 调用宿主注册的双向插件命令执行回调并将结果或领域错误回传至沙箱子窗口。 */
+function executeAllowedPluginInvoke(
+  frameWindow: Window,
+  channelToken: string,
+  callId: string,
+  command: string,
+  data: Record<string, unknown>,
+  ctx: SandboxBoundaryContext,
+): void {
+  if (ctx.onInvokePluginCommand === undefined) {
+    replyPluginCommandError(
+      frameWindow,
+      channelToken,
+      callId,
+      SANDBOX_CONSTANTS.ERROR_CODE_PLUGIN_COMMAND_FAILED,
+      SANDBOX_CONSTANTS.ERROR_MSG_PLUGIN_COMMAND_UNAVAILABLE,
+    );
+    return;
+  }
+  const rawTimeout = data.timeoutMs;
+  const timeoutMs =
+    typeof rawTimeout === "number" && Number.isFinite(rawTimeout)
+      ? Math.min(
+          SANDBOX_CONSTANTS.PLUGIN_INVOKE_MAX_TIMEOUT_MS,
+          Math.max(SANDBOX_CONSTANTS.PLUGIN_INVOKE_MIN_TIMEOUT_MS, Math.round(rawTimeout)),
+        )
+      : undefined;
+  const invokeParams: PluginInvokeCommandParams = {
+    widgetId: ctx.widget.id,
+    command,
+    ...(isRecord(data.params) ? { params: data.params } : {}),
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+  };
+  void ctx
+    .onInvokePluginCommand(invokeParams)
+    .then((result) => {
+      sendSandboxEnvelope(frameWindow, channelToken, {
+        type: SANDBOX_MESSAGE_TYPES.PLUGIN_RESULT,
+        callId,
+        ok: true,
+        data: result.data,
+        durationMs: result.durationMs,
+      });
+    })
+    .catch((error: unknown) => {
+      const code =
+        error instanceof BridgeRpcError
+          ? error.code
+          : SANDBOX_CONSTANTS.ERROR_CODE_PLUGIN_COMMAND_FAILED;
+      const message = error instanceof Error ? error.message : String(error);
+      replyPluginCommandError(frameWindow, channelToken, callId, code, message);
+    });
+}
+
+/** 在唯一信任边界校验并执行来自沙箱的受控双向 Rust 插件命令请求。 */
+export function handleSandboxPluginInvoke(
+  frameWindow: Window,
+  channelToken: string,
+  data: Record<string, unknown>,
+  ctx: SandboxBoundaryContext,
+): void {
+  if (typeof data.callId !== "string" || data.callId.length === 0) {
+    return;
+  }
+  const callId = data.callId;
+  if (!isPluginCommandName(data.command)) {
+    replyPluginCommandError(
+      frameWindow,
+      channelToken,
+      callId,
+      SANDBOX_CONSTANTS.ERROR_CODE_INVALID_PARAMS,
+      SANDBOX_CONSTANTS.ERROR_MSG_PLUGIN_COMMAND_INVALID,
+    );
+    return;
+  }
+  const allowedCommands = ctx.widget.capabilities.pluginCommands ?? [];
+  if (!allowedCommands.includes(data.command)) {
+    canvasLogger.warn(
+      SANDBOX_CONSTANTS.LOG_SCOPE,
+      SANDBOX_CONSTANTS.ERROR_MSG_PLUGIN_COMMAND_DENIED,
+      { widgetId: ctx.widget.id, command: data.command },
+    );
+    replyPluginCommandError(
+      frameWindow,
+      channelToken,
+      callId,
+      SANDBOX_CONSTANTS.ERROR_CODE_CAPABILITY_DENIED,
+      SANDBOX_CONSTANTS.ERROR_MSG_PLUGIN_COMMAND_DENIED,
+    );
+    return;
+  }
+  if (data.params !== undefined && !isRecord(data.params)) {
+    replyPluginCommandError(
+      frameWindow,
+      channelToken,
+      callId,
+      SANDBOX_CONSTANTS.ERROR_CODE_INVALID_PARAMS,
+      SANDBOX_CONSTANTS.ERROR_MSG_PLUGIN_COMMAND_INVALID,
+    );
+    return;
+  }
+  executeAllowedPluginInvoke(frameWindow, channelToken, callId, data.command, data, ctx);
+}
+
+/** 校验并转发沙箱以 30fps 节流上报的 M1/M2 相对指针坐标事件。 */
+export function handleSandboxPointer(
+  data: Record<string, unknown>,
+  ctx: SandboxBoundaryContext,
+): void {
+  if (ctx.isPointerRelayBlocked || ctx.onSandboxPointer === undefined) {
+    return;
+  }
+  if (data.active === false) {
+    ctx.onSandboxPointer({ active: false });
+    return;
+  }
+  if (
+    data.active === true &&
+    typeof data.rx === "number" &&
+    Number.isFinite(data.rx) &&
+    typeof data.ry === "number" &&
+    Number.isFinite(data.ry) &&
+    typeof data.ratioX === "number" &&
+    Number.isFinite(data.ratioX) &&
+    typeof data.ratioY === "number" &&
+    Number.isFinite(data.ratioY)
+  ) {
+    ctx.onSandboxPointer({
+      active: true,
+      rx: data.rx,
+      ry: data.ry,
+      ratioX: data.ratioX,
+      ratioY: data.ratioY,
+    });
+  }
+}

@@ -126,6 +126,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
     public var pluginId: String?
     public var capabilities: WidgetCapabilities
     public var state: JSONObject
+    public var appearance: WidgetAppearance?
     public var version: Int
     public let createdAt: Int64
     public var updatedAt: Int64
@@ -172,6 +173,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
         pluginId: String? = nil,
         capabilities: WidgetCapabilities,
         state: JSONObject,
+        appearance: WidgetAppearance? = nil,
         version: Int,
         createdAt: Int64,
         updatedAt: Int64,
@@ -190,6 +192,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
         self.pluginId = pluginId
         self.capabilities = capabilities
         self.state = state
+        self.appearance = appearance
         self.version = version
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -213,6 +216,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
         pluginId = try container.decodeIfPresent(String.self, forKey: .pluginId)
         capabilities = try container.decode(WidgetCapabilities.self, forKey: .capabilities)
         state = try container.decode(JSONObject.self, forKey: .state)
+        appearance = try container.decodeIfPresent(WidgetAppearance.self, forKey: .appearance)
         version = try container.decode(Int.self, forKey: .version)
         createdAt = try container.decode(Int64.self, forKey: .createdAt)
         updatedAt = try container.decode(Int64.self, forKey: .updatedAt)
@@ -236,6 +240,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
         try container.encodeIfPresent(pluginId, forKey: .pluginId)
         try container.encode(capabilities, forKey: .capabilities)
         try container.encode(state, forKey: .state)
+        try container.encodeIfPresent(appearance, forKey: .appearance)
         try container.encode(version, forKey: .version)
         try container.encode(createdAt, forKey: .createdAt)
         try container.encode(updatedAt, forKey: .updatedAt)
@@ -290,6 +295,7 @@ public struct WidgetInstance: Codable, Sendable, Equatable {
         case pluginId
         case capabilities
         case state
+        case appearance
         case version
         case createdAt
         case updatedAt

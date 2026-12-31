@@ -7,6 +7,11 @@ from pathlib import Path
 from typing import Any
 
 import constants
+from plugin_stage4_checks import (
+    build_stage4_plugin_negative_cases,
+    check_stage4_plugin_contract_refs,
+    validate_stage4_plugin_positive_cases,
+)
 from schema_validator import SchemaRegistry, validate_instance
 
 
@@ -121,6 +126,13 @@ def validate_plugin_positive_cases(
     errors.extend(validate_instance(registry, events_doc, events_path, signal_event, "plugin.signalUpdated"))
     errors.extend(validate_instance(registry, events_doc, events_path, state_event, "plugin.stateChanged"))
 
+    toolchain_schema = events_doc[constants.DEFS_KEY][constants.DEF_RUST_TOOLCHAIN_STATUS]
+    for source in constants.RUST_TOOLCHAIN_VALID_SOURCES:
+        tc_sample = build_sample_toolchain()
+        tc_sample["source"] = source
+        tc_sample["diagnostic"] = None if source != "none" else constants.RUST_TOOLCHAIN_SAMPLE_DIAGNOSTIC
+        errors.extend(validate_instance(registry, toolchain_schema, events_path, tc_sample, f"RustToolchainStatus.{source}"))
+
     for code in constants.PLUGIN_NEW_ERROR_CODES:
         err_resp = {"kind": "response", "id": "req-err", "ok": False, "error": {"code": code, "message": "diagnostic"}}
         errors.extend(
@@ -131,6 +143,7 @@ def validate_plugin_positive_cases(
     bound_widget["pluginId"] = constants.PLUGIN_SAMPLE_ID
     bound_widget["capabilities"]["pluginSubscriptions"] = [constants.PLUGIN_SAMPLE_TOPIC]
     errors.extend(validate_instance(registry, widget_schema, widget_path, bound_widget, "BoundPluginSandboxWidget"))
+    errors.extend(validate_stage4_plugin_positive_cases(registry, repo_root, fixture, build_sample_plugin_summary()))
     return errors
 
 
@@ -191,6 +204,25 @@ def build_plugin_negative_cases(
             {"topic": constants.PLUGIN_SAMPLE_TOPIC, "data": [1, 2, 3], "ts": constants.PLUGIN_SAMPLE_TS_MS},
         ),
         ("WidgetInstance 绑定非法大写 pluginId", widget_schema, widget_path, bad_widget),
+        (
+            "RustToolchainStatus 携带非法 source 枚举",
+            events_defs[constants.DEF_RUST_TOOLCHAIN_STATUS],
+            events_path,
+            {**build_sample_toolchain(), "source": constants.NEGATIVE_TOOLCHAIN_SOURCE},
+        ),
+        (
+            "RustToolchainStatus 携带 null source",
+            events_defs[constants.DEF_RUST_TOOLCHAIN_STATUS],
+            events_path,
+            {**build_sample_toolchain(), "source": None},
+        ),
+        (
+            "RustToolchainStatus 携带超长 diagnostic",
+            events_defs[constants.DEF_RUST_TOOLCHAIN_STATUS],
+            events_path,
+            {**build_sample_toolchain(), "diagnostic": constants.NEGATIVE_TOOLCHAIN_DIAGNOSTIC_OVERLONG},
+        ),
+        *build_stage4_plugin_negative_cases(registry, repo_root, fixture, build_sample_plugin_summary()),
     ]
 
 
@@ -203,7 +235,7 @@ def check_plugin_contract_refs(
     errors: list[str] = []
     declared_codes = set(envelope_defs[constants.DEF_BRIDGE_ERROR_CODE]["enum"])
     if declared_codes != constants.EXPECTED_BRIDGE_ERROR_CODES:
-        errors.append(f"BridgeErrorCode 集合与预期 15 项不一致: {declared_codes ^ constants.EXPECTED_BRIDGE_ERROR_CODES}")
+        errors.append(f"BridgeErrorCode 集合与预期 19 项不一致: {declared_codes ^ constants.EXPECTED_BRIDGE_ERROR_CODES}")
     checks = [
         (methods_defs[constants.DEF_PLUGIN_APPROVE_PARAMS]["properties"]["pluginId"].get(constants.REF_KEY), constants.EXPECTED_PLUGIN_ID_REF, "PluginApproveParams.pluginId"),
         (methods_defs[constants.DEF_PLUGIN_SET_ENABLED_PARAMS]["properties"]["pluginId"].get(constants.REF_KEY), constants.EXPECTED_PLUGIN_ID_REF, "PluginSetEnabledParams.pluginId"),
@@ -234,4 +266,5 @@ def check_plugin_contract_refs(
     for actual, expected, label in checks:
         if actual != expected:
             errors.append(f"{label} 引用断链: 期望 {expected}，实际 {actual}")
+    errors.extend(check_stage4_plugin_contract_refs(methods_defs))
     return errors

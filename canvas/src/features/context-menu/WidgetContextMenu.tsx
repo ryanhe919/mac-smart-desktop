@@ -3,8 +3,11 @@ import type { SizeHint, WidgetInstance } from "@bridge/types";
 import {
   ArchiveIcon,
   CheckIcon,
+  CollapsePillIcon,
   EditLayoutIcon,
   LockIcon,
+  PaletteIcon,
+  SlidersIcon,
   SparklesIcon,
 } from "@design-system/Icons";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
@@ -25,13 +28,17 @@ export interface WidgetContextMenuProps {
   anchor: ContextMenuAnchor;
   isEditing: boolean;
   isExiting?: boolean;
+  isCollapsed?: boolean;
   activeSize: SizeHint;
   supportedSizes: readonly SizeHint[];
   extraItems: readonly WidgetMenuItem[];
   archivedCount?: number;
   onToggleEditMode: () => void;
   onToggleLock: () => void;
+  onToggleCollapse?: () => void;
   onSelectSize: (size: SizeHint) => void;
+  onOpenStyleStudio?: () => void;
+  onOpenPluginInspector?: () => void;
   onTweakPrompt?: () => void;
   onArchive: () => void;
   onOpenDrawer?: () => void;
@@ -295,7 +302,17 @@ function ContextMenuBodySections({
   archivedCount: number;
   hasDrawerItem: boolean;
 }) {
-  const { widget, isEditing, activeSize, supportedSizes, extraItems, onOpenDrawer } = props;
+  const {
+    widget,
+    isEditing,
+    activeSize,
+    supportedSizes,
+    extraItems,
+    onOpenDrawer,
+    onOpenStyleStudio,
+    onOpenPluginInspector,
+    onToggleCollapse,
+  } = props;
   const runAndClose = (action: () => void): void => {
     action();
     props.onClose();
@@ -309,6 +326,20 @@ function ContextMenuBodySections({
         onToggleEditMode={() => runAndClose(props.onToggleEditMode)}
         onToggleLock={() => runAndClose(props.onToggleLock)}
       />
+      {onToggleCollapse !== undefined ? (
+        <ContextMenuItemRow
+          isExiting={isExiting}
+          role="menuitem"
+          onClick={() => runAndClose(onToggleCollapse)}
+        >
+          <CollapsePillIcon size={14} className="shrink-0" />
+          <span className="sd-truncate">
+            {props.isCollapsed === true
+              ? CONTEXT_MENU_CONSTANTS.EXPAND_CARD_LABEL
+              : CONTEXT_MENU_CONSTANTS.COLLAPSE_PILL_LABEL}
+          </span>
+        </ContextMenuItemRow>
+      ) : null}
       <hr className="sd-context-menu-divider" />
       <ContextMenuSizeGroup
         isExiting={isExiting}
@@ -316,6 +347,26 @@ function ContextMenuBodySections({
         supportedSizes={supportedSizes}
         onSelectSize={(size) => runAndClose(() => props.onSelectSize(size))}
       />
+      {onOpenStyleStudio !== undefined ? (
+        <ContextMenuItemRow
+          isExiting={isExiting}
+          role="menuitem"
+          onClick={() => runAndClose(onOpenStyleStudio)}
+        >
+          <PaletteIcon size={13} className="shrink-0" />
+          <span className="sd-truncate">{CONTEXT_MENU_CONSTANTS.APPEARANCE_STUDIO_LABEL}</span>
+        </ContextMenuItemRow>
+      ) : null}
+      {onOpenPluginInspector !== undefined ? (
+        <ContextMenuItemRow
+          isExiting={isExiting}
+          role="menuitem"
+          onClick={() => runAndClose(onOpenPluginInspector)}
+        >
+          <SlidersIcon size={13} className="shrink-0" />
+          <span className="sd-truncate">{CONTEXT_MENU_CONSTANTS.PLUGIN_INSPECTOR_LABEL}</span>
+        </ContextMenuItemRow>
+      ) : null}
       <ContextMenuExtraGroup
         isExiting={isExiting}
         extraItems={extraItems}
@@ -339,11 +390,16 @@ export function WidgetContextMenu(props: WidgetContextMenuProps) {
   const archivedCount = props.archivedCount ?? 0;
   const hasDrawerItem = archivedCount > 0 && props.onOpenDrawer !== undefined;
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const extraFeatureCount =
+    (props.onOpenPluginInspector !== undefined ? 1 : 0) +
+    (props.onToggleCollapse !== undefined ? 1 : 0);
   const estimatedHeight = estimateMenuHeight(
     props.supportedSizes.length,
     props.extraItems.length,
     props.onTweakPrompt !== undefined,
     hasDrawerItem,
+    props.onOpenStyleStudio !== undefined,
+    extraFeatureCount,
   );
   const position = useClampedMenuPosition(
     menuRef,

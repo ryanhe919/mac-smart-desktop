@@ -1,8 +1,9 @@
 // 渲染桌面助手对话流中 4 态实时与终态工具执行步骤轨迹胶囊行，支持多步完成项轻量折叠。
 import type { AssistantToolCallStatus, AssistantToolName } from "@bridge/types";
-import { ImageFileIcon, LockIcon, TerminalIcon } from "@design-system/Icons";
+import { ImageFileIcon, LockIcon, PaletteIcon, TerminalIcon } from "@design-system/Icons";
+import { resolveRustForgeStep, useForgeStopwatch } from "@layout/GhostForgeCard";
 import { useState } from "react";
-import { ASSISTANT_THREAD_CONSTANTS, ASSISTANT_TOOL_LABELS } from "./constants";
+import { ASSISTANT_THREAD_CONSTANTS, ASSISTANT_TOOL_LABELS, RUST_FORGE_STAGES } from "./constants";
 
 /** 单个工具步骤胶囊的统一展示数据结构。 */
 export interface AssistantToolChipStep {
@@ -47,6 +48,11 @@ function ToolStepGlyph({ tool }: { tool: AssistantToolName }) {
       <TerminalIcon size={ASSISTANT_THREAD_CONSTANTS.TOOL_CHIP_ICON_SIZE_PX} className="shrink-0" />
     );
   }
+  if (tool === ASSISTANT_THREAD_CONSTANTS.STYLE_WIDGET_TOOL_NAME) {
+    return (
+      <PaletteIcon size={ASSISTANT_THREAD_CONSTANTS.TOOL_CHIP_ICON_SIZE_PX} className="shrink-0" />
+    );
+  }
   return null;
 }
 
@@ -60,10 +66,17 @@ function formatStepSummary(summary: string, toolLabel: string): string | null {
   return trimmed.length > maxLen ? `${trimmed.slice(0, maxLen)}…` : trimmed;
 }
 
-/** 渲染单条工具执行步骤明细胶囊项。 */
+/** 渲染单条工具执行步骤明细胶囊项，Rust 插件锻造运行中附带 5 阶段名称与实时秒表。 */
 function ToolStepChipItem({ step }: { step: AssistantToolChipStep }) {
+  const isRustForging =
+    step.tool === ASSISTANT_THREAD_CONSTANTS.RUST_PLUGIN_TOOL_NAME && step.status === "running";
+  const elapsedLabel = useForgeStopwatch(isRustForging, false);
   const label = ASSISTANT_TOOL_LABELS[step.tool];
-  const detail = formatStepSummary(step.summary, label);
+  const forgeStep = isRustForging ? resolveRustForgeStep(step.summary) : null;
+  const forgeMeta = forgeStep !== null ? RUST_FORGE_STAGES[forgeStep - 1] : undefined;
+  const detail = isRustForging
+    ? `${forgeMeta?.label ?? "编译中"} · ${elapsedLabel}`
+    : formatStepSummary(step.summary, label);
   return (
     <li
       data-tool-name={step.tool}

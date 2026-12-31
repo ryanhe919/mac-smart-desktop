@@ -17,13 +17,30 @@ struct RustPluginsSettingsView: View {
         }
     }
 
-    /// 渲染本机 Rust 工具链可用态、版本路径明细或缺失安装指引卡片。
+    /// 渲染本机 Rust 工具链来源徽章、可用态、诊断提示、托管磁盘占用与重新探测操作卡片。
     private var toolchainSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsSectionHeader(RustPluginSettingsText.toolchainSection)
+            SettingsSectionHeader(RustPluginSettingsText.toolchainSection) {
+                Button {
+                    viewModel.redetectRustToolchain()
+                } label: {
+                    Label(
+                        viewModel.isRedetectingToolchain
+                            ? RustPluginSettingsText.toolchainRedetectingButton
+                            : RustPluginSettingsText.toolchainRedetectButton,
+                        systemImage: "arrow.clockwise"
+                    )
+                }
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
+                .disabled(viewModel.isRedetectingToolchain)
+            }
             SettingsGroupCard {
                 VStack(alignment: .leading, spacing: 0) {
                     toolchainHeaderRow
+                    if let diagnostic = viewModel.rustToolchain.diagnostic, !diagnostic.isEmpty {
+                        SettingsInsetDivider(hasIcon: false)
+                        toolchainDiagnosticRow(diagnostic)
+                    }
                     SettingsInsetDivider(hasIcon: false)
                     if viewModel.rustToolchain.available {
                         toolchainVersionRow(
@@ -40,23 +57,84 @@ struct RustPluginsSettingsView: View {
                     } else {
                         missingToolchainInstallRow
                     }
+                    SettingsInsetDivider(hasIcon: false)
+                    managedToolchainCacheRow
                 }
             }
         }
     }
 
-    /// 渲染工具链总览状态行与语义状态胶囊。
+    /// 渲染工具链总览状态行、来源层级微标签徽章与语义状态胶囊。
     private var toolchainHeaderRow: some View {
         let ready = viewModel.rustToolchain.available
+        let sourceBadge = toolchainSourceBadge(for: viewModel.rustToolchain)
         return SettingsRow(
             iconSymbol: RustPluginSettingsText.tabSymbol,
             iconGradient: SettingsBadgeGradient(RustPluginSettingsText.tabGradient),
-            title: ready ? RustPluginSettingsText.toolchainReadyTitle : RustPluginSettingsText.toolchainMissingTitle
+            title: ready ? RustPluginSettingsText.toolchainReadyTitle : RustPluginSettingsText.toolchainMissingTitle,
+            microTag: sourceBadge.label,
+            microTagTone: sourceBadge.tone
         ) {
             StatusPillBadge(
                 text: ready ? RustPluginSettingsText.toolchainReadyPill : RustPluginSettingsText.toolchainMissingPill,
                 tone: ready ? .granted : .warning
             )
+        }
+    }
+
+    /// 渲染工具链缺失链接器或不可用时的结构化诊断警告行。
+    private func toolchainDiagnosticRow(_ diagnostic: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: RustPluginSettingsText.toolchainDiagnosticSymbol)
+                .font(.system(size: SettingsMetrics.font.sub, weight: .semibold))
+                .foregroundStyle(SettingsTheme.brewAmber)
+                .padding(.top, 1)
+            Text(diagnostic)
+                .font(.system(size: SettingsMetrics.font.sub))
+                .foregroundStyle(SettingsTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, SettingsMetrics.row.hPad)
+        .padding(.vertical, SettingsMetrics.cardPad.compactV)
+    }
+
+    /// 渲染本地托管工具链与共享 Cargo 缓存的磁盘占用明细及一键清理按钮行。
+    private var managedToolchainCacheRow: some View {
+        let hasCachedBytes = viewModel.managedToolchainDiskUsageBytes > 0
+        return SettingsRow(
+            iconSymbol: nil,
+            iconGradient: nil,
+            title: RustPluginSettingsText.toolchainManagedCacheTitle,
+            subtitle: viewModel.formattedManagedToolchainDiskUsage,
+            subtitleMonospaced: true
+        ) {
+            Button(
+                viewModel.isCleaningManagedToolchain
+                    ? RustPluginSettingsText.toolchainCleaningCacheButton
+                    : RustPluginSettingsText.toolchainCleanCacheButton
+            ) {
+                viewModel.cleanManagedToolchainCache()
+            }
+            .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactDestructive))
+            .disabled(!hasCachedBytes || viewModel.isCleaningManagedToolchain)
+        }
+    }
+
+    /// 将当前工具链解析层级与可用状态映射为中文来源徽章文案与语义配色档位。
+    private func toolchainSourceBadge(for status: RustToolchainStatus) -> (label: String, tone: StatusPillTone) {
+        guard status.available else {
+            return (RustPluginSettingsText.toolchainSourceUnavailable, .warning)
+        }
+        switch status.source {
+        case .bundled:
+            return (RustPluginSettingsText.toolchainSourceBundled, .granted)
+        case .managed:
+            return (RustPluginSettingsText.toolchainSourceManaged, .granted)
+        case .custom:
+            return (RustPluginSettingsText.toolchainSourceCustom, .neutral)
+        case .system, .some(.none), nil:
+            return (RustPluginSettingsText.toolchainSourceSystem, .neutral)
         }
     }
 

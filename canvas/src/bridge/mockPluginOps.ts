@@ -8,6 +8,12 @@ import {
   MOCK_RUST_PLUGIN_KEYWORDS,
 } from "./constants";
 import type { MockAssistantOutcome, MockAssistantTurnContext } from "./mockAssistantHandlers";
+import {
+  buildMockPluginCommands,
+  buildMockPluginConfigSchema,
+  buildMockPluginDefaultConfig,
+  buildMockSamplePayloads,
+} from "./mockPluginCommandOps";
 import { allocateMockPromptSlot, archiveEvictedWidgets, derivePromptTitle } from "./mockPromptOps";
 import { computeDeterministicHex64, escapeHtml } from "./mockPromptTemplates";
 import { BridgeRpcError } from "./nativeBridge";
@@ -131,6 +137,8 @@ function ensureMockToolchainAvailable(snapshot: StateSnapshot, now: TimestampMs)
     cargoVersion: MOCK_PLUGIN_SAMPLE_CONSTANTS.MOCK_CARGO_VERSION,
     installHint: BRIDGE_CONSTANTS.PLUGIN_INSTALL_HINT,
     checkedAt: now,
+    source: MOCK_PLUGIN_SAMPLE_CONSTANTS.MOCK_TOOLCHAIN_SOURCE,
+    diagnostic: null,
   };
 }
 
@@ -167,6 +175,12 @@ function buildMockRustPluginSummary(
     lastSignalAt: null,
     createdAt: now,
     updatedAt: now,
+    protocolVersion: 2,
+    commands: buildMockPluginCommands(),
+    configSchema: buildMockPluginConfigSchema(),
+    config: buildMockPluginDefaultConfig(),
+    snapshotCount: 1,
+    samplePayloads: buildMockSamplePayloads(topic),
   };
 }
 
@@ -196,6 +210,7 @@ function buildMockRustPluginWidget(
     capabilities: {
       subscriptions: [],
       pluginSubscriptions: [topic],
+      pluginCommands: ["refresh", "reset_baseline"],
       actions: ["copy_text"],
       storage: false,
     },

@@ -12,8 +12,12 @@ export {
   ClockIcon,
   CloseIcon,
   CodeEditorIcon,
+  CollapsePillIcon,
   GlobeIcon,
+  PaletteIcon,
   RestoreIcon,
+  ShieldIcon,
+  SlidersIcon,
   TrashIcon,
 } from "./ActionIcons";
 

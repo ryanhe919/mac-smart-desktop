@@ -1,4 +1,4 @@
-// 在单一信任边界解析并校验模型返回的单步 Agent JSON 决策、十五工具强类型参数与可选创意提案。
+// 在单一信任边界解析并校验模型返回的单步 Agent JSON 决策、十六工具强类型参数与可选创意提案。
 import Foundation
 import SmartDesktopCore
 
@@ -33,7 +33,7 @@ public struct AgentStepCodec: Sendable {
         )
     }
 
-    /// 逐条校验工具名属于十五个标准原子工具并解码对应强类型参数枚举。
+    /// 逐条校验工具名属于十六个标准原子工具并解码对应强类型参数枚举。
     private func decodeToolCalls(_ rawCalls: [RawAgentToolCall]) throws -> [AgentPlannedToolCall] {
         var result: [AgentPlannedToolCall] = []
         for (index, item) in rawCalls.enumerated() {
@@ -126,6 +126,8 @@ public struct AgentStepCodec: Sendable {
             )
         case .saveUserPreference:
             return try Self.decodeSaveUserPreference(from: raw)
+        case .styleWidget:
+            return try Self.decodeStyleWidget(from: raw)
         default:
             throw SmartDesktopError.llmInvalidOutput("Unhandled tool '\(tool.rawValue)'")
         }
@@ -213,7 +215,7 @@ public struct AgentStepCodec: Sendable {
     }
 
     /// 提取并校验单个必填组件标识，兼容模型误用单元素 widgetIds 数组。
-    private static func requiredWidgetId(from raw: RawToolArguments, tool: AssistantToolName) throws -> String {
+    static func requiredWidgetId(from raw: RawToolArguments, tool: AssistantToolName) throws -> String {
         if let single = optionalNonEmptyText(raw.widgetId) {
             return single
         }
@@ -273,7 +275,7 @@ public struct AgentStepCodec: Sendable {
     }
 
     /// 去除首尾空白并在文本为空时返回 nil。
-    private static func optionalNonEmptyText(_ raw: String?) -> String? {
+    static func optionalNonEmptyText(_ raw: String?) -> String? {
         let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? nil : trimmed
     }
@@ -311,8 +313,8 @@ private struct RawAgentToolCall: Decodable {
     let arguments: JSONValue?
 }
 
-/// 映射十五类原子工具参数并集的宽容解码载体。
-private struct RawToolArguments: Decodable {
+/// 映射十六类原子工具参数并集的宽容解码载体。
+struct RawToolArguments: Decodable {
     let widgetId: String?
     let widgetIds: [String]?
     let includeArchived: Bool?
@@ -328,6 +330,21 @@ private struct RawToolArguments: Decodable {
     let preferenceAction: String?
     let preferenceKey: String?
     let preferenceValue: String?
+    let preset: String?
+    let backdropKind: String?
+    let aiBackdropPrompt: String?
+    let builtinAssetId: String?
+    let blurRadiusPx: Double?
+    let opacity: Double?
+    let scrimStrength: String?
+    let scrimOpacityFloor: Double?
+    let inkMode: String?
+    let accentOverride: String?
+    let borderStyle: String?
+    let cornerStyle: String?
+    let density: String?
+    let decorations: RawStyleDecorations?
+    let clearBackdrop: Bool?
 
     /// 初始化全部字段为空的默认原始工具参数结构。
     init() {
@@ -346,11 +363,34 @@ private struct RawToolArguments: Decodable {
         preferenceAction = nil
         preferenceKey = nil
         preferenceValue = nil
+        preset = nil
+        backdropKind = nil
+        aiBackdropPrompt = nil
+        builtinAssetId = nil
+        blurRadiusPx = nil
+        opacity = nil
+        scrimStrength = nil
+        scrimOpacityFloor = nil
+        inkMode = nil
+        accentOverride = nil
+        borderStyle = nil
+        cornerStyle = nil
+        density = nil
+        decorations = nil
+        clearBackdrop = nil
     }
 }
 
+/// 映射 style_widget 表面装饰开关对象的解码载体。
+struct RawStyleDecorations: Decodable {
+    let showEyebrow: Bool?
+    let topAccentBar: Bool?
+    let grainOverlay: Bool?
+    let cursorSpecular: Bool?
+}
+
 /// 映射模型输出的单个组件坐标变更条目。
-private struct RawPlacementItem: Decodable {
+struct RawPlacementItem: Decodable {
     let widgetId: String
     let x: Int
     let y: Int
@@ -359,7 +399,7 @@ private struct RawPlacementItem: Decodable {
 }
 
 /// 映射模型输出的可选网格矩形坐标对象。
-private struct RawGridRect: Decodable {
+struct RawGridRect: Decodable {
     let x: Int
     let y: Int
     let w: Int

@@ -50,7 +50,16 @@ public struct PluginPermissions: Codable, Sendable, Equatable {
     }
 }
 
-/// 封装本机 Rust 工具链无侵入只读探测结果与标准安装指引。
+/// 标识当前生效的 Rust 工具链四级解析层级来源（内置离线、静默托管、自定义、系统或未就绪）。
+public enum RustToolchainSource: String, Codable, Sendable, CaseIterable, Equatable {
+    case bundled
+    case managed
+    case custom
+    case system
+    case none
+}
+
+/// 封装本机 Rust 工具链多级解析探测结果、来源层级、可选诊断信息与标准安装指引。
 public struct RustToolchainStatus: Codable, Sendable, Equatable {
     public let available: Bool
     public let rustcPath: String?
@@ -59,8 +68,10 @@ public struct RustToolchainStatus: Codable, Sendable, Equatable {
     public let cargoVersion: String?
     public let installHint: String
     public let checkedAt: Int64
+    public let source: RustToolchainSource?
+    public let diagnostic: String?
 
-    /// 使用可用状态、编译器路径版本、安装指引与探测毫秒时间戳初始化工具链状态。
+    /// 使用可用状态、编译器路径版本、安装指引、探测时间戳及可选来源与诊断文本初始化工具链状态。
     public init(
         available: Bool,
         rustcPath: String? = nil,
@@ -68,7 +79,9 @@ public struct RustToolchainStatus: Codable, Sendable, Equatable {
         cargoPath: String? = nil,
         cargoVersion: String? = nil,
         installHint: String = CoreConstants.rustupInstallHint,
-        checkedAt: Int64 = 0
+        checkedAt: Int64 = 0,
+        source: RustToolchainSource? = nil,
+        diagnostic: String? = nil
     ) {
         self.available = available
         self.rustcPath = rustcPath
@@ -77,10 +90,16 @@ public struct RustToolchainStatus: Codable, Sendable, Equatable {
         self.cargoVersion = cargoVersion
         self.installHint = installHint
         self.checkedAt = checkedAt
+        self.source = source
+        self.diagnostic = diagnostic
     }
 
     /// 构造表示本机未检测到可用 Rust 编译器时的标准不可用状态。
-    public static func unavailable(checkedAt: Int64 = 0) -> RustToolchainStatus {
+    public static func unavailable(
+        checkedAt: Int64 = 0,
+        source: RustToolchainSource? = nil,
+        diagnostic: String? = nil
+    ) -> RustToolchainStatus {
         RustToolchainStatus(
             available: false,
             rustcPath: nil,
@@ -88,11 +107,13 @@ public struct RustToolchainStatus: Codable, Sendable, Equatable {
             cargoPath: nil,
             cargoVersion: nil,
             installHint: CoreConstants.rustupInstallHint,
-            checkedAt: checkedAt
+            checkedAt: checkedAt,
+            source: source,
+            diagnostic: diagnostic
         )
     }
 
-    /// 将工具链探测状态编码为显式保留全部必填可空键的契约 JSON 对象。
+    /// 将工具链探测状态编码为显式保留全部必填可空键并按需附带可选字段的契约 JSON 对象。
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(available, forKey: .available)
@@ -102,6 +123,40 @@ public struct RustToolchainStatus: Codable, Sendable, Equatable {
         try container.encode(cargoVersion, forKey: .cargoVersion)
         try container.encode(installHint, forKey: .installHint)
         try container.encode(checkedAt, forKey: .checkedAt)
+        try container.encodeIfPresent(source, forKey: .source)
+        try container.encodeIfPresent(diagnostic, forKey: .diagnostic)
+    }
+}
+
+/// 封装工具链四级解析后的完整可用状态以及便携 sysroot、链接器与预编译 SDK 路径。
+public struct ResolvedRustToolchain: Sendable, Equatable {
+    public let status: RustToolchainStatus
+    public let sysrootURL: URL?
+    public let linkerURL: URL?
+    public let sdkRlibURL: URL?
+    public let sdkSourceURL: URL?
+    public let abiURL: URL?
+
+    /// 使用工具链状态及可选便携 sysroot、链接器、预编译 SDK rlib、源码与 ABI 清单地址初始化解析结果。
+    public init(
+        status: RustToolchainStatus,
+        sysrootURL: URL? = nil,
+        linkerURL: URL? = nil,
+        sdkRlibURL: URL? = nil,
+        sdkSourceURL: URL? = nil,
+        abiURL: URL? = nil
+    ) {
+        self.status = status
+        self.sysrootURL = sysrootURL
+        self.linkerURL = linkerURL
+        self.sdkRlibURL = sdkRlibURL
+        self.sdkSourceURL = sdkSourceURL
+        self.abiURL = abiURL
+    }
+
+    /// 返回当前解析工具链是否具备脱离系统 CLT 的完整便携 sysroot 与链接器驱动。
+    public var isPortable: Bool {
+        status.available && sysrootURL != nil && linkerURL != nil
     }
 }
 
@@ -116,8 +171,11 @@ public struct RustPluginManifest: Codable, Sendable, Equatable {
     public let topics: [String]
     public let permissions: PluginPermissions
     public let intervalMs: Int
+    public let commands: [PluginCommandSpec]?
+    public let configSchema: [PluginFieldSpec]?
+    public let samplePayloads: [String: JSONObject]?
 
-    /// 使用插件静态元数据、声明主题与权限清单初始化插件清单模型。
+    /// 使用插件静态元数据、声明主题、权限清单与可选指令、配置规格及样本载荷初始化插件清单模型。
     public init(
         id: String,
         name: String,
@@ -127,7 +185,10 @@ public struct RustPluginManifest: Codable, Sendable, Equatable {
         source: PluginSource,
         topics: [String],
         permissions: PluginPermissions,
-        intervalMs: Int = CoreConstants.pluginDefaultIntervalMs
+        intervalMs: Int = CoreConstants.pluginDefaultIntervalMs,
+        commands: [PluginCommandSpec]? = nil,
+        configSchema: [PluginFieldSpec]? = nil,
+        samplePayloads: [String: JSONObject]? = nil
     ) {
         self.id = id
         self.name = name
@@ -138,6 +199,9 @@ public struct RustPluginManifest: Codable, Sendable, Equatable {
         self.topics = topics
         self.permissions = permissions
         self.intervalMs = intervalMs
+        self.commands = commands
+        self.configSchema = configSchema
+        self.samplePayloads = samplePayloads
     }
 }
 
@@ -151,7 +215,7 @@ public struct RustPluginSummary: Codable, Sendable, Equatable, Identifiable {
     public let source: PluginSource
     public let topics: [String]
     public let permissions: PluginPermissions
-    public let intervalMs: Int
+    public var intervalMs: Int
     public var approvalState: PluginApprovalState
     public var enabled: Bool
     public var status: PluginRuntimeStatus
@@ -161,8 +225,14 @@ public struct RustPluginSummary: Codable, Sendable, Equatable, Identifiable {
     public var lastSignalAt: Int64?
     public let createdAt: Int64
     public var updatedAt: Int64
+    public var protocolVersion: Int?
+    public var commands: [PluginCommandSpec]?
+    public var configSchema: [PluginFieldSpec]?
+    public var config: JSONObject?
+    public var snapshotCount: Int?
+    public var samplePayloads: [String: JSONObject]?
 
-    /// 使用完整插件元数据、授权态、运行态、哈希摘要与毫秒时间戳初始化插件摘要模型。
+    /// 使用完整插件元数据、授权态、运行态、哈希摘要、时间戳及可选双向能力元数据初始化插件摘要模型。
     public init(
         id: String,
         name: String,
@@ -181,7 +251,13 @@ public struct RustPluginSummary: Codable, Sendable, Equatable, Identifiable {
         lastError: String? = nil,
         lastSignalAt: Int64? = nil,
         createdAt: Int64,
-        updatedAt: Int64
+        updatedAt: Int64,
+        protocolVersion: Int? = nil,
+        commands: [PluginCommandSpec]? = nil,
+        configSchema: [PluginFieldSpec]? = nil,
+        config: JSONObject? = nil,
+        snapshotCount: Int? = nil,
+        samplePayloads: [String: JSONObject]? = nil
     ) {
         self.id = id
         self.name = name
@@ -201,9 +277,15 @@ public struct RustPluginSummary: Codable, Sendable, Equatable, Identifiable {
         self.lastSignalAt = lastSignalAt
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.protocolVersion = protocolVersion
+        self.commands = commands
+        self.configSchema = configSchema
+        self.config = config
+        self.snapshotCount = snapshotCount
+        self.samplePayloads = samplePayloads
     }
 
-    /// 将插件摘要编码为显式保留全部必填可空键的契约 JSON 对象。
+    /// 将插件摘要编码为显式保留全部十八项必填键并按需附带六项可选 v2 键的契约 JSON 对象。
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
@@ -224,6 +306,12 @@ public struct RustPluginSummary: Codable, Sendable, Equatable, Identifiable {
         try container.encode(lastSignalAt, forKey: .lastSignalAt)
         try container.encode(createdAt, forKey: .createdAt)
         try container.encode(updatedAt, forKey: .updatedAt)
+        try container.encodeIfPresent(protocolVersion, forKey: .protocolVersion)
+        try container.encodeIfPresent(commands, forKey: .commands)
+        try container.encodeIfPresent(configSchema, forKey: .configSchema)
+        try container.encodeIfPresent(config, forKey: .config)
+        try container.encodeIfPresent(snapshotCount, forKey: .snapshotCount)
+        try container.encodeIfPresent(samplePayloads, forKey: .samplePayloads)
     }
 }
 
@@ -337,6 +425,14 @@ public enum PluginSignalTopicValidator {
         }
         return value.range(
             of: CoreConstants.pluginSHA256RegexPattern,
+            options: .regularExpression
+        ) != nil
+    }
+
+    /// 校验字符串是否严格匹配插件双向指令名正则表达式契约。
+    public static func isValidPluginCommandName(_ command: String) -> Bool {
+        command.range(
+            of: CoreConstants.pluginCommandNameRegexPattern,
             options: .regularExpression
         ) != nil
     }

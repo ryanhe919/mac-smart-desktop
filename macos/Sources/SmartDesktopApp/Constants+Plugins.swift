@@ -20,9 +20,28 @@ public enum RustPluginSettingsText {
     public static let toolchainReadyTitle: String = "Rust 工具链已就绪" // 工具链可用标题
     public static let toolchainMissingTitle: String = "未检测到 Rust 编译器（rustc）" // 工具链缺失标题
     public static let toolchainReadyPill: String = "已就绪" // 工具链可用状态胶囊
-    public static let toolchainMissingPill: String = "未安装" // 工具链缺失状态胶囊
+    public static let toolchainMissingPill: String = "未就绪" // 工具链缺失状态胶囊
+    public static let toolchainSourceBundled: String = "内置离线" // 内置离线工具链来源徽章文案
+    public static let toolchainSourceManaged: String = "自动托管" // 静默托管工具链来源徽章文案
+    public static let toolchainSourceCustom: String = "自定义" // 自定义路径工具链来源徽章文案
+    public static let toolchainSourceSystem: String = "系统" // 系统环境工具链来源徽章文案
+    public static let toolchainSourceUnavailable: String = "未就绪" // 未就绪工具链来源徽章文案
+    public static let toolchainRedetectButton: String = "重新探测" // 手动触发重新探测工具链按钮文案
+    public static let toolchainRedetectingButton: String = "探测中…" // 正在探测工具链按钮文案
+    public static let toolchainManagedCacheTitle: String = "托管工具链与编译缓存" // 托管工具链磁盘占用行标题
+    public static let toolchainManagedCacheEmpty: String = "未占用本地托管空间（0 MB）" // 无托管缓存占用占位说明
+    public static let toolchainCleanCacheButton: String = "清理托管缓存" // 清理托管工具链及缓存按钮文案
+    public static let toolchainCleaningCacheButton: String = "清理中…" // 正在清理托管缓存按钮文案
+    public static let toolchainCacheCleanedNotice: String = "已清理本地托管 Rust 工具链及共享 Cargo 缓存。" // 清理成功反馈文案
+    public static let toolchainRedetectedReadyNotice: String = "工具链重新探测完成，当前编译环境已就绪。" // 重新探测就绪提示
+    public static let toolchainRedetectedMissingNotice: String = "工具链重新探测完成，当前未发现可用的 Rust 编译环境。" // 重新探测缺失提示
+    public static let toolchainDiskUsageMBFormat: String = "已占用 %.1f MB" // 托管工具链兆字节占用格式化模板
+    public static let toolchainDiskUsageKBFormat: String = "已占用 %.0f KB" // 托管工具链千字节占用格式化模板
+    public static let toolchainDiskUsageBytesPerKB: Double = 1_024.0 // 字节转千字节分母常数
+    public static let toolchainDiskUsageBytesPerMB: Double = 1_048_576.0 // 字节转兆字节分母常数
+    public static let toolchainDiagnosticSymbol: String = "exclamationmark.triangle.fill" // 工具链诊断提示行警告图标名
     public static let toolchainMissingHint: String =
-        "SmartDesktop 不会私自下载工具链。请在终端执行以下命令安装 rustup 后点击「扫描本地插件」：" // 缺失说明
+        "SmartDesktop 不会私自下载工具链。请在终端执行以下命令安装 rustup 后点击「重新探测」：" // 缺失说明
     public static let copyInstallCmd: String = "复制安装命令" // 复制 rustup 命令按钮
     public static let copiedInstallCmd: String = "已复制命令" // 已复制提示
     public static let rustcLabel: String = "rustc" // rustc 版本行标签

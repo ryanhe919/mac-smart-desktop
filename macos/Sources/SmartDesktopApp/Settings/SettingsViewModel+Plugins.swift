@@ -4,10 +4,90 @@ import SmartDesktopCore
 
 /// 为 SettingsViewModel 扩展 Rust 插件设置页的全部交互状态更新与外部回调调度能力。
 public extension SettingsViewModel {
-    /// 同步最新 Rust 插件摘要列表与本机工具链状态到设置视图模型。
-    func updatePluginState(plugins: [RustPluginSummary], toolchain: RustToolchainStatus) {
+    /// 同步最新 Rust 插件摘要列表、本机工具链状态与可选托管缓存占用到设置视图模型。
+    func updatePluginState(
+        plugins: [RustPluginSummary],
+        toolchain: RustToolchainStatus,
+        managedDiskUsageBytes: Int64? = nil
+    ) {
         rustPlugins = plugins
         rustToolchain = toolchain
+        if let managedDiskUsageBytes {
+            managedToolchainDiskUsageBytes = max(0, managedDiskUsageBytes)
+        }
+    }
+
+    /// 返回面向设置页展示的托管工具链及缓存格式化磁盘占用文案。
+    var formattedManagedToolchainDiskUsage: String {
+        guard managedToolchainDiskUsageBytes > 0 else {
+            return RustPluginSettingsText.toolchainManagedCacheEmpty
+        }
+        let bytes = Double(managedToolchainDiskUsageBytes)
+        if bytes >= RustPluginSettingsText.toolchainDiskUsageBytesPerMB {
+            let megabytes = bytes / RustPluginSettingsText.toolchainDiskUsageBytesPerMB
+            return String(format: RustPluginSettingsText.toolchainDiskUsageMBFormat, megabytes)
+        }
+        let kilobytes = max(1.0, bytes / RustPluginSettingsText.toolchainDiskUsageBytesPerKB)
+        return String(format: RustPluginSettingsText.toolchainDiskUsageKBFormat, kilobytes)
+    }
+
+    /// 异步刷新本地托管工具链与共享 Cargo 缓存目录的当前磁盘占用字节数。
+    func refreshManagedToolchainDiskUsage() {
+        guard let fetcher = onFetchManagedToolchainDiskUsage else {
+            return
+        }
+        Task { @MainActor [weak self] in
+            let bytes = await fetcher()
+            self?.managedToolchainDiskUsageBytes = max(0, bytes)
+        }
+    }
+
+    /// 异步重新执行四级 Rust 工具链探测并同步最新状态与托管缓存占用。
+    func redetectRustToolchain() {
+        guard !isRedetectingToolchain else {
+            return
+        }
+        isRedetectingToolchain = true
+        pluginNotice = nil
+        Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+            if let result = await onRedetectToolchain?() {
+                rustToolchain = result.toolchain
+                managedToolchainDiskUsageBytes = max(0, result.diskUsageBytes)
+                pluginNotice = result.toolchain.available
+                    ? RustPluginSettingsText.toolchainRedetectedReadyNotice
+                    : RustPluginSettingsText.toolchainRedetectedMissingNotice
+            }
+            isRedetectingToolchain = false
+        }
+    }
+
+    /// 异步一键清理本地托管 Rust 工具链及共享 Cargo 缓存并立即重新探测工具链状态。
+    func cleanManagedToolchainCache() {
+        guard !isCleaningManagedToolchain else {
+            return
+        }
+        isCleaningManagedToolchain = true
+        pluginNotice = nil
+        Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+            do {
+                if let result = try await onCleanManagedToolchain?() {
+                    rustToolchain = result.toolchain
+                    managedToolchainDiskUsageBytes = max(0, result.diskUsageBytes)
+                    pluginNotice = RustPluginSettingsText.toolchainCacheCleanedNotice
+                }
+            } catch let error as SmartDesktopError {
+                pluginNotice = error.userMessage
+            } catch {
+                pluginNotice = error.localizedDescription
+            }
+            isCleaningManagedToolchain = false
+        }
     }
 
     /// 切换开发者自动批准并运行 AI 编译 Rust 插件开关并立即持久化偏好。

@@ -162,6 +162,11 @@ public final class SQLiteDatabase: @unchecked Sendable {
             targetVersion: CoreConstants.sqliteSchemaVersionV3,
             statements: SQLiteMigrations.migrationV3Statements
         )
+        try applyMigrationIfNeeded(
+            currentVersion: &currentVersion,
+            targetVersion: CoreConstants.sqliteSchemaVersionV4,
+            statements: SQLiteMigrations.migrationV4Statements
+        )
     }
 
     /// 当当前架构版本低于目标版本时在原子事务内执行迁移语句并更新 user_version。

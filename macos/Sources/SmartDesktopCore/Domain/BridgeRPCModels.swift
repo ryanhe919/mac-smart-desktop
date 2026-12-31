@@ -10,6 +10,8 @@ public enum BridgeMethod: String, Codable, Sendable, CaseIterable, Equatable {
     case widgetUpdatePlacement = "widget.updatePlacement"
     case widgetSetLocked = "widget.setLocked"
     case widgetUpdateState = "widget.updateState"
+    case widgetUpdateAppearance = "widget.updateAppearance"
+    case widgetPickBackdropAsset = "widget.pickBackdropAsset"
     case widgetArchive = "widget.archive"
     case widgetRestore = "widget.restore"
     case widgetDelete = "widget.delete"
@@ -23,6 +25,10 @@ public enum BridgeMethod: String, Codable, Sendable, CaseIterable, Equatable {
     case pluginSetEnabled = "plugin.setEnabled"
     case pluginRemove = "plugin.remove"
     case pluginScanLocal = "plugin.scanLocal"
+    case pluginInvokeCommand = "plugin.invokeCommand"
+    case pluginUpdateConfig = "plugin.updateConfig"
+    case pluginGetLogs = "plugin.getLogs"
+    case pluginRollback = "plugin.rollback"
 }
 
 /// 枚举跨端 Bridge 协议定义的全部 Native 到 Web 事件主题名。

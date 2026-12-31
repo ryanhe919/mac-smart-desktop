@@ -1,11 +1,17 @@
 // 渲染桌面主网格区域内的小组件宿主列表、退出幽灵轮廓层与吸附预览虚框。
-import type { GridRect, StateSnapshot, WidgetInstance } from "@bridge/types";
+import type { GridRect, RustPluginSummary, StateSnapshot, WidgetInstance } from "@bridge/types";
+import { ASSISTANT_THREAD_CONSTANTS } from "@features/prompt-bar/constants";
 import type { DesktopStateHandle } from "@store/useDesktopState";
-import { type ContextMenuAnchor, WidgetHost } from "@widgets/core/WidgetHost";
+import {
+  type ContextMenuAnchor,
+  WidgetHost,
+  type WidgetSpotlightMode,
+} from "@widgets/core/WidgetHost";
 import { WIDGET_CORE_CONSTANTS } from "@widgets/core/constants";
 import { defaultWidgetRegistry } from "@widgets/schema/index";
 import type { CSSProperties, RefObject } from "react";
 import { ExitingWidgetLayer } from "./ExitingWidgetLayer";
+import { GhostForgeCard } from "./GhostForgeCard";
 import { SnapPreviewGhost } from "./SnapPreviewGhost";
 import { useExitingWidgets } from "./useExitingWidgets";
 
@@ -14,8 +20,18 @@ export interface WidgetGridLayerProps {
   snapshot: StateSnapshot;
   state: DesktopStateHandle;
   snapPreview: GridRect | null;
+  flippedWidgetId: string | null;
+  spotlightWidgetId: string | null;
+  collapsedWidgetIds: ReadonlySet<string>;
   gridContainerRef: RefObject<HTMLElement | null>;
   onOpenMenu: (widgetId: string, anchor: ContextMenuAnchor) => void;
+  onOpenStyleStudio: (widgetId: string) => void;
+  onOpenPluginInspector: (widgetId: string) => void;
+  onOpenSecurityReview: (widgetId: string, pluginId: string) => void;
+  onCloseCardBack: () => void;
+  onToggleCollapse: (widgetId: string) => void;
+  onDiagnosePluginWithAI: (widgetId: string, plugin: RustPluginSummary) => void;
+  onDropBackdropImage: (widgetId: string, file: File) => void;
   onSnapPreviewChange: (preview: GridRect | null) => void;
   onHoverChange: (widgetId: string, isHovered: boolean) => void;
   onSyncHitRegions: () => void;
@@ -42,7 +58,27 @@ function resolveWidgetGlassTint(widget: WidgetInstance): string | null {
   return defaultWidgetRegistry.resolve(widget.spec.template)?.getGlassTintHex() ?? null;
 }
 
-/** 渲染桌面主网格区域内的小组件宿主、退出幽灵层与平滑跟随吸附预览虚框。 */
+/** 根据当前聚光目标解析单个小组件的 M7 焦点高亮或柔和退暗模式。 */
+function resolveSpotlightMode(
+  spotlightWidgetId: string | null,
+  widgetId: string,
+): WidgetSpotlightMode | undefined {
+  if (spotlightWidgetId === null) {
+    return undefined;
+  }
+  return spotlightWidgetId === widgetId ? "focused" : "dimmed";
+}
+
+/** 提取正在运行中的 Rust 插件锻造工具步骤提示文案供桌面锻造骨架卡展示。 */
+function resolveActiveForgeMessage(state: DesktopStateHandle): string | null {
+  const runningStep = state.liveToolProgress.find(
+    (step) =>
+      step.tool === ASSISTANT_THREAD_CONSTANTS.RUST_PLUGIN_TOOL_NAME && step.status === "running",
+  );
+  return runningStep?.summary ?? null;
+}
+
+/** 渲染桌面主网格区域内的小组件宿主、锻造骨架卡、退出幽灵层与吸附预览虚框。 */
 export function WidgetGridLayer(props: WidgetGridLayerProps) {
   const { snapshot, state, snapPreview } = props;
   const exitingWidgets = useExitingWidgets(
@@ -51,6 +87,7 @@ export function WidgetGridLayer(props: WidgetGridLayerProps) {
     resolveWidgetGlassTint,
     props.onSyncHitRegions,
   );
+  const activeForgeMessage = resolveActiveForgeMessage(state);
   return (
     <main
       ref={props.gridContainerRef}
@@ -58,11 +95,19 @@ export function WidgetGridLayer(props: WidgetGridLayerProps) {
       style={buildGridStyle(snapshot)}
     >
       <SnapPreviewGhost preview={snapPreview} reducedMotion={snapshot.theme.reducedMotion} />
+      <GhostForgeCard
+        activeMessage={activeForgeMessage}
+        grid={snapshot.grid}
+        widgets={snapshot.widgets}
+        reducedMotion={snapshot.theme.reducedMotion}
+      />
       <ExitingWidgetLayer ghosts={exitingWidgets} />
       {snapshot.widgets.map((widget) => {
         const pluginId = widget.pluginId;
         const isPluginPending =
           pluginId !== undefined && pluginId !== null && state.pendingPluginIds.has(pluginId);
+        const appearancePreview = state.previewAppearances[widget.id];
+        const spotlightMode = resolveSpotlightMode(props.spotlightWidgetId, widget.id);
         return (
           <WidgetHost
             key={widget.id}
@@ -75,13 +120,28 @@ export function WidgetGridLayer(props: WidgetGridLayerProps) {
             pluginSignals={state.pluginSignals}
             isPluginPending={isPluginPending}
             theme={snapshot.theme}
+            {...(appearancePreview === undefined ? {} : { appearancePreview })}
             registry={defaultWidgetRegistry}
             isEditing={state.isEditMode}
             isPending={state.pendingWidgetIds.has(widget.id)}
+            isFlippedToBack={props.flippedWidgetId === widget.id}
+            isCollapsed={props.collapsedWidgetIds.has(widget.id)}
+            {...(spotlightMode === undefined ? {} : { spotlightMode })}
             onToggleLock={(widgetId) => void state.toggleWidgetLock(widgetId)}
+            onToggleCollapse={props.onToggleCollapse}
+            onOpenStyleStudio={props.onOpenStyleStudio}
+            onOpenPluginInspector={props.onOpenPluginInspector}
+            onOpenSecurityReview={props.onOpenSecurityReview}
+            onCloseCardBack={props.onCloseCardBack}
+            onDiagnosePluginWithAI={props.onDiagnosePluginWithAI}
+            onDropBackdropImage={props.onDropBackdropImage}
             onApprovePlugin={state.approvePlugin}
             onSetPluginEnabled={state.setPluginEnabled}
             onRemovePlugin={state.removePlugin}
+            onInvokePluginCommand={state.invokePluginCommand}
+            onUpdatePluginConfig={state.updatePluginConfig}
+            onGetPluginLogs={state.getPluginLogs}
+            onRollbackPlugin={state.rollbackPlugin}
             onOpenContextMenu={props.onOpenMenu}
             onInvokeAction={state.invokeAction}
             onUpdateState={state.updateWidgetState}

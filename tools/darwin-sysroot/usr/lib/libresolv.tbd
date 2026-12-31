@@ -1,0 +1,34 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ x86_64-macos, arm64-macos ]
+install-name:    '/usr/lib/libresolv.9.dylib'
+current-version: 1.0.0
+exports:
+  - targets:         [ x86_64-macos, arm64-macos ]
+    symbols:
+      - _res_9_dn_comp
+      - _res_9_dn_expand
+      - _res_9_dn_skipname
+      - _res_9_getservers
+      - _res_9_init
+      - _res_9_mkquery
+      - _res_9_nclose
+      - _res_9_ndestroy
+      - _res_9_ninit
+      - _res_9_nmkquery
+      - _res_9_nquery
+      - _res_9_nquerydomain
+      - _res_9_nsearch
+      - _res_9_nsend
+      - _res_9_ns_get16
+      - _res_9_ns_get32
+      - _res_9_ns_initparse
+      - _res_9_ns_name_uncompress
+      - _res_9_ns_parserr
+      - _res_9_ns_sprintrr
+      - _res_9_query
+      - _res_9_querydomain
+      - _res_9_search
+      - _res_9_send
+      - _res_9_setservers
+...

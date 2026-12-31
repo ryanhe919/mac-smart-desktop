@@ -80,7 +80,7 @@ function cloneSnapshot(): StateSnapshot {
 }
 
 describe("assistantValidators trust-boundary checks", () => {
-  it("accepts all 15 tool names and 7 progress phases while rejecting unknown values", () => {
+  it("accepts all 16 tool names and 7 progress phases while rejecting unknown values", () => {
     expect(ASSISTANT_TOOL_NAMES).toHaveLength(CC.EXPECTED_TOOL_COUNT);
     expect(ASSISTANT_PROGRESS_PHASES).toHaveLength(C.EXPECTED_PHASE_COUNT);
     for (const tool of ASSISTANT_TOOL_NAMES) {
@@ -89,6 +89,7 @@ describe("assistantValidators trust-boundary checks", () => {
     expect(isAssistantToolName(C.WALLPAPER_TOOL_NAME)).toBe(true);
     expect(isAssistantToolName(C.RUST_PLUGIN_TOOL_NAME)).toBe(true);
     expect(isAssistantToolName(CC.MEMORY_TOOL_NAME)).toBe(true);
+    expect(isAssistantToolName(CC.STYLE_TOOL_NAME)).toBe(true);
     for (const phase of ASSISTANT_PROGRESS_PHASES) {
       expect(isAssistantProgressPhase(phase)).toBe(true);
     }
@@ -143,7 +144,10 @@ describe("assistantValidators trust-boundary checks", () => {
     };
     expect(validateMethodResult(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, baseSend)).not.toBeNull();
     expect(
-      validateMethodResult(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, { ...baseSend, suggestions: [] }),
+      validateMethodResult(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, {
+        ...baseSend,
+        suggestions: [],
+      }),
     ).not.toBeNull();
     expect(
       validateMethodResult(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, {
@@ -251,8 +255,14 @@ describe("assistantValidators trust-boundary checks", () => {
       null,
       { ...makeValidToolSummary(), tool: C.FORBIDDEN_TOOL_NAME },
       { ...makeValidToolSummary(), status: C.INVALID_STATUS },
-      { ...makeValidToolSummary(), affectedWidgetIds: [C.LOCKED_ID_A, C.LOCKED_ID_A] },
-      { ...makeValidToolSummary(), summary: "x".repeat(C.OVERLONG_SUMMARY_LEN) },
+      {
+        ...makeValidToolSummary(),
+        affectedWidgetIds: [C.LOCKED_ID_A, C.LOCKED_ID_A],
+      },
+      {
+        ...makeValidToolSummary(),
+        summary: "x".repeat(C.OVERLONG_SUMMARY_LEN),
+      },
     ]) {
       expect(isAssistantToolCallSummary(badTool)).toBe(false);
     }
@@ -266,8 +276,14 @@ describe("assistantValidators trust-boundary checks", () => {
       { ...makeValidConfirmation(), widgetIds: [] },
       { ...makeValidConfirmation(), widgetIds: [C.LOCKED_ID_A, C.LOCKED_ID_A] },
       { ...makeValidConfirmation(), widgetTitles: [] },
-      { ...makeValidConfirmation(), widgetTitles: ["t".repeat(C.OVERLONG_TITLE_LEN)] },
-      { ...makeValidConfirmation(), promptText: "p".repeat(C.OVERLONG_UNDO_REPLY_LEN) },
+      {
+        ...makeValidConfirmation(),
+        widgetTitles: ["t".repeat(C.OVERLONG_TITLE_LEN)],
+      },
+      {
+        ...makeValidConfirmation(),
+        promptText: "p".repeat(C.OVERLONG_UNDO_REPLY_LEN),
+      },
     ]) {
       expect(isAssistantLockedConfirmation(badConfirm)).toBe(false);
     }
@@ -321,7 +337,10 @@ describe("assistantValidators trust-boundary checks", () => {
       }),
     ).toBeNull();
     expect(
-      validateMethodResult(BRIDGE_METHODS.ASSISTANT_UNDO_TURN, { ...validUndo, snapshot: null }),
+      validateMethodResult(BRIDGE_METHODS.ASSISTANT_UNDO_TURN, {
+        ...validUndo,
+        snapshot: null,
+      }),
     ).toBeNull();
 
     const validReset = { sessionId: C.SESSION_ID, cleared: true };
