@@ -16,6 +16,7 @@ import {
   useState,
 } from "react";
 import {
+  type AssistantLiveExecutionStep,
   type AssistantLiveToolStep,
   type AssistantThreadMessage,
   type SendAssistantMessageOptions,
@@ -23,12 +24,14 @@ import {
   applyUndoToMessages,
   buildSendParams,
   createAssistantMessageFromResult,
+  mergeLiveExecutionStep,
   mergeLiveToolStep,
 } from "./assistantReducers";
 import { STORE_CONSTANTS } from "./constants";
 import { resolveErrorMessage } from "./widgetMutations";
 
 export type {
+  AssistantLiveExecutionStep,
   AssistantLiveToolStep,
   AssistantThreadMessage,
   LockedConfirmationResolution,
@@ -40,6 +43,7 @@ export interface AssistantSessionHandle {
   assistantSessionId: string;
   assistantMessages: readonly AssistantThreadMessage[];
   liveToolProgress: readonly AssistantLiveToolStep[];
+  liveSteps: readonly AssistantLiveExecutionStep[];
   liveThinkingMessage: string | null;
   isAssistantBusy: boolean;
   isAssistantExpanded: boolean;
@@ -63,17 +67,19 @@ interface AssistantRuntimeRef {
   setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>;
   setMessages: Dispatch<SetStateAction<readonly AssistantThreadMessage[]>>;
   setLiveToolProgress: Dispatch<SetStateAction<readonly AssistantLiveToolStep[]>>;
+  setLiveSteps: Dispatch<SetStateAction<readonly AssistantLiveExecutionStep[]>>;
   setLiveThinkingMessage: Dispatch<SetStateAction<string | null>>;
   setIsBusy: Dispatch<SetStateAction<boolean>>;
   setIsExpanded: Dispatch<SetStateAction<boolean>>;
   setErrorMessage: Dispatch<SetStateAction<string | null>>;
 }
 
-/** 订阅 assistant.progress 实时推送并维护运行期工具步骤、思考文案与工具链缺失错误提示。 */
+/** 订阅 assistant.progress 实时推送并维护运行期工具步骤、流式思考轨迹与工具链缺失错误提示。 */
 function useAssistantProgressSubscription(
   client: BridgeClient,
   sessionId: string,
   setLiveToolProgress: Dispatch<SetStateAction<readonly AssistantLiveToolStep[]>>,
+  setLiveSteps: Dispatch<SetStateAction<readonly AssistantLiveExecutionStep[]>>,
   setLiveThinkingMessage: Dispatch<SetStateAction<string | null>>,
   setErrorMessage: Dispatch<SetStateAction<string | null>>,
 ): void {
@@ -82,7 +88,8 @@ function useAssistantProgressSubscription(
       if (payload.sessionId !== sessionId) {
         return;
       }
-      if (payload.phase === "thinking") {
+      setLiveSteps((prev) => mergeLiveExecutionStep(prev, payload));
+      if (payload.phase === "thinking" || payload.phase === "thinking_delta") {
         setLiveThinkingMessage(payload.message);
         return;
       }
@@ -101,7 +108,14 @@ function useAssistantProgressSubscription(
       }
       setLiveToolProgress((prev) => mergeLiveToolStep(prev, payload));
     });
-  }, [client, sessionId, setLiveToolProgress, setLiveThinkingMessage, setErrorMessage]);
+  }, [
+    client,
+    sessionId,
+    setLiveToolProgress,
+    setLiveSteps,
+    setLiveThinkingMessage,
+    setErrorMessage,
+  ]);
 }
 
 /** 构造发送消息与处理涉锁确认卡的交互回调集合。 */
@@ -124,6 +138,7 @@ function useAssistantSendActions(runtimeRef: RefObject<AssistantRuntimeRef>) {
       rt.setIsBusy(true);
       rt.setErrorMessage(null);
       rt.setLiveToolProgress([]);
+      rt.setLiveSteps([]);
       rt.setLiveThinkingMessage(null);
       try {
         const params = buildSendParams(rt.sessionId, trimmed, options);
@@ -142,6 +157,7 @@ function useAssistantSendActions(runtimeRef: RefObject<AssistantRuntimeRef>) {
         return false;
       } finally {
         rt.setLiveToolProgress([]);
+        rt.setLiveSteps([]);
         rt.setLiveThinkingMessage(null);
         rt.setIsBusy(false);
       }
@@ -235,6 +251,7 @@ function useAssistantTurnControls(runtimeRef: RefObject<AssistantRuntimeRef>) {
       await rt.client.request(BRIDGE_METHODS.ASSISTANT_RESET_SESSION, { sessionId: rt.sessionId });
       rt.setMessages([]);
       rt.setLiveToolProgress([]);
+      rt.setLiveSteps([]);
       rt.setLiveThinkingMessage(null);
       rt.setIsExpanded(false);
     } catch (error: unknown) {
@@ -257,6 +274,7 @@ export function useAssistantSession(
   );
   const [assistantMessages, setMessages] = useState<readonly AssistantThreadMessage[]>([]);
   const [liveToolProgress, setLiveToolProgress] = useState<readonly AssistantLiveToolStep[]>([]);
+  const [liveSteps, setLiveSteps] = useState<readonly AssistantLiveExecutionStep[]>([]);
   const [liveThinkingMessage, setLiveThinkingMessage] = useState<string | null>(null);
   const [isAssistantBusy, setIsBusy] = useState<boolean>(false);
   const [isAssistantExpanded, setIsExpanded] = useState<boolean>(false);
@@ -267,6 +285,7 @@ export function useAssistantSession(
     client,
     assistantSessionId,
     setLiveToolProgress,
+    setLiveSteps,
     setLiveThinkingMessage,
     setErrorMessage,
   );
@@ -285,6 +304,7 @@ export function useAssistantSession(
     setSnapshot,
     setMessages,
     setLiveToolProgress,
+    setLiveSteps,
     setLiveThinkingMessage,
     setIsBusy,
     setIsExpanded,
@@ -303,6 +323,7 @@ export function useAssistantSession(
     assistantSessionId,
     assistantMessages,
     liveToolProgress,
+    liveSteps,
     liveThinkingMessage,
     isAssistantBusy,
     isAssistantExpanded,

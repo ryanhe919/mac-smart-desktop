@@ -3,7 +3,7 @@
 > **文档状态**：**`OhMyMac` 统一液态玻璃视觉体系定稿（Unified Liquid Glass Visual System）** + M2 对话助手与 L1–L4 全链路智能体系视觉交互规范（全仓共享 `OhMyMacTheme` 自适应语义色板 · 原生设置窗口 7 分页浮空天冰折射侧边栏 + `MacGroup` 18pt 双镜面卡片 + `GlassSurfaceCard` Hero + `MacButtonStyle` 蓝宝石渐变主胶囊 + `GlassSegmentedBar` 滑块分段栏 · 首次启动引导窗口 `560×500pt` `macSheetSurface` 26pt 容器升级 · Web 画布双层原生融合 + 浮层 Web 磨砂遮蔽 + 双层镜面轮廓锐度 + 蓝宝石渐变主胶囊跨端统一；前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
 > **数据契约**：[theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json)（19 项 `--sd-*` 字段名、类型与 `ThemeState` **100% 向后兼容，零字段增删**；V0.4+ 小组件级样式由 `WidgetBaseProperties.appearance` 与宿主局部运行时 `--sd-card-*` 变量承载）  
 > **关联文档**：[01-product-design.md](./01-product-design.md) · [02-architecture.md](./02-architecture.md) · [03-code-structure-and-standards.md](./03-code-structure-and-standards.md)  
-> **演进规范与关联 ADR**：第 0–9 节为既有 `OhMyMac` 统一液态玻璃基线定稿；**第 10–12 节为 V0.4+ 小组件多风格预设、模糊感背景图片、样式工坊、Rust 插件全链路交互、高阶微动效与桌面美学演进规范**，跨层架构契约分别衔接 `ADR-0009`（Rust 插件 SDK、双向 NDJSON-RPC v2 与 AI 契约先行管线）、`ADR-0010`（免安装便携 Rust 工具链与 Inside-Out 签名分发）与 `ADR-0011`（`WidgetAppearance` 外观契约、`smartdesktop://assets/<assetId>` 预烘焙资产流与 `style_widget` AI 换肤工具）。
+> **演进规范与关联 ADR**：第 0–9 节为既有 `OhMyMac` 统一液态玻璃基线定稿（其中 §5.5 对话助手实时流式思考与步进执行轨迹 `.sd-assistant-trace` 衔接 **`ADR-0012`**）；**第 10–12 节为 V0.4+ 小组件多风格预设、模糊感背景图片、样式工坊、Rust 插件全链路交互、高阶微动效与桌面美学演进规范**，跨层架构契约分别衔接 `ADR-0009`（Rust 插件 SDK、双向 NDJSON-RPC v2 与 AI 契约先行管线）、`ADR-0010`（免安装便携 Rust 工具链与 Inside-Out 签名分发）与 `ADR-0011`（`WidgetAppearance` 外观契约、`smartdesktop://assets/<assetId>` 预烘焙资产流与 `style_widget` AI 换肤工具）。
 
 ---
 
@@ -16,7 +16,7 @@
 2. **桌面极度纯净与 Apple WidgetKit 富质感并重原则**：
    - **桌面常态严禁出现任何调试状态条、遥测胶囊或模式指示栏**（如 `桌面态 · 亮色 · L 0.16 · 刷新信号`），所有遥测与运维控制统一收敛至菜单栏设置窗口；
    - **严禁窗口式标题栏、网格坐标文字、常态裸露锁图标与整卡厚重死灰外包框**；同时告别「两行孤字浮在空框里」的单调平面感，通过极轻语义顶栏微标 + 右侧状态微胶囊、Spotlight 英雄卡片内衬、柔和内衬行卡、分类彩色渐变徽标与 Bento 瓷砖微卡建立饱满克制的 Apple WidgetKit 层次质感。
-3. **零硬编码、跨端视觉统一与单层模糊红线**：`canvas/` 与 `macos/` 原生设置/引导窗口共享 `OhMyMacTheme` 冷清冰蓝液态玻璃视觉体系；`canvas/` 所有组件及 AI 沙箱微组件严禁写死纯色网页底框或杂乱阴影，统一消费 `LiquidGlassTokenMap` 的 19 个 `--sd-*` 变量与 `canvas/src/design-system/` 原语；**任何玻璃卡片与浮层面板内部子元素（英雄内衬卡、列表行卡、状态胶囊、框架徽章、Bento 瓷砖、暖金顶带、沙箱内 11 项交互与排版原语、Rust 插件门禁卡内部按钮，以及对话面板 `.sd-assistant-thread` 内的消息气泡、工具胶囊 `.sd-tool-chip`、一键创意提案胶囊 `.sd-assistant-proposal-chip`、锁定确认卡 `.sd-locked-confirm-card` 与轻胶囊按钮）严禁嵌套 `backdrop-filter`**，仅允许使用半透明内衬底色、0.5px–1px 镜面内描边、蓝宝石渐变填充、彩色微光点缀与层次排版。
+3. **零硬编码、跨端视觉统一与单层模糊红线**：`canvas/` 与 `macos/` 原生设置/引导窗口共享 `OhMyMacTheme` 冷清冰蓝液态玻璃视觉体系；`canvas/` 所有组件及 AI 沙箱微组件严禁写死纯色网页底框或杂乱阴影，统一消费 `LiquidGlassTokenMap` 的 19 个 `--sd-*` 变量与 `canvas/src/design-system/` 原语；**任何玻璃卡片与浮层面板内部子元素（英雄内衬卡、列表行卡、状态胶囊、框架徽章、Bento 瓷砖、暖金顶带、沙箱内 11 项交互与排版原语、Rust 插件门禁卡内部按钮，以及对话面板 `.sd-assistant-thread` 内的消息气泡、实时思考与执行轨迹 `.sd-assistant-trace` 及其切换条/步骤时间轴/思考内衬/工具行/子日志、工具胶囊 `.sd-tool-chip`、一键创意提案胶囊 `.sd-assistant-proposal-chip`、锁定确认卡 `.sd-locked-confirm-card` 与轻胶囊按钮）严禁嵌套 `backdrop-filter`**，仅允许使用半透明内衬底色、0.5px–1px 镜面内描边、蓝宝石渐变填充、彩色微光点缀与层次排版。
 4. **4-4-4 黄金 Bento 构图与可视化美学门禁纪律**：所有自动规划与「AI 美化布局」必须遵循 12×8 网格对称 4-4-4 黄金三栏构图（覆屏 ≤ 38% / ≤ 36 格），彻底消灭轨道锯齿错位与 1 格孤岛裂缝，并经五维 100 分可视化美学评审标尺检验（**≥ 82 分且零 P0 高危缺陷**准予呈现，不达标自动精修）。
 5. **无障碍一等公民**：实时响应原生 `theme.updated` 推送的 `reducedTransparency` 与 `reducedMotion`，关闭透明与弹簧缩放时保证高对比清晰可读（常规 ≥ 4.5:1，降级实面 ≥ 6:1）。
 
@@ -196,10 +196,36 @@
 /* 3. 单层模糊硬红线：嵌套在 .sd-glass-card、.sd-assistant-thread 或 .sd-glass-pill 内部的所有次级元素无论 native / mock 一律强制零模糊与零外投影 */
 .sd-glass-card .sd-glass-pill,
 .sd-glass-pill .sd-glass-pill,
-.sd-assistant-thread :is(.sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-assistant-proposal-chip, .sd-locked-confirm-card, button),
+.sd-assistant-thread :is(
+  .sd-glass-pill,
+  .sd-assistant-msg,
+  .sd-assistant-trace,
+  .sd-trace-toggle,
+  .sd-trace-step,
+  .sd-trace-thinking,
+  .sd-trace-tool,
+  .sd-trace-log,
+  .sd-tool-chip,
+  .sd-assistant-proposal-chip,
+  .sd-locked-confirm-card,
+  button
+),
 [data-reduced-transparency="false"] .sd-glass-card .sd-glass-pill,
 [data-reduced-transparency="false"] .sd-glass-pill .sd-glass-pill,
-[data-reduced-transparency="false"] .sd-assistant-thread :is(.sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-assistant-proposal-chip, .sd-locked-confirm-card, button) {
+[data-reduced-transparency="false"] .sd-assistant-thread :is(
+  .sd-glass-pill,
+  .sd-assistant-msg,
+  .sd-assistant-trace,
+  .sd-trace-toggle,
+  .sd-trace-step,
+  .sd-trace-thinking,
+  .sd-trace-tool,
+  .sd-trace-log,
+  .sd-tool-chip,
+  .sd-assistant-proposal-chip,
+  .sd-locked-confirm-card,
+  button
+) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
@@ -326,8 +352,8 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 | :--- | :--- | :--- | :--- | :--- |
 | **Level 0（外层卡片）** | 桌面小组件卡片、历史收纳抽屉、悬浮对话助手面板（`.sd-assistant-thread`） | **`22px`**（`--sd-radius-outer`，对齐原生 `NSGlassEffectView`） | 常规卡片内边距 **`14px`**（全出血便签模板 `quick_note` 豁免外层内边距、采用 `p-0` 直接贴合 `22px` 边缘）；对话流内容区内边距 **`10px 12px`** | macOS 原生小组件标准外圆角 |
 | **Level 1（菜单 / 局部块）** | 右键上下文菜单、局部内嵌容器（`GlassInset`） | **`14px`**（`--sd-radius-inner`，对齐右键菜单原生 `NSGlassEffectView`） | 右键菜单内边距 **`6px`**；局部子块距外卡 `8px` | `22px - 8px = 14px` |
-| **Level 1.5（卡内 Bento 内衬 / 英雄卡 / 对话气泡）** | Spotlight 英雄卡片内衬、Bento 大数字瓷砖（`.sd-bento-tile`）、对话助手用户/助手气泡 | **`12px`**（紧凑行卡 / 微卡芯片 / 锁定二次确认卡 `.sd-locked-confirm-card` **`10px`**） | 距 `22px` 外卡 `12–14px`（保持 `>= 8px` 同心柔顺过渡，绝不尖锐折角） | 同心视觉递减 `22 → 12 → 10 → 8` |
-| **Level 2（交互行 / 菜单项 / 沙箱交互控件 / 图标徽标）** | 无边框列表行 Hover 底、右键菜单项、分类彩色渐变徽标（`26×26px`）、紧凑输入框，以及沙箱 `.sd-btn` / `.sd-btn-primary` / `.sd-input` / `.sd-row` | **`8px`**（英雄 `30×30px` 徽标与沙箱分段控制器外槽 `.sd-segmented` **`9px`**；次级 `24×24px` 按钮、沙箱 `.sd-icon-btn` 及分段内项 `.sd-segmented-btn` **`7px`**，其中 `.sd-icon-btn--round` 可选 `9999px`） | 小组件内容区内 `14px`；右键菜单内 `6px`；分段外槽内边距 `2px`（`9px - 2px = 7px`） | `22px - 14px = 8px` 且 `14px - 6px = 8px` |
+| **Level 1.5（卡内 Bento 内衬 / 英雄卡 / 对话气泡）** | Spotlight 英雄卡片内衬、Bento 大数字瓷砖（`.sd-bento-tile`）、对话助手用户/助手气泡 | **`12px`**（紧凑行卡 / 微卡芯片 / 思考与执行轨迹外框 `.sd-assistant-trace` / 锁定二次确认卡 `.sd-locked-confirm-card` **`10px`**） | 距 `22px` 外卡 `12–14px`（保持 `>= 8px` 同心柔顺过渡，绝不尖锐折角） | 同心视觉递减 `22 → 12 → 10 → 8` |
+| **Level 2（交互行 / 菜单项 / 轨迹内衬 / 沙箱交互控件 / 图标徽标）** | 无边框列表行 Hover 底、右键菜单项、对话轨迹折叠切换条（`.sd-trace-toggle`）与思考过程浅底块（`.sd-trace-thinking`）、分类彩色渐变徽标（`26×26px`）、紧凑输入框，以及沙箱 `.sd-btn` / `.sd-btn-primary` / `.sd-input` / `.sd-row` | **`8px`**（英雄 `30×30px` 徽标与沙箱分段控制器外槽 `.sd-segmented` **`9px`**；次级 `24×24px` 按钮、轨迹工具明细行 `.sd-trace-tool`、沙箱 `.sd-icon-btn` 及分段内项 `.sd-segmented-btn` **`7px`**，其中 `.sd-icon-btn--round` 可选 `9999px`） | 小组件内容区内 `14px`；右键菜单内 `6px`；轨迹内衬距 `10px` 轨迹外框 `6–8px`；分段外槽内边距 `2px`（`9px - 2px = 7px`） | `22px - 14px = 8px` 且 `14px - 6px = 8px` |
 | **Level 3（胶囊控件）** | 编辑「完成」/「AI 美化布局」胶囊、HUD Smart Prompt Bar、顶栏状态微胶囊、框架微标签、沙箱 `.sd-badge`、对话顶栏/撤销/确认轻胶囊、工具步骤胶囊（`.sd-tool-chip`）、一键创意提案胶囊（`.sd-assistant-proposal-chip`）、自动锁定轻提示 | **`9999px`**（`--sd-radius-pill`，原生 `height / 2`） | `xs` 顶栏微标/框架标签/沙箱 `.sd-badge` `0 6–7px`（高 `18px`）；工具胶囊 `0 8px`（高 `20px`）；对话顶栏、撤销与一键创意提案胶囊 `0 9–10px`（高 `24px`）；确认卡按钮 `0 11px`（高 `26px`）；`md` 按钮 `6px 12px`（高 `28px`）；编辑顶部三胶囊 `0 13–18px`（高 `34px`）；`lg` Prompt Bar `10px 16px`（高 `48px`） | 全胶囊几何 |
 
 ### 3.2 画布网格与交互热区间距
@@ -671,7 +697,16 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 │            │                      │ 仅保留时钟，清理其余│   │  min(44vh, │
 │            │                      └────────────────────┘   │   360px)   │
 │            │ ┌──────────────────────────────────────────┐  │  纵向滚动   │
-│            │ │ [● 整理桌面 4→1] [🔒 跳过已锁定 1 项]     │  │            │
+│            │ │ ┌──────────────────────────────────────┐ │  │            │
+│            │ │ │ ✨ 思考与执行过程·2 步·2 项操作·2.4s ▴│ │  │ ← 轨迹区   │
+│            │ │ │ 01 分析桌面与锚点 · 0.6s           ● │ │  │  max 180px │
+│            │ │ │ │ ┌────────────────────────────────┐ │ │  │            │
+│            │ │ │ │ │ 先检查锁定锚点，避免误删快捷便签…│ │ │  │ ← 思考块   │
+│            │ │ │ │ └────────────────────────────────┘ │ │  │  max 112px │
+│            │ │ │ 02 执行收纳与重排 · 1.8s          🔒 │ │  │            │
+│            │ │ │ │ [● 整理桌面 4→1] [🔒 跳过锁定 1 项] │ │  │ ← 工具明细 │
+│            │ │ │ │   ↳ 离屏视觉审校 92/100             │ │  │ ← 子步骤日志│
+│            │ │ └──────────────────────────────────────┘ │  │            │
 │            │ │ 已为你收纳 3 个未锁定组件；快捷便签处于锁定│  │            │
 │            │ │ [✨ 添加番茄钟] [+ 补齐构建监视]          │  │ ← 提案胶囊  │
 │            │ │ ┌──────────────────────────────────────┐ │  │            │
@@ -693,7 +728,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 - **内部滚动与自动滚底**：面板采用 `display: flex; flex-direction: column; overflow: hidden;`，紧凑顶栏固定不滚动，中间消息区（`.sd-assistant-messages`）开启 `flex: 1; min-height: 0; overflow-y: auto;` 并复用 `.sd-widget-scroll` 细隐形滚动条；有新消息、工具步骤更新、一键创意提案胶囊或确认卡追加时平滑滚至底端（`reducedMotion: true` 切换瞬时定位 `behavior: "auto"`）；
 - **浮层互斥防遮挡秩序**：
   1. **无历史消息 / 点击「新对话」清空后**：自动收起 `.sd-assistant-thread` 不占高度，底部恢复清爽单行 `SmartPromptBar` + 4 枚上下文感知动态创意建议芯片行；
-  2. **存在消息且面板展开时**：自动隐藏底部 4 枚动态创意建议芯片行，避免双层堆叠遮挡桌面；执行进度直接内联呈现于当前助手气泡的 `.sd-tool-chip`（`running` 态），不再额外堆叠第二枚独立 `PromptStatusPill`；
+  2. **存在消息且面板展开时**：自动隐藏底部 4 枚动态创意建议芯片行，避免双层堆叠遮挡桌面；执行过程中的流式思考与每一步工具明细直接内联呈现于当前助手气泡的 `.sd-assistant-trace--live`（无 `steps` 场景回退至 `.sd-tool-chip` `running` 态），不再额外堆叠第二枚独立 `PromptStatusPill`；
   3. **存在消息但用户点击「收起」（或按 `Esc` 收折）时**：隐藏 `.sd-assistant-thread` 并保留当前会话历史，可在输入条上方保留紧凑「展开对话 (N)」轻胶囊（高 `24px`，或直接再次提交新消息时自动重展面板），后台仍有进行中任务时由单行 `PromptStatusPill` 接管状态提示。
 
 #### 5.5.2 对话浮层面板（`.sd-assistant-thread`）材质、原生热区与单层模糊红线
@@ -703,7 +738,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **定位与几何** | 位于 `SmartPromptBar` 正上方 `10px` 水平居中；`width: 100%; max-width: 680px; max-height: min(44vh, 360px);`；外圆角 **`22px`**（`var(--sd-radius-outer)`），`isolation: isolate; overflow: hidden;` |
 | **玻璃材质（Web Frosted Occlusion Shield）** | 严格遵循 §0 / §1.1 / §1.6 Regular Liquid Glass 浮层磨砂遮蔽层（`native` 与 `mock` 双模式在 `reducedTransparency == false` 下统一生效，对齐 `OhMyMacTheme`）：<br>· `backdrop-filter: blur(28px) saturate(185%); -webkit-backdrop-filter: blur(28px) saturate(185%);`<br>· **Light 底色**：`rgba(252, 252, 253, 0.78)`<br>· **Dark 底色**：`rgba(27, 29, 34, 0.78)`<br>· 1px Specular Rim 镜面斜角描边（`::before` mask）+ `box-shadow: var(--sd-glass-inner-glow), var(--sd-glass-shadow)` + `text-shadow: none` |
 | **原生背板与点击穿透同步属性** | 面板根节点**必须显式标注**以下 4 项热区属性以同步原生 `NSGlassEffectView(.regular, cornerRadius: 22)` 与点击拦截：<br>· `data-hit-region="true"`<br>· `data-hit-id="sd-assistant-thread"`<br>· `data-corner-radius="22"`<br>· `data-glass-style="regular"`<br>面板收起或卸载时同步移出热区列表、即时销毁原生背板，零残影 |
-| **单层模糊硬红线** | `.sd-assistant-thread` 内部全部子元素——包括用户气泡、助手气泡、工具步骤胶囊（`.sd-tool-chip`）、一键创意提案胶囊（`.sd-assistant-proposal-chip`）、锁定二次确认卡（`.sd-locked-confirm-card`）、视觉评分徽章、顶栏按钮与「撤销此次调整」胶囊——一律严格强制 **`backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;`** |
+| **单层模糊硬红线** | `.sd-assistant-thread` 内部全部子元素——包括用户气泡（`.sd-assistant-msg--user`）、助手气泡（`.sd-assistant-msg--assistant`）、**实时思考与执行轨迹（`.sd-assistant-trace`）及其全部子元素（`.sd-trace-toggle`、`.sd-trace-step`、`.sd-trace-thinking`、`.sd-trace-tool`、`.sd-trace-log`）**、工具步骤胶囊（`.sd-tool-chip`）、一键创意提案胶囊（`.sd-assistant-proposal-chip`）、锁定二次确认卡（`.sd-locked-confirm-card`）、视觉评分徽章、顶栏按钮与「撤销此次调整」胶囊——一律严格强制 **`backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;`**。<br>**强制零模糊选择器清单**（与 §1.6 规则 #3 保持 100% 同步）：<br>`.sd-assistant-thread :is(.sd-glass-pill, .sd-assistant-msg, .sd-assistant-trace, .sd-trace-toggle, .sd-trace-step, .sd-trace-thinking, .sd-trace-tool, .sd-trace-log, .sd-tool-chip, .sd-assistant-proposal-chip, .sd-locked-confirm-card, button)` |
 
 #### 5.5.3 紧凑顶栏规格（`.sd-assistant-header`）
 
@@ -713,17 +748,299 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **左侧标识区** | `SparklesIcon`（**`13×13px`**，`color: var(--sd-accent)`）+ 标题 **`AI 桌面助手`**（**`12px / 16px font-semibold --sd-text-primary`**，间距 `6px`）+ **可选焦点组件微标**（仅当当前会话锚定右键微调组件时显示：`🎯 <组件名>`，高 `20px`，`padding: 0 7px`，圆角 `9999px`，`max-width: 140px` 单行省略，`11px / 14px font-medium`，底色 `color-mix(in srgb, var(--sd-accent) 14%, transparent)`，描边 `0.5px solid color-mix(in srgb, var(--sd-accent) 32%, transparent)`，字色 `--sd-text-primary`） |
 | **右侧控制胶囊** | 横向并排两枚轻胶囊按钮（间距 `6px`），高 **`24px`**，`padding: 0 9px`，圆角 **`9999px`**，`11px / 14px font-medium`，`--sd-text-secondary`（Hover 转 `--sd-text-primary`），零 `backdrop-filter` 与零外投影：<br>· **「新对话」**：调用 `assistant.resetSession` 清空会话消息、撤销历史与待确认卡并收起面板；常态底 Dark `rgba(255,255,255,0.06)` / Light `rgba(15,23,42,0.045)`，描边 `0.5px`（Dark `rgba(255,255,255,0.12)` / Light `rgba(15,23,42,0.10)`），Hover 提亮至 Dark `0.12` / Light `0.09`，Active `scale(0.97)`；<br>· **「收起」**：仅折叠对话浮层面板并保留上下文会话，样式同「新对话」，支持点击或 `Esc` 快捷触发 |
 
-#### 5.5.4 消息气泡层次、4 态工具步骤轨迹胶囊、一键创意提案胶囊与底部操作栏
+#### 5.5.4 消息气泡层次、实时流式思考与执行轨迹、4 态工具胶囊、一键创意提案胶囊与底部操作栏
 
 消息滚动容器（`.sd-assistant-messages`）内边距 `10px 12px`，`display: flex; flex-direction: column; gap: 8px;`。所有气泡严守同心圆角 **`12px`**、无外投影与零 `backdrop-filter`：
 
 | 元素 | 对齐 / 尺寸 / 圆角 | Light 表面与描边 | Dark 表面与描边 | 排版与交互细节 |
 | :--- | :--- | :--- | :--- | :--- |
 | **用户气泡**<br>(`.sd-assistant-msg--user`) | 右对齐（`align-self: flex-end`）；**`max-width: 82%`**；内边距 `7px 11px`；圆角 **`12px`** | 底色 **`rgba(0, 98, 204, 0.12)`**；描边 `0.5px solid rgba(0, 98, 204, 0.28)` | 底色 **`rgba(64, 156, 255, 0.20)`**；描边 `0.5px solid rgba(64, 156, 255, 0.36)` | 正文 `13px / 19px font-normal --sd-text-primary`（极限反色壁纸对比度 Light 7.86:1 / Dark 6.30:1），`user-select: text; white-space: pre-wrap;` |
-| **助手气泡**<br>(`.sd-assistant-msg--assistant`) | 左对齐（`align-self: flex-start`）；**`max-width: 92%`**；内边距 `9px 11px`；圆角 **`12px`**；内部纵向间距 `7px` | 底色 **`rgba(15, 23, 42, 0.045)`**；描边 `0.5px solid rgba(15, 23, 42, 0.09)` | 底色 **`rgba(255, 255, 255, 0.06)`**；描边 `0.5px solid rgba(255, 255, 255, 0.12)` | 内含 5 段可选结构：① 工具步骤轨迹胶囊行；② 自然语言回复正文（**`13px / 19px --sd-text-primary`**，极限对比度 Light 8.30:1 / Dark 6.64:1，`user-select: text`）；③ 一键创意提案胶囊行（`.sd-assistant-proposals`，最多 3 枚）；④ 锁定组件二次确认卡（有 `pendingConfirmation` 时）；⑤ 底部操作栏 |
+| **助手气泡**<br>(`.sd-assistant-msg--assistant`) | 左对齐（`align-self: flex-start`）；**`max-width: 92%`**；内边距 `9px 11px`；圆角 **`12px`**；内部纵向间距 `7px` | 底色 **`rgba(15, 23, 42, 0.045)`**；描边 `0.5px solid rgba(15, 23, 42, 0.09)` | 底色 **`rgba(255, 255, 255, 0.06)`**；描边 `0.5px solid rgba(255, 255, 255, 0.12)` | 内含 5 段可选结构：① **实时流式思考与每一步执行轨迹（`.sd-assistant-trace`，当消息仅含 `toolCalls` 不含 `steps` 时平滑回退为 `.sd-tool-chip-row` 工具胶囊行）**；② 最终自然语言 / Markdown 回复正文（**`13px / 19px --sd-text-primary`**，极限对比度 Light 8.30:1 / Dark 6.64:1，`user-select: text`）；③ 一键创意提案胶囊行（`.sd-assistant-proposals`，最多 3 枚）；④ 锁定组件二次确认卡（有 `pendingConfirmation` 时）；⑤ 底部操作栏 |
 | **底部操作栏**<br>(`.sd-assistant-msg-footer`) | `width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding-top: 2px;`（左右均衡分布） | 同气泡内衬体系 | 同气泡内衬体系 | · **左侧 —「↩ 撤销此次调整」交互胶囊**（仅当 `canUndo == true` 时显示）：高 **`24px`**，`padding: 0 10px`，圆角 **`9999px`**，`11.5px / 15px font-medium --sd-text-primary`；Light 底 `rgba(15,23,42,0.06)` 描边 `0.5px solid rgba(15,23,42,0.14)`（Hover `0.11`）/ Dark 底 `rgba(255,255,255,0.09)` 描边 `0.5px solid rgba(255,255,255,0.18)`（Hover `0.15`）；点击调用 `assistant.undoTurn` 回滚该轮桌面变更并切为禁用微标「已撤销」防重复回滚；<br>· **右侧 — 可选视觉评分徽章**（`visualScore !== null`，无撤销按钮时通过 `margin-left: auto` 靠右锚定）：直接复用 `.sd-review-score-badge`（高 `18px`，圆角 `9999px`，`10.5px SF Mono font-semibold tabular-nums`：`>= 82` 翡翠绿，`< 82` 中性柔透） |
 
-**工具步骤轨迹胶囊行（`.sd-tool-chip-row` + `.sd-tool-chip`）精确规格**：
+**实时流式思考过程与每一步执行轨迹（`.sd-assistant-trace`，衔接 `ADR-0012`）精确规格**：
+为让用户在 AI 执行中与执行完成后均能清晰看到**模型的思考过程与每一步真实执行轨迹**（彻底取代单行静态占位文案，并在完成后持久保留可回溯），在助手气泡 `.sd-assistant-msg--assistant` 内部最上方、最终 Markdown 回复正文之前嵌入轻量同心时间轴模块 `.sd-assistant-trace`：
+
+1. **双态生命周期与默认展开策略**：
+   - **执行中 Live 态（`.sd-assistant-trace--live`）**：
+     - **默认展开**，随流式事件实时增量写入思考文本、步骤节点、工具明细与工具内部子步骤日志；
+     - **顶部状态行（`.sd-trace-toggle.sd-trace-toggle--live`）**：左侧 `6×6px` 脉冲强调色圆点（`--sd-accent`，`1400ms` 脉冲；`reducedMotion: true` 静态实心无脉冲）+ 标题 **`正在思考与执行 · 第 N 步`**（步数 `N` 强制 `SF Mono tabular-nums`）+ 右侧折叠指示箭头 **`▴` / `▾`**（原生 `<button type="button">` + `aria-expanded`，高 **`24px`**，圆角 **`8px`**，执行中亦允许用户手动折叠/重展）。
+   - **完成后 Settled 持久态（`.sd-assistant-trace--settled`）**：
+     - **持久保留完整思考过程与每一步执行轨迹，严禁执行完成后清空**；
+     - **顶部可点击折叠切换条（`.sd-trace-toggle`）**：原生 `<button type="button">` 语义 + **`aria-expanded="true|false"`** + `aria-controls`，高 **`24px`**，圆角 **`8px`**，`padding: 0 8px`，`gap: 6px`；左侧 `11×11px` 星光/步骤微标（默认 `--sd-accent`，含 `failed` 切 `--sd-danger`，含 `skipped_locked` 且无失败切 `--sd-warning`）+ 摘要文案 **`思考与执行过程 · N 步 · M 项操作 · X.Xs`**（`N`、`M`、`X.Xs` 数值强制 `SF Mono tabular-nums`）+ 右侧 **`▴`**（展开） / **`▾`**（收起）；
+     - **默认展开与空间保护策略**：
+       - **最新一条助手消息**若包含 `steps`（思考过程或执行步骤），完成后**默认保持展开**，轨迹主体容器（`.sd-trace-body`）强制 **`max-height: 180px; overflow-y: auto;`**（复用 `.sd-widget-scroll` 细隐形滚动条），**绝不挤爆外层 `.sd-assistant-thread` 最大高度 `min(44vh, 360px)`**，确保最终回复正文与上部 `>= 56vh` 桌面视野始终通透可见；
+       - **更早的历史轮次助手消息**默认收起为单行 `24px` `.sd-trace-toggle` 切换条，随时可单击重展回看完整思考与执行步骤；
+       - 若收起态轨迹中存在 **`skipped_locked`** 或 **`failed`** 警示操作，切换条微标切换对应警示色（琥珀 / 珊瑚红），并在切换条下方直接外显高可读警示项，确保涉锁与失败信息不被折叠遮蔽。
+   - **向后兼容回退规则**：当消息（旧数据或极简场景）**仅含 `toolCalls` 而不含 `steps`** 时，平滑回退至下方既有 `.sd-tool-chip-row` 工具胶囊行，且涉锁警示项 `skipped_locked` 与失败项 `failed` 始终高可读外显。
+
+2. **结构层级、Light / Dark 常态底色、`0.5px` 描边与排版精确参数表**：
+
+| 组件 / 类名 | 几何、布局与滚动约束 | Light 常态（底色 / `0.5px` 描边 / 文本） | Dark 常态（底色 / `0.5px` 描边 / 文本） | 排版、状态与对比度要点 |
+| :--- | :--- | :--- | :--- | :--- |
+| **轨迹容器外框**<br>(`.sd-assistant-trace`) | 圆角 **`10px`**（同心缩进于 `12px` 助手气泡）；`padding: 6px 8px; display: flex; flex-direction: column; gap: 6px;`；主体 `.sd-trace-body` 展开态 **`max-height: 180px; overflow-y: auto;`**（复用 `.sd-widget-scroll`） | 底 `rgba(34, 47, 78, 0.03)`<br>描边 `0.5px solid rgba(34, 47, 78, 0.09)` | 底 `rgba(242, 247, 255, 0.035)`<br>描边 `0.5px solid rgba(242, 247, 255, 0.10)` | Live 态描边可微提为 `color-mix(in srgb, var(--sd-accent) 30%, transparent)`；**零 `backdrop-filter`、零 `box-shadow`**；主文本常规对比度 Light **12.99:1** / Dark **11.85:1** |
+| **顶部折叠切换条**<br>(`.sd-trace-toggle`) | `button` + `aria-expanded`；高 **`24px`**，`width: 100%`，`padding: 0 8px`，圆角 **`8px`**，`display: flex; align-items: center; gap: 6px;` | 常态底 `rgba(34, 47, 78, 0.045)`（Hover `0.08`）<br>描边 `0.5px solid rgba(34, 47, 78, 0.10)`<br>字 `--sd-text-primary` | 常态底 `rgba(242, 247, 255, 0.055)`（Hover `0.10`）<br>描边 `0.5px solid rgba(242, 247, 255, 0.11)`<br>字 `--sd-text-primary` | `11.5px / 15px font-medium --sd-font-sans`，其中步数/操作数/耗时段强制 `--sd-font-mono tabular-nums`；Active `scale(0.99)`；`focus-visible` 为 `2px solid var(--sd-accent)` |
+| **步骤时间轴节点与步号徽标**<br>(`.sd-trace-step` · `.sd-trace-step-badge`) | 左侧垂直连接线宽 **`1px`**（贯通各步、末步止于徽标下缘）；步号徽标 `01`/`02` 尺寸 **`20×16px`**，圆角 **`5px`**；步骤间距 `gap: 8px`；单步头部横向分布：步号 + 标题摘要 + 4 态状态指示 + 右侧耗时 | 线 `rgba(34, 47, 78, 0.12)`<br>徽标底 `rgba(34, 47, 78, 0.065)` / 描边 `0.5px solid rgba(34, 47, 78, 0.12)`<br>标题 `--sd-text-primary` / 耗时 `--sd-text-secondary` | 线 `rgba(242, 247, 255, 0.14)`<br>徽标底 `rgba(242, 247, 255, 0.08)` / 描边 `0.5px solid rgba(242, 247, 255, 0.14)`<br>标题 `--sd-text-primary` / 耗时 `--sd-text-secondary` | 步号 **`10px / 14px font-semibold SF Mono tabular-nums`**（`01`、`02`）；步骤标题 `11.5px / 16px font-medium`；耗时 **`10.5px / 14px SF Mono tabular-nums`**（如 `2.4s`）；状态指示复用 4 态语义（运行脉冲 `--sd-accent` / 完成翡翠 `--sd-success` / 涉锁琥珀 `LockIcon --sd-warning` / 失败珊瑚 `--sd-danger`）；运行中徽标叠 `color-mix(in srgb, var(--sd-accent) 16%, transparent)` |
+| **思考过程浅底内衬块**<br>(`.sd-trace-thinking`) | 同心圆角 **`8px`**，`padding: 6px 8px`，**`max-height: 112px; overflow-y: auto;`**（复用 `.sd-widget-scroll`）；流式写入自动平滑滚底；末字符同行内联 `1.5×11px` `--sd-accent` 流式光标（`.sd-trace-cursor`，**仅在 Live 运行态的活跃末步显示**，非末步与 Settled 态不渲染） | 底 **`rgba(255, 255, 255, 0.46)`**<br>描边 `0.5px solid rgba(34, 47, 78, 0.09)`<br>字 `--sd-text-secondary` | 底 **`rgba(12, 15, 22, 0.34)`**<br>描边 `0.5px solid rgba(242, 247, 255, 0.10)`<br>字 `--sd-text-secondary` | **`11.5px / 17px font-normal --sd-text-secondary`**（`white-space: pre-wrap; word-break: break-word; user-select: text;`）；常规对比度 Light **5.11:1** / Dark **7.43:1**（Dark 最坏纯白壁纸仍 **4.83:1 ≥ 4.5:1**）；光标 `1000ms` 呼吸闪烁（`reducedMotion: true` 静态无闪烁） |
+| **工具执行明细行**<br>(`.sd-trace-tool`) | 紧凑行 `min-height: 22px; padding: 2px 7px; border-radius: 7px; gap: 5px;`；必带契约属性 **`data-tool-status`** 与 **`data-tool-name`**；`ToolStepGlyph` 同步保留 `10×10px` 壁纸 `ImageFileIcon`、Rust 插件 `TerminalIcon` 与换肤 `style_widget` `PaletteIcon` | 复用下方 4 态工具语义色板（Light 底/0.5px 描边/高对比字色） | 复用下方 4 态工具语义色板（Dark 底/0.5px 描边/高对比字色） | `11px / 15px`（动作名 `--sd-font-sans font-medium`，目标 ID / 数量 / 评分 `--sd-font-mono tabular-nums`）；**Live 态 `design_rust_plugin_widget` 运行中同步支持 Rust Forge 5 阶段文案与 `SF Mono tabular-nums` 实时计时器**（与 Ghost Forge Card / `.sd-tool-chip` 同频，`reducedMotion: true` 降频为 `1000ms`）；`skipped_locked` 与 `failed` 保持高亮警示态，全壁纸对比度 ≥ 4.79:1 |
+| **工具内部子步骤日志**<br>(`.sd-trace-log`) | 二级缩进 `margin-left: 8px; padding: 1px 0 1px 9px;`，左侧 `1px solid` 柔和缩进引导线（Light `rgba(34,47,78,0.12)` / Dark `rgba(242,247,255,0.14)`），无背景填充与无外框 | 字 **`var(--sd-text-tertiary, rgba(76, 86, 103, 0.86))`** | 字 **`var(--sd-text-tertiary, rgba(192, 200, 214, 0.78))`** | **`11px / 15px font-normal`**（如「正在生成沙箱代码…」「离屏视觉审校 `89/100`」，数值启用 `SF Mono tabular-nums`）；注：`--sd-text-tertiary` 为画布内部语义别名，**零改动 `theme-tokens.schema.json` 19 项契约**，常规对比度 Light **4.65:1** / Dark **5.79:1**（降透明实面同步升至 **6.48:1 / 9.57:1**） |
+
+```css
+/* 实时流式思考过程与每一步执行轨迹（严格零模糊、零投影，不挤爆 .sd-assistant-thread） */
+.sd-assistant-trace,
+.sd-trace-toggle,
+.sd-trace-step,
+.sd-trace-thinking,
+.sd-trace-tool,
+.sd-trace-log {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+.sd-assistant-trace {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(242, 247, 255, 0.035);
+  border: 0.5px solid rgba(242, 247, 255, 0.1);
+}
+
+[data-appearance="light"] .sd-assistant-trace {
+  background: rgba(34, 47, 78, 0.03);
+  border-color: rgba(34, 47, 78, 0.09);
+}
+
+.sd-assistant-trace--live {
+  border-color: color-mix(in srgb, var(--sd-accent) 30%, transparent);
+}
+
+.sd-trace-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: rgba(242, 247, 255, 0.055);
+  border: 0.5px solid rgba(242, 247, 255, 0.11);
+  color: var(--sd-text-primary);
+  font: 500 11.5px / 15px var(--sd-font-sans);
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 80ms ease-out;
+}
+
+.sd-trace-toggle:hover {
+  background: rgba(242, 247, 255, 0.1);
+}
+
+.sd-trace-toggle:active {
+  transform: scale(0.99);
+}
+
+.sd-trace-toggle:focus-visible {
+  outline: 2px solid var(--sd-accent);
+  outline-offset: 1px;
+}
+
+[data-appearance="light"] .sd-trace-toggle {
+  background: rgba(34, 47, 78, 0.045);
+  border-color: rgba(34, 47, 78, 0.1);
+}
+
+[data-appearance="light"] .sd-trace-toggle:hover {
+  background: rgba(34, 47, 78, 0.08);
+}
+
+.sd-trace-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 2px 2px 2px 0;
+}
+
+.sd-trace-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-left: 26px;
+}
+
+.sd-trace-step::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  bottom: -6px;
+  left: 9.5px;
+  width: 1px;
+  background: rgba(242, 247, 255, 0.14);
+}
+
+.sd-trace-step:last-child::before {
+  display: none;
+}
+
+[data-appearance="light"] .sd-trace-step::before {
+  background: rgba(34, 47, 78, 0.12);
+}
+
+.sd-trace-step-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 16px;
+  border-radius: 5px;
+  background: rgba(242, 247, 255, 0.08);
+  border: 0.5px solid rgba(242, 247, 255, 0.14);
+  color: var(--sd-text-primary);
+  font: 600 10px / 14px var(--sd-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-appearance="light"] .sd-trace-step-badge {
+  background: rgba(34, 47, 78, 0.065);
+  border-color: rgba(34, 47, 78, 0.12);
+}
+
+.sd-trace-thinking {
+  max-height: 112px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(12, 15, 22, 0.34);
+  border: 0.5px solid rgba(242, 247, 255, 0.1);
+  color: var(--sd-text-secondary);
+  font: 400 11.5px / 17px var(--sd-font-sans);
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+[data-appearance="light"] .sd-trace-thinking {
+  background: rgba(255, 255, 255, 0.46);
+  border-color: rgba(34, 47, 78, 0.09);
+}
+
+.sd-trace-cursor {
+  display: inline-block;
+  width: 1.5px;
+  height: 11px;
+  margin-left: 2px;
+  vertical-align: -1.5px;
+  border-radius: 1px;
+  background: var(--sd-accent);
+  animation: sd-trace-cursor-blink 1000ms ease-in-out infinite;
+}
+
+@keyframes sd-trace-cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+.sd-trace-tool {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  font: 500 11px / 15px var(--sd-font-sans);
+}
+
+.sd-trace-log {
+  margin-left: 8px;
+  padding: 1px 0 1px 9px;
+  border-left: 1px solid rgba(242, 247, 255, 0.14);
+  color: var(--sd-text-tertiary, rgba(192, 200, 214, 0.78));
+  font: 400 11px / 15px var(--sd-font-sans);
+}
+
+[data-appearance="light"] .sd-trace-log {
+  border-left-color: rgba(34, 47, 78, 0.12);
+  color: var(--sd-text-tertiary, rgba(76, 86, 103, 0.86));
+}
+
+/* 无障碍降透明：100% 不透明高对比实面（>= 6:1） */
+[data-reduced-transparency="true"] .sd-assistant-trace {
+  background: #1e2128;
+  border: 1px solid rgba(242, 247, 255, 0.18);
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-assistant-trace {
+  background: #edf0f4;
+  border-color: rgba(34, 47, 78, 0.16);
+}
+
+[data-reduced-transparency="true"] .sd-trace-toggle {
+  background: #30333a;
+  border: 1px solid rgba(242, 247, 255, 0.2);
+  color: #f1f4fa;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-trace-toggle {
+  background: #e6ebf2;
+  border-color: rgba(34, 47, 78, 0.18);
+  color: #171a21;
+}
+
+[data-reduced-transparency="true"] .sd-trace-step-badge {
+  background: #30333a;
+  border: 1px solid rgba(242, 247, 255, 0.2);
+  color: #f1f4fa;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-trace-step-badge {
+  background: #dce3ee;
+  border-color: rgba(34, 47, 78, 0.18);
+  color: #171a21;
+}
+
+[data-reduced-transparency="true"] .sd-trace-thinking {
+  background: #1b1d22;
+  border: 1px solid rgba(242, 247, 255, 0.18);
+  color: #c0c8d6;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-trace-thinking {
+  background: #ffffff;
+  border-color: rgba(34, 47, 78, 0.16);
+  color: #4c5667;
+}
+
+[data-reduced-transparency="true"] .sd-trace-log {
+  border-left-color: rgba(242, 247, 255, 0.24);
+  color: #c0c8d6;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-trace-log {
+  border-left-color: rgba(34, 47, 78, 0.24);
+  color: #4c5667;
+}
+
+/* 无障碍减弱动效：静态零位移、零脉冲、零光标闪烁 */
+[data-reduced-motion="true"] .sd-trace-toggle,
+[data-reduced-motion="true"] .sd-trace-cursor {
+  animation: none;
+  transform: none;
+  transition: opacity 120ms linear, background-color 120ms linear, border-color 120ms linear;
+}
+
+[data-reduced-motion="true"] .sd-trace-cursor {
+  opacity: 0.72;
+}
+```
+
+**兼容回退工具胶囊行（`.sd-tool-chip-row` + `.sd-tool-chip`，及 4 态共享语义色板）精确规格**：
 - 容器布局：`display: flex; flex-wrap: wrap; align-items: center; gap: 5px;`；
 - 单枚胶囊尺寸：高 **`20px`**，`padding: 0 8px`，圆角 **`9999px`**，内部 `gap: 5px`，**`11px / 14px`**（动作标签使用 `--sd-font-sans font-medium`，目标 ID / 组件数 / 格数 / 评分等技术数据使用 `--sd-font-mono tabular-nums`），严禁 `backdrop-filter` 与 `box-shadow`；
 - **壁纸工具专属图标保留（`ToolStepGlyph` / `ImageFileIcon`）**：完整保留 `main` 的壁纸生成替换工具（`generate_and_apply_wallpaper`）图标规范——在该工具胶囊的状态指示符与动作标签之间渲染 `10×10px` 线性相框图标（`ToolStepGlyph` 渲染 `ImageFileIcon`，零独立底框与模糊），其余工具维持原有状态圆点或琥珀锁标视觉；
@@ -872,12 +1189,15 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **对话浮层面板（`.sd-assistant-thread`）** | `#FCFCFD`（`rgb(252,252,253)`）/ `rgba(34,47,78,0.16)` / `#171A21`（**16.98:1**），关闭原生透明 | `#23262D`（`rgb(35,38,45)`）/ `rgba(242,247,255,0.20)` / `#F1F4FA`（**13.75:1**），关闭原生透明 |
 | **用户气泡** | `#E2EFFF`（`selection`）/ `rgba(0,91,198,0.30)` / `#171A21`（**15.10:1**） | `#1C426D`（`selection`）/ `rgba(128,190,255,0.40)` / `#F1F4FA`（**9.55:1**） |
 | **助手气泡** | `#F3F5F8`（`soft`）/ `rgba(34,47,78,0.14)` / `#171A21`（**15.94:1**） | `#25282E`（`paper`）/ `rgba(242,247,255,0.16)` / `#F1F4FA`（**13.41:1**） |
+| **思考与执行轨迹外框（`.sd-assistant-trace`）** | `#EDF0F4`（`field`）/ `rgba(34,47,78,0.16)` / 主文 `#171A21`（**15.23:1**）· 次文与 `.sd-trace-log` `#4C5667`（**6.48:1**） | `#1E2128` / `rgba(242,247,255,0.18)` / 主文 `#F1F4FA`（**14.62:1**）· 次文与 `.sd-trace-log` `#C0C8D6`（**9.57:1**） |
+| **轨迹折叠切换条（`.sd-trace-toggle`）与步号徽标（`.sd-trace-step-badge`）** | 切换条 `#E6EBF2` / `rgba(34,47,78,0.18)` / `#171A21`（**14.53:1**；Hover `#DCE3EE`）；步号徽标 `#DCE3EE` / `#171A21`（**13.49:1**）；时间轴连接线 `rgba(34,47,78,0.24)` | 切换条 `#30333A`（`field`）/ `rgba(242,247,255,0.20)` / `#F1F4FA`（**11.48:1**；Hover `#383C45`）；步号徽标 `#30333A` / `#F1F4FA`（**11.48:1**）；时间轴连接线 `rgba(242,247,255,0.24)` |
+| **思考过程浅底块（`.sd-trace-thinking`）** | `#FFFFFF`（`paper`）/ `rgba(34,47,78,0.16)` / `#4C5667`（**7.41:1**） | `#1B1D22`（`panel`）/ `rgba(242,247,255,0.18)` / `#C0C8D6`（**10.02:1**） |
 | **锁定组件二次确认卡（`.sd-locked-confirm-card`）** | `#FCEFD6` / `rgba(147,80,0,0.42)` / 标题 `#7A3E00`（**7.33:1**）· 正文 `#171A21`（**15.12:1**） | `#3A2E1B` / `rgba(255,196,119,0.46)` / 标题 `#FFC477`（**9.08:1**）· 正文 `#F1F4FA`（**12.60:1**） |
 | **确认主钮 / 次钮与撤销/顶栏轻胶囊** | 主钮 `#935000` + `#FFFFFF`（**6.20:1**）；次钮与轻胶囊 `#EDF0F4` + `#171A21`（**15.23:1**） | 主钮 `#FFC477` + `#171A21`（**10.85:1**）；次钮与轻胶囊 `#30333A` + `#F1F4FA`（**11.35:1**） |
 | **一键创意提案胶囊（`.sd-assistant-proposal-chip`）** | `#E2EFFF` / `rgba(0,91,198,0.34)` / `#004EA9`（**7.36:1**；Hover `#C3DDFF` · `#004EA9` **6.00:1**） | `#1C426D` / `rgba(128,190,255,0.44)` / `#B4DAFF`（**6.82:1**；Hover `#2362A5` · `#E6F3FF` **6.20:1**） |
-| **4 态工具步骤胶囊（`.sd-tool-chip`）** | 见 §5.5.4 表末列实面色组（**8.45–9.02:1**） | 见 §5.5.4 表末列实面色组（**10.51–11.30:1**） |
+| **4 态工具明细行（`.sd-trace-tool`）与工具胶囊（`.sd-tool-chip`）** | 见 §5.5.4 表末列实面色组（**8.45–9.02:1**） | 见 §5.5.4 表末列实面色组（**10.51–11.30:1**） |
 
-- **`reducedMotion: true`**：取消对话面板展开/收起弹簧缩放与纵向位移（改 `120ms linear` 纯 `opacity` 淡入淡出，`transform: none`）；取消消息气泡、一键创意提案胶囊（`.sd-assistant-proposal-chip`）与确认卡的入场位移及按压缩放、取消 `running` 工具胶囊脉冲动画（改静态实心强调色圆点）；消息滚底改用瞬时定位。
+- **`reducedMotion: true`**：取消对话面板展开/收起弹簧缩放与纵向位移（改 `120ms linear` 纯 `opacity` 淡入淡出，`transform: none`）；取消消息气泡、一键创意提案胶囊（`.sd-assistant-proposal-chip`）、轨迹折叠切换条（`.sd-trace-toggle`）与确认卡的入场位移及按压缩放；取消 Live 态状态圆点脉冲、`.sd-trace-cursor` 思考流式光标闪烁（切为 `opacity: 0.72` 静态常显）及 `running` 工具胶囊脉冲动画（改静态实心强调色圆点）；思考块 `.sd-trace-thinking` 与消息区 `.sd-assistant-messages` 自动滚底均切为瞬时定位（`behavior: "auto"`）。
 
 #### 5.5.8 Web 蓝宝石渐变主按钮与 Rust 插件门禁卡视觉统一（`OhMyMac` `MacButtonStyle` 映射）
 
@@ -1553,14 +1873,14 @@ QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心
 10. **[编辑模式三胶囊主次层次与蓝宝石主钮达标]** 进入编辑模式后无全屏黑幕；卡片呈现柔和强调轮廓；左上角出现未被裁切的 `24×24px` 锁定/解锁圆标（锁定态实心强调色）；右下角出现贴合 `22px` 弧度的精致圆弧缩放手柄（`28×28px` 热区）；顶部居中 `top: 16px` 并排显示高度 `34px` 的「AI 美化布局」「完成」「抽屉 (N)」三胶囊（间距 `8px`，统一启用顶层胶囊磨砂遮蔽层 `background-color` `alpha = 0.76` + `blur(28px)`），主次清晰：左「AI 美化布局」叠克制靛紫微光边缘、中「完成」（`.sd-edit-done-pill--primary`）升级为 `OhMyMac` 蓝宝石垂直渐变主胶囊（`background-image` 叠 `#0064D9` / `#0066DE` + `0.75px white@0.28` 内边 + 纯白对勾与 `font-semibold` 文案，保持底层 `alpha = 0.76` 契约）、右「抽屉 (N)」保持轻量化次级胶囊；拖拽/缩放时仅显示 `22px` 圆角吸附虚框；退出编辑态后所有编辑控件瞬间归零恢复纯净桌面。
 11. **[排版截断与等宽防抖]** Git 变更数、端口号、文件体积、美学评分与时间戳均渲染为 `SF Mono` + `tabular-nums`，数值位数变动时相邻元素零水平跳动；超长文本严格单行省略或限行截断，不撑破卡片边界。
 12. **[沙箱微组件 Bento 与 11 项交互原语注入、壳清洗与单标题去重]** 沙箱 `iframe` 自动消费 19 项 `--sd-*` Token（`theme-tokens.schema.json` 100% 向后兼容零字段新增）、8 个 Bento 展示类（`.sd-bento-grid` / `.sd-bento-tile` / `.sd-hero-value` / `.sd-sub-label` / `.sd-accent-pill` / `.sd-status-dot` / `.sd-progress-track` / `.sd-progress-fill`）及 11 个交互与排版原语类（`.sd-btn` / `.sd-btn-primary` / `.sd-icon-btn` / `.sd-input` / `.sd-segmented` / `.sd-segmented-btn` / `.sd-segmented-btn--active` / `.sd-row` / `.sd-badge` / `.sd-divider` / `.sd-empty`）；全部 19 项沙箱类在计算样式中一律强制 `backdrop-filter: none; -webkit-backdrop-filter: none;`，严禁外加厚重纯色网页框，Dark / Light / `reducedTransparency: true` / `reducedMotion: true` 四态切换零滞后，常规对比度 ≥ 4.5:1、降透实面 ≥ 6:1，按钮与输入框具备清晰 `focus-visible` 环且 `.sd-input` 保持 `caret-color: var(--sd-accent)`；强制剥离冗余 `<!DOCTYPE>/<html>/<body>` 嵌套，禁止双重留白；当沙箱 HTML 内部自带标题/头部元素时宿主层自动隐藏外层重复 `eyebrow` 顶标，未自带标题时仍保留标准 `eyebrow`。
-13. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为对齐 `OhMyMacTheme` 的 100% 不透明微染实面（Subtle Light `#F3F5F8` / Dark `#1B1D22`，Regular 与对话面板 Light `#FCFCFD` [`rgb(252, 252, 253)`] / Dark `#23262D` [`rgb(35, 38, 45)`]，Floating Pill Light `#FFFFFF` / Dark `#25282E`，含内衬气泡、一键创意提案胶囊、确认卡、Rust 插件门禁卡与沙箱 11 项交互原语实面）且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时关闭一切缩放变换（含提案胶囊与沙箱按钮/行按压缩放）、端口呼吸、审校与对话工具脉冲、对话面板弹簧缩放及 AI 扫光动画，仅保留柔和边框与透明度变化；全 DOM 巡检确认任意玻璃卡片与对话面板内部子元素（含英雄内衬、行卡、微胶囊、Bento 瓷砖、沙箱 11 项交互原语、Rust 插件门禁按钮、消息气泡、`.sd-tool-chip`、`.sd-assistant-proposal-chip`、`.sd-locked-confirm-card` 及嵌套 `.sd-glass-pill`）零嵌套 `backdrop-filter`。
+13. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为对齐 `OhMyMacTheme` 的 100% 不透明微染实面（Subtle Light `#F3F5F8` / Dark `#1B1D22`，Regular 与对话面板 Light `#FCFCFD` [`rgb(252, 252, 253)`] / Dark `#23262D` [`rgb(35, 38, 45)`]，Floating Pill Light `#FFFFFF` / Dark `#25282E`，含内衬气泡、实时思考与执行轨迹 `.sd-assistant-trace` 及其切换条/思考块/步号徽标/子日志、一键创意提案胶囊、确认卡、Rust 插件门禁卡与沙箱 11 项交互原语实面）且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时关闭一切缩放变换（含轨迹切换条、提案胶囊与沙箱按钮/行按压缩放）、端口呼吸、审校与对话工具脉冲、Live 态状态圆点脉冲、思考流式光标闪烁（静态无闪烁）、对话面板弹簧缩放及 AI 扫光动画，仅保留柔和边框与透明度变化及瞬时滚底；全 DOM 巡检确认任意玻璃卡片与对话面板内部子元素（含英雄内衬、行卡、微胶囊、Bento 瓷砖、沙箱 11 项交互原语、Rust 插件门禁按钮、消息气泡、`.sd-assistant-trace`、`.sd-trace-toggle`、`.sd-trace-step`、`.sd-trace-thinking`、`.sd-trace-tool`、`.sd-trace-log`、`.sd-tool-chip`、`.sd-assistant-proposal-chip`、`.sd-locked-confirm-card` 及嵌套 `.sd-glass-pill`）零嵌套 `backdrop-filter`。
 14. **[4-4-4 黄金 Bento 构图与反锯齿对齐]** 默认 12×8 布局总占位严格 `<= 36` 格（`<= 38%` 覆盖率），左轨 `w-project-pods (0,0,4×3)` + `w-context-brief (0,3,4×2)` 齐平 `col 0..3`，右轨 `w-dev-ports (8,0,4×2)` + 双联方砖 `w-inbox-dock (8,2,2×2)` & `w-quick-note (10,2,2×2)` 齐平 `col 8..11`，彻底无 `col 8→9→10` 锯齿错位、无 1 格孤缝，中央焦点区 `col 4..7 × row 2..5` 保持 100% 净空。
 15. **[五大组件与通用积木反单调富质感达标]** 在 `1440×900` 最小基准屏下核验：① `project_pods` 具备顶栏状态胶囊、首条 Spotlight 英雄卡（`30×30` 渐变蓝徽标 + `14px` 粗体 + 热度微条）与次级行且底部无大块空洞；② `dev_ports` 具备在线计数呼吸胶囊（柔和 `3200ms` 周期、峰值透明度 `0.35`）、大号等宽 `:5173`、柔和行卡、8 档框架差异化彩色微标签及复制地址 `1000ms` 翡翠绿对勾微确认；③ `context_brief` 具备来源微光胶囊、左侧 `2.5px` 渐变流光竖条（AI 聚焦更新时触发单次星云微光扫过，`reducedMotion: true` 禁用）、摘要下方紧凑上下文元信息行（`SF Mono tabular-nums` 更新时间与主线数微标）衔接底部常驻 2 列 Bento 主线芯片，消除 `4×2` 中段断层；④ `inbox_dock` 具备数量微标、`26×26` 分类彩色渐变徽标与两行信息，在 `2×2` 窄宽下零裁切、悬浮顺畅显示操作浮囊，且复制路径具备 `1000ms` 翡翠绿对勾微确认；⑤ `quick_note` 采用全出血去套框设计（豁免外层 `14px` 宿主内边距 `p-0`），`32px` 高暖金渐变顶带（`.sd-note-header-band`，水平内边距 `14px`，编辑模式下左侧适当留白避让左上角 `24px` 锁圆标）与暖色内衬正文区直接贴合外层 `22px` 圆角边缘，外层 `.sd-glass-card::before` 置 `z-index: 2` 确保 1px 镜面高光边不被全出血顶带遮盖，一键复制微钮触发 `1000ms` 翡翠绿对勾确认；⑥ `blocks` 具备 AI 靛蓝微染、图标标题、`metric` 柔光瓷砖、`progress` 流光进度条与 `horizontal` 等宽 Bento 网格。
 16. **[五维 100 分美学评审门禁]** 确定性评分器（`LayoutAestheticEvaluator`）与多模态 `Vision Critic` 严格按 `25 / 20 / 20 / 20 / 15` 权重计算总分；默认 4-4-4 布局得分 `>= 90`；任何 `< 82` 分或命中 P0 缺陷的候选方案必须自动进入精修循环（最多 2 轮）且绝不侵犯已锁定锚点。
 17. **[HUD / 编辑态分阶段审校反馈]** 触发生成或点击「AI 美化布局」后，顶层状态胶囊清晰依次展示「构思版式 → 离屏渲染可视化审校 → （如触发）评分与自动精修 → 验证通过评分提示」四阶段节点、确定性进度条与 `SF Mono tabular-nums` 评分微胶囊，终态停留 `2400ms` 后平滑淡出。
-18. **[悬浮对话助手面板磨砂遮蔽、原生热区与空间视野]** `.sd-assistant-thread` 严格锚定于 `SmartPromptBar` 正上方 `10px` 居中，同宽 `max-width: 680px`、`max-height: min(44vh, 360px)` 且内部独立纵向滚动，桌面视口上方始终保留 ≥ 56% 净空视野让用户实时观察组件重排；启用 Web Frosted Occlusion Shield（Light `rgba(252,252,253,0.78)` / Dark `rgba(27,29,34,0.78)`，`backdrop-filter: blur(28px) saturate(185%)`，外圆角 `22px`，`text-shadow: none`），DOM 节点准确挂载 `data-hit-region="true"`、`data-hit-id="sd-assistant-thread"`、`data-corner-radius="22"`、`data-glass-style="regular"`；全面板内部所有气泡、`.sd-tool-chip`、`.sd-assistant-proposal-chip`、`.sd-locked-confirm-card` 与按钮计算样式均满足 `backdrop-filter: none` 与 `box-shadow: none`。
-19. **[对话消息层次、4 态工具步骤轨迹轻量化、一键创意提案胶囊、壁纸工具图标、撤销与锁定二次确认卡]** 紧凑顶栏含 `SparklesIcon 13px` + `AI 桌面助手`（`12px semibold`）+ 可选焦点微标及右侧 `24px` 高「新对话」「收起」胶囊；用户气泡右对齐（`max-width: 82%`，圆角 `12px`，强调色低透底 Light `0.12` / Dark `0.20`），助手气泡左对齐（`max-width: 92%`，圆角 `12px`，中性柔透底 Light `0.045` / Dark `0.06`，正文 `13px / 19px`）；`.sd-tool-chip` 高 `20px`、`11px SF Pro + SF Mono` 准确区分 `running`（脉冲强调点）、`completed`（翡翠绿）、`skipped_locked`（琥珀锁标）、`failed`（珊瑚红）4 态并完整保留 `data-tool-status` 属性与全壁纸对比度 ≥ 4.5:1，同时保留 `main` 的壁纸生成替换工具图标（`ToolStepGlyph` 渲染 `10×10px` `ImageFileIcon`）；其中 `running` 态实时展开、完成后 `>= 2` 条 `completed` 步骤默认收束为 `20px` 高可展开/收起轻胶囊（如 `✓ 已完成 N 步 ▾`，展开后完整展示含壁纸图标在内的步骤明细），`skipped_locked` 与 `failed` 警示胶囊始终直接外显；**助手气泡内一键创意提案胶囊容器 `.sd-assistant-proposals`（`flex-wrap: wrap; gap: 6px; margin-top: 8px;`）最多呈现 `3` 枚 `.sd-assistant-proposal-chip`（全圆角 `9999px`、高 `24px`、`padding: 0 10px`、`11.5px font-medium`、前置 `11×11px` sparkles 或 `+` 图标、强调色微透底 + `0.5px` 强调色描边、Hover 轻提亮），且一律强制 `backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;`，支持 `reducedTransparency` 实面降级（Light `#E2EFFF`/`#004EA9`、Dark `#1C426D`/`#B4DAFF`，对比度 ≥ 6.8:1）与 `reducedMotion` 零位移零缩放退化**；消息底栏 `.sd-assistant-msg-footer` 采用左右分布（`justify-content: space-between`），左放 `24px` 高「↩ 撤销此次调整」胶囊、右放美学评分徽章；存在 `pendingConfirmation` 时展示圆角 `10px` 暖琥珀 `.sd-locked-confirm-card`（Light `rgba(255,159,10,0.10)` / Dark `rgba(255,159,10,0.14)`，描边 `0.5px solid rgba(255,159,10,0.34)`），内含锁图标、涉锁组件名列表与对比度 ≥ 4.5:1 的「确认一并处理」「保持锁定」双胶囊按钮。
-20. **[创造导向 SmartPromptBar、上下文感知动态建议芯片、`Esc` 分层退出与对话无障碍降级]** `SmartPromptBar` 默认态展示以创造为核心导向的占位文案 **`告诉我你的需求：定制实用小组件、搭一套工作台，或调整桌面布局…`**，上方展示由桌面实时信号、工具链与现有组件空缺动态推导的恰好 **4 枚 `.sd-prompt-suggestion-chip`**（保持紧凑单行/换行胶囊尺寸 `height: 24px; padding: 3px 10px; border-radius: 9999px; 11.5px font-medium; max-width: 180px` 单行省略，与既有顶层胶囊磨砂遮蔽光学规范 `blur(28px) saturate(185%)`、`alpha = 0.76`、`text-shadow: none` 100% 一致），右键微调保留 `🎯 <组件名>` 锚定胶囊；`Esc` 严格按「菜单 → 抽屉 → 收起对话面板 → 取消微调锚定 → 退出编辑态 → 退出 HUD」分层退出，绝不误清空会话；`reducedTransparency: true` 下对话面板切为 Light `#FCFCFD`（`rgb(252, 252, 253)`）/ Dark `#23262D`（`rgb(35, 38, 45)`）实面且气泡、一键创意提案胶囊、确认卡与工具胶囊实面对比度全员 **≥ 6:1**、零 `backdrop-filter`（`tests/visual/constants.ts` 同步更新）；`reducedMotion: true` 下取消面板展开弹簧缩放、气泡与提案胶囊位移/按压缩放及 `running` 工具胶囊脉冲，仅保留 `120ms linear` 纯透明度淡入淡出。
+18. **[悬浮对话助手面板磨砂遮蔽、原生热区与空间视野]** `.sd-assistant-thread` 严格锚定于 `SmartPromptBar` 正上方 `10px` 居中，同宽 `max-width: 680px`、`max-height: min(44vh, 360px)` 且内部独立纵向滚动，桌面视口上方始终保留 ≥ 56% 净空视野让用户实时观察组件重排；启用 Web Frosted Occlusion Shield（Light `rgba(252,252,253,0.78)` / Dark `rgba(27,29,34,0.78)`，`backdrop-filter: blur(28px) saturate(185%)`，外圆角 `22px`，`text-shadow: none`），DOM 节点准确挂载 `data-hit-region="true"`、`data-hit-id="sd-assistant-thread"`、`data-corner-radius="22"`、`data-glass-style="regular"`；全面板内部所有气泡、`.sd-assistant-trace`、`.sd-trace-toggle`、`.sd-trace-step`、`.sd-trace-thinking`、`.sd-trace-tool`、`.sd-trace-log`、`.sd-tool-chip`、`.sd-assistant-proposal-chip`、`.sd-locked-confirm-card` 与按钮计算样式均满足 `backdrop-filter: none` 与 `box-shadow: none`。
+19. **[对话消息层次、实时流式思考与执行轨迹、4 态工具步骤、一键创意提案胶囊、壁纸工具图标、撤销与锁定二次确认卡]** 紧凑顶栏含 `SparklesIcon 13px` + `AI 桌面助手`（`12px semibold`）+ 可选焦点微标及右侧 `24px` 高「新对话」「收起」胶囊；用户气泡右对齐（`max-width: 82%`，圆角 `12px`，强调色低透底 Light `0.12` / Dark `0.20`），助手气泡左对齐（`max-width: 92%`，圆角 `12px`，中性柔透底 Light `0.045` / Dark `0.06`，正文 `13px / 19px`）；**助手气泡内最终 Markdown 正文上方嵌入实时流式思考与执行轨迹 `.sd-assistant-trace`（衔接 `ADR-0012`，圆角 `10px`，严格零 `backdrop-filter` 与零 `box-shadow`）：执行中 `.sd-assistant-trace--live` 默认展开并展示脉冲状态点 + `正在思考与执行 · 第 N 步` + 左侧 `1px` 低透时间轴连接线 + `SF Mono tabular-nums` 两位数步号 `01`/`02` + 4 态状态指示 + 等宽耗时 + `8px` 圆角浅底思考区 `.sd-trace-thinking`（`11.5px / 17px --sd-text-secondary`，`max-height: 112px` 轻滚自动滚底 + 仅在运行中末步显示的流式光标 `.sd-trace-cursor`）+ 紧凑工具行 `.sd-trace-tool`（复用 4 态语义色、`ToolStepGlyph` 与 `data-tool-status`/`data-tool-name` 契约属性，且 Live 态 `design_rust_plugin_widget` 运行中同步呈现 Rust Forge 5 阶段文案与等宽计时器）+ 二级缩进子步骤日志 `.sd-trace-log`（`11px / 15px`）；完成后 `.sd-assistant-trace--settled` 持久保留轨迹不清空，顶部呈现 `24px` 高 `button[aria-expanded]` 折叠切换条 `.sd-trace-toggle`（`思考与执行过程 · N 步 · M 项操作 · X.Xs` + `▴`/`▾`），最新助手消息含 `steps` 时默认展开且 `.sd-trace-body` 封顶 `max-height: 180px` 内部轻滚绝不挤爆 `.sd-assistant-thread`，更早历史轮次默认收起可单击重展；仅含 `toolCalls` 不含 `steps` 时平滑回退至既有 `.sd-tool-chip-row`**（`running` 实时展开、`>= 2` 条 `completed` 默认收束为 `20px` 高可展开胶囊、`skipped_locked` 与 `failed` 警示项始终高可读外显且完整保留 `data-tool-status` 与壁纸 `ImageFileIcon`）；**助手气泡内一键创意提案胶囊容器 `.sd-assistant-proposals`（`flex-wrap: wrap; gap: 6px; margin-top: 8px;`）最多呈现 `3` 枚 `.sd-assistant-proposal-chip`（全圆角 `9999px`、高 `24px`、`padding: 0 10px`、`11.5px font-medium`、前置 `11×11px` sparkles 或 `+` 图标、强调色微透底 + `0.5px` 强调色描边、Hover 轻提亮），且一律强制 `backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;`，支持 `reducedTransparency` 实面降级（Light `#E2EFFF`/`#004EA9`、Dark `#1C426D`/`#B4DAFF`，对比度 ≥ 6.8:1）与 `reducedMotion` 零位移零缩放退化**；消息底栏 `.sd-assistant-msg-footer` 采用左右分布（`justify-content: space-between`），左放 `24px` 高「↩ 撤销此次调整」胶囊、右放美学评分徽章；存在 `pendingConfirmation` 时展示圆角 `10px` 暖琥珀 `.sd-locked-confirm-card`（Light `rgba(255,159,10,0.10)` / Dark `rgba(255,159,10,0.14)`，描边 `0.5px solid rgba(255,159,10,0.34)`），内含锁图标、涉锁组件名列表与对比度 ≥ 4.5:1 的「确认一并处理」「保持锁定」双胶囊按钮。
+20. **[创造导向 SmartPromptBar、上下文感知动态建议芯片、`Esc` 分层退出与对话无障碍降级]** `SmartPromptBar` 默认态展示以创造为核心导向的占位文案 **`告诉我你的需求：定制实用小组件、搭一套工作台，或调整桌面布局…`**，上方展示由桌面实时信号、工具链与现有组件空缺动态推导的恰好 **4 枚 `.sd-prompt-suggestion-chip`**（保持紧凑单行/换行胶囊尺寸 `height: 24px; padding: 3px 10px; border-radius: 9999px; 11.5px font-medium; max-width: 180px` 单行省略，与既有顶层胶囊磨砂遮蔽光学规范 `blur(28px) saturate(185%)`、`alpha = 0.76`、`text-shadow: none` 100% 一致），右键微调保留 `🎯 <组件名>` 锚定胶囊；`Esc` 严格按「菜单 → 抽屉 → 收起对话面板 → 取消微调锚定 → 退出编辑态 → 退出 HUD」分层退出，绝不误清空会话；`reducedTransparency: true` 下对话面板切为 Light `#FCFCFD`（`rgb(252, 252, 253)`）/ Dark `#23262D`（`rgb(35, 38, 45)`）实面且气泡、实时思考与执行轨迹（`.sd-assistant-trace` Light `#EDF0F4` / Dark `#1E2128`、`.sd-trace-thinking` Light `#FFFFFF` / Dark `#1B1D22`、`.sd-trace-toggle` Light `#E6EBF2` / Dark `#30333A`）、一键创意提案胶囊、确认卡与工具胶囊实面对比度全员 **≥ 6:1**、零 `backdrop-filter`（`tests/visual/constants.ts` 同步更新）；`reducedMotion: true` 下取消面板展开弹簧缩放、气泡与提案胶囊及轨迹切换条位移/按压缩放、Live 状态点脉冲、思考光标闪烁（静态常显）及 `running` 工具脉冲，仅保留 `120ms linear` 纯透明度淡入淡出与瞬时滚底。
 21. **[Cursor-Reactive Specular Rim 与 `mock` 态极轻光学质感]** 悬停 `.sd-glass-card` 时通过 rAF 更新 `--sd-ptr-x / --sd-ptr-y` 并标注 `data-pointer-active="true"`，在 1px `::before` 镜面遮罩层叠加克制局部径向高光（`radial-gradient(220px circle at ...)`），`native` 与 `mock` 双模式通用且绝不破坏 `native` 桌面底层卡片零 Web 底色/模糊/阴影红线；`reducedMotion: true` 或 `reducedTransparency: true` 时全面禁用。仅在 `mock` 且 `reducedTransparency: false` 下叠加内联 SVG 微噪点（`fill-opacity <= 0.03`）及带 `tintColor` 的 Subtle 卡片外投影微色环境辉（常态 `color-mix(in srgb, var(--sd-widget-tint) 10%, transparent)`、悬停柔和加强）；`native` 态与 `reducedTransparency: true` 严格不生效。
 22. **[Spotlight 无框融合 Smart Prompt Bar 焦点可辨性与零嵌套模糊]** `.sd-prompt-input` 失焦常态透明背景、透明 `1px` 边框与零阴影，直融外层 Floating Pill；聚焦时呈现极轻强调色柔井、细腻强调色微边框（`color-mix(in srgb, var(--sd-accent) 34%, transparent)`）与柔和 `inset` 内焦点微光，外层 `.sd-prompt-bar:focus-within` 升级为精致 `1.5px` 细光环 + 柔和强调光晕；DOM 计算样式核验 `.sd-prompt-input` 始终 `backdrop-filter: none`，且聚焦/失焦的 `borderColor` 与 `boxShadow` 明显不同、清晰可辨。
 23. **[P2 活桌面错峰入场、统一复制确认与平滑进度缓动]** 仅 `data-render-surface="mock"` 模式下，桌面小组件初次入场按网格坐标应用 `min((x + y) * 24ms, 240ms)` 阶梯延迟；**`data-render-surface="native"` 真机模式与 `reducedMotion: true` 均严格禁用卡片入场错峰延迟（固定 `0ms`）**，杜绝原生 `NSGlassEffectView` 0ms 现身而文字晚 240ms 淡入的空玻璃闪帧；`dev_ports`（复制地址）、`inbox_dock`（复制路径）与 `quick_note`（复制便签）统一具备 `1000ms` 翡翠绿对勾微确认反馈；`.sd-heat-fill` 与 `.sd-block-progress-fill` 启用 `360ms cubic-bezier(0.22, 1, 0.36, 1)` 宽度缓动（`reducedMotion: true` 禁用）；`dev_ports` 端口呼吸点周期为 `3200ms`、峰值透明度 `0.35`（`reducedMotion: true` 停用呼吸）。
@@ -2096,7 +2416,7 @@ export interface WidgetAppearance {
    - ③ **`静态审计`**（`CrossContractVerifier` + 词法 `RustCodeAuditor` 0ms 体检）
    - ④ **`编译中 (04.2s)` / `自动修复 1/2`**（右侧常驻 `SF Mono tabular-nums` **实时秒表计时**，每 `100ms` 刷新；`reducedMotion: true` 改 `1000ms` 刷新；若命中编译错误触发锁 HTML 仅修 Rust，状态自动切换 `自动修复 1/2`）
    - ⑤ **`生成液态玻璃界面`**（离屏 `samplePayload` 实景视觉审校与精修）
-2. **多端文案同频**：`PromptStatusPill` 与对话面板 `.sd-tool-chip` 实时镜像当前阶段名称与秒表耗时，任一阶段失败立即平滑转化为可诊断错误态。
+2. **多端文案同频**：`PromptStatusPill`、对话面板 Live 态 `.sd-trace-tool` 与回退态 `.sd-tool-chip` 实时镜像当前阶段名称与 `SF Mono tabular-nums` 等宽秒表耗时，任一阶段失败立即平滑转化为可诊断错误态。
 
 #### 11.2.2 授权门禁升级 — 「先看长相，透明授权」
 

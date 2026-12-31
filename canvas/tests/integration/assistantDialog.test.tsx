@@ -21,6 +21,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../src/App";
 import { CANVAS_CONSTANTS } from "../../src/constants";
 import { BRIDGE_INTEGRATION_CONSTANTS, ASSISTANT_DIALOG_TEST_CONSTANTS as C } from "./constants";
+import { TRACE_INTEGRATION_CONSTANTS as TC } from "./traceConstants";
 
 /** 记录测试期间发往原生 Bridge 的单次 RPC 调用。 */
 interface RecordedCall {
@@ -120,6 +121,12 @@ describe("Conversational AssistantThreadPanel integration", () => {
       expect(confirmCard).not.toBeNull();
       expect(confirmCard?.textContent).toContain(C.LOCKED_PROJECT_TITLE);
       expect(confirmCard?.textContent).toContain(C.LOCKED_NOTE_TITLE);
+      const cleanupTraces = thread.querySelectorAll(TC.SETTLED_TRACE_SELECTOR);
+      expect(cleanupTraces.length).toBeGreaterThanOrEqual(2);
+      const latestCleanupToggle = cleanupTraces[
+        cleanupTraces.length - 1
+      ]?.querySelector<HTMLButtonElement>(TC.TOGGLE_BTN_SELECTOR);
+      expect(latestCleanupToggle?.getAttribute("aria-expanded")).toBe("true");
 
       fireEvent.click(
         within(thread).getByRole("button", {
@@ -331,20 +338,25 @@ describe("Conversational AssistantThreadPanel integration", () => {
       await waitFor(() => {
         expect(document.documentElement.dataset.wallpaperTone).toBe(C.WALLPAPER_TONE_REPLACED);
       });
-      const summaryBtn = thread.querySelector<HTMLButtonElement>(C.COMPLETED_SUMMARY_BTN_SELECTOR);
-      expect(summaryBtn).not.toBeNull();
-      expect(summaryBtn?.getAttribute("aria-expanded")).toBe("false");
-      expect(thread.querySelector(C.WALLPAPER_TOOL_SELECTOR)).toBeNull();
-      if (summaryBtn !== null) {
-        fireEvent.click(summaryBtn);
-        expect(summaryBtn.getAttribute("aria-expanded")).toBe("true");
-      }
+      const settledTrace = thread.querySelector(TC.SETTLED_TRACE_SELECTOR);
+      expect(settledTrace).not.toBeNull();
+      const traceToggle = settledTrace?.querySelector<HTMLButtonElement>(TC.TOGGLE_BTN_SELECTOR);
+      expect(traceToggle).not.toBeNull();
+      expect(traceToggle?.getAttribute("aria-expanded")).toBe("true");
       const wallpaperChip = thread.querySelector(C.WALLPAPER_TOOL_SELECTOR);
       expect(wallpaperChip).not.toBeNull();
       expect(wallpaperChip?.textContent).toContain(
         ASSISTANT_TOOL_LABELS.generate_and_apply_wallpaper,
       );
       expect(thread.querySelector(C.WALLPAPER_GLYPH_SVG_SELECTOR)).not.toBeNull();
+      if (traceToggle !== null && traceToggle !== undefined) {
+        fireEvent.click(traceToggle);
+        expect(traceToggle.getAttribute("aria-expanded")).toBe("false");
+        expect(thread.querySelector(C.WALLPAPER_TOOL_SELECTOR)).toBeNull();
+        fireEvent.click(traceToggle);
+        expect(traceToggle.getAttribute("aria-expanded")).toBe("true");
+        expect(thread.querySelector(C.WALLPAPER_TOOL_SELECTOR)).not.toBeNull();
+      }
 
       const undoBtn = within(thread).getByRole("button", {
         name: ASSISTANT_THREAD_CONSTANTS.UNDO_ARIA_LABEL,

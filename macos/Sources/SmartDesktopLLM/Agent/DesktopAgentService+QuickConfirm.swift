@@ -45,79 +45,88 @@ extension DesktopAgentService {
         onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
     ) async -> AgentStepBatchOutcome {
         var outcome = AgentStepBatchOutcome()
+        let logCollector = AgentStepLogCollector()
         for call in calls {
             let output = await runSingleToolWithProgress(
                 call: call,
                 stepIndex: stepIndex,
                 params: params,
                 context: &state.context,
+                logCollector: logCollector,
                 onProgress: onProgress,
                 onSnapshotChanged: onSnapshotChanged
             )
             recordToolOutput(output, into: &state, stepOutcome: &outcome)
             if let breakerReply = updateCircuitBreaker(output: output, call: call, state: &state) {
                 outcome.circuitBreakerReply = breakerReply
+                outcome.stepLogs = logCollector.snapshot()
                 return outcome
             }
         }
+        outcome.stepLogs = logCollector.snapshot()
         return outcome
     }
 
-    /// 推送运行中进度、执行单条原子工具、推送终态进度并在快照变化时实时回调画布刷新。
+    /// 推送运行中进度、执行单条原子工具、收集去重子步骤日志并在快照变化时实时回调画布刷新。
     func runSingleToolWithProgress(
         call: AgentPlannedToolCall,
         stepIndex: Int,
         params: AssistantSendMessageParams,
         context: inout AgentTurnExecutionContext,
+        logCollector: AgentStepLogCollector? = nil,
         onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void,
         onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
     ) async -> AgentToolExecutionOutput {
-        let runningMsg = LLMConstants.agentToolRunningMessageMap[call.tool.rawValue] ?? call.tool.rawValue
-        await emitProgress(
-            AssistantProgressPayload(
-                sessionId: params.sessionId,
-                turnId: context.turnId,
-                phase: .toolRunning,
-                stepIndex: stepIndex,
-                tool: call.tool,
-                callId: call.callId,
-                message: runningMsg
-            ),
-            onProgress: onProgress
-        )
         let sessionId = params.sessionId
         let turnId = context.turnId
+        let runningMsg = LLMConstants.agentToolRunningMessageMap[call.tool.rawValue] ?? call.tool.rawValue
+        await emitToolProgress(
+            sessionId: sessionId, turnId: turnId, phase: .toolRunning,
+            stepIndex: stepIndex, call: call, message: runningMsg, onProgress: onProgress
+        )
         let output = await toolExecutor.execute(call: call, context: &context) { message in
-            let bounded = String(message.prefix(CoreConstants.assistantMaxProgressMessageLength))
-            await self.emitProgress(
-                AssistantProgressPayload(
-                    sessionId: sessionId,
-                    turnId: turnId,
-                    phase: .toolRunning,
-                    stepIndex: stepIndex,
-                    tool: call.tool,
-                    callId: call.callId,
-                    message: bounded
-                ),
-                onProgress: onProgress
+            let recorded = logCollector?.record(message)
+                ?? String(message.prefix(CoreConstants.assistantMaxProgressMessageLength))
+            guard !recorded.isEmpty else {
+                return
+            }
+            await self.emitToolProgress(
+                sessionId: sessionId, turnId: turnId, phase: .toolRunning,
+                stepIndex: stepIndex, call: call, message: recorded, onProgress: onProgress
             )
         }
         if let mutated = output.mutatedSnapshot {
             await notifySnapshotChanged(mutated, onSnapshotChanged: onSnapshotChanged)
         }
+        await emitToolProgress(
+            sessionId: sessionId, turnId: turnId, phase: progressPhase(for: output.summary.status),
+            stepIndex: stepIndex, call: call, message: output.summary.summary, onProgress: onProgress
+        )
+        return output
+    }
+
+    /// 构造单条工具级进度负载并投递至主线程进度回调。
+    private func emitToolProgress(
+        sessionId: String,
+        turnId: String,
+        phase: AssistantProgressPhase,
+        stepIndex: Int,
+        call: AgentPlannedToolCall,
+        message: String,
+        onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void
+    ) async {
         await emitProgress(
             AssistantProgressPayload(
-                sessionId: params.sessionId,
-                turnId: context.turnId,
-                phase: progressPhase(for: output.summary.status),
+                sessionId: sessionId,
+                turnId: turnId,
+                phase: phase,
                 stepIndex: stepIndex,
                 tool: call.tool,
                 callId: call.callId,
-                message: output.summary.summary
+                message: message
             ),
             onProgress: onProgress
         )
-        return output
     }
 
     /// 判断本步是否满足单步批量快路径收敛条件从而省去额外终结大模型调用。
@@ -128,7 +137,7 @@ extension DesktopAgentService {
         decision.finishAfterTools && !outcome.hadFailure && !outcome.hadSkippedLocked && !outcome.hasCapturedImage
     }
 
-    /// 执行显式二次确认快路径构造的单条原子工具调用并完成轮次收敛。
+    /// 执行显式二次确认快路径构造的单条原子工具调用、记录步进轨迹并完成轮次收敛。
     private func executeQuickConfirmCall(
         call: AgentPlannedToolCall,
         turnId: String,
@@ -137,40 +146,32 @@ extension DesktopAgentService {
         onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void,
         onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
     ) async -> AssistantSendMessageResult {
+        let stepStartMs = clock.nowTimestampMs()
         await emitProgress(
             AssistantProgressPayload(
-                sessionId: params.sessionId,
-                turnId: turnId,
-                phase: .thinking,
-                stepIndex: 0,
-                message: LLMConstants.agentProgressConfirmQuick
+                sessionId: params.sessionId, turnId: turnId, phase: .thinking,
+                stepIndex: 0, message: LLMConstants.agentProgressConfirmQuick
             ),
             onProgress: onProgress
         )
         let context = AgentTurnExecutionContext(
-            sessionId: params.sessionId,
-            turnId: turnId,
-            userMessage: params.message,
-            lockedGuard: lockedGuard
+            sessionId: params.sessionId, turnId: turnId, userMessage: params.message, lockedGuard: lockedGuard
         )
         var state = AgentLoopState(context: context)
+        let logCollector = AgentStepLogCollector()
         let output = await runSingleToolWithProgress(
-            call: call,
-            stepIndex: 0,
-            params: params,
-            context: &state.context,
-            onProgress: onProgress,
-            onSnapshotChanged: onSnapshotChanged
+            call: call, stepIndex: 0, params: params, context: &state.context,
+            logCollector: logCollector, onProgress: onProgress, onSnapshotChanged: onSnapshotChanged
         )
         state.toolSummaries.append(output.summary)
         state.latestVisualScore = output.visualScore
         state.latestPendingAction = output.pendingLockedAction
+        appendExecutionStep(
+            stepIndex: 0, title: LLMConstants.agentQuickConfirmStepTitle, thinking: nil,
+            toolCalls: [output.summary], logs: logCollector.snapshot(), stepStartMs: stepStartMs, into: &state
+        )
         return await finalizeTurn(
-            params: params,
-            reply: output.summary.summary,
-            stepIndex: 0,
-            state: state,
-            onProgress: onProgress
+            params: params, reply: output.summary.summary, stepIndex: 0, state: state, onProgress: onProgress
         )
     }
 
@@ -181,6 +182,7 @@ extension DesktopAgentService {
         stepOutcome: inout AgentStepBatchOutcome
     ) {
         state.toolSummaries.append(output.summary)
+        stepOutcome.stepToolCalls.append(output.summary)
         state.observations.append(output.observationForModel)
         if let score = output.visualScore {
             state.latestVisualScore = score

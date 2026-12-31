@@ -55,6 +55,9 @@ public enum CoreConstants {
     public static let defaultProcessTimeoutSeconds: TimeInterval = 5.0 // 外部系统二进制执行默认超时秒数
     public static let processKillGraceSeconds: TimeInterval = 2.0 // 子进程超时发送 SIGTERM 后的强杀宽限秒数
     public static let processTimedOutExitCode: Int32 = -1 // 子进程超时被终止时的合成退出码
+    public static let processStreamReadChunkBytes: Int = 4096 // 流式读取子进程标准输出管道的单次增量块字节数
+    public static let processNewlineByte: UInt8 = 0x0A // 流式行切分使用的 LF 换行符字节值
+    public static let processCarriageReturnByte: UInt8 = 0x0D // 流式行切分剥离行尾使用的 CR 回车符字节值
     public static let millisecondsPerDay: Int64 = 86_400_000 // 单日对应的毫秒时间跨度
     public static let activityRetentionDays: Int = 14 // 活动事件表默认滚动保留天数
     public static let defaultActivityFetchLimit: Int = 200 // 查询近期活动事件默认返回条数上限

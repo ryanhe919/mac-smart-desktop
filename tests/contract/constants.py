@@ -128,6 +128,17 @@ EXPECTED_ASSISTANT_TOOLS: frozenset[str] = frozenset({
     "style_widget",
 })  # 对话式桌面 Agent 必须闭合的全部 16 个正交原子工具枚举集合
 
+EXPECTED_ASSISTANT_PROGRESS_PHASES: frozenset[str] = frozenset({
+    "thinking",
+    "thinking_delta",
+    "tool_running",
+    "tool_done",
+    "tool_skipped",
+    "tool_error",
+    "ready",
+    "error",
+})  # 对话助手实时进度事件必须闭合的全部 8 个阶段枚举集合
+
 EXPECTED_BRIDGE_ERROR_CODES: frozenset[str] = frozenset({
     "INVALID_PARAMS",
     "UNKNOWN_METHOD",
@@ -184,10 +195,31 @@ DEF_WIDGET_UPDATE_STATE_RESULT: str = "WidgetUpdateStateResult"  # 更新组件�
 DEF_SIGNAL_REFRESH_PARAMS: str = "SignalRefreshParams"  # 手动刷新信号请求参数定义名称
 DEF_SIGNAL_REFRESH_RESULT: str = "SignalRefreshResult"  # 手动刷新信号响应定义名称
 DEF_ACTION_INVOKE_PARAMS: str = "ActionInvokeParams"  # 触发安全动作请求参数定义名称
-DEF_ASSISTANT_TOOL_NAME: str = "AssistantToolName"  # 对话助手十五个原子工具单一真源枚举定义名称
+DEF_ASSISTANT_TOOL_NAME: str = "AssistantToolName"  # 对话助手十六个原子工具单一真源枚举定义名称
+DEF_ASSISTANT_PROGRESS_PHASE: str = "AssistantProgressPhase"  # 对话助手八个实时进度阶段枚举定义名称
 DEF_ASSISTANT_TOOL_CALL_SUMMARY: str = "AssistantToolCallSummary"  # 对话助手工具调用摘要定义名称
+DEF_ASSISTANT_EXECUTION_STEP: str = "AssistantExecutionStep"  # 对话助手单步思考与执行轨迹定义名称
+LOCAL_ASSISTANT_TOOL_CALL_SUMMARY_REF: str = "#/$defs/AssistantToolCallSummary"  # 步骤工具调用数组引用摘要结构的本地指针
+LOCAL_ASSISTANT_EXECUTION_STEP_REF: str = "#/$defs/AssistantExecutionStep"  # 对话结果 steps 数组引用步进轨迹结构的本地指针
 DEF_ASSISTANT_SUGGESTED_ACTION: str = "AssistantSuggestedAction"  # 对话助手气泡内一键创意提案动作定义名称
 LOCAL_ASSISTANT_SUGGESTED_ACTION_REF: str = "#/$defs/AssistantSuggestedAction"  # AssistantSendMessageResult.suggestions 引用提案结构的本地指针
+ASSISTANT_THINKING_DELTA_PHASE: str = "thinking_delta"  # 对话助手流式思考增量阶段枚举值
+ASSISTANT_THINKING_MAX_LEN: int = 4000  # 思考过程片段与单步思考文本最大字符数
+ASSISTANT_STEPS_MAX_ITEMS: int = 20  # 单轮对话结果允许返回的最大步进轨迹条数
+ASSISTANT_STEP_MAX_INDEX: int = 20  # 步进轨迹与进度负载允许的最大步骤序号
+ASSISTANT_STEP_MAX_LOGS: int = 20  # 单步长耗时工具允许记录的最大子步骤日志条数
+ASSISTANT_STEP_MAX_DURATION_MS: int = 600_000  # 单步执行耗时允许的最大毫秒数
+ASSISTANT_THINKING_MIN_SAMPLE: str = "思"  # 单字符合法思考文本正例样本
+ASSISTANT_THINKING_MAX_SAMPLE: str = "想" * 4000  # 4000 字符边界合法思考文本正例样本
+NEGATIVE_THINKING_OVER_MAX: str = "超" * 4001  # 4001 字符越界非法思考文本负例样本
+ASSISTANT_STEP_TITLE_SAMPLE: str = "审视桌面并生成时间胶囊小组件"  # 合法执行步骤标题样本
+ASSISTANT_STEP_THINKING_SAMPLE: str = "先检查现有网格空位，再按 Liquid Glass 规范构建沙箱。"  # 合法执行步骤思考文本样本
+ASSISTANT_STEP_LOG_SAMPLE: str = "第 1 轮离屏审校 89 分，达标准入"  # 合法工具子步骤日志样本
+ASSISTANT_STEP_DURATION_SAMPLE_MS: int = 1_450  # 合法单步执行耗时毫秒数样本
+NEGATIVE_STEP_OVER_MAX_INDEX: int = 21  # 超出 0..20 上界的非法步骤序号负例
+NEGATIVE_STEP_OVER_MAX_DURATION_MS: int = 600_001  # 超出 0..600000 上界的非法单步耗时毫秒负例
+NEGATIVE_STEP_OVER_MAX_ITEMS: int = 21  # 超出 20 步上限的非法 steps 数组长度负例
+NEGATIVE_STEP_OVER_MAX_LOGS: int = 21  # 超出 20 条上限的非法 logs 数组长度负例
 ASSISTANT_MEMORY_TOOL_NAME: str = "save_user_preference"  # 对话助手第十五号脱敏偏好记忆工具名称
 SUGGESTION_MAX_ITEMS: int = 3  # 对话回复气泡允许返回的最大一键创意提案数量
 SUGGESTION_LABEL_MAX_LEN: int = 40  # 单条创意提案胶囊标题最大字符数

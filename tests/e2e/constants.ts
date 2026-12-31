@@ -158,6 +158,11 @@ export const E2E_CONSTANTS = {
   ASSISTANT_AFTER_UNLOCKED_CLEANUP_COUNT: 3, // 收纳未锁定项后保留时钟与两锁定项的总数
   ASSISTANT_ONLY_CLOCK_COUNT: 1, // 确认一并收纳锁定项后仅保留模拟时钟的总数
   ASSISTANT_WALLPAPER_PROMPT: "帮我换一张深色液态玻璃风格壁纸替换当前桌面背景", // E2E 触发对话壁纸生成替换的指令
+  ASSISTANT_TRACE_SETTLED_SELECTOR: '.sd-assistant-trace[data-trace-mode="settled"]', // 完成后持久保留的思考与执行轨迹容器选择器
+  ASSISTANT_TRACE_TOGGLE_SELECTOR: "button.sd-trace-toggle", // 轨迹折叠切换条按钮选择器
+  ASSISTANT_TRACE_THINKING_SELECTOR: ".sd-trace-thinking", // 轨迹内思考过程文本区块选择器
+  ASSISTANT_TRACE_STEP_SELECTOR: ".sd-trace-step", // 轨迹时间轴单步节点选择器
+  ASSISTANT_TRACE_LOG_SELECTOR: ".sd-trace-log", // 轨迹时间轴工具子步骤日志选择器
   ASSISTANT_TOOL_SUMMARY_SELECTOR: 'button[data-tool-summary="completed"]', // 多步已完成工具步骤收束摘要按钮选择器
   ASSISTANT_CAPTURE_DESKTOP_CHIP_SELECTOR: 'li[data-tool-name="capture_desktop_snapshot"]', // 整桌美学检视工具胶囊选择器
   ASSISTANT_WALLPAPER_CHIP_SELECTOR: 'li[data-tool-name="generate_and_apply_wallpaper"]', // 生成并替换壁纸工具胶囊选择器

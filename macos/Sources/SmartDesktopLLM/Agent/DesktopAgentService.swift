@@ -240,7 +240,7 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         )
     }
 
-    /// 执行单步模型决策、批量工具调用与熔断及快路径判定，收敛时返回最终对话结果。
+    /// 执行单步模型决策、记录步进轨迹、批量工具调用与熔断及快路径判定，收敛时返回最终对话结果。
     private func runSingleReActStep(
         stepIndex: Int,
         params: AssistantSendMessageParams,
@@ -249,17 +249,23 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void,
         onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
     ) async throws -> AssistantSendMessageResult? {
-        let decision = try await requestStepDecision(
+        let stepStartMs = clock.nowTimestampMs()
+        let stepResult = try await requestStepDecision(
             stepIndex: stepIndex,
             params: params,
             previousPending: previousPending,
             state: &state,
             onProgress: onProgress
         )
+        let decision = stepResult.decision
         if !decision.suggestions.isEmpty {
             state.latestSuggestions = decision.suggestions
         }
         if decision.toolCalls.isEmpty {
+            appendExecutionStep(
+                stepIndex: stepIndex, title: stepResult.title, thinking: stepResult.thinking,
+                toolCalls: [], logs: [], stepStartMs: stepStartMs, into: &state
+            )
             let reply = decision.finalReply ?? LLMConstants.agentFallbackReplyDone
             return await finalizeTurn(
                 params: params, reply: reply, stepIndex: stepIndex, state: state, onProgress: onProgress
@@ -272,6 +278,10 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             state: &state,
             onProgress: onProgress,
             onSnapshotChanged: onSnapshotChanged
+        )
+        appendExecutionStep(
+            stepIndex: stepIndex, title: stepResult.title, thinking: stepResult.thinking,
+            toolCalls: outcome.stepToolCalls, logs: outcome.stepLogs, stepStartMs: stepStartMs, into: &state
         )
         guard let finalReply = resolveStepCompletionReply(decision: decision, outcome: outcome, state: state) else {
             return nil
@@ -296,52 +306,69 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         return decision.finalReply ?? buildFallbackSummaryReply(state.toolSummaries)
     }
 
-    /// 推送思考进度、调用四通道模型获取本步决策并立即清空上一轮瞬时截图附件。
+    /// 推送思考进度、流式调用四通道模型获取本步决策、异常时排空思考流并融合脱敏思考与标题。
     private func requestStepDecision(
         stepIndex: Int,
         params: AssistantSendMessageParams,
         previousPending: PendingLockedAction?,
         state: inout AgentLoopState,
         onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void
-    ) async throws -> AgentStepDecision {
-        let thinkingText = stepIndex == 0
-            ? LLMConstants.agentProgressThinking
-            : String(format: LLMConstants.agentProgressNextStepFormat, stepIndex + 1)
-        await emitProgress(
-            AssistantProgressPayload(
-                sessionId: params.sessionId,
-                turnId: state.context.turnId,
-                phase: .thinking,
-                stepIndex: stepIndex,
-                message: thinkingText
-            ),
+    ) async throws -> AgentStepDecisionResult {
+        await emitStepThinkingStart(
+            stepIndex: stepIndex,
+            sessionId: params.sessionId,
+            turnId: state.context.turnId,
             onProgress: onProgress
         )
-        let snapshot = await loadSnapshot()
-        let history = await sessionStore.history(for: params.sessionId)
-        let userMemories = await loadUserMemories()
-        let autoReplaceWallpaper = await autoReplaceWallpaperEnabled()
-        let workContext = await workContextProvider()
-        let attachments = state.nextStepAttachments
-        state.nextStepAttachments = []
-        let request = promptBuilder.buildStepRequest(
-            snapshot: snapshot,
-            params: params,
-            history: history,
-            previousPending: previousPending,
-            lockedGuard: state.context.lockedGuard,
-            stepObservations: state.observations,
+        let request = await buildStepRequest(
             stepIndex: stepIndex,
-            attachments: attachments,
-            autoReplaceWallpaper: autoReplaceWallpaper,
-            workContextDescription: workContext,
-            userMemories: userMemories
+            params: params,
+            previousPending: previousPending,
+            state: &state
         )
-        let gatewayDeadlineMs = await gateway.resolvedDeadlineMs(
-            from: state.context.turnDeadlineMs,
-            localClock: clock
+        let redactor = PrivacyRedactor()
+        let coordinator = AgentThinkingStreamCoordinator(
+            sessionId: params.sessionId,
+            turnId: state.context.turnId,
+            stepIndex: stepIndex,
+            redactor: redactor,
+            clock: clock,
+            onProgress: onProgress
         )
-        let response = try await gateway.complete(request, deadlineMs: gatewayDeadlineMs)
-        return try stepCodec.decodeDecision(from: response.content)
+        let gatewayDeadlineMs = await gateway.resolvedDeadlineMs(from: state.context.turnDeadlineMs, localClock: clock)
+        let (response, decision, streamed) = try await runDecisionStreamingCall(
+            request: request,
+            deadlineMs: gatewayDeadlineMs,
+            coordinator: coordinator
+        )
+        return await finalizeStepDecisionThinking(
+            decision: decision,
+            streamed: streamed,
+            responseThinking: response.thinking,
+            stepIndex: stepIndex,
+            params: params,
+            turnId: state.context.turnId,
+            redactor: redactor,
+            onProgress: onProgress
+        )
+    }
+
+    /// 执行单步流式模型请求与决策解码，发生任意错误时先排空取消思考流再重抛。
+    private func runDecisionStreamingCall(
+        request: LLMRequest,
+        deadlineMs: Int64?,
+        coordinator: AgentThinkingStreamCoordinator
+    ) async throws -> (LLMResponse, AgentStepDecision, AgentStreamedThinkingResult) {
+        do {
+            let response = try await gateway.complete(request, deadlineMs: deadlineMs) { event in
+                coordinator.handle(event)
+            }
+            let decision = try stepCodec.decodeDecision(from: response.content)
+            let streamed = await coordinator.finishAndCollect()
+            return (response, decision, streamed)
+        } catch {
+            await coordinator.cancelAndDrain()
+            throw error
+        }
     }
 }

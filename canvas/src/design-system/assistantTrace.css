@@ -1,0 +1,368 @@
+/* 定义对话助手实时流式思考过程与每一步执行轨迹的时间轴、Light/Dark 与无障碍降级样式。 */
+
+.sd-assistant-trace,
+.sd-trace-toggle,
+.sd-trace-step,
+.sd-trace-thinking,
+.sd-trace-tool,
+.sd-trace-log {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+.sd-assistant-trace {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(242, 247, 255, 0.035);
+  border: 0.5px solid rgba(242, 247, 255, 0.1);
+}
+
+[data-appearance="light"] .sd-assistant-trace {
+  background: rgba(34, 47, 78, 0.03);
+  border-color: rgba(34, 47, 78, 0.09);
+}
+
+.sd-assistant-trace--live {
+  border-color: color-mix(in srgb, var(--sd-accent) 30%, transparent);
+}
+
+.sd-trace-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: rgba(242, 247, 255, 0.055);
+  border: 0.5px solid rgba(242, 247, 255, 0.11);
+  color: var(--sd-text-primary);
+  font: 500 11.5px / 15px var(--sd-font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 80ms ease-out;
+}
+
+.sd-trace-toggle:hover {
+  background: rgba(242, 247, 255, 0.1);
+}
+
+.sd-trace-toggle:active {
+  transform: scale(0.99);
+}
+
+.sd-trace-toggle:focus-visible {
+  outline: 2px solid var(--sd-accent);
+  outline-offset: 1px;
+}
+
+[data-appearance="light"] .sd-trace-toggle {
+  background: rgba(34, 47, 78, 0.045);
+  border-color: rgba(34, 47, 78, 0.1);
+}
+
+[data-appearance="light"] .sd-trace-toggle:hover {
+  background: rgba(34, 47, 78, 0.08);
+}
+
+.sd-trace-toggle-icon {
+  color: var(--sd-accent);
+}
+
+.sd-trace-toggle-icon--warning {
+  color: var(--sd-warning);
+}
+
+.sd-trace-toggle-icon--failed {
+  color: var(--sd-danger);
+}
+
+.sd-trace-toggle-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.sd-trace-toggle-caret {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--sd-text-secondary);
+}
+
+.sd-trace-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 2px 2px 2px 0;
+}
+
+.sd-trace-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-left: 26px;
+}
+
+.sd-trace-step::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  bottom: -6px;
+  left: 9.5px;
+  width: 1px;
+  background: rgba(242, 247, 255, 0.14);
+}
+
+.sd-trace-step:last-child::before {
+  display: none;
+}
+
+[data-appearance="light"] .sd-trace-step::before {
+  background: rgba(34, 47, 78, 0.12);
+}
+
+.sd-trace-step-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 16px;
+  border-radius: 5px;
+  background: rgba(242, 247, 255, 0.08);
+  border: 0.5px solid rgba(242, 247, 255, 0.14);
+  color: var(--sd-text-primary);
+  font: 600 10px / 14px var(--sd-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-trace-step-badge--running {
+  background: color-mix(in srgb, var(--sd-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--sd-accent) 34%, transparent);
+}
+
+[data-appearance="light"] .sd-trace-step-badge {
+  background: rgba(34, 47, 78, 0.065);
+  border-color: rgba(34, 47, 78, 0.12);
+}
+
+[data-appearance="light"] .sd-trace-step-badge--running {
+  background: color-mix(in srgb, var(--sd-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--sd-accent) 30%, transparent);
+}
+
+.sd-trace-step-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 16px;
+}
+
+.sd-trace-step-title {
+  min-width: 0;
+  color: var(--sd-text-primary);
+  font: 500 11.5px / 16px var(--sd-font-sans);
+}
+
+.sd-trace-step-meta {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+}
+
+.sd-trace-step-duration {
+  color: var(--sd-text-secondary);
+  font-size: 10.5px;
+  line-height: 14px;
+}
+
+.sd-trace-thinking {
+  max-height: 112px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(12, 15, 22, 0.34);
+  border: 0.5px solid rgba(242, 247, 255, 0.1);
+  color: var(--sd-text-secondary);
+  font: 400 11.5px / 17px var(--sd-font-sans);
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+[data-appearance="light"] .sd-trace-thinking {
+  background: rgba(255, 255, 255, 0.46);
+  border-color: rgba(34, 47, 78, 0.09);
+}
+
+.sd-trace-cursor {
+  display: inline-block;
+  width: 1.5px;
+  height: 11px;
+  margin-left: 2px;
+  vertical-align: -1.5px;
+  border-radius: 1px;
+  background: var(--sd-accent);
+  animation: sd-trace-cursor-blink 1000ms ease-in-out infinite;
+}
+
+@keyframes sd-trace-cursor-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.sd-trace-tools,
+.sd-trace-logs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sd-trace-tool {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 7px;
+  font: 500 11px / 15px var(--sd-font-sans);
+}
+
+.sd-trace-log {
+  margin-left: 8px;
+  padding: 1px 0 1px 9px;
+  border-left: 1px solid rgba(242, 247, 255, 0.14);
+  color: var(--sd-text-tertiary, rgba(192, 200, 214, 0.78));
+  font: 400 11px / 15px var(--sd-font-sans);
+  word-break: break-word;
+}
+
+[data-appearance="light"] .sd-trace-log {
+  border-left-color: rgba(34, 47, 78, 0.12);
+  color: var(--sd-text-tertiary, rgba(76, 86, 103, 0.86));
+}
+
+[data-reduced-transparency="true"] .sd-assistant-trace {
+  background: #1e2128;
+  border: 1px solid rgba(242, 247, 255, 0.18);
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-assistant-trace {
+  background: #edf0f4;
+  border-color: rgba(34, 47, 78, 0.16);
+}
+
+[data-reduced-transparency="true"] .sd-trace-toggle {
+  background: #30333a;
+  border: 1px solid rgba(242, 247, 255, 0.2);
+  color: #f1f4fa;
+}
+
+[data-reduced-transparency="true"] .sd-trace-toggle:hover {
+  background: #383c45;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-trace-toggle {
+  background: #e6ebf2;
+  border-color: rgba(34, 47, 78, 0.18);
+  color: #171a21;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-trace-toggle:hover {
+  background: #dce3ee;
+}
+
+[data-reduced-transparency="true"] .sd-trace-step::before {
+  background: rgba(242, 247, 255, 0.24);
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-trace-step::before {
+  background: rgba(34, 47, 78, 0.24);
+}
+
+[data-reduced-transparency="true"] .sd-trace-step-badge {
+  background: #30333a;
+  border: 1px solid rgba(242, 247, 255, 0.2);
+  color: #f1f4fa;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-trace-step-badge {
+  background: #dce3ee;
+  border-color: rgba(34, 47, 78, 0.18);
+  color: #171a21;
+}
+
+[data-reduced-transparency="true"] .sd-trace-thinking {
+  background: #1b1d22;
+  border: 1px solid rgba(242, 247, 255, 0.18);
+  color: #c0c8d6;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-trace-thinking {
+  background: #ffffff;
+  border-color: rgba(34, 47, 78, 0.16);
+  color: #4c5667;
+}
+
+[data-reduced-transparency="true"] .sd-trace-log {
+  border-left-color: rgba(242, 247, 255, 0.24);
+  color: #c0c8d6;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-trace-log {
+  border-left-color: rgba(34, 47, 78, 0.24);
+  color: #4c5667;
+}
+
+[data-reduced-motion="true"] .sd-trace-toggle,
+[data-reduced-motion="true"] .sd-trace-cursor {
+  animation: none;
+  transform: none;
+  transition: opacity 120ms linear, background-color 120ms linear, border-color 120ms linear;
+}
+
+[data-reduced-motion="true"] .sd-trace-toggle:active {
+  transform: none;
+}
+
+[data-reduced-motion="true"] .sd-trace-cursor {
+  opacity: 0.72;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-trace-toggle,
+  .sd-trace-cursor {
+    animation: none;
+    transform: none;
+    transition: opacity 120ms linear, background-color 120ms linear, border-color 120ms linear;
+  }
+
+  .sd-trace-toggle:active {
+    transform: none;
+  }
+
+  .sd-trace-cursor {
+    opacity: 0.72;
+  }
+}

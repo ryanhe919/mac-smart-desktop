@@ -3,6 +3,7 @@ import type { PlannerStatusPayload, WidgetInstance } from "@bridge/types";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import { useAnimatedSnapshot } from "@layout/useAnimatedPresence";
 import type {
+  AssistantLiveExecutionStep,
   AssistantLiveToolStep,
   AssistantThreadMessage,
   SendAssistantMessageOptions,
@@ -11,8 +12,9 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AssistantThreadPanel } from "./AssistantThreadPanel";
 import { PromptBarSecondarySlot, PromptErrorBanner } from "./PromptBarControls";
 import { type LastDockTrailingSnapshot, PromptBarDockPill } from "./PromptBarDockPill";
-import { resolveAssistantStatusPayload, usePromptStatusVisible } from "./PromptStatusPill";
-import { PROMPT_BAR_CONSTANTS, type PromptSuggestionItem } from "./constants";
+import { usePromptStatusVisible } from "./PromptStatusPill";
+import { EMPTY_LIVE_STEPS, type PromptSuggestionItem } from "./constants";
+import { type LastPromptAttempt, resolvePromptBarViewState } from "./promptBarState";
 
 /** 外部一键触发预填到 Smart Prompt Bar 输入框的诊断或指令草稿结构。 */
 export interface PromptPrefillDraft {
@@ -35,6 +37,7 @@ export interface SmartPromptBarProps {
   suggestions?: readonly PromptSuggestionItem[];
   assistantMessages: readonly AssistantThreadMessage[];
   liveToolProgress: readonly AssistantLiveToolStep[];
+  liveSteps?: readonly AssistantLiveExecutionStep[];
   liveThinkingMessage: string | null;
   isAssistantBusy: boolean;
   isAssistantExpanded: boolean;
@@ -54,31 +57,14 @@ export interface SmartPromptBarProps {
   onSyncHitRegions?: () => void;
 }
 
-/** 记录最近一次提交的指令、目标组件编号与草稿清理策略，供错误重试按钮复用。 */
-interface LastPromptAttempt {
-  prompt: string;
-  targetWidgetId: string | null;
-  clearDraftOnSuccess: boolean;
-}
-
 /** 保存对话面板退场期间需要保留的末帧消息与思考上下文快照。 */
 interface AssistantThreadSnapshot {
   messages: readonly AssistantThreadMessage[];
   liveToolProgress: readonly AssistantLiveToolStep[];
+  liveSteps: readonly AssistantLiveExecutionStep[];
   liveThinkingMessage: string | null;
   isBusy: boolean;
   focusedWidgetTitle: string | null;
-}
-
-/** 汇总输入条与上方悬浮槽位所需的派生展示状态集合。 */
-interface PromptBarViewState {
-  isBusy: boolean;
-  showThreadPanel: boolean;
-  collapsedStatusPayload: PlannerStatusPayload;
-  activeError: string | null;
-  currentTargetId: string | null;
-  focusKey: string | null;
-  canRetry: boolean;
 }
 
 /** 输入条正上方互斥悬浮槽位组件属性契约。 */
@@ -93,61 +79,6 @@ interface PromptBarUpperSlotProps {
   onRetry: () => void;
   onSelectSuggestion: (promptText: string) => void;
   onSelectProposal: (promptText: string) => void;
-}
-
-/** 将规划器错误态载荷格式化为用户可读提示，缺失 Rust 工具链时补全 rustup 安装指引。 */
-function resolvePlannerErrorMessage(plannerStatus: PlannerStatusPayload): string | null {
-  if (plannerStatus.state !== "error") {
-    return null;
-  }
-  if (plannerStatus.errorCode === PROMPT_BAR_CONSTANTS.RUST_TOOLCHAIN_MISSING_CODE) {
-    const raw = plannerStatus.message ?? "";
-    return raw.toLowerCase().includes(PROMPT_BAR_CONSTANTS.RUSTUP_KEYWORD)
-      ? raw
-      : PROMPT_BAR_CONSTANTS.RUST_TOOLCHAIN_MISSING_GUIDE;
-  }
-  return plannerStatus.message ?? PROMPT_BAR_CONSTANTS.STATUS_ERROR_FALLBACK;
-}
-
-/** 根据输入条属性与最近提交记录推导繁忙态、错误文案、聚焦键与重试资格。 */
-function resolvePromptBarViewState(
-  props: SmartPromptBarProps,
-  lastAttempt: LastPromptAttempt | null,
-): PromptBarViewState {
-  const { isHudMode, targetWidget, plannerStatus, isSubmitting, errorMessage } = props;
-  const isBusy =
-    props.isAssistantBusy ||
-    isSubmitting ||
-    plannerStatus.state === "thinking" ||
-    plannerStatus.state === "generating";
-  const hasThreadContent = props.assistantMessages.length > 0 || props.isAssistantBusy;
-  const showThreadPanel = props.isAssistantExpanded && hasThreadContent;
-  const collapsedStatusPayload = resolveAssistantStatusPayload(
-    plannerStatus,
-    props.isAssistantBusy,
-    props.liveToolProgress,
-    props.liveThinkingMessage,
-  );
-  const activeError =
-    props.assistantErrorMessage ?? errorMessage ?? resolvePlannerErrorMessage(plannerStatus);
-  const currentTargetId = targetWidget?.id ?? null;
-  const focusKey =
-    props.isExiting === true || (!isHudMode && currentTargetId === null)
-      ? null
-      : `${String(isHudMode)}:${currentTargetId ?? ""}`;
-  const canRetry =
-    lastAttempt !== null &&
-    lastAttempt.prompt.length > 0 &&
-    lastAttempt.targetWidgetId === currentTargetId;
-  return {
-    isBusy,
-    showThreadPanel,
-    collapsedStatusPayload,
-    activeError,
-    currentTargetId,
-    focusKey,
-    canRetry,
-  };
 }
 
 /** 在输入条处于激活态期间持续确保输入光标稳定落入需求文本框。 */
@@ -181,6 +112,7 @@ function useThreadPresenceSnapshot(props: SmartPromptBarProps, isThreadActive: b
         ? {
             messages: props.assistantMessages,
             liveToolProgress: props.liveToolProgress,
+            liveSteps: props.liveSteps ?? EMPTY_LIVE_STEPS,
             liveThinkingMessage: props.liveThinkingMessage,
             isBusy: props.isAssistantBusy,
             focusedWidgetTitle,
@@ -190,6 +122,7 @@ function useThreadPresenceSnapshot(props: SmartPromptBarProps, isThreadActive: b
       isThreadActive,
       props.assistantMessages,
       props.liveToolProgress,
+      props.liveSteps,
       props.liveThinkingMessage,
       props.isAssistantBusy,
       focusedWidgetTitle,
@@ -227,6 +160,7 @@ function MountedThreadSlot({
       <AssistantThreadPanel
         messages={snapshot.messages}
         liveToolProgress={snapshot.liveToolProgress}
+        liveSteps={snapshot.liveSteps}
         liveThinkingMessage={snapshot.liveThinkingMessage}
         isBusy={snapshot.isBusy}
         isExiting={isExiting}

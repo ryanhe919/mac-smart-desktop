@@ -33,40 +33,9 @@ public struct AntigravityCLIProvider: LLMProvider {
         self.allowedImageRoots = allowedImageRoots
     }
 
-    /// 在独立空临时目录中以只读沙箱参数直调 agy 并提取 structured_output 结构化结果。
+    /// 在独立空临时目录中以只读沙箱参数直调 agy 并提取 structured_output 与可选思考结果。
     public func complete(_ request: LLMRequest) async throws -> LLMResponse {
-        guard let binaryPath = binaryLocator.locate(
-            binaryName: LLMConstants.antigravityBinaryName,
-            customPath: customBinaryPath
-        ) else {
-            throw SmartDesktopError.llmUnavailable("Antigravity CLI (agy) binary not found")
-        }
-        let tempDir = try createEmptyTempDirectory()
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let imageURLs = try LLMProviderSupport.writeAttachments(request.attachments, in: tempDir)
-        let startMs = clock.nowTimestampMs()
-        let selectedModel = resolvedModel(for: request)
-        let arguments = buildArguments(
-            for: request,
-            model: selectedModel,
-            tempDir: tempDir,
-            imageURLs: imageURLs
-        )
-        let output = try await runProcess(
-            binaryPath: binaryPath,
-            arguments: arguments,
-            workingDirectory: tempDir,
-            timeoutSeconds: request.timeoutSeconds + LLMConstants.cliProcessGraceSeconds
-        )
-        let extracted = try Self.extractStructuredContent(from: output.stdout)
-        let latencyMs = LLMProviderSupport.elapsedMilliseconds(since: startMs, nowMs: clock.nowTimestampMs())
-        return LLMResponse(
-            providerId: id,
-            modelName: selectedModel ?? LLMConstants.antigravityDefaultModelLabel,
-            content: extracted,
-            latencyMs: latencyMs
-        )
+        try await executeCompletion(request, onStreamEvent: nil)
     }
 
     /// 探测本机 agy 二进制路径并通过版本子命令核验其可执行连通性。
@@ -127,31 +96,41 @@ public struct AntigravityCLIProvider: LLMProvider {
 
     /// 解析 agy JSON 封包、校验 SUCCESS 状态并优先提取 structured_output 回退 response。
     public static func extractStructuredContent(from stdout: String) throws -> String {
+        try extractParsedContent(from: stdout).content
+    }
+
+    /// 解析 agy JSON 封包并同时提取结构化正文与可选封包思考字段或内联思考标签。
+    static func extractParsedContent(from stdout: String) throws -> ParsedThinkingContent {
         let envelope = try decodeEnvelope(from: stdout)
         guard envelope.status.uppercased() == LLMConstants.agySuccessStatus else {
             let reason = envelope.error ?? "Antigravity CLI returned status '\(envelope.status)'"
             throw SmartDesktopError.llmInvalidOutput(reason)
         }
+        let envelopeThinking = envelope.thinking ?? envelope.thought ?? envelope.reasoning
         if let structured = envelope.structuredOutput, structured != .null {
-            return try serializeStructuredOutput(structured)
+            let serialized = try serializeStructuredOutput(structured)
+            return ParsedThinkingContent(content: serialized, thinking: envelopeThinking)
         }
         if let fallback = envelope.response {
-            let cleaned = LLMProviderSupport.stripCodeFences(from: fallback)
+            let split = StreamingThinkTagSplitter.split(fallback)
+            let cleaned = LLMProviderSupport.stripCodeFences(from: split.content)
             if !cleaned.isEmpty {
-                return cleaned
+                let merged = HTTPResponseThinkingParser.joinThinking(envelopeThinking, split.thinking)
+                return ParsedThinkingContent(content: cleaned, thinking: merged)
             }
         }
         throw SmartDesktopError.llmInvalidOutput("Antigravity CLI returned empty structured_output and response")
     }
 
     /// 构造经实机验证的零 Shell 拼接 agy 参数数组并在附带截图时挂载只读目录授权。
-    private func buildArguments(
+    func buildArguments(
         for request: LLMRequest,
         model: String?,
         tempDir: URL,
-        imageURLs: [URL]
+        imageURLs: [URL],
+        outputFormat: String = LLMConstants.agyFormatJSON
     ) -> [String] {
-        var args = [LLMConstants.agyFlagOutputFormat, LLMConstants.agyFormatJSON]
+        var args = [LLMConstants.agyFlagOutputFormat, outputFormat]
         if let schema = request.jsonSchema, !schema.isEmpty {
             args.append(contentsOf: [LLMConstants.agyFlagJSONSchema, schema])
         }
@@ -210,12 +189,17 @@ public struct AntigravityCLIProvider: LLMProvider {
             throw SmartDesktopError.llmUnavailable("Antigravity CLI timed out")
         }
         guard output.exitCode == 0 else {
-            let reason = firstNonEmptyLine(in: output.stderr)
-                ?? extractEnvelopeError(from: output.stdout)
-                ?? "exit code \(output.exitCode)"
-            throw SmartDesktopError.llmUnavailable("Antigravity CLI failed: \(reason)")
+            throw makeProcessFailureError(for: output)
         }
         return output
+    }
+
+    /// 基于标准错误或封包 error 字段构造 Antigravity 通道失败错误。
+    func makeProcessFailureError(for output: ProcessOutput) -> SmartDesktopError {
+        let reason = firstNonEmptyLine(in: output.stderr)
+            ?? extractEnvelopeError(from: output.stdout)
+            ?? "exit code \(output.exitCode)"
+        return .llmUnavailable("Antigravity CLI failed: \(reason)")
     }
 
     /// 按任务类型选择中等创造推理力度或低延迟确定性推理力度档位。
@@ -251,7 +235,7 @@ public struct AntigravityCLIProvider: LLMProvider {
     }
 
     /// 解析单次请求优先级覆盖后的有效模型名称。
-    private func resolvedModel(for request: LLMRequest) -> String? {
+    func resolvedModel(for request: LLMRequest) -> String? {
         let candidate = (request.preferredModel ?? modelOverride)?.trimmingCharacters(in: .whitespacesAndNewlines)
         return (candidate?.isEmpty == false) ? candidate : nil
     }
@@ -312,6 +296,9 @@ private struct AntigravityEnvelope: Decodable {
     let status: String
     let structuredOutput: JSONValue?
     let response: String?
+    let thinking: String?
+    let thought: String?
+    let reasoning: String?
     let error: String?
 
     /// 定义 Antigravity 输出封包字段与蛇形键名的映射关系。
@@ -319,6 +306,9 @@ private struct AntigravityEnvelope: Decodable {
         case status
         case structuredOutput = "structured_output"
         case response
+        case thinking
+        case thought
+        case reasoning
         case error
     }
 }

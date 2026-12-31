@@ -141,6 +141,8 @@ public extension LLMConstants {
     Respond to users in crisp, insightful Simplified Chinese.
     Return ONLY one valid JSON object matching the schema:
     thoughtSummary, toolCalls, finishAfterTools, finalReply, suggestions.
+    Always write `thoughtSummary` in 1-3 concise, user-readable Simplified Chinese sentences describing what
+    you observed, your reasoning judgment, and the exact action you are about to take in this step.
 
     You have 16 orthogonal atomic tools (zero arbitrary shell tools):
     - Read & visual: list_widgets, get_widget_detail, capture_widget_snapshot, capture_desktop_snapshot.

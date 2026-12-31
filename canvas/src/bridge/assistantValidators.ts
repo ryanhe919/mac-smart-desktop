@@ -1,7 +1,10 @@
 // 在 Bridge 入站信任边界校验对话助手实时进度事件与三项 RPC 响应结构。
 import {
+  ASSISTANT_EXECUTION_STEP_KEYS,
   ASSISTANT_LOCKED_OPERATIONS,
+  ASSISTANT_PROGRESS_PAYLOAD_KEYS,
   ASSISTANT_PROGRESS_PHASES,
+  ASSISTANT_SEND_MESSAGE_RESULT_KEYS,
   ASSISTANT_SUGGESTED_ACTION_KEYS,
   ASSISTANT_TOOL_CALL_STATUSES,
   ASSISTANT_TOOL_NAMES,
@@ -9,6 +12,7 @@ import {
   BRIDGE_ERROR_CODES,
 } from "./constants";
 import type {
+  AssistantExecutionStep,
   AssistantLockedConfirmation,
   AssistantProgressPayload,
   AssistantProgressPhase,
@@ -44,6 +48,19 @@ function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value
   return typeof value === "string" && allowed.some((item) => item === value);
 }
 
+/** 校验对象的所有自有键均位于允许白名单内且无多余未知属性。 */
+function hasOnlyAllowedKeys(
+  record: Record<string, unknown>,
+  allowedKeys: readonly string[],
+): boolean {
+  return Object.keys(record).every((key) => allowedKeys.includes(key));
+}
+
+/** 校验可选字符串字段缺省或满足指定长度区间。 */
+function isOptionalBoundedString(value: unknown, maxLength: number): boolean {
+  return value === undefined || isBoundedString(value, maxLength);
+}
+
 /** 校验字符串数组元素均满足长度边界且可选要求非空与元素唯一。 */
 function isBoundedStringArray(
   value: unknown,
@@ -72,19 +89,19 @@ function isBoundedStringArray(
   return true;
 }
 
-/** 校验任意值是否为合法的 15 项桌面助手原子工具名称。 */
+/** 校验任意值是否为合法的 16 项桌面助手原子工具名称。 */
 export function isAssistantToolName(value: unknown): value is AssistantToolName {
   return isOneOf(value, ASSISTANT_TOOL_NAMES);
 }
 
-/** 校验任意值是否为合法的 7 态对话助手进度阶段枚举。 */
+/** 校验任意值是否为合法的 8 态对话助手进度阶段枚举。 */
 export function isAssistantProgressPhase(value: unknown): value is AssistantProgressPhase {
   return isOneOf(value, ASSISTANT_PROGRESS_PHASES);
 }
 
 /** 校验任意值是否为合法的 assistant.progress 实时进度事件载荷。 */
 export function isAssistantProgressPayload(value: unknown): value is AssistantProgressPayload {
-  if (!isPlainObject(value)) {
+  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, ASSISTANT_PROGRESS_PAYLOAD_KEYS)) {
     return false;
   }
   const validIds =
@@ -101,6 +118,7 @@ export function isAssistantProgressPayload(value: unknown): value is AssistantPr
     validTool &&
     validCallId &&
     isBoundedString(value.message, BRIDGE_CONSTANTS.MAX_ASSISTANT_SUMMARY_LENGTH) &&
+    isOptionalBoundedString(value.thinking, BRIDGE_CONSTANTS.MAX_ASSISTANT_THINKING_LENGTH) &&
     validError
   );
 }
@@ -173,12 +191,57 @@ function isValidAssistantSuggestions(value: unknown): boolean {
   );
 }
 
+/** 校验可选的单步子步骤日志数组是否满足数量上限与单条长度约束。 */
+function isValidStepLogs(value: unknown): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  return (
+    Array.isArray(value) &&
+    value.length <= BRIDGE_CONSTANTS.MAX_ASSISTANT_STEP_LOGS &&
+    value.every((item) => isBoundedString(item, BRIDGE_CONSTANTS.MAX_ASSISTANT_SUMMARY_LENGTH))
+  );
+}
+
+/** 校验任意值是否为不含多余字段的合法单步思考与执行轨迹记录。 */
+export function isAssistantExecutionStep(value: unknown): value is AssistantExecutionStep {
+  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, ASSISTANT_EXECUTION_STEP_KEYS)) {
+    return false;
+  }
+  const validDuration =
+    value.durationMs === undefined ||
+    isBoundedInt(value.durationMs, 0, BRIDGE_CONSTANTS.MAX_ASSISTANT_STEP_DURATION_MS);
+  const validTools =
+    Array.isArray(value.toolCalls) && value.toolCalls.every(isAssistantToolCallSummary);
+  return (
+    isBoundedInt(value.stepIndex, 0, BRIDGE_CONSTANTS.MAX_ASSISTANT_STEP_INDEX) &&
+    isOptionalBoundedString(value.title, BRIDGE_CONSTANTS.MAX_ASSISTANT_SUMMARY_LENGTH) &&
+    isOptionalBoundedString(value.thinking, BRIDGE_CONSTANTS.MAX_ASSISTANT_THINKING_LENGTH) &&
+    isOneOf(value.status, ASSISTANT_TOOL_CALL_STATUSES) &&
+    validDuration &&
+    validTools &&
+    isValidStepLogs(value.logs)
+  );
+}
+
+/** 校验可选的持久化步骤轨迹数组是否满足数量上限与逐项结构契约。 */
+function isValidAssistantSteps(value: unknown): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  return (
+    Array.isArray(value) &&
+    value.length <= BRIDGE_CONSTANTS.MAX_ASSISTANT_STEPS &&
+    value.every(isAssistantExecutionStep)
+  );
+}
+
 /** 校验任意值是否为合法的 assistant.sendMessage 响应结果载荷。 */
 export function isAssistantSendMessageResult(
   value: unknown,
   isSnapshot: SnapshotGuard,
 ): value is AssistantSendMessageResult {
-  if (!isPlainObject(value)) {
+  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, ASSISTANT_SEND_MESSAGE_RESULT_KEYS)) {
     return false;
   }
   const validIds =
@@ -199,6 +262,7 @@ export function isAssistantSendMessageResult(
     validScore &&
     validConfirm &&
     isValidAssistantSuggestions(value.suggestions) &&
+    isValidAssistantSteps(value.steps) &&
     isSnapshot(value.snapshot)
   );
 }

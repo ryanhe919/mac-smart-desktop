@@ -39,6 +39,7 @@ export { createMockBridge } from "./mockBridge";
 export { BridgeRpcError, createNativeBridge, hasNativeWebKitBridge } from "./nativeBridge";
 export type * from "./types";
 export {
+  isAssistantExecutionStep,
   isAssistantLockedConfirmation,
   isAssistantProgressPayload,
   isAssistantProgressPhase,

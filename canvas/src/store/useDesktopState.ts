@@ -45,6 +45,7 @@ export type {
   WidgetAppearanceActions,
 } from "./appearanceMutations";
 export type {
+  AssistantLiveExecutionStep,
   AssistantLiveToolStep,
   AssistantSessionHandle,
   AssistantThreadMessage,

@@ -1,5 +1,15 @@
 // 定义 Native 与 Web 桥接通信通道、RPC 方法、事件主题、插件契约与错误码常量。
 export {
+  ASSISTANT_EXECUTION_STEP_KEYS,
+  ASSISTANT_LOCKED_OPERATIONS,
+  ASSISTANT_PROGRESS_PAYLOAD_KEYS,
+  ASSISTANT_PROGRESS_PHASES,
+  ASSISTANT_SEND_MESSAGE_RESULT_KEYS,
+  ASSISTANT_SUGGESTED_ACTION_KEYS,
+  ASSISTANT_TOOL_CALL_STATUSES,
+  ASSISTANT_TOOL_NAMES,
+} from "./assistantConstants";
+export {
   MOCK_ASSISTANT_CLEANUP_KEYWORDS,
   MOCK_ASSISTANT_CLOCK_KEYWORDS,
   MOCK_ASSISTANT_CONFIRM_PHRASES,
@@ -11,6 +21,7 @@ export {
   MOCK_ASSISTANT_MOVE_RESIZE_KEYWORDS,
   MOCK_ASSISTANT_PREFERENCE_KEYWORDS,
   MOCK_ASSISTANT_RESTORE_KEYWORDS,
+  MOCK_ASSISTANT_TRACE_CONSTANTS,
   MOCK_ASSISTANT_WALLPAPER_KEYWORDS,
   MOCK_ASSISTANT_WORKBENCH_CREATE_KEYWORDS,
   MOCK_ASSISTANT_WORKBENCH_SUGGESTIONS,
@@ -26,6 +37,7 @@ export {
   MOCK_RUST_PLUGIN_KEYWORDS,
   MOCK_SANDBOX_KEYWORDS,
   MOCK_THEME_DEFAULTS,
+  MOCK_TOOL_SUBSTEP_LOGS,
   MOCK_WALLPAPER_DARK_KEYWORDS,
   MOCK_WALLPAPER_LIGHT_KEYWORDS,
   MOCK_WALLPAPER_TONE_LABELS,
@@ -108,6 +120,10 @@ export const BRIDGE_CONSTANTS = {
   MOCK_BENTO_RIGHT_HALF_X: 10, // 4-4-4 黄金 Bento 右轨右半方砖起始列索引
   MAX_CALL_ID_LENGTH: 64, // 工具调用关联编号最大字符长度上限
   MAX_ASSISTANT_SUMMARY_LENGTH: 200, // 工具摘要与实时进度消息最大字符长度上限
+  MAX_ASSISTANT_THINKING_LENGTH: 4000, // 单步思考过程文本或 thinking_delta 增量最大字符长度上限
+  MAX_ASSISTANT_STEP_DURATION_MS: 600_000, // 单步执行耗时最大毫秒数上限
+  MAX_ASSISTANT_STEP_LOGS: 20, // 单步工具执行子步骤日志最大条数上限
+  MAX_ASSISTANT_STEPS: 20, // 单轮助手回复最多附带的步骤轨迹条数上限
   MAX_ASSISTANT_REPLY_LENGTH: 2000, // 对话助手单轮自然语言回复最大字符长度上限
   MAX_ASSISTANT_SUGGESTIONS: 3, // 单轮对话助手回复最多附带的一键创意提案胶囊数量上限
   MAX_SUGGESTION_LABEL_LENGTH: 40, // 单条一键创意提案胶囊展示文案最大字符长度上限
@@ -303,26 +319,6 @@ export const PLUGIN_FIELD_TYPES = [
 /** Rust 插件支持的 stdio NDJSON 协议版本号白名单列表。 */
 export const PLUGIN_PROTOCOL_VERSIONS = [1, 2] as const; // 1 为只读单向 stdout，2 为双向 NDJSON-RPC v2
 
-/** 对话式桌面助手可调用的 16 个正交原子工具名称白名单列表。 */
-export const ASSISTANT_TOOL_NAMES = [
-  "list_widgets",
-  "get_widget_detail",
-  "capture_widget_snapshot",
-  "capture_desktop_snapshot",
-  "archive_widgets",
-  "restore_widgets",
-  "delete_widgets",
-  "set_widget_lock",
-  "move_resize_widgets",
-  "arrange_desktop_layout",
-  "design_widget",
-  "beautify_or_edit_widget",
-  "generate_and_apply_wallpaper",
-  "design_rust_plugin_widget",
-  "save_user_preference",
-  "style_widget",
-] as const; // 与 events.schema.json 对齐的 16 项桌面助手原子工具集合
-
 /** 7 套内置小组件视觉风格预设枚举白名单列表。 */
 export const WIDGET_STYLE_PRESETS = [
   "liquid_glass",
@@ -362,31 +358,6 @@ export const WIDGET_DENSITIES = ["compact", "comfortable", "spacious"] as const;
 
 /** 原生受控获取小组件背景图资产模式白名单列表。 */
 export const WIDGET_PICK_BACKDROP_MODES = ["file_picker", "ai_generate"] as const; // 与 methods.schema.json 对齐的选图与生图模式集合
-
-/** 一键创意提案条目允许的唯一属性键名白名单列表。 */
-export const ASSISTANT_SUGGESTED_ACTION_KEYS = ["label", "prompt"] as const; // 与 methods.schema.json AssistantSuggestedAction additionalProperties: false 对齐的键列表
-
-/** 对话式桌面助手实时进度事件执行阶段白名单列表。 */
-export const ASSISTANT_PROGRESS_PHASES = [
-  "thinking",
-  "tool_running",
-  "tool_done",
-  "tool_skipped",
-  "tool_error",
-  "ready",
-  "error",
-] as const; // 与 events.schema.json 对齐的 7 态进度阶段集合
-
-/** 对话式桌面助手工具调用终态枚举值列表。 */
-export const ASSISTANT_TOOL_CALL_STATUSES = ["completed", "skipped_locked", "failed"] as const; // 与 methods.schema.json 对齐的工具终态集合
-
-/** 涉锁组件二次确认允许的操作类别枚举值列表。 */
-export const ASSISTANT_LOCKED_OPERATIONS = [
-  "archive",
-  "delete",
-  "move_resize",
-  "arrange_layout",
-] as const; // 与 methods.schema.json 对齐的涉锁确认操作集合
 
 /** Bridge 诊断与异常提示文案常量集合。 */
 export const BRIDGE_ERROR_MESSAGES = {

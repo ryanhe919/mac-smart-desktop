@@ -800,6 +800,7 @@
       "type": "string",
       "enum": [
         "thinking",
+        "thinking_delta",
         "tool_running",
         "tool_done",
         "tool_skipped",
@@ -807,7 +808,7 @@
         "ready",
         "error"
       ],
-      "description": "Execution phase emitted over assistant.progress during a conversational agent turn."
+      "description": "Execution phase emitted over assistant.progress during a conversational agent turn, including streamed thinking_delta chunks."
     },
     "AssistantProgressPayload": {
       "type": "object",
@@ -835,6 +836,12 @@
         },
         "callId": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 },
         "message": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "thinking": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Optional redacted reasoning/thinking delta or step thought text emitted during assistant reasoning."
+        },
         "errorCode": {
           "oneOf": [
             { "$ref": "./bridge-envelope.schema.json#/$defs/BridgeErrorCode" },

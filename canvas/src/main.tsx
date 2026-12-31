@@ -12,6 +12,7 @@ import "@design-system/drawer.css";
 import "@design-system/promptAndSandbox.css";
 import "@design-system/promptReviewStatus.css";
 import "@design-system/assistantThread.css";
+import "@design-system/assistantTrace.css";
 import "@design-system/assistantControls.css";
 import "@design-system/assistantMarkdown.css";
 import "@design-system/rustPluginGate.css";

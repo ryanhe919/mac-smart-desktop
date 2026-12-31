@@ -572,6 +572,47 @@
         }
       }
     },
+    "AssistantExecutionStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stepIndex", "status", "toolCalls"],
+      "properties": {
+        "stepIndex": { "type": "integer", "minimum": 0, "maximum": 20 },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Optional concise step title or intent summary."
+        },
+        "thinking": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Optional redacted full reasoning/thinking trace accumulated for this step."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "skipped_locked", "failed"]
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 600000,
+          "description": "Optional step execution duration in milliseconds."
+        },
+        "toolCalls": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AssistantToolCallSummary" }
+        },
+        "logs": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "description": "Optional chronological sub-step progress logs emitted during long-running tool execution (e.g., sandbox generation, offscreen visual critique, refinement rounds)."
+        }
+      },
+      "description": "Chronological thinking and tool execution trace for a single agent step within an assistant turn."
+    },
     "AssistantLockedConfirmation": {
       "type": "object",
       "additionalProperties": false,
@@ -666,6 +707,12 @@
           "maxItems": 3,
           "items": { "$ref": "#/$defs/AssistantSuggestedAction" },
           "description": "Optional 0-3 clickable creative follow-up proposals returned by DesktopAgentService."
+        },
+        "steps": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/AssistantExecutionStep" },
+          "description": "Optional chronological step-by-step thinking and execution trace persisted for this assistant turn."
         },
         "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
       }

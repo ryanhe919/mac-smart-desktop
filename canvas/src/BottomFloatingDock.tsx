@@ -109,6 +109,7 @@ function PromptBarDockSlot({
       suggestions={contextualSuggestions}
       assistantMessages={state.assistantMessages}
       liveToolProgress={state.liveToolProgress}
+      liveSteps={state.liveSteps}
       liveThinkingMessage={state.liveThinkingMessage}
       isAssistantBusy={state.isAssistantBusy}
       isAssistantExpanded={state.isAssistantExpanded}

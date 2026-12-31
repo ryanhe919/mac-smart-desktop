@@ -131,6 +131,20 @@ export const VISUAL_CONSTANTS = {
   WIDGET_EYEBROW_SELECTOR: '[data-widget-eyebrow="true"]', // 小组件外层语义微标显式属性选择器
   WIDGET_BODY_SELECTOR: "[data-widget-body]", // 小组件主体容器选择器
   ASSISTANT_TOOL_SUMMARY_SELECTOR: 'button[data-tool-summary="completed"]', // 对话助手已完成多步折叠摘要胶囊选择器
+  ASSISTANT_TRACE_SELECTOR: '.sd-assistant-trace[data-trace-mode="settled"]', // 对话助手持久化思考与执行轨迹容器选择器
+  ASSISTANT_TRACE_TOGGLE_SELECTOR: "button.sd-trace-toggle", // 对话助手轨迹折叠切换条按钮选择器
+  ASSISTANT_TRACE_THINKING_SELECTOR: ".sd-trace-thinking", // 对话助手轨迹内思考过程区块选择器
+  ASSISTANT_TRACE_TOOL_SELECTOR: ".sd-trace-tool", // 对话助手轨迹内工具执行明细行选择器
+  ASSISTANT_TRACE_LOG_SELECTOR: ".sd-trace-log", // 对话助手轨迹内工具子步骤日志选择器
+  ASSISTANT_TRACE_CURSOR_SELECTOR: ".sd-trace-cursor", // 对话助手流式思考末尾光标选择器
+  ASSISTANT_TRACE_TOGGLE_HEIGHT_PX: 24, // 轨迹折叠切换条预期固定高度像素值
+  ASSISTANT_TRACE_RADIUS_CSS: "10px", // 轨迹外框预期同心圆角样式值
+  ASSISTANT_TRACE_LIGHT_REDUCED_BG_RGB: "rgb(237, 240, 244)", // 亮色降透明轨迹外框不透明实面计算色（#EDF0F4）
+  ASSISTANT_TRACE_DARK_REDUCED_BG_RGB: "rgb(30, 33, 40)", // 暗色降透明轨迹外框不透明实面计算色（#1E2128）
+  ASSISTANT_TRACE_TOGGLE_LIGHT_REDUCED_BG_RGB: "rgb(230, 235, 242)", // 亮色降透明轨迹切换条实面计算色（#E6EBF2）
+  ASSISTANT_TRACE_TOGGLE_DARK_REDUCED_BG_RGB: "rgb(48, 51, 58)", // 暗色降透明轨迹切换条实面计算色（#30333A）
+  ASSISTANT_TRACE_THINKING_LIGHT_REDUCED_BG_RGB: "rgb(255, 255, 255)", // 亮色降透明思考浅底块实面计算色（#FFFFFF）
+  ASSISTANT_TRACE_THINKING_DARK_REDUCED_BG_RGB: "rgb(27, 29, 34)", // 暗色降透明思考浅底块实面计算色（#1B1D22）
   ASSISTANT_SKIPPED_CHIP_SELECTOR: '[data-tool-status="skipped_locked"]', // 对话助手涉锁跳过警示胶囊选择器
   ASSISTANT_UNDO_BTN_SELECTOR: ".sd-assistant-undo-btn", // 对话助手底栏左侧撤销按钮选择器
   ASSISTANT_SCORE_BADGE_SELECTOR: ".sd-assistant-msg-score", // 对话助手底栏右侧视觉评分徽章选择器

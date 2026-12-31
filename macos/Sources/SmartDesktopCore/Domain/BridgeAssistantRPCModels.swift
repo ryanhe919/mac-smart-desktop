@@ -34,7 +34,7 @@ public struct AssistantSuggestedAction: Codable, Sendable, Equatable {
     }
 }
 
-/// 封装 assistant.sendMessage 收敛后返回的回复文本、工具摘要、视觉分、锁定确认、可选提案与最新快照。
+/// 封装 assistant.sendMessage 收敛后返回的回复文本、工具摘要、视觉分、锁定确认、可选提案、步进轨迹与最新快照。
 public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
     public let sessionId: String
     public let turnId: String
@@ -44,9 +44,10 @@ public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
     public let visualScore: Int?
     public let pendingConfirmation: AssistantLockedConfirmation?
     public let suggestions: [AssistantSuggestedAction]?
+    public let steps: [AssistantExecutionStep]?
     public let snapshot: StateSnapshot
 
-    /// 使用会话轮次、回复文案、工具执行列表、撤销标志、视觉分、待确认锁定项、可选提案与快照初始化结果。
+    /// 使用会话轮次、回复文案、工具执行列表、撤销标志、视觉分、待确认锁定项、可选提案、步进轨迹与快照初始化结果。
     public init(
         sessionId: String,
         turnId: String,
@@ -56,6 +57,7 @@ public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
         visualScore: Int?,
         pendingConfirmation: AssistantLockedConfirmation?,
         suggestions: [AssistantSuggestedAction]? = nil,
+        steps: [AssistantExecutionStep]? = nil,
         snapshot: StateSnapshot
     ) {
         self.sessionId = sessionId
@@ -66,10 +68,15 @@ public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
         self.visualScore = visualScore
         self.pendingConfirmation = pendingConfirmation
         self.suggestions = (suggestions?.isEmpty == false) ? suggestions : nil
+        if let steps, !steps.isEmpty {
+            self.steps = Array(steps.prefix(CoreConstants.assistantMaxSteps))
+        } else {
+            self.steps = nil
+        }
         self.snapshot = snapshot
     }
 
-    /// 将对话响应编码为显式保留必填可空键并按需省略空提案数组的严格契约 JSON 对象。
+    /// 将对话响应编码为显式保留必填可空键并按需省略空提案与空步骤数组的严格契约 JSON 对象。
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(sessionId, forKey: .sessionId)
@@ -81,6 +88,9 @@ public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
         try container.encode(pendingConfirmation, forKey: .pendingConfirmation)
         if let suggestions, !suggestions.isEmpty {
             try container.encodeIfPresent(suggestions, forKey: .suggestions)
+        }
+        if let steps, !steps.isEmpty {
+            try container.encode(Array(steps.prefix(CoreConstants.assistantMaxSteps)), forKey: .steps)
         }
         try container.encode(snapshot, forKey: .snapshot)
     }

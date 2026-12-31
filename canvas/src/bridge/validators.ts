@@ -9,6 +9,7 @@ import {
   isWidgetUpdateAppearanceResult,
 } from "./appearanceValidators";
 import {
+  isAssistantExecutionStep,
   isAssistantLockedConfirmation,
   isAssistantProgressPayload,
   isAssistantProgressPhase,
@@ -94,6 +95,7 @@ import type {
 } from "./types";
 
 export {
+  isAssistantExecutionStep,
   isAssistantLockedConfirmation,
   isAssistantProgressPayload,
   isAssistantProgressPhase,

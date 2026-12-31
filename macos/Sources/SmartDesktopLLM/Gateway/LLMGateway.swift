@@ -115,8 +115,12 @@ public actor LLMGateway {
         [selectedProvider()]
     }
 
-    /// 仅调用当前固定选中的唯一 AI 通道执行单次补全，支持可选截止时间钳制单次超时，失败直接报错不降级。
-    public func complete(_ request: LLMRequest, deadlineMs: Int64? = nil) async throws -> LLMResponse {
+    /// 仅调用当前固定选中的唯一 AI 通道执行单次补全，支持可选截止时间与流式思考事件透传。
+    public func complete(
+        _ request: LLMRequest,
+        deadlineMs: Int64? = nil,
+        onStreamEvent: (@Sendable (LLMStreamEvent) -> Void)? = nil
+    ) async throws -> LLMResponse {
         let provider = selectedProvider()
         guard let boundedRequest = clampedRequest(request, deadlineMs: deadlineMs) else {
             let minSec = Int(LLMConstants.minProviderFallbackRemainingSeconds)
@@ -124,7 +128,12 @@ public actor LLMGateway {
         }
         let startMs = clock.nowTimestampMs()
         do {
-            let response = try await provider.complete(boundedRequest)
+            let response: LLMResponse
+            if let onStreamEvent {
+                response = try await provider.complete(boundedRequest, onStreamEvent: onStreamEvent)
+            } else {
+                response = try await provider.complete(boundedRequest)
+            }
             recordRouteSuccess(request: boundedRequest, response: response, startMs: startMs, usedFallback: false)
             return response
         } catch let error as SmartDesktopError {

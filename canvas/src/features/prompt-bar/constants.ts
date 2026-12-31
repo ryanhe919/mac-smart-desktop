@@ -1,5 +1,9 @@
-// 定义 Smart Prompt Bar 与 Liquid Glass 悬浮对话助手面板的热区属性、文案、动态建议模板与 15 工具标签常量。
+// 定义 Smart Prompt Bar 与 Liquid Glass 悬浮对话助手面板的热区属性、文案、动态建议模板与 16 工具标签常量。
 import type { AssistantToolName } from "@bridge/types";
+import type { AssistantLiveExecutionStep } from "@store/assistantState";
+
+/** 对话流与悬浮输入条缺省实时步骤数组复用的空只读常量。 */
+export const EMPTY_LIVE_STEPS: readonly AssistantLiveExecutionStep[] = []; // 缺省 liveSteps 时复用的零分配空步骤数组
 
 /** 快捷示例建议芯片单条数据结构定义。 */
 export interface PromptSuggestionItem {
@@ -110,6 +114,35 @@ export const ASSISTANT_THREAD_CONSTANTS = {
   PROPOSALS_ARIA_LABEL: "推荐创意操作", // 助手气泡内一键创意提案胶囊容器的无障碍区域标签
   PROPOSAL_CHIP_ARIA_PREFIX: "一键执行建议：", // 单枚一键创意提案胶囊按钮的无障碍标签前缀
   PROPOSAL_ICON_SIZE_PX: 11, // 一键创意提案胶囊前置微型星光图标像素尺寸
+  AUTO_SCROLL_NEAR_BOTTOM_PX: 32, // 高频流式自动滚底判定用户仍停留在底部的像素容差阈值
+  RUST_FORGE_FALLBACK_STAGE_LABEL: "编译中", // Rust 插件锻造阶段未命中关键词时的默认展示文案
+  RUST_FORGE_META_SEPARATOR: " · ", // Rust 插件锻造阶段文案与实时秒表之间的分隔符
+} as const;
+
+/** 实时流式思考过程与每一步执行轨迹组件使用的文案、无障碍标签与格式化常量集合。 */
+export const ASSISTANT_TRACE_CONSTANTS = {
+  TRACE_ARIA_LABEL: "思考过程与执行轨迹", // 轨迹区域容器的无障碍名称
+  LIVE_TITLE_PREFIX: "正在思考与执行 · 第 ", // 执行中顶部状态行标题前缀
+  LIVE_TITLE_SUFFIX: " 步", // 执行中顶部状态行标题步数单位后缀
+  SETTLED_TITLE_PREFIX: "思考与执行过程", // 完成后折叠切换条标题前缀
+  META_SEPARATOR: " · ", // 摘要项之间使用的中点分隔符
+  STEPS_UNIT_SUFFIX: " 步", // 步骤总数的中文计量单位后缀
+  TOOLS_UNIT_SUFFIX: " 项操作", // 工具操作总数的中文计量单位后缀
+  TOGGLE_ICON_SIZE_PX: 11, // 轨迹切换条左侧语义图标像素尺寸
+  STEP_BADGE_PAD_LENGTH: 2, // 步号徽标零填充后的固定字符位数（如 01、02）
+  STEP_BADGE_PAD_CHAR: "0", // 步号徽标左侧补位字符
+  STEP_DEFAULT_TITLE_PREFIX: "第 ", // 步骤缺失显式标题时的兜底前缀
+  STEP_DEFAULT_TITLE_SUFFIX: " 步执行", // 步骤缺失显式标题时的兜底后缀
+  DURATION_SECOND_THRESHOLD_MS: 1000, // 耗时由毫秒切换为秒格式展示的阈值毫秒数
+  DURATION_MS_UNIT: "ms", // 亚秒级耗时展示的毫秒单位后缀
+  DURATION_SECONDS_UNIT: "s", // 秒级耗时展示的秒单位后缀
+  DURATION_DECIMAL_PLACES: 1, // 秒级耗时保留的小数位数
+  TOOL_LIST_ARIA_LABEL: "本步工具执行明细", // 单步工具明细列表的无障碍名称
+  LOG_LIST_ARIA_LABEL: "本步子步骤进度日志", // 单步二级子日志列表的无障碍名称
+  ALERT_LIST_ARIA_LABEL: "轨迹警示状态", // 折叠态外显涉锁或失败警示行的无障碍名称
+  TOGGLE_EXPAND_ARIA: "展开思考过程与执行轨迹", // 切换条处于收起态时的无障碍动作说明
+  TOGGLE_COLLAPSE_ARIA: "收起思考过程与执行轨迹", // 切换条处于展开态时的无障碍动作说明
+  TOOL_SUMMARY_MAX_LENGTH: 40, // 轨迹工具行内嵌摘要最大展示字符数
 } as const;
 
 /** 助手回复轻量 Markdown 解析与安全渲染使用的标记与正则常量集合。 */
