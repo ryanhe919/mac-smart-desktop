@@ -42,4 +42,10 @@ export const PLUGIN_STAGE4_VALIDATOR_CONSTANTS = {
   VALID_DURATION_MS: 14, // plugin.invokeCommand 合法响应耗时毫秒数
   SAMPLE_LOG_LINE: "[1798517100000] [INFO] v2 ready", // plugin.getLogs 合法脱敏日志行样本
   SAMPLE_TEMP_C: 53.6, // samplePayloads 示例温度浮点值
+  VALID_EXECUTION_ENGINES: ["native", "wasm"] as const, // ADR-0010 Phase 2 合法插件执行引擎枚举值列表
+  INVALID_EXECUTION_ENGINES: ["docker", "", null, 42] as const, // 应被 isRustPluginSummary 拒绝的非法 executionEngine 负例
+  INVALID_WASM_TARGET_FLAGS: ["true", "false", null, 1, {}] as const, // 应被 isRustToolchainStatus 拒绝的非布尔 wasmTargetAvailable 负例
+  SAMPLE_RUSTC_PATH: "/Users/dev/.cargo/bin/rustc", // 工具链探测状态测试用 rustc 路径样本
+  SAMPLE_RUSTC_VERSION: "rustc 1.90.0", // 工具链探测状态测试用 rustc 版本横幅样本
+  SAMPLE_INSTALL_HINT: "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh", // 工具链探测状态测试用安装指引样本
 } as const;

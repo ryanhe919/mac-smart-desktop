@@ -1,7 +1,7 @@
 # SmartDesktop 技术架构设计文档
 
-> **文档状态**：已采纳并落地基线版（Implemented：ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004 / ADR-0005 / ADR-0007 / ADR-0008 / ADR-0009 / ADR-0010 Phase 1 / ADR-0011；ADR-0010 Phase 2 `WasmKit` 双模引擎留待后续 P2 演进）  
-> **技术栈**：Swift 原生壳（AppKit + SwiftUI + WKWebView）+ Web 画布（TypeScript + React + Tailwind + Vite）+ 通用 Rust 插件子进程扩展（纯 `std` `sd_plugin_sdk` + Bidirectional NDJSON-RPC v2 + 便携内置/托管双轨 Rust 工具链）  
+> **文档状态**：已采纳并落地基线版（Implemented：ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004 / ADR-0005 / ADR-0007 / ADR-0008 / ADR-0009 / ADR-0010 Phase 1 & Phase 2 / ADR-0011 全部全量落地，662 文件 0 违规、795/795 终验通过）  
+> **技术栈**：Swift 原生壳（macOS 15.0+ / Swift 6.3+ · AppKit + SwiftUI + WKWebView）+ Web 画布（TypeScript + React + Tailwind + Vite）+ 通用 Rust 插件双模扩展（纯 `std` `sd_plugin_sdk` + Bidirectional NDJSON-RPC v2 + 便携内置/托管双轨 Rust 工具链 + 纯 Swift `WasmKit 0.5.1` `wasm32-wasip1` WASI 安全沙箱）  
 > **AI 引擎（V0.4）**：四通道统一网关（Antigravity CLI / Codex CLI 零费订阅 + Ollama/OpenAI 兼容本地模型 + Google AI Studio Gemini API，支持分任务推理力度与差异化温度、多模态 Vision 审校、创造型对话式 ReAct Agent 16 工具调用（含 `save_user_preference` 与 `style_widget`）及 Contract-First AI 联合生成 Rust 插件小组件；其中 Antigravity / Codex / Gemini 三通道支持壁纸与组件氛围底图生图）  
 > **本地存储**：SQLite（Migration v1–v4，含 `user_memories`、`plugins` 与 `widgets.appearance_json`）+ macOS Keychain + `~/Library/Application Support/SmartDesktop/{Plugins,WidgetAssets,Toolchain}/`
 
@@ -578,9 +578,9 @@ Step 4 [防抖动保位 + 空位填充]
 
 ---
 
-## 11. V0.4+ 架构演进落地总览（已采纳并落地：ADR-0009 / ADR-0010 Phase 1 / ADR-0011）
+## 11. V0.4+ 架构演进落地总览（已全量落地：ADR-0009 / ADR-0010 Phase 1 & Phase 2 / ADR-0011）
 
-> **落地状态声明**：本节登记的 [ADR-0009](./adr/ADR-0009-rust-plugin-sdk-bidirectional-rpc-and-contract-first-ai.md)、[ADR-0010](./adr/ADR-0010-embedded-rust-toolchain-and-dual-track-distribution.md)（Phase 1 便携原生双轨）与 [ADR-0011](./adr/ADR-0011-widget-appearance-system-and-blurred-backdrop-architecture.md) 已按 [04-development-plan.md](./04-development-plan.md) 的 Stage 1–4 里程碑全量落地并通过专职 QA 验收（649 文件 0 违规；522 Swift + 192 Canvas + 20 Python + 47 E2E/视觉共 **781/781 零失败**）。仅 [ADR-0010](./adr/ADR-0010-embedded-rust-toolchain-and-dual-track-distribution.md) 的 **Phase 2（`wasm32-wasip1` + 纯 Swift `WasmKit` 双模引擎，对应 `S4-04`）留待后续 P2 迭代演进**。
+> **落地状态声明**：本节登记的 [ADR-0009](./adr/ADR-0009-rust-plugin-sdk-bidirectional-rpc-and-contract-first-ai.md)、[ADR-0010](./adr/ADR-0010-embedded-rust-toolchain-and-dual-track-distribution.md)（**Phase 1 便携原生双轨 + Phase 2 `wasm32-wasip1` & 纯 Swift `WasmKit 0.5.1` 双模安全沙箱引擎**）与 [ADR-0011](./adr/ADR-0011-widget-appearance-system-and-blurred-backdrop-architecture.md) 已按 [04-development-plan.md](./04-development-plan.md) 的 Stage 1–4 里程碑 **100% 全量落地并通过专职 QA 三大门禁终验（662 文件规范 0 违规；533 Swift + 195 Canvas + 20 Python + 47 E2E/Visual = 795/795 全部通过**，含真实 `WasmKit 0.5.1` Fuel / 32MB 内存 / Epoch / WASI `ENOSYS` 攻防与 `rustc --target wasm32-wasip1` 端到端实编实跑）。
 
 ### 11.1 增量跨端契约（已同步至 `shared/` 并通过全量契约验收）
 
@@ -590,6 +590,7 @@ Step 4 [防抖动保位 + 空位填充]
 | **错误码（`bridge-envelope.schema.json`）** | 15 个 `BridgeErrorCode` | **+4 个插件双向/回滚错误码（15 → 19）**：`PLUGIN_NOT_RUNNING`、`PLUGIN_COMMAND_TIMEOUT`、`PLUGIN_COMMAND_FAILED`、`PLUGIN_ROLLBACK_FAILED` |
 | **Agent 原子工具（`events.schema.json`）** | 15 个 `AssistantToolName` | **+1 个第 16 号轻量外观工具（15 → 16）**：`style_widget`（秒级换肤、调模糊/暗角或复用三通道 `LLMGateway.generateImage` 按网格比例生氛围底图，自带 `TurnCheckpoint` 原子撤销） |
 | **组件能力与外观（`widget-schema/`）** | `WidgetCapabilities`（`subscriptions` / `actions` / `storage` / `pluginSubscriptions`）；`WidgetBaseProperties` 含可选 `pluginId` | `WidgetCapabilities` 新增可选 `pluginCommands?: string[]`；`WidgetBaseProperties` 新增可选 `appearance?: WidgetAppearance`（7 套预设：`liquid_glass` / `frosted_photo` / `aurora_mesh` / `tinted_frost` / `editorial_mono` / `warm_paper` / `neon_telemetry`，硬护栏 `scrimOpacityFloor >= 0.20`） |
+| **事件与双模引擎契约（`events.schema.json`）** | `RustPluginSummary`、`RustToolchainStatus` | 增补可选 `PluginExecutionEngine`（`native \| wasm`）、`RustPluginSummary.executionEngine`、`RustToolchainStatus.source` / `diagnostic` / `wasmTargetAvailable`（ADR-0010 Phase 1 & Phase 2） |
 | **沙箱 SDK（`window.SmartDesktop`）** | `subscribe` / `storage` / `action` | 增量扩展 `window.SmartDesktop.plugin.{invoke, getConfig, onConfigChange}`；同步注入 `data-widget-preset`、`data-card-ink`、`data-density` 与 `--sd-card-*` |
 
 ### 11.2 SQLite Migration v4 与分层磁盘存储演进
@@ -616,7 +617,7 @@ Step 4 [防抖动保位 + 空位填充]
   - **ARM64 全量离线版（~165 MB）** 内嵌同构工具链至 `Contents/Helpers/rust-toolchain/`；
   - `RustToolchainDetector` 升级 4 级优先级链（`Bundled` → `Managed` → `User Custom` → `System` 真实 `xcode-select -p` 校验，根治 B5）；
   - `scripts/build-release.sh` 废弃 `codesign --deep` 改为 Inside-Out 逐一 Mach-O 签名，`.github/workflows/build-toolchain.yml` 独立低频构建并在 `env -i PATH=/nonexistent` 下做硬冒烟门禁；
-- **Phase 2 双模演进**：复用同一便携工具链仅叠加 ~21 MB `rust-std-wasm32-wasip1` + 纯 Swift 解释型 **`WasmKit`**（零 JIT 权限），实现 80% 安全类插件走 WASI 硬沙箱 + 20% 高阶系统类插件走原生 Mach-O 的双模体系。
+- **Phase 2 双模沙箱引擎（已全量落地验收）**：基于 macOS 15.0+ / Swift 6.3+ 复用同一便携工具链叠加 ~21 MB `rust-std-wasm32-wasip1` + 纯 Swift 解释型 **`WasmKit 0.5.1`**（零 JIT 权限），实现 80% 安全类插件走 WASI 硬沙箱（Fuel 步数限流、32MB 内存上限、Epoch 中断与 WASI `ENOSYS` 越权拦截）+ 20% 高阶系统类插件走原生 Mach-O 的双模透明调度体系，并通过 `rustc --target wasm32-wasip1` 端到端实编实跑与 795/795 终验。
 
 ### 11.5 组件级模糊感背景图与双 Host 资产通道（ADR-0011）
 

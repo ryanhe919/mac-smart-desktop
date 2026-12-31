@@ -26,6 +26,7 @@ public enum RustPluginSettingsText {
     public static let toolchainSourceCustom: String = "自定义" // 自定义路径工具链来源徽章文案
     public static let toolchainSourceSystem: String = "系统" // 系统环境工具链来源徽章文案
     public static let toolchainSourceUnavailable: String = "未就绪" // 未就绪工具链来源徽章文案
+    public static let toolchainWasmReadyTag: String = "WASM 沙箱就绪" // 工具链支持 wasm32-wasip1 目标时的微标签文案
     public static let toolchainRedetectButton: String = "重新探测" // 手动触发重新探测工具链按钮文案
     public static let toolchainRedetectingButton: String = "探测中…" // 正在探测工具链按钮文案
     public static let toolchainManagedCacheTitle: String = "托管工具链与编译缓存" // 托管工具链磁盘占用行标题
@@ -66,6 +67,8 @@ public enum RustPluginSettingsText {
     public static let sourceLocal: String = "本地插件" // 本地导入插件来源微标签
     public static let buildRustc: String = "rustc" // 单文件构建微标签
     public static let buildCargo: String = "cargo" // Cargo 项目构建微标签
+    public static let engineWasmBadge: String = "WASM 沙箱" // 插件运行在 WasmKit WASI 沙箱中的紧凑徽章文案
+    public static let engineNativeBadge: String = "原生进程" // 插件运行在原生 Mach-O 子进程中的紧凑徽章文案
     public static let statusPending: String = "待批准" // 待批准状态胶囊文案
     public static let statusRunning: String = "运行中" // 运行中状态胶囊文案
     public static let statusStopped: String = "已停用" // 已停用状态胶囊文案

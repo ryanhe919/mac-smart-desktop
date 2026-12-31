@@ -8,6 +8,8 @@ import {
   PLUGIN_PERM_SOURCE_KEYWORDS,
   PLUGIN_SECURITY_GUARDRAILS,
   PLUGIN_SENSITIVE_SOURCE_KEYWORDS,
+  PLUGIN_WASM_SECURITY_GUARDRAILS,
+  type PluginGuardrailItem,
 } from "./constants";
 
 /** 单条声明权限胶囊展示项结构。 */
@@ -87,8 +89,8 @@ function HighlightedSourceCode({
   );
 }
 
-/** 渲染「本插件申请的权限」与「系统强制安全护栏」双栏对比网格。 */
-function CapabilityComparisonColumns({
+/** 渲染双栏能力矩阵左栏「本插件申请的权限」可点击胶囊列表。 */
+function PermissionRequestColumn({
   permissions,
   focusedPermKey,
   onClickPermission,
@@ -98,44 +100,86 @@ function CapabilityComparisonColumns({
   onClickPermission: (key: string) => void;
 }) {
   return (
+    <div className="sd-plugin-matrix-col">
+      <div className="sd-plugin-matrix-heading sd-plugin-matrix-heading--allow">
+        <ShieldIcon size={11} />
+        <span>{C.ALLOW_COLUMN_TITLE}</span>
+      </div>
+      <div className="sd-plugin-perm-row">
+        {permissions.map((perm) => (
+          <button
+            key={perm.key}
+            type="button"
+            data-perm-key={perm.key}
+            aria-pressed={focusedPermKey === perm.key}
+            className={
+              focusedPermKey === perm.key
+                ? "sd-plugin-perm-pill sd-plugin-perm-pill--active sd-focus-ring"
+                : "sd-plugin-perm-pill sd-focus-ring"
+            }
+            onClick={() => onClickPermission(perm.key)}
+          >
+            {perm.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** 渲染双栏能力矩阵右栏「系统强制安全护栏」常规或 WASM 专属硬隔离条目列表。 */
+function SecurityGuardrailColumn({
+  guardrails,
+  isWasmSandbox,
+}: {
+  guardrails: readonly PluginGuardrailItem[];
+  isWasmSandbox: boolean;
+}) {
+  const headingClass = isWasmSandbox
+    ? "sd-plugin-matrix-heading sd-plugin-matrix-heading--guard-wasm"
+    : "sd-plugin-matrix-heading sd-plugin-matrix-heading--guard";
+  const pillClass = isWasmSandbox
+    ? "sd-plugin-guardrail-pill sd-plugin-guardrail-pill--wasm"
+    : "sd-plugin-guardrail-pill";
+  return (
+    <div className="sd-plugin-matrix-col" data-guardrail-engine={isWasmSandbox ? "wasm" : "native"}>
+      <div className={headingClass}>
+        <LockIcon locked={true} size={11} />
+        <span>{C.GUARDRAIL_COLUMN_TITLE}</span>
+      </div>
+      <div className="sd-plugin-perm-row">
+        {guardrails.map((rail) => (
+          <span key={rail.key} data-guardrail-key={rail.key} className={pillClass}>
+            {rail.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** 渲染「本插件申请的权限」与「系统强制安全护栏」双栏对比网格。 */
+function CapabilityComparisonColumns({
+  permissions,
+  guardrails,
+  isWasmSandbox,
+  focusedPermKey,
+  onClickPermission,
+}: {
+  permissions: readonly PluginPermissionBadge[];
+  guardrails: readonly PluginGuardrailItem[];
+  isWasmSandbox: boolean;
+  focusedPermKey: string | null;
+  onClickPermission: (key: string) => void;
+}) {
+  return (
     <div className="sd-plugin-matrix-grid">
-      <div className="sd-plugin-matrix-col">
-        <div className="sd-plugin-matrix-heading sd-plugin-matrix-heading--allow">
-          <ShieldIcon size={11} />
-          <span>{C.ALLOW_COLUMN_TITLE}</span>
-        </div>
-        <div className="sd-plugin-perm-row">
-          {permissions.map((perm) => (
-            <button
-              key={perm.key}
-              type="button"
-              data-perm-key={perm.key}
-              aria-pressed={focusedPermKey === perm.key}
-              className={
-                focusedPermKey === perm.key
-                  ? "sd-plugin-perm-pill sd-plugin-perm-pill--active sd-focus-ring"
-                  : "sd-plugin-perm-pill sd-focus-ring"
-              }
-              onClick={() => onClickPermission(perm.key)}
-            >
-              {perm.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="sd-plugin-matrix-col">
-        <div className="sd-plugin-matrix-heading sd-plugin-matrix-heading--guard">
-          <LockIcon locked={true} size={11} />
-          <span>{C.GUARDRAIL_COLUMN_TITLE}</span>
-        </div>
-        <div className="sd-plugin-perm-row">
-          {PLUGIN_SECURITY_GUARDRAILS.map((rail) => (
-            <span key={rail.key} className="sd-plugin-guardrail-pill">
-              {rail.label}
-            </span>
-          ))}
-        </div>
-      </div>
+      <PermissionRequestColumn
+        permissions={permissions}
+        focusedPermKey={focusedPermKey}
+        onClickPermission={onClickPermission}
+      />
+      <SecurityGuardrailColumn guardrails={guardrails} isWasmSandbox={isWasmSandbox} />
     </div>
   );
 }
@@ -190,6 +234,8 @@ export function PluginSecurityMatrix({
   const [sourceExpanded, setSourceExpanded] = useState<boolean>(defaultSourceExpanded);
   const [focusedPermKey, setFocusedPermKey] = useState<string | null>(null);
   const permissions = buildPluginPermissionBadges(plugin.permissions);
+  const isWasmSandbox = plugin.executionEngine === "wasm";
+  const guardrails = isWasmSandbox ? PLUGIN_WASM_SECURITY_GUARDRAILS : PLUGIN_SECURITY_GUARDRAILS;
   const hasPreview = plugin.sourcePreview !== null && plugin.sourcePreview.length > 0;
 
   const handleClickPermission = (key: string): void => {
@@ -203,6 +249,8 @@ export function PluginSecurityMatrix({
     <div className="sd-plugin-security-body">
       <CapabilityComparisonColumns
         permissions={permissions}
+        guardrails={guardrails}
+        isWasmSandbox={isWasmSandbox}
         focusedPermKey={focusedPermKey}
         onClickPermission={handleClickPermission}
       />

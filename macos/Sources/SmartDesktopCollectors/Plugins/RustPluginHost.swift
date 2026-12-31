@@ -26,7 +26,7 @@ public actor RustPluginHost: RustPluginHosting {
 
     var manifestsById: [String: RustPluginManifest] = [:]
     var summariesById: [String: RustPluginSummary] = [:]
-    var runnersById: [String: RustPluginProcessRunner] = [:]
+    var runnersById: [String: any PluginExecutingRunner] = [:]
     var nextGeneration: UInt64 = 0
     var restartCountsById: [String: Int] = [:]
     var restartTasksById: [String: Task<Void, Never>] = [:]

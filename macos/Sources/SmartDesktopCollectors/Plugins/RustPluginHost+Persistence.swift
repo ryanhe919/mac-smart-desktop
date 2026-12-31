@@ -25,11 +25,84 @@ extension RustPluginHost {
         pluginsDirectoryURL.appendingPathComponent(id, isDirectory: true)
     }
 
-    /// 返回目标插件编译产物可执行文件地址。
+    /// 返回目标插件原生编译产物可执行文件地址。
     func binaryFileURL(for id: String) -> URL {
         pluginDirectoryURL(for: id)
             .appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
             .appendingPathComponent(id, isDirectory: false)
+    }
+
+    /// 返回目标插件 WASM 字节码编译产物文件地址。
+    func wasmFileURL(for id: String) -> URL {
+        RustPluginCompiler.wasmArtifactURL(
+            in: pluginDirectoryURL(for: id)
+                .appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true),
+            pluginId: id
+        )
+    }
+
+    /// 依据磁盘产物与清单偏好解析指定插件当前生效的执行引擎（WASM 沙箱或原生进程）。
+    func resolvedExecutionEngine(for id: String, manifest: RustPluginManifest) -> PluginExecutionEngine {
+        if fileSystem.fileExists(atPath: wasmFileURL(for: id).path) {
+            return .wasm
+        }
+        if manifest.executionEngine == .wasm {
+            return .wasm
+        }
+        return .native
+    }
+
+    /// 校验目标插件对应执行引擎所需的编译产物是否已完备落盘。
+    func hasCompiledArtifact(for id: String, manifest: RustPluginManifest) -> Bool {
+        if resolvedExecutionEngine(for: id, manifest: manifest) == .wasm {
+            return fileSystem.fileExists(atPath: wasmFileURL(for: id).path)
+        }
+        return FileManager.default.isExecutableFile(atPath: binaryFileURL(for: id).path)
+    }
+
+    /// 构造绑定 FIFO 事件流、只读目录白名单与代际号校验回调的 WASM 沙箱运行器实例。
+    func makeWasmRunner(
+        id: String,
+        generation: UInt64,
+        startedAtMs: Int64,
+        manifest: RustPluginManifest,
+        intervalMs: Int,
+        eventContinuation: AsyncStream<PluginRunnerEvent>.Continuation
+    ) -> WasmPluginRunner {
+        let sandboxConfig = WasmSandboxConfiguration(
+            readFilesystemPaths: manifest.permissions.readFilesystemPaths
+        )
+        return WasmPluginRunner(
+            pluginId: id,
+            generation: generation,
+            startedAtMs: startedAtMs,
+            wasmURL: wasmFileURL(for: id),
+            allowedTopics: Set(manifest.topics),
+            intervalMs: intervalMs,
+            sandboxConfiguration: sandboxConfig,
+            homeDirectoryPath: homeDirectoryPath,
+            clock: clock,
+            onSignal: { frame in
+                eventContinuation.yield(.signal(frame))
+            },
+            onFrame: { inbound in
+                eventContinuation.yield(.frame(inbound))
+            },
+            onDropWarning: { message in
+                eventContinuation.yield(.dropWarning(message))
+            },
+            onExit: { exitedGen, exitCode, errorText, wasIntentional in
+                eventContinuation.yield(
+                    .exit(
+                        generation: exitedGen,
+                        exitCode: exitCode,
+                        stderr: errorText,
+                        wasIntentional: wasIntentional
+                    )
+                )
+                eventContinuation.finish()
+            }
+        )
     }
 
     /// 读取插件目录中的 source.sha256 哈希文本并校验其合法性。

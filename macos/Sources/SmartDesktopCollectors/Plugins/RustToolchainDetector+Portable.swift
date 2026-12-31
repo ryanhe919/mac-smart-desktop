@@ -12,6 +12,7 @@ public struct PortableRustBundleLayout: Sendable, Equatable {
     public let sdkRlibURL: URL
     public let sdkSourceURL: URL?
     public let abiURL: URL?
+    public let wasmSdkRlibURL: URL?
 
     /// 使用便携工具链根目录与全部核验通过的关键组件地址初始化布局模型。
     public init(
@@ -22,7 +23,8 @@ public struct PortableRustBundleLayout: Sendable, Equatable {
         lldURL: URL,
         sdkRlibURL: URL,
         sdkSourceURL: URL?,
-        abiURL: URL?
+        abiURL: URL?,
+        wasmSdkRlibURL: URL? = nil
     ) {
         self.rootURL = rootURL
         self.rustcURL = rustcURL
@@ -32,6 +34,7 @@ public struct PortableRustBundleLayout: Sendable, Equatable {
         self.sdkRlibURL = sdkRlibURL
         self.sdkSourceURL = sdkSourceURL
         self.abiURL = abiURL
+        self.wasmSdkRlibURL = wasmSdkRlibURL
     }
 }
 
@@ -70,6 +73,8 @@ public extension RustToolchainDetector {
         let sdkSourceURL = fileSystem.fileExists(atPath: sdkSourceCandidate.path) ? sdkSourceCandidate : nil
         let abiCandidate = sdkDir.appendingPathComponent(CollectorsConstants.rustSDKABIMetadataFileName, isDirectory: false)
         let abiURL = fileSystem.fileExists(atPath: abiCandidate.path) ? abiCandidate : nil
+        let wasmRlibCandidate = sdkDir.appendingPathComponent(CollectorsConstants.rustSDKWasmRlibFileName, isDirectory: false)
+        let wasmSdkRlibURL = fileSystem.fileExists(atPath: wasmRlibCandidate.path) ? wasmRlibCandidate : nil
         return PortableRustBundleLayout(
             rootURL: resolvedRoot,
             rustcURL: rustcURL,
@@ -78,8 +83,30 @@ public extension RustToolchainDetector {
             lldURL: lldURL,
             sdkRlibURL: sdkRlibURL,
             sdkSourceURL: sdkSourceURL,
-            abiURL: abiURL
+            abiURL: abiURL,
+            wasmSdkRlibURL: wasmSdkRlibURL
         )
+    }
+
+    /// 校验给定 sysroot 目录下是否已安装 wasm32-wasip1 目标的标准库 libstd-*.rlib。
+    static func hasWasm32Wasip1Target(
+        in sysrootURL: URL,
+        fileSystem: any FileSystemProtocol = LocalFileSystem()
+    ) -> Bool {
+        let targetLibDir = sysrootURL
+            .appendingPathComponent(CollectorsConstants.portableToolchainLibDirName, isDirectory: true)
+            .appendingPathComponent(CollectorsConstants.portableToolchainRustlibDirName, isDirectory: true)
+            .appendingPathComponent(CollectorsConstants.rustcWasmTargetTriple, isDirectory: true)
+            .appendingPathComponent(CollectorsConstants.portableToolchainLibDirName, isDirectory: true)
+        guard fileSystem.directoryExists(atPath: targetLibDir.path),
+              let entries = try? fileSystem.contentsOfDirectory(at: targetLibDir, includingHidden: false) else {
+            return false
+        }
+        return entries.contains { entry in
+            let name = entry.lastPathComponent
+            return name.hasPrefix(CollectorsConstants.rustStdRlibPrefix)
+                && name.hasSuffix(CollectorsConstants.rustRlibFileSuffix)
+        }
     }
 }
 
@@ -129,6 +156,34 @@ extension RustToolchainDetector {
     /// 判断候选路径是否存在且具备可执行权限。
     func isUsableBinary(atPath path: String) -> Bool {
         Self.isExecutableBinary(atPath: path, fileSystem: fileSystem, override: isExecutableOverride)
+    }
+
+    /// 调用 rustc --print sysroot 并校验返回的 sysroot 目录下是否存在 wasm32-wasip1 标准库。
+    func probeWasmTargetAvailable(rustcPath: String, environment: [String: String]) async -> Bool {
+        do {
+            let output = try await processRunner.run(
+                executablePath: rustcPath,
+                arguments: [
+                    CollectorsConstants.rustcPrintFlag,
+                    CollectorsConstants.rustcPrintSysrootArg,
+                ],
+                workingDirectory: nil,
+                stdinData: nil,
+                environment: environment,
+                timeoutSeconds: CollectorsConstants.rustToolchainProbeTimeoutSeconds
+            )
+            guard !output.timedOut, output.exitCode == 0 else {
+                return false
+            }
+            let sysrootPath = output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !sysrootPath.isEmpty, fileSystem.directoryExists(atPath: sysrootPath) else {
+                return false
+            }
+            let sysrootURL = URL(fileURLWithPath: sysrootPath, isDirectory: true)
+            return Self.hasWasm32Wasip1Target(in: sysrootURL, fileSystem: fileSystem)
+        } catch {
+            return false
+        }
     }
 
     /// 对指定二进制执行只读 --version 命令并提取首行版本横幅。

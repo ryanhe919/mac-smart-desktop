@@ -196,6 +196,52 @@ def validate_stage4_plugin_positive_cases(
         constants.PLUGIN_SAMPLE_COMMAND_SECOND,
     ]
     errors.extend(validate_instance(registry, widget_schema, widget_path, bound_widget, "BoundPluginV2Widget"))
+    errors.extend(validate_p2_wasm_engine_positive_cases(registry, events_path, events_defs, v2_summary))
+    return errors
+
+
+# 校验 P2 双模执行引擎枚举、RustPluginSummary.executionEngine 与 RustToolchainStatus.wasmTargetAvailable 正例。
+def validate_p2_wasm_engine_positive_cases(
+    registry: SchemaRegistry,
+    events_path: Path,
+    events_defs: dict[str, Any],
+    v2_summary: dict[str, Any],
+) -> list[str]:
+    errors: list[str] = []
+    engine_schema = events_defs[constants.DEF_PLUGIN_EXECUTION_ENGINE]
+    summary_schema = events_defs[constants.DEF_RUST_PLUGIN_SUMMARY]
+    toolchain_schema = events_defs[constants.DEF_RUST_TOOLCHAIN_STATUS]
+    engine_ref = summary_schema["properties"]["executionEngine"].get(constants.REF_KEY)
+    if engine_ref != constants.LOCAL_PLUGIN_EXECUTION_ENGINE_REF:
+        errors.append(
+            f"RustPluginSummary.executionEngine 引用断链: 期望 {constants.LOCAL_PLUGIN_EXECUTION_ENGINE_REF}，实际 {engine_ref}"
+        )
+    for engine in constants.PLUGIN_EXECUTION_ENGINES:
+        errors.extend(validate_instance(registry, engine_schema, events_path, engine, f"PluginExecutionEngine.{engine}"))
+        summary_with_engine = {**v2_summary, "executionEngine": engine}
+        errors.extend(
+            validate_instance(registry, summary_schema, events_path, summary_with_engine, f"RustPluginSummary.{engine}")
+        )
+    base_toolchain = {
+        "available": True,
+        "rustcPath": "/Users/dev/.cargo/bin/rustc",
+        "rustcVersion": "rustc 1.84.0",
+        "cargoPath": "/Users/dev/.cargo/bin/cargo",
+        "cargoVersion": "cargo 1.84.0",
+        "installHint": constants.PLUGIN_SAMPLE_INSTALL_HINT,
+        "checkedAt": constants.PLUGIN_SAMPLE_TS_MS,
+    }
+    for wasm_available in (True, False):
+        tc_payload = {**base_toolchain, "wasmTargetAvailable": wasm_available}
+        errors.extend(
+            validate_instance(
+                registry,
+                toolchain_schema,
+                events_path,
+                tc_payload,
+                f"RustToolchainStatus.wasmTargetAvailable={wasm_available}",
+            )
+        )
     return errors
 
 
@@ -285,6 +331,56 @@ def build_stage4_plugin_negative_cases(
             methods_defs[constants.DEF_PLUGIN_ROLLBACK_PARAMS],
             methods_path,
             {"pluginId": constants.PLUGIN_SAMPLE_ID, constants.NEGATIVE_EXTRA_FIELD_KEY: True},
+        ),
+        *build_p2_wasm_engine_negative_cases(events_defs, events_path, v2_summary),
+    ]
+
+
+# 构造 P2 执行引擎枚举、RustPluginSummary.executionEngine 与 RustToolchainStatus.wasmTargetAvailable 负例清单。
+def build_p2_wasm_engine_negative_cases(
+    events_defs: dict[str, Any],
+    events_path: Path,
+    v2_summary: dict[str, Any],
+) -> list[tuple[str, dict[str, Any], Path, Any]]:
+    base_toolchain = {
+        "available": True,
+        "rustcPath": "/Users/dev/.cargo/bin/rustc",
+        "rustcVersion": "rustc 1.84.0",
+        "cargoPath": "/Users/dev/.cargo/bin/cargo",
+        "cargoVersion": "cargo 1.84.0",
+        "installHint": constants.PLUGIN_SAMPLE_INSTALL_HINT,
+        "checkedAt": constants.PLUGIN_SAMPLE_TS_MS,
+    }
+    return [
+        (
+            "PluginExecutionEngine 传入未声明引擎值",
+            events_defs[constants.DEF_PLUGIN_EXECUTION_ENGINE],
+            events_path,
+            constants.NEGATIVE_PLUGIN_EXECUTION_ENGINE,
+        ),
+        (
+            "RustPluginSummary 携带非法 executionEngine",
+            events_defs[constants.DEF_RUST_PLUGIN_SUMMARY],
+            events_path,
+            {**v2_summary, "executionEngine": constants.NEGATIVE_PLUGIN_EXECUTION_ENGINE},
+        ),
+        (
+            "RustPluginSummary 携带 null executionEngine",
+            events_defs[constants.DEF_RUST_PLUGIN_SUMMARY],
+            events_path,
+            {**v2_summary, "executionEngine": None},
+        ),
+        (
+            "RustToolchainStatus 携带字符串类型 wasmTargetAvailable",
+            events_defs[constants.DEF_RUST_TOOLCHAIN_STATUS],
+            events_path,
+            {**base_toolchain, "wasmTargetAvailable": constants.NEGATIVE_WASM_TARGET_STRING},
+        ),
+        (
+            "RustToolchainStatus 携带 null wasmTargetAvailable",
+            events_defs[constants.DEF_RUST_TOOLCHAIN_STATUS],
+            events_path,
+            {**base_toolchain, "wasmTargetAvailable": None},
         ),
     ]
 

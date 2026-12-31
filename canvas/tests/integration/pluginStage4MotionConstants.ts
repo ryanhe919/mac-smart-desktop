@@ -41,4 +41,10 @@ export const STAGE4_MOTION_TEST_CONSTANTS = {
   SNAP_SIZE_SECOND: "2×2", // M4 吸附预览虚框跨格缩放后的尺码角标文本
   EXPECTED_REVIEW_WIDTH: "340px", // 340px 安全审查侧边浮层预期宽度样式值
   EXPECTED_INSPECTOR_WIDTH: "280px", // 280px 侧边参数 Inspector 浮层预期宽度样式值
+  WASM_ENGINE_ATTR: "wasm", // WASM 沙箱执行引擎微标与护栏列 data 属性值
+  NATIVE_ENGINE_ATTR: "native", // 原生进程执行引擎微标与护栏列 data 属性值
+  WASM_BADGE_CLASS: "sd-plugin-engine-badge--wasm", // 翡翠绿 WASM 沙箱执行引擎微标样式类
+  NATIVE_BADGE_CLASS: "sd-plugin-engine-badge--native", // 中性原生进程执行引擎微标样式类
+  WASM_GUARDRAIL_PILL_CLASS: "sd-plugin-guardrail-pill--wasm", // WASM 专属 WASI 硬隔离护栏胶囊样式类
+  WASM_GUARDRAIL_COUNT: 4, // WASM 沙箱审查浮层必须完整展示的 WASI 硬隔离护栏条目数量
 } as const;

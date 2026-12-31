@@ -10,7 +10,12 @@ import {
   computeCircadianSpecularAngle,
 } from "@design-system/themeTokens";
 import { CONTEXT_MENU_CONSTANTS } from "@features/context-menu/constants";
-import { PLUGIN_INSPECTOR_CONSTANTS as INSP_C } from "@features/plugin-inspector/constants";
+import { PluginInspectorFooter } from "@features/plugin-inspector/PluginInspectorFooter";
+import { PluginSecurityReviewPopover } from "@features/plugin-inspector/PluginSecurityReviewPopover";
+import {
+  PLUGIN_INSPECTOR_CONSTANTS as INSP_C,
+  PLUGIN_WASM_SECURITY_GUARDRAILS,
+} from "@features/plugin-inspector/constants";
 import { PROMPT_BAR_CONSTANTS } from "@features/prompt-bar/constants";
 import { SnapPreviewGhost } from "@layout/SnapPreviewGhost";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -31,6 +36,7 @@ import {
   makeStage4AppBridge,
   makeStage4Plugin,
   makeStage4SandboxWidget,
+  makeStage4WasmPlugin,
 } from "./pluginStage4TestSupport";
 
 afterEach(() => {
@@ -371,5 +377,67 @@ describe("Stage 4 plugin sandbox, approval review, inspector, zen pill, and moti
     const reducedGhost = reducedView.container.querySelector(".sd-snap-ghost") as HTMLElement;
     expect(reducedGhost.getAttribute("data-snap-size")).toBe(C.SNAP_SIZE_SECOND);
     expect(reducedGhost.className).not.toContain("sd-snap-ghost--pulse");
+  });
+
+  it("renders emerald WASM badge and 4 WASI guardrails in PluginSecurityReviewPopover", () => {
+    const wasmPlugin = makeStage4WasmPlugin();
+    const view = render(
+      <PluginSecurityReviewPopover
+        reviewState={{ widgetId: C.WIDGET_MEDIUM_ID, pluginId: wasmPlugin.id }}
+        plugins={[wasmPlugin]}
+        pendingPluginIds={new Set()}
+        onApprovePlugin={vi.fn(async () => {})}
+        onRemovePlugin={vi.fn(async () => {})}
+        onRollbackPlugin={vi.fn(async () => true)}
+        onClose={vi.fn()}
+      />,
+    );
+    const badge = view.container.querySelector(`[data-plugin-engine="${C.WASM_ENGINE_ATTR}"]`);
+    expect(badge?.className).toContain(C.WASM_BADGE_CLASS);
+    expect(badge?.textContent).toBe(INSP_C.ENGINE_WASM_LABEL);
+    expect(badge?.querySelector("svg")).not.toBeNull();
+    const col = view.container.querySelector(`[data-guardrail-engine="${C.WASM_ENGINE_ATTR}"]`);
+    expect(col?.querySelectorAll("[data-guardrail-key]")).toHaveLength(C.WASM_GUARDRAIL_COUNT);
+    for (const item of PLUGIN_WASM_SECURITY_GUARDRAILS) {
+      const pill = col?.querySelector(`[data-guardrail-key="${item.key}"]`);
+      expect(pill?.textContent).toBe(item.label);
+      expect(pill?.className).toContain(C.WASM_GUARDRAIL_PILL_CLASS);
+    }
+  });
+
+  it("distinguishes WASM sandbox and native process badges inside PluginInspectorFooter", () => {
+    const noopLogs = vi.fn(async () => null);
+    const noopRollback = vi.fn(async () => true);
+    const view = render(
+      <PluginInspectorFooter
+        plugin={makeStage4WasmPlugin({
+          approvalState: "approved",
+          enabled: true,
+          status: "running",
+        })}
+        isBusy={false}
+        onGetPluginLogs={noopLogs}
+        onRollbackPlugin={noopRollback}
+      />,
+    );
+    const wasmBadge = view.container.querySelector(`[data-plugin-engine="${C.WASM_ENGINE_ATTR}"]`);
+    expect(wasmBadge?.className).toContain(C.WASM_BADGE_CLASS);
+    expect(wasmBadge?.textContent).toBe(INSP_C.ENGINE_WASM_LABEL);
+    expect(wasmBadge?.querySelector("svg")).not.toBeNull();
+
+    view.rerender(
+      <PluginInspectorFooter
+        plugin={makeStage4Plugin({ executionEngine: "native" })}
+        isBusy={false}
+        onGetPluginLogs={noopLogs}
+        onRollbackPlugin={noopRollback}
+      />,
+    );
+    const nativeBadge = view.container.querySelector(
+      `[data-plugin-engine="${C.NATIVE_ENGINE_ATTR}"]`,
+    );
+    expect(nativeBadge?.className).toContain(C.NATIVE_BADGE_CLASS);
+    expect(nativeBadge?.textContent).toBe(INSP_C.ENGINE_NATIVE_LABEL);
+    expect(nativeBadge?.querySelector("svg")).toBeNull();
   });
 });

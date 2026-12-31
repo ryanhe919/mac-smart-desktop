@@ -143,6 +143,7 @@ public struct RustToolchainDetector: Sendable {
             return nil
         }
         let cargoVersion = await probeVersion(at: layout.cargoURL?.path, environment: probeEnv)
+        let wasmAvailable = Self.hasWasm32Wasip1Target(in: layout.rootURL, fileSystem: fileSystem)
         let status = RustToolchainStatus(
             available: true,
             rustcPath: layout.rustcURL.path,
@@ -152,7 +153,8 @@ public struct RustToolchainDetector: Sendable {
             installHint: CoreConstants.rustupInstallHint,
             checkedAt: checkedAt,
             source: source,
-            diagnostic: nil
+            diagnostic: nil,
+            wasmTargetAvailable: wasmAvailable
         )
         return ResolvedRustToolchain(
             status: status,
@@ -160,7 +162,9 @@ public struct RustToolchainDetector: Sendable {
             linkerURL: layout.linkerURL,
             sdkRlibURL: layout.sdkRlibURL,
             sdkSourceURL: layout.sdkSourceURL,
-            abiURL: layout.abiURL
+            abiURL: layout.abiURL,
+            wasmTargetAvailable: wasmAvailable,
+            wasmSdkRlibURL: layout.wasmSdkRlibURL
         )
     }
 
@@ -183,6 +187,7 @@ public struct RustToolchainDetector: Sendable {
         }
         let cargoPath = locateCustomBinary(named: CollectorsConstants.cargoBinaryName, in: customURL)
         let cargoVersion = await probeVersion(at: cargoPath, environment: env)
+        let wasmAvailable = await probeWasmTargetAvailable(rustcPath: rustcPath, environment: env)
         let status = RustToolchainStatus(
             available: true,
             rustcPath: rustcPath,
@@ -192,9 +197,10 @@ public struct RustToolchainDetector: Sendable {
             installHint: CoreConstants.rustupInstallHint,
             checkedAt: checkedAt,
             source: .custom,
-            diagnostic: nil
+            diagnostic: nil,
+            wasmTargetAvailable: wasmAvailable
         )
-        return ResolvedRustToolchain(status: status)
+        return ResolvedRustToolchain(status: status, wasmTargetAvailable: wasmAvailable)
     }
 
     /// 解析系统环境工具链并在检测到 rustc 时强制核验 xcode-select 与真实 clang 可执行性。
@@ -213,6 +219,7 @@ public struct RustToolchainDetector: Sendable {
                 )
                 return ResolvedRustToolchain(status: status)
             }
+            let wasmAvailable = await probeWasmTargetAvailable(rustcPath: rustcPath, environment: env)
             let status = RustToolchainStatus(
                 available: true,
                 rustcPath: rustcPath,
@@ -222,9 +229,10 @@ public struct RustToolchainDetector: Sendable {
                 installHint: CoreConstants.rustupInstallHint,
                 checkedAt: checkedAt,
                 source: .system,
-                diagnostic: nil
+                diagnostic: nil,
+                wasmTargetAvailable: wasmAvailable
             )
-            return ResolvedRustToolchain(status: status)
+            return ResolvedRustToolchain(status: status, wasmTargetAvailable: wasmAvailable)
         }
         let diagnostic = priorMissingCLT ? CoreConstants.rustToolchainMissingCLTDiagnostic : nil
         let status = RustToolchainStatus(

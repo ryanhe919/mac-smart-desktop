@@ -17,9 +17,9 @@ extension RustPluginHost {
         let savedState = loadPersistedState(pluginId: pluginId, in: dir, fallbackNowMs: nowMs)
         let recordedHash = readRecordedSourceHash(in: dir)
         let currentHash = try? RustPluginCompiler.computeSourceHash(pluginDir: dir, buildKind: manifest.buildKind)
-        let binaryExists = FileManager.default.isExecutableFile(atPath: binaryFileURL(for: pluginId).path)
+        let artifactExists = hasCompiledArtifact(for: pluginId, manifest: manifest)
         let hashMatched = recordedHash != nil && currentHash != nil && recordedHash == currentHash
-        if !hashMatched || !binaryExists {
+        if !hashMatched || !artifactExists {
             await handleModifiedOrUnbuiltLocalPlugin(
                 manifest: manifest,
                 savedState: savedState,
@@ -90,8 +90,9 @@ extension RustPluginHost {
         let preview = RustPluginCompiler.readSourcePreview(pluginDir: dir)
         do {
             let output = try await compiler.compile(RustPluginCompileRequest(manifest: manifest, rustSource: nil))
+            manifestsById[manifest.id] = output.manifest
             let updated = makeUnapprovedSummary(
-                manifest: manifest,
+                manifest: output.manifest,
                 status: .pendingApproval,
                 sourceHash: output.sourceHash,
                 sourcePreview: output.sourcePreview ?? preview,
@@ -181,13 +182,12 @@ extension RustPluginHost {
             broadcastStateChanged()
             throw SmartDesktopError.pluginAuditFailed("插件 '\(pluginId)' 源码已被修改，请重新扫描编译并审核后再批准")
         }
-        let binaryURL = binaryFileURL(for: pluginId)
-        guard FileManager.default.isExecutableFile(atPath: binaryURL.path) else {
-            throw SmartDesktopError.pluginCompileFailed("插件 '\(pluginId)' 缺少可执行产物，请先重新编译")
+        guard hasCompiledArtifact(for: pluginId, manifest: manifest) else {
+            throw SmartDesktopError.pluginCompileFailed("插件 '\(pluginId)' 缺少编译产物，请先重新编译")
         }
     }
 
-    /// 分配单调递增代际号启动目标插件子进程、发送 v2 init 帧并更新运行状态为 running。
+    /// 分配单调递增代际号按执行引擎启动原生子进程或 WASM 沙箱运行器并发送 v2 init 帧。
     func startPluginProcess(id: String) async throws {
         guard let manifest = manifestsById[id], var summary = summariesById[id] else {
             throw SmartDesktopError.pluginNotFound("未找到插件 '\(id)'")
@@ -199,20 +199,31 @@ extension RustPluginHost {
         let startedAtMs = clock.nowTimestampMs()
         let effectiveInterval = intervalOverrideById[id] ?? manifest.intervalMs
         let (eventStream, eventContinuation) = AsyncStream<PluginRunnerEvent>.makeStream()
-        let runner = makeProcessRunner(
-            id: id,
-            generation: generation,
-            startedAtMs: startedAtMs,
-            manifest: manifest,
-            intervalMs: effectiveInterval,
-            eventContinuation: eventContinuation
-        )
+        let engine = resolvedExecutionEngine(for: id, manifest: manifest)
+        let runner: any PluginExecutingRunner = engine == .wasm
+            ? makeWasmRunner(
+                id: id,
+                generation: generation,
+                startedAtMs: startedAtMs,
+                manifest: manifest,
+                intervalMs: effectiveInterval,
+                eventContinuation: eventContinuation
+            )
+            : makeProcessRunner(
+                id: id,
+                generation: generation,
+                startedAtMs: startedAtMs,
+                manifest: manifest,
+                intervalMs: effectiveInterval,
+                eventContinuation: eventContinuation
+            )
         do {
             try runner.start()
             runnersById[id] = runner
             startRunnerEventConsumer(stream: eventStream, pluginId: id, generation: generation)
             sendInitialV2Handshake(to: runner, pluginId: id, intervalMs: effectiveInterval)
             summariesById[id]?.status = .running
+            summariesById[id]?.executionEngine = engine
             summariesById[id]?.lastError = nil
             summariesById[id]?.updatedAt = startedAtMs
         } catch {
@@ -269,9 +280,9 @@ extension RustPluginHost {
         )
     }
 
-    /// 向新拉起的插件子进程下发包含持久化配置与托管 KV 快照的 v2 init 帧。
+    /// 向新拉起的插件运行器下发包含持久化配置与托管 KV 快照的 v2 init 帧。
     private func sendInitialV2Handshake(
-        to runner: RustPluginProcessRunner,
+        to runner: any PluginExecutingRunner,
         pluginId: String,
         intervalMs: Int
     ) {

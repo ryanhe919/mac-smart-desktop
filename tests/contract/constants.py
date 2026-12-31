@@ -314,6 +314,11 @@ DEF_PLUGIN_GET_LOGS_PARAMS: str = "PluginGetLogsParams"  # plugin.getLogs 请求
 DEF_PLUGIN_GET_LOGS_RESULT: str = "PluginGetLogsResult"  # plugin.getLogs 响应结果定义名称
 DEF_PLUGIN_ROLLBACK_PARAMS: str = "PluginRollbackParams"  # plugin.rollback 请求参数定义名称
 DEF_PLUGIN_ROLLBACK_RESULT: str = "PluginRollbackResult"  # plugin.rollback 响应结果定义名称
+DEF_PLUGIN_EXECUTION_ENGINE: str = "PluginExecutionEngine"  # 插件双模执行引擎枚举定义名称
+LOCAL_PLUGIN_EXECUTION_ENGINE_REF: str = "#/$defs/PluginExecutionEngine"  # RustPluginSummary.executionEngine 引用执行引擎枚举的本地指针
+PLUGIN_EXECUTION_ENGINES: tuple[str, ...] = ("native", "wasm")  # ADR-0010 Phase 2 声明的合法插件执行引擎枚举值
+NEGATIVE_PLUGIN_EXECUTION_ENGINE: str = "docker"  # 未声明的非法插件执行引擎枚举负例
+NEGATIVE_WASM_TARGET_STRING: str = "true"  # 非布尔类型的非法 wasmTargetAvailable 负例
 
 PLUGIN_SAMPLE_ID: str = "gpu-thermal"  # Rust 插件契约正例使用的合法插件标识
 PLUGIN_SAMPLE_TOPIC: str = "plugin.gpu-thermal.metrics"  # Rust 插件契约正例使用的合法信号主题

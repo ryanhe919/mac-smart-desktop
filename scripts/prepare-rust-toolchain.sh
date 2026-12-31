@@ -9,6 +9,7 @@ readonly SYSROOT_SRC="${REPO_ROOT}/tools/darwin-sysroot" # Clean-room MIT Darwin
 readonly SDK_SRC="${REPO_ROOT}/tools/sd-plugin-sdk/src/lib.rs" # 纯 std 微 SDK 源码路径
 readonly DEFAULT_RUST_VERSION="1.85.0" # 默认锁定的官方 Rust 稳定版本
 readonly RUST_DIST_BASE_URL="https://static.rust-lang.org/dist" # Rust 官方 standalone 分发镜像地址
+readonly WASM_RUST_TRIPLE="wasm32-wasip1" # 便携工具链 WASM 目标三元组
 readonly MIN_MACOS_VERSION="14.0" # sd-darwin-ld 编译目标最低 macOS 版本
 readonly DEVELOPER_ID_PREFIX="Developer ID Application:" # Apple Developer ID 证书前缀
 
@@ -16,6 +17,7 @@ readonly PINNED_SHA256_RUSTC_ARM64="2a03e227b57a49d80b43473b6fa2d56ad661ece0d8ff
 readonly PINNED_SHA256_RUSTC_X86_64="19bb6d9608d415779b85100eab92544b0e96d6b84b85b7c3eb4a15df9db1656f" # Rust 1.85.0 rustc x86_64 校验和
 readonly PINNED_SHA256_STD_ARM64="7da1367209de00e3fb315c0e76658e3605ee2559892d29851a3159ae7ea1ddc5" # Rust 1.85.0 rust-std arm64 校验和
 readonly PINNED_SHA256_STD_X86_64="eefbc63670d44c3825962f7fdf8e00f256ff1f02e22504aba3562e25cea519ec" # Rust 1.85.0 rust-std x86_64 校验和
+readonly PINNED_SHA256_STD_WASM32_WASIP1="fa1fad886c3abd76734deeeec3943d173548ac49aff9e7f3be5a9ed8754638e4" # Rust 1.85.0 rust-std wasm32-wasip1 校验和
 readonly PINNED_SHA256_CARGO_ARM64="d67766fb2e62214b3ee3faf01dcddddcb48e8d0483c2bb3475a16cb96210afed" # Rust 1.85.0 cargo arm64 校验和
 readonly PINNED_SHA256_CARGO_X86_64="97cc257fe6a0c547e51b86011f0059a1904ac5e7abdf8f603ed86ec93cc4a9ac" # Rust 1.85.0 cargo x86_64 校验和
 
@@ -26,6 +28,8 @@ TARGET_ARCH="native" # 目标架构（native / arm64 / x86_64）
 OUTPUT_DIR="" # 输出便携工具链目录路径
 OUTPUT_ARCHIVE="" # 可选归档输出路径（.tar.zst 或 .tar.gz）
 INCLUDE_CARGO="true" # 是否随便携工具链包含 cargo 二进制
+WASM_MODE="auto" # wasm32-wasip1 纳入策略（auto / include / exclude）
+WASM_TARGET_AVAILABLE="false" # 当前便携工具链是否已成功纳入 wasm32-wasip1 目标与预编译 SDK
 RUN_SMOKE_TEST="false" # 是否执行 env -i PATH=/nonexistent 隔离冒烟门禁
 SHOULD_SIGN="false" # 是否对工具链内全部 Mach-O 执行 Inside-Out 签名
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-}" # Inside-Out 签名身份名称
@@ -58,6 +62,8 @@ print_usage() {
   --output-dir <dir>               便携工具链输出目录（默认: dist/rust-toolchain-<arch>）
   --output-archive <path>          打包 .tar.zst（缺 zstd 时自动回退 .tar.gz）并生成 .sha256
   --no-cargo                       裁剪掉 cargo 二进制（仅保留 rustc 单文件编译能力）
+  --include-wasm                   强制纳入 wasm32-wasip1 标准库与预编译 WASM SDK（官方拉取模式默认开启）
+  --no-wasm                        禁用 wasm32-wasip1 目标（仅组装 macOS 原生目标）
   --sign                           对工具链内全部 Mach-O 执行 Inside-Out 签名（默认取 CODESIGN_IDENTITY 或 ad-hoc）
   --codesign-identity <id>         指定 Inside-Out 签名证书身份（自动启用 --sign）
   --codesign-keychain <path>       指定代码签名使用的钥匙串路径
@@ -77,6 +83,8 @@ parse_args() {
       --output-dir) OUTPUT_DIR="${2:-}"; shift 2 ;;
       --output-archive) OUTPUT_ARCHIVE="${2:-}"; shift 2 ;;
       --no-cargo) INCLUDE_CARGO="false"; shift ;;
+      --include-wasm) WASM_MODE="include"; shift ;;
+      --no-wasm) WASM_MODE="exclude"; shift ;;
       --sign) SHOULD_SIGN="true"; shift ;;
       --codesign-identity) SHOULD_SIGN="true"; SIGN_IDENTITY="${2:-}"; shift 2 ;;
       --codesign-keychain) SIGN_KEYCHAIN="${2:-}"; shift 2 ;;
@@ -122,15 +130,17 @@ verify_repo_inputs() {
 # 查询内置锁定 Rust 版本的官方组件 SHA-256 校验和。
 lookup_pinned_sha256() {
   local component="$1"
+  local target_key="${2:-${DARWIN_ARCH}}"
   if [[ "${RUST_VERSION}" != "${DEFAULT_RUST_VERSION}" ]]; then
     echo ""
     return 0
   fi
-  case "${component}:${DARWIN_ARCH}" in
+  case "${component}:${target_key}" in
     rustc:arm64) echo "${PINNED_SHA256_RUSTC_ARM64}" ;;
     rustc:x86_64) echo "${PINNED_SHA256_RUSTC_X86_64}" ;;
     rust-std:arm64) echo "${PINNED_SHA256_STD_ARM64}" ;;
     rust-std:x86_64) echo "${PINNED_SHA256_STD_X86_64}" ;;
+    rust-std:wasm32-wasip1) echo "${PINNED_SHA256_STD_WASM32_WASIP1}" ;;
     cargo:arm64) echo "${PINNED_SHA256_CARGO_ARM64}" ;;
     cargo:x86_64) echo "${PINNED_SHA256_CARGO_X86_64}" ;;
     *) echo "" ;;
@@ -140,14 +150,16 @@ lookup_pinned_sha256() {
 # 下载指定官方 standalone Rust 组件并执行严格 SHA-256 校验后解压返回目录。
 download_and_verify_component() {
   local component="$1"
-  local tarball_name="${component}-${RUST_VERSION}-${RUST_TRIPLE}.tar.xz"
+  local target_triple="${2:-${RUST_TRIPLE}}"
+  local pin_key="${3:-${DARWIN_ARCH}}"
+  local tarball_name="${component}-${RUST_VERSION}-${target_triple}.tar.xz"
   local tarball_url="${RUST_DIST_BASE_URL}/${tarball_name}"
   local tarball_path="${WORK_TMP_DIR}/${tarball_name}"
-  local extract_dir="${WORK_TMP_DIR}/extract-${component}"
+  local extract_dir="${WORK_TMP_DIR}/extract-${component}-${target_triple}"
   local expected_sha=""
   local actual_sha=""
 
-  expected_sha="$(lookup_pinned_sha256 "${component}")"
+  expected_sha="$(lookup_pinned_sha256 "${component}" "${pin_key}")"
   if [[ -z "${expected_sha}" ]]; then
     echo "[INFO] 正在拉取官方校验和：${tarball_name}.sha256" >&2
     expected_sha="$(curl -fsSL "${tarball_url}.sha256" | awk '{print $1}')"
@@ -168,7 +180,7 @@ download_and_verify_component() {
 
   mkdir -p "${extract_dir}"
   tar -xJf "${tarball_path}" -C "${extract_dir}"
-  echo "${extract_dir}/${component}-${RUST_VERSION}-${RUST_TRIPLE}"
+  echo "${extract_dir}/${component}-${RUST_VERSION}-${target_triple}"
 }
 
 # 从已准备好的上游组件目录按白名单裁剪复制核心二进制、动态库与 rust-std。
@@ -182,6 +194,7 @@ copy_pruned_compiler_layout() {
 
   rm -rf "${OUTPUT_DIR}"
   mkdir -p "${OUTPUT_DIR}/bin" \
+    "${OUTPUT_DIR}/lib/rustlib/${RUST_TRIPLE}/bin" \
     "${OUTPUT_DIR}/lib/rustlib/${RUST_TRIPLE}/lib" \
     "${OUTPUT_DIR}/sdk-stub/usr/lib" \
     "${OUTPUT_DIR}/sd-sdk/src"
@@ -205,6 +218,8 @@ copy_pruned_compiler_layout() {
   fi
   cp "${lld_src}" "${OUTPUT_DIR}/bin/rust-lld"
   chmod 755 "${OUTPUT_DIR}/bin/rust-lld"
+  cp "${lld_src}" "${OUTPUT_DIR}/lib/rustlib/${RUST_TRIPLE}/bin/rust-lld"
+  chmod 755 "${OUTPUT_DIR}/lib/rustlib/${RUST_TRIPLE}/bin/rust-lld"
 
   shopt -s nullglob
   for dylib in "${rustc_root}/lib"/librustc_driver*.dylib "${rustc_root}/lib"/libLLVM*.dylib; do
@@ -226,7 +241,36 @@ copy_pruned_compiler_layout() {
   echo "[INFO] 已按白名单裁剪复制 rustc、rust-lld、核心动态库与 ${copied_rlib_count} 个 rust-std .rlib。"
 }
 
-# 从本机已安装 rustc sysroot 离线提取便携编译器组件。
+# 按白名单裁剪复制 wasm32-wasip1 标准库（仅保留 .rlib/.rmeta 与 self-contained/）。
+copy_pruned_wasm_std() {
+  local wasm_std_lib_dir="$1"
+  local dest_dir="${OUTPUT_DIR}/lib/rustlib/${WASM_RUST_TRIPLE}/lib"
+  local std_file=""
+  local copied_rlib_count=0
+
+  mkdir -p "${dest_dir}"
+  shopt -s nullglob
+  for std_file in "${wasm_std_lib_dir}"/*.rlib "${wasm_std_lib_dir}"/*.rmeta; do
+    cp "${std_file}" "${dest_dir}/"
+  done
+  shopt -u nullglob
+
+  if [[ -d "${wasm_std_lib_dir}/self-contained" ]]; then
+    mkdir -p "${dest_dir}/self-contained"
+    cp -R "${wasm_std_lib_dir}/self-contained/." "${dest_dir}/self-contained/"
+  fi
+
+  copied_rlib_count="$(find "${dest_dir}" -maxdepth 1 -name '*.rlib' | wc -l | tr -d ' ')"
+  if [[ "${copied_rlib_count}" -eq 0 ]]; then
+    echo "[ERROR] 未能复制任何 ${WASM_RUST_TRIPLE} rust-std .rlib 文件（源目录：${wasm_std_lib_dir}）" >&2
+    return 1
+  fi
+
+  WASM_TARGET_AVAILABLE="true"
+  echo "[INFO] 已按白名单裁剪复制 ${WASM_RUST_TRIPLE} 标准库（${copied_rlib_count} 个 .rlib 及 self-contained/）。"
+}
+
+# 从本机已安装 rustc sysroot 离线提取便携编译器组件（自动探测并纳入 wasm32-wasip1）。
 assemble_from_local_rustc() {
   local rustc_bin="${LOCAL_RUSTC_BIN:-$(command -v rustc || true)}"
   if [[ -z "${rustc_bin}" || ! -x "${rustc_bin}" ]]; then
@@ -234,7 +278,7 @@ assemble_from_local_rustc() {
     return 1
   fi
 
-  local sysroot host_triple std_lib_dir cargo_bin
+  local sysroot host_triple std_lib_dir cargo_bin wasm_std_lib_dir wasm_rlib_count
   sysroot="$("${rustc_bin}" --print sysroot)"
   host_triple="$("${rustc_bin}" -vV | awk '/^host:/ {print $2}')"
   if [[ "${host_triple}" != "${RUST_TRIPLE}" ]]; then
@@ -246,11 +290,31 @@ assemble_from_local_rustc() {
   cargo_bin="${sysroot}/bin/cargo"
   echo "[INFO] 离线复用本机 rustc sysroot：${sysroot}"
   copy_pruned_compiler_layout "${sysroot}" "${std_lib_dir}" "${cargo_bin}"
+
+  if [[ "${WASM_MODE}" == "exclude" ]]; then
+    echo "[INFO] 已指定 --no-wasm，跳过 ${WASM_RUST_TRIPLE} 标准库提取。"
+    return 0
+  fi
+
+  wasm_std_lib_dir="${sysroot}/lib/rustlib/${WASM_RUST_TRIPLE}/lib"
+  wasm_rlib_count=0
+  if [[ -d "${wasm_std_lib_dir}" ]]; then
+    wasm_rlib_count="$(find "${wasm_std_lib_dir}" -maxdepth 1 -name '*.rlib' | wc -l | tr -d ' ')"
+  fi
+
+  if [[ "${wasm_rlib_count}" -gt 0 ]]; then
+    copy_pruned_wasm_std "${wasm_std_lib_dir}"
+  elif [[ "${WASM_MODE}" == "include" ]]; then
+    echo "[ERROR] 已显式指定 --include-wasm，但本机 sysroot 缺少 ${WASM_RUST_TRIPLE} 标准库（${wasm_std_lib_dir}）；请执行 rustup target add ${WASM_RUST_TRIPLE} 或改用 --no-wasm。" >&2
+    return 1
+  else
+    echo "[INFO] 本机 rustc sysroot 未检测到 ${WASM_RUST_TRIPLE}，仅组装原生目标（可执行 rustup target add ${WASM_RUST_TRIPLE} 启用 WASM 双模）。"
+  fi
 }
 
-# 从官方 standalone .tar.xz 归档拉取并验证后组装便携编译器组件。
+# 从官方 standalone .tar.xz 归档拉取并验证后组装便携编译器组件（默认含 wasm32-wasip1）。
 assemble_from_official_dist() {
-  local rustc_pkg std_pkg cargo_pkg cargo_bin=""
+  local rustc_pkg std_pkg cargo_pkg wasm_std_pkg wasm_std_lib_dir="" cargo_bin=""
   rustc_pkg="$(download_and_verify_component "rustc")"
   std_pkg="$(download_and_verify_component "rust-std")"
   if [[ "${INCLUDE_CARGO}" == "true" ]]; then
@@ -261,6 +325,22 @@ assemble_from_official_dist() {
     "${rustc_pkg}/rustc" \
     "${std_pkg}/rust-std-${RUST_TRIPLE}/lib/rustlib/${RUST_TRIPLE}/lib" \
     "${cargo_bin}"
+
+  if [[ "${WASM_MODE}" == "exclude" ]]; then
+    echo "[INFO] 已指定 --no-wasm，跳过官方 ${WASM_RUST_TRIPLE} 标准库下载。"
+    return 0
+  fi
+
+  wasm_std_pkg="$(download_and_verify_component "rust-std" "${WASM_RUST_TRIPLE}" "${WASM_RUST_TRIPLE}")"
+  if [[ -d "${wasm_std_pkg}/rust-std-${WASM_RUST_TRIPLE}/lib/rustlib/${WASM_RUST_TRIPLE}/lib" ]]; then
+    wasm_std_lib_dir="${wasm_std_pkg}/rust-std-${WASM_RUST_TRIPLE}/lib/rustlib/${WASM_RUST_TRIPLE}/lib"
+  elif [[ -d "${wasm_std_pkg}/lib/rustlib/${WASM_RUST_TRIPLE}/lib" ]]; then
+    wasm_std_lib_dir="${wasm_std_pkg}/lib/rustlib/${WASM_RUST_TRIPLE}/lib"
+  else
+    echo "[ERROR] 官方 ${WASM_RUST_TRIPLE} 归档目录结构异常：${wasm_std_pkg}" >&2
+    return 1
+  fi
+  copy_pruned_wasm_std "${wasm_std_lib_dir}"
 }
 
 # 编译轻量无依赖 sd-darwin-ld 链接驱动并校验仅依赖 libSystem.B.dylib。
@@ -291,14 +371,16 @@ install_cleanroom_sysroot() {
   echo "[INFO] 已安装 Clean-room MIT Darwin .tbd 存根至 ${OUTPUT_DIR}/sdk-stub/usr/lib/。"
 }
 
-# 使用便携 rustc 隔离预编译 libsd_plugin_sdk.rlib 并生成 sd-sdk/abi.json。
+# 使用便携 rustc 隔离预编译原生与可选 WASM 版 sd_plugin_sdk rlib 并生成 sd-sdk/abi.json。
 precompile_plugin_sdk() {
   local rustc_vv=""
   local sdk_dest="${OUTPUT_DIR}/sd-sdk/src/lib.rs"
   local rlib_dest="${OUTPUT_DIR}/sd-sdk/libsd_plugin_sdk.rlib"
+  local wasm_rlib_dest="${OUTPUT_DIR}/sd-sdk/libsd_plugin_sdk_wasm32.rlib"
   local abi_dest="${OUTPUT_DIR}/sd-sdk/abi.json"
   local tmp_home="${WORK_TMP_DIR}/sdk-home"
   local rlib_sha256=""
+  local wasm_rlib_sha256=""
 
   cp "${SDK_SRC}" "${sdk_dest}"
   mkdir -p "${tmp_home}"
@@ -321,9 +403,21 @@ precompile_plugin_sdk() {
   SDK_SHA256="$(shasum -a 256 "${sdk_dest}" | awk '{print $1}')"
   rlib_sha256="$(shasum -a 256 "${rlib_dest}" | awk '{print $1}')"
 
-  python3 - "${abi_dest}" "${TOOLCHAIN_VERSION}" "${TOOLCHAIN_COMMIT_HASH}" "${RUST_TRIPLE}" "${SDK_SHA256}" "${rlib_sha256}" <<'PY'
+  if [[ "${WASM_TARGET_AVAILABLE}" == "true" ]]; then
+    echo "[INFO] 正在使用便携 rustc (${TOOLCHAIN_VERSION}) 预编译 libsd_plugin_sdk_wasm32.rlib（${WASM_RUST_TRIPLE}）..."
+    env -i PATH=/nonexistent HOME="${tmp_home}" \
+      "${OUTPUT_DIR}/bin/rustc" \
+      --edition 2021 --target "${WASM_RUST_TRIPLE}" \
+      --crate-type rlib --crate-name sd_plugin_sdk -O \
+      --sysroot "${OUTPUT_DIR}" \
+      "${sdk_dest}" -o "${wasm_rlib_dest}"
+    wasm_rlib_sha256="$(shasum -a 256 "${wasm_rlib_dest}" | awk '{print $1}')"
+  fi
+
+  python3 - "${abi_dest}" "${TOOLCHAIN_VERSION}" "${TOOLCHAIN_COMMIT_HASH}" "${RUST_TRIPLE}" "${SDK_SHA256}" "${rlib_sha256}" "${WASM_TARGET_AVAILABLE}" "${WASM_RUST_TRIPLE}" "${wasm_rlib_sha256}" <<'PY'
 import json, sys
-out_path, version, commit_hash, target, sdk_sha, rlib_sha = sys.argv[1:7]
+out_path, version, commit_hash, target, sdk_sha, rlib_sha, wasm_flag, wasm_target, wasm_rlib_sha = sys.argv[1:10]
+wasm_available = wasm_flag == "true"
 payload = {
     "schemaVersion": 1,
     "rustcVersion": version,
@@ -331,12 +425,16 @@ payload = {
     "target": target,
     "sdkSha256": sdk_sha,
     "rlibSha256": rlib_sha,
+    "wasmTargetAvailable": wasm_available,
 }
+if wasm_available:
+    payload["wasmTarget"] = wasm_target
+    payload["wasmRlibSha256"] = wasm_rlib_sha
 with open(out_path, "w", encoding="utf-8") as fh:
     json.dump(payload, fh, indent=2)
     fh.write("\n")
 PY
-  echo "[INFO] 已生成预编译 SDK 与 abi.json（commit=${TOOLCHAIN_COMMIT_HASH}）。"
+  echo "[INFO] 已生成预编译 SDK 与 abi.json（commit=${TOOLCHAIN_COMMIT_HASH}，wasmTargetAvailable=${WASM_TARGET_AVAILABLE}）。"
 }
 
 # 对便携工具链内全部 Mach-O 执行 Inside-Out 签名并断言零未签名产物。
@@ -400,9 +498,10 @@ sign_toolchain_inside_out() {
 # 计算便携工具链全部文件哈希并写入根目录 manifest.json。
 write_toolchain_manifest() {
   local manifest_dest="${OUTPUT_DIR}/manifest.json"
-  python3 - "${OUTPUT_DIR}" "${manifest_dest}" "${TOOLCHAIN_VERSION}" "${DARWIN_ARCH}" "${RUST_TRIPLE}" "${TOOLCHAIN_COMMIT_HASH}" "${SDK_SHA256}" <<'PY'
+  python3 - "${OUTPUT_DIR}" "${manifest_dest}" "${TOOLCHAIN_VERSION}" "${DARWIN_ARCH}" "${RUST_TRIPLE}" "${TOOLCHAIN_COMMIT_HASH}" "${SDK_SHA256}" "${WASM_TARGET_AVAILABLE}" "${WASM_RUST_TRIPLE}" <<'PY'
 import datetime, hashlib, json, os, sys
-root_dir, manifest_path, version, arch, target, commit_hash, sdk_sha = sys.argv[1:8]
+root_dir, manifest_path, version, arch, target, commit_hash, sdk_sha, wasm_flag, wasm_target = sys.argv[1:10]
+wasm_available = wasm_flag == "true"
 entries = {}
 for dirpath, _, filenames in os.walk(root_dir):
     for name in sorted(filenames):
@@ -425,15 +524,18 @@ payload = {
     "target": target,
     "rustcCommitHash": commit_hash,
     "sdkSha256": sdk_sha,
+    "wasmTargetAvailable": wasm_available,
     "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "fileCount": len(entries),
     "files": dict(sorted(entries.items())),
 }
+if wasm_available:
+    payload["wasmTarget"] = wasm_target
 with open(manifest_path, "w", encoding="utf-8") as fh:
     json.dump(payload, fh, indent=2)
     fh.write("\n")
 PY
-  echo "[INFO] 已生成工具链清单：${manifest_dest}"
+  echo "[INFO] 已生成工具链清单：${manifest_dest}（wasmTargetAvailable=${WASM_TARGET_AVAILABLE}）"
 }
 
 # 在 env -i PATH=/nonexistent 隔离环境下编译、校验并实跑 SDK 插件冒烟门禁。
@@ -529,6 +631,38 @@ assert any(f.get("type") == "pong" and f.get("seq") == 42 for f in frames), f"mi
 assert any(f.get("type") == "response" and f.get("reqId") == "req-1" and f.get("ok") is True for f in frames), f"missing response frame: {frames}"
 print(f"[PASS] 隔离冒烟 NDJSON 帧校验通过（共 {len(frames)} 帧，类型={types}）。")
 PY
+
+  python3 - "${OUTPUT_DIR}/manifest.json" "${OUTPUT_DIR}/sd-sdk/abi.json" "${WASM_TARGET_AVAILABLE}" <<'PY'
+import json, sys
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+abi = json.load(open(sys.argv[2], encoding="utf-8"))
+expected = sys.argv[3] == "true"
+assert manifest.get("wasmTargetAvailable") is expected, f"manifest wasmTargetAvailable mismatch: {manifest.get('wasmTargetAvailable')}"
+assert abi.get("wasmTargetAvailable") is expected, f"abi wasmTargetAvailable mismatch: {abi.get('wasmTargetAvailable')}"
+PY
+
+  if [[ "${WASM_TARGET_AVAILABLE}" == "true" && -f "${OUTPUT_DIR}/sd-sdk/libsd_plugin_sdk_wasm32.rlib" ]]; then
+    local smoke_wasm="${smoke_dir}/smoke_plugin.wasm"
+    echo "[INFO] 执行 env -i PATH=/nonexistent 隔离 ${WASM_RUST_TRIPLE} cdylib 编译冒烟..."
+    env -i PATH=/nonexistent HOME="${smoke_home}" \
+      "${OUTPUT_DIR}/bin/rustc" \
+      --edition 2021 --target "${WASM_RUST_TRIPLE}" \
+      --crate-type cdylib -O \
+      --error-format=json \
+      --sysroot "${OUTPUT_DIR}" \
+      --extern "sd_plugin_sdk=${OUTPUT_DIR}/sd-sdk/libsd_plugin_sdk_wasm32.rlib" \
+      "${smoke_src}" -o "${smoke_wasm}"
+
+    python3 - "${smoke_wasm}" <<'PY'
+import os, sys
+wasm_path = sys.argv[1]
+size = os.path.getsize(wasm_path)
+with open(wasm_path, "rb") as fh:
+    header = fh.read(8)
+assert len(header) >= 8 and header[:4] == b"\x00asm", f"invalid wasm magic: {header!r}"
+print(f"[PASS] 隔离 WASM 冒烟校验通过（{size} bytes，魔数 \\x00asm 合法）。")
+PY
+  fi
 }
 
 # 将便携工具链打包为 .tar.zst（或自动回退 .tar.gz）并写入同名 .sha256 文件。

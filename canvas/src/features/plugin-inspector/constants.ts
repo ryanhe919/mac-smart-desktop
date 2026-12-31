@@ -64,6 +64,8 @@ export const PLUGIN_INSPECTOR_CONSTANTS = {
   STATUS_PENDING_LABEL: "待授权", // 底栏待授权态状态文案
   STATUS_STOPPED_LABEL: "已停用", // 底栏停用态状态文案
   STATUS_ERROR_LABEL: "异常", // 底栏异常态状态文案
+  ENGINE_WASM_LABEL: "WASM 沙箱", // WASI 进程内硬沙箱执行引擎微标文案
+  ENGINE_NATIVE_LABEL: "原生进程", // 原生 Mach-O 子进程执行引擎微标文案
 } as const;
 
 /** 插件参数面板提供的四档标准采样频率分段胶囊预设列表。 */
@@ -81,6 +83,14 @@ export const PLUGIN_SECURITY_GUARDRAILS: readonly PluginGuardrailItem[] = [
   { key: "no-privilege", label: "禁止提权" },
   { key: "circuit-breaker", label: "异常熔断" },
 ] as const; // 双栏能力矩阵右栏固定展示的 4 项系统强制安全护栏
+
+/** WASM 沙箱执行引擎专属的四项 WASI 能力硬隔离安全护栏只读列表。 */
+export const PLUGIN_WASM_SECURITY_GUARDRAILS: readonly PluginGuardrailItem[] = [
+  { key: "wasi-capability-sandbox", label: "WASI 能力硬沙箱（零网络/零子进程）" },
+  { key: "wasm-memory-limit", label: "内存硬上限 32 MB" },
+  { key: "wasm-fuel-limit", label: "Fuel 步数限流防死循环" },
+  { key: "wasm-readonly-dirs", label: "仅访问声明只读目录" },
+] as const; // WASM 沙箱插件在双栏能力矩阵右栏展示的 4 项 WASI 硬隔离护栏
 
 /** 点击权限胶囊时用于联动高亮并定位 Rust 源码敏感调用行的关键词映射表。 */
 export const PLUGIN_PERM_SOURCE_KEYWORDS: Readonly<Record<string, readonly string[]>> = {

@@ -21,6 +21,11 @@ on:
         options:
           - arm64
           - x86_64
+      include_wasm:
+        description: "是否随便携工具链打包 wasm32-wasip1 标准库与预编译 WASM SDK（默认 true）"
+        required: false
+        default: true
+        type: boolean
       release_tag:
         description: "可选：上传工具链归档至指定 GitHub Release Tag（例如 toolchain-v1.85.0；留空仅上传 Workflow Artifact）"
         required: false
@@ -139,6 +144,7 @@ jobs:
         env:
           RUST_VERSION: ${{ inputs.rust_version || '1.85.0' }}
           TARGET_ARCH: ${{ inputs.arch || 'arm64' }}
+          INCLUDE_WASM: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.include_wasm) || 'true' }}
           CODESIGN_IDENTITY: ${{ env.CODESIGN_IDENTITY }}
           CODESIGN_KEYCHAIN: ${{ env.CODESIGN_KEYCHAIN }}
         run: |
@@ -155,6 +161,11 @@ jobs:
             --sign
             --smoke-test
           )
+          if [[ "${INCLUDE_WASM}" == "false" ]]; then
+            ARGS+=(--no-wasm)
+          else
+            ARGS+=(--include-wasm)
+          fi
           if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
             ARGS+=(--codesign-identity "${CODESIGN_IDENTITY}")
           fi
@@ -188,15 +199,20 @@ jobs:
           SHA256_PATH: ${{ steps.toolchain.outputs.sha256_path }}
           RUST_VERSION: ${{ inputs.rust_version || '1.85.0' }}
           TARGET_ARCH: ${{ inputs.arch || 'arm64' }}
+          INCLUDE_WASM: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.include_wasm) || 'true' }}
         run: |
           set -euo pipefail
+          WASM_DESC="with wasm32-wasip1 stdlib & precompiled WASM SDK"
+          if [[ "${INCLUDE_WASM}" == "false" ]]; then
+            WASM_DESC="native target only (--no-wasm)"
+          fi
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
             gh release upload "${RELEASE_TAG}" "${ARCHIVE_PATH}" "${SHA256_PATH}" --clobber
           else
             gh release create "${RELEASE_TAG}" "${ARCHIVE_PATH}" "${SHA256_PATH}" \
               --target "${GITHUB_SHA}" \
               --title "SmartDesktop Portable Rust Toolchain (${RUST_VERSION})" \
-              --notes "Portable self-contained macOS Rust ${RUST_VERSION} (${TARGET_ARCH}) toolchain with sd-darwin-ld, clean-room MIT Darwin TBD stubs, and precompiled sd_plugin_sdk."
+              --notes "Portable self-contained macOS Rust ${RUST_VERSION} (${TARGET_ARCH}) toolchain with sd-darwin-ld, clean-room MIT Darwin TBD stubs, precompiled sd_plugin_sdk (${WASM_DESC})."
           fi
 
       - name: Clean up temporary macOS signing Keychain

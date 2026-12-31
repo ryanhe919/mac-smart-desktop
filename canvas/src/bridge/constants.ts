@@ -269,6 +269,9 @@ export const HIT_REGION_GLASS_STYLES = ["clear", "regular", "none"] as const; //
 /** Rust 插件支持的构建形态枚举值列表。 */
 export const PLUGIN_BUILD_KINDS = ["rustc_single", "cargo"] as const; // 与 events.schema.json 对齐的插件构建形态集合
 
+/** Rust 插件支持的底层执行引擎枚举值列表。 */
+export const PLUGIN_EXECUTION_ENGINES = ["native", "wasm"] as const; // 与 events.schema.json 对齐的原生子进程或 WASI 沙箱执行引擎集合
+
 /** Rust 插件支持的来源分类枚举值列表。 */
 export const PLUGIN_SOURCES = ["ai_generated", "local"] as const; // 与 events.schema.json 对齐的插件来源分类集合
 

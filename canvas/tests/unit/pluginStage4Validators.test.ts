@@ -6,6 +6,7 @@ import {
   isPluginCommandSpec,
   isPluginFieldSpec,
   isRustPluginSummary,
+  isRustToolchainStatus,
   validateMethodResult,
 } from "@bridge/index";
 import { isUniquePluginCommandArray } from "@bridge/pluginValidators";
@@ -257,5 +258,36 @@ describe("Stage 4 plugin contract validators", () => {
     expect(
       validateMethodResult(BRIDGE_METHODS.PLUGIN_ROLLBACK, { plugin, snapshot: {} }),
     ).toBeNull();
+  });
+
+  it("validates P2 executionEngine on RustPluginSummary and wasmTargetAvailable on RustToolchainStatus", () => {
+    const baseSummary = makeV2PluginSummary();
+    expect(isRustPluginSummary(baseSummary)).toBe(true);
+    for (const engine of C.VALID_EXECUTION_ENGINES) {
+      expect(isRustPluginSummary({ ...baseSummary, executionEngine: engine })).toBe(true);
+    }
+    for (const invalidEngine of C.INVALID_EXECUTION_ENGINES) {
+      expect(isRustPluginSummary({ ...baseSummary, executionEngine: invalidEngine })).toBe(false);
+    }
+
+    const baseToolchain = {
+      available: true,
+      rustcPath: C.SAMPLE_RUSTC_PATH,
+      rustcVersion: C.SAMPLE_RUSTC_VERSION,
+      cargoPath: null,
+      cargoVersion: null,
+      installHint: C.SAMPLE_INSTALL_HINT,
+      checkedAt: C.VALID_TS_MS,
+      source: "system" as const,
+      diagnostic: null,
+    };
+    expect(isRustToolchainStatus(baseToolchain)).toBe(true);
+    expect(isRustToolchainStatus({ ...baseToolchain, wasmTargetAvailable: true })).toBe(true);
+    expect(isRustToolchainStatus({ ...baseToolchain, wasmTargetAvailable: false })).toBe(true);
+    for (const invalidFlag of C.INVALID_WASM_TARGET_FLAGS) {
+      expect(isRustToolchainStatus({ ...baseToolchain, wasmTargetAvailable: invalidFlag })).toBe(
+        false,
+      );
+    }
   });
 });

@@ -161,7 +161,7 @@ extension RustPluginHost {
         broadcastStateChanged()
     }
 
-    /// 统一填充 RustPluginSummary 的 protocolVersion、commands、configSchema、config、snapshotCount 与 samplePayloads。
+    /// 统一填充 RustPluginSummary 的 protocolVersion、commands、configSchema、config、snapshotCount、samplePayloads 与 executionEngine。
     func enrichSummary(_ summary: inout RustPluginSummary, manifest: RustPluginManifest) {
         let pluginId = manifest.id
         summary.protocolVersion = protocolVersionById[pluginId]
@@ -176,6 +176,7 @@ extension RustPluginHost {
         let count = min(CoreConstants.pluginSnapshotCountMax, listPluginSnapshots(id: pluginId).count)
         summary.snapshotCount = count
         summary.samplePayloads = (manifest.samplePayloads?.isEmpty == false) ? manifest.samplePayloads : nil
+        summary.executionEngine = resolvedExecutionEngine(for: pluginId, manifest: manifest)
     }
 
     /// 按声明式 paramsSchema 校验指令入参并将校验失败统一映射为 pluginCommandFailed 领域错误。

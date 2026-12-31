@@ -104,6 +104,25 @@ export function makeStage4Plugin(overrides: Partial<RustPluginSummary> = {}): Ru
   };
 }
 
+/** 构造无高危权限且运行于 WASM 沙箱引擎的待授权插件摘要样本。 */
+export function makeStage4WasmPlugin(
+  overrides: Partial<RustPluginSummary> = {},
+): RustPluginSummary {
+  return makeStage4Plugin({
+    executionEngine: "wasm",
+    approvalState: "pending",
+    enabled: false,
+    status: "pending_approval",
+    permissions: {
+      readSystemMetrics: false,
+      readFilesystemPaths: [],
+      networkLocalhost: false,
+      spawnSubprocess: false,
+    },
+    ...overrides,
+  });
+}
+
 /** 构造注入自定义插件组件、插件摘要与可拦截 RPC 桩的 BridgeClient 封装。 */
 export function makeStage4AppBridge(
   widget: SandboxWidgetInstance,

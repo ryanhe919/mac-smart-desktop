@@ -59,7 +59,7 @@ public enum RustToolchainSource: String, Codable, Sendable, CaseIterable, Equata
     case none
 }
 
-/// 封装本机 Rust 工具链多级解析探测结果、来源层级、可选诊断信息与标准安装指引。
+/// 封装本机 Rust 工具链多级解析探测结果、来源层级、可选诊断信息、WASM 目标可用性与标准安装指引。
 public struct RustToolchainStatus: Codable, Sendable, Equatable {
     public let available: Bool
     public let rustcPath: String?
@@ -70,8 +70,9 @@ public struct RustToolchainStatus: Codable, Sendable, Equatable {
     public let checkedAt: Int64
     public let source: RustToolchainSource?
     public let diagnostic: String?
+    public let wasmTargetAvailable: Bool?
 
-    /// 使用可用状态、编译器路径版本、安装指引、探测时间戳及可选来源与诊断文本初始化工具链状态。
+    /// 使用可用状态、编译器路径版本、安装指引、探测时间戳及可选来源、诊断文本与 WASM 目标可用性初始化工具链状态。
     public init(
         available: Bool,
         rustcPath: String? = nil,
@@ -81,7 +82,8 @@ public struct RustToolchainStatus: Codable, Sendable, Equatable {
         installHint: String = CoreConstants.rustupInstallHint,
         checkedAt: Int64 = 0,
         source: RustToolchainSource? = nil,
-        diagnostic: String? = nil
+        diagnostic: String? = nil,
+        wasmTargetAvailable: Bool? = nil
     ) {
         self.available = available
         self.rustcPath = rustcPath
@@ -92,13 +94,15 @@ public struct RustToolchainStatus: Codable, Sendable, Equatable {
         self.checkedAt = checkedAt
         self.source = source
         self.diagnostic = diagnostic
+        self.wasmTargetAvailable = wasmTargetAvailable
     }
 
     /// 构造表示本机未检测到可用 Rust 编译器时的标准不可用状态。
     public static func unavailable(
         checkedAt: Int64 = 0,
         source: RustToolchainSource? = nil,
-        diagnostic: String? = nil
+        diagnostic: String? = nil,
+        wasmTargetAvailable: Bool? = nil
     ) -> RustToolchainStatus {
         RustToolchainStatus(
             available: false,
@@ -109,7 +113,8 @@ public struct RustToolchainStatus: Codable, Sendable, Equatable {
             installHint: CoreConstants.rustupInstallHint,
             checkedAt: checkedAt,
             source: source,
-            diagnostic: diagnostic
+            diagnostic: diagnostic,
+            wasmTargetAvailable: wasmTargetAvailable
         )
     }
 
@@ -125,10 +130,11 @@ public struct RustToolchainStatus: Codable, Sendable, Equatable {
         try container.encode(checkedAt, forKey: .checkedAt)
         try container.encodeIfPresent(source, forKey: .source)
         try container.encodeIfPresent(diagnostic, forKey: .diagnostic)
+        try container.encodeIfPresent(wasmTargetAvailable, forKey: .wasmTargetAvailable)
     }
 }
 
-/// 封装工具链四级解析后的完整可用状态以及便携 sysroot、链接器与预编译 SDK 路径。
+/// 封装工具链四级解析后的完整可用状态以及便携 sysroot、链接器、WASM 目标状态与预编译 SDK 路径。
 public struct ResolvedRustToolchain: Sendable, Equatable {
     public let status: RustToolchainStatus
     public let sysrootURL: URL?
@@ -136,15 +142,19 @@ public struct ResolvedRustToolchain: Sendable, Equatable {
     public let sdkRlibURL: URL?
     public let sdkSourceURL: URL?
     public let abiURL: URL?
+    public let wasmTargetAvailable: Bool
+    public let wasmSdkRlibURL: URL?
 
-    /// 使用工具链状态及可选便携 sysroot、链接器、预编译 SDK rlib、源码与 ABI 清单地址初始化解析结果。
+    /// 使用工具链状态及可选便携 sysroot、链接器、预编译 SDK rlib、源码、ABI 清单与 WASM 产物地址初始化解析结果。
     public init(
         status: RustToolchainStatus,
         sysrootURL: URL? = nil,
         linkerURL: URL? = nil,
         sdkRlibURL: URL? = nil,
         sdkSourceURL: URL? = nil,
-        abiURL: URL? = nil
+        abiURL: URL? = nil,
+        wasmTargetAvailable: Bool = false,
+        wasmSdkRlibURL: URL? = nil
     ) {
         self.status = status
         self.sysrootURL = sysrootURL
@@ -152,6 +162,8 @@ public struct ResolvedRustToolchain: Sendable, Equatable {
         self.sdkRlibURL = sdkRlibURL
         self.sdkSourceURL = sdkSourceURL
         self.abiURL = abiURL
+        self.wasmTargetAvailable = wasmTargetAvailable
+        self.wasmSdkRlibURL = wasmSdkRlibURL
     }
 
     /// 返回当前解析工具链是否具备脱离系统 CLT 的完整便携 sysroot 与链接器驱动。
@@ -174,8 +186,9 @@ public struct RustPluginManifest: Codable, Sendable, Equatable {
     public let commands: [PluginCommandSpec]?
     public let configSchema: [PluginFieldSpec]?
     public let samplePayloads: [String: JSONObject]?
+    public let executionEngine: PluginExecutionEngine?
 
-    /// 使用插件静态元数据、声明主题、权限清单与可选指令、配置规格及样本载荷初始化插件清单模型。
+    /// 使用插件静态元数据、声明主题、权限清单与可选指令、配置规格、样本载荷及执行引擎初始化插件清单模型。
     public init(
         id: String,
         name: String,
@@ -188,7 +201,8 @@ public struct RustPluginManifest: Codable, Sendable, Equatable {
         intervalMs: Int = CoreConstants.pluginDefaultIntervalMs,
         commands: [PluginCommandSpec]? = nil,
         configSchema: [PluginFieldSpec]? = nil,
-        samplePayloads: [String: JSONObject]? = nil
+        samplePayloads: [String: JSONObject]? = nil,
+        executionEngine: PluginExecutionEngine? = nil
     ) {
         self.id = id
         self.name = name
@@ -202,6 +216,26 @@ public struct RustPluginManifest: Codable, Sendable, Equatable {
         self.commands = commands
         self.configSchema = configSchema
         self.samplePayloads = samplePayloads
+        self.executionEngine = executionEngine
+    }
+
+    /// 返回附带更新后执行引擎字段的插件清单副本。
+    public func withExecutionEngine(_ engine: PluginExecutionEngine) -> RustPluginManifest {
+        RustPluginManifest(
+            id: id,
+            name: name,
+            description: description,
+            version: version,
+            buildKind: buildKind,
+            source: source,
+            topics: topics,
+            permissions: permissions,
+            intervalMs: intervalMs,
+            commands: commands,
+            configSchema: configSchema,
+            samplePayloads: samplePayloads,
+            executionEngine: engine
+        )
     }
 }
 
@@ -231,8 +265,9 @@ public struct RustPluginSummary: Codable, Sendable, Equatable, Identifiable {
     public var config: JSONObject?
     public var snapshotCount: Int?
     public var samplePayloads: [String: JSONObject]?
+    public var executionEngine: PluginExecutionEngine?
 
-    /// 使用完整插件元数据、授权态、运行态、哈希摘要、时间戳及可选双向能力元数据初始化插件摘要模型。
+    /// 使用完整插件元数据、授权态、运行态、哈希摘要、时间戳及可选双向能力与执行引擎元数据初始化插件摘要模型。
     public init(
         id: String,
         name: String,
@@ -257,7 +292,8 @@ public struct RustPluginSummary: Codable, Sendable, Equatable, Identifiable {
         configSchema: [PluginFieldSpec]? = nil,
         config: JSONObject? = nil,
         snapshotCount: Int? = nil,
-        samplePayloads: [String: JSONObject]? = nil
+        samplePayloads: [String: JSONObject]? = nil,
+        executionEngine: PluginExecutionEngine? = nil
     ) {
         self.id = id
         self.name = name
@@ -283,9 +319,10 @@ public struct RustPluginSummary: Codable, Sendable, Equatable, Identifiable {
         self.config = config
         self.snapshotCount = snapshotCount
         self.samplePayloads = samplePayloads
+        self.executionEngine = executionEngine
     }
 
-    /// 将插件摘要编码为显式保留全部十八项必填键并按需附带六项可选 v2 键的契约 JSON 对象。
+    /// 将插件摘要编码为显式保留全部十八项必填键并按需附带可选 v2 与执行引擎键的契约 JSON 对象。
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
@@ -312,6 +349,7 @@ public struct RustPluginSummary: Codable, Sendable, Equatable, Identifiable {
         try container.encodeIfPresent(config, forKey: .config)
         try container.encodeIfPresent(snapshotCount, forKey: .snapshotCount)
         try container.encodeIfPresent(samplePayloads, forKey: .samplePayloads)
+        try container.encodeIfPresent(executionEngine, forKey: .executionEngine)
     }
 }
 
@@ -370,70 +408,5 @@ public struct PluginStateChangedPayload: Codable, Sendable, Equatable {
     public init(plugins: [RustPluginSummary], rustToolchain: RustToolchainStatus) {
         self.plugins = plugins
         self.rustToolchain = rustToolchain
-    }
-}
-
-/// 提供 PluginId、PluginSignalTopic 与源码 SHA-256 哈希的统一边界格式校验器。
-public enum PluginSignalTopicValidator {
-    /// 校验字符串是否严格匹配规范小写插件标识符格式。
-    public static func isValidPluginId(_ pluginId: String) -> Bool {
-        guard !pluginId.isEmpty, pluginId.count <= CoreConstants.pluginIdMaxLength else {
-            return false
-        }
-        return pluginId.range(
-            of: CoreConstants.pluginIdRegexPattern,
-            options: .regularExpression
-        ) != nil
-    }
-
-    /// 校验字符串是否严格匹配 plugin.<pluginId>.<metric> 命名空间格式。
-    public static func isValidPluginSignalTopic(_ topic: String) -> Bool {
-        guard topic.count >= CoreConstants.pluginSignalTopicMinLength,
-              topic.count <= CoreConstants.pluginSignalTopicMaxLength else {
-            return false
-        }
-        return topic.range(
-            of: CoreConstants.pluginSignalTopicRegexPattern,
-            options: .regularExpression
-        ) != nil
-    }
-
-    /// 校验插件信号主题格式合法且严格归属于指定插件标识前缀。
-    public static func isTopic(_ topic: String, ownedBy pluginId: String) -> Bool {
-        guard isValidPluginId(pluginId), isValidPluginSignalTopic(topic) else {
-            return false
-        }
-        return topic.hasPrefix("\(CoreConstants.pluginSignalTopicPrefix)\(pluginId).")
-    }
-
-    /// 从合法插件信号主题中提取归属插件标识，非法主题返回空值。
-    public static func extractPluginId(from topic: String) -> String? {
-        guard isValidPluginSignalTopic(topic) else {
-            return nil
-        }
-        let segments = topic.split(separator: ".")
-        guard segments.count == 3 else {
-            return nil
-        }
-        return String(segments[1])
-    }
-
-    /// 校验字符串是否为 64 位小写十六进制 SHA-256 摘要。
-    public static func isValidSHA256Hex(_ value: String) -> Bool {
-        guard value.count == CoreConstants.pluginSHA256HexLength else {
-            return false
-        }
-        return value.range(
-            of: CoreConstants.pluginSHA256RegexPattern,
-            options: .regularExpression
-        ) != nil
-    }
-
-    /// 校验字符串是否严格匹配插件双向指令名正则表达式契约。
-    public static func isValidPluginCommandName(_ command: String) -> Bool {
-        command.range(
-            of: CoreConstants.pluginCommandNameRegexPattern,
-            options: .regularExpression
-        ) != nil
     }
 }

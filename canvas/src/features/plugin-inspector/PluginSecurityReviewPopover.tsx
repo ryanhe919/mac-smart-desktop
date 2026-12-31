@@ -3,6 +3,7 @@ import type { PluginRollbackParams, RustPluginSummary } from "@bridge/types";
 import { CloseIcon, RestoreIcon, ShieldIcon } from "@design-system/Icons";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import { useRef } from "react";
+import { PluginExecutionEngineBadge } from "./PluginExecutionEngineBadge";
 import { PluginSecurityMatrix } from "./PluginSecurityMatrix";
 import { PLUGIN_INSPECTOR_CONSTANTS as C } from "./constants";
 import { useSidePopoverPosition } from "./pluginInspectorPosition";
@@ -135,6 +136,7 @@ export function PluginSecurityReviewPopover(props: PluginSecurityReviewPopoverPr
           <ShieldIcon size={13} className="shrink-0 text-[var(--sd-warning)]" />
           <span className="sd-plugin-popover-title sd-truncate">{plugin.name}</span>
           <span className="sd-plugin-badge sd-mono-tabular">v{plugin.version}</span>
+          <PluginExecutionEngineBadge executionEngine={plugin.executionEngine} />
         </div>
         <button
           type="button"

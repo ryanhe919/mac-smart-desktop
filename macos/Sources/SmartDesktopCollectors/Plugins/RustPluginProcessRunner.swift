@@ -33,7 +33,7 @@ struct PluginSignalRateLimiter {
 }
 
 /// 隔离单个运行中 Rust 插件子进程的双向管道读写、丢帧告警限流与安全进程回收。
-final class RustPluginProcessRunner: @unchecked Sendable {
+final class RustPluginProcessRunner: PluginExecutingRunner, @unchecked Sendable {
     let pluginId: String
     let generation: UInt64
     let startedAtMs: Int64

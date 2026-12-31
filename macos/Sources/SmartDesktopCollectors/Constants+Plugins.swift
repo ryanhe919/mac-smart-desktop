@@ -140,4 +140,40 @@ public extension CollectorsConstants {
     static let managedToolchainSafeTokenRegex: String = "^[A-Za-z0-9._-]{1,64}$" // 校验工具链版本号与架构名防路径穿越的正则模式
     static let managedToolchainHTTPStatusOKMin: Int = 200 // 托管工具链下载接受的最小 HTTP 成功状态码
     static let managedToolchainHTTPStatusOKMax: Int = 299 // 托管工具链下载接受的最大 HTTP 成功状态码
+
+    static let rustcTargetFlag: String = "--target" // rustc 指定交叉编译目标三元组的参数标志
+    static let rustcWasmTargetTriple: String = "wasm32-wasip1" // WASM WASI 沙箱插件使用的目标三元组名称
+    static let rustcCrateTypeCdylib: String = "cdylib" // 编译 WASM Reactor 动态模块使用的 crate 类型
+    static let rustcPrintFlag: String = "--print" // rustc 查询编译器内置信息的参数标志
+    static let rustcPrintSysrootArg: String = "sysroot" // rustc --print 查询活动 sysroot 目录的子参数
+    static let rustStdRlibPrefix: String = "libstd-" // 校验目标标准库存在性时匹配的 libstd 文件名前缀
+    static let rustRlibFileSuffix: String = ".rlib" // Rust 静态库产物文件扩展名后缀
+    static let rustSDKWasmRlibFileName: String = "libsd_plugin_sdk_wasm32.rlib" // 预编译与缓存的 wasm32 微 SDK rlib 文件名
+    static let rustSDKCacheWasmRlibDirName: String = "rlib-wasm32" // SDK 缓存目录下存放 wasm32 rlib 的子目录名
+    static let pluginWasmFileExtension: String = "wasm" // WASM 沙箱插件编译产物文件扩展名
+    static let pluginWasmPosixMode: Int = 0o644 // WASM 字节码产物文件使用的只读非可执行权限位
+
+    static let wasmMemoryLimitBytes: Int = 33_554_432 // 单个 WASM 沙箱实例线性内存硬上限（32 MB）
+    static let wasmTableElementLimit: Int = 10_000 // 单个 WASM 沙箱实例表元素增长硬上限
+    static let wasmFuelBudgetPerStep: UInt64 = 50_000_000 // 单次 sd_wasm_step 调用分配的默认 Fuel 指令预算
+    static let wasmStepTimeoutSeconds: TimeInterval = 5.0 // 单次常规 WASM step 调用的 Epoch 中断超时秒数
+    static let wasmEpochMinTimeoutSeconds: TimeInterval = 0.05 // 允许设置的最小 Epoch 中断超时秒数下限
+    static let wasmMaxInputBytes: Int = 65_536 // 单次写入 WASM 线性内存的输入 NDJSON 帧字节上限
+    static let wasmMaxOutputBytes: Int = 524_288 // 单次读取 WASM 线性内存的多行 NDJSON 输出字节上限
+    static let wasmExportMemoryName: String = "memory" // WASM 模块导出的默认线性内存名称
+    static let wasmExportAllocName: String = "sd_wasm_alloc" // WASM Reactor ABI 导出的分配器函数名
+    static let wasmExportDeallocName: String = "sd_wasm_dealloc" // WASM Reactor ABI 导出的释放器函数名
+    static let wasmExportFreeOutputName: String = "sd_wasm_free_output" // WASM Reactor ABI 导出的输出缓冲释放函数名
+    static let wasmExportStepName: String = "sd_wasm_step" // WASM Reactor ABI 导出的单步调度函数名
+    static let wasmRunnerQueueLabelPrefix: String = "com.smartdesktop.wasm-plugin." // WASM 插件串行执行队列名称前缀
+    static let wasmEpochQueueLabelPrefix: String = "com.smartdesktop.wasm-epoch." // WASM Epoch 定时中断队列名称前缀
+    static let wasmDeniedPathPrefixes: [String] = [
+        "/System",
+        "/Library",
+        "/etc",
+        "/private/etc",
+        "/usr",
+        "/bin",
+        "/sbin",
+    ] // WASI 预打开目录严格拒绝挂载的系统敏感根目录前缀列表
 }

@@ -1,6 +1,6 @@
 # SmartDesktop 开发计划与执行 ToDo List
 
-> **文档状态**：执行基线（V0.1 MVP & V0.4 核心演进 Stage 1–4 已落地验收：ADR-0009 / ADR-0010 Phase 1 / ADR-0011；S4-04 WasmKit 留待后续 P2 迭代）  
+> **文档状态**：执行基线（V0.1 MVP & V0.4 全量演进 Stage 1–4 已全部落地验收：ADR-0009 / ADR-0010 Phase 1 & Phase 2 / ADR-0011；662 文件规范 0 违规，795/795 全量验收通过）  
 > **关联文档**：[01-product-design.md](./01-product-design.md) · [02-architecture.md](./02-architecture.md) · [03-code-structure-and-standards.md](./03-code-structure-and-standards.md) · [05-team-and-workflow.md](./05-team-and-workflow.md) · [06-liquid-glass-design-spec.md](./06-liquid-glass-design-spec.md)  
 > **跟踪方式**：每完成一项任务即勾选 `- [x]`；所有开发任务严格遵循 `AGENTS.md` 分角色协作流与 `03-code-structure-and-standards.md` 的四条注释与常量红线，日常开发严禁自动触发压力测试。
 
@@ -18,7 +18,7 @@
 | **Stage 1（P0）：Rust 底座加固、内置 SDK 与 AI 契约先行闭环** | 修复 B1–B4 隐患；落地纯 `std` `sd_plugin_sdk` + `.rlib` 缓存；`CrossContractVerifier` + 词法审计 + `rustc JSON` 锁 HTML 修 Rust + 实景离屏视觉门禁；SQLite v4 `plugins` 表 / KV / 日志 / 3 版本快照（`ADR-0009`） | 567 文件规范 0 违规、476 Swift + 172 Canvas + 20 Python 全部通过（B1–B4 回归、`sd_plugin_sdk` & 跨端 6 项校验、SQLite v4 & 3 版本回滚全绿） | ✅ 已完成 |
 | **Stage 2（P0/P1）：免安装内置/托管 Rust 工具链与 Inside-Out 打包** | 修复 B5；落地 `sd-darwin-ld` + Clean-room MIT `.tbd` + `prepare-rust-toolchain.sh`；重写 `build-release.sh` Inside-Out 签名 + `build-toolchain.yml`；4 级探测链 + `ManagedToolchainInstaller` + ARM64 Full 离线 DMG（`ADR-0010`） | 575 文件规范 0 违规、490 Swift + 173 Canvas + 20 Python 通过，且本机 `env -i PATH=/nonexistent` 零 CLT 隔离编译冒烟通过 | ✅ 已完成 |
 | **Stage 3（P1）：组件级多风格预设、模糊背景图与样式工坊** | `WidgetAppearance` 契约与 7 套预设 Token（`docs/06` 第 10–12 节）；`WidgetAssetStore` CoreImage 预烘焙 + `p90Luminance` 主色护盾；双 Host `smartdesktop://assets/`；`WidgetHost` 五层合成 + `data-card-ink` 沙箱适配 + 样式工坊 + 拖图即用 + 第 16 号工具 `style_widget`（`ADR-0011`） | 613 文件规范 0 违规、510 Swift + 181 Canvas + 20 Python 全部通过（`scrimOpacityFloor >= 0.20`、2 新 RPC、16 工具、资产路径穿越/symlink 攻防、7 套预设 × 亮系统暗图 `data-card-ink` & 零嵌套模糊全绿） | ✅ 已完成 |
-| **Stage 4（P1/P2）：双向 Rust 交互闭环、高级微动效与 WASM 双模演进** | 打开 `stdin` 落地 NDJSON-RPC v2（`SmartDesktop.plugin.{invoke,getConfig,onConfigChange}` + 4 新 RPC）；桌面骨架锻造卡、Mock 预览授权门禁、3D Flip Inspector 与 AI 一键诊断修复；M1–M7 微动效与 Haptics 全映射；进阶叠加 `wasm32-wasip1` + `WasmKit` 双模引擎（`ADR-0009` / `ADR-0010`） | 649 文件规范 0 违规、522 Swift + 192 Canvas + 20 Python + 47 E2E/视觉共 **781/781** 全绿（26 RPC / 19 错误码、NDJSON-RPC v2 双向并发/超时/v1 兼容、沙箱 `pluginCommands` 攻防、Mock 预览授权与 3D Flip Inspector、M1–M7 & Haptics 降级全部验收；S4-04 WasmKit 留待 P2） | ✅ 核心已验收（781/781 全绿；S4-04 WasmKit 留待 P2） |
+| **Stage 4（P1/P2）：双向 Rust 交互闭环、高级微动效与 WASM 双模演进** | 打开 `stdin` 落地 NDJSON-RPC v2（`SmartDesktop.plugin.{invoke,getConfig,onConfigChange}` + 4 新 RPC）；桌面骨架锻造卡、Mock 预览授权门禁、3D Flip Inspector 与 AI 一键诊断修复；M1–M7 微动效与 Haptics 全映射；进阶叠加 `wasm32-wasip1` + 纯 Swift `WasmKit 0.5.1` 双模安全沙箱引擎（`ADR-0009` / `ADR-0010`） | 662 文件规范 0 违规、533 Swift + 195 Canvas + 20 Python + 47 E2E/Visual 共 **795/795** 全量验收通过（含 26 RPC / 19 错误码、NDJSON-RPC v2、Mock 预览授权与 3D Flip Inspector、M1–M7 & Haptics，以及 `wasm32-wasip1` + `WasmKit 0.5.1` Fuel/32MB 内存/Epoch/WASI `ENOSYS` 双模安全沙箱实编实跑） | ✅ 已完成 |
 
 ---
 
@@ -293,7 +293,8 @@
   - 扩展 `sandboxDocument.ts` 与 `SandboxWidgetHost.tsx` 实现 `window.SmartDesktop.plugin.{invoke, getConfig, onConfigChange}`（0ms 乐观态 + 180ms 延迟微光 + `mutating: true` 3 秒原地二次确认 + 失败回滚轻颤）
   - 实现桌面「Ghost Forge Card 骨架锻造卡」、`pending_approval` 的 `samplePayloads` Mock 预览 + 「允许/严禁」权限对比矩阵 + Diff 视图、M/L 卡片原位 3D Fluid Flip / S 卡片侧边 Inspector 配置表单（300ms 防抖热更新 + 滚动日志）与异常卡片「AI 一键诊断修复」入口
   - 严格按防穿帮铁律落地 M1–M7 微动效（双层光标追光淡出、内层 ±2.0° 3D 磁吸视差、Odometer 数字滚动、拖拽惯性倾角、3D Flip `data-hit-untransformed` 冻结底座、Desktop ↔ HUD 聚光环）
-- [ ] **S4-04｜进阶演进（P2 · 留待后续 P2 迭代）：同工具链叠加 `wasm32-wasip1` + 纯 Swift `WasmKit` 双模安全引擎** — Owner：`smartdesktop-infra-dev` + `smartdesktop-native-dev` · 模块：`scripts/`、`SmartDesktopCollectors`
-  - 在便携工具链包追加 ~21MB `rust-std-wasm32-wasip1`，接入零 JIT 权限的纯 Swift `WasmKit` 运行时（WASI 能力白名单 + 内存上限 + Fuel 步数限流），实现 80% 安全类插件自动走 WASM 硬沙箱 + 20% 高阶系统类插件走原生 Mach-O 双模透明调度（留待后续 P2 迭代实施）
+- [x] **S4-04｜进阶演进（P2）：同工具链叠加 `wasm32-wasip1` + 纯 Swift `WasmKit 0.5.1` 双模安全引擎** — Owner：`smartdesktop-architect` + `smartdesktop-infra-dev` + `smartdesktop-native-dev` + `smartdesktop-canvas-dev` · 模块：`shared/protocol/`、`scripts/`、`SmartDesktopCollectors`、`canvas/src/`
+  - 在 `events.schema.json` 增补可选 `PluginExecutionEngine`（`native | wasm`）、`RustPluginSummary.executionEngine` 与 `RustToolchainStatus.wasmTargetAvailable`（100% 向后兼容）
+  - 在便携工具链包追加 ~21MB `rust-std-wasm32-wasip1`，接入零 JIT 权限的纯 Swift `WasmKit 0.5.1` 运行时（macOS 15.0+ / Swift 6.3+ 基线，WASI 能力白名单/`ENOSYS` 阻断 + 32MB 内存上限 + Fuel 步数限流 + Epoch 中断），实现 80% 安全类插件自动走 WASM 硬沙箱 + 20% 高阶系统类插件走原生 Mach-O 双模透明调度
 - [x] **S4-05｜Stage 4 专职 QA 全量验收** — Owner：`smartdesktop-qa` · 模块：`macos/Tests/`、`canvas/tests/`、`tests/`
-  - 补齐 26 RPC / 19 错误码契约测试、NDJSON-RPC v2 双向并发/超时/取消/v1 兼容集成测试、沙箱 `pluginCommands` 越权攻防测试、Mock 预览授权与 3D Flip Inspector E2E、M1–M7 `reducedMotion` 无障碍退化与零穿帮视觉回归；三大门禁 100% 全绿放行（649 文件 0 违规；`test-fast.sh` 522 Swift + 192 Canvas + 20 Python 全部通过；`test-e2e-visual.sh` 47/47 全绿，共 **781/781 零失败**；WASI Fuel/能力沙箱测试随 `S4-04` P2 迭代补齐）
+  - 补齐 26 RPC / 19 错误码契约测试、NDJSON-RPC v2 双向并发/超时/取消/v1 兼容集成测试、沙箱 `pluginCommands` 越权攻防测试、Mock 预览授权与 3D Flip Inspector E2E、M1–M7 `reducedMotion` 无障碍退化与零穿帮视觉回归，以及真实 `WasmKit 0.5.1` Fuel/32MB 内存/Epoch/WASI `ENOSYS` 攻防与 `rustc --target wasm32-wasip1` 端到端实编实跑测试；三大门禁 100% 全绿放行（662 文件 0 违规；`test-fast.sh` 533 Swift + 195 Canvas + 20 Python 全部通过；`test-e2e-visual.sh` 47/47 全绿，共 **795/795 零失败**）

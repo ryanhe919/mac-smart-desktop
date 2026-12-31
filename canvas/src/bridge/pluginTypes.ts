@@ -2,6 +2,7 @@
 import type {
   PLUGIN_APPROVAL_STATES,
   PLUGIN_BUILD_KINDS,
+  PLUGIN_EXECUTION_ENGINES,
   PLUGIN_FIELD_TYPES,
   PLUGIN_PROTOCOL_VERSIONS,
   PLUGIN_RUNTIME_STATUSES,
@@ -12,6 +13,9 @@ import type { StateSnapshot, TimestampMs } from "./widgetTypes";
 
 /** Rust 插件构建形态联合类型。 */
 export type PluginBuildKind = (typeof PLUGIN_BUILD_KINDS)[number];
+
+/** Rust 插件底层执行引擎联合类型。 */
+export type PluginExecutionEngine = (typeof PLUGIN_EXECUTION_ENGINES)[number];
 
 /** Rust 插件来源分类联合类型。 */
 export type PluginSource = (typeof PLUGIN_SOURCES)[number];
@@ -73,6 +77,7 @@ export interface RustToolchainStatus {
   checkedAt: TimestampMs;
   source?: RustToolchainSource;
   diagnostic?: string | null;
+  wasmTargetAvailable?: boolean;
 }
 
 /** 单个已注册 Rust 插件的权威元数据、权限、源码预览与运行状态摘要。 */
@@ -101,6 +106,7 @@ export interface RustPluginSummary {
   config?: Record<string, unknown>;
   snapshotCount?: number;
   samplePayloads?: Record<string, Record<string, unknown>> | null;
+  executionEngine?: PluginExecutionEngine;
 }
 
 /** 已批准 Rust 插件经 NDJSON 输出并通过宿主信任边界校验的单帧信号数据。 */

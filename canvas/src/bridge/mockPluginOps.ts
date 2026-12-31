@@ -127,6 +127,9 @@ function buildMockPluginSignalFrame(topic: string, now: TimestampMs): PluginSign
 function ensureMockToolchainAvailable(snapshot: StateSnapshot, now: TimestampMs): void {
   if (snapshot.rustToolchain.available) {
     snapshot.rustToolchain.checkedAt = now;
+    if (snapshot.rustToolchain.wasmTargetAvailable === undefined) {
+      snapshot.rustToolchain.wasmTargetAvailable = true;
+    }
     return;
   }
   snapshot.rustToolchain = {
@@ -139,6 +142,7 @@ function ensureMockToolchainAvailable(snapshot: StateSnapshot, now: TimestampMs)
     checkedAt: now,
     source: MOCK_PLUGIN_SAMPLE_CONSTANTS.MOCK_TOOLCHAIN_SOURCE,
     diagnostic: null,
+    wasmTargetAvailable: true,
   };
 }
 

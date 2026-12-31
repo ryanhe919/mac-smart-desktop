@@ -290,22 +290,24 @@ extension RustPluginHost {
         return latest
     }
 
-    /// 校验目标快照目录的清单、源码哈希完整性与可执行二进制存在性。
+    /// 校验目标快照目录的清单、源码哈希完整性与原生或 WASM 编译产物存在性。
     private func verifySnapshotArtifacts(
         pluginId: String,
         snapshotDir: URL
     ) throws -> (manifest: RustPluginManifest, sourceHash: String) {
         let manifestURL = snapshotDir.appendingPathComponent(CollectorsConstants.pluginManifestFileName)
-        let binURL = snapshotDir
-            .appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
-            .appendingPathComponent(pluginId, isDirectory: false)
+        let snapshotBinDir = snapshotDir.appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
+        let nativeURL = snapshotBinDir.appendingPathComponent(pluginId, isDirectory: false)
+        let wasmURL = RustPluginCompiler.wasmArtifactURL(in: snapshotBinDir, pluginId: pluginId)
         guard let manifestData = try? Data(contentsOf: manifestURL),
               let manifest = try? JSONDecoder().decode(RustPluginManifest.self, from: manifestData),
               manifest.id == pluginId else {
             throw SmartDesktopError.pluginRollbackFailed("快照清单无效或与插件标识不匹配")
         }
-        guard FileManager.default.isExecutableFile(atPath: binURL.path) else {
-            throw SmartDesktopError.pluginRollbackFailed("快照缺少可执行二进制产物")
+        let hasArtifact = FileManager.default.isExecutableFile(atPath: nativeURL.path)
+            || FileManager.default.fileExists(atPath: wasmURL.path)
+        guard hasArtifact else {
+            throw SmartDesktopError.pluginRollbackFailed("快照缺少可执行二进制或 WASM 产物")
         }
         let recordedHash = readRecordedSourceHash(in: snapshotDir)
         let computedHash = try? RustPluginCompiler.computeSourceHash(pluginDir: snapshotDir, buildKind: manifest.buildKind)
@@ -344,7 +346,7 @@ extension RustPluginHost {
         try installBinaryUnlinkThenMove(pluginId: pluginId, from: snapshotDir, to: pluginDir, fileManager: fm)
     }
 
-    /// 先拷贝快照二进制至临时文件，再先 unlink 旧 bin/<id> 并原子 move 就位，防止 ARM64 vnode 签名失效。
+    /// 先拷贝快照产物至临时文件，再先 unlink 旧产物并原子 move 就位，兼容原生二进制与 WASM 字节码。
     private func installBinaryUnlinkThenMove(
         pluginId: String,
         from snapshotDir: URL,
@@ -353,10 +355,18 @@ extension RustPluginHost {
     ) throws {
         let binDir = pluginDir.appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
         try fileSystem.createDirectory(at: binDir)
-        let sourceBin = snapshotDir
-            .appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
-            .appendingPathComponent(pluginId, isDirectory: false)
-        let targetBin = binDir.appendingPathComponent(pluginId, isDirectory: false)
+        let snapBinDir = snapshotDir.appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
+        let isWasm = fm.fileExists(atPath: RustPluginCompiler.wasmArtifactURL(in: snapBinDir, pluginId: pluginId).path)
+        let sourceBin = isWasm
+            ? RustPluginCompiler.wasmArtifactURL(in: snapBinDir, pluginId: pluginId)
+            : snapBinDir.appendingPathComponent(pluginId, isDirectory: false)
+        let targetBin = isWasm
+            ? RustPluginCompiler.wasmArtifactURL(in: binDir, pluginId: pluginId)
+            : binDir.appendingPathComponent(pluginId, isDirectory: false)
+        let oppositeBin = isWasm
+            ? binDir.appendingPathComponent(pluginId, isDirectory: false)
+            : RustPluginCompiler.wasmArtifactURL(in: binDir, pluginId: pluginId)
+        try? fm.removeItem(at: oppositeBin)
         let tempBin = targetBin.appendingPathExtension(String(CollectorsConstants.pluginTempBinarySuffix.dropFirst()))
         if fm.fileExists(atPath: tempBin.path) {
             try fm.removeItem(at: tempBin)
@@ -366,10 +376,8 @@ extension RustPluginHost {
             try fm.removeItem(at: targetBin)
         }
         try fm.moveItem(at: tempBin, to: targetBin)
-        try fm.setAttributes(
-            [.posixPermissions: CollectorsConstants.pluginExecutablePosixMode],
-            ofItemAtPath: targetBin.path
-        )
+        let mode = isWasm ? CollectorsConstants.pluginWasmPosixMode : CollectorsConstants.pluginExecutablePosixMode
+        try fm.setAttributes([.posixPermissions: mode], ofItemAtPath: targetBin.path)
     }
 
     /// 用源路径条目替换目标路径条目并保留源快照文件完好。

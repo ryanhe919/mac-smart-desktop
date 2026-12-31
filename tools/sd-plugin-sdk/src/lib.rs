@@ -1,23 +1,37 @@
 //! SmartDesktop pure-std micro-SDK for bidirectional NDJSON-RPC v2 Rust plugins.
 
+#[cfg(target_arch = "wasm32")]
+use std::alloc::{self, Layout};
 use std::collections::{BTreeMap, HashSet};
+#[cfg(not(target_arch = "wasm32"))]
 use std::env;
 use std::error::Error;
 use std::fmt;
-use std::io::{self, BufRead, BufReader, ErrorKind, Write};
+use std::io;
+#[cfg(not(target_arch = "wasm32"))]
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::panic::{self, AssertUnwindSafe};
+#[cfg(not(target_arch = "wasm32"))]
 use std::process::{self, Command};
+#[cfg(target_arch = "wasm32")]
+use std::slice;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
+#[cfg(not(target_arch = "wasm32"))]
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::{Duration, Instant};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const PROTOCOL_VERSION: i64 = 2;
 const DEFAULT_INTERVAL_MS: u64 = 3_000;
 const MIN_INTERVAL_MS: u64 = 500;
 const MAX_JSON_DEPTH: usize = 32;
 const MAX_LINE_BYTES: usize = 65_536;
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_CMD_OUTPUT_BYTES: usize = 65_536;
+#[cfg(not(target_arch = "wasm32"))]
 const INIT_WAIT_MS: u64 = 500;
 
 /// Represents a dynamically typed RFC 8259 JSON value.
@@ -434,6 +448,8 @@ pub struct Context {
     kv: BTreeMap<String, JsonValue>,
     cancelled: Arc<Mutex<HashSet<String>>>,
     should_exit: bool,
+    #[cfg(target_arch = "wasm32")]
+    output_buf: Vec<u8>,
 }
 
 impl Context {
@@ -491,6 +507,7 @@ impl Context {
     }
 
     /// Executes a read-only external command without a shell, returning lossy UTF-8 capped at 64KB.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn run_cmd_readonly(&self, bin: &str, args: &[&str]) -> Result<String, PluginError> {
         let output = Command::new(bin).args(args).output()?;
         if !output.status.success() {
@@ -501,7 +518,14 @@ impl Context {
         Ok(String::from_utf8_lossy(slice).into_owned())
     }
 
+    /// Rejects subprocess execution deterministically when running inside the WASM sandbox.
+    #[cfg(target_arch = "wasm32")]
+    pub fn run_cmd_readonly(&self, _bin: &str, _args: &[&str]) -> Result<String, PluginError> {
+        Err(PluginError::runtime("Subprocess execution is disabled in WASM sandbox"))
+    }
+
     /// Writes a single NDJSON frame to stdout with 64KB guard and graceful BrokenPipe handling.
+    #[cfg(not(target_arch = "wasm32"))]
     fn write_frame(&mut self, frame: &JsonValue) -> Result<(), PluginError> {
         let serialized = frame.to_json_string();
         if serialized.len() >= MAX_LINE_BYTES {
@@ -515,9 +539,22 @@ impl Context {
             Err(err) => Err(PluginError::from(err)),
         }
     }
+
+    /// Buffers a single NDJSON frame into the WASM reactor step output buffer with 64KB guard.
+    #[cfg(target_arch = "wasm32")]
+    fn write_frame(&mut self, frame: &JsonValue) -> Result<(), PluginError> {
+        let serialized = frame.to_json_string();
+        if serialized.len() >= MAX_LINE_BYTES {
+            return Err(PluginError::runtime("NDJSON frame exceeds 64KB limit"));
+        }
+        self.output_buf.extend_from_slice(serialized.as_bytes());
+        self.output_buf.push(b'\n');
+        Ok(())
+    }
 }
 
 /// Truncates a string safely on a UTF-8 character boundary within max_bytes.
+#[cfg(not(target_arch = "wasm32"))]
 fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
     if text.len() <= max_bytes { return text; }
     let mut end = max_bytes;
@@ -526,6 +563,7 @@ fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
 }
 
 /// Internal message routed from the dedicated stdin reader thread to the main loop.
+#[cfg(not(target_arch = "wasm32"))]
 enum HostMsg {
     Init { plugin_id: Option<String>, interval_ms: Option<u64>, config: Option<JsonValue>, kv: Option<BTreeMap<String, JsonValue>> },
     Command { req_id: String, command: String, params: JsonValue },
@@ -536,6 +574,7 @@ enum HostMsg {
 }
 
 /// Spawns a background thread that reads host NDJSON frames from stdin and updates cancellations.
+#[cfg(not(target_arch = "wasm32"))]
 fn spawn_stdin_reader(tx: mpsc::Sender<HostMsg>, cancelled: Arc<Mutex<HashSet<String>>>) {
     thread::spawn(move || {
         let stdin = io::stdin();
@@ -561,6 +600,7 @@ fn spawn_stdin_reader(tx: mpsc::Sender<HostMsg>, cancelled: Arc<Mutex<HashSet<St
 }
 
 /// Decodes a parsed JSON object from stdin into a typed HostMsg variant.
+#[cfg(not(target_arch = "wasm32"))]
 fn decode_host_msg(parsed: &JsonValue, cancelled: &Arc<Mutex<HashSet<String>>>) -> Option<HostMsg> {
     match parsed.get_str("type")? {
         "init" => Some(HostMsg::Init {
@@ -613,6 +653,7 @@ fn apply_init_msg(
 }
 
 /// Runs the main single-threaded plugin event loop with panic isolation and graceful shutdown.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn run_plugin<P: Plugin>() -> ! {
     let host_v2 = env::var("SD_PROTOCOL_VERSION").ok().as_deref() == Some("2");
     let default_id = env::var("SD_PLUGIN_ID").unwrap_or_else(|_| "plugin".to_string());
@@ -675,6 +716,7 @@ pub fn run_plugin<P: Plugin>() -> ! {
 }
 
 /// Dispatches a single host message and returns true when the plugin should terminate.
+#[cfg(not(target_arch = "wasm32"))]
 fn handle_host_msg<P: Plugin>(
     plugin: &mut P,
     ctx: &mut Context,
@@ -747,18 +789,248 @@ fn run_command_safely<P: Plugin>(
 }
 
 /// Invokes on_shutdown inside catch_unwind, flushes stdout, and exits cleanly.
+#[cfg(not(target_arch = "wasm32"))]
 fn finish_shutdown<P: Plugin>(plugin: &mut P, ctx: &mut Context) -> ! {
     let _ = panic::catch_unwind(AssertUnwindSafe(|| plugin.on_shutdown(ctx)));
     let _ = io::stdout().flush();
     process::exit(0);
 }
 
-/// Generates the main() entrypoint that boots a Plugin implementation.
+/// Allocates a linear-memory byte buffer for WASM host-to-guest NDJSON frame transfer.
+#[cfg(target_arch = "wasm32")]
+pub fn wasm_alloc(len: usize) -> *mut u8 {
+    if len == 0 {
+        return std::ptr::null_mut();
+    }
+    match Layout::from_size_align(len, 1) {
+        Ok(layout) => unsafe { alloc::alloc(layout) },
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// Frees a linear-memory byte buffer previously allocated by wasm_alloc.
+#[cfg(target_arch = "wasm32")]
+pub fn wasm_dealloc(ptr: *mut u8, len: usize) {
+    if ptr.is_null() || len == 0 {
+        return;
+    }
+    if let Ok(layout) = Layout::from_size_align(len, 1) {
+        unsafe { alloc::dealloc(ptr, layout) };
+    }
+}
+
+/// Copies an output byte buffer into guest memory and packs (ptr << 32) | len for the host.
+#[cfg(target_arch = "wasm32")]
+fn wasm_pack_output(bytes: Vec<u8>) -> u64 {
+    if bytes.is_empty() {
+        return 0;
+    }
+    let len = bytes.len();
+    let ptr = wasm_alloc(len);
+    if ptr.is_null() {
+        return 0;
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, len);
+    }
+    ((ptr as u32 as u64) << 32) | (len as u32 as u64)
+}
+
+/// Single-threaded threadless WASM Reactor state holding a Plugin instance and Context.
+#[cfg(target_arch = "wasm32")]
+pub struct WasmReactor<P: Plugin> {
+    plugin: Option<P>,
+    ctx: Context,
+    interval_ms: u64,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl<P: Plugin> WasmReactor<P> {
+    /// Creates a new uninitialized WASM Reactor ready to accept its init step frame.
+    pub fn new() -> Self {
+        Self {
+            plugin: None,
+            ctx: Context {
+                plugin_id: "plugin".to_string(),
+                config: JsonValue::Object(BTreeMap::new()),
+                kv: BTreeMap::new(),
+                cancelled: Arc::new(Mutex::new(HashSet::new())),
+                should_exit: false,
+                output_buf: Vec::new(),
+            },
+            interval_ms: DEFAULT_INTERVAL_MS,
+        }
+    }
+
+    /// Processes a raw linear-memory UTF-8 NDJSON frame and returns packed output (ptr << 32) | len.
+    pub fn step_raw(&mut self, in_ptr: *const u8, in_len: usize) -> u64 {
+        if in_ptr.is_null() || in_len == 0 || in_len > MAX_LINE_BYTES {
+            return 0;
+        }
+        let raw_bytes = unsafe { slice::from_raw_parts(in_ptr, in_len) };
+        let Ok(text) = std::str::from_utf8(raw_bytes) else {
+            return 0;
+        };
+        let out = self.step(text.trim());
+        wasm_pack_output(out)
+    }
+
+    /// Parses and dispatches a single NDJSON step frame and drains the buffered output lines.
+    fn step(&mut self, input: &str) -> Vec<u8> {
+        self.ctx.output_buf.clear();
+        if input.is_empty() || input.len() > MAX_LINE_BYTES {
+            return Vec::new();
+        }
+        if let Ok(parsed) = JsonValue::parse(input) {
+            self.handle_step_msg(&parsed);
+        }
+        std::mem::take(&mut self.ctx.output_buf)
+    }
+
+    /// Dispatches a parsed host frame inside the synchronous WASM Reactor.
+    fn handle_step_msg(&mut self, parsed: &JsonValue) {
+        let Some(frame_type) = parsed.get_str("type") else {
+            return;
+        };
+        match frame_type {
+            "init" => self.handle_init_step(parsed),
+            "tick" => {
+                if let Some(plugin) = self.plugin.as_mut() {
+                    run_tick_safely(plugin, &mut self.ctx);
+                }
+            }
+            "command" => self.handle_command_step(parsed),
+            "cancel" => {
+                if let Some(req_id) = parsed.get_str("reqId") {
+                    if let Ok(mut set) = self.ctx.cancelled.lock() {
+                        set.insert(req_id.to_string());
+                    }
+                }
+            }
+            "config.updated" => self.handle_config_step(parsed),
+            "ping" => {
+                let seq = parsed.get_i64("seq").unwrap_or(0);
+                let pong = json!({ "v": PROTOCOL_VERSION, "type": "pong", "seq": seq, "ts": self.ctx.now_ms() });
+                let _ = self.ctx.write_frame(&pong);
+            }
+            "shutdown" => {
+                if let Some(mut plugin) = self.plugin.take() {
+                    let _ = panic::catch_unwind(AssertUnwindSafe(|| plugin.on_shutdown(&mut self.ctx)));
+                }
+                self.ctx.should_exit = true;
+            }
+            _ => {}
+        }
+    }
+
+    /// Applies init configuration and initializes the plugin instance, emitting ready on success.
+    fn handle_init_step(&mut self, parsed: &JsonValue) {
+        apply_init_msg(
+            &mut self.ctx,
+            &mut self.interval_ms,
+            parsed.get_str("pluginId").map(String::from),
+            parsed.get_i64("intervalMs").map(|v| v.max(0) as u64),
+            parsed.get("config").cloned(),
+            parsed.get("kv").and_then(JsonValue::as_object).cloned(),
+        );
+        if self.plugin.is_some() {
+            return;
+        }
+        match panic::catch_unwind(AssertUnwindSafe(|| P::init(&mut self.ctx))) {
+            Ok(Ok(p)) => {
+                self.plugin = Some(p);
+                let ready = json!({ "v": PROTOCOL_VERSION, "type": "ready", "protocolVersion": PROTOCOL_VERSION, "capabilities": ["signals", "commands", "config", "kv", "logs"] });
+                let _ = self.ctx.write_frame(&ready);
+            }
+            Ok(Err(err)) => {
+                self.ctx.log(LogLevel::Error, &format!("init failed: {}", err));
+            }
+            Err(payload) => {
+                self.ctx.log(LogLevel::Error, &format!("init panic: {}", panic_message(payload)));
+            }
+        }
+    }
+
+    /// Dispatches a command step frame to the initialized plugin or emits an error response.
+    fn handle_command_step(&mut self, parsed: &JsonValue) {
+        let (Some(req_id), Some(command)) = (parsed.get_str("reqId"), parsed.get_str("command")) else {
+            return;
+        };
+        let params = parsed.get("params").cloned().unwrap_or_else(|| JsonValue::Object(BTreeMap::new()));
+        if let Some(plugin) = self.plugin.as_mut() {
+            run_command_safely(plugin, &mut self.ctx, req_id, command, &params);
+        } else {
+            let err_frame = json!({
+                "v": PROTOCOL_VERSION,
+                "type": "response",
+                "reqId": req_id,
+                "ok": false,
+                "error": { "code": "PLUGIN_NOT_INITIALIZED", "message": "Plugin is not initialized" }
+            });
+            let _ = self.ctx.write_frame(&err_frame);
+        }
+    }
+
+    /// Applies hot config and interval updates and notifies the initialized plugin.
+    fn handle_config_step(&mut self, parsed: &JsonValue) {
+        let config = parsed.get("config").cloned().unwrap_or_else(|| JsonValue::Object(BTreeMap::new()));
+        self.ctx.config = config.clone();
+        if let Some(new_ms) = parsed.get_i64("intervalMs") {
+            self.interval_ms = (new_ms.max(0) as u64).max(MIN_INTERVAL_MS);
+        }
+        if let Some(plugin) = self.plugin.as_mut() {
+            match panic::catch_unwind(AssertUnwindSafe(|| plugin.on_config_change(&config, &mut self.ctx))) {
+                Ok(Ok(())) => {}
+                Ok(Err(err)) => self.ctx.log(LogLevel::Error, &format!("on_config_change failed: {}", err)),
+                Err(payload) => self.ctx.log(LogLevel::Error, &format!("on_config_change panic: {}", panic_message(payload))),
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl<P: Plugin> Default for WasmReactor<P> {
+    /// Returns a fresh default uninitialized WASM Reactor instance.
+    fn default() -> Self { Self::new() }
+}
+
+/// Generates native main() or wasm32-wasip1 Reactor C ABI entrypoints that boot a Plugin implementation.
 #[macro_export]
 macro_rules! run {
     ($plugin:ty) => {
+        #[cfg(not(target_arch = "wasm32"))]
         fn main() {
             $crate::run_plugin::<$plugin>();
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        ::std::thread_local! {
+            static __SD_WASM_REACTOR: ::std::cell::RefCell<$crate::WasmReactor<$plugin>> =
+                ::std::cell::RefCell::new($crate::WasmReactor::<$plugin>::new());
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        #[no_mangle]
+        pub extern "C" fn sd_wasm_alloc(len: usize) -> *mut u8 {
+            $crate::wasm_alloc(len)
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        #[no_mangle]
+        pub extern "C" fn sd_wasm_dealloc(ptr: *mut u8, len: usize) {
+            $crate::wasm_dealloc(ptr, len);
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        #[no_mangle]
+        pub extern "C" fn sd_wasm_free_output(ptr: *mut u8, len: usize) {
+            $crate::wasm_dealloc(ptr, len);
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        #[no_mangle]
+        pub extern "C" fn sd_wasm_step(in_ptr: *const u8, in_len: usize) -> u64 {
+            __SD_WASM_REACTOR.with(|cell| cell.borrow_mut().step_raw(in_ptr, in_len))
         }
     };
 }

@@ -17,9 +17,9 @@ public struct EmbeddedRustSDKABIMetadata: Codable, Sendable, Equatable {
 
 /// 并发安全地定位、镜像并按 (sdkHash8, rustcCommit8) 缓存编译内置 sd_plugin_sdk rlib。
 public actor EmbeddedRustSDKManager {
-    private let pluginsDirectoryURL: URL
-    private let processRunner: any ProcessRunnerProtocol
-    private let fileSystem: any FileSystemProtocol
+    let pluginsDirectoryURL: URL
+    let processRunner: any ProcessRunnerProtocol
+    let fileSystem: any FileSystemProtocol
     private let sdkSourceOverrideURL: URL?
     private let prebuiltDirectoryOverrideURL: URL?
 
@@ -155,7 +155,7 @@ public actor EmbeddedRustSDKManager {
     }
 
     /// 优先选择便携工具链随包微 SDK 源码并回退至默认定位策略。
-    private func locatePreferredSDKSourceURL(for portableToolchain: ResolvedRustToolchain?) -> URL? {
+    func locatePreferredSDKSourceURL(for portableToolchain: ResolvedRustToolchain?) -> URL? {
         if let portableSource = portableToolchain?.sdkSourceURL,
            fileSystem.fileExists(atPath: portableSource.path) {
             return portableSource
@@ -206,7 +206,7 @@ public actor EmbeddedRustSDKManager {
     }
 
     /// 执行 rustc -vV 获取当前工具链的精确 commit-hash。
-    private func probeRustcCommitHash(
+    func probeRustcCommitHash(
         rustcPath: String,
         environment: [String: String]
     ) async throws -> String {
@@ -361,7 +361,7 @@ public actor EmbeddedRustSDKManager {
     }
 
     /// 计算输入字节序列的 64 位小写十六进制 SHA-256 摘要。
-    private func sha256Hex(of data: Data) -> String {
+    func sha256Hex(of data: Data) -> String {
         let digest = SHA256.hash(data: data)
         return digest.map { String(format: CollectorsConstants.pluginSHA256ByteHexFormat, $0) }.joined()
     }

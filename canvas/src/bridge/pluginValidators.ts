@@ -4,6 +4,7 @@ import {
   BRIDGE_CONSTANTS,
   PLUGIN_APPROVAL_STATES,
   PLUGIN_BUILD_KINDS,
+  PLUGIN_EXECUTION_ENGINES,
   PLUGIN_FIELD_TYPES,
   PLUGIN_PROTOCOL_VERSIONS,
   PLUGIN_RUNTIME_STATUSES,
@@ -218,7 +219,8 @@ export function isRustToolchainStatus(value: unknown): value is RustToolchainSta
     isBoundedString(value.installHint, BRIDGE_CONSTANTS.MAX_ASSISTANT_UNDO_REPLY_LENGTH) &&
     isNonNegativeInt(value.checkedAt) &&
     isOptionalRustToolchainSource(value.source) &&
-    isOptionalToolchainDiagnostic(value.diagnostic)
+    isOptionalToolchainDiagnostic(value.diagnostic) &&
+    (value.wasmTargetAvailable === undefined || typeof value.wasmTargetAvailable === "boolean")
   );
 }
 
@@ -295,13 +297,16 @@ function hasValidPluginV2Extensions(value: Record<string, unknown>): boolean {
     value.snapshotCount === undefined ||
     (isNonNegativeInt(value.snapshotCount) &&
       value.snapshotCount <= BRIDGE_CONSTANTS.PLUGIN_MAX_SNAPSHOT_COUNT);
+  const validExecutionEngine =
+    value.executionEngine === undefined || isOneOf(value.executionEngine, PLUGIN_EXECUTION_ENGINES);
   return (
     validVersion &&
     validCommands &&
     validSchema &&
     validConfig &&
     validSnapshotCount &&
-    isOptionalSamplePayloads(value.samplePayloads)
+    isOptionalSamplePayloads(value.samplePayloads) &&
+    validExecutionEngine
   );
 }
 

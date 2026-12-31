@@ -8,8 +8,8 @@
 
 | 类别 | 依赖项 | 版本 / 说明 |
 | :--- | :--- | :--- |
-| 操作系统 | macOS | 最低 **macOS 14.0+**；**macOS 26+** 自动启用原生 `NSGlassEffectView` Liquid Glass 材质，旧版本自动回退 `NSVisualEffectView` |
-| 原生工具链 | Swift | **Swift 6**（`swift-tools-version: 6.0`，需 Xcode 16+ 或配套 Command Line Tools） |
+| 操作系统 | macOS | 最低 **macOS 15.0+**（对齐 `WasmKit 0.5.1`）；**macOS 26+** 自动启用原生 `NSGlassEffectView` Liquid Glass 材质，旧版本自动回退 `NSVisualEffectView` |
+| 原生工具链 | Swift | **Swift 6.3+**（`swift-tools-version: 6.3`，支持纯 Swift 零 JIT `WasmKit` 依赖） |
 | 前端与脚本 | Node.js / pnpm / Python | **Node.js 24**、**pnpm 10+**、系统 `python3`（用于规范巡检与跨端共享契约校验） |
 | 可选静态检查 | `swiftlint` / `swiftformat` | 通过 `brew install swiftlint swiftformat` 安装；未安装时 `./scripts/check-standards.sh` 会自动提示并跳过 |
 | 可选 AI 通道 | `agy` / `codex` / `ollama` / Gemini | 零 API Key 即可运行：支持订阅 CLI（Antigravity `agy`、Codex `codex`）、本地离线模型（`ollama`，默认 `http://127.0.0.1:11434` 与 `qwen2.5-coder:7b`）及 Google AI Studio（Gemini） |
@@ -311,5 +311,42 @@ SmartDesktop 支持免 Xcode CLT 的同构便携 Rust 工具链（`sd-darwin-ld`
   --variant full-arm64 \
   --toolchain-dir dist/rust-toolchain-arm64 \
   --package
+```
+
+### 6.3 WASM 双模工具链（`wasm32-wasip1` + 纯 Swift `WasmKit`）构建与冒烟
+
+自 ADR-0010 Phase 2（`S4-04`）起，`macos/Package.swift` 在 `SmartDesktopCollectors` 模块接入纯 Swift 解释型运行时 `WasmKit` / `WasmKitWASI`（`>= 0.5.1`，零 JIT 权限需求，`SmartDesktopCore` 仍严格保持零外部依赖），同时便携工具链支持在同一份 `rustc` + `rust-lld` 上叠加 `wasm32-wasip1` 目标：
+
+- **默认策略**：
+  - 官方拉取模式默认开启 `--include-wasm`：额外下载并校验 `rust-std-<ver>-wasm32-wasip1.tar.xz`，仅保留 `lib/rustlib/wasm32-wasip1/lib/` 下的 `.rlib` / `.rmeta` 与 `self-contained/`，预编译 `sd-sdk/libsd_plugin_sdk_wasm32.rlib`，并在 `manifest.json` 与 `sd-sdk/abi.json` 写入 `"wasmTargetAvailable": true`；
+  - `--from-local-rustc` 离线模式自动探测本机 `rustc` sysroot 是否已安装 `wasm32-wasip1`（存在即自动纳入，缺失时安全回退仅组装原生目标并写入 `"wasmTargetAvailable": false`）；显式传入 `--include-wasm` 则在缺失时报错中止，传入 `--no-wasm` 则强制跳过 WASM 目标；
+  - `--smoke-test` 在 `wasmTargetAvailable == true` 时，额外在 `env -i PATH=/nonexistent` 下验证 `rustc --target wasm32-wasip1 --crate-type cdylib` 离线零报错产出合法 `.wasm`（断言 `\x00asm` 魔数）；
+  - `.github/workflows/build-toolchain.yml` 默认启用 `--include-wasm`，并在 `workflow_dispatch` 中提供 `include_wasm` 布尔开关按需切换。
+
+```bash
+# 本机启用 WASM 双模离线组装与隔离冒烟（若本机尚未安装目标，先执行 rustup target add）
+rustup target add wasm32-wasip1
+./scripts/prepare-rust-toolchain.sh \
+  --from-local-rustc \
+  --include-wasm \
+  --output-dir dist/rust-toolchain-arm64 \
+  --smoke-test
+
+# 显式仅组装原生目标（跳过 wasm32-wasip1，用于最小体积排障）
+./scripts/prepare-rust-toolchain.sh \
+  --from-local-rustc \
+  --no-wasm \
+  --output-dir dist/rust-toolchain-arm64-native-only \
+  --smoke-test
+
+# 官方锁定版本双模组装、Inside-Out 签名、隔离双模冒烟并打包 .tar.zst
+./scripts/prepare-rust-toolchain.sh \
+  --rust-version 1.85.0 \
+  --arch arm64 \
+  --include-wasm \
+  --output-dir dist/rust-toolchain-arm64 \
+  --output-archive dist/smartdesktop-rust-toolchain-1.85.0-arm64.tar.zst \
+  --sign \
+  --smoke-test
 ```
 

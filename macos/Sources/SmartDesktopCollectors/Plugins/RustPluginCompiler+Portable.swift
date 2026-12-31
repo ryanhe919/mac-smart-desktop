@@ -23,7 +23,7 @@ extension RustPluginCompiler {
             .path
     }
 
-    /// 构造便携或系统工具链编译单文件插件时的基础 rustc 参数列表。
+    /// 构造便携或系统工具链编译单文件原生插件时的基础 rustc 参数列表。
     func baseSingleFileRustcArguments(for resolvedToolchain: ResolvedRustToolchain) -> [String] {
         var args = [
             CollectorsConstants.rustcEditionFlag,
@@ -39,6 +39,28 @@ extension RustPluginCompiler {
                 sysrootURL.path,
                 CollectorsConstants.rustcCodegenFlag,
                 "\(CollectorsConstants.rustcLinkerCodegenPrefix)\(linkerURL.path)",
+            ])
+        }
+        return args
+    }
+
+    /// 构造编译单文件 wasm32-wasip1 Reactor 插件时的基础 rustc 参数列表。
+    func baseWasmSingleFileRustcArguments(for resolvedToolchain: ResolvedRustToolchain) -> [String] {
+        var args = [
+            CollectorsConstants.rustcEditionFlag,
+            CollectorsConstants.rustcEditionValue,
+            CollectorsConstants.rustcTargetFlag,
+            CollectorsConstants.rustcWasmTargetTriple,
+            CollectorsConstants.rustcCrateTypeFlag,
+            CollectorsConstants.rustcCrateTypeCdylib,
+            CollectorsConstants.rustcOptimizeFlag,
+            CollectorsConstants.rustcErrorFormatFlag,
+        ]
+        if resolvedToolchain.isPortable,
+           let sysrootURL = resolvedToolchain.sysrootURL {
+            args.append(contentsOf: [
+                CollectorsConstants.rustcSysrootFlag,
+                sysrootURL.path,
             ])
         }
         return args

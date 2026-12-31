@@ -64,10 +64,11 @@ struct RustPluginsSettingsView: View {
         }
     }
 
-    /// 渲染工具链总览状态行、来源层级微标签徽章与语义状态胶囊。
+    /// 渲染工具链总览状态行、来源层级微标签徽章、WASM 沙箱就绪微标签与语义状态胶囊。
     private var toolchainHeaderRow: some View {
         let ready = viewModel.rustToolchain.available
         let sourceBadge = toolchainSourceBadge(for: viewModel.rustToolchain)
+        let wasmReady = viewModel.rustToolchain.wasmTargetAvailable == true
         return SettingsRow(
             iconSymbol: RustPluginSettingsText.tabSymbol,
             iconGradient: SettingsBadgeGradient(RustPluginSettingsText.tabGradient),
@@ -75,10 +76,15 @@ struct RustPluginsSettingsView: View {
             microTag: sourceBadge.label,
             microTagTone: sourceBadge.tone
         ) {
-            StatusPillBadge(
-                text: ready ? RustPluginSettingsText.toolchainReadyPill : RustPluginSettingsText.toolchainMissingPill,
-                tone: ready ? .granted : .warning
-            )
+            HStack(spacing: 6) {
+                if wasmReady {
+                    SettingsMicroTag(text: RustPluginSettingsText.toolchainWasmReadyTag, tone: .granted)
+                }
+                StatusPillBadge(
+                    text: ready ? RustPluginSettingsText.toolchainReadyPill : RustPluginSettingsText.toolchainMissingPill,
+                    tone: ready ? .granted : .warning
+                )
+            }
         }
     }
 
@@ -307,6 +313,14 @@ struct RustPluginsSettingsView: View {
                                 : RustPluginSettingsText.buildCargo,
                             tone: .muted
                         )
+                        if let engine = plugin.executionEngine {
+                            SettingsMicroTag(
+                                text: engine == .wasm
+                                    ? RustPluginSettingsText.engineWasmBadge
+                                    : RustPluginSettingsText.engineNativeBadge,
+                                tone: engine == .wasm ? .granted : .neutral
+                            )
+                        }
                     }
                     Text(plugin.description)
                         .font(.system(size: SettingsMetrics.font.sub))

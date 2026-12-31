@@ -258,6 +258,11 @@
       "enum": ["rustc_single", "cargo"],
       "description": "Build mode for a Rust plugin: zero-dependency single-file rustc or standard local Cargo project."
     },
+    "PluginExecutionEngine": {
+      "type": "string",
+      "enum": ["native", "wasm"],
+      "description": "Execution engine backing the Rust plugin: native Mach-O subprocess or in-process WasmKit WASI sandbox (ADR-0010 Phase 2)."
+    },
     "PluginSource": {
       "type": "string",
       "enum": ["ai_generated", "local"],
@@ -420,6 +425,10 @@
           "type": ["string", "null"],
           "maxLength": 500,
           "description": "Optional human-readable diagnostic reason when the toolchain or linker is unavailable."
+        },
+        "wasmTargetAvailable": {
+          "type": "boolean",
+          "description": "Whether the wasm32-wasip1 Rust standard library target is available for compiling WASI sandbox plugins."
         }
       },
       "description": "Structured probe result for local Rust compiler availability without auto-installing anything."
@@ -549,6 +558,9 @@
           "type": ["object", "null"],
           "additionalProperties": { "type": "object" },
           "description": "Optional verified sample payloads keyed by topic for mock preview before user approval, or null."
+        },
+        "executionEngine": {
+          "$ref": "#/$defs/PluginExecutionEngine"
         }
       },
       "description": "Authoritative metadata and runtime summary for a registered Rust plugin."

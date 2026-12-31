@@ -8,6 +8,7 @@ import type {
 } from "@bridge/types";
 import { RestoreIcon, TerminalIcon } from "@design-system/Icons";
 import { useState } from "react";
+import { PluginExecutionEngineBadge } from "./PluginExecutionEngineBadge";
 import { PLUGIN_INSPECTOR_CONSTANTS as C } from "./constants";
 
 /** 插件参数 Inspector 底栏属性契约。 */
@@ -84,10 +85,13 @@ export function PluginInspectorFooter({
         </pre>
       ) : null}
       <div className="sd-plugin-inspector-footer">
-        <span className="sd-plugin-footer-status">
-          <span className={statusInfo.dotClass} aria-hidden="true" />
-          <span>{statusInfo.label}</span>
-        </span>
+        <div className="sd-plugin-footer-meta">
+          <span className="sd-plugin-footer-status">
+            <span className={statusInfo.dotClass} aria-hidden="true" />
+            <span>{statusInfo.label}</span>
+          </span>
+          <PluginExecutionEngineBadge executionEngine={plugin.executionEngine} />
+        </div>
         <div className="sd-plugin-footer-actions">
           <button
             type="button"

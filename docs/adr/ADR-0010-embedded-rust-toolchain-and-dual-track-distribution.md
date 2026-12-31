@@ -1,11 +1,14 @@
 # ADR-0010：零安装门槛内置/托管 Rust 编译器工具链与双轨分发架构
 
-- **状态**：已采纳并落地（Implemented · Phase 1 便携原生双轨已落地，Phase 2 `WasmKit` 留待后续 P2 演进）
+- **状态**：已采纳并全量落地（Implemented · Phase 1 便携原生双轨 + Phase 2 WasmKit 双模沙箱均已验收通过）
 - **日期**：2026-12-31
 - **决策角色**：`smartdesktop-architect`（系统架构师）
+- **基线环境**：macOS 15.0+ / Swift 6.3+ / `WasmKit 0.5.1`
 - **关联文档**：[02-architecture.md](../02-architecture.md) · [03-code-structure-and-standards.md](../03-code-structure-and-standards.md) · [04-development-plan.md](../04-development-plan.md) · [ADR-0007](./ADR-0007-rust-plugin-extension-system-and-ai-compiler.md) · [ADR-0009](./ADR-0009-rust-plugin-sdk-bidirectional-rpc-and-contract-first-ai.md)
 
-> **落地验收声明**：本 ADR 的 **Phase 1（便携原生双轨分发体系）已在 Stage 2 全量落地并通过专职 QA 验收**：包括 `RustToolchainStatus` 契约增量、B5 修复与 4 级解析链（`Bundled` → `Managed` → `Custom` → `System`）、`ManagedToolchainInstaller`、`sd-darwin-ld` + Clean-room MIT 最小 `.tbd`、`scripts/prepare-rust-toolchain.sh`、Inside-Out `scripts/build-release.sh`（双轨 `slim` / `full-arm64`）、`.github/workflows/build-toolchain.yml` 以及 `env -i PATH=/nonexistent` 零 CLT 隔离编译冒烟门禁。**Phase 2（`wasm32-wasip1` + 纯 Swift `WasmKit` 双模引擎，对应 `S4-04`）留待后续 P2 迭代演进**。
+> **落地验收声明**：本 ADR 的 **Phase 1（便携原生双轨分发体系，Stage 2）与 Phase 2（`wasm32-wasip1` + 纯 Swift `WasmKit 0.5.1` 双模安全沙箱引擎，Stage 4 / `S4-04`）均已 100% 全量落地并通过专职 QA 三大门禁终验（662 文件 0 违规；533 Swift + 195 Canvas + 20 Python + 47 E2E/Visual = 795/795 全部通过）**：
+> - **Phase 1**：`RustToolchainStatus` 契约增量、B5 修复与 4 级解析链（`Bundled` → `Managed` → `Custom` → `System`）、`ManagedToolchainInstaller`、`sd-darwin-ld` + Clean-room MIT 最小 `.tbd`、`scripts/prepare-rust-toolchain.sh`、Inside-Out `scripts/build-release.sh`（双轨 `slim` / `full-arm64`）、`.github/workflows/build-toolchain.yml` 及 `env -i PATH=/nonexistent` 零 CLT 隔离编译冒烟门禁。
+> - **Phase 2（macOS 15.0+ / Swift 6.3+ · `WasmKit 0.5.1`）**：`events.schema.json` 增补可选 `PluginExecutionEngine`（`native | wasm`）、`RustPluginSummary.executionEngine` 与 `RustToolchainStatus.wasmTargetAvailable`；同构便携工具链支持 `wasm32-wasip1` 标准库，接入零 JIT 权限的纯 Swift `WasmKit 0.5.1` 运行时，通过真实 `WasmKit` Fuel / 32MB 内存上限 / Epoch 中断 / WASI `ENOSYS` 越权攻防测试与 `rustc --target wasm32-wasip1` 端到端实编实跑验收。
 
 ---
 
@@ -182,13 +185,13 @@ flowchart TD
 
 ---
 
-### 3.6 Phase 2 平滑演进：同工具链 + `wasm32-wasip1` + 纯 Swift `WasmKit` 双模引擎
+### 3.6 Phase 2 已全量落地：同工具链 + `wasm32-wasip1` + 纯 Swift `WasmKit 0.5.1` 双模引擎
 
-在 Phase 1 稳定落地后（规划衔接 Stage 4 进阶阶段），借助同一份便携 `rustc` 与 `rust-lld` 极低成本开启双模安全架构：
-- **工具链增量仅 ~21 MB**：在同一工具链包中追加 `rust-std-wasm32-wasip1` 标准库；
-- **纯 Swift 解释型运行时 `WasmKit`**：作为 SwiftPM 依赖接入 `SmartDesktopCollectors`，纯解释执行 **零 JIT 权限需求**（无需在公证 App 开启 `com.apple.security.cs.allow-jit`），App 二进制增量 **< 2 MB**；
-- **智能双模分流**：
-  - **80% 纯计算/本地 HTTP/受控文件类插件**编译为 `.wasm` 并在 `WasmKit` 中运行，享受 WASI 能力白名单、内存硬上限与 Fuel 指令步数限流，彻底根除无限循环与越权系统调用；
+基于 **macOS 15.0+ / Swift 6.3+** 工具链基线，已借助同一份便携 `rustc` 与 `rust-lld` 在 `S4-04` 完成双模安全引擎全量落地与终验：
+- **工具链增量仅 ~21 MB**：在同一工具链包中追加 `rust-std-wasm32-wasip1` 标准库，并由 `RustToolchainStatus.wasmTargetAvailable` 实时上报就绪态；
+- **纯 Swift 解释型运行时 `WasmKit 0.5.1`**：作为 SwiftPM 依赖接入 `SmartDesktopCollectors`，纯解释执行 **零 JIT 权限需求**（无需在公证 App 开启 `com.apple.security.cs.allow-jit`），App 二进制增量 **< 2 MB**；
+- **智能双模分流（`PluginExecutionEngine: native | wasm`）**：
+  - **80% 纯计算/本地 HTTP/受控文件类插件**编译为 `.wasm` 并在 `WasmKit 0.5.1` 中运行，享受 WASI 能力白名单（越权 syscall 返回 `ENOSYS`）、32MB 内存硬上限、Epoch 中断与 Fuel 指令步数限流，彻底根除无限循环与越权系统调用；
   - **20% 高阶系统诊断类插件**（`sysctl`/Docker/本机 CLI）继续走同源便携原生 Mach-O 路径（配合词法审计 + 人工授权门禁），两类插件共用同一份 `sd_plugin_sdk` Trait 与 NDJSON-RPC v2 协议，对上层画布与 AI 透明。
 
 ---

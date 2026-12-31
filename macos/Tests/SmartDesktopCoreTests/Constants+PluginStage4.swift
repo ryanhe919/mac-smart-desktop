@@ -28,4 +28,9 @@ extension CoreTestConstants {
     static let stage4SnapshotCount: Int = 3 // Stage 4 插件摘要回滚快照计数样本
     static let stage4CommandTimeoutMs: Int = 5_000 // Stage 4 插件指令超时毫秒样本
     static let stage4ErrorSampleMsg: String = "stage4 plugin error diagnostic" // Stage 4 错误码映射统一诊断文案
+    static let wasmResolverReadDirPath: String = "~/Documents/Notes" // 仅声明只读目录用于验证允许走 WASM 沙箱的路径样本
+    static let wasmExecutionEngineKey: String = "executionEngine" // RustPluginSummary 编码输出中的执行引擎 JSON 键名
+    static let wasmTargetAvailableKey: String = "wasmTargetAvailable" // RustToolchainStatus 编码输出中的 WASM 目标可用性 JSON 键名
+    static let wasmSampleRustcPath: String = "/Users/dev/.cargo/bin/rustc" // 工具链状态编解码测试用 rustc 路径样本
+    static let wasmSampleRustcVersion: String = "rustc 1.90.0" // 工具链状态编解码测试用 rustc 版本横幅样本
 }

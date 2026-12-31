@@ -15,13 +15,14 @@ public extension RustPluginCompiler {
         let manifestURL = pluginDir.appendingPathComponent(CollectorsConstants.pluginManifestFileName)
         let hashURL = pluginDir.appendingPathComponent(CollectorsConstants.pluginSourceHashFileName)
         let srcURL = pluginDir.appendingPathComponent(CollectorsConstants.pluginSourceDirName, isDirectory: true)
-        let binURL = pluginDir
-            .appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
-            .appendingPathComponent(pluginId, isDirectory: false)
+        let binDir = pluginDir.appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
+        let nativeBinURL = binDir.appendingPathComponent(pluginId, isDirectory: false)
+        let wasmBinURL = Self.wasmArtifactURL(in: binDir, pluginId: pluginId)
+        let hasArtifact = fm.isExecutableFile(atPath: nativeBinURL.path) || fm.fileExists(atPath: wasmBinURL.path)
         guard fm.fileExists(atPath: manifestURL.path),
               fm.fileExists(atPath: hashURL.path),
               fm.fileExists(atPath: srcURL.path),
-              fm.isExecutableFile(atPath: binURL.path),
+              hasArtifact,
               let rawHash = try? String(contentsOf: hashURL, encoding: .utf8) else {
             return nil
         }
@@ -73,13 +74,18 @@ public extension RustPluginCompiler {
         let manifestSrc = pluginDir.appendingPathComponent(CollectorsConstants.pluginManifestFileName)
         let hashSrc = pluginDir.appendingPathComponent(CollectorsConstants.pluginSourceHashFileName)
         let srcDir = pluginDir.appendingPathComponent(CollectorsConstants.pluginSourceDirName, isDirectory: true)
-        let binSrc = pluginDir
-            .appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
-            .appendingPathComponent(pluginId, isDirectory: false)
+        let binDir = pluginDir.appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
+        let nativeBinSrc = binDir.appendingPathComponent(pluginId, isDirectory: false)
+        let wasmBinSrc = Self.wasmArtifactURL(in: binDir, pluginId: pluginId)
         try fm.copyItem(at: manifestSrc, to: snapshotDir.appendingPathComponent(CollectorsConstants.pluginManifestFileName))
         try fm.copyItem(at: hashSrc, to: snapshotDir.appendingPathComponent(CollectorsConstants.pluginSourceHashFileName))
         try fm.copyItem(at: srcDir, to: snapshotDir.appendingPathComponent(CollectorsConstants.pluginSourceDirName, isDirectory: true))
-        try fm.copyItem(at: binSrc, to: snapshotBinDir.appendingPathComponent(pluginId, isDirectory: false))
+        if fm.fileExists(atPath: wasmBinSrc.path) {
+            try fm.copyItem(at: wasmBinSrc, to: Self.wasmArtifactURL(in: snapshotBinDir, pluginId: pluginId))
+        }
+        if fm.fileExists(atPath: nativeBinSrc.path) {
+            try fm.copyItem(at: nativeBinSrc, to: snapshotBinDir.appendingPathComponent(pluginId, isDirectory: false))
+        }
         let cargoToml = pluginDir.appendingPathComponent(CollectorsConstants.pluginCargoManifestFileName)
         if fm.fileExists(atPath: cargoToml.path) {
             try fm.copyItem(at: cargoToml, to: snapshotDir.appendingPathComponent(CollectorsConstants.pluginCargoManifestFileName))

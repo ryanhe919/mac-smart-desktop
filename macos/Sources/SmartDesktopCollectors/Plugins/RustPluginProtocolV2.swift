@@ -2,9 +2,10 @@
 import Foundation
 import SmartDesktopCore
 
-/// 表示宿主通过 stdin 向 Rust 插件子进程发送的 v2 控制与交互帧。
+/// 表示宿主通过 stdin 或 WASM Reactor ABI 向 Rust 插件发送的 v2 控制与交互帧。
 public enum PluginOutboundFrame: Sendable {
     case initFrame(pluginId: String, intervalMs: Int, config: JSONObject, kv: [String: JSONValue])
+    case tick(ts: Int64 = SystemClock().nowTimestampMs())
     case command(
         reqId: String,
         command: String,
@@ -37,6 +38,12 @@ public enum PluginOutboundFrame: Sendable {
                 "intervalMs": .int(Int64(intervalMs)),
                 "config": .object(config),
                 "kv": .object(kv),
+            ])
+        case let .tick(ts):
+            return .object([
+                "v": .int(Int64(CollectorsConstants.pluginProtocolVersionV2)),
+                "type": .string("tick"),
+                "ts": .int(ts),
             ])
         case let .command(reqId, command, params, timeoutMs, ts):
             return .object([
