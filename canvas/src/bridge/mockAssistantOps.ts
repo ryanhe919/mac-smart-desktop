@@ -32,17 +32,15 @@ import {
   executeMockWallpaperIntent,
   executeMockWorkbenchIntent,
 } from "./mockAssistantScenarios";
+import { createMockTurnExecutionContext } from "./mockAssistantTrace";
 import { isMockLayoutBeautifyPrompt } from "./mockLayoutOps";
 import { executeMockRustPluginIntent, isMockRustPluginPrompt } from "./mockPluginOps";
 import { BridgeRpcError } from "./nativeBridge";
 import type {
-  AssistantProgressPayload,
-  AssistantProgressPhase,
   AssistantResetSessionParams,
   AssistantResetSessionResult,
   AssistantSendMessageParams,
   AssistantSendMessageResult,
-  AssistantToolCallStatus,
   AssistantToolCallSummary,
   AssistantUndoTurnParams,
   AssistantUndoTurnResult,
@@ -165,18 +163,6 @@ function replaceSnapshotInPlace(target: StateSnapshot, source: StateSnapshot): v
   target.generatedAt = Date.now();
 }
 
-/** 将工具终态映射为对应的 assistant.progress 阶段枚举。 */
-function mapToolStatusToPhase(status: AssistantToolCallStatus): AssistantProgressPhase {
-  switch (status) {
-    case "completed":
-      return "tool_done";
-    case "skipped_locked":
-      return "tool_skipped";
-    case "failed":
-      return "tool_error";
-  }
-}
-
 /** 在排除显式新建与只读检查后按单组件微调、整桌布局整理或默认新建顺序分派执行。 */
 function dispatchDesktopMutationIntent(
   ctx: MockAssistantTurnContext,
@@ -293,68 +279,120 @@ function getOrCreateSession(
   return created;
 }
 
-/** 为单轮助手调用构建事件发射、工具记录与单次检查点保存上下文。 */
-function createTurnExecutionContext(
-  snapshot: StateSnapshot,
+/** 保存单轮变更前的桌面状态检查点并受控截断历史栈长度。 */
+function pushSessionCheckpoint(
   session: MockAssistantSessionState,
+  turnId: string,
+  snapshot: StateSnapshot,
+): void {
+  session.checkpoints.push({ turnId, snapshot: structuredClone(snapshot) });
+  if (session.checkpoints.length > BRIDGE_CONSTANTS.MOCK_ASSISTANT_MAX_CHECKPOINTS) {
+    session.checkpoints.shift();
+  }
+}
+
+/** 校验并组装单轮对话助手执行完成后返回的权威结果对象。 */
+function buildMockSendMessageResult(
   sessionId: string,
   turnId: string,
+  outcome: MockAssistantOutcome,
+  toolCalls: AssistantToolCallSummary[],
+  steps: ReturnType<ReturnType<typeof createMockTurnExecutionContext>["trace"]["buildSteps"]>,
+  snapshot: StateSnapshot,
+): AssistantSendMessageResult {
+  const result: AssistantSendMessageResult = {
+    sessionId,
+    turnId,
+    reply: outcome.reply,
+    toolCalls,
+    canUndo: outcome.canUndo,
+    visualScore: outcome.visualScore,
+    pendingConfirmation: outcome.pendingConfirmation,
+    snapshot: structuredClone(snapshot),
+  };
+  if (steps.length > 0) {
+    result.steps = steps;
+  }
+  if (outcome.suggestions !== undefined && outcome.suggestions.length > 0) {
+    result.suggestions = outcome.suggestions;
+  }
+  return result;
+}
+
+/** 执行单轮 Mock 对话消息并推进检查点、思考轨迹与实时事件流。 */
+function executeMockSendMessage(
+  snapshot: StateSnapshot,
+  sessions: Map<string, MockAssistantSessionState>,
   emit: MockAssistantEventEmitter,
   nextWidgetSeq: () => number,
-  toolCalls: AssistantToolCallSummary[],
-): MockAssistantTurnContext {
-  let stepIndex = 0;
-  let callSeq = 0;
-  let checkpointSaved = false;
-  const emitProgress: MockAssistantTurnContext["emitProgress"] = (phase, tool, callId, message) => {
-    const payload: AssistantProgressPayload = {
-      sessionId,
-      turnId,
-      phase,
-      stepIndex: Math.min(stepIndex, BRIDGE_CONSTANTS.MAX_ASSISTANT_STEP_INDEX),
-      tool,
-      callId,
-      message: message.slice(0, BRIDGE_CONSTANTS.MAX_ASSISTANT_SUMMARY_LENGTH),
-      errorCode: null,
-    };
-    emit(BRIDGE_EVENT_TOPICS.ASSISTANT_PROGRESS, payload);
-  };
-  return {
+  params: AssistantSendMessageParams,
+): AssistantSendMessageResult {
+  assertValidSessionId(params.sessionId);
+  const trimmed = params.message.trim();
+  if (trimmed.length === 0 || trimmed.length > BRIDGE_CONSTANTS.MAX_PROMPT_LENGTH) {
+    throw new BridgeRpcError("INVALID_PARAMS", BRIDGE_ERROR_MESSAGES.INVALID_PROMPT);
+  }
+  const session = getOrCreateSession(sessions, params.sessionId);
+  session.turnSeq += 1;
+  const turnId = `${BRIDGE_CONSTANTS.MOCK_ASSISTANT_TURN_ID_PREFIX}${session.turnSeq}`;
+  const toolCalls: AssistantToolCallSummary[] = [];
+  const { ctx, trace } = createMockTurnExecutionContext({
     snapshot,
-    now: Date.now(),
+    sessionId: params.sessionId,
+    turnId,
+    turnSeq: session.turnSeq,
+    emit,
     nextWidgetSeq,
-    saveCheckpoint: () => {
-      if (checkpointSaved) {
-        return;
-      }
-      checkpointSaved = true;
-      session.checkpoints.push({ turnId, snapshot: structuredClone(snapshot) });
-      if (session.checkpoints.length > BRIDGE_CONSTANTS.MOCK_ASSISTANT_MAX_CHECKPOINTS) {
-        session.checkpoints.shift();
-      }
-    },
-    pushTheme: () => {
-      emit(BRIDGE_EVENT_TOPICS.THEME_UPDATED, snapshot.theme);
-    },
-    pushSnapshot: () => {
-      emit(BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT, snapshot);
-    },
-    beginTool: (tool, runningMessage) => {
-      stepIndex += 1;
-      callSeq += 1;
-      const callId = `${BRIDGE_CONSTANTS.MOCK_ASSISTANT_CALL_ID_PREFIX}${session.turnSeq}-${callSeq}`;
-      emitProgress("tool_running", tool, callId, runningMessage);
-      return callId;
-    },
-    finishTool: (callId, tool, status, summary, affectedWidgetIds) => {
-      const uniqueAffected = [...new Set(affectedWidgetIds)];
-      toolCalls.push({ callId, tool, status, summary, affectedWidgetIds: uniqueAffected });
-      emitProgress(mapToolStatusToPhase(status), tool, callId, summary);
-    },
-    setPendingConfirmation: (record) => {
+    toolCalls,
+    onSaveCheckpoint: () => pushSessionCheckpoint(session, turnId, snapshot),
+    onSetPendingConfirmation: (record) => {
       session.pendingConfirmation = record;
     },
-    emitProgress,
+  });
+  trace.emitInitialThinking(trimmed, snapshot.widgets.length);
+  const outcome = dispatchAssistantIntent(ctx, session, params, trimmed);
+  ctx.emitProgress("ready", null, null, outcome.reply);
+  return buildMockSendMessageResult(
+    params.sessionId,
+    turnId,
+    outcome,
+    toolCalls,
+    trace.buildSteps(),
+    snapshot,
+  );
+}
+
+/** 回滚指定或最近一轮 Mock 对话检查点并同步主题与快照事件。 */
+function executeMockUndoTurn(
+  snapshot: StateSnapshot,
+  sessions: Map<string, MockAssistantSessionState>,
+  emit: MockAssistantEventEmitter,
+  params: AssistantUndoTurnParams,
+): AssistantUndoTurnResult {
+  assertValidSessionId(params.sessionId);
+  const session = getOrCreateSession(sessions, params.sessionId);
+  const targetIndex =
+    params.turnId === undefined
+      ? session.checkpoints.length - 1
+      : session.checkpoints.findIndex((item) => item.turnId === params.turnId);
+  const checkpoint = targetIndex >= 0 ? session.checkpoints[targetIndex] : undefined;
+  if (checkpoint === undefined) {
+    throw new BridgeRpcError("INVALID_PARAMS", BRIDGE_ERROR_MESSAGES.NO_UNDO_CHECKPOINT);
+  }
+  session.checkpoints.splice(targetIndex);
+  session.pendingConfirmation = null;
+  const themeChanged = hasThemeChanged(snapshot.theme, checkpoint.snapshot.theme);
+  replaceSnapshotInPlace(snapshot, checkpoint.snapshot);
+  if (themeChanged) {
+    emit(BRIDGE_EVENT_TOPICS.THEME_UPDATED, snapshot.theme);
+  }
+  emit(BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT, snapshot);
+  return {
+    sessionId: params.sessionId,
+    undoneTurnId: checkpoint.turnId,
+    reply: MOCK_ASSISTANT_MESSAGES.UNDO_REPLY,
+    canUndo: session.checkpoints.length > 0,
+    snapshot: structuredClone(snapshot),
   };
 }
 
@@ -365,81 +403,18 @@ export function createMockAssistantController(
 ): MockAssistantController {
   const sessions = new Map<string, MockAssistantSessionState>();
   let widgetSeq = 0;
-
-  const sendMessage = (params: AssistantSendMessageParams): AssistantSendMessageResult => {
-    assertValidSessionId(params.sessionId);
-    const trimmed = params.message.trim();
-    if (trimmed.length === 0 || trimmed.length > BRIDGE_CONSTANTS.MAX_PROMPT_LENGTH) {
-      throw new BridgeRpcError("INVALID_PARAMS", BRIDGE_ERROR_MESSAGES.INVALID_PROMPT);
-    }
-    const session = getOrCreateSession(sessions, params.sessionId);
-    session.turnSeq += 1;
-    const turnId = `${BRIDGE_CONSTANTS.MOCK_ASSISTANT_TURN_ID_PREFIX}${session.turnSeq}`;
-    const toolCalls: AssistantToolCallSummary[] = [];
-    const ctx = createTurnExecutionContext(
-      snapshot,
-      session,
-      params.sessionId,
-      turnId,
-      emit,
-      () => {
-        widgetSeq += 1;
-        return widgetSeq;
-      },
-      toolCalls,
-    );
-    ctx.emitProgress("thinking", null, null, MOCK_ASSISTANT_MESSAGES.THINKING);
-    const outcome = dispatchAssistantIntent(ctx, session, params, trimmed);
-    ctx.emitProgress("ready", null, null, outcome.reply);
-    const result: AssistantSendMessageResult = {
-      sessionId: params.sessionId,
-      turnId,
-      reply: outcome.reply,
-      toolCalls,
-      canUndo: outcome.canUndo,
-      visualScore: outcome.visualScore,
-      pendingConfirmation: outcome.pendingConfirmation,
-      snapshot: structuredClone(snapshot),
-    };
-    if (outcome.suggestions !== undefined && outcome.suggestions.length > 0) {
-      result.suggestions = outcome.suggestions;
-    }
-    return result;
+  const nextWidgetSeq = (): number => {
+    widgetSeq += 1;
+    return widgetSeq;
   };
-
-  const undoTurn = (params: AssistantUndoTurnParams): AssistantUndoTurnResult => {
-    assertValidSessionId(params.sessionId);
-    const session = getOrCreateSession(sessions, params.sessionId);
-    const targetIndex =
-      params.turnId === undefined
-        ? session.checkpoints.length - 1
-        : session.checkpoints.findIndex((item) => item.turnId === params.turnId);
-    const checkpoint = targetIndex >= 0 ? session.checkpoints[targetIndex] : undefined;
-    if (checkpoint === undefined) {
-      throw new BridgeRpcError("INVALID_PARAMS", BRIDGE_ERROR_MESSAGES.NO_UNDO_CHECKPOINT);
-    }
-    session.checkpoints.splice(targetIndex);
-    session.pendingConfirmation = null;
-    const themeChanged = hasThemeChanged(snapshot.theme, checkpoint.snapshot.theme);
-    replaceSnapshotInPlace(snapshot, checkpoint.snapshot);
-    if (themeChanged) {
-      emit(BRIDGE_EVENT_TOPICS.THEME_UPDATED, snapshot.theme);
-    }
-    emit(BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT, snapshot);
-    return {
-      sessionId: params.sessionId,
-      undoneTurnId: checkpoint.turnId,
-      reply: MOCK_ASSISTANT_MESSAGES.UNDO_REPLY,
-      canUndo: session.checkpoints.length > 0,
-      snapshot: structuredClone(snapshot),
-    };
+  return {
+    sendMessage: (params) =>
+      executeMockSendMessage(snapshot, sessions, emit, nextWidgetSeq, params),
+    undoTurn: (params) => executeMockUndoTurn(snapshot, sessions, emit, params),
+    resetSession: (params) => {
+      assertValidSessionId(params.sessionId);
+      sessions.delete(params.sessionId);
+      return { sessionId: params.sessionId, cleared: true };
+    },
   };
-
-  const resetSession = (params: AssistantResetSessionParams): AssistantResetSessionResult => {
-    assertValidSessionId(params.sessionId);
-    sessions.delete(params.sessionId);
-    return { sessionId: params.sessionId, cleared: true };
-  };
-
-  return { sendMessage, undoTurn, resetSession };
 }

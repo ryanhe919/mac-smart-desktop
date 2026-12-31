@@ -217,7 +217,7 @@ struct AISettingsView: View {
                     localProtocolRow
                     AILabeledTextField(
                         label: SettingsText.aiCopy.endpoint,
-                        placeholder: CoreConstants.aiDefaultOllamaBaseURL,
+                        placeholder: viewModel.preferences.ai.localProtocol.endpointPlaceholder,
                         text: requiredAIBinding(\.localBaseURL)
                     )
                     AILabeledTextField(
@@ -256,35 +256,19 @@ struct AISettingsView: View {
         .disabled(viewModel.isLoadingLocalModels)
     }
 
-    /// 渲染使用 SettingsGlassSegmentedBar 的本地离线模型接口协议切换行。
+    /// 渲染使用 SettingsGlassSegmentedBar 的四协议本地模型接口切换区。
     private var localProtocolRow: some View {
-        HStack {
+        VStack(alignment: .leading, spacing: AppConstants.settingsAISmallSpacing) {
             Text(SettingsText.aiCopy.proto)
                 .font(.system(size: SettingsMetrics.font.body, weight: .medium))
                 .foregroundStyle(SettingsTheme.ink)
-            Spacer()
             SettingsGlassSegmentedBar(
                 selection: localProtocolBinding,
                 options: LocalLLMProtocol.allCases,
-                title: { protocolTitle(for: $0) },
-                icon: { protocolSymbol(for: $0) }
+                fullWidth: true,
+                title: { $0.settingsTitle },
+                icon: { $0.settingsSymbol }
             )
-        }
-    }
-
-    /// 返回指定本地模型接口协议对应的展示标题。
-    private func protocolTitle(for proto: LocalLLMProtocol) -> String {
-        switch proto {
-        case .ollama: SettingsText.aiCopy.ollama
-        case .openAICompatible: SettingsText.aiCopy.openAI
-        }
-    }
-
-    /// 返回指定本地模型接口协议对应的 SF Symbol 图标名。
-    private func protocolSymbol(for proto: LocalLLMProtocol) -> String {
-        switch proto {
-        case .ollama: SettingsText.localProtocolSymbols.ollama
-        case .openAICompatible: SettingsText.localProtocolSymbols.openAI
         }
     }
 

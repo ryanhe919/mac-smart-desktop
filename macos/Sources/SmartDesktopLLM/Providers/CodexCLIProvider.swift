@@ -60,13 +60,19 @@ public struct CodexCLIProvider: LLMProvider {
             prompt: request.combinedCLIPrompt(),
             timeoutSeconds: request.timeoutSeconds + LLMConstants.cliProcessGraceSeconds
         )
-        let content = try readOutputFile(at: outFile)
+        let rawContent = try readOutputFile(at: outFile)
+        let split = StreamingThinkTagSplitter.split(rawContent)
+        let content = LLMProviderSupport.stripCodeFences(from: split.content)
+        guard !content.isEmpty else {
+            throw SmartDesktopError.llmInvalidOutput("Codex CLI output file was empty")
+        }
         let latencyMs = LLMProviderSupport.elapsedMilliseconds(since: startMs, nowMs: clock.nowTimestampMs())
         return LLMResponse(
             providerId: id,
             modelName: selectedModel ?? LLMConstants.codexDefaultModelLabel,
             content: content,
-            latencyMs: latencyMs
+            latencyMs: latencyMs,
+            thinking: split.thinking
         )
     }
 
@@ -126,8 +132,8 @@ public struct CodexCLIProvider: LLMProvider {
         }
     }
 
-    /// 构造经实机验证的只读无痕 codex exec 参数数组并按任务档位注入配置隔离与推理力度参数。
-    private func buildArguments(
+    /// 构造经实机验证的只读无痕 codex exec 参数数组并按任务档位注入配置隔离与流式推理参数。
+    func buildArguments(
         tempDir: URL,
         schemaFile: URL?,
         outputFile: URL,
@@ -135,7 +141,9 @@ public struct CodexCLIProvider: LLMProvider {
         model: String?,
         taskKind: LLMTaskKind,
         prompt: String,
-        isolated: Bool = true
+        isolated: Bool = true,
+        includeJSON: Bool = false,
+        includeReasoningSummary: Bool = false
     ) -> [String] {
         var args = [
             LLMConstants.codexSubcommandExec,
@@ -153,6 +161,15 @@ public struct CodexCLIProvider: LLMProvider {
                 LLMConstants.codexFlagNoSubagents,
                 LLMConstants.codexFlagEffort,
                 effortLevel(for: taskKind),
+            ])
+        }
+        if includeJSON {
+            args.append(LLMConstants.codexFlagJSON)
+        }
+        if includeReasoningSummary {
+            args.append(contentsOf: [
+                LLMConstants.codexFlagReasoningSummary,
+                LLMConstants.codexReasoningSummaryAuto,
             ])
         }
         if let schemaFile {
@@ -301,7 +318,7 @@ public struct CodexCLIProvider: LLMProvider {
     }
 
     /// 解析请求优先级覆盖后的有效 Codex 模型名称。
-    private func resolvedModel(for request: LLMRequest) -> String? {
+    func resolvedModel(for request: LLMRequest) -> String? {
         let candidate = (request.preferredModel ?? modelOverride)?.trimmingCharacters(in: .whitespacesAndNewlines)
         return (candidate?.isEmpty == false) ? candidate : nil
     }

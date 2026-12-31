@@ -267,7 +267,7 @@ def check_assistant_contract_refs(methods_defs: dict[str, Any], events_defs: dic
         errors.append(f"AssistantToolName 枚举集合与预期 16 工具不一致: {tool_set ^ constants.EXPECTED_ASSISTANT_TOOLS}")
     if tool_set & constants.FORBIDDEN_SHELL_ACTIONS:
         errors.append(f"AssistantToolName 违规包含 Shell 动作: {tool_set & constants.FORBIDDEN_SHELL_ACTIONS}")
-    errors.extend(check_assistant_suggestions_schema_structure(methods_defs))
+    errors.extend(check_assistant_suggestions_schema_structure(methods_defs, events_defs))
     ref_checks = [
         (methods_defs[constants.DEF_ASSISTANT_TOOL_CALL_SUMMARY]["properties"]["tool"].get(constants.REF_KEY), constants.EXPECTED_ASSISTANT_TOOL_REF, "AssistantToolCallSummary.tool"),
         (events_defs[constants.DEF_ASSISTANT_PROGRESS_PAYLOAD]["properties"]["errorCode"]["oneOf"][0].get(constants.REF_KEY), constants.EXPECTED_ERROR_CODE_REF, "AssistantProgressPayload.errorCode"),

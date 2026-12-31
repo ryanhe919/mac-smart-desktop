@@ -1,14 +1,14 @@
-// 实现支持 Ollama 原生协议与 OpenAI 兼容本地服务端点的离线模型通道。
+// 实现支持 Ollama、OpenAI Chat、OpenAI Responses 与 Anthropic 四类协议的本地及自托管模型通道。
 import Foundation
 import SmartDesktopCore
 
-/// 对接本机 Ollama 或 OpenAI 兼容推理服务的本地离线 LLMProvider 实现。
+/// 对接本机 Ollama 或 OpenAI / Anthropic 兼容推理服务的四协议 LLMProvider 实现。
 public struct LocalLLMProvider: LLMProvider {
     public let id: String = LLMConstants.providerIdLocal
 
-    private let protocolKind: LocalLLMProtocol
-    private let baseURL: String
-    private let modelName: String
+    let protocolKind: LocalLLMProtocol
+    let baseURL: String
+    let modelName: String
     private let transport: any HTTPTransportProtocol
     private let clock: any ClockProtocol
 
@@ -19,6 +19,10 @@ public struct LocalLLMProvider: LLMProvider {
             LLMConstants.providerNameLocalOllama
         case .openAICompatible:
             LLMConstants.providerNameLocalOpenAI
+        case .openAIResponses:
+            LLMConstants.providerNameLocalOpenAIResponses
+        case .anthropicCompatible:
+            LLMConstants.providerNameLocalAnthropic
         }
     }
 
@@ -37,38 +41,43 @@ public struct LocalLLMProvider: LLMProvider {
         self.clock = clock
     }
 
-    /// 按当前协议向本地服务发起非流式结构化补全请求并返回生成文本。
+    /// 按当前协议向本地服务发起非流式结构化补全请求并分离思考文本与纯净正文。
     public func complete(_ request: LLMRequest) async throws -> LLMResponse {
-        let targetModel = resolvedModel(for: request)
-        guard !targetModel.isEmpty else {
-            throw SmartDesktopError.llmUnavailable("Local LLM model name is not configured")
-        }
-        let startMs = clock.nowTimestampMs()
-        let urlRequest = try makeCompletionRequest(request, model: targetModel)
-        let response = try await performRequest(urlRequest)
-        let content = try parseCompletionContent(from: response.data)
-        let latencyMs = LLMProviderSupport.elapsedMilliseconds(since: startMs, nowMs: clock.nowTimestampMs())
-        return LLMResponse(
-            providerId: id,
-            modelName: targetModel,
-            content: content,
-            latencyMs: latencyMs
-        )
+        try await executeCompletion(request, onStreamEvent: nil)
     }
 
-    /// 拉取本机 Ollama 或 OpenAI 兼容服务当前已安装的模型标识列表。
+    /// 在提供流式回调时发起 stream: true 实时推送思考增量并自动兼容非流式完整 JSON 响应。
+    public func complete(
+        _ request: LLMRequest,
+        onStreamEvent: (@Sendable (LLMStreamEvent) -> Void)?
+    ) async throws -> LLMResponse {
+        try await executeCompletion(request, onStreamEvent: onStreamEvent)
+    }
+
+    /// 拉取四类协议端点当前可用模型列表，Anthropic 端点返回 404 时优雅回退当前配置模型。
     public func listModels() async throws -> [String] {
         let endpoint = try makeEndpointURL(forModels: true)
         var urlRequest = URLRequest(url: endpoint)
         urlRequest.httpMethod = LLMConstants.httpMethodGET
         urlRequest.timeoutInterval = LLMConstants.healthCheckTimeoutSeconds
-        let response = try await performRequest(urlRequest)
+        if protocolKind == .anthropicCompatible {
+            urlRequest.setValue(
+                LLMConstants.anthropicAPIVersion,
+                forHTTPHeaderField: LLMConstants.headerAnthropicVersion
+            )
+        }
+        let response = try await sendRawRequest(urlRequest)
+        if protocolKind == .anthropicCompatible, response.statusCode == LLMConstants.httpStatusNotFound {
+            let configured = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+            return configured.isEmpty ? [] : [configured]
+        }
+        try validateSuccessStatus(response)
         let decoder = JSONDecoder()
         switch protocolKind {
         case .ollama:
             let decoded = try decoder.decode(OllamaTagsResponse.self, from: response.data)
             return decoded.models.map(\.name).sorted()
-        case .openAICompatible:
+        case .openAICompatible, .openAIResponses, .anthropicCompatible:
             let decoded = try decoder.decode(OpenAIModelsResponse.self, from: response.data)
             return decoded.data.map(\.id).sorted()
         }
@@ -106,92 +115,76 @@ public struct LocalLLMProvider: LLMProvider {
         }
     }
 
-    /// 构造适配当前本地协议及可选多模态图像附件的对话补全 POST 请求对象。
-    private func makeCompletionRequest(_ request: LLMRequest, model: String) throws -> URLRequest {
-        let endpoint = try makeEndpointURL(forModels: false)
-        var urlRequest = URLRequest(url: endpoint)
-        urlRequest.httpMethod = LLMConstants.httpMethodPOST
-        urlRequest.timeoutInterval = request.timeoutSeconds
-        urlRequest.setValue(LLMConstants.contentTypeJSON, forHTTPHeaderField: LLMConstants.headerContentType)
-        let encoder = JSONEncoder()
-        switch protocolKind {
-        case .ollama:
-            urlRequest.httpBody = try encodeOllamaBody(request: request, model: model, encoder: encoder)
-        case .openAICompatible:
-            urlRequest.httpBody = try encodeOpenAIBody(request: request, model: model, encoder: encoder)
+    /// 统一调度四类本地协议的流式与非流式请求、状态校验、思考分离与正文净化。
+    private func executeCompletion(
+        _ request: LLMRequest,
+        onStreamEvent: (@Sendable (LLMStreamEvent) -> Void)?
+    ) async throws -> LLMResponse {
+        let targetModel = resolvedModel(for: request)
+        guard !targetModel.isEmpty else {
+            throw SmartDesktopError.llmUnavailable("Local LLM model name is not configured")
         }
-        return urlRequest
-    }
-
-    /// 按 Ollama 协议编码对话请求体并在附带图像时写入 user.images Base64 数组。
-    private func encodeOllamaBody(
-        request: LLMRequest,
-        model: String,
-        encoder: JSONEncoder
-    ) throws -> Data {
-        let base64Images = request.attachments.isEmpty
-            ? nil
-            : request.attachments.map { $0.data.base64EncodedString() }
-        let messages = [
-            OllamaChatMessage(role: LLMConstants.localRoleSystem, content: request.systemPrompt, images: nil),
-            OllamaChatMessage(role: LLMConstants.localRoleUser, content: request.userPrompt, images: base64Images),
-        ]
-        let payload = OllamaChatRequest(
-            model: model,
-            messages: messages,
-            stream: false,
-            format: request.jsonSchema == nil ? nil : LLMConstants.ollamaFormatJSON,
-            options: OllamaChatOptions(temperature: LLMConstants.temperature(for: request.taskKind))
+        let streaming = onStreamEvent != nil
+        let startMs = clock.nowTimestampMs()
+        let urlRequest = try makeCompletionRequest(request, model: targetModel, streaming: streaming)
+        let parsed: ParsedThinkingContent
+        if let onStreamEvent {
+            let accumulator = HTTPStreamAccumulator(format: streamFormat, onEvent: onStreamEvent)
+            let response = try await sendStreamingRequest(urlRequest) { accumulator.ingestLine($0) }
+            try validateSuccessStatus(response)
+            guard let finalized = accumulator.finalize(fallbackData: response.data) else {
+                throw SmartDesktopError.llmInvalidOutput("Local LLM returned malformed response body")
+            }
+            parsed = finalized
+        } else {
+            let response = try await sendRawRequest(urlRequest)
+            try validateSuccessStatus(response)
+            guard let decoded = HTTPResponseThinkingParser.parse(format: streamFormat, data: response.data) else {
+                throw SmartDesktopError.llmInvalidOutput("Local LLM returned malformed response body")
+            }
+            parsed = decoded
+        }
+        let cleaned = LLMProviderSupport.stripCodeFences(from: parsed.content)
+        guard !cleaned.isEmpty else {
+            throw SmartDesktopError.llmInvalidOutput("Local LLM returned empty message content")
+        }
+        let latencyMs = LLMProviderSupport.elapsedMilliseconds(since: startMs, nowMs: clock.nowTimestampMs())
+        return LLMResponse(
+            providerId: id,
+            modelName: targetModel,
+            content: cleaned,
+            latencyMs: latencyMs,
+            thinking: parsed.thinking
         )
-        return try encoder.encode(payload)
     }
 
-    /// 按 OpenAI 兼容协议编码纯文本或多模态 content blocks 对话请求体。
-    private func encodeOpenAIBody(
-        request: LLMRequest,
-        model: String,
-        encoder: JSONEncoder
-    ) throws -> Data {
-        let format = request.jsonSchema == nil
-            ? nil
-            : OpenAIResponseFormat(type: LLMConstants.openAIResponseFormatJSON)
-        let userContent = buildOpenAIUserContent(request: request)
-        let messages = [
-            OpenAIChatMessage(role: LLMConstants.localRoleSystem, content: .text(request.systemPrompt)),
-            OpenAIChatMessage(role: LLMConstants.localRoleUser, content: userContent),
-        ]
-        let payload = OpenAIChatRequest(
-            model: model,
-            messages: messages,
-            temperature: LLMConstants.temperature(for: request.taskKind),
-            responseFormat: format
-        )
-        return try encoder.encode(payload)
-    }
-
-    /// 根据是否存在图像附件生成 OpenAI 纯文本或多模态分片消息内容。
-    private func buildOpenAIUserContent(request: LLMRequest) -> OpenAIMessageContent {
-        guard !request.attachments.isEmpty else {
-            return .text(request.userPrompt)
-        }
-        var blocks = [OpenAIContentPart.text(request.userPrompt)]
-        for attachment in request.attachments {
-            let dataURI = "data:\(attachment.mimeType);base64,\(attachment.data.base64EncodedString())"
-            blocks.append(.imageURL(dataURI))
-        }
-        return .parts(blocks)
-    }
-
-    /// 发起 HTTP 请求并统一拦截连接失败与非 2xx 响应状态码。
-    private func performRequest(_ request: URLRequest) async throws -> HTTPResponsePayload {
-        let response: HTTPResponsePayload
+    /// 发送非流式 HTTP 请求并将底层传输错误包装为统一的通道不可用错误。
+    private func sendRawRequest(_ request: URLRequest) async throws -> HTTPResponsePayload {
         do {
-            response = try await transport.send(request)
+            return try await transport.send(request)
         } catch let error as SmartDesktopError {
             throw error
         } catch {
             throw SmartDesktopError.llmUnavailable("Local LLM request failed: \(error.localizedDescription)")
         }
+    }
+
+    /// 发送流式 HTTP 请求并将底层传输错误包装为统一的通道不可用错误。
+    private func sendStreamingRequest(
+        _ request: URLRequest,
+        onLine: @escaping @Sendable (String) -> Void
+    ) async throws -> HTTPResponsePayload {
+        do {
+            return try await transport.sendStreaming(request, onLine: onLine)
+        } catch let error as SmartDesktopError {
+            throw error
+        } catch {
+            throw SmartDesktopError.llmUnavailable("Local LLM request failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// 校验 HTTP 响应属于 2xx 成功区间，否则提取截断错误详情并抛出通道不可用错误。
+    private func validateSuccessStatus(_ response: HTTPResponsePayload) throws {
         let successRange = LLMConstants.httpSuccessMinStatus ... LLMConstants.httpSuccessMaxStatus
         guard successRange.contains(response.statusCode) else {
             if let detail = extractErrorDetail(from: response.data) {
@@ -199,7 +192,6 @@ public struct LocalLLMProvider: LLMProvider {
             }
             throw SmartDesktopError.llmUnavailable("Local LLM returned HTTP \(response.statusCode)")
         }
-        return response
     }
 
     /// 核验当前配置的模型是否已安装，Ollama 协议额外兼容匹配带 :latest 后缀的条目。
@@ -230,49 +222,18 @@ public struct LocalLLMProvider: LLMProvider {
         return String(trimmed.prefix(LLMConstants.maxLocalErrorDetailLength))
     }
 
-    /// 按当前协议解码补全响应体并提取净输出内容文本。
-    private func parseCompletionContent(from data: Data) throws -> String {
-        let decoder = JSONDecoder()
-        let rawText: String?
+    /// 将本地协议枚举映射为统一 HTTP 流式与非流式思考解析器格式标识。
+    private var streamFormat: HTTPStreamFormat {
         switch protocolKind {
         case .ollama:
-            let decoded = try? decoder.decode(OllamaChatResponse.self, from: data)
-            rawText = decoded?.message?.content
+            .ollama
         case .openAICompatible:
-            let decoded = try? decoder.decode(OpenAIChatResponse.self, from: data)
-            rawText = decoded?.choices.first?.message.content
+            .openAIChat
+        case .openAIResponses:
+            .openAIResponses
+        case .anthropicCompatible:
+            .anthropic
         }
-        guard let rawText else {
-            throw SmartDesktopError.llmInvalidOutput("Local LLM returned malformed response body")
-        }
-        let cleaned = LLMProviderSupport.stripCodeFences(from: rawText)
-        guard !cleaned.isEmpty else {
-            throw SmartDesktopError.llmInvalidOutput("Local LLM returned empty message content")
-        }
-        return cleaned
-    }
-
-    /// 规范化基础服务地址并拼接对话补全或模型列表端点 URL。
-    private func makeEndpointURL(forModels: Bool) throws -> URL {
-        let trimmed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalized = trimmed.hasSuffix("/") ? String(trimmed.dropLast()) : trimmed
-        let path: String
-        switch protocolKind {
-        case .ollama:
-            path = forModels ? LLMConstants.ollamaTagsPath : LLMConstants.ollamaChatPath
-        case .openAICompatible:
-            if normalized.hasSuffix(LLMConstants.openAIV1Suffix) {
-                path = forModels ? LLMConstants.openAIModelsSubpath : LLMConstants.openAIChatSubpath
-            } else {
-                path = forModels ? LLMConstants.openAIModelsPath : LLMConstants.openAIChatPath
-            }
-        }
-        guard let url = URL(string: normalized + path),
-              let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https" else {
-            throw SmartDesktopError.llmUnavailable("Invalid local LLM base URL")
-        }
-        return url
     }
 
     /// 解析单次请求覆盖后的本地模型名称。

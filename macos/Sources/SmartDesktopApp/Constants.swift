@@ -325,7 +325,7 @@ public enum SettingsText {
         section: "固定 AI 通道",
         agyT: "Antigravity CLI", agyD: "固定使用本机 agy 订阅代理，零 API 费",
         codexT: "Codex CLI", codexD: "固定使用本机 codex 订阅代理，零 API 费",
-        localT: "本地离线模型", localD: "固定调用本机 Ollama 或 OpenAI 兼容服务",
+        localT: "本地离线模型", localD: "固定调用 Ollama / OpenAI / Anthropic 兼容服务",
         geminiT: "云端 Gemini API", geminiD: "固定调用钥匙串托管的 Google AI Studio"
     ) // 固定 AI 通道 2x2 单选卡片标题与说明文案
     public static let aiCopy = (

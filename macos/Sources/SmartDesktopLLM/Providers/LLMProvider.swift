@@ -70,20 +70,35 @@ public struct LLMRequest: Sendable, Equatable {
     }
 }
 
-/// 封装大模型通道返回的结构化文本内容、通道标识、生效模型名与耗时信息。
+/// 封装大模型通道返回的结构化文本内容、可选思考文本、通道标识、生效模型名与耗时信息。
 public struct LLMResponse: Sendable, Equatable {
     public let providerId: String
     public let modelName: String
     public let content: String
     public let latencyMs: Int
+    public let thinking: String?
 
-    /// 使用通道标识、模型名、输出文本与毫秒耗时初始化模型响应结果。
-    public init(providerId: String, modelName: String, content: String, latencyMs: Int) {
+    /// 使用通道标识、模型名、输出文本、毫秒耗时与可选思考文本初始化模型响应结果。
+    public init(
+        providerId: String,
+        modelName: String,
+        content: String,
+        latencyMs: Int,
+        thinking: String? = nil
+    ) {
         self.providerId = providerId
         self.modelName = modelName
         self.content = content
         self.latencyMs = latencyMs
+        self.thinking = (thinking?.isEmpty == false) ? thinking : nil
     }
+}
+
+/// 枚举大模型流式推理期间实时向上层派发的思考增量、正文增量与工具活动事件。
+public enum LLMStreamEvent: Sendable, Equatable {
+    case thinkingDelta(String)
+    case contentDelta(String)
+    case toolActivity(String)
 }
 
 /// 标识单个大模型通道经连通性探测后的可用状态档位。
@@ -130,8 +145,29 @@ public protocol LLMProvider: Sendable {
     /// 执行单次大模型补全请求并返回通道原始结构化输出。
     func complete(_ request: LLMRequest) async throws -> LLMResponse
 
+    /// 执行支持流式思考与活动事件回调的大模型补全请求并返回完整结构化响应。
+    func complete(
+        _ request: LLMRequest,
+        onStreamEvent: (@Sendable (LLMStreamEvent) -> Void)?
+    ) async throws -> LLMResponse
+
     /// 探测当前通道二进制、服务端口或凭据连通性并返回实时健康状态。
     func healthCheck() async -> ProviderHealth
+}
+
+/// 为 LLMProvider 提供流式补全默认回退实现以保证既有测试桩零破坏。
+public extension LLMProvider {
+    /// 默认转发至非流式补全并在响应包含思考文本时补发一条思考增量事件。
+    func complete(
+        _ request: LLMRequest,
+        onStreamEvent: (@Sendable (LLMStreamEvent) -> Void)?
+    ) async throws -> LLMResponse {
+        let response = try await complete(request)
+        if let thinking = response.thinking, !thinking.isEmpty {
+            onStreamEvent?(.thinkingDelta(thinking))
+        }
+        return response
+    }
 }
 
 /// 封装底层 HTTP 传输层返回的状态码与响应体原始字节。
@@ -150,6 +186,38 @@ public struct HTTPResponsePayload: Sendable, Equatable {
 public protocol HTTPTransportProtocol: Sendable {
     /// 发送构造完成的 URLRequest 并异步返回状态码与响应字节。
     func send(_ request: URLRequest) async throws -> HTTPResponsePayload
+
+    /// 发送支持逐行实时消费 SSE 或 NDJSON 响应体的流式 HTTP 请求并返回完整状态码与字节。
+    func sendStreaming(
+        _ request: URLRequest,
+        onLine: @escaping @Sendable (String) -> Void
+    ) async throws -> HTTPResponsePayload
+}
+
+/// 为 HTTPTransportProtocol 提供流式请求默认回退扩展以保持既有 MockTransport 零破坏。
+public extension HTTPTransportProtocol {
+    /// 默认调用非流式 send 并在 2xx 响应时逐行派发响应文本至行回调。
+    func sendStreaming(
+        _ request: URLRequest,
+        onLine: @escaping @Sendable (String) -> Void
+    ) async throws -> HTTPResponsePayload {
+        let response = try await send(request)
+        let successRange = LLMConstants.httpSuccessMinStatus ... LLMConstants.httpSuccessMaxStatus
+        guard successRange.contains(response.statusCode),
+              let text = String(data: response.data, encoding: .utf8) else {
+            return response
+        }
+        let segments = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let total = segments.count
+        for (index, segment) in segments.enumerated() {
+            if index == total - 1, segment.isEmpty {
+                continue
+            }
+            let cleaned = segment.hasSuffix("\r") ? String(segment.dropLast()) : String(segment)
+            onLine(cleaned)
+        }
+        return response
+    }
 }
 
 /// 基于 Foundation URLSession 实现的默认生产级异步 HTTP 传输器。
@@ -168,6 +236,61 @@ public struct URLSessionHTTPTransport: HTTPTransportProtocol {
             throw SmartDesktopError.llmUnavailable("Received non-HTTP response from model endpoint")
         }
         return HTTPResponsePayload(statusCode: httpResponse.statusCode, data: data)
+    }
+
+    /// 基于 URLSession 字节流实时按行读取 2xx 流式响应并在非 2xx 时收集完整错误响应体返回。
+    public func sendStreaming(
+        _ request: URLRequest,
+        onLine: @escaping @Sendable (String) -> Void
+    ) async throws -> HTTPResponsePayload {
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw SmartDesktopError.llmUnavailable("Received non-HTTP response from model endpoint")
+        }
+        let successRange = LLMConstants.httpSuccessMinStatus ... LLMConstants.httpSuccessMaxStatus
+        guard successRange.contains(httpResponse.statusCode) else {
+            let errorData = try await collectAllBytes(from: bytes)
+            return HTTPResponsePayload(statusCode: httpResponse.statusCode, data: errorData)
+        }
+        let fullData = try await streamLines(from: bytes, onLine: onLine)
+        return HTTPResponsePayload(statusCode: httpResponse.statusCode, data: fullData)
+    }
+
+    /// 收集非 2xx HTTP 响应的完整字节流以供上游解析错误详情。
+    private func collectAllBytes(from bytes: URLSession.AsyncBytes) async throws -> Data {
+        var collected = Data()
+        for try await byte in bytes {
+            collected.append(byte)
+        }
+        return collected
+    }
+
+    /// 逐字节累积响应体并按 LF 切分实时回调解码后的行文本，结束时冲刷尾行。
+    private func streamLines(
+        from bytes: URLSession.AsyncBytes,
+        onLine: @Sendable (String) -> Void
+    ) async throws -> Data {
+        var fullData = Data()
+        var lineBuffer = Data()
+        for try await byte in bytes {
+            fullData.append(byte)
+            if byte == LLMConstants.httpNewlineByte {
+                emitDecodedHTTPLine(lineBuffer, onLine: onLine)
+                lineBuffer.removeAll(keepingCapacity: true)
+            } else {
+                lineBuffer.append(byte)
+            }
+        }
+        if !lineBuffer.isEmpty {
+            emitDecodedHTTPLine(lineBuffer, onLine: onLine)
+        }
+        return fullData
+    }
+
+    /// 剥离行尾回车字节后按 UTF-8 容错解码并派发给流式行处理器。
+    private func emitDecodedHTTPLine(_ raw: Data, onLine: @Sendable (String) -> Void) {
+        let trimmed = raw.last == LLMConstants.httpCarriageReturnByte ? raw.dropLast() : raw
+        onLine(String(decoding: trimmed, as: UTF8.self))
     }
 }
 

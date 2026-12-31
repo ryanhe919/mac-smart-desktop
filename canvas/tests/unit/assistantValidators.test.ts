@@ -29,6 +29,7 @@ import { describe, expect, it } from "vitest";
 import desktopSnapshotFixture from "../../../shared/fixtures/desktop-snapshot.fixture.json";
 import { ASSISTANT_VALIDATOR_TEST_CONSTANTS as C } from "./constants";
 import { CREATIVE_VALIDATOR_TEST_CONSTANTS as CC } from "./creativeConstants";
+import { TRACE_UNIT_TEST_CONSTANTS as TC } from "./traceConstants";
 
 /** 构造一份合法的基础 assistant.progress 载荷对象。 */
 function makeValidProgress(
@@ -80,9 +81,11 @@ function cloneSnapshot(): StateSnapshot {
 }
 
 describe("assistantValidators trust-boundary checks", () => {
-  it("accepts all 16 tool names and 7 progress phases while rejecting unknown values", () => {
+  it("accepts all 16 tool names and 8 progress phases including thinking_delta while rejecting unknown values", () => {
+    expect(ASSISTANT_TOOL_NAMES).toHaveLength(C.EXPECTED_TOOL_COUNT);
     expect(ASSISTANT_TOOL_NAMES).toHaveLength(CC.EXPECTED_TOOL_COUNT);
     expect(ASSISTANT_PROGRESS_PHASES).toHaveLength(C.EXPECTED_PHASE_COUNT);
+    expect(ASSISTANT_PROGRESS_PHASES).toContain(TC.THINKING_DELTA_PHASE);
     for (const tool of ASSISTANT_TOOL_NAMES) {
       expect(isAssistantToolName(tool)).toBe(true);
     }

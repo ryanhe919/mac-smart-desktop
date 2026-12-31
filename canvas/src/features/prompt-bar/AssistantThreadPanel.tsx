@@ -1,23 +1,25 @@
 // 渲染锚定于 SmartPromptBar 上方的 Liquid Glass 悬浮对话助手面板、工具轨迹、涉锁确认卡与对称退场态。
-import type { AssistantLockedConfirmation } from "@bridge/types";
-import { LockIcon, SparklesIcon } from "@design-system/Icons";
+import { SparklesIcon } from "@design-system/Icons";
 import { InertOrButton } from "@design-system/InertOrButton";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import type {
+  AssistantLiveExecutionStep,
   AssistantLiveToolStep,
   AssistantThreadMessage,
-  LockedConfirmationResolution,
 } from "@store/assistantState";
-import { type RefObject, useEffect, useRef } from "react";
+import { AssistantExecutionTrace } from "./AssistantExecutionTrace";
+import { LockedConfirmationCard } from "./AssistantLockedConfirmCard";
 import { AssistantMarkdown } from "./AssistantMarkdown";
 import { AssistantProposalChips } from "./AssistantProposalChips";
 import { AssistantToolChips } from "./AssistantToolChips";
-import { ASSISTANT_THREAD_CONSTANTS, PROMPT_BAR_CONSTANTS } from "./constants";
+import { ASSISTANT_THREAD_CONSTANTS, EMPTY_LIVE_STEPS, PROMPT_BAR_CONSTANTS } from "./constants";
+import { useStreamingAutoScroll } from "./useStreamingAutoScroll";
 
 /** 悬浮对话助手面板组件属性契约。 */
 export interface AssistantThreadPanelProps {
   messages: readonly AssistantThreadMessage[];
   liveToolProgress: readonly AssistantLiveToolStep[];
+  liveSteps?: readonly AssistantLiveExecutionStep[];
   liveThinkingMessage: string | null;
   isBusy: boolean;
   isExiting?: boolean;
@@ -87,100 +89,6 @@ function AssistantThreadHeader({
   );
 }
 
-/** 渲染涉锁二次确认卡底部的待确认双按钮或已收敛状态标签。 */
-function LockedConfirmationActions({
-  resolution,
-  isBusy,
-  isExiting,
-  onConfirm,
-  onKeep,
-}: {
-  resolution: LockedConfirmationResolution;
-  isBusy: boolean;
-  isExiting: boolean;
-  onConfirm: () => void;
-  onKeep: () => void;
-}) {
-  if (resolution !== "pending") {
-    return (
-      <span className="sd-locked-confirm-resolved">
-        {resolution === "confirmed"
-          ? ASSISTANT_THREAD_CONSTANTS.LOCKED_CONFIRMED_STATUS
-          : ASSISTANT_THREAD_CONSTANTS.LOCKED_KEPT_STATUS}
-      </span>
-    );
-  }
-  return (
-    <div className="sd-locked-confirm-actions">
-      <InertOrButton
-        isExiting={isExiting}
-        disabled={isBusy}
-        className="sd-locked-confirm-primary sd-focus-ring"
-        inertClassName="sd-locked-confirm-primary"
-        onClick={onConfirm}
-      >
-        {ASSISTANT_THREAD_CONSTANTS.CONFIRM_LOCKED_LABEL}
-      </InertOrButton>
-      <InertOrButton
-        isExiting={isExiting}
-        disabled={isBusy}
-        className="sd-locked-confirm-secondary sd-focus-ring"
-        inertClassName="sd-locked-confirm-secondary"
-        onClick={onKeep}
-      >
-        {ASSISTANT_THREAD_CONSTANTS.KEEP_LOCKED_LABEL}
-      </InertOrButton>
-    </div>
-  );
-}
-
-/** 渲染嵌入助手气泡内的暖琥珀锁定组件二次确认卡与操作双按钮。 */
-function LockedConfirmationCard({
-  confirmation,
-  resolution,
-  isBusy,
-  isExiting,
-  onConfirm,
-  onKeep,
-}: {
-  confirmation: AssistantLockedConfirmation;
-  resolution: LockedConfirmationResolution;
-  isBusy: boolean;
-  isExiting: boolean;
-  onConfirm: () => void;
-  onKeep: () => void;
-}) {
-  return (
-    <div
-      data-locked-operation={confirmation.operation}
-      data-confirmation-state={resolution}
-      className="sd-locked-confirm-card"
-    >
-      <div className="sd-locked-confirm-head">
-        <LockIcon locked={true} size={12} className="sd-locked-confirm-icon shrink-0" />
-        <span className="sd-locked-confirm-title">{confirmation.promptText}</span>
-      </div>
-      <div className="sd-locked-confirm-titles">
-        {confirmation.widgetTitles.map((title, index) => (
-          <span
-            key={`${confirmation.widgetIds[index] ?? title}-${index}`}
-            className="sd-locked-confirm-widget-chip sd-truncate"
-          >
-            {title}
-          </span>
-        ))}
-      </div>
-      <LockedConfirmationActions
-        resolution={resolution}
-        isBusy={isBusy}
-        isExiting={isExiting}
-        onConfirm={onConfirm}
-        onKeep={onKeep}
-      />
-    </div>
-  );
-}
-
 /** 助手气泡底栏属性契约。 */
 interface AssistantMessageFooterProps {
   visualScore: number | null;
@@ -238,6 +146,8 @@ function AssistantMessageFooter({
 /** 单条对话消息气泡组件属性契约。 */
 interface AssistantMessageBubbleProps {
   message: AssistantThreadMessage;
+  isLatestAssistant: boolean;
+  reducedMotion: boolean;
   isBusy: boolean;
   isExiting: boolean;
   onConfirmLocked: (turnId: string) => void;
@@ -246,7 +156,78 @@ interface AssistantMessageBubbleProps {
   onSelectProposal?: (prompt: string) => void;
 }
 
-/** 渲染单条用户或助手消息气泡及其工具步骤、创意提案胶囊、确认卡与操作栏。 */
+/** 渲染单条助手回复气泡顶部的持久化轨迹时间轴或兼容历史工具胶囊行。 */
+function AssistantMessageTraceSection({
+  message,
+  isLatestAssistant,
+  reducedMotion,
+  isExiting,
+}: {
+  message: AssistantThreadMessage;
+  isLatestAssistant: boolean;
+  reducedMotion: boolean;
+  isExiting: boolean;
+}) {
+  if (message.steps !== undefined && message.steps.length > 0) {
+    return (
+      <AssistantExecutionTrace
+        steps={message.steps}
+        defaultExpanded={isLatestAssistant}
+        reducedMotion={reducedMotion}
+        isExiting={isExiting}
+      />
+    );
+  }
+  if (message.toolCalls !== undefined && message.toolCalls.length > 0) {
+    return <AssistantToolChips steps={message.toolCalls} />;
+  }
+  return null;
+}
+
+/** 渲染单条助手气泡内的可选创意提案胶囊组与涉锁二次确认卡片。 */
+function AssistantMessageInteractiveBlocks({
+  message,
+  turnId,
+  isBusy,
+  isExiting,
+  onConfirmLocked,
+  onKeepLocked,
+  onSelectProposal,
+}: {
+  message: AssistantThreadMessage;
+  turnId: string;
+  isBusy: boolean;
+  isExiting: boolean;
+  onConfirmLocked: (turnId: string) => void;
+  onKeepLocked: (turnId: string) => void;
+  onSelectProposal?: (prompt: string) => void;
+}) {
+  const confirmation = turnId.length > 0 ? (message.pendingConfirmation ?? null) : null;
+  return (
+    <>
+      {message.suggestions !== undefined && message.suggestions.length > 0 ? (
+        <AssistantProposalChips
+          suggestions={message.suggestions}
+          isBusy={isBusy}
+          isExiting={isExiting}
+          {...(onSelectProposal === undefined ? {} : { onSelectProposal })}
+        />
+      ) : null}
+      {confirmation !== null ? (
+        <LockedConfirmationCard
+          confirmation={confirmation}
+          resolution={message.confirmationResolution ?? "pending"}
+          isBusy={isBusy}
+          isExiting={isExiting}
+          onConfirm={() => onConfirmLocked(turnId)}
+          onKeep={() => onKeepLocked(turnId)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** 渲染单条用户或助手消息气泡及其思考执行轨迹、创意提案胶囊、确认卡与操作栏。 */
 function AssistantMessageBubble(props: AssistantMessageBubbleProps) {
   const { message, isBusy, isExiting } = props;
   if (message.role === "user") {
@@ -257,33 +238,26 @@ function AssistantMessageBubble(props: AssistantMessageBubbleProps) {
     );
   }
   const turnId = message.turnId ?? "";
-  const confirmation = turnId.length > 0 ? (message.pendingConfirmation ?? null) : null;
   return (
     <div className="sd-assistant-msg sd-assistant-msg--assistant">
-      {message.toolCalls !== undefined && message.toolCalls.length > 0 ? (
-        <AssistantToolChips steps={message.toolCalls} />
-      ) : null}
+      <AssistantMessageTraceSection
+        message={message}
+        isLatestAssistant={props.isLatestAssistant}
+        reducedMotion={props.reducedMotion}
+        isExiting={isExiting}
+      />
       <AssistantMarkdown content={message.content} />
-      {message.suggestions !== undefined && message.suggestions.length > 0 ? (
-        <AssistantProposalChips
-          suggestions={message.suggestions}
-          isBusy={isBusy}
-          isExiting={isExiting}
-          {...(props.onSelectProposal === undefined
-            ? {}
-            : { onSelectProposal: props.onSelectProposal })}
-        />
-      ) : null}
-      {confirmation !== null ? (
-        <LockedConfirmationCard
-          confirmation={confirmation}
-          resolution={message.confirmationResolution ?? "pending"}
-          isBusy={isBusy}
-          isExiting={isExiting}
-          onConfirm={() => props.onConfirmLocked(turnId)}
-          onKeep={() => props.onKeepLocked(turnId)}
-        />
-      ) : null}
+      <AssistantMessageInteractiveBlocks
+        message={message}
+        turnId={turnId}
+        isBusy={isBusy}
+        isExiting={isExiting}
+        onConfirmLocked={props.onConfirmLocked}
+        onKeepLocked={props.onKeepLocked}
+        {...(props.onSelectProposal === undefined
+          ? {}
+          : { onSelectProposal: props.onSelectProposal })}
+      />
       <AssistantMessageFooter
         visualScore={message.visualScore ?? null}
         canUndo={message.canUndo === true && turnId.length > 0}
@@ -296,14 +270,18 @@ function AssistantMessageBubble(props: AssistantMessageBubbleProps) {
   );
 }
 
-/** 渲染当前正在执行中的实时工具轨迹与思考占位助手气泡。 */
+/** 渲染当前正在执行中的实时思考过程、工具轨迹或兜底思考占位助手气泡。 */
 function LiveAssistantProgressBubble({
+  liveSteps,
   liveToolProgress,
   liveThinkingMessage,
+  reducedMotion,
   isExiting,
 }: {
+  liveSteps: readonly AssistantLiveExecutionStep[];
   liveToolProgress: readonly AssistantLiveToolStep[];
   liveThinkingMessage: string | null;
+  reducedMotion: boolean;
   isExiting: boolean;
 }) {
   const statusText = liveThinkingMessage ?? ASSISTANT_THREAD_CONSTANTS.THINKING_FALLBACK_LABEL;
@@ -312,35 +290,35 @@ function LiveAssistantProgressBubble({
       aria-live={isExiting ? undefined : "polite"}
       className="sd-assistant-msg sd-assistant-msg--assistant sd-assistant-msg--live"
     >
-      {liveToolProgress.length > 0 ? (
-        <AssistantToolChips steps={liveToolProgress} isLive={true} />
-      ) : null}
-      <p className="sd-assistant-live-text">{statusText}</p>
+      {liveSteps.length > 0 ? (
+        <AssistantExecutionTrace
+          isLive={true}
+          liveSteps={liveSteps}
+          liveThinkingMessage={liveThinkingMessage}
+          reducedMotion={reducedMotion}
+          isExiting={isExiting}
+        />
+      ) : (
+        <>
+          {liveToolProgress.length > 0 ? (
+            <AssistantToolChips steps={liveToolProgress} isLive={true} />
+          ) : null}
+          <p className="sd-assistant-live-text">{statusText}</p>
+        </>
+      )}
     </div>
   );
 }
 
-/** 在新消息或工具轨迹更新时自动滚动至对话流底部的辅助 Hook。 */
-function useAssistantAutoScroll(
-  scrollRef: RefObject<HTMLDivElement | null>,
-  scrollTrigger: string,
-  reducedMotion: boolean,
-  isExiting: boolean,
-): void {
-  useEffect(() => {
-    const container = scrollRef.current;
-    if (isExiting || container === null || scrollTrigger.length === 0) {
-      return;
+/** 查找对话消息列表中最新一条助手回复消息的编号以确定默认展开轨迹项。 */
+function findLatestAssistantMessageId(messages: readonly AssistantThreadMessage[]): string | null {
+  for (let idx = messages.length - 1; idx >= 0; idx -= 1) {
+    const candidate = messages[idx];
+    if (candidate?.role === "assistant") {
+      return candidate.id;
     }
-    if (typeof container.scrollTo === "function") {
-      container.scrollTo({
-        top: container.scrollHeight,
-        behavior: reducedMotion ? "auto" : "smooth",
-      });
-    } else {
-      container.scrollTop = container.scrollHeight;
-    }
-  }, [scrollRef, scrollTrigger, reducedMotion, isExiting]);
+  }
+  return null;
 }
 
 /** 组装对话流面板根容器在激活态与退场态下的无障碍及逆变换热区属性。 */
@@ -365,13 +343,78 @@ function buildThreadPanelRootProps(isExiting: boolean) {
   };
 }
 
+/** 构造驱动消息流近底自动滚底的高频流式进度签名字符串。 */
+function buildThreadStreamTrigger(
+  liveSteps: readonly AssistantLiveExecutionStep[],
+  liveToolProgress: readonly AssistantLiveToolStep[],
+  liveThinkingMessage: string | null,
+  isBusy: boolean,
+): string {
+  const lastLive = liveSteps[liveSteps.length - 1];
+  const traceSig = `${liveSteps.length}:${lastLive?.thinking.length ?? 0}:${lastLive?.logs.length ?? 0}:${lastLive?.toolCalls.length ?? 0}`;
+  return `${liveToolProgress.length}|${traceSig}|${liveThinkingMessage ?? ""}|${isBusy}`;
+}
+
+/** 渲染消息滚动区内的全部历史消息气泡与当前运行中实时轨迹气泡。 */
+function AssistantThreadMessagesList({
+  props,
+  liveSteps,
+  latestAssistantId,
+  isExiting,
+}: {
+  props: AssistantThreadPanelProps;
+  liveSteps: readonly AssistantLiveExecutionStep[];
+  latestAssistantId: string | null;
+  isExiting: boolean;
+}) {
+  const proposalProp =
+    props.onSelectProposal === undefined ? {} : { onSelectProposal: props.onSelectProposal };
+  return (
+    <>
+      {props.messages.map((message) => (
+        <AssistantMessageBubble
+          key={message.id}
+          message={message}
+          isLatestAssistant={message.id === latestAssistantId}
+          reducedMotion={props.reducedMotion}
+          isBusy={props.isBusy}
+          isExiting={isExiting}
+          onConfirmLocked={props.onConfirmLocked}
+          onKeepLocked={props.onKeepLocked}
+          onUndoTurn={props.onUndoTurn}
+          {...proposalProp}
+        />
+      ))}
+      {props.isBusy ? (
+        <LiveAssistantProgressBubble
+          liveSteps={liveSteps}
+          liveToolProgress={props.liveToolProgress}
+          liveThinkingMessage={props.liveThinkingMessage}
+          reducedMotion={props.reducedMotion}
+          isExiting={isExiting}
+        />
+      ) : null}
+    </>
+  );
+}
+
 /** 渲染带 Web Frosted Occlusion Shield 与对称退场规范的悬浮对话助手流面板。 */
 export function AssistantThreadPanel(props: AssistantThreadPanelProps) {
   const { messages, liveToolProgress, liveThinkingMessage, isBusy, reducedMotion } = props;
+  const liveSteps = props.liveSteps ?? EMPTY_LIVE_STEPS;
   const isExiting = props.isExiting === true;
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const scrollTrigger = `${messages.length}|${liveToolProgress.length}|${liveThinkingMessage ?? ""}|${isBusy}`;
-  useAssistantAutoScroll(scrollRef, scrollTrigger, reducedMotion, isExiting);
+  const latestAssistantId = findLatestAssistantMessageId(messages);
+  const threadScroll = useStreamingAutoScroll({
+    streamTrigger: buildThreadStreamTrigger(
+      liveSteps,
+      liveToolProgress,
+      liveThinkingMessage,
+      isBusy,
+    ),
+    forceTrigger: String(messages.length),
+    enabled: !isExiting,
+    forceBehavior: reducedMotion ? "auto" : "smooth",
+  });
 
   return (
     <div {...buildThreadPanelRootProps(isExiting)}>
@@ -382,28 +425,17 @@ export function AssistantThreadPanel(props: AssistantThreadPanelProps) {
         onResetSession={props.onResetSession}
         onCollapse={props.onCollapse}
       />
-      <div ref={scrollRef} className="sd-assistant-messages sd-widget-scroll">
-        {messages.map((message) => (
-          <AssistantMessageBubble
-            key={message.id}
-            message={message}
-            isBusy={isBusy}
-            isExiting={isExiting}
-            onConfirmLocked={props.onConfirmLocked}
-            onKeepLocked={props.onKeepLocked}
-            onUndoTurn={props.onUndoTurn}
-            {...(props.onSelectProposal === undefined
-              ? {}
-              : { onSelectProposal: props.onSelectProposal })}
-          />
-        ))}
-        {isBusy ? (
-          <LiveAssistantProgressBubble
-            liveToolProgress={liveToolProgress}
-            liveThinkingMessage={liveThinkingMessage}
-            isExiting={isExiting}
-          />
-        ) : null}
+      <div
+        ref={threadScroll.containerRef}
+        onScroll={threadScroll.onScroll}
+        className="sd-assistant-messages sd-widget-scroll"
+      >
+        <AssistantThreadMessagesList
+          props={props}
+          liveSteps={liveSteps}
+          latestAssistantId={latestAssistantId}
+          isExiting={isExiting}
+        />
       </div>
     </div>
   );

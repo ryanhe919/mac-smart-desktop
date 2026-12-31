@@ -20,7 +20,7 @@ export interface AssistantToolChipsProps {
 }
 
 /** 根据工具步骤状态渲染对应的圆点或琥珀锁图标指示器。 */
-function ToolStepIndicator({ status }: { status: AssistantToolChipStep["status"] }) {
+export function ToolStepIndicator({ status }: { status: AssistantToolChipStep["status"] }) {
   if (status === "skipped_locked") {
     return (
       <LockIcon
@@ -34,7 +34,7 @@ function ToolStepIndicator({ status }: { status: AssistantToolChipStep["status"]
 }
 
 /** 为壁纸生成与 Rust 插件编译工具渲染对应线性语义图标，其余工具维持状态圆点视觉。 */
-function ToolStepGlyph({ tool }: { tool: AssistantToolName }) {
+export function ToolStepGlyph({ tool }: { tool: AssistantToolName }) {
   if (tool === ASSISTANT_THREAD_CONSTANTS.WALLPAPER_TOOL_NAME) {
     return (
       <ImageFileIcon
@@ -75,7 +75,7 @@ function ToolStepChipItem({ step }: { step: AssistantToolChipStep }) {
   const forgeStep = isRustForging ? resolveRustForgeStep(step.summary) : null;
   const forgeMeta = forgeStep !== null ? RUST_FORGE_STAGES[forgeStep - 1] : undefined;
   const detail = isRustForging
-    ? `${forgeMeta?.label ?? "编译中"} · ${elapsedLabel}`
+    ? `${forgeMeta?.label ?? ASSISTANT_THREAD_CONSTANTS.RUST_FORGE_FALLBACK_STAGE_LABEL}${ASSISTANT_THREAD_CONSTANTS.RUST_FORGE_META_SEPARATOR}${elapsedLabel}`
     : formatStepSummary(step.summary, label);
   return (
     <li

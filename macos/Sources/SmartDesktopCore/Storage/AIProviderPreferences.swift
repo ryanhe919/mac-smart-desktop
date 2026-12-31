@@ -14,10 +14,12 @@ public enum AIProviderChoice: String, Codable, Sendable, CaseIterable, Equatable
     }
 }
 
-/// 标识本机离线大模型服务使用的 HTTP 接口协议类型。
+/// 标识本机或自托管兼容大模型服务使用的四类 HTTP 接口协议类型。
 public enum LocalLLMProtocol: String, Codable, Sendable, CaseIterable, Equatable, Identifiable {
     case ollama
     case openAICompatible = "openai_compatible"
+    case openAIResponses = "openai_responses"
+    case anthropicCompatible = "anthropic_compatible"
 
     /// 返回用于选择器与列表绑定的稳定唯一标识。
     public var id: String {
@@ -100,8 +102,12 @@ public struct AIProviderPreferences: Codable, Sendable, Equatable {
         antigravityModel = try container.decodeIfPresent(String.self, forKey: .antigravityModel)
         codexPath = try container.decodeIfPresent(String.self, forKey: .codexPath)
         codexModel = try container.decodeIfPresent(String.self, forKey: .codexModel)
-        localProtocol = try container.decodeIfPresent(LocalLLMProtocol.self, forKey: .localProtocol)
-            ?? defaults.localProtocol
+        if let rawProtocol = try container.decodeIfPresent(String.self, forKey: .localProtocol),
+           let decodedProtocol = LocalLLMProtocol(rawValue: rawProtocol) {
+            localProtocol = decodedProtocol
+        } else {
+            localProtocol = defaults.localProtocol
+        }
         localBaseURL = try container.decodeIfPresent(String.self, forKey: .localBaseURL) ?? defaults.localBaseURL
         localModel = try container.decodeIfPresent(String.self, forKey: .localModel) ?? defaults.localModel
         geminiFastModel = try container.decodeIfPresent(String.self, forKey: .geminiFastModel)

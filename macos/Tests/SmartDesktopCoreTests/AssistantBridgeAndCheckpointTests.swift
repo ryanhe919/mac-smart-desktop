@@ -19,6 +19,7 @@ struct AssistantBridgeAndCheckpointTests {
         #expect(BridgeMethod.assistantUndoTurn.rawValue == "assistant.undoTurn")
         #expect(BridgeMethod.assistantResetSession.rawValue == "assistant.resetSession")
         #expect(BridgeEventTopic.assistantProgress.rawValue == "assistant.progress")
+        #expect(AssistantProgressPhase.thinkingDelta.rawValue == "thinking_delta")
         #expect(AssistantToolName.saveUserPreference.rawValue == "save_user_preference")
         #expect(DOMVisualIssueKind.sandboxRuntimeError.rawValue == "sandbox_runtime_error")
     }
@@ -52,6 +53,135 @@ struct AssistantBridgeAndCheckpointTests {
         )
         let richData = try JSONEncoder().encode(richPayload)
         #expect(try JSONDecoder().decode(AssistantProgressPayload.self, from: richData) == richPayload)
+
+        let emptyThinking = AssistantProgressPayload(
+            sessionId: CoreTestConstants.assistantSessionId,
+            turnId: CoreTestConstants.assistantTurnId,
+            phase: .thinkingDelta,
+            stepIndex: CoreTestConstants.assistantStepIndexZero,
+            message: CoreTestConstants.assistantProgressText,
+            thinking: ""
+        )
+        #expect(emptyThinking.thinking == nil)
+        let emptyThinkingJSON = try JSONDecoder().decode(JSONObject.self, from: JSONEncoder().encode(emptyThinking))
+        #expect(emptyThinkingJSON["thinking"] == nil)
+
+        let overlongThinking = String(repeating: "思", count: CoreTestConstants.assistantThinkingOverMaxCount)
+        let thinkingPayload = AssistantProgressPayload(
+            sessionId: CoreTestConstants.assistantSessionId,
+            turnId: CoreTestConstants.assistantTurnId,
+            phase: .thinkingDelta,
+            stepIndex: CoreTestConstants.assistantStepIndexTwo,
+            message: CoreTestConstants.assistantProgressText,
+            thinking: overlongThinking
+        )
+        let decodedThinking = try JSONDecoder().decode(
+            AssistantProgressPayload.self,
+            from: JSONEncoder().encode(thinkingPayload)
+        )
+        #expect(decodedThinking.phase == .thinkingDelta)
+        #expect(decodedThinking.thinking?.count == CoreConstants.assistantMaxThinkingLength)
+    }
+
+    /// 验证 AssistantExecutionStep 与 AssistantSendMessageResult.steps 正常往返编解码与空数组省略。
+    @Test
+    func assistantExecutionStepAndResultStepsRoundTripCorrectly() throws {
+        let store = try makeMemoryStore()
+        let snapshot = store.currentSnapshot()
+        let summary = AssistantToolCallSummary(
+            callId: CoreTestConstants.assistantCallId,
+            tool: .designWidget,
+            status: .completed,
+            summary: CoreTestConstants.assistantToolSummaryText,
+            affectedWidgetIds: [CoreTestConstants.expectedProjectPodsId]
+        )
+        let normalStep = AssistantExecutionStep(
+            stepIndex: CoreTestConstants.assistantStepIndexTwo,
+            title: CoreTestConstants.assistantStepTitleSample,
+            thinking: CoreTestConstants.assistantThinkingSample,
+            status: .completed,
+            durationMs: CoreTestConstants.assistantStepDurationSampleMs,
+            toolCalls: [summary],
+            logs: [CoreTestConstants.assistantStepLogSample]
+        )
+        let normalResult = AssistantSendMessageResult(
+            sessionId: CoreTestConstants.assistantSessionId,
+            turnId: CoreTestConstants.assistantTurnId,
+            reply: CoreTestConstants.assistantReplyText,
+            toolCalls: [summary],
+            canUndo: true,
+            visualScore: CoreTestConstants.assistantVisualScore,
+            pendingConfirmation: nil,
+            steps: [normalStep],
+            snapshot: snapshot
+        )
+        let normalData = try JSONEncoder().encode(normalResult)
+        let decodedNormal = try JSONDecoder().decode(AssistantSendMessageResult.self, from: normalData)
+        #expect(decodedNormal.steps == [normalStep])
+
+        let emptyStepsResult = AssistantSendMessageResult(
+            sessionId: CoreTestConstants.assistantSessionId,
+            turnId: CoreTestConstants.assistantTurnId,
+            reply: CoreTestConstants.assistantReplyText,
+            toolCalls: [],
+            canUndo: false,
+            visualScore: nil,
+            pendingConfirmation: nil,
+            steps: [],
+            snapshot: snapshot
+        )
+        let emptyStepsJSON = try JSONDecoder().decode(JSONObject.self, from: JSONEncoder().encode(emptyStepsResult))
+        #expect(emptyStepsJSON["steps"] == nil)
+    }
+
+    /// 验证 AssistantExecutionStep 与 AssistantSendMessageResult.steps 对越界字段执行安全边界钳制。
+    @Test
+    func assistantExecutionStepAndResultStepsClampBoundaryValues() throws {
+        let store = try makeMemoryStore()
+        let snapshot = store.currentSnapshot()
+        let overflowLogs = [""] + (0 ..< CoreTestConstants.assistantStepOverflowLogsCount).map {
+            "\(CoreTestConstants.assistantStepLogSample)-\($0)"
+        }
+        let clampedStep = AssistantExecutionStep(
+            stepIndex: CoreTestConstants.assistantStepOverMaxIndex,
+            title: "",
+            thinking: String(repeating: "想", count: CoreTestConstants.assistantThinkingOverMaxCount),
+            status: .failed,
+            durationMs: CoreTestConstants.assistantStepOverMaxDurationMs,
+            toolCalls: [],
+            logs: overflowLogs
+        )
+        #expect(clampedStep.stepIndex == CoreConstants.assistantMaxStepIndex)
+        #expect(clampedStep.title == nil)
+        #expect(clampedStep.thinking?.count == CoreConstants.assistantMaxThinkingLength)
+        #expect(clampedStep.durationMs == CoreConstants.assistantMaxStepDurationMs)
+        #expect(clampedStep.logs?.count == CoreConstants.assistantMaxStepLogs)
+
+        let negativeDurationStep = AssistantExecutionStep(
+            stepIndex: -3,
+            status: .skippedLocked,
+            durationMs: CoreTestConstants.assistantStepNegativeDurationMs,
+            logs: ["", ""]
+        )
+        #expect(negativeDurationStep.stepIndex == 0)
+        #expect(negativeDurationStep.durationMs == 0)
+        #expect(negativeDurationStep.logs == nil)
+
+        let overflowSteps = (0 ..< CoreTestConstants.assistantResultOverflowStepsCount).map { idx in
+            AssistantExecutionStep(stepIndex: idx, status: .completed)
+        }
+        let clampedResult = AssistantSendMessageResult(
+            sessionId: CoreTestConstants.assistantSessionId,
+            turnId: CoreTestConstants.assistantTurnId,
+            reply: CoreTestConstants.assistantReplyText,
+            toolCalls: [],
+            canUndo: false,
+            visualScore: nil,
+            pendingConfirmation: nil,
+            steps: overflowSteps,
+            snapshot: snapshot
+        )
+        #expect(clampedResult.steps?.count == CoreConstants.assistantMaxSteps)
     }
 
     /// 验证 AssistantSendMessageResult 在 suggestions 为空或缺失时省略该键并在非空时完整往返编解码。

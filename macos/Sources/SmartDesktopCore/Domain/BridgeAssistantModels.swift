@@ -21,9 +21,10 @@ public enum AssistantToolName: String, Codable, Sendable, CaseIterable, Equatabl
     case styleWidget = "style_widget"
 }
 
-/// 标识对话式桌面助手在单轮推理与工具执行过程中推送的七个实时阶段。
+/// 标识对话式桌面助手在单轮推理与工具执行过程中推送的八个实时阶段。
 public enum AssistantProgressPhase: String, Codable, Sendable, CaseIterable, Equatable {
     case thinking
+    case thinkingDelta = "thinking_delta"
     case toolRunning = "tool_running"
     case toolDone = "tool_done"
     case toolSkipped = "tool_skipped"
@@ -32,7 +33,7 @@ public enum AssistantProgressPhase: String, Codable, Sendable, CaseIterable, Equ
     case error
 }
 
-/// 封装通过 assistant.progress 事件推送给画布的步级与工具级执行进度负载。
+/// 封装通过 assistant.progress 事件推送给画布的步级、流式思考与工具级执行进度负载。
 public struct AssistantProgressPayload: Codable, Sendable, Equatable {
     public let sessionId: String
     public let turnId: String
@@ -41,9 +42,10 @@ public struct AssistantProgressPayload: Codable, Sendable, Equatable {
     public let tool: AssistantToolName?
     public let callId: String?
     public let message: String
+    public let thinking: String?
     public let errorCode: BridgeErrorCode?
 
-    /// 使用会话与轮次标识、执行阶段、步骤序号及可选工具与错误码初始化助手进度负载。
+    /// 使用会话与轮次标识、执行阶段、步骤序号及可选工具、思考片段与错误码初始化助手进度负载。
     public init(
         sessionId: String,
         turnId: String,
@@ -52,6 +54,7 @@ public struct AssistantProgressPayload: Codable, Sendable, Equatable {
         tool: AssistantToolName? = nil,
         callId: String? = nil,
         message: String,
+        thinking: String? = nil,
         errorCode: BridgeErrorCode? = nil
     ) {
         self.sessionId = sessionId
@@ -61,10 +64,11 @@ public struct AssistantProgressPayload: Codable, Sendable, Equatable {
         self.tool = tool
         self.callId = callId
         self.message = message
+        self.thinking = (thinking?.isEmpty == false) ? thinking : nil
         self.errorCode = errorCode
     }
 
-    /// 将进度负载编码为显式保留必填可空键的严格契约 JSON 对象。
+    /// 将进度负载编码为显式保留必填可空键并按需省略空思考字段的严格契约 JSON 对象。
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(sessionId, forKey: .sessionId)
@@ -74,6 +78,10 @@ public struct AssistantProgressPayload: Codable, Sendable, Equatable {
         try container.encode(tool, forKey: .tool)
         try container.encode(callId, forKey: .callId)
         try container.encode(message, forKey: .message)
+        if let thinking, !thinking.isEmpty {
+            let bounded = String(thinking.prefix(CoreConstants.assistantMaxThinkingLength))
+            try container.encode(bounded, forKey: .thinking)
+        }
         try container.encode(errorCode, forKey: .errorCode)
     }
 }
@@ -106,6 +114,78 @@ public struct AssistantToolCallSummary: Codable, Sendable, Equatable {
         self.status = status
         self.summary = summary
         self.affectedWidgetIds = affectedWidgetIds
+    }
+}
+
+/// 封装单轮对话中单个推理执行步骤的标题、完整脱敏思考、状态、耗时、工具调用与子步骤日志。
+public struct AssistantExecutionStep: Codable, Sendable, Equatable {
+    public let stepIndex: Int
+    public let title: String?
+    public let thinking: String?
+    public let status: AssistantToolCallStatus
+    public let durationMs: Int?
+    public let toolCalls: [AssistantToolCallSummary]
+    public let logs: [String]?
+
+    /// 使用步骤索引、可选标题与脱敏思考、状态、可选耗时、工具摘要列表及可选日志初始化步骤轨迹。
+    public init(
+        stepIndex: Int,
+        title: String? = nil,
+        thinking: String? = nil,
+        status: AssistantToolCallStatus,
+        durationMs: Int? = nil,
+        toolCalls: [AssistantToolCallSummary] = [],
+        logs: [String]? = nil
+    ) {
+        self.stepIndex = min(max(0, stepIndex), CoreConstants.assistantMaxStepIndex)
+        self.title = Self.normalizedOptionalText(title, maxLength: CoreConstants.assistantMaxProgressMessageLength)
+        self.thinking = Self.normalizedOptionalText(thinking, maxLength: CoreConstants.assistantMaxThinkingLength)
+        self.status = status
+        self.durationMs = durationMs.map { min(max(0, $0), CoreConstants.assistantMaxStepDurationMs) }
+        self.toolCalls = toolCalls
+        self.logs = Self.normalizedOptionalLogs(logs)
+    }
+
+    /// 将步骤执行轨迹编码为按需省略空可选键与空日志数组的严格契约 JSON 对象。
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        let boundedStep = min(max(0, stepIndex), CoreConstants.assistantMaxStepIndex)
+        try container.encode(boundedStep, forKey: .stepIndex)
+        if let validTitle = Self.normalizedOptionalText(title, maxLength: CoreConstants.assistantMaxProgressMessageLength) {
+            try container.encode(validTitle, forKey: .title)
+        }
+        if let validThinking = Self.normalizedOptionalText(thinking, maxLength: CoreConstants.assistantMaxThinkingLength) {
+            try container.encode(validThinking, forKey: .thinking)
+        }
+        try container.encode(status, forKey: .status)
+        if let durationMs {
+            let boundedDuration = min(max(0, durationMs), CoreConstants.assistantMaxStepDurationMs)
+            try container.encode(boundedDuration, forKey: .durationMs)
+        }
+        try container.encode(toolCalls, forKey: .toolCalls)
+        if let validLogs = Self.normalizedOptionalLogs(logs) {
+            try container.encode(validLogs, forKey: .logs)
+        }
+    }
+
+    /// 规范化可选非空文本并按协议最大字符上限截断，空串归约为空值。
+    private static func normalizedOptionalText(_ raw: String?, maxLength: Int) -> String? {
+        guard let raw, !raw.isEmpty else {
+            return nil
+        }
+        return String(raw.prefix(maxLength))
+    }
+
+    /// 过滤空日志、截断单条长度并限制最大条数，空数组归约为空值。
+    private static func normalizedOptionalLogs(_ raw: [String]?) -> [String]? {
+        guard let raw, !raw.isEmpty else {
+            return nil
+        }
+        let cleaned = raw
+            .filter { !$0.isEmpty }
+            .prefix(CoreConstants.assistantMaxStepLogs)
+            .map { String($0.prefix(CoreConstants.assistantMaxProgressMessageLength)) }
+        return cleaned.isEmpty ? nil : cleaned
     }
 }
 

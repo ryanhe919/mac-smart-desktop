@@ -257,10 +257,18 @@ public struct AgentToolExecutionOutput: Sendable, Equatable {
     }
 }
 
-/// 保存单轮 ReAct 编排迭代期间的累计工具摘要、观测、瞬时截图、视觉分与熔断状态。
+/// 封装单步推理结束后合并得到的强类型决策、脱敏完整思考文本与步骤标题。
+struct AgentStepDecisionResult {
+    let decision: AgentStepDecision
+    let thinking: String?
+    let title: String?
+}
+
+/// 保存单轮 ReAct 编排迭代期间的累计工具摘要、步进轨迹、观测、瞬时截图、视觉分与熔断状态。
 struct AgentLoopState {
     var context: AgentTurnExecutionContext
     var toolSummaries: [AssistantToolCallSummary] = []
+    var executionSteps: [AssistantExecutionStep] = []
     var observations: [String] = []
     var nextStepAttachments: [LLMImageAttachment] = []
     var latestVisualScore: Int?
@@ -270,10 +278,12 @@ struct AgentLoopState {
     var consecutiveFailureCount: Int = 0
 }
 
-/// 汇总单步内所有工具执行后用于快路径收敛与熔断决策的布尔结果。
+/// 汇总单步内所有工具执行后用于步进轨迹记录、快路径收敛与熔断决策的结果。
 struct AgentStepBatchOutcome {
     var hadFailure: Bool = false
     var hadSkippedLocked: Bool = false
     var hasCapturedImage: Bool = false
     var circuitBreakerReply: String?
+    var stepToolCalls: [AssistantToolCallSummary] = []
+    var stepLogs: [String] = []
 }

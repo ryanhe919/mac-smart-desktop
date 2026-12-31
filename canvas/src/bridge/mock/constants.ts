@@ -30,6 +30,48 @@ export const MOCK_ASSISTANT_MESSAGES = {
   LOCKED_CONFIRM_LAYOUT_SUFFIX: "。是否确认将其一并纳入 4-4-4 重排？", // 涉锁布局重排二次确认卡提示后缀
 } as const;
 
+/** Mock 对话助手实时思考流增量与步骤轨迹组装使用的确定性常量集合。 */
+export const MOCK_ASSISTANT_TRACE_CONSTANTS = {
+  PLANNING_STEP_TITLE: "分析桌面状态与用户意图", // 思考规划首步的默认标题
+  THINKING_DELTA_PREFIX: "正在结合当前桌面 ", // 思考增量流第一段前缀文案
+  THINKING_DELTA_MID: " 个活跃组件、锁定锚点与主题参数拆解需求：「", // 思考增量流第一段衔接文案
+  THINKING_DELTA_SUFFIX: "」。", // 思考增量流第一段收尾文案
+  THINKING_DELTA_PLAN_CHUNK: "\n规划按原子工具分步执行，并在变更后校验视觉与排版边界。", // 思考增量流第二段增量文案
+  THINKING_MESSAGE_EXCERPT_LEN: 36, // 思考增量流中摘录用户意图的最大字符数
+  DEFAULT_PLANNING_DURATION_MS: 320, // Mock 首步思考规划的确定性耗时毫秒数
+  DEFAULT_TOOL_STEP_DURATION_MS: 640, // Mock 常规工具步骤的确定性耗时毫秒数
+  HEAVY_TOOL_STEP_DURATION_MS: 1280, // Mock 沙箱生成、壁纸或布局重排等重工具步骤的确定性耗时毫秒数
+  STEP_TOOL_THINKING_PREFIX: "准备执行工具步骤：", // Mock 工具步骤的确定性思考过程说明前缀
+  STEP_TOOL_THINKING_SUFFIX: "，保持已锁定锚点与单层 Liquid Glass 视觉规范。", // Mock 工具步骤的确定性思考过程说明后缀
+  FALLBACK_THINKING_DELTA: "正在整理回复摘要与最终验证结果。", // 无工具调用时补充的确定性思考增量文案
+} as const;
+
+/** Mock 长耗时原子工具在执行期模拟推送的二级子步骤进度文案映射表。 */
+export const MOCK_TOOL_SUBSTEP_LOGS: Readonly<Partial<Record<string, readonly string[]>>> = {
+  design_widget: [
+    "正在生成沙箱微组件代码与 Liquid Glass 交互原语…",
+    "已完成 CSP 安全审计与桌面空位分配",
+  ], // design_widget 执行期模拟推送的二级子步骤进度日志
+  beautify_or_edit_widget: [
+    "正在原地升级组件排版层次与语义配色…",
+    "已完成同心圆角与高对比度文本核验",
+  ], // beautify_or_edit_widget 执行期模拟推送的二级子步骤进度日志
+  arrange_desktop_layout: [
+    "正在按 4-4-4 黄金三栏与呼吸区规则计算网格槽位…",
+    "已核验零碰撞、零越界且零侵犯锁定锚点",
+  ], // arrange_desktop_layout 执行期模拟推送的二级子步骤进度日志
+  generate_and_apply_wallpaper: [
+    "正在结合当前玻璃微染参数生成低噪适配壁纸…",
+    "已同步壁纸明暗度与外观对比度 Token",
+  ], // generate_and_apply_wallpaper 执行期模拟推送的二级子步骤进度日志
+  design_rust_plugin_widget: [
+    "正在生成零依赖 Rust 采集源码并执行静态安全审计…",
+    "已完成沙箱微组件绑定，等待用户授权运行",
+  ], // design_rust_plugin_widget 执行期模拟推送的二级子步骤进度日志
+  capture_desktop_snapshot: ["离屏渲染 1440×900 画布并完成五维美学评审"], // capture_desktop_snapshot 模拟子步骤进度日志
+  capture_widget_snapshot: ["离屏渲染单卡视图并完成零溢出与对比度核验"], // capture_widget_snapshot 模拟子步骤进度日志
+} as const;
+
 /** Mock 对话助手识别用户确认涉锁操作的中文短语集合。 */
 export const MOCK_ASSISTANT_CONFIRM_PHRASES = [
   "确认",

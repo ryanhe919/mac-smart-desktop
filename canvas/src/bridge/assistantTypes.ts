@@ -20,9 +20,10 @@ export type AssistantToolName =
   | "save_user_preference"
   | "style_widget";
 
-/** 对话式桌面助手实时进度事件执行阶段 7 态联合类型。 */
+/** 对话式桌面助手实时进度事件执行阶段 8 态联合类型。 */
 export type AssistantProgressPhase =
   | "thinking"
+  | "thinking_delta"
   | "tool_running"
   | "tool_done"
   | "tool_skipped"
@@ -39,6 +40,7 @@ export interface AssistantProgressPayload {
   tool: AssistantToolName | null;
   callId: string | null;
   message: string;
+  thinking?: string;
   errorCode: BridgeErrorCode | null;
 }
 
@@ -52,6 +54,17 @@ export interface AssistantToolCallSummary {
   status: AssistantToolCallStatus;
   summary: string;
   affectedWidgetIds: string[];
+}
+
+/** 单轮对话中单步思考过程与工具执行轨迹的结构化记录。 */
+export interface AssistantExecutionStep {
+  stepIndex: number;
+  title?: string;
+  thinking?: string;
+  status: AssistantToolCallStatus;
+  durationMs?: number;
+  toolCalls: AssistantToolCallSummary[];
+  logs?: string[];
 }
 
 /** 涉锁组件二次确认允许的操作类别联合类型。 */
@@ -89,6 +102,7 @@ export interface AssistantSendMessageResult {
   visualScore: number | null;
   pendingConfirmation: AssistantLockedConfirmation | null;
   suggestions?: readonly AssistantSuggestedAction[];
+  steps?: AssistantExecutionStep[];
   snapshot: StateSnapshot;
 }
 

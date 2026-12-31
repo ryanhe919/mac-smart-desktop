@@ -50,6 +50,21 @@ test.describe("Conversational Desktop Assistant E2E", () => {
     await expect(confirmCard).toContainText(E2E_CONSTANTS.ASSISTANT_LOCKED_PROJECT_TITLE);
     await expect(confirmCard).toContainText(E2E_CONSTANTS.ASSISTANT_LOCKED_NOTE_TITLE);
     await expect(thread.locator('[data-tool-status="skipped_locked"]')).toHaveCount(1);
+    const traces = thread.locator(E2E_CONSTANTS.ASSISTANT_TRACE_SETTLED_SELECTOR);
+    await expect(traces).toHaveCount(2);
+    await expect(
+      traces.first().locator(E2E_CONSTANTS.ASSISTANT_TRACE_TOGGLE_SELECTOR),
+    ).toHaveAttribute("aria-expanded", "false");
+    const latestToggle = traces.last().locator(E2E_CONSTANTS.ASSISTANT_TRACE_TOGGLE_SELECTOR);
+    await expect(latestToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      traces.last().locator(E2E_CONSTANTS.ASSISTANT_TRACE_THINKING_SELECTOR).first(),
+    ).toBeVisible();
+    await latestToggle.click();
+    await expect(latestToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(thread.locator('[data-tool-status="skipped_locked"]')).toHaveCount(1);
+    await latestToggle.click();
+    await expect(latestToggle).toHaveAttribute("aria-expanded", "true");
 
     await confirmCard
       .getByRole("button", { name: E2E_CONSTANTS.ASSISTANT_CONFIRM_LOCKED_LABEL })
@@ -106,12 +121,17 @@ test.describe("Conversational Desktop Assistant E2E", () => {
 
     const thread = page.getByLabel(E2E_CONSTANTS.ASSISTANT_THREAD_ARIA, { exact: true });
     await expect(thread).toBeVisible();
-    const summaryBtn = thread.locator(E2E_CONSTANTS.ASSISTANT_TOOL_SUMMARY_SELECTOR);
-    await expect(summaryBtn).toBeVisible();
-    await expect(summaryBtn).toHaveAttribute("aria-expanded", "false");
-    await expect(thread.locator(E2E_CONSTANTS.ASSISTANT_WALLPAPER_CHIP_SELECTOR)).toHaveCount(0);
-    await summaryBtn.click();
-    await expect(summaryBtn).toHaveAttribute("aria-expanded", "true");
+    const settledTrace = thread.locator(E2E_CONSTANTS.ASSISTANT_TRACE_SETTLED_SELECTOR);
+    await expect(settledTrace).toHaveCount(1);
+    const traceToggle = settledTrace.locator(E2E_CONSTANTS.ASSISTANT_TRACE_TOGGLE_SELECTOR);
+    await expect(traceToggle).toBeVisible();
+    await expect(traceToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      settledTrace.locator(E2E_CONSTANTS.ASSISTANT_TRACE_THINKING_SELECTOR).first(),
+    ).toBeVisible();
+    await expect(
+      settledTrace.locator(E2E_CONSTANTS.ASSISTANT_TRACE_STEP_SELECTOR).first(),
+    ).toBeVisible();
     await expect(thread.locator(E2E_CONSTANTS.ASSISTANT_CAPTURE_DESKTOP_CHIP_SELECTOR)).toHaveCount(
       1,
     );
@@ -119,6 +139,12 @@ test.describe("Conversational Desktop Assistant E2E", () => {
     await expect(wallpaperChip).toHaveCount(1);
     await expect(wallpaperChip).toContainText(E2E_CONSTANTS.ASSISTANT_WALLPAPER_CHIP_LABEL);
     await expect(thread.locator(E2E_CONSTANTS.ASSISTANT_WALLPAPER_GLYPH_SELECTOR)).toHaveCount(1);
+    await traceToggle.click();
+    await expect(traceToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(thread.locator(E2E_CONSTANTS.ASSISTANT_WALLPAPER_CHIP_SELECTOR)).toHaveCount(0);
+    await traceToggle.click();
+    await expect(traceToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(thread.locator(E2E_CONSTANTS.ASSISTANT_WALLPAPER_CHIP_SELECTOR)).toHaveCount(1);
     await expect(root).toHaveAttribute(
       "data-wallpaper-tone",
       E2E_CONSTANTS.ASSISTANT_WALLPAPER_REPLACED_TONE,

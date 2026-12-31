@@ -93,10 +93,24 @@ public extension SettingsText {
         ai: "sparkles",
         privacy: "checkmark.shield.fill"
     ) // 首次启动引导三步 Hero 图标符号表
+    static let localProtocolTitles = (
+        ollama: "Ollama",
+        openAIChat: "OpenAI Chat",
+        openAIResponses: "Responses",
+        anthropic: "Anthropic"
+    ) // 本地与兼容模型四类协议分段栏展示标题表
     static let localProtocolSymbols = (
         ollama: "cpu",
-        openAI: "network"
-    ) // 本地模型协议分段栏图标符号表
+        openAI: "network",
+        responses: "arrow.triangle.branch",
+        anthropic: "sparkles.rectangle.stack"
+    ) // 本地与兼容模型四类协议分段栏图标符号表
+    static let localProtocolPlaceholders = (
+        ollama: "http://127.0.0.1:11434",
+        openAIChat: "http://127.0.0.1:1234/v1",
+        openAIResponses: "http://127.0.0.1:1234/v1",
+        anthropic: "http://127.0.0.1:8080/v1"
+    ) // 四类本地与兼容模型协议对应的端点地址占位提示表
     static let diagCategorySymbols = (
         overview: "checkmark.seal",
         comm: "arrow.left.arrow.right",

@@ -1,4 +1,4 @@
-// 执行 docs/06 §8 红线 #18-#20 悬浮对话助手面板磨砂遮蔽、单层模糊、无障碍降级与亮/暗视觉基线回归测试。
+// 执行 docs/06 §8 红线 #18-#20 悬浮对话助手面板磨砂遮蔽、单层模糊、实时思考轨迹、无障碍降级与亮/暗视觉基线回归测试。
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import { VISUAL_CONSTANTS } from "../constants";
 import {
@@ -12,7 +12,7 @@ import {
   switchVisualWindowMode,
 } from "../visualHelpers";
 
-/** 在 HUD 中提交清理指令展开悬浮对话助手面板并呈现工具步骤胶囊与锁定二次确认卡。 */
+/** 在 HUD 中提交清理指令展开悬浮对话助手面板并呈现思考轨迹、工具明细与锁定二次确认卡。 */
 async function openAssistantThreadWithConfirmCard(page: Page, presetUrl: string): Promise<Locator> {
   await prepareVisualScene(page, presetUrl);
   await switchVisualWindowMode(page, "hud");
@@ -26,8 +26,8 @@ async function openAssistantThreadWithConfirmCard(page: Page, presetUrl: string)
   return thread;
 }
 
-/** 核验红线 #18 与 #19：原生热区属性、空间留白几何、同心圆角、按钮尺寸与面板内部零嵌套模糊。 */
-async function assertThreadRedlines18And19(page: Page, thread: Locator): Promise<void> {
+/** 核验红线 #18：原生热区属性、面板与输入条间距及桌面净空视野比例。 */
+async function assertThreadHitRegionAndGeometry(page: Page, thread: Locator): Promise<void> {
   await expect(thread).toHaveAttribute("data-hit-region", "true");
   await expect(thread).toHaveAttribute("data-hit-id", VISUAL_CONSTANTS.ASSISTANT_THREAD_HIT_ID);
   await expect(thread).toHaveAttribute("data-corner-radius", "22");
@@ -53,7 +53,10 @@ async function assertThreadRedlines18And19(page: Page, thread: Locator): Promise
       VISUAL_CONSTANTS.GEOMETRY_TOLERANCE_PX,
     );
   }
+}
 
+/** 核验红线 #18-#19 面板与轨迹全部内层元素严格零嵌套模糊、零投影且满足同心圆角与固定高度。 */
+async function assertThreadInnerZeroBlurAndRadii(thread: Locator): Promise<void> {
   const metrics = await thread.evaluate((panelEl) => {
     const styleOf = (selector: string) => {
       const node = panelEl.querySelector<HTMLElement>(selector);
@@ -64,7 +67,7 @@ async function assertThreadRedlines18And19(page: Page, thread: Locator): Promise
     let nestedShadowCount = 0;
     for (const child of Array.from(
       panelEl.querySelectorAll<HTMLElement>(
-        ".sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-locked-confirm-card, button",
+        ".sd-glass-pill, .sd-assistant-msg, .sd-assistant-trace, .sd-trace-toggle, .sd-trace-thinking, .sd-trace-tool, .sd-trace-log, .sd-tool-chip, .sd-locked-confirm-card, button",
       ),
     )) {
       const st = window.getComputedStyle(child);
@@ -75,19 +78,17 @@ async function assertThreadRedlines18And19(page: Page, thread: Locator): Promise
         nestedShadowCount += 1;
       }
     }
-    const headerRect = panelEl.querySelector(".sd-assistant-header")?.getBoundingClientRect();
-    const chipRect = panelEl.querySelector(".sd-tool-chip")?.getBoundingClientRect();
-    const primaryBtnRect = panelEl
-      .querySelector(".sd-locked-confirm-primary")
-      ?.getBoundingClientRect();
     return {
       panelRadius: panelStyle.borderRadius,
       userRadius: styleOf(".sd-assistant-msg--user")?.borderRadius ?? "",
       botRadius: styleOf(".sd-assistant-msg--assistant")?.borderRadius ?? "",
+      traceRadius: styleOf(".sd-assistant-trace")?.borderRadius ?? "",
       confirmRadius: styleOf(".sd-locked-confirm-card")?.borderRadius ?? "",
-      headerHeight: headerRect?.height ?? 0,
-      chipHeight: chipRect?.height ?? 0,
-      confirmBtnHeight: primaryBtnRect?.height ?? 0,
+      headerHeight:
+        panelEl.querySelector(".sd-assistant-header")?.getBoundingClientRect().height ?? 0,
+      toggleHeight: panelEl.querySelector(".sd-trace-toggle")?.getBoundingClientRect().height ?? 0,
+      confirmBtnHeight:
+        panelEl.querySelector(".sd-locked-confirm-primary")?.getBoundingClientRect().height ?? 0,
       nestedBlurCount,
       nestedShadowCount,
     };
@@ -96,35 +97,43 @@ async function assertThreadRedlines18And19(page: Page, thread: Locator): Promise
   expect(metrics.panelRadius).toBe(VISUAL_CONSTANTS.OUTER_CORNER_RADIUS_CSS);
   expect(metrics.userRadius).toBe(VISUAL_CONSTANTS.ASSISTANT_MSG_RADIUS_CSS);
   expect(metrics.botRadius).toBe(VISUAL_CONSTANTS.ASSISTANT_MSG_RADIUS_CSS);
+  expect(metrics.traceRadius).toBe(VISUAL_CONSTANTS.ASSISTANT_TRACE_RADIUS_CSS);
   expect(metrics.confirmRadius).toBe(VISUAL_CONSTANTS.ASSISTANT_CONFIRM_RADIUS_CSS);
   expect(
     Math.abs(metrics.headerHeight - VISUAL_CONSTANTS.ASSISTANT_HEADER_HEIGHT_PX),
   ).toBeLessThanOrEqual(VISUAL_CONSTANTS.GEOMETRY_TOLERANCE_PX);
   expect(
-    Math.abs(metrics.chipHeight - VISUAL_CONSTANTS.ASSISTANT_TOOL_CHIP_HEIGHT_PX),
+    Math.abs(metrics.toggleHeight - VISUAL_CONSTANTS.ASSISTANT_TRACE_TOGGLE_HEIGHT_PX),
   ).toBeLessThanOrEqual(VISUAL_CONSTANTS.GEOMETRY_TOLERANCE_PX);
   expect(
     Math.abs(metrics.confirmBtnHeight - VISUAL_CONSTANTS.ASSISTANT_CONFIRM_BTN_HEIGHT_PX),
   ).toBeLessThanOrEqual(VISUAL_CONSTANTS.GEOMETRY_TOLERANCE_PX);
   expect(metrics.nestedBlurCount).toBe(0);
   expect(metrics.nestedShadowCount).toBe(0);
-  await assertToolSummaryFooterAndClockDedup(page, thread);
 }
 
-/** 核验红线 #12 与 #19：工具折叠摘要胶囊高 20px、警示胶囊外显、底栏左撤销右评分与时钟沙箱去重标题。 */
-async function assertToolSummaryFooterAndClockDedup(page: Page, thread: Locator): Promise<void> {
-  const summaryBtn = thread.locator(VISUAL_CONSTANTS.ASSISTANT_TOOL_SUMMARY_SELECTOR);
-  await expect(summaryBtn).toBeVisible();
-  await expect(summaryBtn).toHaveAttribute("aria-expanded", "false");
-  const summaryBox = await summaryBtn.boundingBox();
-  expect(summaryBox).not.toBeNull();
-  if (summaryBox !== null) {
-    expect(
-      Math.abs(summaryBox.height - VISUAL_CONSTANTS.ASSISTANT_TOOL_CHIP_HEIGHT_PX),
-    ).toBeLessThanOrEqual(VISUAL_CONSTANTS.GEOMETRY_TOLERANCE_PX);
-  }
-  const skippedChip = thread.locator(VISUAL_CONSTANTS.ASSISTANT_SKIPPED_CHIP_SELECTOR);
-  await expect(skippedChip).toBeVisible();
+/** 核验红线 #12 与 #19：持久化轨迹思考过程与步进明细、折叠切换交互、警示外显、底栏秩序与沙箱去重。 */
+async function assertTracePersistenceFooterAndClockDedup(
+  page: Page,
+  thread: Locator,
+): Promise<void> {
+  const trace = thread.locator(VISUAL_CONSTANTS.ASSISTANT_TRACE_SELECTOR);
+  await expect(trace).toBeVisible();
+  const toggleBtn = trace.locator(VISUAL_CONSTANTS.ASSISTANT_TRACE_TOGGLE_SELECTOR);
+  await expect(toggleBtn).toBeVisible();
+  await expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    trace.locator(VISUAL_CONSTANTS.ASSISTANT_TRACE_THINKING_SELECTOR).first(),
+  ).toBeVisible();
+  await expect(trace.locator(VISUAL_CONSTANTS.ASSISTANT_TRACE_TOOL_SELECTOR).first()).toBeVisible();
+  await expect(trace.locator(VISUAL_CONSTANTS.ASSISTANT_TRACE_LOG_SELECTOR).first()).toBeVisible();
+  await expect(thread.locator(VISUAL_CONSTANTS.ASSISTANT_SKIPPED_CHIP_SELECTOR)).toBeVisible();
+
+  await toggleBtn.click();
+  await expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
+  await expect(thread.locator(VISUAL_CONSTANTS.ASSISTANT_SKIPPED_CHIP_SELECTOR)).toBeVisible();
+  await toggleBtn.click();
+  await expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
 
   const undoBox = await thread.locator(VISUAL_CONSTANTS.ASSISTANT_UNDO_BTN_SELECTOR).boundingBox();
   const scoreBox = await thread
@@ -141,17 +150,34 @@ async function assertToolSummaryFooterAndClockDedup(page: Page, thread: Locator)
   await assertSandboxNoDuplicateEyebrow(clockSandbox);
 }
 
-/** 核验红线 #20：降透明实面背景色与零模糊，及减弱动效下的静态零动画与零位移变换。 */
+/** 核验红线 #18 与 #19 全部几何、光学单层模糊与持久化思考轨迹交互。 */
+async function assertThreadRedlines18And19(page: Page, thread: Locator): Promise<void> {
+  await assertThreadHitRegionAndGeometry(page, thread);
+  await assertThreadInnerZeroBlurAndRadii(thread);
+  await assertTracePersistenceFooterAndClockDedup(page, thread);
+}
+
+/** 核验红线 #20：降透明实面背景色与零模糊，及减弱动效下的静态零动画与无闪烁光标。 */
 async function assertReducedAccessibilityRedline20(
   thread: Locator,
-  expectedSolidBgRgb: string,
+  expected: {
+    panelBg: string;
+    traceBg: string;
+    toggleBg: string;
+    thinkingBg: string;
+  },
 ): Promise<void> {
   const styles = await thread.evaluate((panelEl) => {
+    const read = (selector: string) => {
+      const node = panelEl.querySelector<HTMLElement>(selector);
+      return node === null ? null : window.getComputedStyle(node);
+    };
     const panelStyle = window.getComputedStyle(panelEl);
-    const msgEl = panelEl.querySelector<HTMLElement>(".sd-assistant-msg--assistant");
-    const msgStyle = msgEl === null ? null : window.getComputedStyle(msgEl);
-    const confirmEl = panelEl.querySelector<HTMLElement>(".sd-locked-confirm-card");
-    const confirmStyle = confirmEl === null ? null : window.getComputedStyle(confirmEl);
+    const msgStyle = read(".sd-assistant-msg--assistant");
+    const confirmStyle = read(".sd-locked-confirm-card");
+    const traceStyle = read(".sd-assistant-trace");
+    const toggleStyle = read(".sd-trace-toggle");
+    const thinkingStyle = read(".sd-trace-thinking");
     return {
       panelBg: panelStyle.backgroundColor,
       panelBlur: panelStyle.backdropFilter,
@@ -160,9 +186,17 @@ async function assertReducedAccessibilityRedline20(
       msgBg: msgStyle?.backgroundColor ?? "",
       msgAnimation: msgStyle?.animationName ?? "",
       confirmBg: confirmStyle?.backgroundColor ?? "",
+      traceBg: traceStyle?.backgroundColor ?? "",
+      traceBlur: traceStyle?.backdropFilter ?? "",
+      toggleBg: toggleStyle?.backgroundColor ?? "",
+      toggleAnimation: toggleStyle?.animationName ?? "",
+      toggleTransform: toggleStyle?.transform ?? "",
+      thinkingBg: thinkingStyle?.backgroundColor ?? "",
+      thinkingBlur: thinkingStyle?.backdropFilter ?? "",
+      cursorCount: panelEl.querySelectorAll(".sd-trace-cursor").length,
     };
   });
-  expect(styles.panelBg).toBe(expectedSolidBgRgb);
+  expect(styles.panelBg).toBe(expected.panelBg);
   expect(extractCssAlpha(styles.panelBg)).toBe(VISUAL_CONSTANTS.OPAQUE_ALPHA);
   expect(styles.panelBlur).toBe(VISUAL_CONSTANTS.STYLE_NONE);
   expect(styles.panelAnimation).toBe(VISUAL_CONSTANTS.STYLE_NONE);
@@ -170,6 +204,16 @@ async function assertReducedAccessibilityRedline20(
   expect(extractCssAlpha(styles.msgBg)).toBe(VISUAL_CONSTANTS.OPAQUE_ALPHA);
   expect(styles.msgAnimation).toBe(VISUAL_CONSTANTS.STYLE_NONE);
   expect(extractCssAlpha(styles.confirmBg)).toBe(VISUAL_CONSTANTS.OPAQUE_ALPHA);
+  expect(styles.traceBg).toBe(expected.traceBg);
+  expect(extractCssAlpha(styles.traceBg)).toBe(VISUAL_CONSTANTS.OPAQUE_ALPHA);
+  expect(styles.traceBlur).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+  expect(styles.toggleBg).toBe(expected.toggleBg);
+  expect(styles.toggleAnimation).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+  expect(styles.toggleTransform).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+  expect(styles.thinkingBg).toBe(expected.thinkingBg);
+  expect(extractCssAlpha(styles.thinkingBg)).toBe(VISUAL_CONSTANTS.OPAQUE_ALPHA);
+  expect(styles.thinkingBlur).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+  expect(styles.cursorCount).toBe(0);
 }
 
 test.describe("Conversational Assistant Thread Liquid Glass Redlines #18-#20", () => {
@@ -199,6 +243,7 @@ test.describe("Conversational Assistant Thread Liquid Glass Redlines #18-#20", (
       VISUAL_CONSTANTS.REDUCED_TRANSPARENCY_FALSE,
     );
     await assertOverlayShieldComputedStyle(thread, shieldSpec);
+    await assertThreadInnerZeroBlurAndRadii(thread);
     await expect(page.locator(VISUAL_CONSTANTS.SUBTLE_CARD_SELECTOR)).toHaveCount(3);
   });
 
@@ -228,6 +273,7 @@ test.describe("Conversational Assistant Thread Liquid Glass Redlines #18-#20", (
       VISUAL_CONSTANTS.REDUCED_TRANSPARENCY_FALSE,
     );
     await assertOverlayShieldComputedStyle(thread, shieldSpec);
+    await assertThreadInnerZeroBlurAndRadii(thread);
     const subtleSurfaces = await page.evaluate((selector) => {
       return Array.from(document.querySelectorAll<HTMLElement>(selector)).map((el) => {
         const st = window.getComputedStyle(el);
@@ -247,16 +293,26 @@ test.describe("Conversational Assistant Thread Liquid Glass Redlines #18-#20", (
     const scenarios = [
       {
         preset: VISUAL_CONSTANTS.PRESETS.LIGHT_REDUCED,
-        expectedBg: VISUAL_CONSTANTS.ASSISTANT_LIGHT_REDUCED_BG_RGB,
+        expected: {
+          panelBg: VISUAL_CONSTANTS.ASSISTANT_LIGHT_REDUCED_BG_RGB,
+          traceBg: VISUAL_CONSTANTS.ASSISTANT_TRACE_LIGHT_REDUCED_BG_RGB,
+          toggleBg: VISUAL_CONSTANTS.ASSISTANT_TRACE_TOGGLE_LIGHT_REDUCED_BG_RGB,
+          thinkingBg: VISUAL_CONSTANTS.ASSISTANT_TRACE_THINKING_LIGHT_REDUCED_BG_RGB,
+        },
       },
       {
         preset: VISUAL_CONSTANTS.PRESETS.DARK_REDUCED,
-        expectedBg: VISUAL_CONSTANTS.ASSISTANT_DARK_REDUCED_BG_RGB,
+        expected: {
+          panelBg: VISUAL_CONSTANTS.ASSISTANT_DARK_REDUCED_BG_RGB,
+          traceBg: VISUAL_CONSTANTS.ASSISTANT_TRACE_DARK_REDUCED_BG_RGB,
+          toggleBg: VISUAL_CONSTANTS.ASSISTANT_TRACE_TOGGLE_DARK_REDUCED_BG_RGB,
+          thinkingBg: VISUAL_CONSTANTS.ASSISTANT_TRACE_THINKING_DARK_REDUCED_BG_RGB,
+        },
       },
     ];
     for (const scenario of scenarios) {
       const thread = await openAssistantThreadWithConfirmCard(page, scenario.preset);
-      await assertReducedAccessibilityRedline20(thread, scenario.expectedBg);
+      await assertReducedAccessibilityRedline20(thread, scenario.expected);
     }
     await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.LIGHT_WARM);
     await setRenderSurfaceMode(

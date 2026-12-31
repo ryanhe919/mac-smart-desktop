@@ -309,3 +309,36 @@ struct AIProviderHealthRow: View {
         }
     }
 }
+
+/// 为 LocalLLMProtocol 扩展设置页分段栏展示标题、图标符号与端点占位提示。
+extension LocalLLMProtocol {
+    /// 返回本地模型协议分段栏显示的简明标题。
+    var settingsTitle: String {
+        switch self {
+        case .ollama: SettingsText.localProtocolTitles.ollama
+        case .openAICompatible: SettingsText.localProtocolTitles.openAIChat
+        case .openAIResponses: SettingsText.localProtocolTitles.openAIResponses
+        case .anthropicCompatible: SettingsText.localProtocolTitles.anthropic
+        }
+    }
+
+    /// 返回本地模型协议分段栏对应的 SF Symbol 图标名。
+    var settingsSymbol: String {
+        switch self {
+        case .ollama: SettingsText.localProtocolSymbols.ollama
+        case .openAICompatible: SettingsText.localProtocolSymbols.openAI
+        case .openAIResponses: SettingsText.localProtocolSymbols.responses
+        case .anthropicCompatible: SettingsText.localProtocolSymbols.anthropic
+        }
+    }
+
+    /// 返回随当前所选本地模型协议动态切换的端点地址占位提示文本。
+    var endpointPlaceholder: String {
+        switch self {
+        case .ollama: SettingsText.localProtocolPlaceholders.ollama
+        case .openAICompatible: SettingsText.localProtocolPlaceholders.openAIChat
+        case .openAIResponses: SettingsText.localProtocolPlaceholders.openAIResponses
+        case .anthropicCompatible: SettingsText.localProtocolPlaceholders.anthropic
+        }
+    }
+}

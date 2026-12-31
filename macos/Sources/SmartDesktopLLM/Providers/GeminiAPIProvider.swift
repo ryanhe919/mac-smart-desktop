@@ -1,8 +1,8 @@
-// 实现直连 Google AI Studio 的 GeminiAPIProvider，凭据仅从 Keychain 读取并经请求头发送。
+// 实现直连 Google AI Studio 的 GeminiAPIProvider，支持流式 SSE 思考分离与 HTTP 400 降级重试。
 import Foundation
 import SmartDesktopCore
 
-/// 通过 Google AI Studio REST 接口提供 Flash 与 Pro 双档云端推理能力的模型提供者。
+/// 通过 Google AI Studio REST 与 SSE 接口提供云端推理及思考流分离的模型提供者。
 public struct GeminiAPIProvider: LLMProvider {
     public let id: String = LLMConstants.providerIdGemini
     public let displayName: String = LLMConstants.providerNameGemini
@@ -34,16 +34,17 @@ public struct GeminiAPIProvider: LLMProvider {
         self.clock = clock
     }
 
-    /// 按任务档位选取 Flash 或 Pro 模型，经 x-goog-api-key 请求头发起结构化 JSON 补全。
+    /// 按任务档位选取 Flash 或 Pro 模型，经 x-goog-api-key 请求头发起非流式结构化补全。
     public func complete(_ request: LLMRequest) async throws -> LLMResponse {
-        let apiKey = try loadValidatedAPIKey()
-        let model = selectModel(for: request)
-        let urlRequest = try makeGenerateRequest(request, model: model, apiKey: apiKey)
-        let startMs = clock.nowTimestampMs()
-        let response = try await sendRequest(urlRequest)
-        let content = try parseGeneratedText(from: response.data)
-        let latencyMs = LLMProviderSupport.elapsedMilliseconds(since: startMs, nowMs: clock.nowTimestampMs())
-        return LLMResponse(providerId: id, modelName: model, content: content, latencyMs: latencyMs)
+        try await executeCompletion(request, onStreamEvent: nil)
+    }
+
+    /// 在提供流式回调时通过 streamGenerateContent SSE 实时分离思考分片与结构化正文。
+    public func complete(
+        _ request: LLMRequest,
+        onStreamEvent: (@Sendable (LLMStreamEvent) -> Void)?
+    ) async throws -> LLMResponse {
+        try await executeCompletion(request, onStreamEvent: onStreamEvent)
     }
 
     /// 校验 Keychain API Key 是否已配置并通过零 Token 模型元数据接口探测云端连通性。
@@ -107,13 +108,118 @@ public struct GeminiAPIProvider: LLMProvider {
         return key
     }
 
-    /// 构造带 x-goog-api-key 请求头与 application/json 输出配置的 Gemini 请求。
+    /// 统一调度 Gemini 流式与非流式调用并在 agentStep 遭遇 HTTP 400 时剔除 thinkingConfig 静默重试。
+    private func executeCompletion(
+        _ request: LLMRequest,
+        onStreamEvent: (@Sendable (LLMStreamEvent) -> Void)?
+    ) async throws -> LLMResponse {
+        let apiKey = try loadValidatedAPIKey()
+        let model = selectModel(for: request)
+        let streaming = onStreamEvent != nil
+        let wantThoughts = request.taskKind == .agentStep
+        let startMs = clock.nowTimestampMs()
+        let parsed = try await executeWithThinkingFallback(
+            request: request,
+            model: model,
+            apiKey: apiKey,
+            streaming: streaming,
+            includeThoughts: wantThoughts,
+            onStreamEvent: onStreamEvent
+        )
+        let cleaned = LLMProviderSupport.stripCodeFences(from: parsed.content)
+        guard !cleaned.isEmpty else {
+            throw SmartDesktopError.llmInvalidOutput("Gemini API returned empty candidate text")
+        }
+        let latencyMs = LLMProviderSupport.elapsedMilliseconds(since: startMs, nowMs: clock.nowTimestampMs())
+        return LLMResponse(
+            providerId: id,
+            modelName: model,
+            content: cleaned,
+            latencyMs: latencyMs,
+            thinking: parsed.thinking
+        )
+    }
+
+    /// 执行单次 Gemini 请求并在启用 thinkingConfig 收到 HTTP 400 时去掉该配置静默重试一次。
+    private func executeWithThinkingFallback(
+        request: LLMRequest,
+        model: String,
+        apiKey: String,
+        streaming: Bool,
+        includeThoughts: Bool,
+        onStreamEvent: (@Sendable (LLMStreamEvent) -> Void)?
+    ) async throws -> ParsedThinkingContent {
+        let primaryReq = try makeGenerateRequest(
+            request,
+            model: model,
+            apiKey: apiKey,
+            streaming: streaming,
+            includeThoughts: includeThoughts
+        )
+        let primary = try await performTransport(primaryReq, onStreamEvent: onStreamEvent)
+        if includeThoughts, primary.response.statusCode == LLMConstants.httpStatusBadRequest {
+            let fallbackReq = try makeGenerateRequest(
+                request,
+                model: model,
+                apiKey: apiKey,
+                streaming: streaming,
+                includeThoughts: false
+            )
+            let fallback = try await performTransport(fallbackReq, onStreamEvent: onStreamEvent)
+            try validateGeminiStatus(fallback.response)
+            return try finalizeGeminiOutput(fallback.response, accumulator: fallback.accumulator)
+        }
+        try validateGeminiStatus(primary.response)
+        return try finalizeGeminiOutput(primary.response, accumulator: primary.accumulator)
+    }
+
+    /// 按是否提供流式回调选择流式 SSE 或普通 HTTP 发送请求并返回原始响应与汇聚器。
+    private func performTransport(
+        _ urlRequest: URLRequest,
+        onStreamEvent: (@Sendable (LLMStreamEvent) -> Void)?
+    ) async throws -> (response: HTTPResponsePayload, accumulator: HTTPStreamAccumulator?) {
+        do {
+            if let onStreamEvent {
+                let accumulator = HTTPStreamAccumulator(format: .gemini, onEvent: onStreamEvent)
+                let response = try await transport.sendStreaming(urlRequest) { accumulator.ingestLine($0) }
+                return (response, accumulator)
+            }
+            let response = try await transport.send(urlRequest)
+            return (response, nil)
+        } catch let error as SmartDesktopError {
+            throw error
+        } catch {
+            throw SmartDesktopError.llmUnavailable("Gemini API request failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// 终结 Gemini 响应解析并严格分离 thought 分片与结构化正文。
+    private func finalizeGeminiOutput(
+        _ response: HTTPResponsePayload,
+        accumulator: HTTPStreamAccumulator?
+    ) throws -> ParsedThinkingContent {
+        if let accumulator {
+            guard let parsed = accumulator.finalize(fallbackData: response.data) else {
+                throw SmartDesktopError.llmInvalidOutput("Failed decoding Gemini API response JSON")
+            }
+            return parsed
+        }
+        guard let parsed = HTTPResponseThinkingParser.parse(format: .gemini, data: response.data) else {
+            throw SmartDesktopError.llmInvalidOutput("Failed decoding Gemini API response JSON")
+        }
+        return parsed
+    }
+
+    /// 构造带 x-goog-api-key 请求头、可选 SSE 后缀与可选 thinkingConfig 的 Gemini 请求。
     private func makeGenerateRequest(
         _ request: LLMRequest,
         model: String,
-        apiKey: String
+        apiKey: String,
+        streaming: Bool,
+        includeThoughts: Bool
     ) throws -> URLRequest {
-        guard let url = URL(string: "\(trimmedBaseURL)/\(model)\(LLMConstants.geminiGenerateSuffix)") else {
+        let suffix = streaming ? LLMConstants.geminiStreamGenerateSuffix : LLMConstants.geminiGenerateSuffix
+        guard let url = URL(string: "\(trimmedBaseURL)/\(model)\(suffix)") else {
             throw SmartDesktopError.llmUnavailable("Invalid Gemini API model URL")
         }
         var urlRequest = URLRequest(url: url)
@@ -121,6 +227,9 @@ public struct GeminiAPIProvider: LLMProvider {
         urlRequest.timeoutInterval = request.timeoutSeconds
         urlRequest.setValue(LLMConstants.contentTypeJSON, forHTTPHeaderField: LLMConstants.headerContentType)
         urlRequest.setValue(apiKey, forHTTPHeaderField: LLMConstants.headerGeminiAPIKey)
+        if streaming {
+            urlRequest.setValue(LLMConstants.contentTypeEventStream, forHTTPHeaderField: LLMConstants.headerAccept)
+        }
         var userParts = [GeminiPart(text: request.userPrompt)]
         for attachment in request.attachments {
             let inline = GeminiInlineData(
@@ -129,12 +238,14 @@ public struct GeminiAPIProvider: LLMProvider {
             )
             userParts.append(GeminiPart(inlineData: inline))
         }
+        let thinkingConfig = includeThoughts ? GeminiThinkingConfig(includeThoughts: true) : nil
         let body = GeminiGenerateRequest(
             systemInstruction: GeminiContent(parts: [GeminiPart(text: request.systemPrompt)]),
             contents: [GeminiContent(parts: userParts)],
             generationConfig: GeminiGenerationConfig(
                 responseMimeType: LLMConstants.contentTypeJSON,
-                temperature: LLMConstants.temperature(for: request.taskKind)
+                temperature: LLMConstants.temperature(for: request.taskKind),
+                thinkingConfig: thinkingConfig
             )
         )
         urlRequest.httpBody = try JSONEncoder().encode(body)
@@ -151,6 +262,12 @@ public struct GeminiAPIProvider: LLMProvider {
         } catch {
             throw SmartDesktopError.llmUnavailable("Gemini API request failed: \(error.localizedDescription)")
         }
+        try validateGeminiStatus(response)
+        return response
+    }
+
+    /// 将 Gemini 非 2xx 状态码转换为不含密钥的安全领域错误。
+    private func validateGeminiStatus(_ response: HTTPResponsePayload) throws {
         if response.statusCode == LLMConstants.httpStatusUnauthorized
             || response.statusCode == LLMConstants.httpStatusForbidden {
             throw SmartDesktopError.llmUnavailable("Gemini API authentication rejected")
@@ -162,25 +279,6 @@ public struct GeminiAPIProvider: LLMProvider {
         guard successRange.contains(response.statusCode) else {
             throw SmartDesktopError.llmUnavailable("Gemini API returned HTTP \(response.statusCode)")
         }
-        return response
-    }
-
-    /// 从 Gemini generateContent 响应候选分片中拼接并清洗结构化文本结果。
-    private func parseGeneratedText(from data: Data) throws -> String {
-        guard let decoded = try? JSONDecoder().decode(GeminiGenerateResponse.self, from: data) else {
-            throw SmartDesktopError.llmInvalidOutput("Failed decoding Gemini API response JSON")
-        }
-        let joined = decoded.candidates?
-            .first?
-            .content?
-            .parts?
-            .compactMap(\.text)
-            .joined(separator: "\n") ?? ""
-        let cleaned = LLMProviderSupport.stripCodeFences(from: joined)
-        guard !cleaned.isEmpty else {
-            throw SmartDesktopError.llmInvalidOutput("Gemini API returned empty candidate text")
-        }
-        return cleaned
     }
 
     /// 将元数据探测接口返回状态码映射为设置页通道健康状态模型。
@@ -251,28 +349,14 @@ private struct GeminiPart: Encodable {
     }
 }
 
-/// 编码 Gemini 输出 MIME 类型与采样温度配置结构。
+/// 编码 Gemini 请求返回推理思考分片的 thinkingConfig 结构。
+private struct GeminiThinkingConfig: Encodable {
+    let includeThoughts: Bool
+}
+
+/// 编码 Gemini 输出 MIME 类型、采样温度与可选思考配置结构。
 private struct GeminiGenerationConfig: Encodable {
     let responseMimeType: String
     let temperature: Double
-}
-
-/// 解码 Gemini generateContent 响应体候选结果。
-private struct GeminiGenerateResponse: Decodable {
-    let candidates: [Candidate]?
-
-    /// 表示单条生成候选结构。
-    struct Candidate: Decodable {
-        let content: Content?
-    }
-
-    /// 表示候选回复内容分片数组容器。
-    struct Content: Decodable {
-        let parts: [Part]?
-    }
-
-    /// 表示单条可选文本分片。
-    struct Part: Decodable {
-        let text: String?
-    }
+    let thinkingConfig: GeminiThinkingConfig?
 }

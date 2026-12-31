@@ -53,6 +53,7 @@ export interface MockAssistantTurnContext {
     tool: AssistantToolName | null,
     callId: string | null,
     message: string,
+    thinking?: string,
   ) => void;
 }
 
