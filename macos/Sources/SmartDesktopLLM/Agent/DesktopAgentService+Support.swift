@@ -45,6 +45,7 @@ extension DesktopAgentService {
             canUndo: canUndo,
             visualScore: state.latestVisualScore,
             pendingConfirmation: state.latestPendingAction?.confirmation,
+            suggestions: state.latestSuggestions.isEmpty ? nil : state.latestSuggestions,
             snapshot: snapshot
         )
     }
@@ -93,6 +94,12 @@ extension DesktopAgentService {
     @MainActor
     func loadSnapshot() -> StateSnapshot {
         store.currentSnapshot()
+    }
+
+    /// 在主线程读取当前持久化缓存的本地用户偏好记忆列表。
+    @MainActor
+    func loadUserMemories() -> [UserMemoryItem] {
+        store.currentUserMemories()
     }
 
     /// 在主线程原子恢复桌面检查点至权威存储与 SQLite。

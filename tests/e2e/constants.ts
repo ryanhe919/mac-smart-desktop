@@ -123,14 +123,26 @@ export const E2E_CONSTANTS = {
   ] as const, // 共享夹具五张活跃小组件完整标识列表
   ASSISTANT_THREAD_ARIA: "AI 桌面助手对话流", // 悬浮对话助手面板无障碍区域名称
   ASSISTANT_THREAD_HIT_ID: "sd-assistant-thread", // 悬浮对话助手面板原生热区标识
-  ASSISTANT_CHIP_DESIGN_CLOCK_ARIA: "填充示例需求：设计模拟时钟", // 设计模拟时钟多意图建议芯片无障碍标签
-  ASSISTANT_CHIP_LABELS: [
-    "仅保留时钟/清理",
-    "美化整理布局",
-    "设计模拟时钟",
-    "检查桌面排版",
-  ] as const, // HUD 默认态预期展示的四类多意图建议芯片文案集合
-  ASSISTANT_DEFAULT_PLACEHOLDER: "描述你想做的调整：移除多余组件、整理布局、设计或美化小组件…", // 多意图默认占位文案
+  ASSISTANT_DESIGN_CLOCK_PROMPT: "设计一个带表盘的极简模拟时钟", // 对话助手新建模拟时钟自然语言测试指令
+  ASSISTANT_CHIP_LABELS: ["定制工作台", "Git 冲刺看板", "番茄钟与待办", "美化桌面布局"] as const, // HUD 默认态由权威夹具动态推导的 4 枚创造导向建议芯片文案集合
+  ASSISTANT_DEFAULT_PLACEHOLDER: "告诉我你的需求：定制实用小组件、搭一套工作台，或调整桌面布局…", // 创造导向默认占位文案
+  ASSISTANT_PREFERENCE_PROMPT: "记住我偏好深色高信息密度布局，默认用 Cursor", // 触发偏好记忆保存工具的自然语言指令
+  ASSISTANT_MEMORY_CHIP_SELECTOR: 'li[data-tool-name="save_user_preference"]', // 第十五号偏好记忆工具胶囊选择器
+  ASSISTANT_MEMORY_CHIP_LABEL: "记住偏好设置", // 第十五号偏好记忆工具胶囊预期展示中文标签
+  ASSISTANT_CONSULT_PROMPT: "有什么实用小组件灵感推荐给我吗", // 触发咨询回复并返回 3 枚提案胶囊的自然语言指令
+  ASSISTANT_WORKBENCH_CREATE_PROMPT: "帮我定制工作台，新建实用创意小组件", // 触发互动专注冲刺工作台沙箱组件创建的指令
+  ASSISTANT_PROPOSAL_CHIP_SELECTOR: ".sd-assistant-proposal-chip", // 助手气泡内一键创意提案胶囊选择器
+  ASSISTANT_EXPECTED_PROPOSAL_COUNT: 3, // 咨询类回复预期渲染的一键创意提案胶囊数量
+  ASSISTANT_AFTER_WORKBENCH_COUNT: 7, // 先点击提案新建组件再定制工作台后的预期活跃组件总数
+  ASSISTANT_WORKBENCH_TITLE_SELECTOR: "[data-widget-id]:has(iframe)", // 隔离沙箱小组件宿主选择器
+  ASSISTANT_WORKBENCH_CLOCK_ID: "#sd-wb-clock", // 互动专注冲刺工作台沙箱内倒计时读数元素选择器
+  ASSISTANT_WORKBENCH_TOGGLE_ID: "#sd-wb-toggle", // 互动专注冲刺工作台沙箱内主强调按钮选择器
+  ASSISTANT_WORKBENCH_RESET_ID: "#sd-wb-reset", // 互动专注冲刺工作台沙箱内次级重置按钮选择器
+  ASSISTANT_WORKBENCH_REVIEW_TAB: '.sd-segmented-btn[data-mode="review"]', // 互动专注冲刺工作台分段控制器审校模式按钮选择器
+  ASSISTANT_WORKBENCH_INITIAL_TIME: "25:00", // 互动工作台初始专注时长显示文案
+  ASSISTANT_WORKBENCH_REVIEW_TIME: "10:00", // 切换审校分段后预期的时长显示文案
+  ASSISTANT_WORKBENCH_START_LABEL: "开始专注", // 互动工作台主按钮初始文案
+  ASSISTANT_WORKBENCH_PAUSE_LABEL: "暂停", // 点击主按钮后预期的暂停文案
   ASSISTANT_KEEP_CLOCK_PROMPT: "移除多余的组件，只保留带表盘的时钟", // 核心回归清理多余组件指令
   ASSISTANT_CONFIRM_LOCKED_LABEL: "确认一并处理", // 锁定二次确认卡主确认按钮文案
   ASSISTANT_KEEP_LOCKED_LABEL: "保持锁定", // 锁定二次确认卡次操作按钮文案

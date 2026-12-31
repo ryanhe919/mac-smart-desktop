@@ -148,6 +148,8 @@ public final class SettingsViewModel {
     public var pluginBusyId: String?
     public var pluginNotice: String?
     public var isInstallHintCopied: Bool = false
+    public var userMemories: [UserMemoryItem] = []
+    public var userMemoryNotice: String?
 
     public var onCommitPreferences: ((UserPreferences) -> Void)?
     public var onPickWorkspaceDirectories: (() -> Void)?
@@ -173,6 +175,9 @@ public final class SettingsViewModel {
     public var onSetPluginEnabled: ((String, Bool) async throws -> RustPluginSummary)?
     public var onRemovePlugin: ((String) async throws -> Void)?
     public var onOpenPluginsDirectory: (() -> Void)?
+    public var onFetchUserMemories: (() -> [UserMemoryItem])?
+    public var onDeleteUserMemory: ((String) throws -> [UserMemoryItem])?
+    public var onClearUserMemories: (() throws -> [UserMemoryItem])?
 
     let permissionService: any SystemPermissionProviding
     let launchAtLoginService: any LaunchAtLoginManaging

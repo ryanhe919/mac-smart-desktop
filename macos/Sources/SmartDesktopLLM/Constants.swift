@@ -10,8 +10,8 @@ public enum LLMConstants {
     public static let keychainServiceName: String = "com.smartdesktop.app.llm" // 存储模型凭据的 Keychain 服务名
     public static let geminiAPIKeyAccount: String = "google_ai_studio_api_key" // Google AI Studio API Key 的 Keychain 账户名
     public static let defaultRequestTimeoutSeconds: TimeInterval = 75.0 // 单次模型推理默认超时秒数
-    public static let sandboxWidgetTimeoutSeconds: TimeInterval = 90.0 // 沙箱小组件新建或微调单次推理超时秒数
-    public static let widgetVisualRefineBudgetSeconds: TimeInterval = 120.0 // 单组件触发可选二轮视觉精修的累计耗时硬预算秒数
+    public static let sandboxWidgetTimeoutSeconds: TimeInterval = 120.0 // 沙箱小组件新建或微调单次推理超时秒数
+    public static let widgetVisualRefineBudgetSeconds: TimeInterval = 240.0 // 单组件三轮严格视觉审校与精修的累计耗时硬上限秒数
     public static let maxTargetSandboxHTMLPromptChars: Int = 12_000 // 微调沙箱小组件注入提示词的现有 HTML 最大字符数
     public static let cliProcessGraceSeconds: TimeInterval = 10.0 // CLI 子进程相对打印超时的额外宽限秒数
     public static let healthCheckTimeoutSeconds: TimeInterval = 5.0 // 通道连通性健康检查超时秒数
@@ -20,9 +20,14 @@ public enum LLMConstants {
     public static let maxSandboxAuditRetryCount: Int = 2 // 沙箱静态安全审计未通过时的最大自修正轮次
     public static let maxWidgetTitleLength: Int = 80 // 生成小组件标题最大允许字符长度
     public static let maxSandboxHTMLBytes: Int = 65_536 // 沙箱微组件自包含 HTML 最大允许字节数
+    public static let sandboxTargetSoftBytesHint: Int = 16_384 // 沙箱微组件推荐软体积目标字节上限
     public static let maxContextProjectsInPrompt: Int = 5 // 注入提示词的近期活跃项目数量上限
     public static let maxContextPortsInPrompt: Int = 6 // 注入提示词的本地监听端口数量上限
     public static let maxContextInboxInPrompt: Int = 5 // 注入提示词的近期收件文件数量上限
+    public static let maxContextChromeTabsInWidgetPrompt: Int = 5 // 注入组件生成器提示词的近期浏览器标签数量上限
+    public static let maxContextWidgetsSummaryInPrompt: Int = 10 // 注入组件生成器提示词的桌面现有组件摘要上限
+    public static let maxContextPluginSignalKeys: Int = 12 // 注入组件生成器提示词的插件信号样本顶层字段键数上限
+    public static let maxAgentChromeTabsInPrompt: Int = 4 // 注入对话助手桌面总览的近期浏览器标签条数上限
     public static let generatedWidgetIdHexLength: Int = 12 // 新生成组件标识截取的随机十六进制后缀长度
 
     public static let providerIdAntigravity: String = "antigravity_cli" // Antigravity CLI 通道唯一标识
@@ -72,7 +77,8 @@ public enum LLMConstants {
     public static let codexFlagIgnoreRules: String = "--ignore-rules" // Codex CLI 忽略用户全局规则文件参数名
     public static let codexFlagNoSubagents: String = "--no-subagents" // Codex CLI 禁用子代理与插件扩展参数名
     public static let codexFlagEffort: String = "--effort" // Codex CLI 推理力度档位参数名
-    public static let codexEffortLow: String = "low" // Codex CLI 交互式桌面组件任务使用的低推理档位值
+    public static let codexEffortLow: String = "low" // Codex CLI 确定性结构与视觉审校使用的低推理档位值
+    public static let codexEffortMedium: String = "medium" // Codex CLI 高创意代码合成与多步规划使用的中等推理档位值
     public static let codexUnsupportedFlagNeedle: String = "unexpected argument" // 旧版 Codex CLI 拒绝新隔离参数的错误特征片段
     public static let codexFlagOutputSchema: String = "--output-schema" // Codex CLI 输出 Schema 文件参数名
     public static let codexFlagOutputFile: String = "-o" // Codex CLI 结构化输出文件路径参数名
@@ -106,7 +112,22 @@ public enum LLMConstants {
     public static let openAIChatSubpath: String = "/chat/completions" // 已含版本后缀时的对话接口子路径
     public static let openAIModelsSubpath: String = "/models" // 已含版本后缀时的模型列表子路径
     public static let geminiGenerateSuffix: String = ":generateContent" // Gemini 生成内容端点动作后缀
-    public static let defaultLLMTemperature: Double = 0.2 // 结构化组件生成使用的低随机性采样温度
+    public static let defaultLLMTemperature: Double = 0.2 // 确定性排版、Schema 与视觉审校使用的低随机性采样温度
+    public static let agentLLMTemperature: Double = 0.35 // 对话编排与跨源洞察简报使用的中等采样温度
+    public static let creativeLLMTemperature: Double = 0.55 // 沙箱与 Rust 高创意代码合成任务使用的采样温度
+
+    /// 按任务类型返回差异化采样温度以兼顾高创意代码合成与确定性结构审校。
+    public static func temperature(for taskKind: LLMTaskKind) -> Double {
+        switch taskKind {
+        case .widgetSandboxCodeGen, .rustPluginCodeGen:
+            creativeLLMTemperature
+        case .agentStep, .contextSummarize:
+            agentLLMTemperature
+        case .layoutPlan, .widgetSchemaGen, .visualReview, .wallpaperImageGen:
+            defaultLLMTemperature
+        }
+    }
+
     public static let localRoleSystem: String = "system" // 对话消息系统角色标识
     public static let localRoleUser: String = "user" // 对话消息用户角色标识
     public static let ollamaFormatJSON: String = "json" // Ollama 强制输出 JSON 格式标识
@@ -265,34 +286,6 @@ public enum LLMConstants {
 
     public static let sha256ByteHexFormat: String = "%02x" // SHA-256 摘要单字节小写两位十六进制格式化模板
     public static let codeFencePrefix: String = "```" // Markdown 代码围栏起止标记
-    public static let widgetGeneratorSystemPrompt: String = """
-    You are SmartDesktop's native macOS desktop widget architect. Return ONLY one valid JSON object matching
-    GeneratedWidgetDraft: title, renderMode ("schema"|"sandbox"), sizeHint ("S"|"M"|"L"), capabilities
-    ({subscriptions, actions, storage}), spec (schema only), sandboxHtml (sandbox only), rationale.
-    Prefer renderMode="schema" (project_pods, dev_ports, context_brief, inbox_dock, quick_note, or blocks tree)
-    for lists, metrics, dashboards, or notes. Use renderMode="sandbox" ONLY for interactive, timer, visual
-    chart, or bespoke micro-widgets.
-    Subscriptions allowlist: projects.recent, ports.listening, context.brief, inbox.recent, chrome.recent,
-    system.time. Actions allowlist: open_project_editor, open_in_iterm2, open_in_chrome, reveal_in_finder,
-    quick_look_file, copy_text. NEVER use run_shell. Every SmartDesktop.action(...) or schema action MUST appear
-    in capabilities.actions.
-    Apple WidgetKit Bento Visual Rules for sandboxHtml (inside CSP strict_no_network iframe):
-    - NEVER output <!DOCTYPE>, <html>, <head>, or <body> wrappers; output ONLY clean inner fragment + scoped
-      <style>/<script>.
-    - Actively use injected Bento classes: .sd-bento-grid, .sd-bento-tile, .sd-hero-value, .sd-sub-label,
-      .sd-accent-pill, .sd-status-dot, .sd-progress-track, .sd-progress-fill, .sd-mono-tabular, .sd-truncate,
-      and --sd-* Liquid Glass tokens for bold focal metrics, clear hierarchy, subtle glow, and zero blank voids.
-    - NEVER draw opaque solid card frames, nested outer borders, double outer padding, or nested backdrop-filter.
-    - Output a compact single-heading Bento layout (at most one concise heading; the host auto-hides duplicate
-      outer eyebrow headers) and avoid redundant outer titlebars or solid webpage card boxes.
-    - NEVER overflow or clip content at compact 2x2 or 4x2 sizes; fit cleanly within 100% height/width.
-    - Keep sandboxHtml concise and compact (target <= 5KB, terse CSS/SVG/JS, zero comments, no redundant
-      boilerplate) so it generates and renders fast.
-    - Use window.SmartDesktop.subscribe/action/storage.
-    STRICTLY FORBIDDEN: <script src>, <link href>, <iframe>, <object>, <embed>, <form>, fetch, XMLHttpRequest,
-    WebSocket, EventSource, sendBeacon, eval, new Function, window.top, window.parent, window.webkit,
-    document.cookie, localStorage, sessionStorage, indexedDB, run_shell.
-    """ // 生成或微调桌面小组件使用的统一系统提示词模板
     public static let visualCritiqueSystemPrompt: String = """
     You are SmartDesktop's Apple Liquid Glass visual design critic. The attached PNG is a full macOS desktop
     composite showing widgets over the real desktop wallpaper alongside the macOS menu bar and Dock (or a
@@ -336,9 +329,10 @@ public enum LLMConstants {
     {"type":"object","additionalProperties":false,"required":["title","renderMode","sizeHint","capabilities",\
     "spec","sandboxHtml","rationale"],"properties":{"title":{"type":"string"},"renderMode":{"type":"string",\
     "enum":["schema","sandbox"]},"sizeHint":{"type":"string","enum":["S","M","L"]},"capabilities":{"type":\
-    "object","additionalProperties":false,"required":["subscriptions","actions","storage"],"properties":{\
-    "subscriptions":{"type":"array","items":{"type":"string","enum":["projects.recent","ports.listening",\
-    "context.brief","inbox.recent","chrome.recent","system.time"]}},"actions":{"type":"array","items":{\
+    "object","additionalProperties":false,"required":["subscriptions","pluginSubscriptions","actions","storage"],\
+    "properties":{"subscriptions":{"type":"array","items":{"type":"string","enum":["projects.recent",\
+    "ports.listening","context.brief","inbox.recent","chrome.recent","system.time"]}},"pluginSubscriptions":{\
+    "anyOf":[{"type":"null"},{"type":"array","items":{"type":"string"}}]},"actions":{"type":"array","items":{\
     "type":"string","enum":["open_project_editor","open_in_iterm2","open_in_chrome","reveal_in_finder",\
     "quick_look_file","copy_text"]}},"storage":{"type":"boolean"}}},"spec":{"anyOf":[{"type":"null"},\
     {"$ref":"#/$defs/ProjectPodsSpec"},{"$ref":"#/$defs/DevPortsSpec"},{"$ref":"#/$defs/ContextBriefSpec"},\
@@ -417,15 +411,6 @@ public enum LLMConstants {
     """ // 供 agy 与 codex 强约束结构化输出的紧凑 JSON Schema 字符串
     public static let contextBriefTimeoutSeconds: TimeInterval = 20.0 // 自动上下文简报生成的宽松超时秒数
     public static let maxContextChromeTabsInPrompt: Int = 6 // 注入上下文简报提示词的近期浏览器标签上限
-    public static let contextBriefSystemPrompt: String = """
-    You summarize a macOS developer's CURRENT active workspace signals into crisp Simplified Chinese.
-    Return ONLY one JSON object: {"summary":"...","workstreams":[{"title":"...","detail":"...",
-    "projectId":null,"filePath":null}]}.
-    Rules: (1) Focus STRICTLY on currently active or recent workstreams and ignore stale historical items;
-    (2) Keep summary to 1-2 concise Simplified Chinese sentences (<= 80 characters total);
-    (3) Return 0-3 workstreams matching only genuine fresh activity — NEVER pad with filler or old files;
-    (4) Only copy projectId or filePath verbatim from the provided context when clearly matched; otherwise null.
-    """ // 自动上下文简报生成使用的结构化系统提示词模板
     public static let contextBriefJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["summary","workstreams"],"properties":{\
     "summary":{"type":"string"},"workstreams":{"type":"array","items":{"type":"object",\

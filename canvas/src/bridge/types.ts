@@ -170,7 +170,7 @@ export interface ActionInvokeParams {
   action: SafeAction;
 }
 
-/** 对话式桌面助手可调用的 14 个正交原子工具名称联合类型。 */
+/** 对话式桌面助手可调用的 15 个正交原子工具名称联合类型。 */
 export type AssistantToolName =
   | "list_widgets"
   | "get_widget_detail"
@@ -185,7 +185,8 @@ export type AssistantToolName =
   | "design_widget"
   | "beautify_or_edit_widget"
   | "generate_and_apply_wallpaper"
-  | "design_rust_plugin_widget";
+  | "design_rust_plugin_widget"
+  | "save_user_preference";
 
 /** 对话式桌面助手实时进度事件执行阶段 7 态联合类型。 */
 export type AssistantProgressPhase =
@@ -232,6 +233,12 @@ export interface AssistantLockedConfirmation {
   promptText: string;
 }
 
+/** 助手回复气泡内渲染的可一键点击发起下一轮创造或排布的创意提案条目。 */
+export interface AssistantSuggestedAction {
+  readonly label: string;
+  readonly prompt: string;
+}
+
 /** 发送一轮桌面对话助手消息的 RPC 请求参数。 */
 export interface AssistantSendMessageParams {
   sessionId: string;
@@ -249,6 +256,7 @@ export interface AssistantSendMessageResult {
   canUndo: boolean;
   visualScore: number | null;
   pendingConfirmation: AssistantLockedConfirmation | null;
+  suggestions?: readonly AssistantSuggestedAction[];
   snapshot: StateSnapshot;
 }
 

@@ -1,15 +1,17 @@
-// 扩展 WidgetGenerationService 在注入离屏验证器时执行单组件视觉自检与带错精修。
+// 扩展 WidgetGenerationService 在注入离屏验证器时执行三轮看图自愈与严格准入门禁检查。
 import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 封装单组件可视化自检择优后的最终组件实例与可选审校报告。
+/// 封装单组件可视化审校与多轮精修后的最终组件实例、审校报告、准入判定与执行轮数。
 struct WidgetVisualCheckOutcome {
     let widget: WidgetInstance
     let report: VisualCritiqueReport?
+    let accepted: Bool
+    let executedRounds: Int
 }
 
-/// 为 WidgetGenerationService 扩展布局意图路由、单组件离屏审校精修与诊断记录能力。
+/// 为 WidgetGenerationService 扩展布局意图路由、单组件三轮多模态自愈精修与拒收错误构造能力。
 extension WidgetGenerationService {
     /// 判定无指定目标组件时的自然语言指令是否命中桌面整体排版或布局美化意图。
     public static func isLayoutDesignIntent(_ prompt: String) -> Bool {
@@ -53,7 +55,7 @@ extension WidgetGenerationService {
         }
     }
 
-    /// 当注入离屏验证器时对新建或微调单组件执行渲染审校并在预算允许且不达标时触发一轮精修。
+    /// 当注入离屏验证器时执行最多三轮带实渲染截图的单组件审校与精修并返回严格准入结论。
     func verifyAndRefineWidgetIfEnabled(
         requestId: String,
         initialWidget: WidgetInstance,
@@ -63,197 +65,75 @@ extension WidgetGenerationService {
         pipelineStartMs: Int64,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async -> WidgetVisualCheckOutcome {
-        guard visualVerifier != nil else {
-            return WidgetVisualCheckOutcome(widget: initialWidget, report: nil)
-        }
-        await emitStatus(
-            PlannerStatusPayload(
-                state: .generating,
-                requestId: requestId,
-                targetWidgetId: initialWidget.id,
-                message: LLMConstants.widgetStatusVisualVerifying
-            ),
-            onStatus: onStatus
-        )
-        let candidate1 = buildCandidateSnapshot(base: snapshot, widget: initialWidget, isNew: targetWidget == nil)
-        let report1 = await critiqueService.critique(snapshot: candidate1, focusWidgetId: initialWidget.id, round: 1)
-        let final = await refineIfNeededAndWithinBudget(
-            requestId: requestId,
-            initialWidget: initialWidget,
-            report1: report1,
-            context: context,
-            snapshot: snapshot,
-            targetWidget: targetWidget,
-            pipelineStartMs: pipelineStartMs,
-            onStatus: onStatus
-        )
-        recordWidgetVisualReview(widgetId: final.widget.id, report: final.report, rounds: final.rounds)
-        return WidgetVisualCheckOutcome(widget: final.widget, report: final.report)
-    }
-
-    /// 在首轮审校未达标且耗时未触及双层熔断预算时执行次轮精修并单调择优返回更高分方案。
-    private func refineIfNeededAndWithinBudget(
-        requestId: String,
-        initialWidget: WidgetInstance,
-        report1: VisualCritiqueReport,
-        context: WidgetPromptContext,
-        snapshot: StateSnapshot,
-        targetWidget: WidgetInstance?,
-        pipelineStartMs: Int64,
-        onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
-    ) async -> (widget: WidgetInstance, report: VisualCritiqueReport, rounds: Int) {
-        guard !report1.passed,
-              !shouldSkipRefinementForBudget(since: pipelineStartMs, report: report1, widgetId: initialWidget.id),
-              let refined = await attemptVisualRefinement(
-                  requestId: requestId,
-                  initialWidget: initialWidget,
-                  report1: report1,
-                  context: context,
-                  snapshot: snapshot,
-                  targetWidget: targetWidget,
-                  onStatus: onStatus
-              ) else {
-            return (initialWidget, report1, 1)
-        }
-        if isBetterWidgetReview(candidate: refined.report, than: report1) {
-            return (refined.widget, refined.report, 2)
-        }
-        return (initialWidget, report1, 2)
-    }
-
-    /// 按硬上限与无 P0 DOM 硬缺陷软预算双层守卫判定是否跳过可选二轮视觉精修。
-    private func shouldSkipRefinementForBudget(
-        since pipelineStartMs: Int64,
-        report: VisualCritiqueReport,
-        widgetId: String
-    ) -> Bool {
-        let elapsedMs = Int(max(0, clock.nowTimestampMs() - pipelineStartMs))
-        let elapsedSeconds = TimeInterval(elapsedMs) / CoreConstants.millisecondsPerSecond
-        if elapsedSeconds >= LLMConstants.widgetVisualRefineBudgetSeconds {
-            let budget = Int(LLMConstants.widgetVisualRefineBudgetSeconds)
-            logger.info(
-                """
-                Widget visual refinement skipped by hard budget: \
-                widget=\(widgetId, privacy: .public) \
-                elapsedMs=\(elapsedMs, privacy: .public) \
-                budget=\(budget, privacy: .public)s \
-                score=\(report.overallScore, privacy: .public)
-                """
-            )
-            return true
-        }
-        if elapsedSeconds >= LLMConstants.maxRefineElapsedBudgetSeconds,
-           !VisualCritiqueService.hasDOMHardDefect(in: report) {
-            let budget = Int(LLMConstants.maxRefineElapsedBudgetSeconds)
-            logger.info(
-                """
-                Widget visual refinement skipped by soft budget: \
-                widget=\(widgetId, privacy: .public) \
-                elapsedMs=\(elapsedMs, privacy: .public) \
-                budget=\(budget, privacy: .public)s \
-                score=\(report.overallScore, privacy: .public)
-                """
-            )
-            return true
-        }
-        return false
-    }
-
-    /// 携带首轮视觉缺陷反馈触发一轮重新生成、安全审计与二次离屏视觉审校。
-    private func attemptVisualRefinement(
-        requestId: String,
-        initialWidget: WidgetInstance,
-        report1: VisualCritiqueReport,
-        context: WidgetPromptContext,
-        snapshot: StateSnapshot,
-        targetWidget: WidgetInstance?,
-        onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
-    ) async -> (widget: WidgetInstance, report: VisualCritiqueReport)? {
-        await emitStatus(
-            PlannerStatusPayload(
-                state: .generating,
-                requestId: requestId,
-                targetWidgetId: initialWidget.id,
-                message: String(format: LLMConstants.widgetStatusVisualRefiningFormat, report1.overallScore)
-            ),
-            onStatus: onStatus
-        )
-        let feedback = VisualCritiqueService.formatFeedback(for: report1)
-        do {
-            let refinedDraft = try await gateway.generateVerifiedDraft(
-                context: context.withRetryFeedback(feedback),
-                promptBuilder: promptBuilder,
-                auditor: auditor,
-                auditedAtProvider: { [clock] in clock.nowTimestampMs() }
-            )
-            let refinedWidget = assembleWidgetInstance(
-                verified: refinedDraft,
-                prompt: context.userPrompt,
+        let promptText = context.userPrompt
+        let forcedId = initialWidget.id
+        let outcome = await makeSingleWidgetRefiner().refine(
+            SingleWidgetRefinementInput(
+                initialWidget: initialWidget,
+                genContext: context,
+                baseSnapshot: snapshot,
                 existing: targetWidget,
-                timestampMs: clock.nowTimestampMs(),
-                forcedId: initialWidget.id
+                preferredGrid: nil,
+                allowMovingLocked: false,
+                startedAtMs: pipelineStartMs,
+                firstRoundVerifyingMessage: LLMConstants.widgetStatusVisualVerifying,
+                assembleWidget: { [weak self, clock] verifiedDraft in
+                    self?.assembleWidgetInstance(
+                        verified: verifiedDraft,
+                        prompt: promptText,
+                        existing: targetWidget,
+                        timestampMs: clock.nowTimestampMs(),
+                        forcedId: forcedId
+                    ) ?? initialWidget
+                },
+                onProgress: { [weak self] message in
+                    await self?.emitStatus(
+                        PlannerStatusPayload(
+                            state: .generating,
+                            requestId: requestId,
+                            targetWidgetId: forcedId,
+                            message: message
+                        ),
+                        onStatus: onStatus
+                    )
+                }
             )
-            let candidate2 = buildCandidateSnapshot(base: snapshot, widget: refinedWidget, isNew: targetWidget == nil)
-            let report2 = await critiqueService.critique(
-                snapshot: candidate2,
-                focusWidgetId: refinedWidget.id,
-                round: 2
-            )
-            return (refinedWidget, report2)
-        } catch {
-            let reason = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
-            logger.warning("Widget visual refinement failed, keeping round 1: \(reason, privacy: .public)")
-            return nil
-        }
-    }
-
-    /// 构造包含候选新建或微调单组件的内存桌面快照供离屏渲染验证使用。
-    private func buildCandidateSnapshot(
-        base: StateSnapshot,
-        widget: WidgetInstance,
-        isNew: Bool
-    ) -> StateSnapshot {
-        var copy = base
-        if !isNew {
-            if let index = copy.widgets.firstIndex(where: { $0.id == widget.id }) {
-                copy.widgets[index] = widget
-            }
-            return copy
-        }
-        var placed = widget
-        if let resolution = try? LayoutSolver().findPlacement(
-            forSize: widget.sizeHint,
-            grid: base.grid,
-            existingActive: base.widgets
-        ) {
-            let evictedIds = Set(resolution.evictedWidgetIds)
-            copy.widgets.removeAll { evictedIds.contains($0.id) }
-            placed.grid = resolution.rect
-        }
-        copy.widgets.append(placed)
-        return copy
-    }
-
-    /// 判断二次精修后的单组件视觉审校结果是否严格优于首轮结果。
-    private func isBetterWidgetReview(candidate: VisualCritiqueReport, than incumbent: VisualCritiqueReport) -> Bool {
-        if candidate.passed != incumbent.passed {
-            return candidate.passed
-        }
-        return candidate.overallScore > incumbent.overallScore
-    }
-
-    /// 将单组件最终可视化审校评分摘要写入诊断环形缓冲。
-    private func recordWidgetVisualReview(widgetId: String, report: VisualCritiqueReport, rounds: Int) {
-        diagnosticsRecorder?.recordVisualReview(
-            target: widgetId,
-            rounds: rounds,
-            overallScore: report.overallScore,
-            geometryScore: report.geometryScore,
-            visionScore: report.visionScore,
-            passed: report.passed,
-            providerUsed: report.providerUsed,
-            summary: report.summary,
-            timestampMs: clock.nowTimestampMs()
         )
+        return WidgetVisualCheckOutcome(
+            widget: outcome.widget,
+            report: outcome.report,
+            accepted: outcome.accepted,
+            executedRounds: outcome.executedRounds
+        )
+    }
+
+    /// 构造复用单组件三轮看图自愈引擎所需的共享执行器实例。
+    private func makeSingleWidgetRefiner() -> SingleWidgetVisualRefiner {
+        SingleWidgetVisualRefiner(
+            gateway: gateway,
+            visualVerifier: visualVerifier,
+            critiqueService: critiqueService,
+            promptBuilder: promptBuilder,
+            auditor: auditor,
+            layoutSolver: LayoutSolver(),
+            diagnosticsRecorder: diagnosticsRecorder,
+            clock: clock,
+            logger: logger
+        )
+    }
+
+    /// 构造单组件经多轮视觉与运行期审校仍未达到严格准入底线时的规范领域错误。
+    func makeVisualQualityRejectedError(for outcome: WidgetVisualCheckOutcome) -> SmartDesktopError {
+        let score = outcome.report?.overallScore ?? 0
+        let rounds = max(1, outcome.executedRounds)
+        let summary = outcome.report?.summary ?? LLMConstants.visualCritiqueFallbackSummary
+        let message = String(
+            format: LLMConstants.widgetGenerationRejectedFormat,
+            rounds,
+            score,
+            CoreConstants.widgetQualityMinAcceptScore,
+            summary
+        )
+        return .llmInvalidOutput(message)
     }
 }

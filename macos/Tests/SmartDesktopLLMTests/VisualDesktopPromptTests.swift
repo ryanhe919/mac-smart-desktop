@@ -7,41 +7,13 @@ import Testing
 /// 覆盖 VisualCritiqueService 与 AgentPromptBuilder 真实桌面视觉提示词契约的回归测试套件。
 @Suite
 struct VisualDesktopPromptTests {
-    /// 验证 VisualCritiqueService 发起多模态评审时携带壁纸色调、亮度与系统级真实桌面对比度评审要求。
+    /// 验证 VisualCritiqueService 聚焦单组件评审时采用专属五维提示词且不误用菜单栏与程序坞惩罚单组件。
     @Test
     @MainActor
     func visualCritiqueServiceIncludesWallpaperToneLuminanceAndContrastPromptRequirements() async throws {
-        let stateService = try makeAgentDesktopService(includeExistingClock: false)
-        var snapshot = stateService.currentSnapshot()
-        snapshot.theme = ThemeState(
-            appearance: .light,
-            accentColor: LLMTestConstants.visualPromptAccentHex,
-            wallpaperTone: .vibrant,
-            wallpaperLuminance: LLMTestConstants.visualPromptVibrantLuminance,
-            reducedTransparency: false,
-            reducedMotion: false
-        )
-        let provider = TaskScriptedProvider(
-            id: LLMConstants.providerIdAntigravity,
-            queues: [.visualReview: [.success(LLMTestConstants.visionHighJSON)]]
-        )
-        let unused = TaskScriptedProvider(id: LLMTestConstants.unusedProviderId, queues: [:])
-        let gateway = LLMGateway(
-            preferences: AIProviderPreferences(routeMode: .cliOnly, primaryCLI: .antigravity),
-            antigravityProvider: provider,
-            codexProvider: unused,
-            localProvider: unused,
-            geminiProvider: unused
-        )
-        let verifier = ScriptedVisualVerifier(
-            results: [
-                VisualCaptureResult(
-                    pngData: Data(LLMTestConstants.samplePNGBytes),
-                    domIssues: [],
-                    captureLatencyMs: LLMTestConstants.agentCaptureLatencyMs
-                ),
-            ]
-        )
+        let snapshot = try makeVibrantThemeDesktopSnapshot()
+        let (gateway, provider) = makeVisualPromptGateway()
+        let verifier = makeSinglePNGVisualVerifier()
 
         _ = await VisualCritiqueService(gateway: gateway, visualVerifier: verifier)
             .critique(snapshot: snapshot, focusWidgetId: M1SeedConstants.projectPodsId)
@@ -51,48 +23,24 @@ struct VisualDesktopPromptTests {
         #expect(reviewReq.userPrompt.contains(LLMTestConstants.visualPromptExpectedToneFragment))
         #expect(reviewReq.userPrompt.contains(LLMTestConstants.visualPromptExpectedLuminanceFragment))
         #expect(reviewReq.userPrompt.contains(LLMTestConstants.visualPromptFocusWallpaperFragment))
-        #expect(reviewReq.systemPrompt.contains(LLMTestConstants.visualSystemWallpaperFragment))
-        #expect(reviewReq.systemPrompt.contains(LLMTestConstants.visualSystemMenuBarFragment))
-        #expect(reviewReq.systemPrompt.contains(LLMTestConstants.visualSystemDockFragment))
+        #expect(reviewReq.systemPrompt == LLMConstants.visualCritiqueSingleWidgetSystemPrompt)
+        #expect(reviewReq.systemPrompt.contains(LLMTestConstants.singleWidgetPromptPassFragment))
+        #expect(reviewReq.systemPrompt.contains(LLMTestConstants.singleWidgetPromptWallpaperFragment))
+        #expect(reviewReq.systemPrompt.contains(LLMTestConstants.singleWidgetPromptOverflowFragment))
+        #expect(reviewReq.systemPrompt.contains(LLMTestConstants.singleWidgetPromptNoDesktopPenaltyFragment))
         #expect(reviewReq.systemPrompt.contains(LLMTestConstants.visualSystemContrastFragment))
         #expect(reviewReq.systemPrompt.contains(LLMTestConstants.visualSystemReadabilityFragment))
+        #expect(!reviewReq.systemPrompt.contains(LLMTestConstants.visualSystemMenuBarFragment))
+        #expect(!reviewReq.systemPrompt.contains(LLMTestConstants.visualSystemDockFragment))
     }
 
     /// 验证整桌可视化审校提示词覆盖真实壁纸、菜单栏、Dock 与对比度要求且 wallpaperTone 与 wallpaperLuminance 零重复。
     @Test
     @MainActor
     func visualCritiqueServiceFullDesktopPromptCoversRealDesktopWithoutDuplicateThemeKeys() async throws {
-        let stateService = try makeAgentDesktopService(includeExistingClock: false)
-        var snapshot = stateService.currentSnapshot()
-        snapshot.theme = ThemeState(
-            appearance: .light,
-            accentColor: LLMTestConstants.visualPromptAccentHex,
-            wallpaperTone: .vibrant,
-            wallpaperLuminance: LLMTestConstants.visualPromptVibrantLuminance,
-            reducedTransparency: false,
-            reducedMotion: false
-        )
-        let provider = TaskScriptedProvider(
-            id: LLMConstants.providerIdAntigravity,
-            queues: [.visualReview: [.success(LLMTestConstants.visionHighJSON)]]
-        )
-        let unused = TaskScriptedProvider(id: LLMTestConstants.unusedProviderId, queues: [:])
-        let gateway = LLMGateway(
-            preferences: AIProviderPreferences(routeMode: .cliOnly, primaryCLI: .antigravity),
-            antigravityProvider: provider,
-            codexProvider: unused,
-            localProvider: unused,
-            geminiProvider: unused
-        )
-        let verifier = ScriptedVisualVerifier(
-            results: [
-                VisualCaptureResult(
-                    pngData: Data(LLMTestConstants.samplePNGBytes),
-                    domIssues: [],
-                    captureLatencyMs: LLMTestConstants.agentCaptureLatencyMs
-                ),
-            ]
-        )
+        let snapshot = try makeVibrantThemeDesktopSnapshot()
+        let (gateway, provider) = makeVisualPromptGateway()
+        let verifier = makeSinglePNGVisualVerifier()
 
         _ = await VisualCritiqueService(gateway: gateway, visualVerifier: verifier)
             .critique(snapshot: snapshot, focusWidgetId: nil)
@@ -110,6 +58,52 @@ struct VisualDesktopPromptTests {
         #expect(reviewReq.userPrompt.contains(LLMTestConstants.visualPromptAccentKey + LLMTestConstants.visualPromptAccentHex))
         #expect(countOccurrences(of: LLMTestConstants.visualPromptToneKey, in: reviewReq.userPrompt) == 1)
         #expect(countOccurrences(of: LLMTestConstants.visualPromptLuminanceKey, in: reviewReq.userPrompt) == 1)
+    }
+
+    /// 构造鲜艳壁纸高亮度浅色外观桌面快照供单组件与整桌提示词测试复用。
+    @MainActor
+    private func makeVibrantThemeDesktopSnapshot() throws -> StateSnapshot {
+        let stateService = try makeAgentDesktopService(includeExistingClock: false)
+        var snapshot = stateService.currentSnapshot()
+        snapshot.theme = ThemeState(
+            appearance: .light,
+            accentColor: LLMTestConstants.visualPromptAccentHex,
+            wallpaperTone: .vibrant,
+            wallpaperLuminance: LLMTestConstants.visualPromptVibrantLuminance,
+            reducedTransparency: false,
+            reducedMotion: false
+        )
+        return snapshot
+    }
+
+    /// 构造用于校验视觉审校提示词的单通道脚本化网关与提供者桩。
+    private func makeVisualPromptGateway() -> (gateway: LLMGateway, provider: TaskScriptedProvider) {
+        let provider = TaskScriptedProvider(
+            id: LLMConstants.providerIdAntigravity,
+            queues: [.visualReview: [.success(LLMTestConstants.visionHighJSON)]]
+        )
+        let unused = TaskScriptedProvider(id: LLMTestConstants.unusedProviderId, queues: [:])
+        let gateway = LLMGateway(
+            preferences: AIProviderPreferences(routeMode: .cliOnly, primaryCLI: .antigravity),
+            antigravityProvider: provider,
+            codexProvider: unused,
+            localProvider: unused,
+            geminiProvider: unused
+        )
+        return (gateway, provider)
+    }
+
+    /// 构造返回单张模拟 PNG 且无 DOM 缺陷的离屏验证器桩。
+    private func makeSinglePNGVisualVerifier() -> ScriptedVisualVerifier {
+        ScriptedVisualVerifier(
+            results: [
+                VisualCaptureResult(
+                    pngData: Data(LLMTestConstants.samplePNGBytes),
+                    domIssues: [],
+                    captureLatencyMs: LLMTestConstants.agentCaptureLatencyMs
+                ),
+            ]
+        )
     }
 
     /// 统计指定子串在目标文本中互不重叠出现的总次数。

@@ -14,4 +14,10 @@ public extension CoreConstants {
     static let assistantMaxStepIndex: Int = 20 // 助手进度事件协议允许的最大步骤索引上限
     static let assistantMinVisualScore: Int = 0 // 桌面与组件视觉评分闭区间下界
     static let assistantMaxVisualScore: Int = 100 // 桌面与组件视觉评分闭区间上界
+    static let assistantMaxSuggestions: Int = 3 // 助手单轮回复附带的可点击创意建议最大条数
+    static let assistantMaxSuggestionLabelLength: Int = 40 // 单条创意建议胶囊展示文案最大字符长度
+    static let assistantMaxSuggestionPromptLength: Int = 300 // 单条创意建议点击发起指令的最大字符长度
+    static let userMemoryMaxEntries: Int = 16 // 本地偏好记忆表 user_memories 允许保存的最大条数上限
+    static let userMemoryMaxKeyLength: Int = 40 // 单条用户偏好记忆语义键名最大字符长度
+    static let userMemoryMaxValueLength: Int = 160 // 单条用户偏好记忆脱敏值最大字符长度
 }

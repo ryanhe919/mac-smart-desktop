@@ -169,7 +169,7 @@ enum LLMTestConstants {
     """ // 触发沙箱安全审计拦截并驱动带错自修正重试的草稿样本
     static let malformedDraftJSON: String = "{not valid json" // 触发结构化解码失败自修正重试的畸形响应样本
     static let promptRequestId: String = "req-prompt-1" // 生成服务测试请求关联标识
-    static let schemaPromptText: String = "建一个发布检查便签" // 生成 Schema 便签组件的自然语言需求样本
+    static let schemaPromptText: String = "建一个速记便签" // 显式命中内置速记便签 Schema 模板的自然语言需求样本
     static let sandboxPromptText: String = "做一个发布倒计时沙箱卡片" // 生成沙箱倒计时组件的自然语言需求样本
     static let tweakPromptText: String = "把标题改成发布清单 V2" // 原位微调已有组件的自然语言需求样本
     static let expectedMaxAttempts: Int = 3 // 初次调用加最多 2 轮自修正重试的总调用上限
@@ -348,17 +348,17 @@ enum LLMTestConstants {
     static let expectedPromptModeSnippet: String = "renderMode=schema" // 布局提示词应携带渲染模式字段的预期片段
 
     static let explicitOverrideTimeoutSeconds: TimeInterval = 66.0 // 验证显式超时参数优先覆盖默认档位的测试秒数
-    static let expectedSandboxPrintTimeoutArg: String = "90s" // 沙箱 90 秒请求传给 Antigravity --print-timeout 的预期值
-    static let legacySandboxPaddingCount: Int = 12_500 // 构造超出 12000 字符上限的旧版沙箱 HTML 填充长度
+    static let expectedSandboxPrintTimeoutArg: String = "120s" // 沙箱 120 秒请求传给 Antigravity --print-timeout 的预期值
+    static let legacySandboxPaddingCount: Int = 15_500 // 构造超出 12000 字符上限的旧版沙箱 HTML 填充长度
     static let legacySandboxPadChar: String = "x" // 构造超长旧版沙箱 HTML 填充正文的重复字符
     static let legacySandboxTailSentinel: String = "LEGACY_HTML_TAIL_SENTINEL" // 断言被限长截断丢弃的旧版 HTML 尾部哨兵标记
     static let legacySandboxPrefixPrefix: String = "<!DOCTYPE html><html><body><p>" // 旧版含完整文档壳沙箱 HTML 样本前缀
     static let legacySandboxPrefixSuffix: String = "</p>" // 旧版含完整文档壳沙箱 HTML 样本敏感路径闭合标签
     static let legacySandboxClosingShell: String = "</body></html>" // 旧版含完整文档壳沙箱 HTML 样本尾部闭合标签
     static let legacyWrapperNoteMarker: String = "Legacy wrapper note:" // 检测旧版文档壳时提示词预期包含的去壳重写指引标记
-    static let compactOutputPromptMarker: String = "Keep sandboxHtml concise and compact" // 沙箱系统提示词预期包含的紧凑输出约束片段
-    static let singleHeadingBentoPromptMarker: String = "compact single-heading Bento layout" // 沙箱系统提示词预期包含的单标题紧凑版式指引
-    static let autoHideDuplicateEyebrowMarker: String = "host auto-hides duplicate" // 沙箱系统提示词预期包含的宿主自动去重顶标说明
+    static let compactOutputPromptMarker: String = "sandboxHtml <= 16KB" // 沙箱系统提示词预期包含的十六千字节软体积目标片段
+    static let singleHeadingBentoPromptMarker: String = "Single concise heading" // 沙箱系统提示词预期包含的单标题紧凑版式指引
+    static let autoHideDuplicateEyebrowMarker: String = "NEVER output `<!DOCTYPE>`" // 沙箱系统提示词预期包含的禁止外层文档壳指引
     static let tweakSandboxWidgetId: String = "w-sandbox-tweak-01" // 微调预算守卫与提示词测试使用的既有沙箱小组件标识
     static let tweakSandboxWidgetTitle: String = "旧版倒计时" // 待微调既有沙箱小组件的初始标题
     static let tweakSandboxPromptText: String = "把字体调大一点" // 不含沙箱关键词但微调沙箱组件时触发沙箱档位的提示词
@@ -395,8 +395,7 @@ enum LLMTestConstants {
     static let expectedPreviewModel3: String = "m3:latest" // 按字母排序后应出现在健康详情预览中的第三个模型名
     static let excludedPreviewModel4: String = "m4:latest" // 超出三条预览上限不应出现在健康详情中的第四个模型名
     static let expectedMissingModelPrefix: String = "已连接但未安装模型" // 本地服务在线但缺失配置模型时的中文错误提示前缀
-    static let budgetExceededAdvanceSeconds: TimeInterval = 120.0 // 恰好达到 120 秒精修总预算上限以跳过二轮精修的推进秒数
-    static let budgetWithinAdvanceSeconds: TimeInterval = 60.0 // 处于 120 秒精修总预算之内以正常触发二轮精修的推进秒数
+    static let budgetWithinAdvanceSeconds: TimeInterval = 60.0 // 处于 120 秒条件软预算之内以正常触发二轮精修的推进秒数
     static let expectedRound1SandboxTitle: String = "发布倒计时" // 首轮已审计沙箱草稿落盘后的预期组件标题
     static let budgetTweakRequestId: String = "r-budget-tweak" // 视觉精修预算守卫回归测试使用的请求标识
     static let budgetDOMOverlapDetail: String = "Card clipped on first pass" // 视觉精修预算测试首轮注入的 DOM 裁切缺陷说明

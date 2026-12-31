@@ -88,6 +88,21 @@ public protocol SnapshotStoring: AnyObject, Sendable {
 
     /// 清理被移除插件关联的内存信号缓存、插件条目及绑定桌面组件并返回权威快照。
     func removePluginData(pluginId: String, removeBoundWidgets: Bool) throws -> StateSnapshot
+
+    /// 返回当前已加载的本地持久化用户偏好记忆列表（按最近更新时间倒序）。
+    func currentUserMemories() -> [UserMemoryItem]
+
+    /// 写入或更新单条本地用户偏好记忆并返回最新记忆列表。
+    @discardableResult
+    func upsertUserMemory(key: String, value: String) throws -> [UserMemoryItem]
+
+    /// 按语义键名删除单条本地用户偏好记忆并返回最新记忆列表。
+    @discardableResult
+    func deleteUserMemory(key: String) throws -> [UserMemoryItem]
+
+    /// 清空全部本地用户偏好记忆并返回空列表。
+    @discardableResult
+    func clearUserMemories() throws -> [UserMemoryItem]
 }
 
 /// 为 SnapshotStoring 提供缺省参数的向后兼容便利实现与安全默认降级。
@@ -128,5 +143,28 @@ public extension SnapshotStoring {
             allowMovingLocked: allowMovingLocked,
             updatedAtMs: updatedAtMs
         )
+    }
+
+    /// 默认返回空记忆数组以兼容不持久化用户偏好记忆的测试替身。
+    func currentUserMemories() -> [UserMemoryItem] {
+        []
+    }
+
+    /// 默认空实现写入并返回空记忆数组以兼容不持久化用户偏好记忆的测试替身。
+    @discardableResult
+    func upsertUserMemory(key _: String, value _: String) throws -> [UserMemoryItem] {
+        []
+    }
+
+    /// 默认空实现删除并返回空记忆数组以兼容不持久化用户偏好记忆的测试替身。
+    @discardableResult
+    func deleteUserMemory(key _: String) throws -> [UserMemoryItem] {
+        []
+    }
+
+    /// 默认空实现清空并返回空记忆数组以兼容不持久化用户偏好记忆的测试替身。
+    @discardableResult
+    func clearUserMemories() throws -> [UserMemoryItem] {
+        []
     }
 }

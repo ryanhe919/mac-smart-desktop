@@ -63,6 +63,7 @@ public enum CoreConstants {
     public static let sqliteMemoryPath: String = ":memory:" // SQLite 内存数据库路径标识
     public static let sqliteBusyTimeoutMs: Int32 = 5000 // SQLite 锁等待超时毫秒数
     public static let sqliteSchemaVersionV1: Int32 = 1 // SQLite 初始数据库架构版本号
+    public static let sqliteSchemaVersionV3: Int32 = 3 // SQLite 新增 user_memories 偏好记忆表的架构版本号
     public static let sqliteEmptyJSONArray: String = "[]" // 数据库字段默认空 JSON 数组文本
     public static let sqliteEmptyJSONObject: String = "{}" // 数据库字段默认空 JSON 对象文本
     public static let preferencesRecordKey: String = "user_preferences" // 用户偏好配置表主记录键名
@@ -113,6 +114,8 @@ public enum CoreConstants {
     public static let sizeHintSmallMaxArea: Int = 4 // 网格面积映射为 S 档位语义尺寸的上限格数
     public static let sizeHintMediumMaxArea: Int = 8 // 网格面积映射为 M 档位语义尺寸的上限格数
     public static let aestheticPassThreshold: Int = 82 // 五维一百分布局美学评估准予直接通过的最低分数
+    public static let widgetQualityPassThreshold: Int = 85 // 单组件可视化质量审校提前收敛达标分
+    public static let widgetQualityMinAcceptScore: Int = 80 // 单组件严格准入底线分低于此值或含 P0 缺陷拒绝落盘
     public static let aestheticMaxTotalScore: Int = 100 // 五维美学综合评分满分区间上界
     public static let aestheticMaxAlignmentScore: Int = 25 // 边缘与轨道对齐维度的满分权重
     public static let aestheticMaxBreathingScore: Int = 20 // 中央呼吸区与画框感维度的满分权重

@@ -10,8 +10,10 @@ import {
   MOCK_ASSISTANT_INSPECT_KEYWORDS,
   MOCK_ASSISTANT_MESSAGES,
   MOCK_ASSISTANT_MOVE_RESIZE_KEYWORDS,
+  MOCK_ASSISTANT_PREFERENCE_KEYWORDS,
   MOCK_ASSISTANT_RESTORE_KEYWORDS,
   MOCK_ASSISTANT_WALLPAPER_KEYWORDS,
+  MOCK_ASSISTANT_WORKSPACE_KEYWORDS,
 } from "./constants";
 import {
   type MockAssistantOutcome,
@@ -24,9 +26,11 @@ import {
   executeMockDesignIntent,
   executeMockInspectIntent,
   executeMockLayoutIntent,
+  executeMockPreferenceIntent,
   executeMockRestoreIntent,
   executeMockSingleWidgetIntent,
   executeMockWallpaperIntent,
+  executeMockWorkbenchIntent,
 } from "./mockAssistantScenarios";
 import { isMockLayoutBeautifyPrompt } from "./mockLayoutOps";
 import { executeMockRustPluginIntent, isMockRustPluginPrompt } from "./mockPluginOps";
@@ -202,13 +206,13 @@ function dispatchDesktopMutationIntent(
   return executeMockDesignIntent(ctx, trimmedMessage);
 }
 
-/** 按意图优先级路由当前消息至对应确定性工具链执行器。 */
-function dispatchAssistantIntent(
+/** 优先尝试分发确认涉锁、壁纸、清理、单组件聚焦与记忆/工作台等高优先级意图。 */
+function dispatchPriorityIntent(
   ctx: MockAssistantTurnContext,
   session: MockAssistantSessionState,
   params: AssistantSendMessageParams,
   trimmedMessage: string,
-): MockAssistantOutcome {
+): MockAssistantOutcome | null {
   const explicitIds = params.confirmLockedIds;
   if (explicitIds !== undefined && explicitIds.length > 0) {
     return executeMockConfirmedLocked(ctx, session.pendingConfirmation, explicitIds);
@@ -232,6 +236,26 @@ function dispatchAssistantIntent(
       const isMoveResize = matchesAny(trimmedMessage, MOCK_ASSISTANT_MOVE_RESIZE_KEYWORDS);
       return executeMockSingleWidgetIntent(ctx, focused, trimmedMessage, isMoveResize);
     }
+  }
+  if (matchesAny(trimmedMessage, MOCK_ASSISTANT_PREFERENCE_KEYWORDS)) {
+    return executeMockPreferenceIntent(ctx, trimmedMessage);
+  }
+  if (matchesAny(trimmedMessage, MOCK_ASSISTANT_WORKSPACE_KEYWORDS)) {
+    return executeMockWorkbenchIntent(ctx, trimmedMessage);
+  }
+  return null;
+}
+
+/** 按意图优先级路由当前消息至对应确定性工具链执行器。 */
+function dispatchAssistantIntent(
+  ctx: MockAssistantTurnContext,
+  session: MockAssistantSessionState,
+  params: AssistantSendMessageParams,
+  trimmedMessage: string,
+): MockAssistantOutcome {
+  const priorityOutcome = dispatchPriorityIntent(ctx, session, params, trimmedMessage);
+  if (priorityOutcome !== null) {
+    return priorityOutcome;
   }
   const isExplicitCreate = matchesAny(trimmedMessage, MOCK_ASSISTANT_CREATE_KEYWORDS);
   if (!isExplicitCreate && matchesAny(trimmedMessage, MOCK_ASSISTANT_INSPECT_KEYWORDS)) {
@@ -367,7 +391,7 @@ export function createMockAssistantController(
     ctx.emitProgress("thinking", null, null, MOCK_ASSISTANT_MESSAGES.THINKING);
     const outcome = dispatchAssistantIntent(ctx, session, params, trimmed);
     ctx.emitProgress("ready", null, null, outcome.reply);
-    return {
+    const result: AssistantSendMessageResult = {
       sessionId: params.sessionId,
       turnId,
       reply: outcome.reply,
@@ -377,6 +401,10 @@ export function createMockAssistantController(
       pendingConfirmation: outcome.pendingConfirmation,
       snapshot: structuredClone(snapshot),
     };
+    if (outcome.suggestions !== undefined && outcome.suggestions.length > 0) {
+      result.suggestions = outcome.suggestions;
+    }
+    return result;
   };
 
   const undoTurn = (params: AssistantUndoTurnParams): AssistantUndoTurnResult => {

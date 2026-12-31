@@ -218,9 +218,14 @@ public struct AntigravityCLIProvider: LLMProvider {
         return output
     }
 
-    /// 为全部交互式桌面生成、审校与对话编排任务统一选用低延迟推理力度档位。
-    private func effortLevel(for _: LLMTaskKind) -> String {
-        LLMConstants.agyEffortLow
+    /// 按任务类型选择中等创造推理力度或低延迟确定性推理力度档位。
+    private func effortLevel(for taskKind: LLMTaskKind) -> String {
+        switch taskKind {
+        case .widgetSandboxCodeGen, .rustPluginCodeGen, .agentStep:
+            LLMConstants.agyEffortMedium
+        case .contextSummarize, .layoutPlan, .widgetSchemaGen, .visualReview, .wallpaperImageGen:
+            LLMConstants.agyEffortLow
+        }
     }
 
     /// 从非零退出时的标准输出 JSON 封包中提取可选 error 字段文本。

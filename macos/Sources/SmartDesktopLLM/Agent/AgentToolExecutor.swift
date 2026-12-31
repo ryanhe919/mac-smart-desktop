@@ -1,39 +1,43 @@
-// 负责分发十三个正交原子工具、维护轮次检查点触发状态并强制执行锁定守卫与反绕过复锁。
+// 负责分发十五个正交原子工具、维护轮次检查点触发状态并强制执行锁定守卫与反绕过复锁。
 import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 保存单轮对话工具执行期间共享的锁定守卫、检查点标记与本轮单组件特写截图上下文。
+/// 保存单轮对话工具执行期间共享的锁定守卫、工作态、检查点标记与本轮单组件特写截图上下文。
 public struct AgentTurnExecutionContext: Sendable {
     public let sessionId: String
     public let turnId: String
     public let userMessage: String
     public let lockedGuard: LockedWidgetGuard
+    public let workContextDescription: String?
     public var hasSavedCheckpoint: Bool
     public var lastCapturedWidgetImage: (widgetId: String, image: LLMImageAttachment)?
 
-    /// 使用会话轮次标识、用户原文与锁定守卫初始化单轮工具执行上下文。
+    /// 使用会话轮次标识、用户原文、锁定守卫与可选工作态描述初始化单轮工具执行上下文。
     public init(
         sessionId: String,
         turnId: String,
         userMessage: String,
-        lockedGuard: LockedWidgetGuard
+        lockedGuard: LockedWidgetGuard,
+        workContextDescription: String? = nil
     ) {
         self.sessionId = sessionId
         self.turnId = turnId
         self.userMessage = userMessage
         self.lockedGuard = lockedGuard
+        self.workContextDescription = workContextDescription
         hasSavedCheckpoint = false
         lastCapturedWidgetImage = nil
     }
 }
 
-/// 协调执行十三个正交原子工具并统一封装摘要、模型观测、快照变更与锁定挂起状态。
+/// 协调执行十五个正交原子工具并统一封装摘要、模型观测、快照变更与锁定挂起状态。
 public final class AgentToolExecutor: Sendable {
     let store: any SnapshotStoring
     let gateway: LLMGateway
     let sessionStore: AgentSessionStore
     let visualVerifier: (any VisualVerifying)?
+    let critiqueService: VisualCritiqueService
     let promptBuilder: PromptTemplateBuilder
     let auditor: SandboxCodeAuditor
     let layoutSolver: LayoutSolver
@@ -41,11 +45,12 @@ public final class AgentToolExecutor: Sendable {
     let layoutDesignService: AILayoutDesignService
     let wallpaperManager: (any WallpaperManaging)?
     let rustPluginGenerationService: RustPluginGenerationService?
+    let diagnosticsRecorder: DiagnosticsRecorder?
     let redactor: PrivacyRedactor
     let clock: any ClockProtocol
     let logger = AppLogger.logger(for: .llm)
 
-    /// 使用权威存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器与 Rust 插件生成服务初始化工具执行器。
+    /// 使用权威存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器、Rust 插件服务与诊断记录器初始化工具执行器。
     public init(
         store: any SnapshotStoring,
         gateway: LLMGateway,
@@ -59,24 +64,28 @@ public final class AgentToolExecutor: Sendable {
         redactor: PrivacyRedactor = PrivacyRedactor(),
         clock: any ClockProtocol = SystemClock(),
         wallpaperManager: (any WallpaperManaging)? = nil,
-        rustPluginGenerationService: RustPluginGenerationService? = nil
+        rustPluginGenerationService: RustPluginGenerationService? = nil,
+        diagnosticsRecorder: DiagnosticsRecorder? = nil
     ) {
         self.store = store
         self.gateway = gateway
         self.sessionStore = sessionStore
         self.visualVerifier = visualVerifier
+        let resolvedCritique = VisualCritiqueService(gateway: gateway, visualVerifier: visualVerifier)
+        critiqueService = resolvedCritique
         self.promptBuilder = promptBuilder
         self.auditor = auditor
         self.layoutSolver = layoutSolver
         self.aestheticEvaluator = aestheticEvaluator
         self.wallpaperManager = wallpaperManager
         self.rustPluginGenerationService = rustPluginGenerationService
-        let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: visualVerifier)
+        self.diagnosticsRecorder = diagnosticsRecorder
         self.layoutDesignService = layoutDesignService ?? AILayoutDesignService(
             store: store,
             gateway: gateway,
-            critiqueService: critiqueService,
+            critiqueService: resolvedCritique,
             solver: layoutSolver,
+            diagnosticsRecorder: diagnosticsRecorder,
             redactor: redactor,
             clock: clock,
             wallpaperManager: wallpaperManager
@@ -85,10 +94,11 @@ public final class AgentToolExecutor: Sendable {
         self.clock = clock
     }
 
-    /// 按强类型工具参数分发执行单个原子工具并返回结构化执行结果。
+    /// 按强类型工具参数分发执行单个原子工具并返回结构化执行结果，支持透传工具内部进度。
     public func execute(
         call: AgentPlannedToolCall,
-        context: inout AgentTurnExecutionContext
+        context: inout AgentTurnExecutionContext,
+        onProgress: (@Sendable (String) async -> Void)? = nil
     ) async -> AgentToolExecutionOutput {
         if let readOutput = await executeReadToolIfMatched(call: call, context: &context) {
             return readOutput
@@ -99,7 +109,10 @@ public final class AgentToolExecutor: Sendable {
         if let wallpaperOutput = await executeWallpaperToolIfMatched(call: call, context: &context) {
             return wallpaperOutput
         }
-        return await executeDesignTool(call: call, context: &context)
+        if let memoryOutput = await executeMemoryToolIfMatched(call: call, context: &context) {
+            return memoryOutput
+        }
+        return await executeDesignTool(call: call, context: &context, onProgress: onProgress)
     }
 
     /// 在本轮首次产生纯小组件写变更前保存活跃组件与历史抽屉检查点且绝不记录壁纸路径。
@@ -152,6 +165,12 @@ public final class AgentToolExecutor: Sendable {
         store.currentSnapshot()
     }
 
+    /// 在主线程读取当前持久化缓存的本地用户偏好记忆列表。
+    @MainActor
+    func loadUserMemories() -> [UserMemoryItem] {
+        store.currentUserMemories()
+    }
+
     /// 构造受协议长度约束的工具调用摘要并去重受影响组件标识。
     func makeSummary(
         callId: String,
@@ -172,14 +191,23 @@ public final class AgentToolExecutor: Sendable {
         )
     }
 
-    /// 构造工具执行失败时的标准化结果与熔断错误类别。
+    /// 构造工具执行失败时的标准化结果、可选视觉分、模型观测明细与熔断错误类别。
     func makeFailedOutput(
         call: AgentPlannedToolCall,
         errorKind: String,
         summary: String,
-        affectedWidgetIds: [String] = []
+        affectedWidgetIds: [String] = [],
+        visualScore: Int? = nil,
+        observationDetail: String? = nil
     ) -> AgentToolExecutionOutput {
-        AgentToolExecutionOutput(
+        let detailSuffix = observationDetail.flatMap { text -> String? in
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : " | \(trimmed)"
+        } ?? ""
+        let observation = clampedObservation(
+            "[\(call.callId) \(call.tool.rawValue) FAILED(\(errorKind))] \(summary)\(detailSuffix)"
+        )
+        return AgentToolExecutionOutput(
             summary: makeSummary(
                 callId: call.callId,
                 tool: call.tool,
@@ -187,7 +215,8 @@ public final class AgentToolExecutor: Sendable {
                 summary: summary,
                 affectedWidgetIds: affectedWidgetIds
             ),
-            observationForModel: "[\(call.callId) \(call.tool.rawValue) FAILED(\(errorKind))] \(summary)",
+            observationForModel: observation,
+            visualScore: visualScore,
             errorKind: errorKind
         )
     }

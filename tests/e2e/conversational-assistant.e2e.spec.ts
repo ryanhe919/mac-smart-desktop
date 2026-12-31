@@ -23,10 +23,7 @@ test.describe("Conversational Desktop Assistant E2E", () => {
       await expect(page.getByRole("button", { name: `填充示例需求：${label}` })).toBeVisible();
     }
 
-    await page
-      .getByRole("button", { name: E2E_CONSTANTS.ASSISTANT_CHIP_DESIGN_CLOCK_ARIA })
-      .click();
-    await page.getByRole("button", { name: E2E_CONSTANTS.PROMPT_SUBMIT_ARIA }).click();
+    await submitPromptInBar(page, E2E_CONSTANTS.ASSISTANT_DESIGN_CLOCK_PROMPT);
     await expect(page.locator("[data-widget-id]")).toHaveCount(
       E2E_CONSTANTS.ASSISTANT_AFTER_CLOCK_COUNT,
     );
@@ -135,5 +132,60 @@ test.describe("Conversational Desktop Assistant E2E", () => {
       E2E_CONSTANTS.ASSISTANT_WALLPAPER_INITIAL_TONE,
     );
     await expect(thread).toContainText(E2E_CONSTANTS.ASSISTANT_UNDONE_LABEL);
+  });
+
+  test("handles preference memory without undo, one-tap proposal chips, and interactive sandbox primitives without privilege downgrade", async ({
+    page,
+  }) => {
+    await openLightWarmDesktop(page);
+    await setMockWindowMode(page, "hud");
+
+    await submitPromptInBar(page, E2E_CONSTANTS.ASSISTANT_PREFERENCE_PROMPT);
+    const thread = page.getByLabel(E2E_CONSTANTS.ASSISTANT_THREAD_ARIA, { exact: true });
+    await expect(thread).toBeVisible();
+    const memoryChip = thread.locator(E2E_CONSTANTS.ASSISTANT_MEMORY_CHIP_SELECTOR);
+    await expect(memoryChip).toHaveCount(1);
+    await expect(memoryChip).toContainText(E2E_CONSTANTS.ASSISTANT_MEMORY_CHIP_LABEL);
+    await expect(
+      thread.getByRole("button", { name: E2E_CONSTANTS.ASSISTANT_UNDO_ARIA }),
+    ).toHaveCount(0);
+
+    await submitPromptInBar(page, E2E_CONSTANTS.ASSISTANT_CONSULT_PROMPT);
+    const proposals = thread.locator(E2E_CONSTANTS.ASSISTANT_PROPOSAL_CHIP_SELECTOR);
+    await expect(proposals).toHaveCount(E2E_CONSTANTS.ASSISTANT_EXPECTED_PROPOSAL_COUNT);
+    await expect(page.locator("[data-widget-id]")).toHaveCount(E2E_CONSTANTS.EXPECTED_WIDGET_COUNT);
+    await proposals.first().click();
+
+    await expect(page.locator("[data-widget-id]")).toHaveCount(
+      E2E_CONSTANTS.ASSISTANT_AFTER_CLOCK_COUNT,
+    );
+
+    await submitPromptInBar(page, E2E_CONSTANTS.ASSISTANT_WORKBENCH_CREATE_PROMPT);
+    await expect(page.locator("[data-widget-id]")).toHaveCount(
+      E2E_CONSTANTS.ASSISTANT_AFTER_WORKBENCH_COUNT,
+    );
+
+    await setMockWindowMode(page, "desktop");
+    const sandboxHost = page.locator(E2E_CONSTANTS.ASSISTANT_WORKBENCH_TITLE_SELECTOR).last();
+    await expect(sandboxHost).toBeVisible();
+    const iframe = sandboxHost.locator("iframe");
+    await expect(iframe).toHaveAttribute("sandbox", E2E_CONSTANTS.EXPECTED_SANDBOX_ATTR);
+
+    const frame = sandboxHost.frameLocator("iframe");
+    const clockEl = frame.locator(E2E_CONSTANTS.ASSISTANT_WORKBENCH_CLOCK_ID);
+    const toggleBtn = frame.locator(E2E_CONSTANTS.ASSISTANT_WORKBENCH_TOGGLE_ID);
+    const resetBtn = frame.locator(E2E_CONSTANTS.ASSISTANT_WORKBENCH_RESET_ID);
+    const reviewTab = frame.locator(E2E_CONSTANTS.ASSISTANT_WORKBENCH_REVIEW_TAB);
+
+    await expect(clockEl).toHaveText(E2E_CONSTANTS.ASSISTANT_WORKBENCH_INITIAL_TIME);
+    await expect(toggleBtn).toHaveText(E2E_CONSTANTS.ASSISTANT_WORKBENCH_START_LABEL);
+    await reviewTab.click();
+    await expect(clockEl).toHaveText(E2E_CONSTANTS.ASSISTANT_WORKBENCH_REVIEW_TIME);
+    await expect(reviewTab).toHaveClass(/sd-segmented-btn--active/);
+    await toggleBtn.click();
+    await expect(toggleBtn).toHaveText(E2E_CONSTANTS.ASSISTANT_WORKBENCH_PAUSE_LABEL);
+    await resetBtn.click();
+    await expect(clockEl).toHaveText(E2E_CONSTANTS.ASSISTANT_WORKBENCH_INITIAL_TIME);
+    await expect(toggleBtn).toHaveText(E2E_CONSTANTS.ASSISTANT_WORKBENCH_START_LABEL);
   });
 });

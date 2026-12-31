@@ -12,7 +12,7 @@ import { AssistantThreadPanel } from "./AssistantThreadPanel";
 import { PromptBarSecondarySlot, PromptErrorBanner } from "./PromptBarControls";
 import { type LastDockTrailingSnapshot, PromptBarDockPill } from "./PromptBarDockPill";
 import { resolveAssistantStatusPayload, usePromptStatusVisible } from "./PromptStatusPill";
-import { PROMPT_BAR_CONSTANTS } from "./constants";
+import { PROMPT_BAR_CONSTANTS, type PromptSuggestionItem } from "./constants";
 
 /** Smart Prompt Bar 智能对话与微调输入条组件属性契约。 */
 export interface SmartPromptBarProps {
@@ -25,6 +25,7 @@ export interface SmartPromptBarProps {
   errorMessage: string | null;
   archivedCount: number;
   isDrawerOpen: boolean;
+  suggestions?: readonly PromptSuggestionItem[];
   assistantMessages: readonly AssistantThreadMessage[];
   liveToolProgress: readonly AssistantLiveToolStep[];
   liveThinkingMessage: string | null;
@@ -225,6 +226,9 @@ function MountedThreadSlot({
         onUndoTurn={isExiting ? noop : (turnId) => void props.onUndoTurn(turnId)}
         onResetSession={isExiting ? noop : () => void props.onResetSession()}
         onCollapse={isExiting ? noop : () => props.onSetAssistantExpanded(false)}
+        onSelectProposal={
+          isExiting ? noop : (promptText) => void props.onSendAssistantMessage(promptText)
+        }
       />
     </div>
   );
@@ -259,6 +263,7 @@ function PromptBarUpperSlot(slotProps: PromptBarUpperSlotProps) {
           assistantMessageCount={props.assistantMessages.length}
           isHudMode={props.isHudMode}
           hasTargetWidget={props.targetWidget !== null}
+          {...(props.suggestions === undefined ? {} : { suggestions: props.suggestions })}
           onExpandAssistant={() => props.onSetAssistantExpanded(true)}
           onRetry={onRetry}
           onSelectSuggestion={slotProps.onSelectSuggestion}

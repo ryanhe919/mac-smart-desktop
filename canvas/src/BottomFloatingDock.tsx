@@ -2,9 +2,11 @@
 import type { StateSnapshot, WidgetInstance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
 import { SmartPromptBar } from "@features/prompt-bar/SmartPromptBar";
+import { deriveContextualSuggestions } from "@features/prompt-bar/contextualSuggestions";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import { useAnimatedPresence, useAnimatedSnapshot } from "@layout/useAnimatedPresence";
 import type { DesktopStateHandle } from "@store/useDesktopState";
+import { useMemo } from "react";
 import { MockPreviewBar } from "./MockPreviewBar";
 import { CANVAS_CONSTANTS } from "./constants";
 
@@ -67,6 +69,7 @@ function PromptBarDockSlot({
   isExiting: boolean;
 }) {
   const { snapshot, state } = props;
+  const contextualSuggestions = useMemo(() => deriveContextualSuggestions(snapshot), [snapshot]);
   return (
     <SmartPromptBar
       isHudMode={isHudMode}
@@ -78,6 +81,7 @@ function PromptBarDockSlot({
       errorMessage={state.promptErrorMessage}
       archivedCount={snapshot.archivedWidgets.length}
       isDrawerOpen={state.isDrawerOpen}
+      suggestions={contextualSuggestions}
       assistantMessages={state.assistantMessages}
       liveToolProgress={state.liveToolProgress}
       liveThinkingMessage={state.liveThinkingMessage}

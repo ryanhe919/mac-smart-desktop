@@ -77,6 +77,11 @@ public struct GeneratedWidgetDraft: Codable, Sendable, Equatable {
         guard !title.isEmpty, title.count <= LLMConstants.maxWidgetTitleLength else {
             throw SmartDesktopError.llmInvalidOutput("Widget title must be 1..80 characters")
         }
+        if let pluginTopics = capabilities.pluginSubscriptions {
+            for topic in pluginTopics where !PluginSignalTopicValidator.isValidPluginSignalTopic(topic) {
+                throw SmartDesktopError.llmInvalidOutput("Invalid plugin subscription topic '\(topic)'")
+            }
+        }
         switch renderMode {
         case .schema:
             guard let spec else {
@@ -139,13 +144,22 @@ public struct GeneratedWidgetDraft: Codable, Sendable, Equatable {
         }
     }
 
-    /// 对订阅主题与动作白名单按出现顺序去重以符合 Schema uniqueItems 契约。
+    /// 对内置订阅主题、插件信号主题与动作白名单按出现顺序去重以符合 Schema uniqueItems 契约。
     private static func deduplicatedCapabilities(_ raw: WidgetCapabilities) -> WidgetCapabilities {
         var seenTopics: Set<SignalTopic> = []
         let subscriptions = raw.subscriptions.filter { seenTopics.insert($0).inserted }
+        var seenPluginTopics: Set<String> = []
+        let pluginSubscriptions = raw.pluginSubscriptions?
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seenPluginTopics.insert($0).inserted }
         var seenActions: Set<ActionType> = []
         let actions = raw.actions.filter { seenActions.insert($0).inserted }
-        return WidgetCapabilities(subscriptions: subscriptions, actions: actions, storage: raw.storage)
+        return WidgetCapabilities(
+            subscriptions: subscriptions,
+            pluginSubscriptions: pluginSubscriptions,
+            actions: actions,
+            storage: raw.storage
+        )
     }
 }
 

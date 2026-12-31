@@ -42,6 +42,7 @@ export {
   isAssistantProgressPayload,
   isAssistantProgressPhase,
   isAssistantResetSessionResult,
+  isAssistantSuggestedAction,
   isAssistantToolCallSummary,
   isAssistantToolName,
   isBridgeResponse,

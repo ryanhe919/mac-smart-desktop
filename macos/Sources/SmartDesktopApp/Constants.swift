@@ -182,13 +182,15 @@ public enum AppConstants {
     public static let offscreenSettleTimeoutMs: UInt64 = 1500 // 离屏画布渲染稳定轮询外层 Swift 硬超时毫秒数
     public static let offscreenSettleMaxWaitMs: Int = 800 // 离屏画布 JS 轮询等待组件挂载的最大毫秒数
     public static let offscreenSettlePollIntervalMs: Int = 40 // 离屏画布 JS 轮询检测组件挂载的间隔毫秒数
-    public static let offscreenSettleExtraDelayMs: Int = 120 // 组件挂载后额外等待布局与沙箱落稳的毫秒数
+    public static let offscreenSettleExtraDelayMs: Int = 120 // 组件挂载后额外等待布局落稳的毫秒数
+    public static let offscreenSandboxSettleExtraDelayMs: Int = 360 // 含沙箱组件时额外等待运行期健康探针落稳的毫秒数
     public static let offscreenSnapshotTimeoutMs: UInt64 = 1500 // 离屏 WKWebView 截图捕获硬超时毫秒数
     public static let offscreenTotalBudgetMs: UInt64 = 4800 // 单次离屏可视化验证全流程总耗时硬预算毫秒数
     public static let offscreenArgExpectWidgets: String = "expectWidgets" // 渲染稳定脚本期待组件挂载的参数键名
     public static let offscreenArgMaxWaitMs: String = "maxWaitMs" // 渲染稳定脚本最大轮询等待毫秒数键名
     public static let offscreenArgPollIntervalMs: String = "pollIntervalMs" // 渲染稳定脚本轮询间隔键名
     public static let offscreenArgExtraDelayMs: String = "extraDelayMs" // 渲染稳定脚本额外稳定延迟键名
+    public static let offscreenArgSandboxExtraDelayMs: String = "sandboxExtraDelayMs" // 含沙箱宿主时额外等待健康遥测的参数键名
     public static let offscreenWallpaperDarkGradient: String =
         "radial-gradient(circle at 20% 20%, #1f2e4f 0%, #0e1320 55%, #070a12 100%)" // 暗色外观离屏审校模拟壁纸渐变
     public static let offscreenWallpaperLightGradient: String =
@@ -200,46 +202,19 @@ public enum AppConstants {
             + "document.documentElement.dataset.forceMockSurface='true';"
             + "document.documentElement.dataset.renderSurface='mock';"
             + "document.documentElement.dataset.reducedMotion='true';}" // 离屏审校预置清玻璃表面与静态减弱动效标记并阻断 native 覆写的注入脚本
-    public static let offscreenDOMInspectScript: String = """
-    (function(){const issues=[],vw=window.innerWidth||1280,vh=window.innerHeight||800;
-    const cards=Array.from(document.querySelectorAll('[data-widget-id]')),rects=[];
-    for(const el of cards){const id=el.getAttribute('data-widget-id')||'unknown',r=el.getBoundingClientRect();
-    rects.push({id,r});
-    if(r.left<-2||r.top<-2||r.right>vw+2||r.bottom>vh+2){
-    issues.push({widgetId:id,kind:'out_of_bounds',detail:'Widget extends outside viewport'});}
-    if(r.width<24||r.height<24){
-    issues.push({widgetId:id,kind:'blank_render',detail:'Widget dimensions collapsed'});continue;}
-    const iframe=el.querySelector('iframe');
-    if(iframe){const ir=iframe.getBoundingClientRect();
-    if(ir.width<20||ir.height<20){
-    issues.push({widgetId:id,kind:'blank_render',detail:'Sandbox iframe collapsed'});}
-    try{const doc=iframe.contentDocument;if(doc&&doc.body){
-    const txt=(doc.body.innerText||'').trim(),vis=Boolean(doc.body.querySelector('svg,canvas,img,input,button'));
-    if(!txt&&!vis){issues.push({widgetId:id,kind:'blank_render',detail:'Sandbox rendered empty body'});}
-    if(doc.body.scrollHeight>doc.body.clientHeight+8||doc.body.scrollWidth>doc.body.clientWidth+8){
-    issues.push({widgetId:id,kind:'overflow_clipping',detail:'Sandbox content overflows card'});}}}catch(_e){}
-    }else{const txt=(el.innerText||'').trim(),med=Boolean(el.querySelector('svg,canvas,img,textarea,input'));
-    if(!txt&&!med){issues.push({widgetId:id,kind:'blank_render',detail:'Widget body rendered blank'});}
-    const boxes=Array.from(el.querySelectorAll('.overflow-hidden'));
-    const hit=boxes.some(b=>!b.querySelector('textarea')
-    &&(b.scrollHeight>b.clientHeight+8||b.scrollWidth>b.clientWidth+8));
-    if(hit){issues.push({widgetId:id,kind:'overflow_clipping',detail:'Widget content overflows clipped area'});}}}
-    for(let i=0;i<rects.length;i++){for(let j=i+1;j<rects.length;j++){const a=rects[i].r,b=rects[j].r;
-    const ow=Math.min(a.right,b.right)-Math.max(a.left,b.left),oh=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
-    if(ow>4&&oh>4){issues.push({widgetId:rects[i].id,kind:'dom_overlap',detail:'Overlaps with '+rects[j].id});}}}
-    return JSON.stringify(issues);})()
-    """ // 离屏扫描全部桌面小组件越界、重叠、裁切溢出与空白渲染的 DOM 体检脚本
     public static let offscreenWaitSettleScript: String = """
     return await new Promise(function(resolve){
     var deadline=Date.now()+maxWaitMs,done=false;
     function finish(ok){if(!done){done=true;resolve(ok);}}
     function poll(){
     var count=document.querySelectorAll('[data-widget-id]').length;
-    if(!expectWidgets||count>0){setTimeout(function(){finish(true);},extraDelayMs);return;}
+    if(!expectWidgets||count>0){
+    var delay=document.querySelector('[data-sandbox-host]')?sandboxExtraDelayMs:extraDelayMs;
+    setTimeout(function(){finish(true);},delay);return;}
     if(Date.now()>=deadline){finish(false);return;}
     setTimeout(poll,pollIntervalMs);}
     setTimeout(poll,0);});
-    """ // 轮询等待组件挂载并稳定的异步脚本
+    """ // 轮询等待组件挂载与沙箱健康探针稳定的异步脚本
 }
 
 /// 定义原生 Apple System Settings 双栏窗口、分组卡片、键帽与胶囊尺寸及动效常量。

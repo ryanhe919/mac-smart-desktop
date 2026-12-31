@@ -1,9 +1,9 @@
-// 实现四通道统一结构化 ReAct 对话式桌面 Agent 服务、六步上限、两次熔断与十轮撤销闭环。
+// 实现四通道统一结构化 ReAct 对话式桌面 Agent 服务、八步上限、两次熔断与十轮撤销闭环。
 import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 协调多轮对话会话、十三个原子工具调度、锁定二次确认守卫、实时进度推送与整轮撤销的核心服务。
+/// 协调多轮对话会话、十五个原子工具调度、锁定二次确认守卫、实时进度推送与整轮撤销的核心服务。
 public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
     let store: any SnapshotStoring
     let gateway: LLMGateway
@@ -48,7 +48,8 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             layoutDesignService: layoutDesignService,
             clock: clock,
             wallpaperManager: wallpaperManager,
-            rustPluginGenerationService: rustPluginGenerationService
+            rustPluginGenerationService: rustPluginGenerationService,
+            diagnosticsRecorder: diagnosticsRecorder
         )
         self.promptBuilder = promptBuilder
         self.stepCodec = stepCodec
@@ -145,11 +146,13 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         ) {
             return quickResult
         }
+        let workContext = await workContextProvider()
         let context = AgentTurnExecutionContext(
             sessionId: params.sessionId,
             turnId: turnId,
             userMessage: params.message,
-            lockedGuard: lockedGuard
+            lockedGuard: lockedGuard,
+            workContextDescription: workContext
         )
         return try await runBoundedReActSteps(
             params: params,
@@ -206,6 +209,9 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             state: &state,
             onProgress: onProgress
         )
+        if !decision.suggestions.isEmpty {
+            state.latestSuggestions = decision.suggestions
+        }
         if decision.toolCalls.isEmpty {
             let reply = decision.finalReply ?? LLMConstants.agentFallbackReplyDone
             return await finalizeTurn(
@@ -266,6 +272,7 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         )
         let snapshot = await loadSnapshot()
         let history = await sessionStore.history(for: params.sessionId)
+        let userMemories = await loadUserMemories()
         let autoReplaceWallpaper = await autoReplaceWallpaperEnabled()
         let workContext = await workContextProvider()
         let attachments = state.nextStepAttachments
@@ -280,7 +287,8 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             stepIndex: stepIndex,
             attachments: attachments,
             autoReplaceWallpaper: autoReplaceWallpaper,
-            workContextDescription: workContext
+            workContextDescription: workContext,
+            userMemories: userMemories
         )
         let response = try await gateway.complete(request)
         return try stepCodec.decodeDecision(from: response.content)

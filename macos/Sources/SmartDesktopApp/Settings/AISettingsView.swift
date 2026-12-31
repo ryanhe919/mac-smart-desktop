@@ -14,7 +14,7 @@ struct AISettingsView: View {
         GridItem(.flexible(), spacing: SettingsMetrics.grid.gap),
     ]
 
-    /// 纵向排布 2x2 智能路由、通道健康、订阅 CLI、本地模型与钥匙串云端 API 五大分区。
+    /// 纵向排布 2x2 智能路由、通道健康、订阅 CLI、本地模型、钥匙串云端 API 与本地偏好记忆六大分区。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             routeModeSection
@@ -22,6 +22,7 @@ struct AISettingsView: View {
             cliProvidersSection
             localModelSection
             cloudKeychainSection
+            AIMemoryCardView(viewModel: viewModel)
         }
     }
 

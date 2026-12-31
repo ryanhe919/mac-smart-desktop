@@ -11,6 +11,13 @@ import { isPluginSignalTopic, isRecord, isSafeAction, isSignalTopic } from "@bri
 import { resolveLiquidGlassTokens } from "@design-system/themeTokens";
 import { SANDBOX_CONSTANTS, SANDBOX_MESSAGE_TYPES } from "./constants";
 
+/** 沙箱经认证信道上报的运行期脚本异常、空白渲染与布局溢出健康遥测。 */
+export interface SandboxHealthReport {
+  runtimeError: string | null;
+  isBlank: boolean;
+  isOverflowing: boolean;
+}
+
 /** 供边界消息处理器读取当前组件权威配置与回调的上下文对象。 */
 export interface SandboxBoundaryContext {
   widget: SandboxWidgetInstance;
@@ -20,6 +27,7 @@ export interface SandboxBoundaryContext {
   lastPushedSignals: Record<string, unknown>;
   onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
   onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
+  onReportHealth?: (health: SandboxHealthReport) => void;
 }
 
 /** 向沙箱子窗口投递附带信道令牌的结构化消息。 */
@@ -228,6 +236,22 @@ function handleSandboxAction(
   void ctx.onInvokeAction(ctx.widget.id, data.action);
 }
 
+/** 校验并分发来自沙箱认证信道的运行期错误、空白渲染与溢出健康遥测。 */
+function handleSandboxHealth(data: Record<string, unknown>, ctx: SandboxBoundaryContext): void {
+  const validError = data.runtimeError === null || typeof data.runtimeError === "string";
+  if (!validError || typeof data.isBlank !== "boolean" || typeof data.isOverflowing !== "boolean") {
+    return;
+  }
+  const rawError = typeof data.runtimeError === "string" ? data.runtimeError.trim() : "";
+  const runtimeError =
+    rawError.length > 0 ? rawError.slice(0, SANDBOX_CONSTANTS.HEALTH_MAX_ERROR_LENGTH) : null;
+  ctx.onReportHealth?.({
+    runtimeError,
+    isBlank: data.isBlank,
+    isOverflowing: data.isOverflowing,
+  });
+}
+
 /** 在沙箱唯一信任边界分发已通过来源与令牌校验的入站消息。 */
 export function dispatchSandboxMessage(
   frameWindow: Window,
@@ -250,6 +274,9 @@ export function dispatchSandboxMessage(
       return;
     case SANDBOX_MESSAGE_TYPES.ACTION:
       handleSandboxAction(frameWindow, channelToken, data, ctx);
+      return;
+    case SANDBOX_MESSAGE_TYPES.HEALTH:
+      handleSandboxHealth(data, ctx);
       return;
     default:
       return;

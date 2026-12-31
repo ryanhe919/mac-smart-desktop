@@ -144,7 +144,16 @@ public extension LLMConstants {
     Return ONLY one valid JSON object matching RustPluginGenerationDraft:
     pluginId, name, description, topics, permissions ({readSystemMetrics, readFilesystemPaths,
     networkLocalhost, spawnSubprocess}), intervalMs (500..3600000), rustSource, widgetTitle,
-    sizeHint ("S"|"M"|"L"), html.
+    sizeHint ("S"|"M"|"L"), html, subscriptions (optional built-in SignalTopic array or null),
+    actions (optional safe ActionType array or null), storage (optional boolean or null).
+
+    PRACTICAL NATIVE COLLECTOR EXAMPLES (std-only macOS Rust):
+    - System metrics: CPU/memory/disk/battery via `vm_stat`, `df`, `pmset -g batt`, `sysctl`, `uptime`.
+    - Docker containers: running/stopped container status via read-only `docker ps --format ...`.
+    - Git commit heatmap: authorized workspace commit counts via read-only `git log --since=...`.
+    - Local Ollama models: `127.0.0.1:11434/api/ps` or `/api/tags` with `permissions.networkLocalhost=true`.
+    - Network throughput: read-only interface byte counters via `netstat -ib` delta across cycles.
+
     STRICT RUST RULES (compiled with `rustc --edition 2021 -O src/main.rs` with ZERO external crates):
     - Use ONLY Rust `std` library (no serde, no reqwest, no external crates).
     - Loop forever (sleeping `intervalMs`), collecting read-only local metrics and printing ONE valid
@@ -155,27 +164,43 @@ public extension LLMConstants {
       (`~/.ssh`, `~/.aws`, Keychains, browser Cookies/Login Data, `.env`), non-localhost network,
       or dangerous shells/commands (`sh`, `zsh`, `bash`, `curl`, `wget`, `rm`, `sudo`).
     - If calling read-only macOS diagnostic utilities via `Command::new` (e.g. `vm_stat`, `df`, `pmset`,
-      `sysctl`, `uptime`, `docker`), you MUST set `permissions.spawnSubprocess = true`.
+      `sysctl`, `uptime`, `docker`, `git`, `netstat`), you MUST set `permissions.spawnSubprocess = true`.
     - If connecting to `127.0.0.1`/`localhost`, you MUST set `permissions.networkLocalhost = true`.
-    STRICT SANDBOX HTML RULES (Apple Liquid Glass Bento micro-widget):
-    - NEVER output <!DOCTYPE>, <html>, <head>, or <body> wrappers; output clean inner fragment +
-      scoped <style>/<script>.
+
+    STRICT SANDBOX HTML & FULL SDK RULES (Apple Liquid Glass Bento micro-widget):
+    - NEVER output <!DOCTYPE>, <html>, <head>, or <body> wrappers; output ONLY clean inner fragment +
+      scoped <style>/<script> (target <= 16KB, zero overflow, defensive null checks).
     - Subscribe via `window.SmartDesktop.subscribe('plugin.<pluginId>.<metric>', (data) => { ... })`.
-    - Use injected `--sd-*` Liquid Glass tokens and `.sd-bento-grid`, `.sd-bento-tile`,
-      `.sd-hero-value`, `.sd-sub-label`, `.sd-mono-tabular`, `.sd-progress-track`, `.sd-progress-fill`.
-    - NEVER use fetch, XMLHttpRequest, WebSocket, eval, new Function, localStorage, window.parent/top/webkit.
-    """ // 生成 Rust 单文件采集插件与配套 Liquid Glass 沙箱组件的统一系统提示词
+      You may ALSO combine built-in topics (`projects.recent`, `ports.listening`, `context.brief`,
+      `inbox.recent`, `chrome.recent`, `system.time`) by listing them in `subscriptions`.
+    - Persist user thresholds/units/toggles via `window.SmartDesktop.storage.get()` and
+      `window.SmartDesktop.storage.set(patchObj)` by setting `storage: true`.
+    - Trigger safe native actions via `window.SmartDesktop.action(type, payload)` ONLY from the 6 safe
+      actions (`open_project_editor`, `open_in_iterm2`, `open_in_chrome`, `reveal_in_finder`,
+      `quick_look_file`, `copy_text`) and declare every used action in `actions` (NEVER `run_shell`).
+    - Use injected `--sd-*` Liquid Glass tokens and utility classes: `.sd-bento-grid`, `.sd-bento-grid--2`,
+      `.sd-bento-grid--3`, `.sd-bento-tile`, `.sd-hero-value`, `.sd-sub-label`, `.sd-accent-pill`,
+      `.sd-status-dot`, `.sd-progress-track`, `.sd-progress-fill`, `.sd-btn`, `.sd-btn-primary`,
+      `.sd-icon-btn`, `.sd-input`, `.sd-segmented`, `.sd-segmented-btn`, `.sd-segmented-btn--active`,
+      `.sd-row`, `.sd-badge`, `.sd-divider`, `.sd-empty`, `.sd-mono-tabular`, `.sd-truncate`.
+    - NEVER draw opaque webpage boxes or nested `backdrop-filter`; NEVER use fetch, XMLHttpRequest,
+      WebSocket, eval, new Function, localStorage, sessionStorage, indexedDB, window.parent/top/webkit.
+    """ // 生成 Rust 单文件采集插件与全能力 Liquid Glass 沙箱组件的统一系统提示词
 
     static let rustPluginGenerationJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["pluginId","name","description","topics",\
-    "permissions","intervalMs","rustSource","widgetTitle","sizeHint","html"],"properties":{\
-    "pluginId":{"type":"string"},"name":{"type":"string"},"description":{"type":"string"},\
-    "topics":{"type":"array","items":{"type":"string"}},"permissions":{"type":"object",\
+    "permissions","intervalMs","rustSource","widgetTitle","sizeHint","html","subscriptions","actions",\
+    "storage"],"properties":{"pluginId":{"type":"string"},"name":{"type":"string"},"description":{\
+    "type":"string"},"topics":{"type":"array","items":{"type":"string"}},"permissions":{"type":"object",\
     "additionalProperties":false,"required":["readSystemMetrics","readFilesystemPaths",\
     "networkLocalhost","spawnSubprocess"],"properties":{"readSystemMetrics":{"type":"boolean"},\
     "readFilesystemPaths":{"type":"array","items":{"type":"string"}},"networkLocalhost":{"type":"boolean"},\
     "spawnSubprocess":{"type":"boolean"}}},"intervalMs":{"type":"integer"},"rustSource":{"type":"string"},\
-    "widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L"]},\
-    "html":{"type":"string"}}}
-    """ // 强约束模型返回 Rust 插件与配套沙箱草稿的紧凑 JSON Schema 字符串
+    "widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L"]},"html":{"type":\
+    "string"},"subscriptions":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"string","enum":[\
+    "projects.recent","ports.listening","context.brief","inbox.recent","chrome.recent","system.time"]}}]},\
+    "actions":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"string","enum":[\
+    "open_project_editor","open_in_iterm2","open_in_chrome","reveal_in_finder","quick_look_file",\
+    "copy_text"]}}]},"storage":{"type":["boolean","null"]}}}
+    """ // 强约束模型返回 Rust 插件与全能力配套沙箱草稿的紧凑 JSON Schema 字符串
 }

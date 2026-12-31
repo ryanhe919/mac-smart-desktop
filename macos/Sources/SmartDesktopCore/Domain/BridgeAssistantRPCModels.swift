@@ -22,7 +22,19 @@ public struct AssistantSendMessageParams: Codable, Sendable, Equatable {
     }
 }
 
-/// 封装 assistant.sendMessage 收敛后返回的回复文本、工具摘要、视觉分、锁定确认与最新快照。
+/// 封装助手回复气泡内展示的单条可一键点击发起创造或跟进执行的创意提案。
+public struct AssistantSuggestedAction: Codable, Sendable, Equatable {
+    public let label: String
+    public let prompt: String
+
+    /// 使用胶囊短标签与点击发送的完整指令文本初始化创意跟进提案模型。
+    public init(label: String, prompt: String) {
+        self.label = label
+        self.prompt = prompt
+    }
+}
+
+/// 封装 assistant.sendMessage 收敛后返回的回复文本、工具摘要、视觉分、锁定确认、可选提案与最新快照。
 public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
     public let sessionId: String
     public let turnId: String
@@ -31,9 +43,10 @@ public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
     public let canUndo: Bool
     public let visualScore: Int?
     public let pendingConfirmation: AssistantLockedConfirmation?
+    public let suggestions: [AssistantSuggestedAction]?
     public let snapshot: StateSnapshot
 
-    /// 使用会话轮次、回复文案、工具执行列表、撤销标志、视觉分、待确认锁定项与快照初始化结果。
+    /// 使用会话轮次、回复文案、工具执行列表、撤销标志、视觉分、待确认锁定项、可选提案与快照初始化结果。
     public init(
         sessionId: String,
         turnId: String,
@@ -42,6 +55,7 @@ public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
         canUndo: Bool,
         visualScore: Int?,
         pendingConfirmation: AssistantLockedConfirmation?,
+        suggestions: [AssistantSuggestedAction]? = nil,
         snapshot: StateSnapshot
     ) {
         self.sessionId = sessionId
@@ -51,10 +65,11 @@ public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
         self.canUndo = canUndo
         self.visualScore = visualScore
         self.pendingConfirmation = pendingConfirmation
+        self.suggestions = (suggestions?.isEmpty == false) ? suggestions : nil
         self.snapshot = snapshot
     }
 
-    /// 将对话响应编码为显式保留 visualScore 与 pendingConfirmation 可空键的 JSON 对象。
+    /// 将对话响应编码为显式保留必填可空键并按需省略空提案数组的严格契约 JSON 对象。
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(sessionId, forKey: .sessionId)
@@ -64,6 +79,9 @@ public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
         try container.encode(canUndo, forKey: .canUndo)
         try container.encode(visualScore, forKey: .visualScore)
         try container.encode(pendingConfirmation, forKey: .pendingConfirmation)
+        if let suggestions, !suggestions.isEmpty {
+            try container.encodeIfPresent(suggestions, forKey: .suggestions)
+        }
         try container.encode(snapshot, forKey: .snapshot)
     }
 }

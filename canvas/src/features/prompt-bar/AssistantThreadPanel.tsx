@@ -9,6 +9,7 @@ import type {
   LockedConfirmationResolution,
 } from "@store/assistantState";
 import { type RefObject, useEffect, useRef } from "react";
+import { AssistantProposalChips } from "./AssistantProposalChips";
 import { AssistantToolChips } from "./AssistantToolChips";
 import { ASSISTANT_THREAD_CONSTANTS, PROMPT_BAR_CONSTANTS } from "./constants";
 
@@ -26,6 +27,7 @@ export interface AssistantThreadPanelProps {
   onUndoTurn: (turnId: string) => void;
   onResetSession: () => void;
   onCollapse: () => void;
+  onSelectProposal?: (prompt: string) => void;
 }
 
 /** 悬浮对话流顶栏组件属性契约。 */
@@ -240,9 +242,10 @@ interface AssistantMessageBubbleProps {
   onConfirmLocked: (turnId: string) => void;
   onKeepLocked: (turnId: string) => void;
   onUndoTurn: (turnId: string) => void;
+  onSelectProposal?: (prompt: string) => void;
 }
 
-/** 渲染单条用户或助手消息气泡及其工具步骤、确认卡与操作栏。 */
+/** 渲染单条用户或助手消息气泡及其工具步骤、创意提案胶囊、确认卡与操作栏。 */
 function AssistantMessageBubble(props: AssistantMessageBubbleProps) {
   const { message, isBusy, isExiting } = props;
   if (message.role === "user") {
@@ -260,6 +263,16 @@ function AssistantMessageBubble(props: AssistantMessageBubbleProps) {
         <AssistantToolChips steps={message.toolCalls} />
       ) : null}
       <p className="sd-assistant-msg-body">{message.content}</p>
+      {message.suggestions !== undefined && message.suggestions.length > 0 ? (
+        <AssistantProposalChips
+          suggestions={message.suggestions}
+          isBusy={isBusy}
+          isExiting={isExiting}
+          {...(props.onSelectProposal === undefined
+            ? {}
+            : { onSelectProposal: props.onSelectProposal })}
+        />
+      ) : null}
       {confirmation !== null ? (
         <LockedConfirmationCard
           confirmation={confirmation}
@@ -378,6 +391,9 @@ export function AssistantThreadPanel(props: AssistantThreadPanelProps) {
             onConfirmLocked={props.onConfirmLocked}
             onKeepLocked={props.onKeepLocked}
             onUndoTurn={props.onUndoTurn}
+            {...(props.onSelectProposal === undefined
+              ? {}
+              : { onSelectProposal: props.onSelectProposal })}
           />
         ))}
         {isBusy ? (

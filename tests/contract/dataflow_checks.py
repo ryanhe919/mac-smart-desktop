@@ -8,6 +8,11 @@ from pathlib import Path
 import re
 from typing import Any
 
+from assistant_checks import (
+    build_assistant_negative_cases,
+    check_assistant_suggestions_schema_structure,
+    validate_assistant_positive_cases,
+)
 import constants
 from plugin_checks import (
     build_plugin_negative_cases,
@@ -112,94 +117,6 @@ def build_canvas_command_negative_cases(
     ]
 
 
-# 构造对话助手契约的六组安全负例校验清单。
-def build_assistant_negative_cases(
-    registry: SchemaRegistry,
-    repo_root: Path,
-    fixture: dict[str, Any],
-) -> list[tuple[str, dict[str, Any], Path, dict[str, Any]]]:
-    methods_path = repo_root / constants.METHODS_SCHEMA
-    events_path = repo_root / constants.EVENTS_SCHEMA
-    methods_defs = registry.load(methods_path)[constants.DEFS_KEY]
-    events_defs = registry.load(events_path)[constants.DEFS_KEY]
-    return [
-        (
-            "AssistantToolCallSummary 注入非法工具 run_shell",
-            methods_defs[constants.DEF_ASSISTANT_TOOL_CALL_SUMMARY],
-            methods_path,
-            {
-                "callId": constants.NEGATIVE_ASSISTANT_CALL_ID,
-                "tool": constants.NEGATIVE_FORBIDDEN_TOOL_NAME,
-                "status": "completed",
-                "summary": "should fail",
-                "affectedWidgetIds": [],
-            },
-        ),
-        (
-            "AssistantSendMessageResult 携带越界 visualScore=101",
-            methods_defs[constants.DEF_ASSISTANT_SEND_MESSAGE_RESULT],
-            methods_path,
-            {
-                "sessionId": constants.NEGATIVE_ASSISTANT_SESSION_ID,
-                "turnId": constants.NEGATIVE_ASSISTANT_TURN_ID,
-                "reply": constants.NEGATIVE_ASSISTANT_REPLY,
-                "toolCalls": [],
-                "canUndo": False,
-                "visualScore": constants.NEGATIVE_OVER_MAX_VISUAL_SCORE,
-                "pendingConfirmation": None,
-                "snapshot": fixture,
-            },
-        ),
-        (
-            "AssistantSendMessageParams 携带空 confirmLockedIds",
-            methods_defs[constants.DEF_ASSISTANT_SEND_MESSAGE_PARAMS],
-            methods_path,
-            {
-                "sessionId": constants.NEGATIVE_ASSISTANT_SESSION_ID,
-                "message": constants.NEGATIVE_ASSISTANT_MESSAGE,
-                "confirmLockedIds": [],
-            },
-        ),
-        (
-            "AssistantSendMessageParams 携带重复 confirmLockedIds",
-            methods_defs[constants.DEF_ASSISTANT_SEND_MESSAGE_PARAMS],
-            methods_path,
-            {
-                "sessionId": constants.NEGATIVE_ASSISTANT_SESSION_ID,
-                "message": constants.NEGATIVE_ASSISTANT_MESSAGE,
-                "confirmLockedIds": [
-                    constants.NEGATIVE_LOCKED_WIDGET_ID,
-                    constants.NEGATIVE_LOCKED_WIDGET_ID,
-                ],
-            },
-        ),
-        (
-            "AssistantProgressPayload 携带越界 stepIndex=99",
-            events_defs[constants.DEF_ASSISTANT_PROGRESS_PAYLOAD],
-            events_path,
-            {
-                "sessionId": constants.NEGATIVE_ASSISTANT_SESSION_ID,
-                "turnId": constants.NEGATIVE_ASSISTANT_TURN_ID,
-                "phase": "thinking",
-                "stepIndex": constants.NEGATIVE_OVER_MAX_STEP_INDEX,
-                "tool": None,
-                "callId": None,
-                "message": constants.NEGATIVE_ASSISTANT_MESSAGE,
-                "errorCode": None,
-            },
-        ),
-        (
-            "AssistantResetSessionResult 携带 cleared=false",
-            methods_defs[constants.DEF_ASSISTANT_RESET_SESSION_RESULT],
-            methods_path,
-            {
-                "sessionId": constants.NEGATIVE_ASSISTANT_SESSION_ID,
-                "cleared": False,
-            },
-        ),
-    ]
-
-
 # 通过构造负例验证互斥规则、未声明字段拦截与危险动作拦截切实生效。
 def validate_negative_contracts(registry: SchemaRegistry, repo_root: Path) -> list[str]:
     errors: list[str] = []
@@ -230,6 +147,7 @@ def validate_negative_contracts(registry: SchemaRegistry, repo_root: Path) -> li
     cases.extend(build_canvas_command_negative_cases(registry, repo_root))
     cases.extend(build_plugin_negative_cases(registry, repo_root, fixture))
     errors.extend(validate_plugin_positive_cases(registry, repo_root, fixture))
+    errors.extend(validate_assistant_positive_cases(registry, repo_root, fixture))
     for label, schema, base_path, payload in cases:
         if not validate_instance(registry, schema, base_path, payload, label):
             errors.append(f"负例校验失效（本应拒绝却通过）: {label}")
@@ -340,9 +258,10 @@ def check_assistant_contract_refs(methods_defs: dict[str, Any], events_defs: dic
     raw_tools = events_defs[constants.DEF_ASSISTANT_TOOL_NAME]["enum"]
     tool_set = set(raw_tools)
     if len(raw_tools) != len(tool_set) or tool_set != constants.EXPECTED_ASSISTANT_TOOLS:
-        errors.append(f"AssistantToolName 枚举集合与预期 14 工具不一致: {tool_set ^ constants.EXPECTED_ASSISTANT_TOOLS}")
+        errors.append(f"AssistantToolName 枚举集合与预期 15 工具不一致: {tool_set ^ constants.EXPECTED_ASSISTANT_TOOLS}")
     if tool_set & constants.FORBIDDEN_SHELL_ACTIONS:
         errors.append(f"AssistantToolName 违规包含 Shell 动作: {tool_set & constants.FORBIDDEN_SHELL_ACTIONS}")
+    errors.extend(check_assistant_suggestions_schema_structure(methods_defs))
     ref_checks = [
         (methods_defs[constants.DEF_ASSISTANT_TOOL_CALL_SUMMARY]["properties"]["tool"].get(constants.REF_KEY), constants.EXPECTED_ASSISTANT_TOOL_REF, "AssistantToolCallSummary.tool"),
         (events_defs[constants.DEF_ASSISTANT_PROGRESS_PAYLOAD]["properties"]["errorCode"]["oneOf"][0].get(constants.REF_KEY), constants.EXPECTED_ERROR_CODE_REF, "AssistantProgressPayload.errorCode"),

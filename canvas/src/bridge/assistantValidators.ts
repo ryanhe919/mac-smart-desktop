@@ -2,6 +2,7 @@
 import {
   ASSISTANT_LOCKED_OPERATIONS,
   ASSISTANT_PROGRESS_PHASES,
+  ASSISTANT_SUGGESTED_ACTION_KEYS,
   ASSISTANT_TOOL_CALL_STATUSES,
   ASSISTANT_TOOL_NAMES,
   BRIDGE_CONSTANTS,
@@ -13,6 +14,7 @@ import type {
   AssistantProgressPhase,
   AssistantResetSessionResult,
   AssistantSendMessageResult,
+  AssistantSuggestedAction,
   AssistantToolCallSummary,
   AssistantToolName,
   AssistantUndoTurnResult,
@@ -70,7 +72,7 @@ function isBoundedStringArray(
   return true;
 }
 
-/** 校验任意值是否为合法的 14 项桌面助手原子工具名称。 */
+/** 校验任意值是否为合法的 15 项桌面助手原子工具名称。 */
 export function isAssistantToolName(value: unknown): value is AssistantToolName {
   return isOneOf(value, ASSISTANT_TOOL_NAMES);
 }
@@ -137,6 +139,40 @@ export function isAssistantLockedConfirmation(
   );
 }
 
+/** 校验任意值是否为不含多余字段的合法一键创意提案条目。 */
+export function isAssistantSuggestedAction(value: unknown): value is AssistantSuggestedAction {
+  if (!isPlainObject(value)) {
+    return false;
+  }
+  const keys = Object.keys(value);
+  if (keys.length !== ASSISTANT_SUGGESTED_ACTION_KEYS.length) {
+    return false;
+  }
+  if (
+    !ASSISTANT_SUGGESTED_ACTION_KEYS.every((key) =>
+      Object.prototype.hasOwnProperty.call(value, key),
+    )
+  ) {
+    return false;
+  }
+  return (
+    isBoundedString(value.label, BRIDGE_CONSTANTS.MAX_SUGGESTION_LABEL_LENGTH) &&
+    isBoundedString(value.prompt, BRIDGE_CONSTANTS.MAX_SUGGESTION_PROMPT_LENGTH)
+  );
+}
+
+/** 校验可选的一键创意提案数组是否满足最大条数与条目结构契约。 */
+function isValidAssistantSuggestions(value: unknown): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  return (
+    Array.isArray(value) &&
+    value.length <= BRIDGE_CONSTANTS.MAX_ASSISTANT_SUGGESTIONS &&
+    value.every(isAssistantSuggestedAction)
+  );
+}
+
 /** 校验任意值是否为合法的 assistant.sendMessage 响应结果载荷。 */
 export function isAssistantSendMessageResult(
   value: unknown,
@@ -162,6 +198,7 @@ export function isAssistantSendMessageResult(
     typeof value.canUndo === "boolean" &&
     validScore &&
     validConfirm &&
+    isValidAssistantSuggestions(value.suggestions) &&
     isSnapshot(value.snapshot)
   );
 }

@@ -5,7 +5,7 @@ import Foundation
 extension CoreTestConstants {
     static let expectedRPCMethodCount: Int = 20 // 跨端契约升级后全部 RPC 方法总数
     static let expectedEventTopicCount: Int = 9 // 跨端契约升级后全部事件主题总数
-    static let expectedAssistantToolCount: Int = 14 // 对话助手正交原子工具枚举总数
+    static let expectedAssistantToolCount: Int = 15 // 对话助手正交原子工具枚举总数
     static let expectedAssistantPhaseCount: Int = 7 // 对话助手实时进度阶段枚举总数
     static let expectedAssistantStatusCount: Int = 3 // 对话助手工具调用状态枚举总数
     static let expectedLockedOperationCount: Int = 4 // 锁定二次确认受保护写操作枚举总数
@@ -26,4 +26,8 @@ extension CoreTestConstants {
     static let checkpointUpdatedAtMs: Int64 = 1_798_700_000_000 // 检查点恢复目标毫秒时间戳
     static let checkpointNewWidgetId: String = "w-gen-after-checkpoint" // 检查点之后新建且回滚应清除的组件标识
     static let checkpointNewWidgetTitle: String = "临时新建组件" // 检查点之后新建组件的测试标题
+    static let suggestionFirstLabel: String = "添加番茄钟" // 创意提案往返测试第一项胶囊短标题
+    static let suggestionFirstPrompt: String = "帮我做一个极简番茄钟交互组件" // 创意提案往返测试第一项完整指令
+    static let suggestionSecondLabel: String = "补齐端口监视" // 创意提案往返测试第二项胶囊短标题
+    static let suggestionSecondPrompt: String = "创建一个本地开发端口与健康状态卡片" // 创意提案往返测试第二项完整指令
 }

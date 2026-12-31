@@ -8,12 +8,18 @@ struct OllamaChatMessage: Encodable {
     let images: [String]?
 }
 
+/// 编码 Ollama /api/chat 模型采样温度选项。
+struct OllamaChatOptions: Encodable {
+    let temperature: Double
+}
+
 /// 编码 Ollama /api/chat 非流式结构化请求体。
 struct OllamaChatRequest: Encodable {
     let model: String
     let messages: [OllamaChatMessage]
     let stream: Bool
     let format: String?
+    let options: OllamaChatOptions
 }
 
 /// 解码 Ollama /api/chat 返回的消息内容负载。

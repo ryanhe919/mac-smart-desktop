@@ -27,6 +27,11 @@ import {
 import { restoreMockWidget } from "./mockWidgetOps";
 import type { ThemeState, WidgetInstance } from "./types";
 
+export {
+  executeMockPreferenceIntent,
+  executeMockWorkbenchIntent,
+} from "./mockAssistantCreativeScenarios";
+
 /** 执行只读桌面检查与排版美学诊断，严格零改动桌面与零撤销记录。 */
 export function executeMockInspectIntent(ctx: MockAssistantTurnContext): MockAssistantOutcome {
   const listId = ctx.beginTool("list_widgets", MOCK_ASSISTANT_MESSAGES.LISTING_WIDGETS);

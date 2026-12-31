@@ -120,49 +120,58 @@ struct AILayoutArchiveAndBudgetTests {
         #expect(keepOutcome.rounds == 2)
     }
 
-    /// 验证单组件视觉审校遵守 70s 软预算熔断并在低于 120s 硬上限命中 P0 DOM 裁切时继续精修。
+    /// 验证单组件视觉审校遵守 120s 条件软预算收口、遇 P0 裁切继续精修与 240s 硬上限拒收契约。
     @Test
     @MainActor
     func singleWidgetVisualReviewEnforcesElapsedBudgetAndRefinesOnP0DOMClipping() async throws {
         let png = Data(LLMTestConstants.samplePNGBytes)
 
-        let skipRun = try await runTimedWidgetGeneration(
+        let softConvergeRun = try await runClockedWidgetGeneration(
             requestId: LLMTestConstants.widgetBudgetSkipRequestId,
+            advanceSeconds: LLMTestConstants.softBudgetAdvanceSeconds,
+            visionOutputs: [.success(LLMTestConstants.visionScore78JSON)],
             verifier: ScriptedVisualVerifier(results: [
                 VisualCaptureResult(pngData: png, domIssues: [], captureLatencyMs: 10),
             ])
         )
-        #expect(skipRun.verifierCalls == 1)
-        #expect(skipRun.rounds == 1)
+        #expect(softConvergeRun.verifierCalls == 1)
+        #expect(softConvergeRun.rounds == 1)
 
-        let p0Verifier = ScriptedVisualVerifier { snapshot, callIndex in
-            guard callIndex == 0, let targetId = snapshot.widgets.last?.id else {
-                return VisualCaptureResult(pngData: png, domIssues: [], captureLatencyMs: 10)
-            }
-            let clipping = DOMVisualIssue(
-                widgetId: targetId,
-                kind: .overflowClipping,
-                detail: "Sandbox content overflows card"
-            )
-            return VisualCaptureResult(pngData: png, domIssues: [clipping], captureLatencyMs: 10)
-        }
-        let keepRun = try await runTimedWidgetGeneration(
+        let p0ContinueRun = try await runClockedWidgetGeneration(
             requestId: LLMTestConstants.widgetBudgetP0RequestId,
-            verifier: p0Verifier
+            advanceSeconds: LLMTestConstants.softBudgetAdvanceSeconds,
+            visionOutputs: [
+                .success(LLMTestConstants.visionLowJSON),
+                .success(LLMTestConstants.visionHighJSON),
+            ],
+            verifier: makeOverflowFirstRoundVerifier(png: png)
         )
-        #expect(keepRun.verifierCalls == 2)
-        #expect(keepRun.rounds == 2)
+        #expect(p0ContinueRun.verifierCalls == 2)
+        #expect(p0ContinueRun.rounds == 2)
+
+        let hardBudgetRun = try await runClockedWidgetGenerationExpectingReject(
+            requestId: LLMTestConstants.budgetP0KeepRequestId,
+            advanceSeconds: LLMTestConstants.hardBudgetAdvanceSeconds,
+            verifier: makeOverflowFirstRoundVerifier(png: png)
+        )
+        #expect(hardBudgetRun.verifierCalls == 1)
+        #expect(hardBudgetRun.rounds == 1)
+        #expect(hardBudgetRun.errorCode == .llmInvalidOutput)
+        #expect(hardBudgetRun.activeCountUnchanged)
     }
 
-    /// 验证 AntigravityCLIProvider 对全部任务类型统一传递 low 低延迟推理力度档位。
+    /// 验证 AntigravityCLIProvider 对高创意任务传 medium、对轻量确定性任务传 low 推理力度档位。
     @Test
-    func antigravityCLIProviderSelectsLowEffortForAllTaskKinds() async throws {
-        let taskKinds: [LLMTaskKind] = [
-            .visualReview,
-            .widgetSchemaGen,
-            .layoutPlan,
-            .contextSummarize,
-            .widgetSandboxCodeGen,
+    func antigravityCLIProviderSelectsTieredEffortByTaskKind() async throws {
+        let taskCases: [(kind: LLMTaskKind, expectedEffort: String)] = [
+            (.visualReview, LLMConstants.agyEffortLow),
+            (.widgetSchemaGen, LLMConstants.agyEffortLow),
+            (.layoutPlan, LLMConstants.agyEffortLow),
+            (.contextSummarize, LLMConstants.agyEffortLow),
+            (.wallpaperImageGen, LLMConstants.agyEffortLow),
+            (.widgetSandboxCodeGen, LLMConstants.agyEffortMedium),
+            (.rustPluginCodeGen, LLMConstants.agyEffortMedium),
+            (.agentStep, LLMConstants.agyEffortMedium),
         ]
 
         let runner = MultimodalProcessRunner { _, _ in
@@ -173,9 +182,9 @@ struct AILayoutArchiveAndBudgetTests {
         }
         let provider = AntigravityCLIProvider(processRunner: runner, binaryLocator: locator)
 
-        for taskKind in taskKinds {
+        for entry in taskCases {
             let request = LLMRequest(
-                taskKind: taskKind,
+                taskKind: entry.kind,
                 systemPrompt: LLMTestConstants.sampleSystemPrompt,
                 userPrompt: LLMTestConstants.sampleUserPrompt,
                 jsonSchema: LLMTestConstants.sampleJSONSchema,
@@ -185,7 +194,7 @@ struct AILayoutArchiveAndBudgetTests {
             let call = try #require(runner.calls().last)
             let effortIndex = try #require(call.arguments.firstIndex(of: LLMConstants.agyFlagEffort))
             #expect(call.arguments.indices.contains(effortIndex + 1))
-            #expect(call.arguments[effortIndex + 1] == LLMConstants.agyEffortLow)
+            #expect(call.arguments[effortIndex + 1] == entry.expectedEffort)
         }
     }
 
@@ -236,13 +245,56 @@ struct AILayoutArchiveAndBudgetTests {
         return (layoutCalls, rounds)
     }
 
-    /// 在步进超时时钟下运行单组件新建视觉审校并返回离屏验证次数与记录轮次。
+    /// 在可控推进时钟下运行单组件新建视觉审校并返回离屏验证次数与记录轮次。
     @MainActor
-    private func runTimedWidgetGeneration(
+    private func runClockedWidgetGeneration(
         requestId: String,
+        advanceSeconds: TimeInterval,
+        visionOutputs: [Result<String, SmartDesktopError>],
         verifier: ScriptedVisualVerifier
     ) async throws -> (verifierCalls: Int, rounds: Int) {
         let stateService = try makeStateService()
+        let diagnostics = DiagnosticsRecorder()
+        let provider = TaskScriptedProvider(
+            id: LLMConstants.providerIdAntigravity,
+            queues: [
+                .widgetSandboxCodeGen: [
+                    .success(LLMTestConstants.validSandboxDraftJSON),
+                    .success(LLMTestConstants.refinedSafeSandboxDraftJSON),
+                ],
+                .visualReview: visionOutputs,
+            ]
+        )
+        let clock = MutableTestClock(initialSeconds: LLMTestConstants.fixedStartEpochSeconds)
+        let generation = WidgetGenerationService(
+            store: stateService,
+            gateway: makeCLIOnlyGateway(primary: provider),
+            clock: clock,
+            visualVerifier: verifier,
+            diagnosticsRecorder: diagnostics
+        )
+        _ = try await generation.handlePrompt(
+            requestId: requestId,
+            params: WidgetSubmitPromptParams(prompt: LLMTestConstants.countdownCreatePrompt),
+            onStatus: { status in
+                if status.message == LLMConstants.widgetStatusVisualVerifying {
+                    clock.advance(by: advanceSeconds)
+                }
+            }
+        )
+        let rounds = try #require(diagnostics.snapshot().visualReviews.last?.rounds)
+        return (verifier.callCount(), rounds)
+    }
+
+    /// 在触及 240s 硬上限且首轮命中 P0 裁切时验证单组件严禁落盘并抛出 llmInvalidOutput。
+    @MainActor
+    private func runClockedWidgetGenerationExpectingReject(
+        requestId: String,
+        advanceSeconds: TimeInterval,
+        verifier: ScriptedVisualVerifier
+    ) async throws -> (verifierCalls: Int, rounds: Int, errorCode: BridgeErrorCode?, activeCountUnchanged: Bool) {
+        let stateService = try makeStateService()
+        let initialCount = stateService.currentSnapshot().widgets.count
         let diagnostics = DiagnosticsRecorder()
         let provider = TaskScriptedProvider(
             id: LLMConstants.providerIdAntigravity,
@@ -257,10 +309,7 @@ struct AILayoutArchiveAndBudgetTests {
                 ],
             ]
         )
-        let clock = IncrementingTestClock(
-            startSeconds: LLMTestConstants.fixedStartEpochSeconds,
-            stepSeconds: LLMTestConstants.budgetClockStepSeconds
-        )
+        let clock = MutableTestClock(initialSeconds: LLMTestConstants.fixedStartEpochSeconds)
         let generation = WidgetGenerationService(
             store: stateService,
             gateway: makeCLIOnlyGateway(primary: provider),
@@ -268,13 +317,42 @@ struct AILayoutArchiveAndBudgetTests {
             visualVerifier: verifier,
             diagnosticsRecorder: diagnostics
         )
-        _ = try await generation.handlePrompt(
-            requestId: requestId,
-            params: WidgetSubmitPromptParams(prompt: LLMTestConstants.countdownCreatePrompt),
-            onStatus: { _ in }
-        )
+        var errorCode: BridgeErrorCode?
+        do {
+            _ = try await generation.handlePrompt(
+                requestId: requestId,
+                params: WidgetSubmitPromptParams(prompt: LLMTestConstants.countdownCreatePrompt),
+                onStatus: { status in
+                    if status.message == LLMConstants.widgetStatusVisualVerifying {
+                        clock.advance(by: advanceSeconds)
+                    }
+                }
+            )
+        } catch let error as SmartDesktopError {
+            errorCode = error.code
+        }
         let rounds = try #require(diagnostics.snapshot().visualReviews.last?.rounds)
-        return (verifier.callCount(), rounds)
+        return (
+            verifier.callCount(),
+            rounds,
+            errorCode,
+            stateService.currentSnapshot().widgets.count == initialCount
+        )
+    }
+
+    /// 构造首轮注入单组件内容裁切 P0 缺陷、次轮清零通过的离屏验证器桩。
+    private func makeOverflowFirstRoundVerifier(png: Data) -> ScriptedVisualVerifier {
+        ScriptedVisualVerifier { snapshot, callIndex in
+            guard callIndex == 0, let targetId = snapshot.widgets.last?.id else {
+                return VisualCaptureResult(pngData: png, domIssues: [], captureLatencyMs: 10)
+            }
+            let clipping = DOMVisualIssue(
+                widgetId: targetId,
+                kind: .overflowClipping,
+                detail: LLMTestConstants.overflowClippingDetail
+            )
+            return VisualCaptureResult(pngData: png, domIssues: [clipping], captureLatencyMs: 10)
+        }
     }
 
     /// 构造默认五组件加一张额外重复未锁定便签的权威状态服务实例。

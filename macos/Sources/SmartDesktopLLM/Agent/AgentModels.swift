@@ -1,4 +1,4 @@
-// 定义对话式桌面 Agent 步进决策、十三工具强类型参数、锁定挂起态与会话历史模型。
+// 定义对话式桌面 Agent 步进决策、十五工具强类型参数、锁定挂起态与会话历史模型。
 import Foundation
 import SmartDesktopCore
 
@@ -14,7 +14,7 @@ public struct AgentGridPlacement: Sendable, Equatable {
     }
 }
 
-/// 封装十三个正交原子工具在单一信任边界校验解码后的强类型入参枚举。
+/// 封装十五个正交原子工具在单一信任边界校验解码后的强类型入参枚举。
 public enum AgentToolArguments: Sendable, Equatable {
     case listWidgets(includeArchived: Bool)
     case getWidgetDetail(widgetId: String)
@@ -30,6 +30,7 @@ public enum AgentToolArguments: Sendable, Equatable {
     case beautifyOrEditWidget(widgetId: String, prompt: String, targetGrid: GridRect?)
     case generateAndApplyWallpaper(prompt: String, styleHint: String?, aspectRatio: String?)
     case designRustPluginWidget(prompt: String, preferredGrid: GridRect?)
+    case saveUserPreference(action: UserMemoryMutationAction, key: String?, value: String?)
 
     /// 返回当前强类型参数对应的规范工具名称枚举。
     public var toolName: AssistantToolName {
@@ -62,6 +63,8 @@ public enum AgentToolArguments: Sendable, Equatable {
             .generateAndApplyWallpaper
         case .designRustPluginWidget:
             .designRustPluginWidget
+        case .saveUserPreference:
+            .saveUserPreference
         }
     }
 }
@@ -86,18 +89,21 @@ public struct AgentStepDecision: Sendable, Equatable {
     public let toolCalls: [AgentPlannedToolCall]
     public let finishAfterTools: Bool
     public let finalReply: String?
+    public let suggestions: [AssistantSuggestedAction]
 
-    /// 使用步骤意图摘要、规划工具调用列表、快路径收敛标记与可选回复初始化决策模型。
+    /// 使用步骤意图摘要、规划工具调用列表、快路径收敛标记、可选回复与创意提案初始化决策模型。
     public init(
         thoughtSummary: String,
         toolCalls: [AgentPlannedToolCall],
         finishAfterTools: Bool,
-        finalReply: String?
+        finalReply: String?,
+        suggestions: [AssistantSuggestedAction] = []
     ) {
         self.thoughtSummary = thoughtSummary
         self.toolCalls = toolCalls
         self.finishAfterTools = finishAfterTools
         self.finalReply = finalReply
+        self.suggestions = suggestions
     }
 }
 
@@ -199,6 +205,7 @@ struct AgentLoopState {
     var nextStepAttachments: [LLMImageAttachment] = []
     var latestVisualScore: Int?
     var latestPendingAction: PendingLockedAction?
+    var latestSuggestions: [AssistantSuggestedAction] = []
     var consecutiveFailureKey: String?
     var consecutiveFailureCount: Int = 0
 }

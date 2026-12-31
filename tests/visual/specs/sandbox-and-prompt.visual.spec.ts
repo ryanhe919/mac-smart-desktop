@@ -66,12 +66,34 @@ async function generateSandboxWidgetOnPreset(
   await expect(frame.locator("#sd-metric")).toHaveText(VISUAL_CONSTANTS.EXPECTED_SANDBOX_COUNTDOWN);
   await expect(frame.locator("#sd-date")).toHaveText(VISUAL_CONSTANTS.EXPECTED_SANDBOX_DATE);
 
-  const iframeState = await frame.locator("body").evaluate((bodyEl) => ({
-    appearance: document.documentElement.dataset.appearance,
-    bodyBg: window.getComputedStyle(bodyEl).backgroundColor,
-  }));
+  const iframeState = await frame.locator("body").evaluate((bodyEl, primitiveClasses) => {
+    const probeRoot = document.createElement("div");
+    probeRoot.style.position = "fixed";
+    probeRoot.style.opacity = "0";
+    probeRoot.style.pointerEvents = "none";
+    const primitiveBlurs: Record<string, string> = {};
+    for (const className of primitiveClasses) {
+      const node = document.createElement("div");
+      node.className = className;
+      probeRoot.appendChild(node);
+      primitiveBlurs[className] = window.getComputedStyle(node).backdropFilter;
+    }
+    bodyEl.appendChild(probeRoot);
+    for (const child of Array.from(probeRoot.children)) {
+      primitiveBlurs[child.className] = window.getComputedStyle(child).backdropFilter;
+    }
+    probeRoot.remove();
+    return {
+      appearance: document.documentElement.dataset.appearance,
+      bodyBg: window.getComputedStyle(bodyEl).backgroundColor,
+      primitiveBlurs,
+    };
+  }, VISUAL_CONSTANTS.SANDBOX_INTERACTIVE_PRIMITIVES);
   expect(iframeState.appearance).toBe(expectedAppearance);
   expect(iframeState.bodyBg).toBe("rgba(0, 0, 0, 0)");
+  for (const className of VISUAL_CONSTANTS.SANDBOX_INTERACTIVE_PRIMITIVES) {
+    expect(iframeState.primitiveBlurs[className]).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+  }
   await settleFrames(page);
 }
 

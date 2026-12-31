@@ -147,24 +147,39 @@ public final class SQLiteDatabase: @unchecked Sendable {
             }
         }
         var currentVersion = try schemaVersion()
-        if currentVersion < CoreConstants.sqliteSchemaVersionV1 {
-            try inTransaction { connection in
-                for statement in SQLiteMigrations.migrationV1Statements {
-                    try connection.execute(statement)
-                }
-                try connection.execute("PRAGMA user_version = \(CoreConstants.sqliteSchemaVersionV1);")
-            }
-            currentVersion = CoreConstants.sqliteSchemaVersionV1
-            logger.info("Applied SQLite schema migration v\(CoreConstants.sqliteSchemaVersionV1)")
+        try applyMigrationIfNeeded(
+            currentVersion: &currentVersion,
+            targetVersion: CoreConstants.sqliteSchemaVersionV1,
+            statements: SQLiteMigrations.migrationV1Statements
+        )
+        try applyMigrationIfNeeded(
+            currentVersion: &currentVersion,
+            targetVersion: CoreConstants.sqliteSchemaVersionV2,
+            statements: SQLiteMigrations.migrationV2Statements
+        )
+        try applyMigrationIfNeeded(
+            currentVersion: &currentVersion,
+            targetVersion: CoreConstants.sqliteSchemaVersionV3,
+            statements: SQLiteMigrations.migrationV3Statements
+        )
+    }
+
+    /// 当当前架构版本低于目标版本时在原子事务内执行迁移语句并更新 user_version。
+    private func applyMigrationIfNeeded(
+        currentVersion: inout Int32,
+        targetVersion: Int32,
+        statements: [String]
+    ) throws {
+        guard currentVersion < targetVersion else {
+            return
         }
-        if currentVersion < CoreConstants.sqliteSchemaVersionV2 {
-            try inTransaction { connection in
-                for statement in SQLiteMigrations.migrationV2Statements {
-                    try connection.execute(statement)
-                }
-                try connection.execute("PRAGMA user_version = \(CoreConstants.sqliteSchemaVersionV2);")
+        try inTransaction { connection in
+            for statement in statements {
+                try connection.execute(statement)
             }
-            logger.info("Applied SQLite schema migration v\(CoreConstants.sqliteSchemaVersionV2)")
+            try connection.execute("PRAGMA user_version = \(targetVersion);")
         }
+        currentVersion = targetVersion
+        logger.info("Applied SQLite schema migration v\(targetVersion)")
     }
 }

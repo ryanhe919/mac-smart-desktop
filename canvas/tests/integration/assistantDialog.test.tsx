@@ -102,8 +102,7 @@ describe("Conversational AssistantThreadPanel integration", () => {
       await screen.findByLabelText(BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ARIA_LABEL);
       act(() => controls.setWindowMode("hud"));
 
-      fireEvent.click(await screen.findByRole("button", { name: C.DESIGN_CLOCK_CHIP_ARIA }));
-      fireEvent.click(screen.getByRole("button", { name: PROMPT_BAR_CONSTANTS.SUBMIT_ARIA_LABEL }));
+      await sendChatMessage(C.DESIGN_CLOCK_PROMPT);
       await waitFor(() => {
         expect(container.querySelectorAll("[data-widget-id]")).toHaveLength(
           C.EXPECTED_COUNT_AFTER_CLOCK,
@@ -182,8 +181,7 @@ describe("Conversational AssistantThreadPanel integration", () => {
       await screen.findByLabelText(BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ARIA_LABEL);
       act(() => controls.setWindowMode("hud"));
 
-      fireEvent.click(await screen.findByRole("button", { name: C.INSPECT_CHIP_ARIA }));
-      fireEvent.click(screen.getByRole("button", { name: PROMPT_BAR_CONSTANTS.SUBMIT_ARIA_LABEL }));
+      await sendChatMessage(C.INSPECT_LAYOUT_PROMPT);
       const thread = await screen.findByLabelText(ASSISTANT_THREAD_CONSTANTS.PANEL_ARIA_LABEL);
       await waitFor(() => {
         expect(thread.textContent).toContain(C.EXPECTED_INSPECT_SCORE_TEXT);

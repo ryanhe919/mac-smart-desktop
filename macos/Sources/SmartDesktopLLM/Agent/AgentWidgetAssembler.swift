@@ -4,17 +4,18 @@ import SmartDesktopCore
 
 /// 提供对话式 Agent 新建与原地美化改造组件共用的强类型小组件实例组装器。
 enum AgentWidgetAssembler {
-    /// 根据是否存在既有组件分发构造新建或原地改造小组件实例。
+    /// 根据是否存在既有组件分发构造新建或原地改造小组件实例并支持指定固定新建标识。
     static func assemble(
         verified: VerifiedWidgetDraft,
         prompt: String,
         existing: WidgetInstance?,
-        timestampMs: Int64
+        timestampMs: Int64,
+        forcedId: String? = nil
     ) -> WidgetInstance {
         if let existing {
             return assembleEdited(verified: verified, prompt: prompt, existing: existing, timestampMs: timestampMs)
         }
-        return assembleNew(verified: verified, prompt: prompt, timestampMs: timestampMs)
+        return assembleNew(verified: verified, prompt: prompt, timestampMs: timestampMs, forcedId: forcedId)
     }
 
     /// 原地升级已有组件样式与内容时严格保留原坐标、锁态、创建时间与私有状态。
@@ -49,15 +50,17 @@ enum AgentWidgetAssembler {
     private static func assembleNew(
         verified: VerifiedWidgetDraft,
         prompt: String,
-        timestampMs: Int64
+        timestampMs: Int64,
+        forcedId: String?
     ) -> WidgetInstance {
         let dims = LayoutSolver.dimensions(for: verified.draft.sizeHint)
         let suffix = UUID().uuidString
             .replacingOccurrences(of: "-", with: "")
             .lowercased()
             .prefix(LLMConstants.generatedWidgetIdHexLength)
+        let resolvedId = forcedId ?? "\(CoreConstants.generatedWidgetIdPrefix)\(suffix)"
         return WidgetInstance(
-            id: "\(CoreConstants.generatedWidgetIdPrefix)\(suffix)",
+            id: resolvedId,
             title: verified.draft.title,
             source: .userPrompt,
             status: .active,

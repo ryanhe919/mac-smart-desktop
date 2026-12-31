@@ -431,6 +431,16 @@
         "promptText": { "type": "string", "minLength": 1, "maxLength": 240 }
       }
     },
+    "AssistantSuggestedAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "prompt"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 300 }
+      },
+      "description": "One-tap creative widget or workflow follow-up suggestion rendered inside an assistant reply bubble."
+    },
     "AssistantSendMessageParams": {
       "type": "object",
       "additionalProperties": false,
@@ -486,6 +496,12 @@
             { "$ref": "#/$defs/AssistantLockedConfirmation" },
             { "type": "null" }
           ]
+        },
+        "suggestions": {
+          "type": "array",
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/AssistantSuggestedAction" },
+          "description": "Optional 0-3 clickable creative follow-up proposals returned by DesktopAgentService."
         },
         "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
       }

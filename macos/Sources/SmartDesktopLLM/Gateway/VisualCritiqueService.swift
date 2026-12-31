@@ -37,7 +37,7 @@ public final class VisualCritiqueService: Sendable {
             focusWidgetId: focusWidgetId,
             maxAllowedAreaOverride: maxAllowedAreaOverride
         )
-        let capture = await captureOffscreen(snapshot: snapshot)
+        let capture = await captureOffscreen(snapshot: snapshot, focusWidgetId: focusWidgetId)
         let relevantDOMIssues = filterRelevantDOMIssues(capture.domIssues, focusWidgetId: focusWidgetId)
         let domDefects = relevantDOMIssues.map(makeDOMDefect)
         let geometryDefects = geometry.issues.map(makeGeometryDefect)
@@ -56,7 +56,9 @@ public final class VisualCritiqueService: Sendable {
             geometryDefects: geometryDefects,
             vision: visionOutcome,
             usedVerifier: visualVerifier != nil,
-            round: round
+            isFocused: focusWidgetId != nil,
+            round: round,
+            capturedPNGData: capture.pngData
         )
         logCritiqueOutcome(
             report: report,
@@ -66,39 +68,6 @@ public final class VisualCritiqueService: Sendable {
             isFocused: focusWidgetId != nil
         )
         return report
-    }
-
-    /// 将审校报告中的评分与缺陷明细整理为可供大模型精修轮次直接消费的反馈文本。
-    public static func formatFeedback(for report: VisualCritiqueReport) -> String {
-        let header = "Visual score: \(report.overallScore)/100 "
-            + "(geometry: \(report.geometryScore)/100, passed: \(report.passed))"
-        var lines = [header, "Summary: \(report.summary)"]
-        if !report.defects.isEmpty {
-            lines.append("Defects to fix:")
-            for defect in report.defects {
-                let target = defect.widgetId.map { "[\($0)] " } ?? ""
-                lines.append("- [\(defect.severity)] \(target)\(defect.description) -> \(defect.suggestion)")
-            }
-        }
-        return lines.joined(separator: "\n")
-    }
-
-    /// 判断审校报告中是否包含越界、重叠、裁切或空白等 P0 级 DOM 硬缺陷。
-    public static func hasDOMHardDefect(in report: VisualCritiqueReport) -> Bool {
-        report.defects.contains { defect in
-            defect.severity.uppercased() == CoreConstants.visualDefectSeverityP0
-                && DOMVisualIssueKind(rawValue: defect.category) != nil
-        }
-    }
-
-    /// 判断是否应因总耗时超出精修预算且无 P0 DOM 硬缺陷而熔断跳过次轮精修。
-    public static func shouldSkipRefinementForElapsedBudget(
-        elapsedMs: Int,
-        report: VisualCritiqueReport
-    ) -> Bool {
-        let elapsedSeconds = TimeInterval(elapsedMs) / CoreConstants.millisecondsPerSecond
-        return elapsedSeconds > LLMConstants.maxRefineElapsedBudgetSeconds
-            && !hasDOMHardDefect(in: report)
     }
 
     /// 按整桌或聚焦单组件模式执行确定性五维美学评估并应用可选存量覆屏预算上限。
@@ -166,12 +135,12 @@ public final class VisualCritiqueService: Sendable {
         Int(max(0, clock.nowTimestampMs() - startMs))
     }
 
-    /// 调用可选原生离屏渲染验证器捕获真实画布 PNG 与 DOM 体检缺陷。
-    private func captureOffscreen(snapshot: StateSnapshot) async -> VisualCaptureResult {
+    /// 调用可选原生离屏渲染验证器捕获整桌或单组件特写 PNG 与 DOM 体检缺陷。
+    private func captureOffscreen(snapshot: StateSnapshot, focusWidgetId: String?) async -> VisualCaptureResult {
         guard let visualVerifier else {
             return .unavailable
         }
-        return await visualVerifier.verify(snapshot: snapshot)
+        return await visualVerifier.verify(snapshot: snapshot, targetWidgetId: focusWidgetId)
     }
 
     /// 按整桌或单组件审校范围筛选需纳入阻断判定的相关 DOM 视觉缺陷列表。
@@ -239,7 +208,9 @@ public final class VisualCritiqueService: Sendable {
         geometryDefects: [VisualCritiqueDefect],
         vision: VisionReviewOutcome?,
         usedVerifier: Bool,
-        round: Int
+        isFocused: Bool,
+        round: Int,
+        capturedPNGData: Data?
     ) -> VisualCritiqueReport {
         let visionDefects = vision?.output.defects ?? []
         let allDefects = domDefects + visionDefects + geometryDefects
@@ -252,21 +223,26 @@ public final class VisualCritiqueService: Sendable {
             geometry: geometry,
             domDefects: domDefects,
             vision: vision,
-            usedVerifier: usedVerifier
+            usedVerifier: usedVerifier,
+            isFocused: isFocused
         )
         let finalScore = hasP0
             ? min(fused.rawScore, LLMConstants.visualCritiqueP0ScoreCap)
             : max(0, min(CoreConstants.aestheticMaxTotalScore, fused.rawScore))
+        let passThreshold = isFocused
+            ? CoreConstants.widgetQualityPassThreshold
+            : CoreConstants.aestheticPassThreshold
         return VisualCritiqueReport(
             overallScore: finalScore,
             geometryScore: geometry.overallScore,
             visionScore: vision?.output.overallScore,
-            passed: !hasP0 && finalScore >= CoreConstants.aestheticPassThreshold,
+            passed: !hasP0 && finalScore >= passThreshold,
             summary: fused.summary,
             defects: allDefects,
             rounds: max(1, round),
             providerUsed: fused.provider,
-            wallpaperHarmony: vision?.output.wallpaperHarmony
+            wallpaperHarmony: vision?.output.wallpaperHarmony,
+            capturedPNGData: capturedPNGData
         )
     }
 
@@ -285,16 +261,23 @@ public final class VisualCritiqueService: Sendable {
         return !geometry.passed && geometry.overallScore <= CoreConstants.aestheticHardBlockerScoreCap
     }
 
-    /// 按是否具备多模态视觉结果计算加权融合分、命中通道与精炼摘要。
+    /// 按整桌或单组件模式计算加权融合分、命中通道与精炼摘要。
     private func computeFusedScoreAndMeta(
         geometry: LayoutAestheticReport,
         domDefects: [VisualCritiqueDefect],
         vision: VisionReviewOutcome?,
-        usedVerifier: Bool
+        usedVerifier: Bool,
+        isFocused: Bool
     ) -> (rawScore: Int, provider: String, summary: String) {
         if let vision {
-            let weighted = Double(geometry.overallScore) * LLMConstants.visualCritiqueGeometryWeight
-                + Double(vision.output.overallScore) * LLMConstants.visualCritiqueVisionWeight
+            let geometryWeight = isFocused
+                ? LLMConstants.visualCritiqueSingleWidgetGeometryWeight
+                : LLMConstants.visualCritiqueGeometryWeight
+            let visionWeight = isFocused
+                ? LLMConstants.visualCritiqueSingleWidgetVisionWeight
+                : LLMConstants.visualCritiqueVisionWeight
+            let weighted = Double(geometry.overallScore) * geometryWeight
+                + Double(vision.output.overallScore) * visionWeight
             return (Int(weighted.rounded()), vision.providerId, vision.output.summary)
         }
         let degraded = max(0, geometry.overallScore - domDefects.count * LLMConstants.visualCritiqueDOMPenalty)
@@ -374,6 +357,8 @@ public final class VisualCritiqueService: Sendable {
             "调整坐标消除组件像素重叠"
         case .outOfBounds:
             "将组件坐标收束在画布网格安全边界内"
+        case .sandboxRuntimeError:
+            "修复沙箱 JavaScript 运行期异常（检查字段判空、语法错误与 SmartDesktop.subscribe 数据结构）"
         }
         return VisualCritiqueDefect(
             widgetId: issue.widgetId,

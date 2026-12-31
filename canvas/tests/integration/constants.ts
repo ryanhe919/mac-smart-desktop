@@ -252,8 +252,8 @@ export const BENTO_AI_TEST_CONSTANTS = {
     "sd-port-framework-badge--fastapi",
     "sd-port-framework-badge--ollama",
   ] as const, // 共享夹具三项监听服务预期匹配的差异化框架彩色微标签类名
-  HUD_BEAUTIFY_CHIP_ARIA: "填充示例需求：美化整理布局", // HUD 态美化整理布局快捷建议芯片无障碍标签
-  HUD_BEAUTIFY_PROMPT_TEXT: "帮我美化并整理整个桌面小组件布局", // 点击美化整理布局建议芯片填入的自然语言需求文案
+  HUD_BEAUTIFY_CHIP_ARIA: "填充示例需求：美化桌面布局", // HUD 态美化桌面布局快捷建议芯片无障碍标签
+  HUD_BEAUTIFY_PROMPT_TEXT: "帮我美化并整理整个桌面小组件布局，保持清爽留白", // 点击美化桌面布局建议芯片填入的自然语言需求文案
   EXPECTED_LAYOUT_SCORE_BADGE: "94/100", // Mock AI 美化布局完成后状态胶囊预期展示的视觉评分微胶囊文案
   EXPECTED_LAYOUT_READY_STAGE: "4", // 四阶段可视化审校完成态在状态胶囊上的预期阶段序号属性
   WIDE_INBOX_GRID: { x: 8, y: 2, w: 3, h: 2 }, // 验证最近文件宽卡双形态使用的 3x2 网格坐标
@@ -281,7 +281,7 @@ export const BENTO_AI_TEST_CONSTANTS = {
 
 /** 提示词长超时预算与错误条完整文案 tooltip 回归测试使用的常量集合。 */
 export const PROMPT_RELIABILITY_TEST_CONSTANTS = {
-  EXPECTED_PROMPT_RPC_TIMEOUT_MS: 240_000, // 对齐后端沙箱生成与视觉审校总预算的预期 RPC 超时毫秒数
+  EXPECTED_PROMPT_RPC_TIMEOUT_MS: 300_000, // 对齐后端沙箱长生成与三轮视觉审校精修总预算的预期 RPC 超时毫秒数
   LONG_ERROR_MESSAGE:
     "Antigravity CLI failed: rate limit exceeded while tweaking sandbox widget — please retry later or switch provider", // 用于验证单行截断错误条悬停完整呈现的长错误文案
   PLANNER_ERROR_MESSAGE:
@@ -314,9 +314,7 @@ export const PROMPT_RELIABILITY_TEST_CONSTANTS = {
 
 /** 悬浮对话助手多轮交互、涉锁二次确认、撤销、重置、六级 Esc 与热区同步集成测试常量集合。 */
 export const ASSISTANT_DIALOG_TEST_CONSTANTS = {
-  DESIGN_CLOCK_CHIP_ARIA: "填充示例需求：设计模拟时钟", // HUD 设计模拟时钟建议芯片无障碍标签
-  KEEP_CLOCK_CHIP_ARIA: "填充示例需求：仅保留时钟/清理", // HUD 仅保留时钟/清理建议芯片无障碍标签
-  INSPECT_CHIP_ARIA: "填充示例需求：检查桌面排版", // HUD 检查桌面排版建议芯片无障碍标签
+  DESIGN_CLOCK_PROMPT: "设计一个带表盘的极简模拟时钟", // 新建模拟时钟测试自然语言指令
   KEEP_ONLY_CLOCK_PROMPT: "移除多余的组件，只保留带表盘的时钟", // 仅保留时钟清理多余组件测试指令
   INSPECT_LAYOUT_PROMPT: "检查当前桌面排版、覆盖率并给出美学建议", // 只读桌面排版检查测试指令
   CLOCK_WIDGET_TITLE: "极简模拟时钟", // 新建模拟时钟组件预期标题

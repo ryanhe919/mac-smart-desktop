@@ -95,9 +95,9 @@ struct RustPluginCoreTests {
         #expect(decodedLegacyWidget.pluginId == nil)
     }
 
-    /// 验证 SQLite 旧版 V1 widgets 表在打开时无损迁移至 V2、补齐 plugin_id 列且读写无损。
+    /// 验证 SQLite 旧版 V1 widgets 表在打开时无损迁移至 V3、补齐 plugin_id 列与 user_memories 表且读写无损。
     @Test
-    func sqliteMigratesLegacyV1TableToV2Losslessly() throws {
+    func sqliteMigratesLegacyV1TableToV3Losslessly() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
             "\(CoreTestConstants.pluginMigrationDirPrefix)\(UUID().uuidString)",
             isDirectory: true
@@ -109,9 +109,13 @@ struct RustPluginCoreTests {
         try seedLegacyV1Database(at: dbURL)
 
         let migratedDB = try SQLiteDatabase(url: dbURL)
-        #expect(try migratedDB.schemaVersion() == CoreConstants.sqliteSchemaVersionV2)
+        #expect(try migratedDB.schemaVersion() == CoreConstants.sqliteSchemaVersionV3)
         let columns = try migratedDB.query("PRAGMA table_info(widgets);") { $0.string(at: 1) ?? "" }
         #expect(columns.contains("plugin_id"))
+        let tables = try migratedDB.query("SELECT name FROM sqlite_master WHERE type = 'table';") {
+            $0.string(at: 0) ?? ""
+        }
+        #expect(tables.contains(CoreTestConstants.memoryTableName))
 
         let repo = WidgetRepository(database: migratedDB)
         let legacyRow = try #require(try repo.fetch(id: CoreTestConstants.pluginLegacyWidgetId))

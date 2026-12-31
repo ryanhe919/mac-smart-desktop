@@ -234,15 +234,10 @@ body,
 
 .sd-glass-card :is(.sd-glass-pill, .sd-glass-inset, .sd-glass-card),
 .sd-glass-pill .sd-glass-pill,
-.sd-assistant-thread
-  :is(.sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-locked-confirm-card, button),
 [data-render-surface="native"][data-reduced-transparency="false"]
   .sd-glass-card
   :is(.sd-glass-pill, .sd-glass-inset, .sd-glass-card),
-[data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-pill .sd-glass-pill,
-[data-render-surface="native"][data-reduced-transparency="false"]
-  .sd-assistant-thread
-  :is(.sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-locked-confirm-card, button) {
+[data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-pill .sd-glass-pill {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;

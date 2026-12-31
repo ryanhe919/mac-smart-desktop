@@ -3,103 +3,6 @@ import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 映射大模型生成的 Rust 采集源码与配套液态玻璃沙箱组件结构化草稿模型。
-public struct RustPluginGenerationDraft: Codable, Sendable, Equatable {
-    public let pluginId: String
-    public let name: String
-    public let description: String
-    public let topics: [String]
-    public let permissions: PluginPermissions
-    public let intervalMs: Int
-    public let rustSource: String
-    public let widgetTitle: String
-    public let sizeHint: SizeHint
-    public let html: String
-
-    /// 在单一信任边界剥离代码围栏、解码并校验全部必填字段与主题命名空间合法性。
-    public static func decodeAndValidate(from rawOutput: String) throws -> RustPluginGenerationDraft {
-        let jsonText = LLMProviderSupport.extractJSONObject(from: rawOutput)
-        let decoded: RustPluginGenerationDraft
-        do {
-            decoded = try JSONDecoder().decode(RustPluginGenerationDraft.self, from: Data(jsonText.utf8))
-        } catch {
-            throw SmartDesktopError.llmInvalidOutput("Invalid Rust plugin draft JSON: \(error.localizedDescription)")
-        }
-        try validate(decoded)
-        return decoded
-    }
-
-    /// 校验插件标识、名称、简介、归属主题列表、采样间隔与非空源码及前端 HTML。
-    private static func validate(_ draft: RustPluginGenerationDraft) throws {
-        guard PluginSignalTopicValidator.isValidPluginId(draft.pluginId) else {
-            throw SmartDesktopError.llmInvalidOutput("Invalid pluginId '\(draft.pluginId)'")
-        }
-        guard !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !draft.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !draft.widgetTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw SmartDesktopError.llmInvalidOutput("Rust plugin draft requires non-empty name, description, and widgetTitle")
-        }
-        guard !draft.topics.isEmpty else {
-            throw SmartDesktopError.llmInvalidOutput("Rust plugin draft requires at least one topic")
-        }
-        for topic in draft.topics {
-            guard PluginSignalTopicValidator.isTopic(topic, ownedBy: draft.pluginId) else {
-                throw SmartDesktopError.llmInvalidOutput(
-                    "Topic '\(topic)' must match 'plugin.\(draft.pluginId).<metric>'"
-                )
-            }
-        }
-        guard !draft.rustSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !draft.html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw SmartDesktopError.llmInvalidOutput("Rust plugin draft requires non-empty rustSource and html")
-        }
-    }
-
-    /// 转换为标准化 RustPluginManifest 静态元数据清单模型。
-    public func makeManifest() -> RustPluginManifest {
-        let clampedInterval = min(
-            CoreConstants.pluginMaxIntervalMs,
-            max(CoreConstants.pluginMinIntervalMs, intervalMs)
-        )
-        let boundedName = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(CoreConstants.pluginMaxNameLength))
-        let boundedDesc = String(description.trimmingCharacters(in: .whitespacesAndNewlines).prefix(CoreConstants.pluginMaxDescriptionLength))
-        var seen: Set<String> = []
-        let uniqueTopics = topics.filter { seen.insert($0).inserted }
-        return RustPluginManifest(
-            id: pluginId,
-            name: boundedName,
-            description: boundedDesc,
-            version: CoreConstants.pluginDefaultVersion,
-            buildKind: .rustcSingle,
-            source: .aiGenerated,
-            topics: uniqueTopics,
-            permissions: permissions,
-            intervalMs: clampedInterval
-        )
-    }
-}
-
-/// 封装 AI 编写编译 Rust 插件并落位桌面小组件后的完整交付结果。
-public struct RustPluginGenerationResult: Sendable, Equatable {
-    public let plugin: RustPluginSummary
-    public let widget: WidgetInstance
-    public let snapshot: StateSnapshot
-    public let autoApproved: Bool
-
-    /// 使用注册插件摘要、落位组件、最新权威快照与自动批准标志初始化生成结果。
-    public init(
-        plugin: RustPluginSummary,
-        widget: WidgetInstance,
-        snapshot: StateSnapshot,
-        autoApproved: Bool
-    ) {
-        self.plugin = plugin
-        self.widget = widget
-        self.snapshot = snapshot
-        self.autoApproved = autoApproved
-    }
-}
-
 /// 封装通过双层静态审计的草稿、沙箱元数据与规范清单。
 private struct AuditedPluginDraft {
     let draft: RustPluginGenerationDraft
@@ -288,12 +191,7 @@ public final class RustPluginGenerationService: Sendable {
         }
         let manifest = draft.makeManifest()
         let rustAudit = rustAuditor.audit(source: draft.rustSource, permissions: manifest.permissions)
-        let capabilities = WidgetCapabilities(
-            subscriptions: [],
-            pluginSubscriptions: manifest.topics,
-            actions: [],
-            storage: false
-        )
+        let capabilities = buildWidgetCapabilities(from: draft, manifest: manifest)
         let sandboxAudit = sandboxAuditor.audit(
             html: draft.html,
             capabilities: capabilities,
@@ -371,7 +269,24 @@ public final class RustPluginGenerationService: Sendable {
         )
     }
 
-    /// 在主线程提交插件列表同步、避锁新建组件及可选首选坐标落位并返回最新快照。
+    /// 按序去重构建允许组合内置信号、安全动作与组件私有存储的复合能力声明。
+    private func buildWidgetCapabilities(
+        from draft: RustPluginGenerationDraft,
+        manifest: RustPluginManifest
+    ) -> WidgetCapabilities {
+        var seenTopics: Set<SignalTopic> = []
+        let uniqueSubs = (draft.subscriptions ?? []).filter { seenTopics.insert($0).inserted }
+        var seenActions: Set<ActionType> = []
+        let uniqueActions = (draft.actions ?? []).filter { seenActions.insert($0).inserted }
+        return WidgetCapabilities(
+            subscriptions: uniqueSubs,
+            pluginSubscriptions: manifest.topics,
+            actions: uniqueActions,
+            storage: draft.storage ?? false
+        )
+    }
+
+    /// 在主线程同步插件列表并以首选网格直接局部重排落位新组件避免多余驱逐。
     @MainActor
     private func persistPluginAndWidget(
         widget: WidgetInstance,
@@ -380,22 +295,23 @@ public final class RustPluginGenerationService: Sendable {
         toolchain: RustToolchainStatus
     ) throws -> StateSnapshot {
         _ = store.updatePluginState(plugins: plugins, rustToolchain: toolchain)
-        var snapshot = try store.upsertGeneratedWidget(widget, isNew: true)
-        if let preferredGrid,
-           preferredGrid.x >= 0,
-           preferredGrid.y >= 0,
-           preferredGrid.w >= CoreConstants.layoutMinWidgetDimension,
-           preferredGrid.h >= CoreConstants.layoutMinWidgetDimension,
-           preferredGrid.x + preferredGrid.w <= snapshot.grid.columns,
-           preferredGrid.y + preferredGrid.h <= snapshot.grid.rows,
-           let repositioned = try? store.applyAILayout(
-               placements: [widget.id: preferredGrid],
-               allowMovingLocked: false,
-               updatedAtMs: clock.nowTimestampMs()
-           ) {
-            snapshot = repositioned
+        let grid = store.currentSnapshot().grid
+        let validPreferred = Self.validatedPreferredGrid(preferredGrid, in: grid)
+        return try store.upsertGeneratedWidget(widget, isNew: true, preferredGrid: validPreferred)
+    }
+
+    /// 校验可选首选网格边界与最小尺寸合法性，非法时返回空值交由默认求解器落位。
+    private static func validatedPreferredGrid(_ rect: GridRect?, in grid: GridConfig) -> GridRect? {
+        guard let rect,
+              rect.x >= 0,
+              rect.y >= 0,
+              rect.w >= CoreConstants.layoutMinWidgetDimension,
+              rect.h >= CoreConstants.layoutMinWidgetDimension,
+              rect.x + rect.w <= grid.columns,
+              rect.y + rect.h <= grid.rows else {
+            return nil
         }
-        return snapshot
+        return rect
     }
 
     /// 在存在规划器状态回调时于主线程同步快照规划状态并推送进度事件。

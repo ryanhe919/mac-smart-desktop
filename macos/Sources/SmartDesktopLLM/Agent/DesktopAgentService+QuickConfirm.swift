@@ -85,7 +85,23 @@ extension DesktopAgentService {
             ),
             onProgress: onProgress
         )
-        let output = await toolExecutor.execute(call: call, context: &context)
+        let sessionId = params.sessionId
+        let turnId = context.turnId
+        let output = await toolExecutor.execute(call: call, context: &context) { message in
+            let bounded = String(message.prefix(CoreConstants.assistantMaxProgressMessageLength))
+            await self.emitProgress(
+                AssistantProgressPayload(
+                    sessionId: sessionId,
+                    turnId: turnId,
+                    phase: .toolRunning,
+                    stepIndex: stepIndex,
+                    tool: call.tool,
+                    callId: call.callId,
+                    message: bounded
+                ),
+                onProgress: onProgress
+            )
+        }
         if let mutated = output.mutatedSnapshot {
             await notifySnapshotChanged(mutated, onSnapshotChanged: onSnapshotChanged)
         }

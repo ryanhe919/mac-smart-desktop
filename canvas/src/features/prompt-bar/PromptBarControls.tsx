@@ -5,7 +5,12 @@ import { ArchiveIcon, CloseIcon, RefreshIcon, SparklesIcon } from "@design-syste
 import type { FormEvent, KeyboardEvent, MouseEvent, RefObject } from "react";
 import { CANVAS_CONSTANTS } from "../../constants";
 import { PromptStatusPill } from "./PromptStatusPill";
-import { ASSISTANT_THREAD_CONSTANTS, PROMPT_BAR_CONSTANTS, PROMPT_SUGGESTIONS } from "./constants";
+import {
+  ASSISTANT_THREAD_CONSTANTS,
+  PROMPT_BAR_CONSTANTS,
+  PROMPT_SUGGESTIONS,
+  type PromptSuggestionItem,
+} from "./constants";
 
 /** 智能需求输入表单子组件属性契约。 */
 export interface PromptInputFormProps {
@@ -77,11 +82,17 @@ export function PromptErrorBanner({
   );
 }
 
-/** 渲染 HUD 默认态用于快速填充多意图示例指令的 4 枚建议芯片行。 */
-export function PromptSuggestionRow({ onSelect }: { onSelect: (prompt: string) => void }) {
+/** 渲染 HUD 默认态用于快速填充动态或兜底创意指令的 4 枚建议芯片行。 */
+export function PromptSuggestionRow({
+  suggestions = PROMPT_SUGGESTIONS,
+  onSelect,
+}: {
+  suggestions?: readonly PromptSuggestionItem[];
+  onSelect: (prompt: string) => void;
+}) {
   return (
     <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
-      {PROMPT_SUGGESTIONS.map((item) => (
+      {suggestions.map((item) => (
         <GlassPill
           key={item.id}
           size="sm"
@@ -91,7 +102,7 @@ export function PromptSuggestionRow({ onSelect }: { onSelect: (prompt: string) =
           className="sd-prompt-suggestion-chip"
           onClick={() => onSelect(item.prompt)}
         >
-          <span>{item.label}</span>
+          <span className="sd-truncate">{item.label}</span>
         </GlassPill>
       ))}
     </div>
@@ -301,21 +312,8 @@ export function ExitingPromptTrailingMirror({
   );
 }
 
-/** 渲染对话流未展开时输入条上方的辅助状态胶囊、错误条、重展入口或建议芯片行。 */
-export function PromptBarSecondarySlot({
-  isBarExiting,
-  showCollapsedStatus,
-  collapsedStatusPayload,
-  isStatusSubmitting,
-  activeError,
-  canRetry,
-  assistantMessageCount,
-  isHudMode,
-  hasTargetWidget,
-  onExpandAssistant,
-  onRetry,
-  onSelectSuggestion,
-}: {
+/** 对话流未展开时输入条上方辅助槽位子组件属性契约。 */
+export interface PromptBarSecondarySlotProps {
   isBarExiting: boolean;
   showCollapsedStatus: boolean;
   collapsedStatusPayload: PlannerStatusPayload;
@@ -325,26 +323,46 @@ export function PromptBarSecondarySlot({
   assistantMessageCount: number;
   isHudMode: boolean;
   hasTargetWidget: boolean;
+  suggestions?: readonly PromptSuggestionItem[];
   onExpandAssistant: () => void;
   onRetry: () => void;
   onSelectSuggestion: (promptText: string) => void;
-}) {
-  if (isBarExiting) {
+}
+
+/** 渲染对话流未展开时输入条上方的辅助状态胶囊、错误条、重展入口或建议芯片行。 */
+export function PromptBarSecondarySlot(props: PromptBarSecondarySlotProps) {
+  if (props.isBarExiting) {
     return null;
   }
-  if (showCollapsedStatus) {
+  if (props.showCollapsedStatus) {
     return (
-      <PromptStatusPill plannerStatus={collapsedStatusPayload} isSubmitting={isStatusSubmitting} />
+      <PromptStatusPill
+        plannerStatus={props.collapsedStatusPayload}
+        isSubmitting={props.isStatusSubmitting}
+      />
     );
   }
-  if (activeError !== null) {
-    return <PromptErrorBanner errorText={activeError} canRetry={canRetry} onRetry={onRetry} />;
+  if (props.activeError !== null) {
+    return (
+      <PromptErrorBanner
+        errorText={props.activeError}
+        canRetry={props.canRetry}
+        onRetry={props.onRetry}
+      />
+    );
   }
-  if (assistantMessageCount > 0) {
-    return <ExpandAssistantPill count={assistantMessageCount} onExpand={onExpandAssistant} />;
+  if (props.assistantMessageCount > 0) {
+    return (
+      <ExpandAssistantPill count={props.assistantMessageCount} onExpand={props.onExpandAssistant} />
+    );
   }
-  if (isHudMode && !hasTargetWidget) {
-    return <PromptSuggestionRow onSelect={onSelectSuggestion} />;
+  if (props.isHudMode && !props.hasTargetWidget) {
+    return (
+      <PromptSuggestionRow
+        {...(props.suggestions === undefined ? {} : { suggestions: props.suggestions })}
+        onSelect={props.onSelectSuggestion}
+      />
+    );
   }
   return null;
 }

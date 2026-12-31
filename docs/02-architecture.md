@@ -1,9 +1,9 @@
 # SmartDesktop 技术架构设计文档
 
-> **文档状态**：架构演进对齐版（含 ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004 / ADR-0005 / ADR-0007）  
+> **文档状态**：架构演进对齐版（含 ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004 / ADR-0005 / ADR-0007 / ADR-0008）  
 > **技术栈**：Swift 原生壳（AppKit + SwiftUI + WKWebView）+ Web 画布（TypeScript + React + Tailwind + Vite）+ 通用 Rust 插件子进程扩展（`rustc_single` / `cargo` + NDJSON over stdio）  
-> **AI 引擎（V1）**：四通道统一网关（Antigravity CLI / Codex CLI 零费订阅 + Ollama/OpenAI 兼容本地模型 + Google AI Studio Gemini API，均支持多模态 Vision 审校、对话式 ReAct Agent 14 工具调用与 AI 自动编写编译 Rust 插件小组件；其中 Antigravity / Codex / Gemini 三通道支持美化终检自动壁纸生图）  
-> **本地存储**：SQLite（GRDB.swift）+ macOS Keychain + `~/Library/Application Support/SmartDesktop/Plugins/`
+> **AI 引擎（V1）**：四通道统一网关（Antigravity CLI / Codex CLI 零费订阅 + Ollama/OpenAI 兼容本地模型 + Google AI Studio Gemini API，支持分任务推理力度与差异化温度、多模态 Vision 审校、创造型对话式 ReAct Agent 15 工具调用（含一键创意提案 `suggestions` 与本地脱敏偏好记忆 `save_user_preference`）及 AI 自动编写编译 Rust 插件小组件；其中 Antigravity / Codex / Gemini 三通道支持美化终检自动壁纸生图）  
+> **本地存储**：SQLite（Migration v1–v3，含 `user_memories`）+ macOS Keychain + `~/Library/Application Support/SmartDesktop/Plugins/`
 
 ---
 
@@ -37,10 +37,10 @@ flowchart TD
             C6["RustPluginHost & RustPluginCompiler (NDJSON 子进程宿主)"]
         end
         Bus["SignalBus (AsyncStream 事件总线)"]
-        Memory["ContextStore (SQLite / GRDB)"]
+        Memory["ContextStore (SQLite v3 含 user_memories)"]
         Planner["AutoPlanner / LayoutSolver & LayoutAestheticEvaluator"]
-        LLM["LLMGateway / DesktopAgentService (14工具) & RustPluginGenerationService"]
-        Verifier["OffscreenVisualVerifier (真实壁纸合成离屏截图 + DOM 体检)"]
+        LLM["LLMGateway / DesktopAgentService (15工具 + 创意提案) & RustPluginGenerationService"]
+        Verifier["OffscreenVisualVerifier (真实壁纸合成离屏截图 + DOM/沙箱运行期体检)"]
         WallpaperMgr["DesktopWallpaperManager (唯一落盘 + NSWorkspace + 主题重采样)"]
         Executor["SafeActionExecutor (白名单动作执行器)"]
         Keychain["macOS Keychain (API Key 隔离)"]
@@ -66,11 +66,11 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Core["SmartDesktopCore\n(纯领域 · 零 AppKit/WebKit)\nLayoutSolver / LayoutAestheticEvaluator\n«protocol» VisualVerifying & WallpaperManaging\n«protocol» RustPluginHosting & RustPluginCompiling\nPluginModels / WallpaperImageValidator / DiagnosticsRecorder"]
-    LLM["SmartDesktopLLM\n(仅依赖 SmartDesktopCore · 零 WebKit)\nLLMGateway (+ ImageGeneratingProvider 三通道生图)\nDesktopAgentService (14工具 + 锁守卫)\nWidgetGenerationService / RustPluginGenerationService\nRustCodeAuditor / SandboxCodeAuditor / AILayoutDesignService"]
+    Core["SmartDesktopCore\n(纯领域 · 零 AppKit/WebKit)\nLayoutSolver / LayoutAestheticEvaluator\n«protocol» VisualVerifying & WallpaperManaging\n«protocol» RustPluginHosting & RustPluginCompiling\nPluginModels / UserMemoryRepository (SQLite v3) / DOMVisualIssueKind(+sandboxRuntimeError)"]
+    LLM["SmartDesktopLLM\n(仅依赖 SmartDesktopCore · 零 WebKit)\nLLMGateway (+ 分档推理/温度 & 三通道生图)\nDesktopAgentService (15工具 + 锁守卫 + suggestions + 沙箱自愈)\nWidgetGenerationService (沙箱优先) / RustPluginGenerationService / ContextBriefService\nRustCodeAuditor / SandboxCodeAuditor / PrivacyRedactor / AILayoutDesignService"]
     Collectors["SmartDesktopCollectors\n(仅依赖 SmartDesktopCore)\nBuilt-in Collectors + SignalBus\nRustToolchainDetector / RustPluginCompiler / RustPluginHost"]
     Actions["SmartDesktopActions\n(仅依赖 SmartDesktopCore)"]
-    App["SmartDesktopApp\n(薄 UI 壳 · AppKit/SwiftUI/WebKit)\nOffscreenVisualVerifier / DesktopWallpaperManager\nDesktopWindowController / SettingsView (含 Rust 插件管理)"]
+    App["SmartDesktopApp\n(薄 UI 壳 · AppKit/SwiftUI/WebKit)\nOffscreenVisualVerifier (含 sd:sandbox:health) / DesktopWallpaperManager\nDesktopWindowController / SettingsView (含 Rust 插件与 AI 记忆管理)"]
 
     LLM --> Core
     Collectors --> Core
@@ -125,7 +125,7 @@ flowchart LR
 
 ### 2.3 菜单栏与原生设置面板
 - `StatusBarController`（`NSStatusItem`）：提供一键呼出 HUD、一键隐身/恢复桌面（菜单项展示当前隐身热键，隐身态下菜单栏图标切换为 `eye.slash`）、直达历史收纳抽屉与进入桌面布局编辑模式（经 Bridge 推送 `canvas.command` 事件驱动画布响应）、暂停/恢复自动感知以及打开设置窗口。
-- `SettingsWindow`（SwiftUI）：采用 macOS 原生 Liquid Glass 材质样式，管理开机自启（基于 `SMAppService.mainApp`）、多显示器目标屏与 HUD 跟随策略、全局快捷键（HUD 呼出与一键隐身）、工作区目录授权、AI Provider 与路由模式（含 Keychain 凭据隔离及本地模型连通性测试）、隐私开关（Chrome/iTerm2/Downloads）与默认代码编辑器。
+- `SettingsWindow`（SwiftUI）：采用 macOS 原生 Liquid Glass 材质样式，管理开机自启（基于 `SMAppService.mainApp`）、多显示器目标屏与 HUD 跟随策略、全局快捷键（HUD 呼出与一键隐身）、工作区目录授权、AI Provider 与路由模式（含 Keychain 凭据隔离及本地模型连通性测试）、**「AI 记忆与偏好」**（直连本地 SQLite `user_memories` 查看/单条删除/一键清空，零多余 Web RPC）、Rust 工具链与插件管理、隐私开关（Chrome/iTerm2/Downloads）与默认代码编辑器。
 
 ### 2.4 Apple Liquid Glass 原生与 Web 融合渲染机制
 为使透明 `WKWebView` 画布与 macOS 桌面壁纸及原生系统风格无缝融合，采用 **「原生感知 + 原生 `NSGlassEffectView` 同步底座 + Web 镜面高光与交互层」** 方案：
@@ -192,7 +192,7 @@ type BridgeEvent = {
 | Web → Native | `widget.archive` / `widget.restore` / `widget.delete` | 收纳至历史抽屉、恢复（指定 `locked`）或永久删除 |
 | Web → Native | `signal.refresh` | 手动触发指定 `topics`（或全部已启用采集器与上下文简报）立即刷新 |
 | Web → Native | `action.invoke` | 携带 `widgetId` 与强类型 `SafeAction` 触发白名单原生动作（打开编辑器 / iTerm2 / Chrome / Finder / Quick Look / 剪贴板） |
-| Web → Native | `assistant.sendMessage` | 向对话式桌面 Agent 发送消息（携带 `sessionId`、`message`、可选 `focusedWidgetId` 与次轮显式确认 `confirmLockedIds`），返回 `reply`、`toolCalls`、`canUndo`、`visualScore`、`pendingConfirmation` 与权威 `StateSnapshot` |
+| Web → Native | `assistant.sendMessage` | 向对话式桌面 Agent 发送消息（携带 `sessionId`、`message`、可选 `focusedWidgetId` 与次轮显式确认 `confirmLockedIds`），返回 `reply`、`toolCalls`、`canUndo`、`visualScore`、`pendingConfirmation`、可选 `suggestions`（`0..3` 枚一键创意提案 `AssistantSuggestedAction`）与权威 `StateSnapshot` |
 | Web → Native | `assistant.undoTurn` | 按 `sessionId`（及可选 `turnId`）从内存 10 轮撤销栈弹出 `TurnCheckpoint` 原子回滚桌面快照 |
 | Web → Native | `assistant.resetSession` | 清空指定 `sessionId` 的对话历史、待确认锁定态与内存撤销栈 |
 | Web → Native | `plugin.list` | 查询全部已注册 Rust 插件摘要与本地 Rust 工具链状态（返回 `{ plugins, rustToolchain }`） |
@@ -205,7 +205,7 @@ type BridgeEvent = {
 | Native → Web | `planner.status` | 推送后台 `AutoPlanner` 与传统 `widget.submitPrompt` 的规划/生成进度（`idle` / `thinking` / `generating` / `ready` / `error`） |
 | Native → Web | `window.modeChanged` | 通知画布当前处于 `desktop` 还是 `hud` 模式 |
 | Native → Web | `theme.updated` | 推送系统深/浅外观、强调色、壁纸色调与亮度及降低透明度/减弱动效无障碍状态（`ThemeState`） |
-| Native → Web | `assistant.progress` | 推送对话式 Agent 步级/工具级实时进度（`thinking` / `tool_running` / `tool_done` / `tool_skipped` / `tool_error` / `ready` / `error`，携带 `sessionId`、`turnId`、`stepIndex`、14 工具枚举 `AssistantToolName`、`callId` 与错误码） |
+| Native → Web | `assistant.progress` | 推送对话式 Agent 步级/工具级实时进度（`thinking` / `tool_running` / `tool_done` / `tool_skipped` / `tool_error` / `ready` / `error`，携带 `sessionId`、`turnId`、`stepIndex`、15 工具枚举 `AssistantToolName`、`callId` 与错误码） |
 | Native → Web | `canvas.command` | 推送原生菜单栏触发的画布 UI 指令（`payload.command` 为闭合枚举 `open_drawer` / `enter_edit_mode`，分别打开历史收纳抽屉与进入桌面布局编辑模式） |
 | Native → Web | `plugin.signalUpdated` | 增量推送经 `RustPluginHost` 单一信任边界校验后的插件 NDJSON 指标帧（`payload: PluginSignalData`，含 `topic`、`data`、`ts`） |
 | Native → Web | `plugin.stateChanged` | 推送 Rust 插件注册表或工具链状态变更（`payload: { plugins, rustToolchain }`） |
@@ -291,6 +291,7 @@ CREATE TABLE widgets (
     state_json      TEXT NOT NULL DEFAULT '{}',-- 组件私有持久化状态 JSON（如 quick_note / 沙箱 storage）
     spec_json       TEXT,                      -- Schema 模式配置 JSON（SchemaSpec）
     sandbox_bundle  TEXT,                      -- Sandbox 模式元数据与自包含 HTML/CSS/JS JSON（SandboxMetadata）
+    plugin_id       TEXT,                      -- Migration v2：绑定的 Rust 插件标识（可选）
     version         INTEGER NOT NULL DEFAULT 1,
     created_at      INTEGER NOT NULL,
     updated_at      INTEGER NOT NULL,
@@ -305,6 +306,14 @@ CREATE TABLE context_snapshots (
     model_used      TEXT NOT NULL,
     created_at      INTEGER NOT NULL
 );
+
+-- 5. 本地优先脱敏偏好记忆（Migration v3，上限 16 条 LRU，详见 ADR-0008）
+CREATE TABLE user_memories (
+    key             TEXT PRIMARY KEY,          -- 语义化偏好键（1..40 字符）
+    value           TEXT NOT NULL,             -- 经 PrivacyRedactor 脱敏后的偏好值（1..160 字符）
+    updated_at      INTEGER NOT NULL           -- Unix 毫秒时间戳 (TimestampMs)
+);
+CREATE INDEX idx_user_memories_updated ON user_memories(updated_at);
 ```
 
 ---
@@ -378,7 +387,7 @@ protocol ImageGeneratingProvider: Sendable {
 | `agentStep` | 订阅 CLI（`agy` / `codex`）→ Gemini Flash → Local | `agy` ⇄ `codex` | Local | Gemini Flash | 严格 JSON Step 解码失败重试 1 次；连续同类工具失败 2 次熔断并透明回报 |
 | `wallpaperImageGen` | 订阅 CLI（`agy` ⇄ `codex`）→ Gemini Image | `agy` ⇄ `codex` | 不可用（零出境优雅降级） | Gemini Image | 上游 503/空路径自动故障切换下一生图通道；全失败或 `local_only` 优雅降级跳过换壁纸，绝不阻断布局落盘 |
 
-> **单一信任边界与安全红线**：`LLMGateway` 自动跳过未安装、未配置凭据或 `healthCheck()` 异常的 Provider；全部外部文本响应仅在 `SmartDesktopLLM` 入口做一次性 JSON Schema 解码校验与沙箱静态安全审计，全部生图字节仅经 `WallpaperImageValidator` 做一次性 PNG/JPEG/WebP 魔数与 `1KB...32MB` 体积校验，合法后以强类型模型向下游流转。
+> **单一信任边界、分档推理与差异化温度（详见 [ADR-0008](./adr/ADR-0008-creative-agent-intelligence-and-memory.md)）**：`LLMGateway` 自动跳过未安装、未配置凭据或 `healthCheck()` 异常的 Provider，并按任务类型动态调度推理力度（解锁 `medium` 档位）与差异化温度——高创意代码合成（`widgetSandboxCodeGen` / `rustPluginCodeGen`）采用 `medium` 推理与 `0.55` 温度、沙箱软体积上调至 `16 KB`；多步规划与跨源洞察（`agentStep` / `contextSummarize`）采用 `0.35` 温度（其中 `ContextBriefService` 升级为跨 Git/端口/Chrome/收件箱关联的「断点洞察 + 下一步焦点」简报）；结构化几何与视觉审校（`layoutPlan` / `widgetSchemaGen` / `visualReview`）保持 `0.20` 低温度稳定输出。全部外部文本响应仅在 `SmartDesktopLLM` 入口做一次性 JSON Schema 解码校验与沙箱静态安全审计，全部生图字节仅经 `WallpaperImageValidator` 做一次性 PNG/JPEG/WebP 魔数与 `1KB...32MB` 体积校验，合法后以强类型模型向下游流转。
 
 ### 6.3 自动规划触发节律（低打扰、省 Token）
 `AutoPlanner` 绝不高频轮询调用大模型，仅在以下明确节点评估是否需要调整桌面：
@@ -386,19 +395,21 @@ protocol ImageGeneratingProvider: Sendable {
 2. **唤醒/开机触发**：系统启动或休眠超过 2 小时唤醒后，生成最新上下文简报并微调未锁定自动组件；
 3. **上下文显著变化触发**：本地规则计算发现活跃 Top 项目切换且稳定持续 ≥ 5 分钟，同时距离上次自动规划已超过冷却窗口（默认 30 分钟）。
 
-### 6.4 对话式桌面 Agent 与 14 工具调用架构（`DesktopAgentService`）
-完整决策与端到端数据流见 [ADR-0004](./adr/ADR-0004-conversational-desktop-agent-and-tool-calling.md)、[ADR-0005](./adr/ADR-0005-visual-verified-ai-wallpaper-generation.md) 与 [ADR-0007](./adr/ADR-0007-rust-plugin-extension-system-and-ai-compiler.md)。在保留既有 `widget.submitPrompt` 快捷路径的前提下，对话式桌面管理由 `SmartDesktopLLM/DesktopAgentService` 统一编排：
+### 6.4 创造型对话式桌面 Agent 与 15 工具调用架构（`DesktopAgentService`）
+完整决策与端到端数据流见 [ADR-0004](./adr/ADR-0004-conversational-desktop-agent-and-tool-calling.md)、[ADR-0005](./adr/ADR-0005-visual-verified-ai-wallpaper-generation.md)、[ADR-0007](./adr/ADR-0007-rust-plugin-extension-system-and-ai-compiler.md) 与 [ADR-0008](./adr/ADR-0008-creative-agent-intelligence-and-memory.md)。在保留既有 `widget.submitPrompt` 快捷路径的前提下，对话式桌面管理与创意工作流由 `SmartDesktopLLM/DesktopAgentService` 统一编排：
 
-1. **统一四通道 Structured JSON Step ReAct 引擎**：
+1. **创造型桌面产品设计师定位与统一四通道 Structured JSON Step ReAct 引擎**：
    - 通过 `LLMTaskKind.agentStep` 复用四通道（`agy` / `codex` / Ollama & OpenAI 本地 / Gemini API）的结构化 JSON 输出与多模态附件能力，零厂商 Function Calling 协议分叉；
-   - 运行时硬上限 **6 步**工具迭代、**连续同类失败 2 次熔断**；支持单步批量 `toolCalls` + `finishAfterTools` 快路径以压缩常规指令延迟；
-   - 视觉截图严格按需触发，仅附着在紧邻下一步推理请求中并在返回后立即释放，绝不滞留历史或落盘。
-2. **14 个正交原子工具与两级分工**（唯一真源定义于 `shared/protocol/events.schema.json#/$defs/AssistantToolName`）：
-   - **感知与视觉取图（4）**：`list_widgets`、`get_widget_detail`、`capture_widget_snapshot`（单组件裁剪样式图 + DOM 体检）、`capture_desktop_snapshot`（合成真实壁纸底图的整桌样式图 + 5 维美学分 + 全桌 DOM 体检）；
+   - **主动创造 + 一键跟进提案**：面对开放或场景化需求直接创造 **1–2 个**高价值互补小组件并自动排布（配合 10 轮撤销栈安心试错）；面对咨询/探索问答返回可选 `suggestions`（`0..3` 枚 `AssistantSuggestedAction { label(1..40), prompt(1..300) }`），供前端气泡内一键点击发起创造；同时前端 HUD 基于权威 `StateSnapshot` 零延迟纯函数推导 4 枚动态创意建议（零额外 RPC）；
+   - **全局 5 维上下文视野补全**：除活跃/归档组件与内置核心信号外，统一向 Agent 与生成器补全脱敏 `chrome.recent`、`plugins`、`rustToolchain`、`theme` 与 `userMemories`（最多 16 条本地脱敏长期偏好）；
+   - 运行时硬上限 **6 步**工具迭代、**连续同类失败 2 次熔断**；支持单步批量 `toolCalls` + `finishAfterTools` 快路径以压缩常规指令延迟；视觉截图严格按需触发、即用即释。
+2. **15 个正交原子工具与两级分工**（唯一真源定义于 `shared/protocol/events.schema.json#/$defs/AssistantToolName`，严禁任何 Shell 工具）：
+   - **感知与视觉取图（4）**：`list_widgets`、`get_widget_detail`、`capture_widget_snapshot`（单组件裁剪样式图 + DOM/沙箱运行期体检）、`capture_desktop_snapshot`（合成真实壁纸底图的整桌样式图 + 5 维美学分 + 全桌 DOM 体检）；
    - **生命周期管理（4）**：`archive_widgets`（安全移除首选）、`restore_widgets`、`delete_widgets`（显式永久删除）、`set_widget_lock`；
    - **空间排布（2）**：`move_resize_widgets`、`arrange_desktop_layout`；
-   - **设计与美化（3，两级分工委派）**：`design_widget`、`beautify_or_edit_widget` 内部委派专职生成器（含 `SandboxCodeAuditor` 静态审计与自修正），`design_rust_plugin_widget` 委派 `RustPluginGenerationService` 完成 Rust 采集代码编写、静态安全审计、本机编译与配套 Liquid Glass 沙箱组装，避免大段代码污染主对话上下文；
-   - **壁纸生成与替换（1，按需/终检搭配）**：`generate_and_apply_wallpaper` 经 `LLMGateway.generateImage`（三通道自动故障切换）与 `WallpaperManaging` 生成并替换 16:9 适配壁纸，即时刷新 `AppearanceMonitor` 推送 `theme.updated`。
+   - **设计与美化（3，两级分工委派 + 三轮实图 85+/80 门禁闭环）**：`design_widget`、`beautify_or_edit_widget` 内部委派专职生成器（沙箱交互/活数据优先、完整注入 6 信号/6 动作/`SmartDesktop.storage` 精确契约、修复 `GeneratedWidgetDraft` 丢失 `pluginSubscriptions` 缺陷、含 `SandboxCodeAuditor` 静态审计、局部轻推仿真落位、`sd:sandbox:health` 运行期体检以及三轮带实图 PNG 回喂的 **85+ 早停 / ≥ 80 且零 P0 强制准入红线**，未达标一律拒绝落盘）；`design_rust_plugin_widget` 委派 `RustPluginGenerationService` 完成 Rust 采集代码编写、静态安全审计、本机编译与配套 Liquid Glass 沙箱组装；
+   - **壁纸生成与替换（1，按需/终检搭配）**：`generate_and_apply_wallpaper` 经 `LLMGateway.generateImage`（三通道自动故障切换）与 `WallpaperManaging` 生成并替换 16:9 适配壁纸，即时刷新 `AppearanceMonitor` 推送 `theme.updated`；
+   - **本地偏好记忆维护（1，L4 本地优先）**：`save_user_preference` 经 `PrivacyRedactor` 脱敏后写入 SQLite v3 `user_memories` 表（上限 16 条 LRU，key ≤ 40 / value ≤ 160），供跨会话个性化决策并可在原生 SwiftUI 设置页「AI 记忆与偏好」随时查看、单删或清空。
 3. **代码边界锁定二次确认守卫（`LockedWidgetGuard`）与 10 轮撤销栈**：
    - 凡涉及 `locked == true` 组件的 `archive_widgets` / `delete_widgets` / `move_resize_widgets` / `arrange_desktop_layout`，首轮强制跳过锁定项（未锁定项可先执行），记入会话 `awaitingLockedConfirmation` 并返回 `pendingConfirmation`；
    - 仅在次轮用户显式确认（`confirmLockedIds` 或自然语言确认）且目标 ID 属于上一轮记录的待确认集合时才放行，且**严禁同轮内 `set_widget_lock(false)` + 移除/移动绕过**；
@@ -459,6 +470,11 @@ Step 4 [防抖动保位 + 空位填充]
    - 经四通道 `LLMGateway`（`.visualReview` + `LLMImageAttachment`）进行多模态 Vision 审校并产出壁纸搭配评估 `WallpaperHarmonyAssessment`（`score` / `mismatch` / `reason` / `recommendedPrompt`；本地纯文本模型或无头环境自动优雅降级至 Layer 1 + DOM 体检）；
    - 最多执行 **2 轮**「生成 → 离屏截图与 DOM 体检 → Vision 审校 → 缺陷反馈自精修」闭环（首轮达标即提前收敛），严格择优提交最高分有效版本，并将脱敏审校记录写入 `DiagnosticsRecorder`（设置页 **「诊断」Tab** 可实时查看）；
    - **终检自动壁纸生图替换**：最优布局原子落盘后，若终检判定 `wallpaperHarmony.mismatch == true` 且用户偏好开启 `autoReplaceWallpaperOnBeautify`，则通过 `planner.status` 广播生图进度并调用 `LLMGateway.generateImage` 生成 16:9 Liquid Glass 适配壁纸，经 `WallpaperImageValidator` 校验后由 `DesktopWallpaperManager` 以唯一文件名写入 `~/Library/Application Support/SmartDesktop/Wallpapers/`（保留最近 12 张自动清理、绕过 macOS URL 缓存）、调用 `NSWorkspace.shared.setDesktopImageURL` 替换桌面壁纸并即时触发 `AppearanceMonitor.refreshAndEmitIfNeeded()` 推送 `theme.updated`；生图或替换异常时优雅降级，绝不阻断布局提交，且原生设置页「外观与状态」支持随时关闭开关或一键「恢复上一张壁纸」。
+4. **单组件严格质量审核门禁与三轮实图精修闭环（85+ 早停 / ≥ 80 强制准入，详见 [ADR-0008](./adr/ADR-0008-creative-agent-intelligence-and-memory.md)）**：
+   - **局部轻推仿真防假重叠**：单组件离屏自检快照构造（`buildSelfCheckCandidateSnapshot` 及单组件验证入口）必须先经 `LayoutSolver.resolvePlacementWithLocalReflow` 模拟真实局部轻推落位，杜绝假 `dom_overlap` 导致 50–65 分硬封顶；
+   - **48px 真实壁纸特写与单组件专属标尺**：`VisualCritiqueService.critique(..., focusWidgetId:)` 透传 `targetWidgetId: focusWidgetId` 截取带 **48px** 真实壁纸周边环境的单组件特写 PNG，并启用独立单组件五维 100 分评审标尺（渲染完整性与零溢出 25 / Liquid Glass 质感与对比度 25 / 视觉层次与排版 20 / 实用性与交互完成度 20 / 尺寸适配 10）与视觉主导融合权重（**几何 `0.20` + 视觉 `0.80`**），与整桌轨道平衡标尺彻底解耦；
+   - **三轮带实图 PNG 多模态精修与自动升档**：单组件闭环最多 **3 轮**（初稿 + 至多 2 轮精修），每轮精修将上一轮特写 PNG（内存态 `capturedPNGData`）+ 精确缺陷列表 + 网格尺寸一并回喂生成器实现「看图改稿」；若 `overflow_clipping` 在第 2 轮后仍持续且未指定固定 `preferredGrid`，第 3 轮自动尝试小幅晋升尺寸档位（`S→M`、`M→L`）消除内容裁切；
+   - **双阈值严格门禁与超时预算对齐**：`widgetQualityPassThreshold = 85`（`≥ 85` 且零 P0 立即达标早停），`widgetQualityMinAcceptScore = 80`（3 轮后仍 `< 80` 或残留任意 P0 缺陷一律**拒绝落盘**，返回诚实失败与缺陷详情，严禁半成品上桌）；单组件 3 轮硬预算 **`240s`**，条件软预算 **`120s`** 仅在已 `≥ 80` 且零 P0 时提前收口（`< 80` 或含 P0 在硬预算内绝不提前放弃），Web Bridge `PROMPT_RPC_TIMEOUT_MS` 同步对齐至 **`300_000ms`**，全程零 `shared/` 协议膨胀。
 
 ---
 
@@ -502,13 +518,14 @@ Step 4 [防抖动保位 + 空位填充]
      - 材质与光影：`--sd-glass-bg`、`--sd-glass-bg-subtle`、`--sd-glass-bg-elevated`、`--sd-glass-blur`、`--sd-glass-saturate`、`--sd-glass-specular-border`、`--sd-glass-inner-glow`、`--sd-glass-shadow`
      - 色彩与语义：`--sd-text-primary`、`--sd-text-secondary`、`--sd-accent`（同步 macOS 系统强调色）、`--sd-success`、`--sd-warning`、`--sd-danger`
      - 几何与字体：`--sd-radius-outer`、`--sd-radius-inner`、`--sd-radius-pill`、`--sd-font-sans`（SF Pro）、`--sd-font-mono`（SF Mono）
-   - 同时注入基础排版 reset 与 `.sd-glass-card` / `.sd-glass-pill` / `.sd-glass-inset` 玻璃工具类，确保 AI 生成的任意微组件与原生组件视觉高度一致。
-3. **受控微组件 SDK（`window.SmartDesktop`）**：
-   - 宿主注入一段极轻的桥接脚手架，基于 `postMessage` 与外层画布通信；
+   - 同时注入基础排版 reset（含默认元素外边距清零 `h1..h4, p, ul, ol { margin: 0 }` 与 `.sd-widget-root` / `.sd-scroll` 满高弹性容器类，消除默认浏览器边距引发的假 `overflow_clipping`）、`.sd-glass-card` / `.sd-glass-pill` / `.sd-glass-inset` 玻璃工具类、Bento 展示类以及 **Apple Liquid Glass 交互原语类**（按钮、分段切换、输入框、可点击行等，严格 `backdrop-filter: none` 恪守单层模糊红线并自适应亮/暗与无障碍降级），确保 AI 生成的任意交互微组件与原生组件视觉高度一致。
+3. **受控微组件 SDK（`window.SmartDesktop`）与零降权运行期健康上报**：
+   - 宿主注入一段极轻的桥接脚手架，基于 `channelToken` 签名的 `postMessage` 与外层画布通信；
    - 外层画布与原生侧双重校验该组件的 `capabilities` 白名单：
      - **只读数据订阅**：`SmartDesktop.subscribe("projects.recent", cb)`（仅能订阅声明过的内置 6 主题 `capabilities.subscriptions` 或 Rust 插件动态主题 `capabilities.pluginSubscriptions`，格式 `plugin.<pluginId>.<metric>`）；
      - **组件私有状态持久化**：`SmartDesktop.storage.get() / set(data)`（仅限该组件自身 ID 的小容量 JSON，例如便签文字、勾选状态，存回 SQLite）；
      - **白名单动作触发**：`SmartDesktop.action(type, payload)`。
+   - **运行期自检与三轮严格准入闭环（详见 [ADR-0008](./adr/ADR-0008-creative-agent-intelligence-and-memory.md)）**：在保持 `sandbox="allow-scripts"` 零降权前提下，沙箱脚手架监听 JS 运行期错误（`window.onerror` / `unhandledrejection`）与首屏空白/溢出，经 `channelToken` 认证上报 `sd:sandbox:health` 消息给 `SandboxWidgetHost`；经 `OffscreenVisualVerifier` 采集映射为 `DOMVisualIssueKind.sandboxRuntimeError`（P0 硬缺陷），接入单组件三轮实图精修与 **85+ 早停 / ≥ 80 且零 P0 强制准入红线**（不达标一律拒绝落盘）。
 
 ### 8.3 安全动作执行器白名单（`SafeActionExecutor`）
 原生侧仅允许执行预定义的强类型安全动作，所有路径参数均做规范化与越界校验：
@@ -528,7 +545,7 @@ Step 4 [防抖动保位 + 空位填充]
 完整架构权衡与端到端 7 步数据流见 [ADR-0007](./adr/ADR-0007-rust-plugin-extension-system-and-ai-compiler.md)。当需求超出 6 个内置本地采集器覆盖范围时，SmartDesktop 提供轻量、安全隔离的原生 Rust 插件体系：
 - **目录与双构建形态**：插件统一存于 `~/Library/Application Support/SmartDesktop/Plugins/<pluginId>/`（含 `manifest.json`、源码、`source.sha256` 与 `bin/<pluginId>`），兼容零依赖单文件 `rustc_single`（`rustc --edition 2021 -O`，AI 默认首选，离线秒编）与本地完整 `cargo` 项目（`cargo build --release`）。
 - **NDJSON over stdio 与单一信任边界**：插件作为独立子进程运行并向 `stdout` 推送 `{"topic":"plugin.<pluginId>.<metric>","data":{...},"ts":<UnixMs>}`；`RustPluginHost` 一次性执行源码哈希防篡改校验、64KB 负载上限、JSON/主题前缀与 `manifest.topics` 白名单校验、令牌桶限流、3 次崩溃熔断以及休眠暂停与退出全量回收，再接入 `SignalBus → plugin.signalUpdated → 沙箱 SDK`。
-- **AI 共享生成闭环与授权门禁**：Smart Prompt Bar 与对话 Agent（`design_rust_plugin_widget`）共用 `RustPluginGenerationService`：无侵入探测本机 `rustc`/`cargo` → LLM 生成 Rust 源码、权限声明与 Liquid Glass 沙箱前端 → `RustCodeAuditor` + `SandboxCodeAuditor` 双静态安全审计（最多 2 轮自修正）→ `RustPluginCompiler` 编译（最多 2 轮带 `stderr` 自修正）。默认落盘为 `pending_approval`（不自动运行），在桌面组件内展示摘要、权限胶囊、可折叠源码预览与「批准并运行 / 移除」操作；原生设置页提供「自动批准并运行 AI 编译的 Rust 插件」开发者开关（默认关闭）。
+- **AI 共享生成闭环、复合能力解放与授权门禁**：Smart Prompt Bar 与对话 Agent（`design_rust_plugin_widget`）共用 `RustPluginGenerationService`：无侵入探测本机 `rustc`/`cargo` → LLM（`medium` 推理 / `0.55` 温度）生成 Rust 源码、权限声明与 Liquid Glass 沙箱前端（允许按需组合声明安全内置订阅 `SignalTopic`、白名单安全动作 `ActionType` 与组件私有 `storage`，详见 [ADR-0008](./adr/ADR-0008-creative-agent-intelligence-and-memory.md)）→ `RustCodeAuditor` + `SandboxCodeAuditor` 双静态安全审计（最多 2 轮自修正）→ `RustPluginCompiler` 编译（最多 2 轮带 `stderr` 自修正）。默认落盘为 `pending_approval`（不自动运行），在桌面组件内展示摘要、权限胶囊、可折叠源码预览与「批准并运行 / 移除」操作；原生设置页提供「自动批准并运行 AI 编译的 Rust 插件」开发者开关（默认关闭）。
 
 ---
 

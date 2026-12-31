@@ -8,6 +8,7 @@ export interface InertOrButtonProps {
   inertClassName?: string;
   disabled?: boolean;
   ariaLabel?: string;
+  title?: string;
   onClick?: MouseEventHandler<HTMLButtonElement>;
   children: ReactNode;
 }
@@ -19,6 +20,7 @@ export function InertOrButton({
   inertClassName,
   disabled,
   ariaLabel,
+  title,
   onClick,
   children,
 }: InertOrButtonProps) {
@@ -30,6 +32,7 @@ export function InertOrButton({
       type="button"
       disabled={disabled}
       aria-label={ariaLabel}
+      title={title}
       className={className}
       onClick={onClick}
     >

@@ -17,6 +17,8 @@ export const MOCK_ASSISTANT_MESSAGES = {
   LOCKING_WIDGET: "正在更新目标小组件的锁定状态…", // 切换目标小组件锁定状态时的实时进度文案
   RESTORING_WIDGET: "正在从历史抽屉恢复小组件…", // 恢复已归档小组件时的实时进度文案
   GENERATING_WALLPAPER: "正在调用生图模型生成适配壁纸并替换背景…", // 调用 generate_and_apply_wallpaper 时的实时进度文案
+  SAVING_PREFERENCE: "正在脱敏并保存你的长期偏好至本地记忆…", // 调用 save_user_preference 时的实时进度文案
+  PLANNING_WORKBENCH: "正在结合当前工作区与桌面空缺构思创意组件…", // 开放工作台定制与灵感建议时的实时进度文案
   WALLPAPER_CAPTURE_SUMMARY: "已检视壁纸与玻璃对比度", // 壁纸替换场景完成离屏截图后的工具摘要文案
   UNDO_REPLY: "已撤销上一轮桌面调整，恢复至变更前状态。", // 成功执行 assistant.undoTurn 后返回的提示文案
   KEEP_ONLY_CLOCK_SUMMARY: "已保留现有时钟组件，未重复新建。", // 桌面已存在时钟时去重提示片段
@@ -203,6 +205,61 @@ export const MOCK_ASSISTANT_WALLPAPER_KEYWORDS = [
   "背景不搭",
   "wallpaper",
 ] as const; // 命中壁纸或桌面背景替换关键词时路由至 generate_and_apply_wallpaper 场景
+
+/** Mock 对话助手识别保存长期用户偏好记忆意图的关键词集合。 */
+export const MOCK_ASSISTANT_PREFERENCE_KEYWORDS = [
+  "记住",
+  "偏好",
+  "习惯",
+  "以后默认",
+  "我的风格",
+] as const; // 命中偏好或记忆语义时路由至 save_user_preference 原子工具
+
+/** Mock 对话助手识别开放工作台定制或实用组件灵感咨询意图的关键词集合。 */
+export const MOCK_ASSISTANT_WORKSPACE_KEYWORDS = [
+  "定制工作台",
+  "推荐小组件",
+  "实用组件",
+  "打造高效桌面",
+  "实用创意小组件",
+  "实用小组件",
+  "推荐什么",
+  "创意小组件",
+] as const; // 命中开放工作台或灵感推荐关键词时创造创意组件并返回一键提案胶囊
+
+/** Mock 对话助手在工作台场景中判定直接创造创意组件而非仅纯咨询的触发词集合。 */
+export const MOCK_ASSISTANT_WORKBENCH_CREATE_KEYWORDS = [
+  "定制工作台",
+  "打造高效桌面",
+  "新建",
+  "规划",
+  "帮我搭",
+  "搭一套",
+] as const; // 命中创造或搭建动作词时先创建互动工作台沙箱组件再附带跟进提案
+
+/** Mock 对话助手保存偏好记忆与开放工作台场景使用的确定性提示参数集合。 */
+export const MOCK_ASSISTANT_CREATIVE_CONSTANTS = {
+  PREFERENCE_SUMMARY_MAX_LEN: 48, // save_user_preference 工具摘要中截断展示偏好内容的最大字符数
+  PREFERENCE_SUMMARY_PREFIX: "已记住偏好：", // save_user_preference 工具摘要前缀
+  WORKBENCH_WIDGET_TITLE: "专注冲刺工作台", // 开放工作台定制场景默认生成的互动创意沙箱标题
+  WORKBENCH_WIDGET_SIZE: "M" as const, // 开放工作台定制场景生成沙箱组件使用的默认中尺寸档位
+} as const;
+
+/** Mock 对话助手在开放工作台与灵感咨询回复中返回的可点击一键创意提案列表。 */
+export const MOCK_ASSISTANT_WORKBENCH_SUGGESTIONS = [
+  {
+    label: "定制专注番茄钟",
+    prompt: "设计一个带倒计时切换、任务打卡与状态持久化的 Apple Liquid Glass 专注番茄钟小组件",
+  },
+  {
+    label: "新建 Git 冲刺看板",
+    prompt: "基于我当前有未提交改动的项目，设计一个带状态筛选与快捷打开的 Git 冲刺看板沙箱小组件",
+  },
+  {
+    label: "美化桌面 4-4-4 布局",
+    prompt: "帮我美化并整理整个桌面小组件布局，保持清爽留白",
+  },
+] as const; // 符合 label(1..40) 与 prompt(1..300) 契约的 3 条可一键点击执行提案
 
 /** Mock 壁纸生成识别深色或暗色视觉偏好的关键词集合。 */
 export const MOCK_WALLPAPER_DARK_KEYWORDS = ["暗色", "深色", "深邃", "夜景", "dark"] as const; // 命中暗色关键词时生成深色低反光玻璃适配壁纸

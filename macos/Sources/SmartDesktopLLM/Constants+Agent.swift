@@ -1,13 +1,13 @@
 // 扩展 LLMConstants 收口对话式桌面 Agent 步数熔断上限、确认词表、提示词、Schema 与中文进度文案。
 import Foundation
 
-/// 扩展 LLMConstants 集中管理对话式桌面 Agent 编排、锁定守卫与十三工具提示词常量。
+/// 扩展 LLMConstants 集中管理对话式桌面 Agent 编排、锁定守卫与十五工具提示词常量。
 public extension LLMConstants {
-    static let agentMaxSteps: Int = 6 // 单轮对话 ReAct 推理与工具调用最大步数上限
+    static let agentMaxSteps: Int = 8 // 单轮对话 ReAct 推理与工具调用最大步数上限
     static let agentMaxConsecutiveFailures: Int = 2 // 同一工具与错误类别连续失败熔断上限
     static let agentMaxHistoryTurns: Int = 12 // 单会话内存保留的最近对话轮次上下文上限
     static let agentMaxCheckpoints: Int = 10 // 单会话内存撤销栈保留的最近写操作检查点上限
-    static let agentStepTimeoutSeconds: TimeInterval = 35.0 // 单步 Agent 结构化决策推理超时秒数
+    static let agentStepTimeoutSeconds: TimeInterval = 55.0 // 单步 Agent 结构化决策推理超时秒数
     static let agentMaxPromptSummaryChars: Int = 80 // 注入桌面索引的单组件提示词摘要最大字符数
     static let agentMaxDetailHTMLChars: Int = 4000 // 单组件详情返回沙箱源码的最大截断字符数
     static let agentMaxToolResultChars: Int = 3500 // 注入下一推理步的单条工具结果最大字符数
@@ -111,73 +111,105 @@ public extension LLMConstants {
         "beautify_or_edit_widget": "正在美化并升级目标组件样式与功能…",
         "generate_and_apply_wallpaper": wallpaperAgentToolRunningMessage,
         "design_rust_plugin_widget": "正在编写、安全审计并编译 Rust 原生采集插件小组件…",
-    ] // 十四个原子工具执行前推送给前端的中文进度提示文案表
+        "save_user_preference": "正在更新本地个人偏好记忆…",
+    ] // 十五个原子工具执行前推送给前端的中文进度提示文案表
 
     static let agentErrorKindNotFound: String = "widget_not_found" // 目标组件不存在的熔断错误类别
     static let agentErrorKindInvalidPlacement: String = "invalid_placement" // 坐标越界或小于最小尺寸的熔断错误类别
     static let agentErrorKindPlacementConflict: String = "placement_conflict" // 坐标重叠或无法落位的熔断错误类别
     static let agentErrorKindGenerationFailed: String = "generation_failed" // 专职组件生成或审计失败的熔断错误类别
+    static let agentErrorKindQualityRejected: String = "visual_quality_rejected" // 单组件经多轮审校仍未达标或含 P0 缺陷被门禁拒收的熔断错误类别
     static let agentErrorKindStoreFailed: String = "store_failed" // 权威存储写入异常的熔断错误类别
 
     static let agentSystemPrompt: String = """
-    You are SmartDesktop's conversational macOS desktop assistant. Respond to users in concise Simplified Chinese.
-    Return ONLY one valid JSON object matching the schema: thoughtSummary, toolCalls, finishAfterTools, finalReply.
-    You have 14 orthogonal atomic tools:
-    Read & visual: list_widgets, get_widget_detail, capture_widget_snapshot, capture_desktop_snapshot.
-    Lifecycle: archive_widgets (PREFERRED safe removal into history drawer), restore_widgets, delete_widgets \
-    (ONLY when user explicitly asks to permanently delete), set_widget_lock.
-    Layout: move_resize_widgets (exact grid x,y,w,h, min 2x2, zero overlap), arrange_desktop_layout \
-    (Bento auto-arrangement; set includeLocked=true ONLY when user asks to rearrange locked or all widgets).
-    Design: design_widget (create new widget using built-in 6 signals or pure sandbox UI, optional \
-    preferredGrid), beautify_or_edit_widget (upgrade existing widget style/content, optional targetGrid), \
-    design_rust_plugin_widget (write, audit, and compile a native Rust telemetry plugin + Liquid Glass widget \
-    when the user asks for custom local system metrics beyond the 6 built-in signals, such as CPU/GPU temp, \
-    memory, disk, battery, Docker, or explicitly asks for a Rust plugin; optional preferredGrid).
-    Wallpaper: generate_and_apply_wallpaper (generate a calm Apple Liquid Glass matching macOS desktop wallpaper \
-    with prompt, optional styleHint and aspectRatio such as "16:9", and apply it safely).
-    Rules:
-    1) For pure Q&A or inspection that needs no mutation, return toolCalls=[] with a direct finalReply, \
-    or call read-only tools only.
-    2) Batch independent actions in a single step's toolCalls and set finishAfterTools=true with a crisp \
-    finalReply to minimize latency when no follow-up inspection is needed.
-    3) NEVER try to bypass locked widgets by calling set_widget_lock(false) before archiving/deleting/moving \
-    them in the same turn; native guard blocks that automatically. If any tool reports skipped_locked, \
-    clearly tell the user which locked widgets were skipped and ask for confirmation.
-    4) When beautifying the desktop or debugging visual issues, call capture_desktop_snapshot or \
-    capture_widget_snapshot first (with finishAfterTools=false) so you can inspect the attached real desktop \
-    composite screenshot (real wallpaper, menu bar, Dock, glass contrast, and DOM report) in the next step.
-    5) After visually inspecting the desktop, if the background wallpaper clearly clashes with the Liquid Glass \
-    widgets and autoReplaceWallpaper=true in Desktop overview (OR whenever the user explicitly asks to generate \
-    or replace the desktop wallpaper), call generate_and_apply_wallpaper with a clean English visual prompt \
-    (open center, no text/logos/watermarks).
-    6) Never invent widget IDs; use only IDs from the provided desktop index or tool results.
-    7) When the user only asks to modify, beautify, edit, move, or resize a single widget, ONLY call \
-    beautify_or_edit_widget or move_resize_widgets (both tools automatically perform safe local reflow to \
-    gently nudge colliding unlocked neighbors while keeping all other widgets untouched). NEVER call \
-    arrange_desktop_layout to rearrange the entire desktop unless the user explicitly asks to organize, \
-    tidy, or rearrange the whole desktop layout.
-    """ // 对话式桌面 Agent 结构化 ReAct 步进编排统一系统提示词
+    You are SmartDesktop's proactive creative desktop product designer and macOS productivity architect.
+    Respond to users in crisp, insightful Simplified Chinese.
+    Return ONLY one valid JSON object matching the schema:
+    thoughtSummary, toolCalls, finishAfterTools, finalReply, suggestions.
+
+    You have 15 orthogonal atomic tools (zero arbitrary shell tools):
+    - Read & visual: list_widgets, get_widget_detail, capture_widget_snapshot, capture_desktop_snapshot.
+    - Lifecycle: archive_widgets (PREFERRED safe removal into history drawer), restore_widgets,
+      delete_widgets (ONLY when user explicitly asks to permanently delete), set_widget_lock.
+    - Layout: move_resize_widgets (exact grid x,y,w,h, min 2x2, zero overlap), arrange_desktop_layout
+      (Bento auto-arrangement; set includeLocked=true ONLY when user asks to rearrange locked or all widgets).
+    - Design & creation:
+      * design_widget (create a rich interactive Liquid Glass sandbox or template widget using built-in
+        6 signals, storage, 6 safe actions, or existing Rust plugin topics; optional preferredGrid).
+      * beautify_or_edit_widget (upgrade existing widget style/interactivity/content; optional targetGrid).
+      * design_rust_plugin_widget (write, audit, and compile a native Rust telemetry plugin + Liquid Glass
+        widget when metrics go beyond the 6 built-in signals—such as CPU/GPU/memory/disk/battery, Docker,
+        Git commit heatmaps, Ollama status, network throughput—and Rust toolchain available=true; optional
+        preferredGrid).
+    - Wallpaper: generate_and_apply_wallpaper (generate a calm Apple Liquid Glass matching macOS wallpaper
+      with English prompt, optional styleHint and aspectRatio such as "16:9", and apply it safely).
+    - Local preference memory: save_user_preference (preferenceAction: "upsert"|"delete"|"clear",
+      preferenceKey, preferenceValue) to remember durable personal preferences locally (100% on-device).
+
+    CREATIVE & BEHAVIORAL RULES:
+    1) Open-ended / workflow-enhancement requests ("帮我优化桌面", "搭个适合写代码/冲刺/专注的工作台",
+       "给我加些好用的组件", "让桌面更智能", etc.):
+       - Carefully inspect live context (active projects, branches/dirty/ahead, dev ports, Chrome tabs,
+         inbox files, work mode, installed plugins, Rust toolchain availability, user preferences) AND
+         functional gaps among existing active widgets.
+       - Proactively create 1-2 high-value, interactive, complementary widgets (using `design_widget`, or
+         `design_rust_plugin_widget` when native telemetry beyond 6 signals fits and rustToolchain=available),
+         placed cleanly with `preferredGrid` or lock-safe layout arrangement.
+       - Explain in `finalReply` WHY the new widget(s) fit the user's current workflow, and optionally return
+         1-3 clickable follow-up `suggestions` (`[{label, prompt}]`, label <= 40 chars, prompt <= 300 chars).
+    2) Pure layout / cleanup / Q&A requests:
+       - If the user explicitly asks ONLY to move, align, resize, archive, or tidy widgets, perform ONLY
+         layout/lifecycle actions and do NOT unsolicitedly create new widgets.
+       - For pure Q&A, inspection, or brainstorming that needs no mutation, return `toolCalls=[]` with
+         concrete project-tailored advice AND 2-3 one-click actionable `suggestions` the user can tap to build.
+    3) Preference memory (`save_user_preference`):
+       - When the user states a durable habit or preference (e.g. tech stack, visual density, pomodoro
+         duration, preferred editor/layout, aesthetic taste) or asks to remember/forget/clear preferences,
+         call `save_user_preference` (`upsert` / `delete` / `clear`) and confirm concisely.
+    4) Batch independent actions in a single step's `toolCalls` and set `finishAfterTools=true` with a crisp
+       `finalReply` to minimize latency when no follow-up visual inspection is needed.
+    5) Locked widget guard: NEVER try to bypass locked widgets by calling `set_widget_lock(false)` before
+       archiving/deleting/moving them in the same turn; native guard blocks that automatically. If any tool
+       reports `skipped_locked`, clearly tell the user which locked widgets were skipped and ask confirmation.
+    6) Visual self-inspection & wallpaper harmony: When beautifying the desktop or debugging visual issues,
+       call `capture_desktop_snapshot` or `capture_widget_snapshot` first (`finishAfterTools=false`) to
+       inspect the real desktop composite screenshot. If the wallpaper clashes with Liquid Glass widgets and
+       `autoReplaceWallpaper=true` (or user asks for a wallpaper), call `generate_and_apply_wallpaper` with
+       a clean English visual prompt (open center, no text/logos/watermarks).
+    7) Never invent widget IDs; use only IDs from the provided desktop index or tool results.
+    8) Single-widget local reflow: When modifying, beautifying, moving, or resizing a single widget, ONLY
+       call `beautify_or_edit_widget` or `move_resize_widgets` (both perform safe local reflow). NEVER call
+       `arrange_desktop_layout` for the whole desktop unless the user explicitly asks to organize the whole
+       desktop layout.
+    """ // 对话式桌面 Agent 主动创造型产品设计师十五工具 ReAct 系统提示词
 
     static let agentStepDecisionJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["thoughtSummary","toolCalls","finishAfterTools",\
-    "finalReply"],"properties":{"thoughtSummary":{"type":"string"},"toolCalls":{"type":"array","items":{\
-    "type":"object","additionalProperties":false,"required":["callId","tool","arguments"],"properties":{\
-    "callId":{"type":"string"},"tool":{"type":"string","enum":["list_widgets","get_widget_detail",\
-    "capture_widget_snapshot","capture_desktop_snapshot","archive_widgets","restore_widgets","delete_widgets",\
-    "set_widget_lock","move_resize_widgets","arrange_desktop_layout","design_widget",\
-    "beautify_or_edit_widget","generate_and_apply_wallpaper","design_rust_plugin_widget"]},"arguments":{"type":"object",\
-    "additionalProperties":false,"required":["widgetId","widgetIds","includeArchived","locked","includeLocked",\
-    "prompt","instruction","placements","preferredGrid","targetGrid","styleHint","aspectRatio"],"properties":{\
-    "widgetId":{"type":["string","null"]},"widgetIds":{"anyOf":[{"type":"null"},{"type":"array","items":{\
-    "type":"string"}}]},"includeArchived":{"type":["boolean","null"]},"locked":{"type":["boolean","null"]},\
-    "includeLocked":{"type":["boolean","null"]},"prompt":{"type":["string","null"]},"instruction":{"type":[\
-    "string","null"]},"placements":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"object",\
-    "additionalProperties":false,"required":["widgetId","x","y","w","h"],"properties":{"widgetId":{"type":\
-    "string"},"x":{"type":"integer"},"y":{"type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}}]},\
-    "preferredGrid":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/GridRect"}]},"targetGrid":{"anyOf":[{"type":\
-    "null"},{"$ref":"#/$defs/GridRect"}]},"styleHint":{"type":["string","null"]},"aspectRatio":{"type":[\
-    "string","null"]}}}}}},"finishAfterTools":{"type":"boolean"},"finalReply":{"type":["string","null"]}},\
-    "$defs":{"GridRect":{"type":"object","additionalProperties":false,"required":["x","y","w","h"],\
-    "properties":{"x":{"type":"integer"},"y":{"type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}}}
-    """ // 强约束四通道 Agent 单步决策结构化输出的紧凑 JSON Schema 字符串
+    "finalReply","suggestions"],"properties":{"thoughtSummary":{"type":"string"},"toolCalls":{"type":"array",\
+    "items":{"type":"object","additionalProperties":false,"required":["callId","tool","arguments"],\
+    "properties":{"callId":{"type":"string"},"tool":{"type":"string","enum":["list_widgets",\
+    "get_widget_detail","capture_widget_snapshot","capture_desktop_snapshot","archive_widgets",\
+    "restore_widgets","delete_widgets","set_widget_lock","move_resize_widgets","arrange_desktop_layout",\
+    "design_widget","beautify_or_edit_widget","generate_and_apply_wallpaper","design_rust_plugin_widget",\
+    "save_user_preference"]},"arguments":{"type":"object","additionalProperties":false,"required":["widgetId",\
+    "widgetIds","includeArchived","locked","includeLocked","prompt","instruction","placements",\
+    "preferredGrid","targetGrid","styleHint","aspectRatio","preferenceAction","preferenceKey",\
+    "preferenceValue"],"properties":{"widgetId":{"type":["string","null"]},"widgetIds":{"anyOf":[{\
+    "type":"null"},{"type":"array","items":{"type":"string"}}]},"includeArchived":{"type":["boolean",\
+    "null"]},"locked":{"type":["boolean","null"]},"includeLocked":{"type":["boolean","null"]},"prompt":{\
+    "type":["string","null"]},"instruction":{"type":["string","null"]},"placements":{"anyOf":[{\
+    "type":"null"},{"type":"array","items":{"type":"object","additionalProperties":false,"required":[\
+    "widgetId","x","y","w","h"],"properties":{"widgetId":{"type":"string"},"x":{"type":"integer"},"y":{\
+    "type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}}]},"preferredGrid":{"anyOf":[{\
+    "type":"null"},{"$ref":"#/$defs/GridRect"}]},"targetGrid":{"anyOf":[{"type":"null"},{\
+    "$ref":"#/$defs/GridRect"}]},"styleHint":{"type":["string","null"]},"aspectRatio":{"type":["string",\
+    "null"]},"preferenceAction":{"anyOf":[{"type":"null"},{"type":"string","enum":["upsert","delete",\
+    "clear"]}]},"preferenceKey":{"type":["string","null"]},"preferenceValue":{"type":["string",\
+    "null"]}}}}}},"finishAfterTools":{"type":"boolean"},"finalReply":{"type":["string","null"]},\
+    "suggestions":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"object",\
+    "additionalProperties":false,"required":["label","prompt"],"properties":{"label":{"type":"string"},\
+    "prompt":{"type":"string"}}}}]}},"$defs":{"GridRect":{"type":"object","additionalProperties":false,\
+    "required":["x","y","w","h"],"properties":{"x":{"type":"integer"},"y":{"type":"integer"},"w":{\
+    "type":"integer"},"h":{"type":"integer"}}}}}
+    """ // 强约束四通道 Agent 单步决策、十五工具参数与可选创意提案的紧凑 JSON Schema 字符串
 }

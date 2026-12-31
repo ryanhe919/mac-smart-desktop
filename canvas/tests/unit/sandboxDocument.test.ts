@@ -2,12 +2,14 @@
 import { resolveLiquidGlassTokens } from "@design-system/themeTokens";
 import { SANDBOX_CONSTANTS } from "@widgets/sandbox/constants";
 import { assembleSandboxDocument, hasEmbeddedSandboxTitle } from "@widgets/sandbox/sandboxDocument";
+import { resolveSandboxAccentInk } from "@widgets/sandbox/sandboxInteractiveStyles";
 import { describe, expect, it } from "vitest";
 import {
   ALL_LIQUID_GLASS_TOKEN_NAMES,
   SANDBOX_DOC_TEST_CONSTANTS,
   THEME_TEST_CASES,
 } from "./constants";
+import { CREATIVE_SANDBOX_DOC_TEST_CONSTANTS as SC } from "./creativeConstants";
 
 describe("assembleSandboxDocument", () => {
   it("injects strict no-network CSP meta tag and theme data attributes", () => {
@@ -64,6 +66,61 @@ describe("assembleSandboxDocument", () => {
     expect(doc).not.toContain(SANDBOX_DOC_TEST_CONSTANTS.INJECTION_STATE_VALUE);
     expect(doc).toContain('data-reduced-transparency="true"');
     expect(doc).toContain('data-reduced-motion="true"');
+  });
+
+  it("injects all 11 Liquid Glass interactive primitives with backdrop-filter:none, accent ink switching, and health probe", () => {
+    expect(resolveSandboxAccentInk(SC.DARK_ACCENT_HEX)).toBe(SC.EXPECTED_DARK_ACCENT_INK);
+    expect(resolveSandboxAccentInk(SC.LIGHT_ACCENT_HEX)).toBe(SC.EXPECTED_LIGHT_ACCENT_INK);
+    expect(resolveSandboxAccentInk(SC.INVALID_ACCENT_HEX)).toBe(SC.EXPECTED_LIGHT_ACCENT_INK);
+
+    const darkDoc = assembleSandboxDocument({
+      html: SANDBOX_DOC_TEST_CONSTANTS.SAMPLE_HTML,
+      channelToken: SANDBOX_DOC_TEST_CONSTANTS.CHANNEL_TOKEN,
+      theme: THEME_TEST_CASES.DARK_DARK,
+    });
+    const lightDoc = assembleSandboxDocument({
+      html: SANDBOX_DOC_TEST_CONSTANTS.SAMPLE_HTML,
+      channelToken: SANDBOX_DOC_TEST_CONSTANTS.CHANNEL_TOKEN,
+      theme: THEME_TEST_CASES.LIGHT_LIGHT,
+    });
+
+    expect(darkDoc).toContain(
+      `${SANDBOX_CONSTANTS.ACCENT_INK_CSS_VAR}: ${SC.EXPECTED_DARK_ACCENT_INK};`,
+    );
+    expect(lightDoc).toContain(
+      `${SANDBOX_CONSTANTS.ACCENT_INK_CSS_VAR}: ${SC.EXPECTED_LIGHT_ACCENT_INK};`,
+    );
+    expect(darkDoc).toContain(SC.THEME_INK_HOT_UPDATE_MARKER);
+    expect(darkDoc).toContain(SC.HEALTH_MESSAGE_MARKER);
+    expect(darkDoc).toContain(SC.ERROR_LISTENER_MARKER);
+    expect(darkDoc).toContain(SC.REJECTION_LISTENER_MARKER);
+
+    const zeroBlurRulePrefix = `${SC.INTERACTIVE_PRIMITIVE_CLASSES.join(", ")} { ${SC.ZERO_BACKDROP_RULE_FRAGMENT} }`;
+    expect(darkDoc).toContain(zeroBlurRulePrefix);
+    for (const selector of SC.INTERACTIVE_PRIMITIVE_CLASSES) {
+      expect(darkDoc).toContain(`${selector} {`);
+    }
+  });
+
+  it("injects anti-overflow typography resets, zero-blur layout helpers, and widget-root plus body overflow probe", () => {
+    const doc = assembleSandboxDocument({
+      html: SANDBOX_DOC_TEST_CONSTANTS.SAMPLE_HTML,
+      channelToken: SANDBOX_DOC_TEST_CONSTANTS.CHANNEL_TOKEN,
+      theme: THEME_TEST_CASES.DARK_DARK,
+    });
+
+    expect(doc).toContain(SC.TYPOGRAPHY_MARGIN_RESET_RULE);
+    expect(doc).toContain(SC.LIST_PADDING_RESET_RULE);
+
+    const widgetRootMatch = SC.WIDGET_ROOT_RULE_PATTERN.exec(doc);
+    const scrollMatch = SC.SCROLL_AREA_RULE_PATTERN.exec(doc);
+    expect(widgetRootMatch?.[0]).toContain(SC.ZERO_BACKDROP_RULE_FRAGMENT);
+    expect(scrollMatch?.[0]).toContain(SC.ZERO_BACKDROP_RULE_FRAGMENT);
+
+    expect(doc).toContain(SC.HEALTH_PROBE_ROOT_CFG_MARKER);
+    expect(doc).toContain(SC.HEALTH_PROBE_OVERFLOW_FN_MARKER);
+    expect(doc).toContain(SC.HEALTH_PROBE_ROOT_QUERY_MARKER);
+    expect(doc).toContain(SC.HEALTH_PROBE_OVERFLOW_EXPR_MARKER);
   });
 });
 

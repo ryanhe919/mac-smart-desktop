@@ -209,6 +209,7 @@ extension OffscreenVisualVerifier {
             AppConstants.offscreenArgMaxWaitMs: AppConstants.offscreenSettleMaxWaitMs,
             AppConstants.offscreenArgPollIntervalMs: AppConstants.offscreenSettlePollIntervalMs,
             AppConstants.offscreenArgExtraDelayMs: AppConstants.offscreenSettleExtraDelayMs,
+            AppConstants.offscreenArgSandboxExtraDelayMs: AppConstants.offscreenSandboxSettleExtraDelayMs,
         ]
         return await runWithTimeout(timeoutMs: timeoutMs, fallback: false) { [weak self] finish in
             webView.callAsyncJavaScript(

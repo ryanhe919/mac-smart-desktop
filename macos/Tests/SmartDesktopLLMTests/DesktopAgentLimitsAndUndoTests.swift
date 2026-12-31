@@ -60,21 +60,21 @@ struct DesktopAgentLimitsAndUndoTests {
         )
     }
 
-    /// 验证连续六步均返回非终结工具调用时在第六步硬上限安全收口并返回约定提示文案。
+    /// 验证连续八步均返回非终结工具调用时在第八步硬上限安全收口并返回约定提示文案。
     @Test
-    func capsReActLoopAtSixStepsAndReturnsMaxStepsReply() async throws {
+    func capsReActLoopAtEightStepsAndReturnsMaxStepsReply() async throws {
         let store = try makeAgentDesktopService(includeExistingClock: false)
         let listStep = try encodeAgentStepJSON(
             toolCalls: [makeAgentToolCallDict(callId: "c1", tool: .listWidgets, arguments: ["includeArchived": false])],
             finishAfterTools: false
         )
-        let outputs = Array(repeating: Result<String, SmartDesktopError>.success(listStep), count: 8)
+        let outputs = Array(repeating: Result<String, SmartDesktopError>.success(listStep), count: 10)
         let (gateway, provider) = makeAgentGateway(stepOutputs: outputs)
         let agent = DesktopAgentService(store: store, gateway: gateway)
 
         let turn = try await sendAgentTurn(service: agent, message: "持续检查桌面")
-        #expect(provider.requests().count == LLMTestConstants.agentExpectedSixStepLimit)
-        #expect(turn.result.toolCalls.count == LLMTestConstants.agentExpectedSixStepLimit)
+        #expect(provider.requests().count == LLMTestConstants.agentExpectedEightStepLimit)
+        #expect(turn.result.toolCalls.count == LLMTestConstants.agentExpectedEightStepLimit)
         #expect(turn.result.reply == LLMConstants.agentMaxStepsReply)
     }
 

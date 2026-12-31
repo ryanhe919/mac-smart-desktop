@@ -11,6 +11,7 @@ import {
   isAssistantProgressPayload,
   isAssistantProgressPhase,
   isAssistantResetSessionResult,
+  isAssistantSuggestedAction,
   isAssistantToolCallSummary,
   isAssistantToolName,
   parseBridgeEvent,
@@ -27,6 +28,7 @@ import type {
 import { describe, expect, it } from "vitest";
 import desktopSnapshotFixture from "../../../shared/fixtures/desktop-snapshot.fixture.json";
 import { ASSISTANT_VALIDATOR_TEST_CONSTANTS as C } from "./constants";
+import { CREATIVE_VALIDATOR_TEST_CONSTANTS as CC } from "./creativeConstants";
 
 /** 构造一份合法的基础 assistant.progress 载荷对象。 */
 function makeValidProgress(
@@ -78,14 +80,15 @@ function cloneSnapshot(): StateSnapshot {
 }
 
 describe("assistantValidators trust-boundary checks", () => {
-  it("accepts all 14 tool names and 7 progress phases while rejecting unknown values", () => {
-    expect(ASSISTANT_TOOL_NAMES).toHaveLength(C.EXPECTED_TOOL_COUNT);
+  it("accepts all 15 tool names and 7 progress phases while rejecting unknown values", () => {
+    expect(ASSISTANT_TOOL_NAMES).toHaveLength(CC.EXPECTED_TOOL_COUNT);
     expect(ASSISTANT_PROGRESS_PHASES).toHaveLength(C.EXPECTED_PHASE_COUNT);
     for (const tool of ASSISTANT_TOOL_NAMES) {
       expect(isAssistantToolName(tool)).toBe(true);
     }
     expect(isAssistantToolName(C.WALLPAPER_TOOL_NAME)).toBe(true);
     expect(isAssistantToolName(C.RUST_PLUGIN_TOOL_NAME)).toBe(true);
+    expect(isAssistantToolName(CC.MEMORY_TOOL_NAME)).toBe(true);
     for (const phase of ASSISTANT_PROGRESS_PHASES) {
       expect(isAssistantProgressPhase(phase)).toBe(true);
     }
@@ -93,6 +96,76 @@ describe("assistantValidators trust-boundary checks", () => {
     expect(isAssistantToolName("")).toBe(false);
     expect(isAssistantToolName(42)).toBe(false);
     expect(isAssistantProgressPhase(C.INVALID_PHASE)).toBe(false);
+  });
+
+  it("accepts save_user_preference and validates AssistantSuggestedAction and suggestions bounds", () => {
+    const memoryProgress = makeValidProgress({
+      phase: "tool_done",
+      tool: CC.MEMORY_TOOL_NAME,
+      message: CC.MEMORY_PROGRESS_MSG,
+    });
+    const memorySummary = makeValidToolSummary({
+      tool: CC.MEMORY_TOOL_NAME,
+      summary: CC.MEMORY_TOOL_SUMMARY,
+      affectedWidgetIds: [],
+    });
+    expect(isAssistantProgressPayload(memoryProgress)).toBe(true);
+    expect(isAssistantToolCallSummary(memorySummary)).toBe(true);
+
+    expect(
+      isAssistantSuggestedAction({
+        label: "L".repeat(CC.SUGGESTION_LABEL_MAX),
+        prompt: "P".repeat(CC.SUGGESTION_PROMPT_MAX),
+      }),
+    ).toBe(true);
+    for (const badAction of [
+      null,
+      [],
+      { label: "", prompt: "ok" },
+      { label: "ok", prompt: "" },
+      { label: "L".repeat(CC.SUGGESTION_LABEL_OVER), prompt: "ok" },
+      { label: "ok", prompt: "P".repeat(CC.SUGGESTION_PROMPT_OVER) },
+      { label: "ok", prompt: "ok", extra: true },
+      { label: "only-label" },
+    ]) {
+      expect(isAssistantSuggestedAction(badAction)).toBe(false);
+    }
+
+    const baseSend: AssistantSendMessageResult = {
+      sessionId: C.SESSION_ID,
+      turnId: C.TURN_ID,
+      reply: C.REPLY_TEXT,
+      toolCalls: [memorySummary],
+      canUndo: false,
+      visualScore: null,
+      pendingConfirmation: null,
+      snapshot: cloneSnapshot(),
+    };
+    expect(validateMethodResult(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, baseSend)).not.toBeNull();
+    expect(
+      validateMethodResult(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, { ...baseSend, suggestions: [] }),
+    ).not.toBeNull();
+    expect(
+      validateMethodResult(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, {
+        ...baseSend,
+        suggestions: [...CC.SAMPLE_SUGGESTIONS],
+      }),
+    ).not.toBeNull();
+
+    for (const badSuggestions of [
+      [...CC.SAMPLE_SUGGESTIONS, CC.FOURTH_SUGGESTION],
+      [{ label: "ok", prompt: "ok", extraField: 1 }],
+      [{ label: "L".repeat(CC.SUGGESTION_LABEL_OVER), prompt: "ok" }],
+      [{ label: "ok", prompt: "P".repeat(CC.SUGGESTION_PROMPT_OVER) }],
+      "not-an-array",
+    ]) {
+      expect(
+        validateMethodResult(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, {
+          ...baseSend,
+          suggestions: badSuggestions,
+        }),
+      ).toBeNull();
+    }
   });
 
   it("accepts generate_and_apply_wallpaper in progress events and tool call summaries", () => {

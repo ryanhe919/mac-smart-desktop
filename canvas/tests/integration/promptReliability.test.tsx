@@ -40,7 +40,7 @@ describe("Prompt RPC timeout budget and SmartPromptBar error banner tooltip", ()
     cleanup();
   });
 
-  it("sets BRIDGE_CONSTANTS.PROMPT_RPC_TIMEOUT_MS to 240_000ms", () => {
+  it("sets BRIDGE_CONSTANTS.PROMPT_RPC_TIMEOUT_MS to 300_000ms", () => {
     expect(BRIDGE_CONSTANTS.PROMPT_RPC_TIMEOUT_MS).toBe(
       PROMPT_RELIABILITY_TEST_CONSTANTS.EXPECTED_PROMPT_RPC_TIMEOUT_MS,
     );

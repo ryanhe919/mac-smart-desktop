@@ -1,6 +1,6 @@
 # SmartDesktop Apple Liquid Glass 视觉与交互设计规格书
 
-> **文档状态**：M2 对话助手与美学定稿 + P1/P2 视觉光学与活桌面微反馈升级（双层原生融合 + 浮层 Web 磨砂遮蔽 + Cursor-Reactive 1px 镜面高光 + `mock` 极轻光学质感 + 组件去套框版式精修 + Spotlight 无框 Prompt Bar + Liquid Glass 悬浮对话助手面板 + 4-4-4 黄金 Bento 网格构图 + 五维 100 分可视化美学评审标尺 + Apple WidgetKit 富质感组件规范 + HUD/编辑态三胶囊与「AI 美化布局」分阶段反馈 + 原生 Haptics 与设置窗口打磨；前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
+> **文档状态**：M2 对话助手与美学定稿 + P1/P2 视觉光学与活桌面微反馈升级 + L1–L4 全链路智能体系视觉交互扩展（双层原生融合 + 浮层 Web 磨砂遮蔽 + Cursor-Reactive 1px 镜面高光 + `mock` 极轻光学质感 + 组件去套框版式精修 + Spotlight 无框 Prompt Bar + 上下文感知动态创意建议芯片 + Liquid Glass 悬浮对话助手面板与一键创意提案胶囊 + 沙箱 8 Bento + 11 项 Liquid Glass 交互原语 + 4-4-4 黄金 Bento 网格构图 + 五维 100 分可视化美学评审标尺 + Apple WidgetKit 富质感组件规范 + HUD/编辑态三胶囊与「AI 美化布局」分阶段反馈 + 原生 Haptics 与设置窗口打磨；前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
 > **数据契约**：[theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json)（19 项 `--sd-*` 字段名与类型 100% 向后兼容）  
 > **关联文档**：[01-product-design.md](./01-product-design.md) · [02-architecture.md](./02-architecture.md) · [03-code-structure-and-standards.md](./03-code-structure-and-standards.md)
 
@@ -15,7 +15,7 @@
 2. **桌面极度纯净与 Apple WidgetKit 富质感并重原则**：
    - **桌面常态严禁出现任何调试状态条、遥测胶囊或模式指示栏**（如 `桌面态 · 亮色 · L 0.16 · 刷新信号`），所有遥测与运维控制统一收敛至菜单栏设置窗口；
    - **严禁窗口式标题栏、网格坐标文字、常态裸露锁图标与整卡厚重死灰外包框**；同时告别「两行孤字浮在空框里」的单调平面感，通过极轻语义顶栏微标 + 右侧状态微胶囊、Spotlight 英雄卡片内衬、柔和内衬行卡、分类彩色渐变徽标与 Bento 瓷砖微卡建立饱满克制的 Apple WidgetKit 层次质感。
-3. **零硬编码与单层模糊红线**：`canvas/` 所有组件及 AI 沙箱微组件严禁写死纯色网页底框（如 `#ffffff` / `#1c1c1e`）或杂乱阴影，统一消费 `LiquidGlassTokenMap` 的 19 个 `--sd-*` 变量与 `canvas/src/design-system/` 原语；**任何玻璃卡片与浮层面板内部子元素（英雄内衬卡、列表行卡、状态胶囊、框架徽章、Bento 瓷砖、暖金顶带，以及对话面板 `.sd-assistant-thread` 内的消息气泡、工具胶囊 `.sd-tool-chip`、锁定确认卡 `.sd-locked-confirm-card` 与轻胶囊按钮）严禁嵌套 `backdrop-filter`**，仅允许使用半透明内衬底色、0.5px–1px 镜面内描边、彩色微光点缀与层次排版。
+3. **零硬编码与单层模糊红线**：`canvas/` 所有组件及 AI 沙箱微组件严禁写死纯色网页底框（如 `#ffffff` / `#1c1c1e`）或杂乱阴影，统一消费 `LiquidGlassTokenMap` 的 19 个 `--sd-*` 变量与 `canvas/src/design-system/` 原语；**任何玻璃卡片与浮层面板内部子元素（英雄内衬卡、列表行卡、状态胶囊、框架徽章、Bento 瓷砖、暖金顶带、沙箱内 11 项交互与排版原语，以及对话面板 `.sd-assistant-thread` 内的消息气泡、工具胶囊 `.sd-tool-chip`、一键创意提案胶囊 `.sd-assistant-proposal-chip`、锁定确认卡 `.sd-locked-confirm-card` 与轻胶囊按钮）严禁嵌套 `backdrop-filter`**，仅允许使用半透明内衬底色、0.5px–1px 镜面内描边、彩色微光点缀与层次排版。
 4. **4-4-4 黄金 Bento 构图与可视化美学门禁纪律**：所有自动规划与「AI 美化布局」必须遵循 12×8 网格对称 4-4-4 黄金三栏构图（覆屏 ≤ 38% / ≤ 36 格），彻底消灭轨道锯齿错位与 1 格孤岛裂缝，并经五维 100 分可视化美学评审标尺检验（**≥ 82 分且零 P0 高危缺陷**准予呈现，不达标自动精修）。
 5. **无障碍一等公民**：实时响应原生 `theme.updated` 推送的 `reducedTransparency` 与 `reducedMotion`，关闭透明与弹簧缩放时保证高对比清晰可读（常规 ≥ 4.5:1，降级实面 ≥ 6:1）。
 
@@ -167,10 +167,10 @@
 /* 3. 单层模糊硬红线：嵌套在 .sd-glass-card、.sd-assistant-thread 或 .sd-glass-pill 内部的所有次级元素无论 native / mock 一律强制零模糊与零外投影 */
 .sd-glass-card .sd-glass-pill,
 .sd-glass-pill .sd-glass-pill,
-.sd-assistant-thread :is(.sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-locked-confirm-card, button),
+.sd-assistant-thread :is(.sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-assistant-proposal-chip, .sd-locked-confirm-card, button),
 [data-reduced-transparency="false"] .sd-glass-card .sd-glass-pill,
 [data-reduced-transparency="false"] .sd-glass-pill .sd-glass-pill,
-[data-reduced-transparency="false"] .sd-assistant-thread :is(.sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-locked-confirm-card, button) {
+[data-reduced-transparency="false"] .sd-assistant-thread :is(.sd-glass-pill, .sd-assistant-msg, .sd-tool-chip, .sd-assistant-proposal-chip, .sd-locked-confirm-card, button) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
@@ -294,8 +294,8 @@ $$R_{\text{inner}} = \max(8\text{px},\; R_{\text{outer}} - P_{\text{inner}})$$
 | **Level 0（外层卡片）** | 桌面小组件卡片、历史收纳抽屉、悬浮对话助手面板（`.sd-assistant-thread`） | **`22px`**（`--sd-radius-outer`，对齐原生 `NSGlassEffectView`） | 常规卡片内边距 **`14px`**（全出血便签模板 `quick_note` 豁免外层内边距、采用 `p-0` 直接贴合 `22px` 边缘）；对话流内容区内边距 **`10px 12px`** | macOS 原生小组件标准外圆角 |
 | **Level 1（菜单 / 局部块）** | 右键上下文菜单、局部内嵌容器（`GlassInset`） | **`14px`**（`--sd-radius-inner`，对齐右键菜单原生 `NSGlassEffectView`） | 右键菜单内边距 **`6px`**；局部子块距外卡 `8px` | `22px - 8px = 14px` |
 | **Level 1.5（卡内 Bento 内衬 / 英雄卡 / 对话气泡）** | Spotlight 英雄卡片内衬、Bento 大数字瓷砖（`.sd-bento-tile`）、对话助手用户/助手气泡 | **`12px`**（紧凑行卡 / 微卡芯片 / 锁定二次确认卡 `.sd-locked-confirm-card` **`10px`**） | 距 `22px` 外卡 `12–14px`（保持 `>= 8px` 同心柔顺过渡，绝不尖锐折角） | 同心视觉递减 `22 → 12 → 10 → 8` |
-| **Level 2（交互行 / 菜单项 / 图标徽标）** | 无边框列表行 Hover 底、右键菜单项、分类彩色渐变徽标（`26×26px`）、紧凑输入框 | **`8px`**（英雄 `30×30px` 徽标 `9px`；次级 `24×24px` 按钮 `7px`） | 小组件内容区内 `14px`；右键菜单内 `6px` | `22px - 14px = 8px` 且 `14px - 6px = 8px` |
-| **Level 3（胶囊控件）** | 编辑「完成」/「AI 美化布局」胶囊、HUD Smart Prompt Bar、顶栏状态微胶囊、框架微标签、对话顶栏/撤销/确认轻胶囊、工具步骤胶囊（`.sd-tool-chip`）、自动锁定轻提示 | **`9999px`**（`--sd-radius-pill`，原生 `height / 2`） | `xs` 顶栏微标/框架标签 `0 7px`（高 `18px`）；工具胶囊 `0 8px`（高 `20px`）；对话顶栏与撤销胶囊 `0 9–10px`（高 `24px`）；确认卡按钮 `0 11px`（高 `26px`）；`md` 按钮 `6px 12px`（高 `28px`）；编辑顶部双胶囊 `0 16–18px`（高 `34px`）；`lg` Prompt Bar `10px 16px`（高 `48px`） | 全胶囊几何 |
+| **Level 2（交互行 / 菜单项 / 沙箱交互控件 / 图标徽标）** | 无边框列表行 Hover 底、右键菜单项、分类彩色渐变徽标（`26×26px`）、紧凑输入框，以及沙箱 `.sd-btn` / `.sd-btn-primary` / `.sd-input` / `.sd-row` | **`8px`**（英雄 `30×30px` 徽标与沙箱分段控制器外槽 `.sd-segmented` **`9px`**；次级 `24×24px` 按钮、沙箱 `.sd-icon-btn` 及分段内项 `.sd-segmented-btn` **`7px`**，其中 `.sd-icon-btn--round` 可选 `9999px`） | 小组件内容区内 `14px`；右键菜单内 `6px`；分段外槽内边距 `2px`（`9px - 2px = 7px`） | `22px - 14px = 8px` 且 `14px - 6px = 8px` |
+| **Level 3（胶囊控件）** | 编辑「完成」/「AI 美化布局」胶囊、HUD Smart Prompt Bar、顶栏状态微胶囊、框架微标签、沙箱 `.sd-badge`、对话顶栏/撤销/确认轻胶囊、工具步骤胶囊（`.sd-tool-chip`）、一键创意提案胶囊（`.sd-assistant-proposal-chip`）、自动锁定轻提示 | **`9999px`**（`--sd-radius-pill`，原生 `height / 2`） | `xs` 顶栏微标/框架标签/沙箱 `.sd-badge` `0 6–7px`（高 `18px`）；工具胶囊 `0 8px`（高 `20px`）；对话顶栏、撤销与一键创意提案胶囊 `0 9–10px`（高 `24px`）；确认卡按钮 `0 11px`（高 `26px`）；`md` 按钮 `6px 12px`（高 `28px`）；编辑顶部三胶囊 `0 13–18px`（高 `34px`）；`lg` Prompt Bar `10px 16px`（高 `48px`） | 全胶囊几何 |
 
 ### 3.2 画布网格与交互热区间距
 
@@ -640,6 +640,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 │            │ ┌──────────────────────────────────────────┐  │  纵向滚动   │
 │            │ │ [● 整理桌面 4→1] [🔒 跳过已锁定 1 项]     │  │            │
 │            │ │ 已为你收纳 3 个未锁定组件；快捷便签处于锁定│  │            │
+│            │ │ [✨ 添加番茄钟] [+ 补齐构建监视]          │  │ ← 提案胶囊  │
 │            │ │ ┌──────────────────────────────────────┐ │  │            │
 │            │ │ │ 🔒 涉及 1 个已锁定组件：快捷便签      │ │  │            │
 │            │ │ │ [确认一并处理]  [保持锁定]            │ │  │            │
@@ -649,17 +650,17 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 │            └───────────────────────────────────────────────┘            │
 │                                  ↕ 10px                                 │
 │            ╭───────────────────────────────────────────────╮            │
-│            │ ✨ [🎯 时钟 ×] 描述你想做的调整…     [发送]    │  ← 48px   │
+│            │ ✨ [🎯 时钟 ×] 告诉我你的需求：定制实用小组件… │  ← 48px   │
 │            ╰───────────────────────────────────────────────╯            │
 └─────────────────────────────────────────────────────────────────────────┘
              ◄─────────────── max-width: 680px ──────────────►
 ```
 
 - **垂直空间预算**：对话浮层面板（`.sd-assistant-thread`）锚定于 `SmartPromptBar` 正上方，间距严格 **`10px`**（复用底部悬浮栈 `gap: 10px`），同宽 **`max-width: 680px; width: 100%;`**，最大高度严格封顶 **`max-height: min(44vh, 360px)`**，确保 `1440×900` 最小基准屏下桌面视口上方留出超过 `56%` 净空视野；
-- **内部滚动与自动滚底**：面板采用 `display: flex; flex-direction: column; overflow: hidden;`，紧凑顶栏固定不滚动，中间消息区（`.sd-assistant-messages`）开启 `flex: 1; min-height: 0; overflow-y: auto;` 并复用 `.sd-widget-scroll` 细隐形滚动条；有新消息、工具步骤更新或确认卡追加时平滑滚至底端（`reducedMotion: true` 切换瞬时定位 `behavior: "auto"`）；
+- **内部滚动与自动滚底**：面板采用 `display: flex; flex-direction: column; overflow: hidden;`，紧凑顶栏固定不滚动，中间消息区（`.sd-assistant-messages`）开启 `flex: 1; min-height: 0; overflow-y: auto;` 并复用 `.sd-widget-scroll` 细隐形滚动条；有新消息、工具步骤更新、一键创意提案胶囊或确认卡追加时平滑滚至底端（`reducedMotion: true` 切换瞬时定位 `behavior: "auto"`）；
 - **浮层互斥防遮挡秩序**：
-  1. **无历史消息 / 点击「新对话」清空后**：自动收起 `.sd-assistant-thread` 不占高度，底部恢复清爽单行 `SmartPromptBar` + 4 类多意图快捷建议芯片行；
-  2. **存在消息且面板展开时**：自动隐藏底部 4 类建议芯片行，避免双层堆叠遮挡桌面；执行进度直接内联呈现于当前助手气泡的 `.sd-tool-chip`（`running` 态），不再额外堆叠第二枚独立 `PromptStatusPill`；
+  1. **无历史消息 / 点击「新对话」清空后**：自动收起 `.sd-assistant-thread` 不占高度，底部恢复清爽单行 `SmartPromptBar` + 4 枚上下文感知动态创意建议芯片行；
+  2. **存在消息且面板展开时**：自动隐藏底部 4 枚动态创意建议芯片行，避免双层堆叠遮挡桌面；执行进度直接内联呈现于当前助手气泡的 `.sd-tool-chip`（`running` 态），不再额外堆叠第二枚独立 `PromptStatusPill`；
   3. **存在消息但用户点击「收起」（或按 `Esc` 收折）时**：隐藏 `.sd-assistant-thread` 并保留当前会话历史，可在输入条上方保留紧凑「展开对话 (N)」轻胶囊（高 `24px`，或直接再次提交新消息时自动重展面板），后台仍有进行中任务时由单行 `PromptStatusPill` 接管状态提示。
 
 #### 5.5.2 对话浮层面板（`.sd-assistant-thread`）材质、原生热区与单层模糊红线
@@ -669,7 +670,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **定位与几何** | 位于 `SmartPromptBar` 正上方 `10px` 水平居中；`width: 100%; max-width: 680px; max-height: min(44vh, 360px);`；外圆角 **`22px`**（`var(--sd-radius-outer)`），`isolation: isolate; overflow: hidden;` |
 | **玻璃材质（Web Frosted Occlusion Shield）** | 严格遵循 §0 / §1.1 / §1.6 Regular Liquid Glass 浮层磨砂遮蔽层（`native` 与 `mock` 双模式在 `reducedTransparency == false` 下统一生效）：<br>· `backdrop-filter: blur(28px) saturate(185%); -webkit-backdrop-filter: blur(28px) saturate(185%);`<br>· **Light 底色**：`rgba(246, 247, 251, 0.78)`<br>· **Dark 底色**：`rgba(28, 30, 38, 0.78)`<br>· 1px Specular Rim 镜面斜角描边（`::before` mask）+ `box-shadow: var(--sd-glass-inner-glow), var(--sd-glass-shadow)` + `text-shadow: none` |
 | **原生背板与点击穿透同步属性** | 面板根节点**必须显式标注**以下 4 项热区属性以同步原生 `NSGlassEffectView(.regular, cornerRadius: 22)` 与点击拦截：<br>· `data-hit-region="true"`<br>· `data-hit-id="sd-assistant-thread"`<br>· `data-corner-radius="22"`<br>· `data-glass-style="regular"`<br>面板收起或卸载时同步移出热区列表、即时销毁原生背板，零残影 |
-| **单层模糊硬红线** | `.sd-assistant-thread` 内部全部子元素——包括用户气泡、助手气泡、工具步骤胶囊（`.sd-tool-chip`）、锁定二次确认卡（`.sd-locked-confirm-card`）、视觉评分徽章、顶栏按钮与「撤销此次调整」胶囊——一律严格强制 **`backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;`** |
+| **单层模糊硬红线** | `.sd-assistant-thread` 内部全部子元素——包括用户气泡、助手气泡、工具步骤胶囊（`.sd-tool-chip`）、一键创意提案胶囊（`.sd-assistant-proposal-chip`）、锁定二次确认卡（`.sd-locked-confirm-card`）、视觉评分徽章、顶栏按钮与「撤销此次调整」胶囊——一律严格强制 **`backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;`** |
 
 #### 5.5.3 紧凑顶栏规格（`.sd-assistant-header`）
 
@@ -679,14 +680,14 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **左侧标识区** | `SparklesIcon`（**`13×13px`**，`color: var(--sd-accent)`）+ 标题 **`AI 桌面助手`**（**`12px / 16px font-semibold --sd-text-primary`**，间距 `6px`）+ **可选焦点组件微标**（仅当当前会话锚定右键微调组件时显示：`🎯 <组件名>`，高 `20px`，`padding: 0 7px`，圆角 `9999px`，`max-width: 140px` 单行省略，`11px / 14px font-medium`，底色 `color-mix(in srgb, var(--sd-accent) 14%, transparent)`，描边 `0.5px solid color-mix(in srgb, var(--sd-accent) 32%, transparent)`，字色 `--sd-text-primary`） |
 | **右侧控制胶囊** | 横向并排两枚轻胶囊按钮（间距 `6px`），高 **`24px`**，`padding: 0 9px`，圆角 **`9999px`**，`11px / 14px font-medium`，`--sd-text-secondary`（Hover 转 `--sd-text-primary`），零 `backdrop-filter` 与零外投影：<br>· **「新对话」**：调用 `assistant.resetSession` 清空会话消息、撤销历史与待确认卡并收起面板；常态底 Dark `rgba(255,255,255,0.06)` / Light `rgba(15,23,42,0.045)`，描边 `0.5px`（Dark `rgba(255,255,255,0.12)` / Light `rgba(15,23,42,0.10)`），Hover 提亮至 Dark `0.12` / Light `0.09`，Active `scale(0.97)`；<br>· **「收起」**：仅折叠对话浮层面板并保留上下文会话，样式同「新对话」，支持点击或 `Esc` 快捷触发 |
 
-#### 5.5.4 消息气泡层次、4 态工具步骤轨迹胶囊与底部操作栏
+#### 5.5.4 消息气泡层次、4 态工具步骤轨迹胶囊、一键创意提案胶囊与底部操作栏
 
 消息滚动容器（`.sd-assistant-messages`）内边距 `10px 12px`，`display: flex; flex-direction: column; gap: 8px;`。所有气泡严守同心圆角 **`12px`**、无外投影与零 `backdrop-filter`：
 
 | 元素 | 对齐 / 尺寸 / 圆角 | Light 表面与描边 | Dark 表面与描边 | 排版与交互细节 |
 | :--- | :--- | :--- | :--- | :--- |
 | **用户气泡**<br>(`.sd-assistant-msg--user`) | 右对齐（`align-self: flex-end`）；**`max-width: 82%`**；内边距 `7px 11px`；圆角 **`12px`** | 底色 **`rgba(0, 98, 204, 0.12)`**；描边 `0.5px solid rgba(0, 98, 204, 0.28)` | 底色 **`rgba(64, 156, 255, 0.20)`**；描边 `0.5px solid rgba(64, 156, 255, 0.36)` | 正文 `13px / 19px font-normal --sd-text-primary`（极限反色壁纸对比度 Light 7.86:1 / Dark 6.30:1），`user-select: text; white-space: pre-wrap;` |
-| **助手气泡**<br>(`.sd-assistant-msg--assistant`) | 左对齐（`align-self: flex-start`）；**`max-width: 92%`**；内边距 `9px 11px`；圆角 **`12px`**；内部纵向间距 `7px` | 底色 **`rgba(15, 23, 42, 0.045)`**；描边 `0.5px solid rgba(15, 23, 42, 0.09)` | 底色 **`rgba(255, 255, 255, 0.06)`**；描边 `0.5px solid rgba(255, 255, 255, 0.12)` | 内含 4 段可选结构：① 工具步骤轨迹胶囊行；② 自然语言回复正文（**`13px / 19px --sd-text-primary`**，极限对比度 Light 8.30:1 / Dark 6.64:1，`user-select: text`）；③ 锁定组件二次确认卡（有 `pendingConfirmation` 时）；④ 底部操作栏 |
+| **助手气泡**<br>(`.sd-assistant-msg--assistant`) | 左对齐（`align-self: flex-start`）；**`max-width: 92%`**；内边距 `9px 11px`；圆角 **`12px`**；内部纵向间距 `7px` | 底色 **`rgba(15, 23, 42, 0.045)`**；描边 `0.5px solid rgba(15, 23, 42, 0.09)` | 底色 **`rgba(255, 255, 255, 0.06)`**；描边 `0.5px solid rgba(255, 255, 255, 0.12)` | 内含 5 段可选结构：① 工具步骤轨迹胶囊行；② 自然语言回复正文（**`13px / 19px --sd-text-primary`**，极限对比度 Light 8.30:1 / Dark 6.64:1，`user-select: text`）；③ 一键创意提案胶囊行（`.sd-assistant-proposals`，最多 3 枚）；④ 锁定组件二次确认卡（有 `pendingConfirmation` 时）；⑤ 底部操作栏 |
 | **底部操作栏**<br>(`.sd-assistant-msg-footer`) | `width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding-top: 2px;`（左右均衡分布） | 同气泡内衬体系 | 同气泡内衬体系 | · **左侧 —「↩ 撤销此次调整」交互胶囊**（仅当 `canUndo == true` 时显示）：高 **`24px`**，`padding: 0 10px`，圆角 **`9999px`**，`11.5px / 15px font-medium --sd-text-primary`；Light 底 `rgba(15,23,42,0.06)` 描边 `0.5px solid rgba(15,23,42,0.14)`（Hover `0.11`）/ Dark 底 `rgba(255,255,255,0.09)` 描边 `0.5px solid rgba(255,255,255,0.18)`（Hover `0.15`）；点击调用 `assistant.undoTurn` 回滚该轮桌面变更并切为禁用微标「已撤销」防重复回滚；<br>· **右侧 — 可选视觉评分徽章**（`visualScore !== null`，无撤销按钮时通过 `margin-left: auto` 靠右锚定）：直接复用 `.sd-review-score-badge`（高 `18px`，圆角 `9999px`，`10.5px SF Mono font-semibold tabular-nums`：`>= 82` 翡翠绿，`< 82` 中性柔透） |
 
 **工具步骤轨迹胶囊行（`.sd-tool-chip-row` + `.sd-tool-chip`）精确规格**：
@@ -706,6 +707,107 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **`skipped_locked`** | `10×10px` 琥珀黄锁标（`LockIcon`，`--sd-warning`） | `rgba(255,159,10,0.14)` / `rgba(178,96,0,0.28)` / `#6B3400` | `rgba(255,159,10,0.18)` / `rgba(255,159,10,0.38)` / `#FFEBAD` | Light `#FCEFD6` / `#6B3400`（8.72:1）<br>Dark `#3A2E1B` / `#FFEBAD`（11.18:1） |
 | **`failed`** | `6×6px` 珊瑚红圆点（`--sd-danger`，静态） | `rgba(255,69,58,0.12)` / `rgba(201,0,22,0.26)` / `#87000F` | `rgba(255,105,97,0.18)` / `rgba(255,105,97,0.38)` / `#FFDCD9` | Light `#FCE3E1` / `#87000F`（8.45:1）<br>Dark `#402123` / `#FFDCD9`（11.30:1） |
 
+**一键创意提案胶囊（One-Tap Proposal Chips：`.sd-assistant-proposals` + `.sd-assistant-proposal-chip`）精确规格**：
+当助手在自然语言回复中进一步提出可一键落地的下一步创意或工作台扩展方案时，紧接回复正文下方渲染轻量化提案胶囊行，让用户无需重复打字即可单击触发创造与布局迭代：
+
+| 规格项 | 精确视觉参数与红线约束 |
+| :--- | :--- |
+| **容器类名与排版**<br>(`.sd-assistant-proposals`) | `display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px;`（位于 `.sd-assistant-msg-body` 下方、锁定确认卡与 `.sd-assistant-msg-footer` 上方；数量硬封顶 **最多呈现 `3` 枚**，超额由前端截取前 3 枚以保护 ≥ 56vh 桌面可视区） |
+| **单枚胶囊几何与字阶**<br>(`.sd-assistant-proposal-chip`) | `button` 语义；全圆角 **`9999px`**（`var(--sd-radius-pill)`），固定高 **`24px`**，水平内边距 **`0 10px`**，内部图标与文案间距 **`5px`**；字号 **`11.5px / 15px font-medium`**（`--sd-font-sans`），单行省略（`max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;`） |
+| **前缀微型图标** | `11×11px` 线性 `Sparkles`（创意定制/美化类提案）或 `+`（新增组件/补齐工作台类提案）图标，`flex-shrink: 0; color: var(--sd-accent);`（`reducedTransparency: true` 下与前景文字同色保证高对比） |
+| **Dark 态配色与交互** | · **常态**：底 `color-mix(in srgb, var(--sd-accent) 16%, transparent)` + 描边 `0.5px solid color-mix(in srgb, var(--sd-accent) 36%, transparent)` + 字 `var(--sd-text-primary)`（极限反色壁纸 **5.60:1**，常规 **10.07:1**）；<br>· **Hover**：底提亮至 `color-mix(in srgb, var(--sd-accent) 24%, transparent)` + 描边 `color-mix(in srgb, var(--sd-accent) 52%, transparent)`；<br>· **Active**：`transform: scale(0.97)`（`80ms ease-out`）；**Focus-Visible**：`outline: 2px solid var(--sd-accent); outline-offset: 2px;`；**Disabled**（助手繁忙中防重复触发）：`opacity: 0.48; cursor: not-allowed;` |
+| **Light 态配色与交互** | · **常态**：底 `color-mix(in srgb, var(--sd-accent) 11%, transparent)` + 描边 `0.5px solid color-mix(in srgb, var(--sd-accent) 30%, transparent)` + 字 `var(--sd-text-primary)`（极限反色壁纸 **7.07:1**，常规 **10.93:1**）；<br>· **Hover**：底提亮至 `color-mix(in srgb, var(--sd-accent) 18%, transparent)` + 描边 `color-mix(in srgb, var(--sd-accent) 44%, transparent)`；<br>· **Active / Focus-Visible / Disabled**：同 Dark 态交互与焦点规范 |
+| **`reducedTransparency: true` 实面降级** | · **Dark**：实底 **`#1E324D`** + `1px solid rgba(64,156,255,0.44)` + 文字与图标 **`#D4EAFF`**（**10.51:1 ≥ 6:1**；Hover 底 `#253E5E` 字 `#E6F3FF`，**9.66:1**）；<br>· **Light**：实底 **`#DCEBFA`** + `1px solid rgba(0,98,204,0.34)` + 文字与图标 **`#003B82`**（**8.88:1 ≥ 6:1**；Hover 底 `#CBE1F7` 字 `#00326E`，**9.31:1**） |
+| **`reducedMotion: true` 零位移退化** | 禁用入场位移与按压缩放（`animation: none; transform: none;`），仅保留 `120ms linear` 静态底色/描边/透明度过渡 |
+| **单层模糊与零投影硬红线（严守红线 #19）** | **`.sd-assistant-thread` 内部的 `.sd-assistant-proposal-chip` 在一切主题与渲染模式下均强制 `backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;`** |
+
+```css
+/* 对话助手气泡内一键创意提案胶囊（严格零模糊、零投影，最多 3 枚） */
+.sd-assistant-proposals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.sd-assistant-proposal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  max-width: 240px;
+  padding: 0 10px;
+  border-radius: var(--sd-radius-pill);
+  background: color-mix(in srgb, var(--sd-accent) 16%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--sd-accent) 36%, transparent);
+  color: var(--sd-text-primary);
+  font: 500 11.5px / 15px var(--sd-font-sans);
+  cursor: pointer;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 80ms ease-out;
+}
+
+.sd-assistant-proposal-chip:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sd-accent) 24%, transparent);
+  border-color: color-mix(in srgb, var(--sd-accent) 52%, transparent);
+}
+
+.sd-assistant-proposal-chip:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.sd-assistant-proposal-chip:focus-visible {
+  outline: 2px solid var(--sd-accent);
+  outline-offset: 2px;
+}
+
+.sd-assistant-proposal-chip:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+[data-appearance="light"] .sd-assistant-proposal-chip {
+  background: color-mix(in srgb, var(--sd-accent) 11%, transparent);
+  border-color: color-mix(in srgb, var(--sd-accent) 30%, transparent);
+}
+
+[data-appearance="light"] .sd-assistant-proposal-chip:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sd-accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--sd-accent) 44%, transparent);
+}
+
+[data-reduced-transparency="true"] .sd-assistant-proposal-chip {
+  background: #1e324d;
+  border: 1px solid rgba(64, 156, 255, 0.44);
+  color: #d4eaff;
+}
+
+[data-reduced-transparency="true"] .sd-assistant-proposal-chip:hover:not(:disabled) {
+  background: #253e5e;
+  color: #e6f3ff;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-assistant-proposal-chip {
+  background: #dcebfa;
+  border: 1px solid rgba(0, 98, 204, 0.34);
+  color: #003b82;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-assistant-proposal-chip:hover:not(:disabled) {
+  background: #cbe1f7;
+  color: #00326e;
+}
+
+[data-reduced-motion="true"] .sd-assistant-proposal-chip {
+  animation: none;
+  transform: none;
+  transition: opacity 120ms linear, background-color 120ms linear, border-color 120ms linear;
+}
+```
+
 #### 5.5.5 锁定组件二次确认卡（`.sd-locked-confirm-card`）精确规范
 
 当助手回复附带 `pendingConfirmation`（严格二次确认：操作触及已锁定组件且首轮已自动保护跳过时），在对应助手气泡内正文下方嵌入暖琥珀微染内衬确认区：
@@ -722,8 +824,8 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | 升级维度 | 精确视觉与交互规范 |
 | :--- | :--- |
 | **Spotlight 风格无框融合输入态** | 消除「悬浮胶囊套硬框输入框」的双框割裂感，并保证焦点态清晰可辨：<br>· **`.sd-prompt-input` 失焦常态**：保持透明背景（`background: transparent`）、透明 `1px` 边框（`border: 1px solid transparent`）与无阴影（`box-shadow: none`），自然直融外层 Floating Pill；<br>· **`.sd-prompt-input` 聚焦态**：呈现极轻强调色柔井背景（如 `color-mix(in srgb, var(--sd-accent) 7%, transparent)`）、细腻强调色微边框（`1px solid color-mix(in srgb, var(--sd-accent) 34%, transparent)`）与柔和 `inset` 内焦点微光（`inset 0 0 0 1px color-mix(in srgb, var(--sd-accent) 14%, transparent), inset 0 1px 2px color-mix(in srgb, var(--sd-accent) 10%, transparent)`）；<br>· **外层 `.sd-prompt-bar:focus-within`**：升级为精致 **`1.5px` 细光环 + 柔和强调光晕**（如 `0 0 0 1.5px color-mix(in srgb, var(--sd-accent) 52%, transparent), 0 0 18px -2px color-mix(in srgb, var(--sd-accent) 26%, transparent)` 叠于外层既有内发光与投影之上）；<br>· **单层模糊与可辨焦点红线**：`.sd-prompt-input` 严格保持**零 `backdrop-filter`**，且聚焦态与失焦态的 `borderColor` 与 `boxShadow` 计算样式值必须**清晰可辨**（`reducedTransparency: true` 同步维持高对比聚焦边界） |
-| **多意图默认占位提示** | 默认态（无焦点锚定）：**`描述你想做的调整：移除多余组件、整理布局、设计或美化小组件…`**；<br>右键组件锚定微调态：若组件含历史需求则回显原需求提示，否则显示 `描述你想如何调整当前小组件的样式、内容或交互…` |
-| **4 类高频多意图快捷建议芯片** | 仅在 HUD 默认态且对话流未展开、非执行中、无错误条时展示于输入条正上方（复用顶层 `.sd-prompt-suggestion-chip`，高 `24px`，`padding: 3px 10px`，`11.5px / 16px`）：<br>1. **`仅保留时钟/清理`**（清理多余未锁定组件，精简桌面）<br>2. **`美化整理布局`**（按 4-4-4 Bento 规则重排并执行可视化审校）<br>3. **`设计模拟时钟`**（新建 Apple Liquid Glass 极简模拟时钟微组件）<br>4. **`检查桌面排版`**（只读诊断当前覆盖率、对齐与美学评分建议） |
+| **创造导向默认占位提示** | 默认态（无焦点锚定）：**`告诉我你的需求：定制实用小组件、搭一套工作台，或调整桌面布局…`**（明确以创造定制与工作台搭建为核心第一意图）；<br>右键组件锚定微调态：若组件含历史需求则回显原需求提示，否则显示 `输入微调要求，回车应用（如调整样式、内容或交互）…` |
+| **4 枚上下文感知动态创意建议芯片（`.sd-prompt-suggestion-chip`）** | 仅在 HUD 默认态且对话流未展开、非执行中、无错误条时展示于输入条正上方 `8px` 处；**由桌面实时信号、本机工具链能力与现有桌面组件空缺动态推导生成恰好 `4` 枚**（信号稀疏或冷启动无信号时自动平滑回退至 4 枚创造导向默认提案，绝不展示空行或超出 4 枚）：<br>· **动态推导维度**：① **实时信号驱动**（感知活跃项目/Git 脏改、本地监听端口、近期下载/截图或前台应用上下文，提出场景化定制工具）；② **工具链能力感知**（如检测到 Rust `rustc` 工具链或生图能力时，推荐定制高性能 Rust 采集微组件或主题壁纸搭配）；③ **组件空缺补齐**（对照当前桌面已挂载与已收纳组件，优先建议尚未拥有的高价值工作台模块或互动实用微组件）；④ **整桌美学/工作台编排**（一键美化布局或按当前场景搭建整套工作台）；<br>· **光学与尺寸规范（与现有顶层胶囊磨砂遮蔽 100% 一致）**：复用顶层 `.sd-glass-pill` + `.sd-prompt-suggestion-chip`，4 枚紧凑单行横向排列（`gap: 6px`，窄屏或较长动态标签下允许 `flex-wrap: wrap` 居中优雅换行），单枚高 **`24px`**、`padding: 3px 10px`、圆角 **`9999px`**、字号 **`11.5px / 16px font-medium`**，动态标签精炼在 `4–10` 字并施以 `max-width: 180px` 单行省略防撑破换行；`native` 与 `mock` 双模式统一启用 §1.1 顶层胶囊磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(248, 249, 253, 0.76)` / Dark `rgba(30, 32, 40, 0.76)`，`text-shadow: none`），`reducedTransparency: true` 降级实面 Light `#FFFFFF` / Dark `#2C2C32` 且 `backdrop-filter: none`，`reducedMotion: true` 禁用位移与按压缩放 |
 | **右键组件锚定胶囊（保留）** | 延续 `.sd-prompt-tweak-chip`（高 `24px`，圆角 `9999px`，强调色低透底 + `0.5px` 强调描边），左侧呈现 **`🎯 <组件名>`**（最长 `140px` 单行省略）+ 右侧 `16×16px` 清除按钮 `×`；与对话面板顶栏焦点微标实时同步 |
 | **对话收起态快捷重展** | 当存在对话消息但用户收起了 `.sd-assistant-thread` 时，在输入条右侧或正上方提供轻胶囊入口（如 `对话 (N)`，高 `24px`），单击即可重新展开完整对话流 |
 | **`Esc` 6 级分层退出顺序** | 键盘按下 `Escape` 时严格按「由近及远、不误杀会话」分层收敛：<br>**① 右键上下文菜单**（关闭菜单）→ **② 历史收纳抽屉**（关闭抽屉）→ **③ 已展开的悬浮对话助手面板 `.sd-assistant-thread`**（仅收起面板，保留会话与输入条）→ **④ 右键组件锚定微调输入条**（清除锚定并关闭微调输入条）→ **⑤ 桌面编辑模式**（退出编辑态）→ **⑥ HUD 模式**（退出 HUD 返回纯净桌面） |
@@ -739,9 +841,10 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **助手气泡** | `#ECEEF2` / `rgba(15,23,42,0.14)` / `#0F172A`（**15.37:1**） | `#2E2F36` / `rgba(255,255,255,0.16)` / `#FFFFFF`（**13.32:1**） |
 | **锁定组件二次确认卡（`.sd-locked-confirm-card`）** | `#FCEFD6` / `rgba(154,77,0,0.42)` / 标题 `#7A3E00`（**7.33:1**）· 正文 `#0F172A`（**15.69:1**） | `#3A2E1B` / `rgba(255,179,64,0.46)` / 标题 `#FFD97D`（**9.75:1**）· 正文 `#FFFFFF`（**13.24:1**） |
 | **确认主钮 / 次钮与撤销/顶栏轻胶囊** | 主钮 `#9A4D00` + `#FFFFFF`（**6.11:1**）；次钮与轻胶囊 `#E6E8EE` + `#0F172A`（**14.57:1**） | 主钮 `#FFB340` + `#0F172A`（**10.01:1**）；次钮与轻胶囊 `#383942` + `#FFFFFF`（**11.46:1**） |
+| **一键创意提案胶囊（`.sd-assistant-proposal-chip`）** | `#DCEBFA` / `rgba(0,98,204,0.34)` / `#003B82`（**8.88:1**；Hover `#CBE1F7` · `#00326E` **9.31:1**） | `#1E324D` / `rgba(64,156,255,0.44)` / `#D4EAFF`（**10.51:1**；Hover `#253E5E` · `#E6F3FF` **9.66:1**） |
 | **4 态工具步骤胶囊（`.sd-tool-chip`）** | 见 §5.5.4 表末列实面色组（**8.45–9.02:1**） | 见 §5.5.4 表末列实面色组（**10.51–11.30:1**） |
 
-- **`reducedMotion: true`**：取消对话面板展开/收起弹簧缩放与纵向位移（改 `120ms linear` 纯 `opacity` 淡入淡出，`transform: none`）；取消消息气泡与确认卡入场位移、取消 `running` 工具胶囊脉冲动画（改静态实心强调色圆点）；取消按钮按压缩放，消息滚底改用瞬时定位。
+- **`reducedMotion: true`**：取消对话面板展开/收起弹簧缩放与纵向位移（改 `120ms linear` 纯 `opacity` 淡入淡出，`transform: none`）；取消消息气泡、一键创意提案胶囊（`.sd-assistant-proposal-chip`）与确认卡的入场位移及按压缩放、取消 `running` 工具胶囊脉冲动画（改静态实心强调色圆点）；消息滚底改用瞬时定位。
 
 ---
 
@@ -798,7 +901,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
    - 关闭全部 Web FLIP 位移/缩放形变（尺寸切换 Resize / Size Preset、AI 布局重排 Layout Reflow、拖拽/缩放松手吸附落位均直接瞬时落位），同步关闭尺寸形变期间的内容逐帧反向缩放补偿（`scale(1/sx(t), 1/sy(t))`）与内容透明度稳定补间；
    - 关闭组件退场幽灵滑动层（归档/删除直接瞬时移除，不播 `translate3d`/`scale` 退场滑动）、编辑态吸附预览虚框跨格滑行（直接瞬时切换至目标槽位）、编辑态左上角锁圆标与右下角缩放手柄弹入及锁定切换弹性脉冲；
    - **所有浮层退场跳过延迟挂载**：HUD 背板与 Smart Prompt Bar、编辑模式顶部编辑胶囊（`.sd-edit-beautify-pill` / `.sd-edit-done-pill` / `.sd-edit-drawer-pill`）、右键上下文菜单（`.sd-context-menu`）、历史收纳抽屉（`.sd-history-drawer`）、悬浮对话助手面板（`.sd-assistant-thread`）与底部自动锁定轻提示（`.sd-floating-toast`）关闭时均**跳过 `--exiting` 延迟卸载周期、立即移除 DOM**，不保留任何退场位移或缩放残帧；
-   - 关闭桌面小组件悬浮 `scale(1.02)`、左侧文件夹按钮 `scale(1.08)`、右侧快捷按钮 `scale(1.05)`、按压缩放、右键菜单、历史抽屉、编辑模式顶部编辑胶囊（「AI 美化布局」/「完成」/「抽屉」）、**悬浮对话助手面板（`.sd-assistant-thread`）展开与气泡/确认卡入场**、HUD 及组件落位入场的一切 `scale`/`translate` 与弹性过冲（统一锁定 `transform: none`）。
+   - 关闭桌面小组件悬浮 `scale(1.02)`、左侧文件夹按钮 `scale(1.08)`、右侧快捷按钮 `scale(1.05)`、按压缩放（含 `.sd-assistant-proposal-chip` 与沙箱内 11 项交互原语按钮/列表行）、右键菜单、历史抽屉、编辑模式顶部编辑胶囊（「AI 美化布局」/「完成」/「抽屉」）、**悬浮对话助手面板（`.sd-assistant-thread`）展开与气泡/提案胶囊/确认卡入场**、HUD 及组件落位入场的一切 `scale`/`translate` 与弹性过冲（统一锁定 `transform: none`）。
 2. **全面关闭原生 `NSGlassEffectView` 全部位移动画、浮层进退场与 HUD 窗口浮现过渡**：
    - 原生背板池同步禁用全部 `.clear` 底座的 `CATransform3D` 尺寸帧过渡、重排滑行、松手吸附落位、悬浮 `1.02×` 缩放、新增/退场动画，以及全部 `.regular` 浮层底座（右键菜单 `sd-context-menu`、历史抽屉 `sd-history-drawer`、悬浮对话面板 `sd-assistant-thread` 与交互悬浮胶囊含 `sd-prompt-bar` / 顶部编辑胶囊）的进退场缩放/位移/淡入淡出动画；
    - **原生 HUD 切换完全跳过浮现过渡**：`DesktopWindowController.enterHUDMode` 中 `layeredContentView.layer` 的 `150ms` 纯透明度轻量浮现过渡（`opacity: 0.92 → 1.0`，无缩放变换）完全跳过，直接以目标态呈现；
@@ -814,7 +917,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 ### 6.1 19 项 `--sd-*` 核心 Token 契约全表（100% 向后兼容）
 
-以下 19 项 CSS 变量与 [theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json) 保持 100% 键名与类型兼容（升级悬浮对话助手面板零新增 Token 键名，维持契约零膨胀），由前端主题引擎根据 `ThemeState` 实时计算并同步注入 Canvas `:root` 及所有沙箱微组件 `iframe`。在真机 `native` 模式（`reducedTransparency == false`）下，19 项变量照常注入以保证前景文字、强调色、同心圆角、字体栈与沙箱完全一致；同时通过第 1.6 节规则，仅桌面底层小组件（`.sd-glass-subtle`）将自身背景、模糊与阴影覆写为透明以交由底层 `NSGlassEffectView(.clear)` 独立折射，而叠加于小组件之上的浮层（右键菜单、历史抽屉、悬浮对话助手面板、拖拽提升卡与顶层悬浮胶囊）在底层 `NSGlassEffectView(.regular)` 之外保留 Web 磨砂遮蔽层以阻断底层小组件与沙箱 `<iframe>` 文本穿透。
+以下 19 项 CSS 变量与 [theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json) 保持 100% 键名与类型兼容（升级悬浮对话助手面板、一键创意提案胶囊与沙箱 11 项交互原语均**零新增契约 Token 键名**，维持契约零膨胀），由前端主题引擎根据 `ThemeState` 实时计算并同步注入 Canvas `:root` 及所有沙箱微组件 `iframe`。在真机 `native` 模式（`reducedTransparency == false`）下，19 项变量照常注入以保证前景文字、强调色、同心圆角、字体栈与沙箱完全一致；同时通过第 1.6 节规则，仅桌面底层小组件（`.sd-glass-subtle`）将自身背景、模糊与阴影覆写为透明以交由底层 `NSGlassEffectView(.clear)` 独立折射，而叠加于小组件之上的浮层（右键菜单、历史抽屉、悬浮对话助手面板、拖拽提升卡与顶层悬浮胶囊）在底层 `NSGlassEffectView(.regular)` 之外保留 Web 磨砂遮蔽层以阻断底层小组件与沙箱 `<iframe>` 文本穿透。
 
 | CSS Token | 暗色基准值 (`wallpaperTone: "dark"`, `L <= 0.22`) | 亮色基准值 (`wallpaperTone: "light"`, `L >= 0.75`) | 降低透明度降级态（暗 / 亮） |
 | :--- | :--- | :--- | :--- |
@@ -842,7 +945,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 ### 6.2 `SandboxWidgetHost` Apple WidgetKit Bento 设计系统与清洗硬规范
 
-为确保 AI 生成的自定义沙箱微组件天然拥有与内置组件一致的 Apple WidgetKit 级质感、彻底告别「套娃网页框 + 双重留白 + 单调粗暴排版」，`SandboxWidgetHost` 与 `sandboxDocument.ts` 必须严格执行以下三项硬规范：
+为确保 AI 生成的自定义沙箱微组件天然拥有与内置组件一致的 Apple WidgetKit 级质感与原生级微交互体验、彻底告别「套娃网页框 + 双重留白 + 粗糙原生按钮/输入框」，`SandboxWidgetHost` 与 `sandboxDocument.ts` 必须严格执行以下四项硬规范：
 
 #### 6.2.1 强制 HTML 壳清洗、禁止双重留白与单标题去重约定
 
@@ -850,9 +953,9 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 2. **禁止双重留白与外框套娃**：外层宿主卡片已经统一承载液态玻璃外壳与 `14px` 安全内边距，沙箱 `iframe` 内的 `html, body` 强制保持 `margin: 0; padding: 0; width: 100%; height: 100%; background: transparent;`，严禁在沙箱根容器额外施加全卡实色背景、`border-radius: 22px` 外框或 `>= 12px` 二次外圈 `padding` 造成内容缩水与双重边距。
 3. **沙箱组件单标题去重约定**：当沙箱 HTML 内部已自带标题/头部元素（例如内部文案匹配组件 `title`，或包含 `<h1>`–`<h3>`、语义头部标题容器如 `<header>` / 标题类名节点）时，外层宿主层（`SandboxWidgetHost` / 外层卡片外壳）**自动隐藏外层重复的 `eyebrow` 顶标**，彻底避免「外层顶标 + 沙箱内标题」双标题堆叠浪费垂直空间；当沙箱 HTML 未自带标题时，仍保留标准极轻 `eyebrow` 顶标以维持桌面卡片辨识度。
 
-#### 6.2.2 即插即用 Apple WidgetKit Bento CSS 工具类全表（全员强制 `backdrop-filter: none`）
+#### 6.2.2 即插即用 Apple WidgetKit Bento 展示工具类全表（8 项展示类，全员强制 `backdrop-filter: none`）
 
-宿主在保留原有 `.sd-glass-card` / `.sd-glass-pill` / `.sd-glass-inset` / `.sd-mono-tabular` / `.sd-text-primary` / `.sd-text-secondary` / `.sd-truncate` 基础上，向每个沙箱 `iframe` 注入以下 **8 个标准 Bento CSS 工具类**（完整覆盖 Dark / Light / `reducedTransparency` / `reducedMotion` 四态）：
+宿主在保留原有 `.sd-glass-card` / `.sd-glass-pill` / `.sd-glass-inset` / `.sd-mono-tabular` / `.sd-text-primary` / `.sd-text-secondary` / `.sd-truncate` 基础上，向每个沙箱 `iframe` 注入以下 **8 个标准 Bento 展示 CSS 工具类**（完整覆盖 Dark / Light / `reducedTransparency` / `reducedMotion` 四态）：
 
 | 工具类名 | 设计用途 | Dark 模式精确值 | Light 模式精确值 | `reducedTransparency: true` 降级 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -865,10 +968,496 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **`.sd-progress-track`** | 进度条底槽 | `width: 100%; height: 6px; border-radius: var(--sd-radius-pill); overflow: hidden; background: rgba(255,255,255,0.10);` | `background: rgba(15,23,42,0.09);` | Dark `#32323A` / Light `#DCDCE2` |
 | **`.sd-progress-fill`** | 流光渐变进度填充条 | `height: 100%; border-radius: var(--sd-radius-pill); background: linear-gradient(90deg, var(--sd-accent) 0%, color-mix(in srgb, var(--sd-accent) 68%, #ffffff) 100%);` | `background: linear-gradient(90deg, var(--sd-accent) 0%, color-mix(in srgb, var(--sd-accent) 78%, #60a5fa) 100%);` | 纯色 `var(--sd-accent)` 无渐变发光 |
 
-#### 6.2.3 AI 沙箱微组件配色与排版美学守则（LLM Prompt & QA 共同基线）
+#### 6.2.3 沙箱 Apple Liquid Glass 交互与排版原语规范（11 项标准类，四态全覆盖）
+
+为支撑 L1–L4 全链路智能体生成真正可交互、高颜值的自定义微组件（番茄钟、待办清单、快速换算、任务筛选、API 调试器等），宿主在既有 8 个 Bento 展示类之上，向每个沙箱 `iframe` 统一注入以下 **11 个 Apple Liquid Glass 交互与排版原语类**，彻底替代粗糙的浏览器默认 `<button>` / `<input>` / `<hr>` 控件样式：
+
+> **沙箱交互原语硬红线（不可违背）**：
+> 1. **零二次模糊红线**：全部 11 项沙箱交互与排版原语一律强制声明 **`backdrop-filter: none; -webkit-backdrop-filter: none;`**，严禁在沙箱内部叠加任何模糊滤镜；
+> 2. **严禁外加厚重纯色网页框**：所有控件直接轻盈浮落于外层宿主液态玻璃与 `.sd-bento-tile` 之上，严禁套用白底/黑底实心网页面板框或杂乱外投影；
+> 3. **全态 WCAG 对比度达标**：Dark / Light 常规透玻璃全态对比度严格 **≥ 4.5:1**（按 §2.2 极限壁纸合成实测），`reducedTransparency: true` 降透实面全态严格 **≥ 6:1**；
+> 4. **契约零膨胀（19 项 `--sd-*` 100% 兼容）**：`.sd-btn-primary` 所引用的 `--sd-rt-accent-ink` 属沙箱宿主依 `ThemeState.accentColor` WCAG 相对亮度局部计算的运行时变量（`L > 0.20` 取 `#0F172A`，`L <= 0.20` 取 `#FFFFFF`，Dark 默认 `#409CFF → #0F172A` 达 `6.31:1`，Light 默认 `#0062CC → #FFFFFF` 达 `5.80:1`），**不向 `theme-tokens.schema.json` 新增任何契约字段**。
+
+| 原语类名 | 定位与精确几何 / 排版 | Dark 态精确参数（常态 / Hover / Active / Focus） | Light 态精确参数（常态 / Hover / Active / Focus） | `reducedTransparency: true` 实面降级（暗 / 亮，均 ≥ 6:1） | `reducedMotion: true` 退化 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`.sd-btn`** | **次级玻璃按钮**<br>圆角 **`8px`**；高 **`27px`**（允许范围 `26–28px`）；`padding: 0 10px`；`gap: 5px`；`12px / 16px font-medium`；`--sd-text-primary`；`white-space: nowrap` | · 常态：底 `rgba(255,255,255,0.07)`，描边 `0.5px solid rgba(255,255,255,0.14)`，顶光 `inset 0 1px 0 rgba(255,255,255,0.12)`；<br>· Hover：底 `rgba(255,255,255,0.12)`，描边 `rgba(255,255,255,0.22)`，字 `#FFFFFF`；<br>· Active：底 `rgba(255,255,255,0.13)`，`scale(0.97)`（`80ms`）；<br>· Focus-Visible：`outline: 2px solid var(--sd-accent); outline-offset: 2px;`；Disabled：`opacity: 0.45` | · 常态：底 `rgba(255,255,255,0.52)`，描边 `0.5px solid rgba(15,23,42,0.12)`，顶光 `inset 0 1px 0 rgba(255,255,255,0.78)`；<br>· Hover：底 `rgba(255,255,255,0.72)`，描边 `rgba(15,23,42,0.18)`；<br>· Active：底 `rgba(15,23,42,0.09)`，`scale(0.97)`；<br>· Focus-Visible & Disabled 同 Dark | · Dark：实底 `#2A2A31` + `1px solid rgba(255,255,255,0.20)`，去顶光（Hover `#35353E` / Active `#3F3F4A`，**13.00:1**）；<br>· Light：实底 `#E6E7EC` + `1px solid rgba(15,23,42,0.18)`，去顶光（Hover `#DADCE4` / Active `#CFD2DC`，**11.97:1**） | `transition: none; transform: none;`（Active 仅切底色，禁缩放） |
+| **`.sd-btn-primary`** | **主操作实心强调色按钮**<br>圆角 **`8px`**；高 **`27px`**（`26–28px`）；`padding: 0 11px`；`gap: 5px`；`12px / 16px font-semibold`；`white-space: nowrap` | · 常态：背景 **`var(--sd-accent)`**，高对比字 **`var(--sd-rt-accent-ink, #0F172A)`**（默认 `#409CFF` 达 **6.31:1**），描边 `0.5px solid color-mix(in srgb, var(--sd-accent) 76%, #ffffff)`，顶光 `inset 0 1px 0 rgba(255,255,255,0.28)`；<br>· Hover：`filter: brightness(1.08)`；<br>· Active：`filter: brightness(0.95); scale(0.97)`；<br>· Focus-Visible：`outline: 2px solid var(--sd-accent); outline-offset: 2px;`；Disabled：`opacity: 0.48` | · 常态：背景 **`var(--sd-accent)`**，高对比字 **`var(--sd-rt-accent-ink, #FFFFFF)`**（默认 `#0062CC` 达 **5.80:1**），描边 `0.5px solid color-mix(in srgb, var(--sd-accent) 82%, #000000)`，顶光 `inset 0 1px 0 rgba(255,255,255,0.24)`；<br>· Hover：`filter: brightness(1.08)`；<br>· Active：`filter: brightness(0.94); scale(0.97)`；<br>· Focus-Visible & Disabled 同 Dark | · Dark：背景 `var(--sd-accent)` + 字 `var(--sd-rt-accent-ink, #0F172A)` + `1px solid color-mix(in srgb, var(--sd-accent) 72%, #ffffff)`，去顶光（**6.31:1**）；<br>· Light：背景 `color-mix(in srgb, var(--sd-accent) 86%, #000000)` + 字 `var(--sd-rt-accent-ink, #FFFFFF)` + `1px solid color-mix(in srgb, var(--sd-accent) 70%, #000000)`，去顶光（**7.24:1**） | `transition: none; transform: none;`（Active 仅调亮度，禁缩放） |
+| **`.sd-icon-btn`** | **紧凑图标按钮**<br>固定 **`24×24px`**；`padding: 0`；默认圆角 **`7px`**（可选 `.sd-icon-btn--round` 切 **`9999px`** 正圆）；内嵌 `13–14px` 线性 SVG | · 常态：底 `rgba(255,255,255,0.06)`，描边 `0.5px solid rgba(255,255,255,0.10)`，色 `--sd-text-secondary`；<br>· Hover：底 `rgba(255,255,255,0.13)`，描边 `rgba(255,255,255,0.20)`，色 `--sd-text-primary`；<br>· Active：`rgba(255,255,255,0.16)`，`scale(0.95)`；<br>· Focus-Visible：`outline: 2px solid var(--sd-accent); outline-offset: 2px;` | · 常态：底 `rgba(15,23,42,0.05)`，描边 `0.5px solid rgba(15,23,42,0.09)`，色 `--sd-text-secondary`；<br>· Hover：底 `rgba(15,23,42,0.10)`，描边 `rgba(15,23,42,0.16)`，色 `--sd-text-primary`；<br>· Active：`rgba(15,23,42,0.15)`，`scale(0.95)`；<br>· Focus-Visible 同 Dark | · Dark：实底 `#2A2A31` + `1px solid rgba(255,255,255,0.18)` + 色 `--sd-text-primary`（Hover `#35353E`，**13.00:1**）；<br>· Light：实底 `#E6E7EC` + `1px solid rgba(15,23,42,0.16)` + 色 `--sd-text-primary`（Hover `#DADCE4`，**11.97:1**） | `transition: none; transform: none;` |
+| **`.sd-input`** | **单行紧凑玻璃输入框**<br>圆角 **`8px`**；高 **`28px`**；`width: 100%; padding: 0 9px`；`12px / 16px font-normal`；**`caret-color: var(--sd-accent)`** | · 常态：底 `rgba(0,0,0,0.22)`，边框 `1px solid rgba(255,255,255,0.14)`，内影 `inset 0 1px 2px rgba(0,0,0,0.18)`，占位 `--sd-text-secondary`（`opacity: 0.78`）；<br>· Hover：边框 `rgba(255,255,255,0.24)`；<br>· Focus：底 `rgba(0,0,0,0.28)`，边框 **`var(--sd-accent)`**，焦点环 `0 0 0 2px color-mix(in srgb, var(--sd-accent) 26%, transparent)` | · 常态：底 `rgba(255,255,255,0.62)`，边框 `1px solid rgba(15,23,42,0.14)`，内影 `inset 0 1px 2px rgba(15,23,42,0.05)`，占位 `--sd-text-secondary`（`opacity: 0.80`）；<br>· Hover：边框 `rgba(15,23,42,0.24)`；<br>· Focus：底 `rgba(255,255,255,0.84)`，边框 **`var(--sd-accent)`**，焦点环 `0 0 0 2px color-mix(in srgb, var(--sd-accent) 22%, transparent)` | · Dark：实底 `#232329` + `1px solid rgba(255,255,255,0.22)`，去内影（正文 **14.21:1** / 占位 **10.45:1**；Focus 强化 `border-color: var(--sd-accent); outline: 1px solid var(--sd-accent);`）；<br>· Light：实底 `#FFFFFF` + `1px solid rgba(15,23,42,0.22)`，去内影（正文 **14.41:1** / 占位 **7.13:1**；Focus 同左） | `transition: none;`（焦点边框瞬切） |
+| **`.sd-segmented`** | **分段控制器外槽**<br>外槽圆角 **`9px`**；`padding: 2px`；`gap: 2px`；`min-height: 28px`；`display: inline-flex; align-items: center;` | 底 `rgba(0,0,0,0.22)`，描边 `0.5px solid rgba(255,255,255,0.10)`，内槽影 `inset 0 1px 2px rgba(0,0,0,0.16)` | 底 `rgba(15,23,42,0.06)`，描边 `0.5px solid rgba(15,23,42,0.09)`，内槽影 `inset 0 1px 2px rgba(15,23,42,0.05)` | · Dark：实底 `#18181C` + `1px solid rgba(255,255,255,0.16)`，去内槽影；<br>· Light：实底 `#E2E3E8` + `1px solid rgba(15,23,42,0.16)`，去内槽影 | 静态容器无动画 |
+| **`.sd-segmented-btn`** | **分段控制器非激活子项**<br>内项圆角 **`7px`**（`9px - 2px = 7px` 同心）；高 **`24px`**；`padding: 0 9px`；`11.5px / 15px font-medium`；`flex: 1 1 0` | · 常态：`background: transparent`，色 `--sd-text-secondary`；<br>· Hover：底 `rgba(255,255,255,0.06)`，色 `--sd-text-primary`；<br>· Focus-Visible：`outline: 2px solid var(--sd-accent); outline-offset: 1px;` | · 常态：`background: transparent`，色 `rgba(15,23,42,0.78)`（极限黑壁纸 **5.06:1 ≥ 4.5:1**）；<br>· Hover：底 `rgba(255,255,255,0.40)`，色 `--sd-text-primary`；<br>· Focus-Visible 同 Dark | · Dark：色 `--sd-text-secondary`（在 `#18181C` 上 **11.58:1**），Hover 底 `#282830` 字 `--sd-text-primary`；<br>· Light：色 `#2B3345`（在 `#E2E3E8` 上 **9.86:1**），Hover 底 `#EDEEF2` 字 `--sd-text-primary` | `transition: none;` |
+| **`.sd-segmented-btn--active`** | **分段控制器激活子项**<br>继承 `.sd-segmented-btn`，圆角 **`7px`**，强化 `font-weight: 600` 与高可读微亮底衬 | 底 `rgba(255,255,255,0.15)`，描边 `0.5px solid rgba(255,255,255,0.22)`，字 `--sd-text-primary`（在暗槽上 **5.25–10.5:1**），轻内光 `inset 0 1px 0 rgba(255,255,255,0.18), 0 1px 2px rgba(0,0,0,0.18)` | 底 `rgba(255,255,255,0.86)`，描边 `0.5px solid rgba(15,23,42,0.10)`，字 `--sd-text-primary`（**13.29:1**），轻内光 `inset 0 1px 0 rgba(255,255,255,0.95), 0 1px 2px rgba(15,23,42,0.08)` | · Dark：实底 `#36363F` + `1px solid rgba(255,255,255,0.24)` + 字 `--sd-text-primary`，去阴影（**10.97:1**）；<br>· Light：实底 `#FFFFFF` + `1px solid rgba(15,23,42,0.18)` + 字 `--sd-text-primary`，去阴影（**14.41:1**） | `transition: none; transform: none;` |
+| **`.sd-row`** | **可点击交互列表行**<br>圆角 **`8px`**；`min-height: 30px`；`padding: 5px 8px`；`display: flex; align-items: center; justify-content: space-between; gap: 8px;`；左侧内容默认 `min-width: 0` + 单行截断，右侧状态/动作 `flex-shrink: 0` | · 常态：`background: transparent; border: 0.5px solid transparent;`；<br>· Hover：底 `rgba(255,255,255,0.08)`，描边 `rgba(255,255,255,0.08)`；<br>· Active：底 `rgba(255,255,255,0.13)`，`scale(0.985)`；<br>· Focus-Visible：`outline: 2px solid var(--sd-accent); outline-offset: -2px;` | · 常态：`background: transparent; border: 0.5px solid transparent;`；<br>· Hover：底 `rgba(15,23,42,0.06)`，描边 `rgba(15,23,42,0.07)`；<br>· Active：底 `rgba(15,23,42,0.10)`，`scale(0.985)`；<br>· Focus-Visible 同 Dark | · Dark：Hover `#2A2A30` + `0.5px solid rgba(255,255,255,0.14)` / Active `#34343B`（对齐 §1.5，**≥ 11:1**）；<br>· Light：Hover `#E8E8EC` + `0.5px solid rgba(15,23,42,0.14)` / Active `#DCDCE2`（**≥ 11:1**） | `transition: none; transform: none;`（Active 禁 `scale(0.985)`） |
+| **`.sd-badge`** | **紧凑等宽数字/状态徽章**<br>全圆角 **`9999px`**；高 **`18px`**；`min-width: 18px; padding: 0 6px`；**`10.5px / 14px SF Mono font-semibold tabular-nums`**；支持可选 `--accent` / `--success` / `--warning` / `--danger` 语义变体 | 底 `rgba(255,255,255,0.09)`，描边 `0.5px solid rgba(255,255,255,0.16)`，字 `--sd-text-primary`（极限壁纸 **≥ 4.63:1**） | 底 `rgba(15,23,42,0.07)`，描边 `0.5px solid rgba(15,23,42,0.12)`，字 `--sd-text-primary`（极限壁纸 **≥ 6.60:1**） | · Dark：实底 `#2C2C34` + `1px solid rgba(255,255,255,0.18)` + 字 `--sd-text-primary`（**12.64:1**）；<br>· Light：实底 `#E4E6EC` + `1px solid rgba(15,23,42,0.16)` + 字 `--sd-text-primary`（**11.86:1**） | 静态徽章无动画 |
+| **`.sd-divider`** | **发丝分割线**<br>厚度 **`0.5px`**；`width: 100%; height: 0; border: none; margin: 6px 0;`（兼容 `<hr>` 与 `<div>`） | `border-top: 0.5px solid rgba(255,255,255,0.12);` | `border-top: 0.5px solid rgba(15,23,42,0.10);` | · Dark：`border-top: 1px solid rgba(255,255,255,0.18);`<br>· Light：`border-top: 1px solid rgba(15,23,42,0.18);` | 静态分割线无动画 |
+| **`.sd-empty`** | **居中低噪空状态提示**<br>`display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; padding: 14px 12px; text-align: center;`；`12px / 17px font-normal`；透明无框 | `background: transparent; border: none; color: var(--sd-text-secondary);`（极限壁纸 **≥ 4.56:1**） | `background: transparent; border: none; color: var(--sd-text-secondary);`（极限壁纸 **≥ 4.73:1**） | · Dark：色 `--sd-text-secondary`（在 `#1C1C1F` 上 **11.20:1**）；<br>· Light：色 `--sd-text-secondary`（在 `#F5F5F7` 上 **6.83:1**） | 静态提示无动画 |
+
+**沙箱 11 项交互原语注入参考 CSS（`sandboxDocument.ts` 1:1 落地基线）**：
+
+```css
+/* 11 项沙箱 Apple Liquid Glass 交互与排版原语（全员强制零 backdrop-filter） */
+.sd-btn,
+.sd-btn-primary,
+.sd-icon-btn,
+.sd-input,
+.sd-segmented,
+.sd-segmented-btn,
+.sd-segmented-btn--active,
+.sd-row,
+.sd-badge,
+.sd-divider,
+.sd-empty {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.sd-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 27px;
+  min-height: 26px;
+  max-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: var(--sd-text-primary);
+  font: 500 12px / 16px var(--sd-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 80ms ease-out;
+}
+.sd-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+.sd-btn:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.13);
+  transform: scale(0.97);
+}
+.sd-btn:focus-visible,
+.sd-btn-primary:focus-visible,
+.sd-icon-btn:focus-visible {
+  outline: 2px solid var(--sd-accent);
+  outline-offset: 2px;
+}
+.sd-btn:disabled,
+.sd-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+[data-appearance="light"] .sd-btn {
+  background: rgba(255, 255, 255, 0.52);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+[data-appearance="light"] .sd-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(15, 23, 42, 0.18);
+  color: var(--sd-text-primary);
+}
+[data-appearance="light"] .sd-btn:active:not(:disabled) {
+  background: rgba(15, 23, 42, 0.09);
+}
+[data-reduced-transparency="true"] .sd-btn {
+  background: #2a2a31;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: none;
+}
+[data-reduced-transparency="true"] .sd-btn:hover:not(:disabled) {
+  background: #35353e;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-btn {
+  background: #e6e7ec;
+  border-color: rgba(15, 23, 42, 0.18);
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-btn:hover:not(:disabled) {
+  background: #dadce4;
+}
+
+.sd-btn-primary {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 27px;
+  min-height: 26px;
+  max-height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 0.5px solid color-mix(in srgb, var(--sd-accent) 76%, #ffffff);
+  background: var(--sd-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  color: var(--sd-rt-accent-ink, #0f172a);
+  font: 600 12px / 16px var(--sd-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: filter 120ms ease-out, transform 80ms ease-out;
+}
+.sd-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.sd-btn-primary:active:not(:disabled) {
+  filter: brightness(0.95);
+  transform: scale(0.97);
+}
+.sd-btn-primary:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+[data-appearance="light"] .sd-btn-primary {
+  border-color: color-mix(in srgb, var(--sd-accent) 82%, #000000);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  color: var(--sd-rt-accent-ink, #ffffff);
+}
+[data-reduced-transparency="true"] .sd-btn-primary {
+  border: 1px solid color-mix(in srgb, var(--sd-accent) 72%, #ffffff);
+  box-shadow: none;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-btn-primary {
+  background: color-mix(in srgb, var(--sd-accent) 86%, #000000);
+  border-color: color-mix(in srgb, var(--sd-accent) 70%, #000000);
+}
+
+.sd-icon-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 7px;
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--sd-text-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+.sd-icon-btn--round {
+  border-radius: var(--sd-radius-pill);
+}
+.sd-icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: var(--sd-text-primary);
+}
+.sd-icon-btn:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  transform: scale(0.95);
+}
+[data-appearance="light"] .sd-icon-btn {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.09);
+}
+[data-appearance="light"] .sd-icon-btn:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.1);
+  border-color: rgba(15, 23, 42, 0.16);
+}
+[data-reduced-transparency="true"] .sd-icon-btn {
+  background: #2a2a31;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--sd-text-primary);
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-icon-btn {
+  background: #e6e7ec;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+.sd-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+  color: var(--sd-text-primary);
+  font: 400 12px / 16px var(--sd-font-sans);
+  caret-color: var(--sd-accent);
+  outline: none;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+.sd-input::placeholder {
+  color: var(--sd-text-secondary);
+  opacity: 0.78;
+}
+.sd-input:hover:not(:focus):not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.sd-input:focus {
+  background: rgba(0, 0, 0, 0.28);
+  border-color: var(--sd-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sd-accent) 26%, transparent);
+}
+.sd-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+[data-appearance="light"] .sd-input {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+[data-appearance="light"] .sd-input::placeholder {
+  opacity: 0.8;
+}
+[data-appearance="light"] .sd-input:focus {
+  background: rgba(255, 255, 255, 0.84);
+  border-color: var(--sd-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sd-accent) 22%, transparent);
+}
+[data-reduced-transparency="true"] .sd-input {
+  background: #232329;
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: none;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-input {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.22);
+}
+[data-reduced-transparency="true"] .sd-input:focus {
+  border-color: var(--sd-accent);
+  outline: 1px solid var(--sd-accent);
+  box-shadow: none;
+}
+
+.sd-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  padding: 2px;
+  border-radius: 9px;
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+[data-appearance="light"] .sd-segmented {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.09);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+[data-reduced-transparency="true"] .sd-segmented {
+  background: #18181c;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: none;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-segmented {
+  background: #e2e3e8;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+.sd-segmented-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0.5px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sd-text-secondary);
+  font: 500 11.5px / 15px var(--sd-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
+}
+.sd-segmented-btn:hover:not(.sd-segmented-btn--active):not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--sd-text-primary);
+}
+.sd-segmented-btn:focus-visible {
+  outline: 2px solid var(--sd-accent);
+  outline-offset: 1px;
+}
+[data-appearance="light"] .sd-segmented-btn {
+  color: rgba(15, 23, 42, 0.78);
+}
+[data-appearance="light"] .sd-segmented-btn:hover:not(.sd-segmented-btn--active):not(:disabled) {
+  background: rgba(255, 255, 255, 0.4);
+  color: var(--sd-text-primary);
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-segmented-btn {
+  color: #2b3345;
+}
+
+.sd-segmented-btn--active {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.18);
+  color: var(--sd-text-primary);
+  font-weight: 600;
+}
+[data-appearance="light"] .sd-segmented-btn--active {
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 2px rgba(15, 23, 42, 0.08);
+  color: var(--sd-text-primary);
+}
+[data-reduced-transparency="true"] .sd-segmented-btn--active {
+  background: #36363f;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: none;
+  color: var(--sd-text-primary);
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-segmented-btn--active {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.18);
+  color: var(--sd-text-primary);
+}
+
+.sd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 0.5px solid transparent;
+  background: transparent;
+  color: var(--sd-text-primary);
+  font: 400 12px / 16px var(--sd-font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 80ms ease-out;
+}
+.sd-row > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sd-row > :last-child:not(:first-child) {
+  flex-shrink: 0;
+}
+.sd-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.sd-row:active {
+  background: rgba(255, 255, 255, 0.13);
+  transform: scale(0.985);
+}
+.sd-row:focus-visible {
+  outline: 2px solid var(--sd-accent);
+  outline-offset: -2px;
+}
+[data-appearance="light"] .sd-row:hover {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.07);
+}
+[data-appearance="light"] .sd-row:active {
+  background: rgba(15, 23, 42, 0.1);
+}
+[data-reduced-transparency="true"] .sd-row:hover {
+  background: #2a2a30;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+[data-reduced-transparency="true"] .sd-row:active {
+  background: #34343b;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-row:hover {
+  background: #e8e8ec;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-row:active {
+  background: #dcdce2;
+}
+
+.sd-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 18px;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: var(--sd-radius-pill);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--sd-text-primary);
+  font: 600 10.5px / 14px var(--sd-font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+[data-appearance="light"] .sd-badge {
+  background: rgba(15, 23, 42, 0.07);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+[data-reduced-transparency="true"] .sd-badge {
+  background: #2c2c34;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-badge {
+  background: #e4e6ec;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+.sd-divider {
+  display: block;
+  flex-shrink: 0;
+  width: 100%;
+  height: 0;
+  margin: 6px 0;
+  border: none;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.12);
+}
+[data-appearance="light"] .sd-divider {
+  border-top-color: rgba(15, 23, 42, 0.1);
+}
+[data-reduced-transparency="true"] .sd-divider {
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-divider {
+  border-top-color: rgba(15, 23, 42, 0.18);
+}
+
+.sd-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 56px;
+  padding: 14px 12px;
+  border: none;
+  background: transparent;
+  color: var(--sd-text-secondary);
+  font: 400 12px / 17px var(--sd-font-sans);
+  text-align: center;
+}
+
+[data-reduced-motion="true"] :is(.sd-btn, .sd-btn-primary, .sd-icon-btn, .sd-input, .sd-segmented-btn, .sd-row) {
+  transition: none;
+  transform: none;
+}
+```
+
+#### 6.2.4 AI 沙箱微组件配色与排版美学守则（LLM Prompt & QA 共同基线）
 
 1. **克制色相与高对比原则**：单张微组件除中性 `--sd-text-primary` / `--sd-text-secondary` 外，最多选用 **`1` 个主语义色 + `1` 个状态辅色**；严禁硬编码 `#000`/`#fff` 背景与文字，严禁霓虹彩虹拼盘，保证暗/亮模式切换零滞后且对比度 **≥ 4.5:1**。
-2. **Bento 层次化构图原则**：优先使用 `.sd-bento-grid` + `.sd-bento-tile` 组织核心指标、列表与进度区，以 `.sd-hero-value` 建立单一视觉焦点，避免孤立两行纯文字或满屏挤迫表格。
+2. **Bento 层次化构图与交互原语优先原则**：展示区优先使用 `.sd-bento-grid` + `.sd-bento-tile` + `.sd-hero-value` 建立清晰焦点；交互操作、输入、分段切换、列表与空态优先直接复用 `.sd-btn` / `.sd-btn-primary` / `.sd-icon-btn` / `.sd-input` / `.sd-segmented` / `.sd-segmented-btn` / `.sd-segmented-btn--active` / `.sd-row` / `.sd-badge` / `.sd-divider` / `.sd-empty`，严禁手写违和的原生白底输入框或纯色网页按钮。
 3. **响应式自适配与零溢出原则**：禁止写死超出 `2×2`（`192×150px`）或 `4×2`（`427×150px`）的固定像素宽高；内联 SVG 图表必须使用 `width="100%"` 与相对 `viewBox`，数值统一开启 `.sd-mono-tabular`，文本严格使用 `.sd-truncate` 或受控多行截断。
 4. **单层模糊与外链禁令**：严禁在沙箱 CSS 中写入任何 `backdrop-filter`，严禁加载任何外部字体、外链图片或第三方 CDN 资源。
 
@@ -920,15 +1509,15 @@ QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心
 9. **[右键上下文菜单达标与零穿透遮蔽]** 菜单（`.sd-context-menu`）宽度严格为 `188px`、圆角 `14px`、项高 `26px`、内边距 `6px`，包含「编辑桌面…」「锁定/解除锁定」「小/中/大（带激活勾选）」「专属动作」「收纳」分组与清晰 `1px` 分割线；在 `native` 与 `mock` 模式下（`reducedTransparency: false`）均具备有效 `backdrop-filter: blur(28px) saturate(185%)` 与高可读磨砂遮蔽底色（`alpha >= 0.80`），保留内发光斜角与多层环境投影且 `text-shadow: none`（`reducedTransparency: true` 降级为 Light `#FAFAFC` / Dark `#242428` 100% 不透明实面且 `backdrop-filter: none`），覆盖密集小组件文字或沙箱 `<iframe>` 时零文字穿透与混叠；Hover 呈系统强调色高亮；在屏幕四角右键触发时自动向内翻转不裁切出屏。
 10. **[编辑模式三胶囊主次层次与交互达标]** 进入编辑模式后无全屏黑幕；卡片呈现柔和强调轮廓；左上角出现未被裁切的 `24×24px` 锁定/解锁圆标（锁定态实心强调色）；右下角出现贴合 `22px` 弧度的精致圆弧缩放手柄（`28×28px` 热区）；顶部居中 `top: 16px` 并排显示高度 `34px` 的「AI 美化布局」「完成」「抽屉 (N)」三胶囊（间距 `8px`，统一启用顶层胶囊磨砂遮蔽层 `alpha = 0.76`），主次清晰：左「AI 美化布局」叠克制靛紫微光边缘、中「完成」强化为主视觉焦点（强调色镜面高光边 + 强调色对勾图标 + `font-semibold`）、右「抽屉 (N)」保持轻量化次级胶囊；拖拽/缩放时仅显示 `22px` 圆角吸附虚框；退出编辑态后所有编辑控件瞬间归零恢复纯净桌面。
 11. **[排版截断与等宽防抖]** Git 变更数、端口号、文件体积、美学评分与时间戳均渲染为 `SF Mono` + `tabular-nums`，数值位数变动时相邻元素零水平跳动；超长文本严格单行省略或限行截断，不撑破卡片边界。
-12. **[沙箱微组件 Bento 工具类注入、壳清洗与单标题去重]** 沙箱 `iframe` 自动消费 19 项 `--sd-*` Token 及 8 个 Bento CSS 工具类（`.sd-bento-grid` / `.sd-bento-tile` / `.sd-hero-value` / `.sd-sub-label` / `.sd-accent-pill` / `.sd-status-dot` / `.sd-progress-track` / `.sd-progress-fill`），强制剥离冗余 `<!DOCTYPE>/<html>/<body>` 嵌套，禁止双重留白与纯色网页框，暗/亮切换零滞后；当沙箱 HTML 内部自带标题/头部元素时宿主层自动隐藏外层重复 `eyebrow` 顶标，未自带标题时仍保留标准 `eyebrow`。
-13. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为 100% 不透明微染实面（含对话面板 `#FAFAFC` / `#242428` 及内衬气泡/确认卡实面）且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时关闭一切缩放变换、端口呼吸、审校与对话工具脉冲、对话面板弹簧缩放及 AI 扫光动画，仅保留柔和边框与透明度变化；全 DOM 巡检确认任意玻璃卡片与对话面板内部子元素（含英雄内衬、行卡、微胶囊、Bento 瓷砖、消息气泡、`.sd-tool-chip`、`.sd-locked-confirm-card` 及嵌套 `.sd-glass-pill`）零嵌套 `backdrop-filter`。
+12. **[沙箱微组件 Bento 与 11 项交互原语注入、壳清洗与单标题去重]** 沙箱 `iframe` 自动消费 19 项 `--sd-*` Token（`theme-tokens.schema.json` 100% 向后兼容零字段新增）、8 个 Bento 展示类（`.sd-bento-grid` / `.sd-bento-tile` / `.sd-hero-value` / `.sd-sub-label` / `.sd-accent-pill` / `.sd-status-dot` / `.sd-progress-track` / `.sd-progress-fill`）及 11 个交互与排版原语类（`.sd-btn` / `.sd-btn-primary` / `.sd-icon-btn` / `.sd-input` / `.sd-segmented` / `.sd-segmented-btn` / `.sd-segmented-btn--active` / `.sd-row` / `.sd-badge` / `.sd-divider` / `.sd-empty`）；全部 19 项沙箱类在计算样式中一律强制 `backdrop-filter: none; -webkit-backdrop-filter: none;`，严禁外加厚重纯色网页框，Dark / Light / `reducedTransparency: true` / `reducedMotion: true` 四态切换零滞后，常规对比度 ≥ 4.5:1、降透实面 ≥ 6:1，按钮与输入框具备清晰 `focus-visible` 环且 `.sd-input` 保持 `caret-color: var(--sd-accent)`；强制剥离冗余 `<!DOCTYPE>/<html>/<body>` 嵌套，禁止双重留白；当沙箱 HTML 内部自带标题/头部元素时宿主层自动隐藏外层重复 `eyebrow` 顶标，未自带标题时仍保留标准 `eyebrow`。
+13. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为 100% 不透明微染实面（含对话面板 `#FAFAFC` / `#242428` 及内衬气泡、一键创意提案胶囊、确认卡与沙箱 11 项交互原语实面）且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时关闭一切缩放变换（含提案胶囊与沙箱按钮/行按压缩放）、端口呼吸、审校与对话工具脉冲、对话面板弹簧缩放及 AI 扫光动画，仅保留柔和边框与透明度变化；全 DOM 巡检确认任意玻璃卡片与对话面板内部子元素（含英雄内衬、行卡、微胶囊、Bento 瓷砖、沙箱 11 项交互原语、消息气泡、`.sd-tool-chip`、`.sd-assistant-proposal-chip`、`.sd-locked-confirm-card` 及嵌套 `.sd-glass-pill`）零嵌套 `backdrop-filter`。
 14. **[4-4-4 黄金 Bento 构图与反锯齿对齐]** 默认 12×8 布局总占位严格 `<= 36` 格（`<= 38%` 覆盖率），左轨 `w-project-pods (0,0,4×3)` + `w-context-brief (0,3,4×2)` 齐平 `col 0..3`，右轨 `w-dev-ports (8,0,4×2)` + 双联方砖 `w-inbox-dock (8,2,2×2)` & `w-quick-note (10,2,2×2)` 齐平 `col 8..11`，彻底无 `col 8→9→10` 锯齿错位、无 1 格孤缝，中央焦点区 `col 4..7 × row 2..5` 保持 100% 净空。
 15. **[五大组件与通用积木反单调富质感达标]** 在 `1440×900` 最小基准屏下核验：① `project_pods` 具备顶栏状态胶囊、首条 Spotlight 英雄卡（`30×30` 渐变蓝徽标 + `14px` 粗体 + 热度微条）与次级行且底部无大块空洞；② `dev_ports` 具备在线计数呼吸胶囊（柔和 `3200ms` 周期、峰值透明度 `0.35`）、大号等宽 `:5173`、柔和行卡、8 档框架差异化彩色微标签及复制地址 `1000ms` 翡翠绿对勾微确认；③ `context_brief` 具备来源微光胶囊、左侧 `2.5px` 渐变流光竖条（AI 聚焦更新时触发单次星云微光扫过，`reducedMotion: true` 禁用）、摘要下方紧凑上下文元信息行（`SF Mono tabular-nums` 更新时间与主线数微标）衔接底部常驻 2 列 Bento 主线芯片，消除 `4×2` 中段断层；④ `inbox_dock` 具备数量微标、`26×26` 分类彩色渐变徽标与两行信息，在 `2×2` 窄宽下零裁切、悬浮顺畅显示操作浮囊，且复制路径具备 `1000ms` 翡翠绿对勾微确认；⑤ `quick_note` 采用全出血去套框设计（豁免外层 `14px` 宿主内边距 `p-0`），`32px` 高暖金渐变顶带（`.sd-note-header-band`，水平内边距 `14px`，编辑模式下左侧适当留白避让左上角 `24px` 锁圆标）与暖色内衬正文区直接贴合外层 `22px` 圆角边缘，外层 `.sd-glass-card::before` 置 `z-index: 2` 确保 1px 镜面高光边不被全出血顶带遮盖，一键复制微钮触发 `1000ms` 翡翠绿对勾确认；⑥ `blocks` 具备 AI 靛蓝微染、图标标题、`metric` 柔光瓷砖、`progress` 流光进度条与 `horizontal` 等宽 Bento 网格。
 16. **[五维 100 分美学评审门禁]** 确定性评分器（`LayoutAestheticEvaluator`）与多模态 `Vision Critic` 严格按 `25 / 20 / 20 / 20 / 15` 权重计算总分；默认 4-4-4 布局得分 `>= 90`；任何 `< 82` 分或命中 P0 缺陷的候选方案必须自动进入精修循环（最多 2 轮）且绝不侵犯已锁定锚点。
 17. **[HUD / 编辑态分阶段审校反馈]** 触发生成或点击「AI 美化布局」后，顶层状态胶囊清晰依次展示「构思版式 → 离屏渲染可视化审校 → （如触发）评分与自动精修 → 验证通过评分提示」四阶段节点、确定性进度条与 `SF Mono tabular-nums` 评分微胶囊，终态停留 `2400ms` 后平滑淡出。
-18. **[悬浮对话助手面板磨砂遮蔽、原生热区与空间视野]** `.sd-assistant-thread` 严格锚定于 `SmartPromptBar` 正上方 `10px` 居中，同宽 `max-width: 680px`、`max-height: min(44vh, 360px)` 且内部独立纵向滚动，桌面视口上方始终保留 ≥ 56% 净空视野让用户实时观察组件重排；启用 Web Frosted Occlusion Shield（Light `rgba(246,247,251,0.78)` / Dark `rgba(28,30,38,0.78)`，`backdrop-filter: blur(28px) saturate(185%)`，外圆角 `22px`，`text-shadow: none`），DOM 节点准确挂载 `data-hit-region="true"`、`data-hit-id="sd-assistant-thread"`、`data-corner-radius="22"`、`data-glass-style="regular"`；全面板内部所有气泡、`.sd-tool-chip`、`.sd-locked-confirm-card` 与按钮计算样式均满足 `backdrop-filter: none` 与 `box-shadow: none`。
-19. **[对话消息层次、4 态工具步骤轨迹轻量化、壁纸工具图标、撤销与锁定二次确认卡]** 紧凑顶栏含 `SparklesIcon 13px` + `AI 桌面助手`（`12px semibold`）+ 可选焦点微标及右侧 `24px` 高「新对话」「收起」胶囊；用户气泡右对齐（`max-width: 82%`，圆角 `12px`，强调色低透底 Light `0.12` / Dark `0.20`），助手气泡左对齐（`max-width: 92%`，圆角 `12px`，中性柔透底 Light `0.045` / Dark `0.06`，正文 `13px / 19px`）；`.sd-tool-chip` 高 `20px`、`11px SF Pro + SF Mono` 准确区分 `running`（脉冲强调点）、`completed`（翡翠绿）、`skipped_locked`（琥珀锁标）、`failed`（珊瑚红）4 态并完整保留 `data-tool-status` 属性与全壁纸对比度 ≥ 4.5:1，同时保留 `main` 的壁纸生成替换工具图标（`ToolStepGlyph` 渲染 `10×10px` `ImageFileIcon`）；其中 `running` 态实时展开、完成后 `>= 2` 条 `completed` 步骤默认收束为 `20px` 高可展开/收起轻胶囊（如 `✓ 已完成 N 步 ▾`，展开后完整展示含壁纸图标在内的步骤明细），`skipped_locked` 与 `failed` 警示胶囊始终直接外显；消息底栏 `.sd-assistant-msg-footer` 采用左右分布（`justify-content: space-between`），左放 `24px` 高「↩ 撤销此次调整」胶囊、右放美学评分徽章；存在 `pendingConfirmation` 时展示圆角 `10px` 暖琥珀 `.sd-locked-confirm-card`（Light `rgba(255,159,10,0.10)` / Dark `rgba(255,159,10,0.14)`，描边 `0.5px solid rgba(255,159,10,0.34)`），内含锁图标、涉锁组件名列表与对比度 ≥ 4.5:1 的「确认一并处理」「保持锁定」双胶囊按钮。
-20. **[多意图 SmartPromptBar、`Esc` 分层退出与对话无障碍降级]** `SmartPromptBar` 展示多意图默认占位文案与 4 类高频建议芯片（仅保留时钟/清理、美化整理布局、设计模拟时钟、检查桌面排版），右键微调保留 `🎯 <组件名>` 锚定胶囊；`Esc` 严格按「菜单 → 抽屉 → 收起对话面板 → 取消微调锚定 → 退出编辑态 → 退出 HUD」分层退出，绝不误清空会话；`reducedTransparency: true` 下对话面板切为 Light `#FAFAFC` / Dark `#242428` 实面且气泡、确认卡与工具胶囊实面对比度全员 **≥ 6:1**、零 `backdrop-filter`；`reducedMotion: true` 下取消面板展开弹簧缩放、气泡位移动画与 `running` 工具胶囊脉冲，仅保留 `120ms linear` 纯透明度淡入淡出。
+18. **[悬浮对话助手面板磨砂遮蔽、原生热区与空间视野]** `.sd-assistant-thread` 严格锚定于 `SmartPromptBar` 正上方 `10px` 居中，同宽 `max-width: 680px`、`max-height: min(44vh, 360px)` 且内部独立纵向滚动，桌面视口上方始终保留 ≥ 56% 净空视野让用户实时观察组件重排；启用 Web Frosted Occlusion Shield（Light `rgba(246,247,251,0.78)` / Dark `rgba(28,30,38,0.78)`，`backdrop-filter: blur(28px) saturate(185%)`，外圆角 `22px`，`text-shadow: none`），DOM 节点准确挂载 `data-hit-region="true"`、`data-hit-id="sd-assistant-thread"`、`data-corner-radius="22"`、`data-glass-style="regular"`；全面板内部所有气泡、`.sd-tool-chip`、`.sd-assistant-proposal-chip`、`.sd-locked-confirm-card` 与按钮计算样式均满足 `backdrop-filter: none` 与 `box-shadow: none`。
+19. **[对话消息层次、4 态工具步骤轨迹轻量化、一键创意提案胶囊、壁纸工具图标、撤销与锁定二次确认卡]** 紧凑顶栏含 `SparklesIcon 13px` + `AI 桌面助手`（`12px semibold`）+ 可选焦点微标及右侧 `24px` 高「新对话」「收起」胶囊；用户气泡右对齐（`max-width: 82%`，圆角 `12px`，强调色低透底 Light `0.12` / Dark `0.20`），助手气泡左对齐（`max-width: 92%`，圆角 `12px`，中性柔透底 Light `0.045` / Dark `0.06`，正文 `13px / 19px`）；`.sd-tool-chip` 高 `20px`、`11px SF Pro + SF Mono` 准确区分 `running`（脉冲强调点）、`completed`（翡翠绿）、`skipped_locked`（琥珀锁标）、`failed`（珊瑚红）4 态并完整保留 `data-tool-status` 属性与全壁纸对比度 ≥ 4.5:1，同时保留 `main` 的壁纸生成替换工具图标（`ToolStepGlyph` 渲染 `10×10px` `ImageFileIcon`）；其中 `running` 态实时展开、完成后 `>= 2` 条 `completed` 步骤默认收束为 `20px` 高可展开/收起轻胶囊（如 `✓ 已完成 N 步 ▾`，展开后完整展示含壁纸图标在内的步骤明细），`skipped_locked` 与 `failed` 警示胶囊始终直接外显；**助手气泡内一键创意提案胶囊容器 `.sd-assistant-proposals`（`flex-wrap: wrap; gap: 6px; margin-top: 8px;`）最多呈现 `3` 枚 `.sd-assistant-proposal-chip`（全圆角 `9999px`、高 `24px`、`padding: 0 10px`、`11.5px font-medium`、前置 `11×11px` sparkles 或 `+` 图标、强调色微透底 + `0.5px` 强调色描边、Hover 轻提亮），且一律强制 `backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;`，支持 `reducedTransparency` 实面降级（Light `#DCEBFA`/`#003B82`、Dark `#1E324D`/`#D4EAFF`，对比度 ≥ 8.8:1）与 `reducedMotion` 零位移零缩放退化**；消息底栏 `.sd-assistant-msg-footer` 采用左右分布（`justify-content: space-between`），左放 `24px` 高「↩ 撤销此次调整」胶囊、右放美学评分徽章；存在 `pendingConfirmation` 时展示圆角 `10px` 暖琥珀 `.sd-locked-confirm-card`（Light `rgba(255,159,10,0.10)` / Dark `rgba(255,159,10,0.14)`，描边 `0.5px solid rgba(255,159,10,0.34)`），内含锁图标、涉锁组件名列表与对比度 ≥ 4.5:1 的「确认一并处理」「保持锁定」双胶囊按钮。
+20. **[创造导向 SmartPromptBar、上下文感知动态建议芯片、`Esc` 分层退出与对话无障碍降级]** `SmartPromptBar` 默认态展示以创造为核心导向的占位文案 **`告诉我你的需求：定制实用小组件、搭一套工作台，或调整桌面布局…`**，上方展示由桌面实时信号、工具链与现有组件空缺动态推导的恰好 **4 枚 `.sd-prompt-suggestion-chip`**（保持紧凑单行/换行胶囊尺寸 `height: 24px; padding: 3px 10px; border-radius: 9999px; 11.5px font-medium; max-width: 180px` 单行省略，与既有顶层胶囊磨砂遮蔽光学规范 `blur(28px) saturate(185%)`、`alpha = 0.76`、`text-shadow: none` 100% 一致），右键微调保留 `🎯 <组件名>` 锚定胶囊；`Esc` 严格按「菜单 → 抽屉 → 收起对话面板 → 取消微调锚定 → 退出编辑态 → 退出 HUD」分层退出，绝不误清空会话；`reducedTransparency: true` 下对话面板切为 Light `#FAFAFC` / Dark `#242428` 实面且气泡、一键创意提案胶囊、确认卡与工具胶囊实面对比度全员 **≥ 6:1**、零 `backdrop-filter`；`reducedMotion: true` 下取消面板展开弹簧缩放、气泡与提案胶囊位移/按压缩放及 `running` 工具胶囊脉冲，仅保留 `120ms linear` 纯透明度淡入淡出。
 21. **[Cursor-Reactive Specular Rim 与 `mock` 态极轻光学质感]** 悬停 `.sd-glass-card` 时通过 rAF 更新 `--sd-ptr-x / --sd-ptr-y` 并标注 `data-pointer-active="true"`，在 1px `::before` 镜面遮罩层叠加克制局部径向高光（`radial-gradient(220px circle at ...)`），`native` 与 `mock` 双模式通用且绝不破坏 `native` 桌面底层卡片零 Web 底色/模糊/阴影红线；`reducedMotion: true` 或 `reducedTransparency: true` 时全面禁用。仅在 `mock` 且 `reducedTransparency: false` 下叠加内联 SVG 微噪点（`fill-opacity <= 0.03`）及带 `tintColor` 的 Subtle 卡片外投影微色环境辉（常态 `color-mix(in srgb, var(--sd-widget-tint) 10%, transparent)`、悬停柔和加强）；`native` 态与 `reducedTransparency: true` 严格不生效。
 22. **[Spotlight 无框融合 Smart Prompt Bar 焦点可辨性与零嵌套模糊]** `.sd-prompt-input` 失焦常态透明背景、透明 `1px` 边框与零阴影，直融外层 Floating Pill；聚焦时呈现极轻强调色柔井、细腻强调色微边框（`color-mix(in srgb, var(--sd-accent) 34%, transparent)`）与柔和 `inset` 内焦点微光，外层 `.sd-prompt-bar:focus-within` 升级为精致 `1.5px` 细光环 + 柔和强调光晕；DOM 计算样式核验 `.sd-prompt-input` 始终 `backdrop-filter: none`，且聚焦/失焦的 `borderColor` 与 `boxShadow` 明显不同、清晰可辨。
 23. **[P2 活桌面错峰入场、统一复制确认与平滑进度缓动]** 仅 `data-render-surface="mock"` 模式下，桌面小组件初次入场按网格坐标应用 `min((x + y) * 24ms, 240ms)` 阶梯延迟；**`data-render-surface="native"` 真机模式与 `reducedMotion: true` 均严格禁用卡片入场错峰延迟（固定 `0ms`）**，杜绝原生 `NSGlassEffectView` 0ms 现身而文字晚 240ms 淡入的空玻璃闪帧；`dev_ports`（复制地址）、`inbox_dock`（复制路径）与 `quick_note`（复制便签）统一具备 `1000ms` 翡翠绿对勾微确认反馈；`.sd-heat-fill` 与 `.sd-block-progress-fill` 启用 `360ms cubic-bezier(0.22, 1, 0.36, 1)` 宽度缓动（`reducedMotion: true` 禁用）；`dev_ports` 端口呼吸点周期为 `3200ms`、峰值透明度 `0.35`（`reducedMotion: true` 停用呼吸）。

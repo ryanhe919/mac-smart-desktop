@@ -8,7 +8,7 @@ extension VisualCritiqueService {
     static func visionSystemPrompt(forFocusWidgetId focusWidgetId: String?) -> String {
         focusWidgetId == nil
             ? LLMConstants.visualCritiqueDesktopSystemPrompt
-            : LLMConstants.visualCritiqueSystemPrompt
+            : LLMConstants.visualCritiqueSingleWidgetSystemPrompt
     }
 
     /// 按整桌或聚焦单组件审校模式返回对应的多模态结构化输出 JSON Schema。

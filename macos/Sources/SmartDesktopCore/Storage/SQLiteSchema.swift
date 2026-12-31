@@ -268,4 +268,15 @@ enum SQLiteMigrations {
     static let migrationV2Statements: [String] = [
         "ALTER TABLE widgets ADD COLUMN plugin_id TEXT;",
     ]
+
+    static let migrationV3Statements: [String] = [
+        """
+        CREATE TABLE IF NOT EXISTS user_memories (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_user_memories_updated ON user_memories(updated_at);",
+    ]
 }

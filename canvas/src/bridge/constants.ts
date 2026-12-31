@@ -4,12 +4,17 @@ export {
   MOCK_ASSISTANT_CLOCK_KEYWORDS,
   MOCK_ASSISTANT_CONFIRM_PHRASES,
   MOCK_ASSISTANT_CREATE_KEYWORDS,
+  MOCK_ASSISTANT_CREATIVE_CONSTANTS,
   MOCK_ASSISTANT_INCLUDE_LOCKED_KEYWORDS,
   MOCK_ASSISTANT_INSPECT_KEYWORDS,
   MOCK_ASSISTANT_MESSAGES,
   MOCK_ASSISTANT_MOVE_RESIZE_KEYWORDS,
+  MOCK_ASSISTANT_PREFERENCE_KEYWORDS,
   MOCK_ASSISTANT_RESTORE_KEYWORDS,
   MOCK_ASSISTANT_WALLPAPER_KEYWORDS,
+  MOCK_ASSISTANT_WORKBENCH_CREATE_KEYWORDS,
+  MOCK_ASSISTANT_WORKBENCH_SUGGESTIONS,
+  MOCK_ASSISTANT_WORKSPACE_KEYWORDS,
   MOCK_BENTO_TEMPLATE_SLOTS,
   MOCK_COMPACT_SANDBOX_KEYWORDS,
   MOCK_CORE_WIDGET_IDS,
@@ -31,7 +36,7 @@ export const BRIDGE_CONSTANTS = {
   NATIVE_MESSAGE_HANDLER_NAME: "smartDesktop", // WKWebView 原生脚本消息处理器通道名称
   GLOBAL_BRIDGE_RECEIVER_KEY: "__SD_BRIDGE__", // 原生向 Web 推送封包的全局回调对象键名
   RPC_TIMEOUT_MS: 10_000, // 高频 Native RPC 请求默认快速超时毫秒数
-  PROMPT_RPC_TIMEOUT_MS: 240_000, // 对齐 AI 沙箱长生成、双 CLI 故障降级与双轮可视化审校总预算的 RPC 专用长超时毫秒数
+  PROMPT_RPC_TIMEOUT_MS: 300_000, // 对齐 AI 沙箱长生成、双 CLI 故障降级与 3 轮严格视觉审核及实图精修总预算的 RPC 专用长超时毫秒数
   REQUEST_ID_PREFIX: "sd-req-", // RPC 请求关联标识符递增前缀
   LOGGER_MAX_ENTRIES: 200, // 前端结构化日志环形缓冲区最大保留条数
   LOGGER_EVENT_NAME: "smartdesktop:log", // 结构化日志派发至窗口的自定义事件名
@@ -89,6 +94,9 @@ export const BRIDGE_CONSTANTS = {
   MAX_CALL_ID_LENGTH: 64, // 工具调用关联编号最大字符长度上限
   MAX_ASSISTANT_SUMMARY_LENGTH: 200, // 工具摘要与实时进度消息最大字符长度上限
   MAX_ASSISTANT_REPLY_LENGTH: 2000, // 对话助手单轮自然语言回复最大字符长度上限
+  MAX_ASSISTANT_SUGGESTIONS: 3, // 单轮对话助手回复最多附带的一键创意提案胶囊数量上限
+  MAX_SUGGESTION_LABEL_LENGTH: 40, // 单条一键创意提案胶囊展示文案最大字符长度上限
+  MAX_SUGGESTION_PROMPT_LENGTH: 300, // 单条一键创意提案触发执行的自然语言指令最大字符长度上限
   MAX_ASSISTANT_UNDO_REPLY_LENGTH: 240, // 撤销回滚与锁定确认提示文本最大字符长度上限
   MAX_WIDGET_TITLE_LENGTH: 80, // 锁定确认卡与插件名称最大字符长度上限
   MAX_ASSISTANT_STEP_INDEX: 20, // 单轮助手进度事件允许的最大步骤索引上限
@@ -232,7 +240,7 @@ export const PLUGIN_RUNTIME_STATUSES = [
   "runtime_error",
 ] as const; // 与 events.schema.json 对齐的插件运行状态集合
 
-/** 对话式桌面助手可调用的 14 个正交原子工具名称白名单列表。 */
+/** 对话式桌面助手可调用的 15 个正交原子工具名称白名单列表。 */
 export const ASSISTANT_TOOL_NAMES = [
   "list_widgets",
   "get_widget_detail",
@@ -248,7 +256,11 @@ export const ASSISTANT_TOOL_NAMES = [
   "beautify_or_edit_widget",
   "generate_and_apply_wallpaper",
   "design_rust_plugin_widget",
-] as const; // 与 events.schema.json 对齐的 14 项桌面助手原子工具集合
+  "save_user_preference",
+] as const; // 与 events.schema.json 对齐的 15 项桌面助手原子工具集合
+
+/** 一键创意提案条目允许的唯一属性键名白名单列表。 */
+export const ASSISTANT_SUGGESTED_ACTION_KEYS = ["label", "prompt"] as const; // 与 methods.schema.json AssistantSuggestedAction additionalProperties: false 对齐的键列表
 
 /** 对话式桌面助手实时进度事件执行阶段白名单列表。 */
 export const ASSISTANT_PROGRESS_PHASES = [

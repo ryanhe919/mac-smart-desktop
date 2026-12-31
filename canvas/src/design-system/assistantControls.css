@@ -305,11 +305,43 @@
   color: #87000f;
 }
 
+[data-reduced-transparency="true"] .sd-assistant-proposal-chip {
+  background: #1e324d;
+  border: 1px solid rgba(64, 156, 255, 0.44);
+  color: #d4eaff;
+}
+
+[data-reduced-transparency="true"] .sd-assistant-proposal-icon {
+  color: currentColor;
+}
+
+[data-reduced-transparency="true"] .sd-assistant-proposal-chip:hover:not(:disabled) {
+  background: #253e5e;
+  color: #e6f3ff;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-assistant-proposal-chip {
+  background: #dcebfa;
+  border: 1px solid rgba(0, 98, 204, 0.34);
+  color: #003b82;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"]
+  .sd-assistant-proposal-chip:hover:not(:disabled) {
+  background: #cbe1f7;
+  color: #00326e;
+}
+
 [data-reduced-motion="true"] .sd-glass-card.sd-assistant-thread,
 [data-reduced-motion="true"] .sd-assistant-msg,
-[data-reduced-motion="true"] .sd-tool-chip-dot--running {
+[data-reduced-motion="true"] .sd-tool-chip-dot--running,
+[data-reduced-motion="true"] .sd-assistant-proposal-chip {
   animation: none;
   transform: none;
+}
+
+[data-reduced-motion="true"] .sd-assistant-proposal-chip {
+  transition: opacity 120ms linear, background-color 120ms linear, border-color 120ms linear;
 }
 
 [data-reduced-motion="true"] .sd-assistant-header-btn,
@@ -323,16 +355,22 @@
 [data-reduced-motion="true"] .sd-assistant-header-btn:active:not(:disabled),
 [data-reduced-motion="true"] .sd-locked-confirm-primary:active:not(:disabled),
 [data-reduced-motion="true"] .sd-locked-confirm-secondary:active:not(:disabled),
-[data-reduced-motion="true"] .sd-assistant-undo-btn:active:not(:disabled) {
+[data-reduced-motion="true"] .sd-assistant-undo-btn:active:not(:disabled),
+[data-reduced-motion="true"] .sd-assistant-proposal-chip:active:not(:disabled) {
   transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sd-glass-card.sd-assistant-thread,
   .sd-assistant-msg,
-  .sd-tool-chip-dot--running {
+  .sd-tool-chip-dot--running,
+  .sd-assistant-proposal-chip {
     animation: none;
     transform: none;
+  }
+
+  .sd-assistant-proposal-chip {
+    transition: opacity 120ms linear, background-color 120ms linear, border-color 120ms linear;
   }
 
   .sd-assistant-header-btn,
@@ -346,7 +384,8 @@
   .sd-assistant-header-btn:active:not(:disabled),
   .sd-locked-confirm-primary:active:not(:disabled),
   .sd-locked-confirm-secondary:active:not(:disabled),
-  .sd-assistant-undo-btn:active:not(:disabled) {
+  .sd-assistant-undo-btn:active:not(:disabled),
+  .sd-assistant-proposal-chip:active:not(:disabled) {
     transform: none;
   }
 }

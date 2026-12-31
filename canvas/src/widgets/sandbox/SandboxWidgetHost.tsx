@@ -7,7 +7,7 @@ import type {
   ThemeState,
 } from "@bridge/types";
 import { isPluginSignalTopic, isRecord, isSignalTopic } from "@bridge/validators";
-import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   EMPTY_SANDBOX_PLUGIN_SIGNALS,
   SANDBOX_CONSTANTS,
@@ -15,11 +15,14 @@ import {
 } from "./constants";
 import {
   type SandboxBoundaryContext,
+  type SandboxHealthReport,
   dispatchSandboxMessage,
   postThemeToSandbox,
   postToSandboxWindow,
 } from "./sandboxBoundaryHandlers";
 import { assembleSandboxDocument } from "./sandboxDocument";
+
+export type { SandboxHealthReport } from "./sandboxBoundaryHandlers";
 
 /** 隔离沙箱微组件宿主组件属性契约。 */
 export interface SandboxWidgetHostProps {
@@ -31,6 +34,7 @@ export interface SandboxWidgetHostProps {
   isInteracting: boolean;
   onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
   onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
+  onReportHealth?: (health: SandboxHealthReport) => void;
 }
 
 /** 为单个沙箱微组件实例生成不可预测的 postMessage 信道令牌。 */
@@ -195,6 +199,7 @@ function useSandboxBoundaryRef(
   resolvedPluginSignals: PluginSignalsMap,
   subscribedTopicsRef: RefObject<Set<string>>,
   lastPushedSignalsRef: RefObject<Record<string, unknown>>,
+  onReportHealth: (health: SandboxHealthReport) => void,
 ): RefObject<SandboxBoundaryContext> {
   const ctxRef = useRef<SandboxBoundaryContext>({
     widget: props.widget,
@@ -204,6 +209,7 @@ function useSandboxBoundaryRef(
     lastPushedSignals: lastPushedSignalsRef.current,
     onInvokeAction: props.onInvokeAction,
     onUpdateState: props.onUpdateState,
+    onReportHealth,
   });
   ctxRef.current = {
     widget: props.widget,
@@ -213,13 +219,36 @@ function useSandboxBoundaryRef(
     lastPushedSignals: lastPushedSignalsRef.current,
     onInvokeAction: props.onInvokeAction,
     onUpdateState: props.onUpdateState,
+    onReportHealth,
   };
   return ctxRef;
 }
 
-/** 渲染零网络权限隔离 iframe 并实时同步主题、已授权只读信号与受控状态回写。 */
-export function SandboxWidgetHost(props: SandboxWidgetHostProps) {
-  const { widget, signals, theme, isEditing, isInteracting } = props;
+/** 维护按当前信道令牌隔离的沙箱运行期健康遥测状态辅助 Hook。 */
+function useSandboxHealthState(
+  channelToken: string,
+  onReportHealth?: (health: SandboxHealthReport) => void,
+): {
+  health: SandboxHealthReport | null;
+  reportHealth: (nextHealth: SandboxHealthReport) => void;
+} {
+  const [entry, setEntry] = useState<{ token: string; report: SandboxHealthReport } | null>(null);
+  const reportHealth = useCallback(
+    (nextHealth: SandboxHealthReport): void => {
+      setEntry({ token: channelToken, report: nextHealth });
+      onReportHealth?.(nextHealth);
+    },
+    [channelToken, onReportHealth],
+  );
+  return {
+    health: entry?.token === channelToken ? entry.report : null,
+    reportHealth,
+  };
+}
+
+/** 聚合沙箱 iframe 信道、安全文档组装、双向同步与健康状态管理 Hook。 */
+function useSandboxHostController(props: SandboxWidgetHostProps) {
+  const { widget, signals, theme, onReportHealth } = props;
   const resolvedPluginSignals = props.pluginSignals ?? EMPTY_SANDBOX_PLUGIN_SIGNALS;
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const subscribedTopicsRef = useRef<Set<string>>(new Set());
@@ -228,16 +257,17 @@ export function SandboxWidgetHost(props: SandboxWidgetHostProps) {
   latestThemeRef.current = theme;
   const latestStateRef = useRef<Record<string, unknown>>(widget.state);
   latestStateRef.current = widget.state;
+  const channelToken = useMemo(
+    () => createChannelToken(widget.id, widget.sandbox.contentHash),
+    [widget.id, widget.sandbox.contentHash],
+  );
+  const { health, reportHealth } = useSandboxHealthState(channelToken, onReportHealth);
   const boundaryCtxRef = useSandboxBoundaryRef(
     props,
     resolvedPluginSignals,
     subscribedTopicsRef,
     lastPushedSignalsRef,
-  );
-
-  const channelToken = useMemo(
-    () => createChannelToken(widget.id, widget.sandbox.contentHash),
-    [widget.id, widget.sandbox.contentHash],
+    reportHealth,
   );
   const srcDoc = useMemo(
     () =>
@@ -249,7 +279,6 @@ export function SandboxWidgetHost(props: SandboxWidgetHostProps) {
       }),
     [widget.sandbox.html, channelToken],
   );
-
   useSandboxMessageBridge(iframeRef, channelToken, boundaryCtxRef);
   useSandboxHostSync(
     iframeRef,
@@ -261,23 +290,38 @@ export function SandboxWidgetHost(props: SandboxWidgetHostProps) {
     subscribedTopicsRef,
     lastPushedSignalsRef,
   );
-
   const handleIframeLoad = useCallback((): void => {
     postThemeToSandbox(iframeRef.current, channelToken, latestThemeRef.current);
   }, [channelToken]);
+  return { iframeRef, srcDoc, health, handleIframeLoad };
+}
+
+/** 渲染零网络权限隔离 iframe 并实时同步主题、已授权只读信号、健康遥测与受控状态回写。 */
+export function SandboxWidgetHost(props: SandboxWidgetHostProps) {
+  const { widget, isEditing, isInteracting } = props;
+  const { iframeRef, srcDoc, health, handleIframeLoad } = useSandboxHostController(props);
+  const activeAttr = SANDBOX_CONSTANTS.HEALTH_ACTIVE_ATTR_VALUE;
+  const frameClass =
+    isEditing || isInteracting
+      ? SANDBOX_CONSTANTS.FRAME_EDITING_CLASS
+      : SANDBOX_CONSTANTS.FRAME_CLASS;
 
   return (
-    <iframe
-      ref={iframeRef}
-      title={widget.title}
-      sandbox={SANDBOX_CONSTANTS.SANDBOX_ATTR}
-      srcDoc={srcDoc}
-      onLoad={handleIframeLoad}
-      className={
-        isEditing || isInteracting
-          ? SANDBOX_CONSTANTS.FRAME_EDITING_CLASS
-          : SANDBOX_CONSTANTS.FRAME_CLASS
-      }
-    />
+    <div
+      data-sandbox-host={activeAttr}
+      data-sandbox-error={health?.runtimeError ?? undefined}
+      data-sandbox-blank={health?.isBlank === true ? activeAttr : undefined}
+      data-sandbox-overflow={health?.isOverflowing === true ? activeAttr : undefined}
+      className={SANDBOX_CONSTANTS.SANDBOX_HOST_WRAPPER_CLASS}
+    >
+      <iframe
+        ref={iframeRef}
+        title={widget.title}
+        sandbox={SANDBOX_CONSTANTS.SANDBOX_ATTR}
+        srcDoc={srcDoc}
+        onLoad={handleIframeLoad}
+        className={frameClass}
+      />
+    </div>
   );
 }

@@ -10,6 +10,7 @@ public final class DesktopStateService: SnapshotStoring {
     public let projectRepository: ProjectRepository
     public let activityRepository: ActivityRepository
     public let preferencesRepository: PreferencesRepository
+    public let userMemoryRepository: UserMemoryRepository
     public let layoutSolver: LayoutSolver
     public let briefBuilder: RuleContextBriefBuilder
     public let workContextTracker: WorkContextTracker
@@ -19,6 +20,7 @@ public final class DesktopStateService: SnapshotStoring {
     let logger = AppLogger.logger(for: .core)
     var snapshot: StateSnapshot
     var preferences: UserPreferences
+    var userMemories: [UserMemoryItem] = []
     var activeITermPaths: Set<String> = []
     var linkedUrlsByProjectId: [String: [String]] = [:]
     var lastActivityPruneAtMs: Int64 = 0
@@ -39,6 +41,7 @@ public final class DesktopStateService: SnapshotStoring {
         projectRepository = ProjectRepository(database: database)
         activityRepository = ActivityRepository(database: database)
         preferencesRepository = PreferencesRepository(database: database)
+        userMemoryRepository = UserMemoryRepository(database: database)
         self.layoutSolver = layoutSolver
         self.briefBuilder = briefBuilder
         workContextTracker = WorkContextTracker()
@@ -50,6 +53,7 @@ public final class DesktopStateService: SnapshotStoring {
         let loadedPreferences = try preferencesRepository.load(defaultWorkspaceRoot: defaultWorkspaceRoot)
         try preferencesRepository.save(loadedPreferences, updatedAt: timestampMs)
         preferences = loadedPreferences
+        userMemories = try userMemoryRepository.fetchAll()
         let initialSnapshot = try Self.bootstrapSnapshot(
             widgetRepository: widgetRepository,
             projectRepository: projectRepository,

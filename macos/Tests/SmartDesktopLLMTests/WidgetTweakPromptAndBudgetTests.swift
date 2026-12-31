@@ -4,33 +4,22 @@ import SmartDesktopCore
 import SmartDesktopLLM
 import Testing
 
-/// 支持按测试步骤手动推进时间以验证耗时预算守卫的线程安全可变测试时钟。
-private final class MutableTestClock: ClockProtocol, @unchecked Sendable {
-    private let lock = NSLock()
-    private var currentSeconds: TimeInterval
-
-    /// 使用初始 Unix 秒级时间戳初始化可变测试时钟。
-    init(initialSeconds: TimeInterval) {
-        currentSeconds = initialSeconds
-    }
-
-    /// 返回当前可变时钟指向的日期实例。
-    func now() -> Date {
-        Date(timeIntervalSince1970: lock.withLock { currentSeconds })
-    }
-
-    /// 按指定秒数向前推进当前测试时钟读数。
-    func advance(by seconds: TimeInterval) {
-        lock.withLock { currentSeconds += seconds }
-    }
-}
-
 /// 封装视觉精修预算守卫测试场景执行后的结果与观测句柄。
 private struct BudgetGuardOutcome {
     let result: WidgetSubmitPromptResult
     let verifierCalls: Int
     let sandboxGenCalls: Int
     let lastReviewRounds: Int?
+}
+
+/// 封装超硬预算且未达准入底线被拒收场景的错误、存储与调用观测句柄。
+private struct HardBudgetRejectionOutcome {
+    let error: SmartDesktopError?
+    let verifierCalls: Int
+    let sandboxGenCalls: Int
+    let lastReviewRounds: Int?
+    let persistedWidget: WidgetInstance?
+    let emittedErrorEvent: PlannerStatusPayload?
 }
 
 /// 覆盖提示词超时路由、旧壳脱敏截断与单组件视觉精修耗时预算守卫的测试套件。
@@ -66,6 +55,9 @@ struct WidgetTweakPromptAndBudgetTests {
             timeoutSeconds: LLMTestConstants.explicitOverrideTimeoutSeconds
         )
 
+        #expect(LLMConstants.sandboxWidgetTimeoutSeconds == LLMTestConstants.expectedSandboxTimeoutSeconds)
+        #expect(LLMConstants.widgetVisualSoftBudgetSeconds == LLMTestConstants.expectedVisualSoftBudgetSeconds)
+        #expect(LLMConstants.widgetVisualRefineBudgetSeconds == LLMTestConstants.expectedVisualHardBudgetSeconds)
         #expect(newSandboxReq.taskKind == .widgetSandboxCodeGen)
         #expect(newSandboxReq.timeoutSeconds == LLMConstants.sandboxWidgetTimeoutSeconds)
         #expect(tweakSandboxReq.taskKind == .widgetSandboxCodeGen)
@@ -122,22 +114,32 @@ struct WidgetTweakPromptAndBudgetTests {
         #expect(plainReq.userPrompt.contains(LLMTestConstants.validSandboxHTML))
     }
 
-    /// 验证累计耗时达到 120 秒预算上限时跳过可选二轮视觉精修并落盘首轮已审计微调组件。
+    /// 验证 120s 软预算遇 P0 绝不提前跳过，触及 240s 硬上限且未达准入底线时严禁落盘并抛出 llmInvalidOutput。
     @Test
     @MainActor
     func widgetGenerationServiceSkipsRoundTwoWhenVisualRefineBudgetReached() async throws {
-        let outcome = try await runBudgetGuardScenario(advanceSeconds: LLMTestConstants.budgetExceededAdvanceSeconds)
-        let persisted = try #require(
-            outcome.result.snapshot.widgets.first { $0.id == LLMTestConstants.tweakSandboxWidgetId }
+        let softContinue = try await runBudgetGuardScenario(advanceSeconds: LLMTestConstants.softBudgetAdvanceSeconds)
+        let refined = try #require(
+            softContinue.result.snapshot.widgets.first { $0.id == LLMTestConstants.tweakSandboxWidgetId }
         )
+        #expect(softContinue.verifierCalls == 2)
+        #expect(softContinue.lastReviewRounds == 2)
+        #expect(softContinue.sandboxGenCalls == 2)
+        #expect(refined.title == LLMTestConstants.refinedSandboxExpectedTitle)
+        #expect(refined.version == LLMTestConstants.initialWidgetVersion + 1)
 
-        #expect(outcome.verifierCalls == 1)
-        #expect(outcome.lastReviewRounds == 1)
-        #expect(outcome.sandboxGenCalls == 1)
-        #expect(outcome.result.widgetId == LLMTestConstants.tweakSandboxWidgetId)
-        #expect(persisted.title == LLMTestConstants.expectedRound1SandboxTitle)
-        #expect(persisted.version == LLMTestConstants.initialWidgetVersion + 1)
-        #expect(persisted.sandbox?.cspProfile == CoreConstants.sandboxStrictCSPProfile)
+        let hardRejected = try await runHardBudgetRejectionScenario(
+            advanceSeconds: LLMTestConstants.hardBudgetAdvanceSeconds
+        )
+        #expect(hardRejected.verifierCalls == 1)
+        #expect(hardRejected.lastReviewRounds == 1)
+        #expect(hardRejected.sandboxGenCalls == 1)
+        #expect(hardRejected.error?.code == .llmInvalidOutput)
+        #expect(hardRejected.emittedErrorEvent?.state == .error)
+        #expect(hardRejected.emittedErrorEvent?.errorCode == .llmInvalidOutput)
+        let untouched = try #require(hardRejected.persistedWidget)
+        #expect(untouched.title == LLMTestConstants.tweakSandboxWidgetTitle)
+        #expect(untouched.version == LLMTestConstants.initialWidgetVersion)
     }
 
     /// 验证累计耗时低于 120 秒预算上限时正常触发二轮视觉精修并提交精修后组件。
@@ -190,6 +192,53 @@ struct WidgetTweakPromptAndBudgetTests {
             verifierCalls: verifier.callCount(),
             sandboxGenCalls: provider.requests().filter { $0.taskKind == .widgetSandboxCodeGen }.count,
             lastReviewRounds: diagnostics.snapshot().visualReviews.last?.rounds
+        )
+    }
+
+    /// 运行触及 240s 硬上限且首轮含 P0 缺陷被门禁拒收落盘的预算守卫场景。
+    @MainActor
+    private func runHardBudgetRejectionScenario(
+        advanceSeconds: TimeInterval
+    ) async throws -> HardBudgetRejectionOutcome {
+        let stateService = try makeStateService()
+        _ = try stateService.upsertGeneratedWidget(makeSandboxWidget(html: LLMTestConstants.validSandboxHTML), isNew: true)
+        let clock = MutableTestClock(initialSeconds: LLMTestConstants.fixedStartEpochSeconds)
+        let diagnostics = DiagnosticsRecorder()
+        let collector = ReviewStatusCollector()
+        let provider = makeBudgetGuardProvider()
+        let verifier = makeBudgetGuardVerifier()
+        let generation = WidgetGenerationService(
+            store: stateService,
+            gateway: makeCLIOnlyGateway(primary: provider),
+            clock: clock,
+            visualVerifier: verifier,
+            diagnosticsRecorder: diagnostics
+        )
+        var capturedError: SmartDesktopError?
+        do {
+            _ = try await generation.handlePrompt(
+                requestId: LLMTestConstants.budgetTweakRequestId,
+                params: WidgetSubmitPromptParams(
+                    prompt: LLMTestConstants.tweakSandboxPromptText,
+                    targetWidgetId: LLMTestConstants.tweakSandboxWidgetId
+                ),
+                onStatus: { status in
+                    collector.append(status)
+                    if status.message == LLMConstants.widgetStatusVisualVerifying {
+                        clock.advance(by: advanceSeconds)
+                    }
+                }
+            )
+        } catch let error as SmartDesktopError {
+            capturedError = error
+        }
+        return HardBudgetRejectionOutcome(
+            error: capturedError,
+            verifierCalls: verifier.callCount(),
+            sandboxGenCalls: provider.requests().filter { $0.taskKind == .widgetSandboxCodeGen }.count,
+            lastReviewRounds: diagnostics.snapshot().visualReviews.last?.rounds,
+            persistedWidget: stateService.widget(id: LLMTestConstants.tweakSandboxWidgetId),
+            emittedErrorEvent: collector.events.last
         )
     }
 

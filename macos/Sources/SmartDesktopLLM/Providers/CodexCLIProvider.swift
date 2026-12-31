@@ -56,6 +56,7 @@ public struct CodexCLIProvider: LLMProvider {
             outputFile: outFile,
             imageURLs: imageURLs,
             model: selectedModel,
+            taskKind: request.taskKind,
             prompt: request.combinedCLIPrompt(),
             timeoutSeconds: request.timeoutSeconds + LLMConstants.cliProcessGraceSeconds
         )
@@ -125,13 +126,14 @@ public struct CodexCLIProvider: LLMProvider {
         }
     }
 
-    /// 构造经实机验证的只读无痕 codex exec 参数数组并按需注入配置隔离与低推理档位参数。
+    /// 构造经实机验证的只读无痕 codex exec 参数数组并按任务档位注入配置隔离与推理力度参数。
     private func buildArguments(
         tempDir: URL,
         schemaFile: URL?,
         outputFile: URL,
         imageURLs: [URL],
         model: String?,
+        taskKind: LLMTaskKind,
         prompt: String,
         isolated: Bool = true
     ) -> [String] {
@@ -150,7 +152,7 @@ public struct CodexCLIProvider: LLMProvider {
                 LLMConstants.codexFlagIgnoreRules,
                 LLMConstants.codexFlagNoSubagents,
                 LLMConstants.codexFlagEffort,
-                LLMConstants.codexEffortLow,
+                effortLevel(for: taskKind),
             ])
         }
         if let schemaFile {
@@ -167,6 +169,16 @@ public struct CodexCLIProvider: LLMProvider {
         return args
     }
 
+    /// 按任务类型选择中等创造推理力度或低延迟确定性推理力度档位。
+    private func effortLevel(for taskKind: LLMTaskKind) -> String {
+        switch taskKind {
+        case .widgetSandboxCodeGen, .rustPluginCodeGen, .agentStep:
+            LLMConstants.codexEffortMedium
+        case .contextSummarize, .layoutPlan, .widgetSchemaGen, .visualReview, .wallpaperImageGen:
+            LLMConstants.codexEffortLow
+        }
+    }
+
     /// 优先以隔离参数执行 codex，若旧版二进制拒绝新参数则自动以非隔离模式优雅回退重试一次。
     private func runWithIsolationFallback(
         binaryPath: String,
@@ -175,6 +187,7 @@ public struct CodexCLIProvider: LLMProvider {
         outputFile: URL,
         imageURLs: [URL],
         model: String?,
+        taskKind: LLMTaskKind,
         prompt: String,
         timeoutSeconds: TimeInterval
     ) async throws {
@@ -185,6 +198,7 @@ public struct CodexCLIProvider: LLMProvider {
                 outputFile: outputFile,
                 imageURLs: imageURLs,
                 model: model,
+                taskKind: taskKind,
                 prompt: prompt,
                 isolated: isolated
             )

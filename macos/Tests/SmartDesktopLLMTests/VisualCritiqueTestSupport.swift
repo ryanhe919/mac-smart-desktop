@@ -242,6 +242,102 @@ final class IncrementingTestClock: ClockProtocol, @unchecked Sendable {
     }
 }
 
+/// 支持按测试步骤手动推进时间以精确验证软硬耗时预算守卫的线程安全可变测试时钟。
+final class MutableTestClock: ClockProtocol, @unchecked Sendable {
+    private let lock = NSLock()
+    private var currentSeconds: TimeInterval
+
+    /// 使用初始 Unix 秒级时间戳初始化可变测试时钟。
+    init(initialSeconds: TimeInterval = LLMTestConstants.fixedStartEpochSeconds) {
+        currentSeconds = initialSeconds
+    }
+
+    /// 返回当前可变时钟指向的日期实例。
+    func now() -> Date {
+        Date(timeIntervalSince1970: lock.withLock { currentSeconds })
+    }
+
+    /// 按指定秒数向前推进当前测试时钟读数。
+    func advance(by seconds: TimeInterval) {
+        lock.withLock { currentSeconds += seconds }
+    }
+}
+
+/// 完整记录每次离屏审校入参快照与目标组件标识并支持动态返回结果的测试验证器桩。
+final class InspectingVisualVerifier: VisualVerifying, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedSnapshots: [StateSnapshot] = []
+    private var recordedTargets: [String?] = []
+    private let builder: @Sendable (StateSnapshot, String?, Int) -> VisualCaptureResult
+
+    /// 使用按快照、目标组件标识与调用序号产出捕获结果的闭包初始化验证器桩。
+    init(builder: @escaping @Sendable (StateSnapshot, String?, Int) -> VisualCaptureResult) {
+        self.builder = builder
+    }
+
+    /// 转发整桌离屏审校调用至带可选目标组件标识的统一方法。
+    func verify(snapshot: StateSnapshot) async -> VisualCaptureResult {
+        await verify(snapshot: snapshot, targetWidgetId: nil)
+    }
+
+    /// 记录入参快照与目标组件标识并执行预设闭包返回模拟捕获结果。
+    func verify(snapshot: StateSnapshot, targetWidgetId: String?) async -> VisualCaptureResult {
+        let index = lock.withLock { () -> Int in
+            let current = recordedSnapshots.count
+            recordedSnapshots.append(snapshot)
+            recordedTargets.append(targetWidgetId)
+            return current
+        }
+        return builder(snapshot, targetWidgetId, index)
+    }
+
+    /// 返回迄今记录的全部离屏仿真桌面快照列表。
+    func snapshots() -> [StateSnapshot] {
+        lock.withLock { recordedSnapshots }
+    }
+
+    /// 返回迄今记录的全部目标组件标识调用序列。
+    func targets() -> [String?] {
+        lock.withLock { recordedTargets }
+    }
+
+    /// 返回迄今发生的离屏审校总调用次数。
+    func callCount() -> Int {
+        lock.withLock { recordedSnapshots.count }
+    }
+}
+
+/// 构造仅路由至单一脚本化提供者的 cli_only 隔离测试网关。
+func makeSingleCLIProviderGateway(_ provider: TaskScriptedProvider) -> LLMGateway {
+    let unused = TaskScriptedProvider(id: LLMTestConstants.unusedProviderId, queues: [:])
+    return LLMGateway(
+        preferences: AIProviderPreferences(routeMode: .cliOnly, primaryCLI: .antigravity),
+        antigravityProvider: provider,
+        codexProvider: unused,
+        localProvider: unused,
+        geminiProvider: unused
+    )
+}
+
+/// 基于当前权威快照构造单轮质量闭环测试工具执行上下文。
+@MainActor
+func makeQualityLoopTurnContext(
+    store: DesktopStateService,
+    turnId: String
+) -> AgentTurnExecutionContext {
+    let snapshot = store.currentSnapshot()
+    let params = AssistantSendMessageParams(
+        sessionId: LLMTestConstants.agentSessionPrimary,
+        message: LLMTestConstants.qualityLoopPromptText
+    )
+    return AgentTurnExecutionContext(
+        sessionId: LLMTestConstants.agentSessionPrimary,
+        turnId: turnId,
+        userMessage: LLMTestConstants.qualityLoopPromptText,
+        lockedGuard: LockedWidgetGuard(initialSnapshot: snapshot, previousPending: nil, params: params)
+    )
+}
+
 /// 构造包含七张全锁活跃组件且总占地五十八格的错位存量桌面状态服务测试夹具。
 @MainActor
 func makeSevenLockedLegacyStateService() throws -> DesktopStateService {

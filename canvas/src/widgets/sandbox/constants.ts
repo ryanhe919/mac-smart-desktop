@@ -45,6 +45,17 @@ export const SANDBOX_CONSTANTS = {
   MIN_ASCII_PREFIX_LENGTH: 4, // 纯 ASCII 标题前缀回退匹配所需的最小字符数
   MIN_NON_ASCII_PREFIX_LENGTH: 3, // 含非 ASCII 字符标题前缀回退匹配所需的最小字符数
   TITLE_HEADER_ZONE_MAX_OFFSET: 72, // 可见正文开头头部区域标题匹配允许的最大起始字符偏移量
+  HEALTH_MAX_ERROR_LENGTH: 200, // 沙箱运行期首条错误信息上报截断字符上限
+  HEALTH_PROBE_DELAY_MS: 250, // 沙箱挂载后执行首轮空白与溢出健康自检的延迟毫秒数
+  HEALTH_OVERFLOW_TOLERANCE_PX: 8, // 判定沙箱视口发生内容溢出的像素容差阈值
+  WIDGET_ROOT_SELECTOR: ".sd-widget-root", // 沙箱全高弹性布局根容器辅助类选择器
+  ACCENT_INK_DARK: "#0F172A", // 浅色强调色主按钮上保障高对比度的深色前景墨色
+  ACCENT_INK_LIGHT: "#FFFFFF", // 深色强调色主按钮上保障高对比度的纯白前景墨色
+  ACCENT_INK_LUMINANCE_THRESHOLD: 0.2, // 沙箱主按钮依据强调色相对亮度切换深浅墨色的分界阈值
+  ACCENT_INK_CSS_VAR: "--sd-rt-accent-ink", // 沙箱局部运行时注入的主按钮高对比度前景变量名
+  SANDBOX_HOST_WRAPPER_CLASS: "relative h-full w-full", // 沙箱宿主薄容器外包层样式类名
+  HEALTH_ACTIVE_ATTR_VALUE: "true", // 沙箱宿主 DOM 健康观测属性激活值
+  HEX_COLOR_PATTERN: /^#[0-9A-Fa-f]{6}$/, // 六位十六进制强调色校验正则
 } as const;
 
 /** 常见 HTML 实体解码到原始文本字符的映射表。 */
@@ -66,6 +77,7 @@ export const SANDBOX_MESSAGE_TYPES = {
   ACTION: "sd:action", // 沙箱向宿主请求执行白名单原生安全动作
   THEME: "sd:theme", // 宿主向沙箱实时推送 Apple Liquid Glass 变量与外观状态
   ERROR: "sd:error", // 宿主向沙箱返回能力越权或参数非法诊断错误
+  HEALTH: "sd:sandbox:health", // 沙箱向宿主上报运行期脚本异常、空白渲染与布局溢出健康遥测
 } as const;
 
 /** 沙箱微组件允许按能力白名单订阅的只读本地信号主题列表。 */

@@ -89,4 +89,41 @@ public extension AppConstants {
         "sd-hud-bar",
         "sd-mock-preview-bar",
     ] // 触发实景桌面直截避让的明确画布浮层、抽屉、菜单、状态胶囊与输入条热区标识集合
+    static let offscreenDOMInspectScript: String = """
+    (function(){const issues=[],seen=new Set(),vw=window.innerWidth||1280,vh=window.innerHeight||800;
+    function push(widgetId,kind,detail){const k=widgetId+'|'+kind;if(seen.has(k)){return;}
+    seen.add(k);issues.push({widgetId,kind,detail});}
+    const cards=Array.from(document.querySelectorAll('[data-widget-id]')),rects=[];
+    for(const el of cards){const id=el.getAttribute('data-widget-id')||'unknown',r=el.getBoundingClientRect();
+    rects.push({id,r});
+    if(r.left<-2||r.top<-2||r.right>vw+2||r.bottom>vh+2){
+    push(id,'out_of_bounds','Widget extends outside viewport');}
+    if(r.width<24||r.height<24){
+    push(id,'blank_render','Widget dimensions collapsed');continue;}
+    const iframe=el.querySelector('iframe');
+    if(iframe){const ir=iframe.getBoundingClientRect();
+    if(ir.width<20||ir.height<20){push(id,'blank_render','Sandbox iframe collapsed');}
+    const host=el.querySelector('[data-sandbox-host]')||el;
+    const errText=(host.getAttribute('data-sandbox-error')||'').trim();
+    if(errText){push(id,'sandbox_runtime_error',errText);}
+    if(host.getAttribute('data-sandbox-blank')==='true'){
+    push(id,'blank_render','Sandbox reported empty rendered body');}
+    if(host.getAttribute('data-sandbox-overflow')==='true'){
+    push(id,'overflow_clipping','Sandbox reported content overflow');}
+    try{const doc=iframe.contentDocument;if(doc&&doc.body){
+    const txt=(doc.body.innerText||'').trim(),vis=Boolean(doc.body.querySelector('svg,canvas,img,input,button'));
+    if(!txt&&!vis){push(id,'blank_render','Sandbox rendered empty body');}
+    if(doc.body.scrollHeight>doc.body.clientHeight+8||doc.body.scrollWidth>doc.body.clientWidth+8){
+    push(id,'overflow_clipping','Sandbox content overflows card');}}}catch(_e){}
+    }else{const txt=(el.innerText||'').trim(),med=Boolean(el.querySelector('svg,canvas,img,textarea,input'));
+    if(!txt&&!med){push(id,'blank_render','Widget body rendered blank');}
+    const boxes=Array.from(el.querySelectorAll('.overflow-hidden'));
+    const hit=boxes.some(b=>!b.querySelector('textarea')
+    &&(b.scrollHeight>b.clientHeight+8||b.scrollWidth>b.clientWidth+8));
+    if(hit){push(id,'overflow_clipping','Widget content overflows clipped area');}}}
+    for(let i=0;i<rects.length;i++){for(let j=i+1;j<rects.length;j++){const a=rects[i].r,b=rects[j].r;
+    const ow=Math.min(a.right,b.right)-Math.max(a.left,b.left),oh=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
+    if(ow>4&&oh>4){issues.push({widgetId:rects[i].id,kind:'dom_overlap',detail:'Overlaps with '+rects[j].id});}}}
+    return JSON.stringify(issues);})()
+    """ // 离屏扫描全部桌面小组件越界、重叠、裁切、空白与沙箱健康遥测运行期报错的 DOM 体检脚本
 }

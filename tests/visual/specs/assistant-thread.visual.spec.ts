@@ -266,4 +266,40 @@ test.describe("Conversational Assistant Thread Liquid Glass Redlines #18-#20", (
     );
     await assertNativeSubtleCardsTransparent(page);
   });
+
+  test("verifies bubble proposal chips redline #19 (zero blur, zero shadow, 24px height, 9999px pill radius)", async ({
+    page,
+  }) => {
+    await prepareVisualScene(page, VISUAL_CONSTANTS.PRESETS.DARK_WAVE);
+    await switchVisualWindowMode(page, "hud");
+    const input = page.getByLabel(VISUAL_CONSTANTS.PROMPT_INPUT_ARIA);
+    await input.fill(VISUAL_CONSTANTS.ASSISTANT_CONSULT_PROMPT);
+    await page.getByRole("button", { name: VISUAL_CONSTANTS.PROMPT_SUBMIT_ARIA }).click();
+
+    const thread = page.getByLabel(VISUAL_CONSTANTS.ASSISTANT_THREAD_ARIA);
+    await expect(thread).toBeVisible();
+    const proposals = thread.locator(VISUAL_CONSTANTS.ASSISTANT_PROPOSAL_CHIP_SELECTOR);
+    await expect(proposals).toHaveCount(VISUAL_CONSTANTS.ASSISTANT_PROPOSAL_EXPECTED_COUNT);
+
+    const chipStyles = await proposals.evaluateAll((elements) =>
+      elements.map((el) => {
+        const st = window.getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        return {
+          backdropFilter: st.backdropFilter,
+          boxShadow: st.boxShadow,
+          borderRadius: st.borderRadius,
+          height: rect.height,
+        };
+      }),
+    );
+    for (const chip of chipStyles) {
+      expect(chip.backdropFilter).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+      expect(chip.boxShadow).toBe(VISUAL_CONSTANTS.STYLE_NONE);
+      expect(chip.borderRadius).toBe(VISUAL_CONSTANTS.ASSISTANT_PROPOSAL_RADIUS_CSS);
+      expect(
+        Math.abs(chip.height - VISUAL_CONSTANTS.ASSISTANT_PROPOSAL_HEIGHT_PX),
+      ).toBeLessThanOrEqual(VISUAL_CONSTANTS.GEOMETRY_TOLERANCE_PX);
+    }
+  });
 });

@@ -1,4 +1,4 @@
-// 在单一信任边界解析并校验模型返回的单步 Agent JSON 决策与十三工具强类型参数。
+// 在单一信任边界解析并校验模型返回的单步 Agent JSON 决策、十五工具强类型参数与可选创意提案。
 import Foundation
 import SmartDesktopCore
 
@@ -23,15 +23,17 @@ public struct AgentStepCodec: Sendable {
             throw SmartDesktopError.llmInvalidOutput("Agent step returned neither toolCalls nor finalReply")
         }
         let thought = raw.thoughtSummary?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let suggestions = Self.sanitizeSuggestions(raw.suggestions)
         return AgentStepDecision(
             thoughtSummary: thought,
             toolCalls: plannedCalls,
             finishAfterTools: raw.finishAfterTools ?? false,
-            finalReply: finalReply
+            finalReply: finalReply,
+            suggestions: suggestions
         )
     }
 
-    /// 逐条校验工具名属于十三个标准原子工具并解码对应强类型参数枚举。
+    /// 逐条校验工具名属于十五个标准原子工具并解码对应强类型参数枚举。
     private func decodeToolCalls(_ rawCalls: [RawAgentToolCall]) throws -> [AgentPlannedToolCall] {
         var result: [AgentPlannedToolCall] = []
         for (index, item) in rawCalls.enumerated() {
@@ -122,9 +124,70 @@ public struct AgentStepCodec: Sendable {
                 styleHint: styleHint,
                 aspectRatio: aspectRatio
             )
+        case .saveUserPreference:
+            return try Self.decodeSaveUserPreference(from: raw)
         default:
             throw SmartDesktopError.llmInvalidOutput("Unhandled tool '\(tool.rawValue)'")
         }
+    }
+
+    /// 校验并构造 save_user_preference 偏好记忆工具的动作、键与值强类型参数。
+    private static func decodeSaveUserPreference(from raw: RawToolArguments) throws -> AgentToolArguments {
+        let action: UserMemoryMutationAction
+        if let rawAction = optionalNonEmptyText(raw.preferenceAction) {
+            guard let parsed = UserMemoryMutationAction(rawValue: rawAction.lowercased()) else {
+                throw SmartDesktopError.llmInvalidOutput(
+                    "Tool 'save_user_preference' has invalid preferenceAction '\(rawAction)'"
+                )
+            }
+            action = parsed
+        } else {
+            action = .upsert
+        }
+        let key = optionalNonEmptyText(raw.preferenceKey)
+        let value = optionalNonEmptyText(raw.preferenceValue)
+        switch action {
+        case .upsert:
+            guard let key, let value else {
+                throw SmartDesktopError.llmInvalidOutput(
+                    "Tool 'save_user_preference' upsert requires non-empty preferenceKey and preferenceValue"
+                )
+            }
+            return .saveUserPreference(action: .upsert, key: key, value: value)
+        case .delete:
+            guard let key else {
+                throw SmartDesktopError.llmInvalidOutput(
+                    "Tool 'save_user_preference' delete requires non-empty preferenceKey"
+                )
+            }
+            return .saveUserPreference(action: .delete, key: key, value: nil)
+        case .clear:
+            return .saveUserPreference(action: .clear, key: nil, value: nil)
+        }
+    }
+
+    /// 在单一边界清洗、去重、裁剪并限条规范化可选创意提案数组（最多三条）。
+    private static func sanitizeSuggestions(_ rawItems: [RawSuggestedAction]?) -> [AssistantSuggestedAction] {
+        guard let rawItems, !rawItems.isEmpty else {
+            return []
+        }
+        var seenPrompts: Set<String> = []
+        var sanitized: [AssistantSuggestedAction] = []
+        for item in rawItems {
+            guard let label = optionalNonEmptyText(item.label),
+                  let prompt = optionalNonEmptyText(item.prompt) else {
+                continue
+            }
+            let clampedLabel = String(label.prefix(CoreConstants.assistantMaxSuggestionLabelLength))
+            let clampedPrompt = String(prompt.prefix(CoreConstants.assistantMaxSuggestionPromptLength))
+            if seenPrompts.insert(clampedPrompt).inserted {
+                sanitized.append(AssistantSuggestedAction(label: clampedLabel, prompt: clampedPrompt))
+            }
+            if sanitized.count >= CoreConstants.assistantMaxSuggestions {
+                break
+            }
+        }
+        return sanitized
     }
 
     /// 将对象或内嵌 JSON 字符串形式的原始参数字段解码为统一结构。
@@ -232,6 +295,13 @@ private struct RawAgentStepDecision: Decodable {
     let toolCalls: [RawAgentToolCall]?
     let finishAfterTools: Bool?
     let finalReply: String?
+    let suggestions: [RawSuggestedAction]?
+}
+
+/// 映射大模型原始 JSON 输出的单条创意跟进提案解码载体。
+private struct RawSuggestedAction: Decodable {
+    let label: String?
+    let prompt: String?
 }
 
 /// 映射大模型原始 JSON 输出的单条工具调用解码载体。
@@ -241,7 +311,7 @@ private struct RawAgentToolCall: Decodable {
     let arguments: JSONValue?
 }
 
-/// 映射十三类原子工具参数并集的宽容解码载体。
+/// 映射十五类原子工具参数并集的宽容解码载体。
 private struct RawToolArguments: Decodable {
     let widgetId: String?
     let widgetIds: [String]?
@@ -255,6 +325,9 @@ private struct RawToolArguments: Decodable {
     let targetGrid: RawGridRect?
     let styleHint: String?
     let aspectRatio: String?
+    let preferenceAction: String?
+    let preferenceKey: String?
+    let preferenceValue: String?
 
     /// 初始化全部字段为空的默认原始工具参数结构。
     init() {
@@ -270,6 +343,9 @@ private struct RawToolArguments: Decodable {
         targetGrid = nil
         styleHint = nil
         aspectRatio = nil
+        preferenceAction = nil
+        preferenceKey = nil
+        preferenceValue = nil
     }
 }
 

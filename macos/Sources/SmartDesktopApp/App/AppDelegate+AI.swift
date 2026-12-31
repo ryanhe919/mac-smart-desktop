@@ -274,6 +274,15 @@ extension AppDelegate {
             }
             return try await gateway.listLocalModels(using: aiPrefs)
         }
+        settingsWindowController?.onFetchUserMemories = { [weak self] in
+            self?.stateService?.currentUserMemories() ?? []
+        }
+        settingsWindowController?.onDeleteUserMemory = { [weak self] key in
+            try self?.stateService?.deleteUserMemory(key: key) ?? []
+        }
+        settingsWindowController?.onClearUserMemories = { [weak self] in
+            try self?.stateService?.clearUserMemories() ?? []
+        }
     }
 
     /// 在 AI 偏好变更后异步热更新大模型网关的路由与通道配置。

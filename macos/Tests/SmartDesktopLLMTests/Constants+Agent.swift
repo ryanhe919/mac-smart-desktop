@@ -29,7 +29,7 @@ extension LLMTestConstants {
     static let agentExpectedUndoCap: Int = 10 // 单会话撤销检查点栈允许保留的最大检查点数量
     static let agentExpectedSingleCallCount: Int = 1 // 单步批量快路径预期的模型调用总次数
     static let agentExpectedTwoStepCallCount: Int = 2 // 遇跳锁失败或截图放弃快路径预期的模型调用次数
-    static let agentExpectedSixStepLimit: Int = 6 // 触发六步硬上限收口时的预期模型调用总次数
+    static let agentExpectedEightStepLimit: Int = 8 // 触发八步硬上限收口时的预期模型调用总次数
     static let agentExpectedBreakerCallCount: Int = 2 // 连续两次同类失败触发熔断时的预期模型调用次数
     static let agentMissingWidgetId: String = "w-nonexistent-agent" // 触发 widget_not_found 失败与熔断的缺失组件标识
     static let agentBeautifyPrompt: String = "把时钟指针改得更清晰优雅" // 单组件美化工具测试提示词

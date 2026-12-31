@@ -43,7 +43,7 @@ struct DesktopAgentToolsTests {
         #expect(stepRequests[2].attachments.isEmpty)
     }
 
-    /// 验证 capture_widget_snapshot 仅将单组件 PNG 附着至紧邻下一步与同轮美化调用随后释放。
+    /// 验证 capture_widget_snapshot 仅将单组件 PNG 附着至紧邻下一步与同轮美化调用并触发美化后离屏自检。
     @Test
     func captureWidgetSnapshotAttachesOnlyToNextStepAndBeautifyThenReleases() async throws {
         let store = try makeAgentDesktopService(includeExistingClock: true)
@@ -53,7 +53,8 @@ struct DesktopAgentToolsTests {
         let agent = DesktopAgentService(store: store, gateway: gateway, visualVerifier: verifier)
 
         let turn = try await sendAgentTurn(service: agent, message: LLMTestConstants.agentBeautifyPrompt)
-        #expect(verifier.targets() == [LLMTestConstants.agentClockWidgetId])
+        #expect(verifier.targets() == [LLMTestConstants.agentClockWidgetId, LLMTestConstants.agentClockWidgetId])
+        #expect(turn.result.visualScore != nil)
         assertEphemeralWidgetAttachmentLifecycle(provider: provider)
 
         let edited = try #require(turn.result.snapshot.widgets.first { $0.id == LLMTestConstants.agentClockWidgetId })

@@ -7,9 +7,9 @@ import Testing
 /// 覆盖三类通道在微调超时治理、CLI 隔离降级重试与本地错误和模型探测上的测试套件。
 @Suite
 struct CLIAndLocalProviderReliabilityTests {
-    /// 验证 AntigravityCLIProvider 对沙箱生成与视觉审校任务均传递 low 档位与 90s 打印超时。
+    /// 验证 AntigravityCLIProvider 对沙箱生成传递 medium 档位、对视觉审校传递 low 档位且均传 120s 超时。
     @Test
-    func antigravityCLIProviderPassesLowEffortAndNinetySecPrintTimeout() async throws {
+    func antigravityCLIProviderPassesTieredEffortAndOneTwentySecPrintTimeout() async throws {
         let runner = MultimodalProcessRunner { _, _ in
             ProcessOutput(exitCode: 0, stdout: LLMTestConstants.agyStructuredEnvelopeStdout, stderr: "")
         }
@@ -24,10 +24,11 @@ struct CLIAndLocalProviderReliabilityTests {
 
         let calls = runner.calls()
         #expect(calls.count == 2)
-        for call in calls {
+        let expectedEfforts = [LLMConstants.agyEffortMedium, LLMConstants.agyEffortLow]
+        for (index, call) in calls.enumerated() {
             let effortIdx = try #require(call.arguments.firstIndex(of: LLMConstants.agyFlagEffort))
             let timeoutIdx = try #require(call.arguments.firstIndex(of: LLMConstants.agyFlagPrintTimeout))
-            #expect(call.arguments[effortIdx + 1] == LLMConstants.agyEffortLow)
+            #expect(call.arguments[effortIdx + 1] == expectedEfforts[index])
             #expect(call.arguments[timeoutIdx + 1] == LLMTestConstants.expectedSandboxPrintTimeoutArg)
         }
     }
@@ -247,15 +248,19 @@ struct CLIAndLocalProviderReliabilityTests {
         }
     }
 
-    /// 断言 Codex 参数数组中四项隔离与低推理档位参数同时存在或同时缺席。
-    private func assertIsolationFlags(in arguments: [String], present: Bool) throws {
+    /// 断言 Codex 参数数组中四项隔离与预期推理档位参数同时存在或同时缺席。
+    private func assertIsolationFlags(
+        in arguments: [String],
+        present: Bool,
+        expectedEffort: String = LLMConstants.codexEffortMedium
+    ) throws {
         #expect(arguments.contains(LLMConstants.codexFlagIgnoreUserConfig) == present)
         #expect(arguments.contains(LLMConstants.codexFlagIgnoreRules) == present)
         #expect(arguments.contains(LLMConstants.codexFlagNoSubagents) == present)
         #expect(arguments.contains(LLMConstants.codexFlagEffort) == present)
         if present {
             let effortIdx = try #require(arguments.firstIndex(of: LLMConstants.codexFlagEffort))
-            #expect(arguments[effortIdx + 1] == LLMConstants.codexEffortLow)
+            #expect(arguments[effortIdx + 1] == expectedEffort)
         }
     }
 

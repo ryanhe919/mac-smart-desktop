@@ -132,19 +132,23 @@ func makeAgentGateway(
     return (gateway, provider)
 }
 
-/// 将单步工具调用列表与收敛参数编码为合法的 AgentStepDecision JSON 字符串。
+/// 将单步工具调用列表、可选创意提案与收敛参数编码为合法的 AgentStepDecision JSON 字符串。
 func encodeAgentStepJSON(
     toolCalls: [[String: Any]] = [],
     finishAfterTools: Bool = false,
     finalReply: String? = nil,
-    thoughtSummary: String = "plan"
+    thoughtSummary: String = "plan",
+    suggestions: [[String: Any]]? = nil
 ) throws -> String {
-    let payload: [String: Any] = [
+    var payload: [String: Any] = [
         "thoughtSummary": thoughtSummary,
         "toolCalls": toolCalls,
         "finishAfterTools": finishAfterTools,
         "finalReply": finalReply ?? NSNull(),
     ]
+    if let suggestions {
+        payload["suggestions"] = suggestions
+    }
     let data = try JSONSerialization.data(withJSONObject: payload)
     guard let text = String(data: data, encoding: .utf8) else {
         throw SmartDesktopError.internalError("Failed encoding agent step JSON")

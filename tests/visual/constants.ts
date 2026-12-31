@@ -91,13 +91,31 @@ export const VISUAL_CONSTANTS = {
   ASSISTANT_BAR_GAP_PX: 10, // 对话面板底缘与 SmartPromptBar 顶缘预期间距像素值
   ASSISTANT_LIGHT_REDUCED_BG_RGB: "rgb(250, 250, 252)", // 亮色降透明对话面板实面计算背景色（#FAFAFC）
   ASSISTANT_DARK_REDUCED_BG_RGB: "rgb(36, 36, 40)", // 暗色降透明对话面板实面计算背景色（#242428）
-  ASSISTANT_PLACEHOLDER: "描述你想做的调整：移除多余组件、整理布局、设计或美化小组件…", // 多意图默认占位提示文案
+  ASSISTANT_PLACEHOLDER: "告诉我你的需求：定制实用小组件、搭一套工作台，或调整桌面布局…", // 创造导向默认占位提示文案
   ASSISTANT_SUGGESTION_LABELS: [
-    "仅保留时钟/清理",
-    "美化整理布局",
-    "设计模拟时钟",
-    "检查桌面排版",
-  ] as const, // HUD 默认态四类多意图快捷建议芯片预期文案列表
+    "定制工作台",
+    "Git 冲刺看板",
+    "番茄钟与待办",
+    "美化桌面布局",
+  ] as const, // HUD 默认态由共享夹具动态推导出的 4 枚创造导向建议芯片预期文案列表
+  ASSISTANT_CONSULT_PROMPT: "有什么实用小组件灵感推荐给我吗", // 触发提案胶囊视觉红线核验的咨询指令
+  ASSISTANT_PROPOSAL_CHIP_SELECTOR: ".sd-assistant-proposal-chip", // 助手气泡内一键创意提案胶囊选择器
+  ASSISTANT_PROPOSAL_HEIGHT_PX: 24, // 提案胶囊预期固定高度像素值
+  ASSISTANT_PROPOSAL_RADIUS_CSS: "9999px", // 提案胶囊预期全圆角样式值
+  ASSISTANT_PROPOSAL_EXPECTED_COUNT: 3, // 咨询类回复预期渲染的提案胶囊数量
+  SANDBOX_INTERACTIVE_PRIMITIVES: [
+    "sd-btn",
+    "sd-btn-primary",
+    "sd-icon-btn",
+    "sd-input",
+    "sd-segmented",
+    "sd-segmented-btn",
+    "sd-segmented-btn--active",
+    "sd-row",
+    "sd-badge",
+    "sd-divider",
+    "sd-empty",
+  ] as const, // 沙箱 iframe 内必须满足零二次模糊红线的全部 11 项 Liquid Glass 交互原语类名
   ASSISTANT_CLEANUP_PROMPT: "移除多余的组件，只保留带表盘的时钟", // 触发工具步骤与锁定二次确认卡视觉验收的指令
   NESTED_CARD_PILL_SELECTOR: ".sd-glass-card .sd-glass-pill", // 玻璃卡片内部嵌套次级胶囊选择器
   NESTED_PILL_IN_PILL_SELECTOR: ".sd-glass-pill .sd-glass-pill", // 顶层悬浮胶囊内部嵌套次级胶囊选择器

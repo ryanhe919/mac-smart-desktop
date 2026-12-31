@@ -6,7 +6,7 @@ import Testing
 /// 覆盖对话助手 Bridge 模型编解码契约、枚举完整性与双存储检查点原子回滚的测试套件。
 @MainActor
 struct AssistantBridgeAndCheckpointTests {
-    /// 验证十五个 RPC 方法、七个事件主题与十三个对话工具及枚举总数与契约完全一致。
+    /// 验证二十个 RPC 方法、九个事件主题与十五个对话工具及枚举总数与契约完全一致。
     @Test
     func assistantProtocolEnumsMatchSharedContractCounts() {
         #expect(BridgeMethod.allCases.count == CoreTestConstants.expectedRPCMethodCount)
@@ -19,6 +19,8 @@ struct AssistantBridgeAndCheckpointTests {
         #expect(BridgeMethod.assistantUndoTurn.rawValue == "assistant.undoTurn")
         #expect(BridgeMethod.assistantResetSession.rawValue == "assistant.resetSession")
         #expect(BridgeEventTopic.assistantProgress.rawValue == "assistant.progress")
+        #expect(AssistantToolName.saveUserPreference.rawValue == "save_user_preference")
+        #expect(DOMVisualIssueKind.sandboxRuntimeError.rawValue == "sandbox_runtime_error")
     }
 
     /// 验证 AssistantProgressPayload 编解码往返且空值键显式序列化为 JSON null。
@@ -52,9 +54,9 @@ struct AssistantBridgeAndCheckpointTests {
         #expect(try JSONDecoder().decode(AssistantProgressPayload.self, from: richData) == richPayload)
     }
 
-    /// 验证 AssistantSendMessageResult 严格序列化必填 null 键且含确认卡与工具摘要时无损往返。
+    /// 验证 AssistantSendMessageResult 在 suggestions 为空或缺失时省略该键并在非空时完整往返编解码。
     @Test
-    func assistantSendMessageResultPreservesNullKeysAndRoundTrips() throws {
+    func assistantSendMessageResultPreservesNullKeysAndSuggestionsCompatibility() throws {
         let store = try makeMemoryStore()
         let snapshot = store.currentSnapshot()
         let minimal = AssistantSendMessageResult(
@@ -65,17 +67,39 @@ struct AssistantBridgeAndCheckpointTests {
             canUndo: false,
             visualScore: nil,
             pendingConfirmation: nil,
+            suggestions: nil,
             snapshot: snapshot
         )
         let minimalData = try JSONEncoder().encode(minimal)
         let minimalJSON = try JSONDecoder().decode(JSONObject.self, from: minimalData)
         #expect(minimalJSON["visualScore"] == .null)
         #expect(minimalJSON["pendingConfirmation"] == .null)
+        #expect(minimalJSON["suggestions"] == nil)
         #expect(try JSONDecoder().decode(AssistantSendMessageResult.self, from: minimalData) == minimal)
+
+        let emptySuggestions = AssistantSendMessageResult(
+            sessionId: CoreTestConstants.assistantSessionId,
+            turnId: CoreTestConstants.assistantTurnId,
+            reply: CoreTestConstants.assistantReplyText,
+            toolCalls: [],
+            canUndo: false,
+            visualScore: nil,
+            pendingConfirmation: nil,
+            suggestions: [],
+            snapshot: snapshot
+        )
+        #expect(emptySuggestions.suggestions == nil)
+        let emptyData = try JSONEncoder().encode(emptySuggestions)
+        let emptyJSON = try JSONDecoder().decode(JSONObject.self, from: emptyData)
+        #expect(emptyJSON["suggestions"] == nil)
 
         let rich = makeRichSendMessageResult(snapshot: snapshot)
         let richData = try JSONEncoder().encode(rich)
-        #expect(try JSONDecoder().decode(AssistantSendMessageResult.self, from: richData) == rich)
+        let richJSON = try JSONDecoder().decode(JSONObject.self, from: richData)
+        #expect(richJSON["suggestions"] != nil)
+        let decodedRich = try JSONDecoder().decode(AssistantSendMessageResult.self, from: richData)
+        #expect(decodedRich == rich)
+        #expect(decodedRich.suggestions?.count == 2)
     }
 
     /// 验证对话助手三条 RPC 参数、撤销结果与重置结果模型无损编解码往返。
@@ -207,6 +231,16 @@ struct AssistantBridgeAndCheckpointTests {
             widgetTitles: ["活跃项目"],
             promptText: CoreTestConstants.assistantConfirmPromptText
         )
+        let suggestions = [
+            AssistantSuggestedAction(
+                label: CoreTestConstants.suggestionFirstLabel,
+                prompt: CoreTestConstants.suggestionFirstPrompt
+            ),
+            AssistantSuggestedAction(
+                label: CoreTestConstants.suggestionSecondLabel,
+                prompt: CoreTestConstants.suggestionSecondPrompt
+            ),
+        ]
         return AssistantSendMessageResult(
             sessionId: CoreTestConstants.assistantSessionId,
             turnId: CoreTestConstants.assistantTurnId,
@@ -215,6 +249,7 @@ struct AssistantBridgeAndCheckpointTests {
             canUndo: true,
             visualScore: CoreTestConstants.assistantVisualScore,
             pendingConfirmation: confirmation,
+            suggestions: suggestions,
             snapshot: snapshot
         )
     }

@@ -11,7 +11,7 @@ public struct AgentPromptBuilder: Sendable {
         self.redactor = redactor
     }
 
-    /// 构建包含系统规则、当前桌面精简表、脱敏工作区上下文、对话历史、本轮观测与可选瞬时截图的推理请求。
+    /// 构建包含系统规则、当前桌面精简表、全视野脱敏工作区上下文、个人偏好记忆、对话历史与可选瞬时截图的推理请求。
     public func buildStepRequest(
         snapshot: StateSnapshot,
         params: AssistantSendMessageParams,
@@ -22,14 +22,16 @@ public struct AgentPromptBuilder: Sendable {
         stepIndex: Int,
         attachments: [LLMImageAttachment],
         autoReplaceWallpaper: Bool = true,
-        workContextDescription: String? = nil
+        workContextDescription: String? = nil,
+        userMemories: [UserMemoryItem] = []
     ) -> LLMRequest {
         var sections: [String] = [
             buildDesktopOverviewSection(
                 snapshot: snapshot,
                 focusedWidgetId: params.focusedWidgetId,
                 autoReplaceWallpaper: autoReplaceWallpaper,
-                workContextDescription: workContextDescription
+                workContextDescription: workContextDescription,
+                userMemories: userMemories
             ),
         ]
         if let pendingSection = buildPendingConfirmationSection(
@@ -66,12 +68,13 @@ public struct AgentPromptBuilder: Sendable {
         )
     }
 
-    /// 构造包含网格预算、主题壁纸、实时脱敏工作区感知、聚焦组件、活跃组件精简表与抽屉索引的桌面全貌段落。
+    /// 构造包含网格预算、主题壁纸、实时全视野感知、Rust 插件状态、用户偏好记忆与组件索引的桌面全貌段落。
     private func buildDesktopOverviewSection(
         snapshot: StateSnapshot,
         focusedWidgetId: String?,
         autoReplaceWallpaper: Bool,
-        workContextDescription: String?
+        workContextDescription: String?,
+        userMemories: [UserMemoryItem]
     ) -> String {
         let grid = snapshot.grid
         let totalCells = grid.columns * grid.rows
@@ -94,6 +97,12 @@ public struct AgentPromptBuilder: Sendable {
             workContextDescription: workContextDescription,
             to: &lines
         )
+        appendPluginCapabilitiesLines(
+            rustToolchain: snapshot.rustToolchain,
+            plugins: snapshot.plugins,
+            to: &lines
+        )
+        appendUserMemoriesLines(userMemories, to: &lines)
         lines.append("Active widgets (\(snapshot.widgets.count)):")
         if snapshot.widgets.isEmpty {
             lines.append("- (none)")
@@ -109,7 +118,7 @@ public struct AgentPromptBuilder: Sendable {
         return lines.joined(separator: "\n")
     }
 
-    /// 注入脱敏实时工作态、上下文简报、Top 3 新鲜项目、活跃开发端口与近 24 小时收件条目。
+    /// 注入脱敏实时工作态、上下文简报、新鲜项目、活跃开发端口、Chrome 资料标签与收件条目。
     private func appendWorkspaceContextLines(
         signals: SignalsMap,
         workContextDescription: String?,
@@ -131,6 +140,12 @@ public struct AgentPromptBuilder: Sendable {
         if !safeBrief.isEmpty {
             lines.append("Context brief: \(safeBrief)")
         }
+        appendFreshProjectsAndPorts(fresh: fresh, to: &lines)
+        appendFreshChromeAndInbox(fresh: fresh, to: &lines)
+    }
+
+    /// 将脱敏后的新鲜活跃项目与本地监听端口摘要行追加至桌面全貌。
+    private func appendFreshProjectsAndPorts(fresh: FreshBriefSignals, to lines: inout [String]) {
         if !fresh.projects.isEmpty {
             let projectTokens = fresh.projects.prefix(LLMConstants.agentMaxContextProjects).map { project in
                 let branch = project.gitBranch.map { redactor.redactText($0) } ?? "-"
@@ -148,11 +163,71 @@ public struct AgentPromptBuilder: Sendable {
             }
             lines.append("Active dev ports: \(portTokens.joined(separator: ", "))")
         }
+    }
+
+    /// 将脱敏后的新鲜 Chrome 资料标签与近 24 小时收件条目追加至桌面全貌。
+    private func appendFreshChromeAndInbox(fresh: FreshBriefSignals, to lines: inout [String]) {
+        let chromeTokens = formatFreshChromeTokens(fresh.chromeTabs)
+        if !chromeTokens.isEmpty {
+            lines.append("Recent Chrome tabs: \(chromeTokens.joined(separator: "; "))")
+        }
         if !fresh.inbox.isEmpty {
             let inboxTokens = fresh.inbox.prefix(LLMConstants.agentMaxContextInbox).map { item in
                 "\(item.kind.rawValue):\(redactor.redactText(item.name))"
             }
             lines.append("Recent 24h inbox: \(inboxTokens.joined(separator: ", "))")
+        }
+    }
+
+    /// 过滤黑名单隐私域名并格式化最多四条脱敏 Chrome 近期标签紧凑摘要。
+    private func formatFreshChromeTokens(_ tabs: [ChromeTabSignalItem]) -> [String] {
+        var result: [String] = []
+        for tab in tabs where !redactor.isDomainBlocked(tab.url) && !redactor.isDomainBlocked(tab.domain) {
+            let title = redactor.redactText(tab.title)
+            let domain = redactor.redactText(tab.domain)
+            let proj = tab.projectId.map { ",project=\($0)" } ?? ""
+            result.append("\"\(title)\"[\(domain)\(proj)]")
+            if result.count >= LLMConstants.maxAgentChromeTabsInPrompt {
+                break
+            }
+        }
+        return result
+    }
+
+    /// 注入本机 Rust 工具链就绪状态与已安装 Rust 插件主题摘要。
+    private func appendPluginCapabilitiesLines(
+        rustToolchain: RustToolchainStatus,
+        plugins: [RustPluginSummary],
+        to lines: inout [String]
+    ) {
+        let versionPart = rustToolchain.rustcVersion.map { " (\($0))" } ?? ""
+        lines.append("Rust toolchain: available=\(rustToolchain.available)\(versionPart)")
+        guard !plugins.isEmpty else {
+            return
+        }
+        let pluginTokens = plugins.map { plugin in
+            let topics = plugin.topics.joined(separator: ",")
+            return "\(plugin.id)(\"\(redactor.redactText(plugin.name))\",status=\(plugin.status.rawValue),topics=[\(topics)])"
+        }
+        lines.append("Installed Rust plugins: \(pluginTokens.joined(separator: "; "))")
+    }
+
+    /// 注入经二次脱敏的本地持久化用户长期偏好与记忆条目。
+    private func appendUserMemoriesLines(_ memories: [UserMemoryItem], to lines: inout [String]) {
+        guard !memories.isEmpty else {
+            return
+        }
+        let entries = memories.prefix(CoreConstants.userMemoryMaxEntries).compactMap { item -> String? in
+            let key = redactor.redactText(item.key).trimmingCharacters(in: .whitespacesAndNewlines)
+            let value = redactor.redactText(item.value).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty, !value.isEmpty else {
+                return nil
+            }
+            return "- \(key): \(value)"
+        }
+        if !entries.isEmpty {
+            lines.append("User preferences & memory (local, redacted):")
+            lines.append(contentsOf: entries)
         }
     }
 

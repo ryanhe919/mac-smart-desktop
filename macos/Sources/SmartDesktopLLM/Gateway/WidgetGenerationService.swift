@@ -144,8 +144,13 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async throws -> WidgetSubmitPromptResult {
         let pipelineStartMs = clock.nowTimestampMs()
-        let (snapshot, targetWidget) = try await loadPromptInputs(targetWidgetId: params.targetWidgetId)
-        let context = WidgetPromptContext(userPrompt: params.prompt, targetWidget: targetWidget, snapshot: snapshot)
+        let (snapshot, targetWidget, memories) = try await loadPromptInputs(targetWidgetId: params.targetWidgetId)
+        let context = WidgetPromptContext(
+            userPrompt: params.prompt,
+            targetWidget: targetWidget,
+            snapshot: snapshot,
+            userMemories: memories
+        )
         let verified = try await gateway.generateVerifiedDraft(
             context: context,
             promptBuilder: promptBuilder,
@@ -170,6 +175,9 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             pipelineStartMs: pipelineStartMs,
             onStatus: onStatus
         )
+        guard outcome.accepted else {
+            throw makeVisualQualityRejectedError(for: outcome)
+        }
         _ = try await persistGeneratedWidget(outcome.widget, isNew: targetWidget == nil)
         return await finishWidgetGeneration(requestId: requestId, outcome: outcome, onStatus: onStatus)
     }
@@ -216,17 +224,18 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         await emitStatus(payload, onStatus: onStatus)
     }
 
-    /// 在主线程读取当前桌面权威快照并校验可选微调目标组件存在性。
+    /// 在主线程读取当前桌面权威快照、用户偏好记忆并校验可选微调目标组件存在性。
     @MainActor
-    private func loadPromptInputs(targetWidgetId: String?) throws -> (StateSnapshot, WidgetInstance?) {
+    private func loadPromptInputs(targetWidgetId: String?) throws -> (StateSnapshot, WidgetInstance?, [UserMemoryItem]) {
         let snapshot = store.currentSnapshot()
+        let memories = store.currentUserMemories()
         guard let targetWidgetId else {
-            return (snapshot, nil)
+            return (snapshot, nil, memories)
         }
         guard let target = store.widget(id: targetWidgetId) else {
             throw SmartDesktopError.widgetNotFound("Widget '\(targetWidgetId)' not found")
         }
-        return (snapshot, target)
+        return (snapshot, target, memories)
     }
 
     /// 在主线程提交新组件绕锁落位或既有组件原地微调并返回更新后的快照。

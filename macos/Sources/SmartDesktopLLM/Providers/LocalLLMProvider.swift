@@ -140,7 +140,8 @@ public struct LocalLLMProvider: LLMProvider {
             model: model,
             messages: messages,
             stream: false,
-            format: request.jsonSchema == nil ? nil : LLMConstants.ollamaFormatJSON
+            format: request.jsonSchema == nil ? nil : LLMConstants.ollamaFormatJSON,
+            options: OllamaChatOptions(temperature: LLMConstants.temperature(for: request.taskKind))
         )
         return try encoder.encode(payload)
     }
@@ -162,7 +163,7 @@ public struct LocalLLMProvider: LLMProvider {
         let payload = OpenAIChatRequest(
             model: model,
             messages: messages,
-            temperature: LLMConstants.defaultLLMTemperature,
+            temperature: LLMConstants.temperature(for: request.taskKind),
             responseFormat: format
         )
         return try encoder.encode(payload)

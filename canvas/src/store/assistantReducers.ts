@@ -1,13 +1,15 @@
 // 定义桌面对话助手线程展示模型并提供实时进度合并、涉锁确认与撤销状态纯函数。
-import type {
-  AssistantLockedConfirmation,
-  AssistantProgressPayload,
-  AssistantSendMessageParams,
-  AssistantSendMessageResult,
-  AssistantToolCallStatus,
-  AssistantToolCallSummary,
-  AssistantToolName,
-  TimestampMs,
+import {
+  type AssistantLockedConfirmation,
+  type AssistantProgressPayload,
+  type AssistantSendMessageParams,
+  type AssistantSendMessageResult,
+  type AssistantSuggestedAction,
+  type AssistantToolCallStatus,
+  type AssistantToolCallSummary,
+  type AssistantToolName,
+  BRIDGE_CONSTANTS,
+  type TimestampMs,
 } from "@bridge/index";
 
 /** 对话流中单条工具步骤胶囊的实时或终态展示模型。 */
@@ -35,6 +37,7 @@ export interface AssistantThreadMessage {
   isUndone?: boolean;
   pendingConfirmation?: AssistantLockedConfirmation | null;
   confirmationResolution?: LockedConfirmationResolution;
+  suggestions?: readonly AssistantSuggestedAction[];
 }
 
 /** 发送一轮桌面对话助手消息时的可选聚焦与确认参数。 */
@@ -143,7 +146,7 @@ export function createAssistantMessageFromResult(
   id: string,
   result: AssistantSendMessageResult,
 ): AssistantThreadMessage {
-  const base: AssistantThreadMessage = {
+  const message: AssistantThreadMessage = {
     id,
     role: "assistant",
     content: result.reply,
@@ -155,7 +158,11 @@ export function createAssistantMessageFromResult(
     isUndone: false,
     pendingConfirmation: result.pendingConfirmation,
   };
-  return result.pendingConfirmation === null
-    ? base
-    : { ...base, confirmationResolution: "pending" };
+  if (result.pendingConfirmation !== null) {
+    message.confirmationResolution = "pending";
+  }
+  if (result.suggestions !== undefined && result.suggestions.length > 0) {
+    message.suggestions = result.suggestions.slice(0, BRIDGE_CONSTANTS.MAX_ASSISTANT_SUGGESTIONS);
+  }
+  return message;
 }

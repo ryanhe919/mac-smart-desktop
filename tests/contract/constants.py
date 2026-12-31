@@ -117,7 +117,8 @@ EXPECTED_ASSISTANT_TOOLS: frozenset[str] = frozenset({
     "beautify_or_edit_widget",
     "generate_and_apply_wallpaper",
     "design_rust_plugin_widget",
-})  # 对话式桌面 Agent 必须闭合的全部 14 个正交原子工具枚举集合
+    "save_user_preference",
+})  # 对话式桌面 Agent 必须闭合的全部 15 个正交原子工具枚举集合
 
 EXPECTED_BRIDGE_ERROR_CODES: frozenset[str] = frozenset({
     "INVALID_PARAMS",
@@ -171,8 +172,25 @@ DEF_WIDGET_UPDATE_STATE_RESULT: str = "WidgetUpdateStateResult"  # 更新组件�
 DEF_SIGNAL_REFRESH_PARAMS: str = "SignalRefreshParams"  # 手动刷新信号请求参数定义名称
 DEF_SIGNAL_REFRESH_RESULT: str = "SignalRefreshResult"  # 手动刷新信号响应定义名称
 DEF_ACTION_INVOKE_PARAMS: str = "ActionInvokeParams"  # 触发安全动作请求参数定义名称
-DEF_ASSISTANT_TOOL_NAME: str = "AssistantToolName"  # 对话助手十三个原子工具单一真源枚举定义名称
+DEF_ASSISTANT_TOOL_NAME: str = "AssistantToolName"  # 对话助手十五个原子工具单一真源枚举定义名称
 DEF_ASSISTANT_TOOL_CALL_SUMMARY: str = "AssistantToolCallSummary"  # 对话助手工具调用摘要定义名称
+DEF_ASSISTANT_SUGGESTED_ACTION: str = "AssistantSuggestedAction"  # 对话助手气泡内一键创意提案动作定义名称
+LOCAL_ASSISTANT_SUGGESTED_ACTION_REF: str = "#/$defs/AssistantSuggestedAction"  # AssistantSendMessageResult.suggestions 引用提案结构的本地指针
+ASSISTANT_MEMORY_TOOL_NAME: str = "save_user_preference"  # 对话助手第十五号脱敏偏好记忆工具名称
+SUGGESTION_MAX_ITEMS: int = 3  # 对话回复气泡允许返回的最大一键创意提案数量
+SUGGESTION_LABEL_MAX_LEN: int = 40  # 单条创意提案胶囊标题最大字符数
+SUGGESTION_PROMPT_MAX_LEN: int = 300  # 单条创意提案点击提交指令最大字符数
+SUGGESTION_SAMPLE_LABEL: str = "添加番茄钟组件"  # 创意提案契约正例胶囊标题样本
+SUGGESTION_SAMPLE_PROMPT: str = "帮我在桌面添加一个极简番茄钟交互组件"  # 创意提案契约正例点击指令样本
+SUGGESTION_SAMPLE_SECOND_LABEL: str = "补齐构建监视器"  # 创意提案契约多条正例第二项标题
+SUGGESTION_SAMPLE_SECOND_PROMPT: str = "创建一个监控本地开发端口与构建状态的小组件"  # 创意提案契约多条正例第二项指令
+SUGGESTION_SAMPLE_THIRD_LABEL: str = "优化桌面布局"  # 创意提案契约多条正例第三项标题
+SUGGESTION_SAMPLE_THIRD_PROMPT: str = "将现有未锁定组件按 4-4-4 Bento 布局整理整齐"  # 创意提案契约多条正例第三项指令
+SUGGESTION_OVER_LIMIT_LABEL: str = "第四条超限提案"  # 创意提案超过三条上限安全负例标题
+SUGGESTION_OVER_LIMIT_PROMPT: str = "尝试添加第四条超出契约限制的建议项"  # 创意提案超过三条上限安全负例指令
+NEGATIVE_SUGGESTION_LONG_LABEL: str = "标" * 41  # 超过 40 字符上界的非法提案标题负例
+NEGATIVE_SUGGESTION_LONG_PROMPT: str = "令" * 301  # 超过 300 字符上界的非法提案指令负例
+ASSISTANT_MEMORY_SAMPLE_SUMMARY: str = "已记住用户偏好：极简深色高密度布局"  # 第十五号记忆工具正例摘要文本
 DEF_ASSISTANT_PROGRESS_PAYLOAD: str = "AssistantProgressPayload"  # 对话助手实时进度事件载荷定义名称
 DEF_ASSISTANT_SEND_MESSAGE_PARAMS: str = "AssistantSendMessageParams"  # 对话助手发送消息请求参数定义名称
 DEF_ASSISTANT_SEND_MESSAGE_RESULT: str = "AssistantSendMessageResult"  # 对话助手发送消息响应结果定义名称

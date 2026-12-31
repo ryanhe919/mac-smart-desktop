@@ -134,7 +134,7 @@ public struct GeminiAPIProvider: LLMProvider {
             contents: [GeminiContent(parts: userParts)],
             generationConfig: GeminiGenerationConfig(
                 responseMimeType: LLMConstants.contentTypeJSON,
-                temperature: LLMConstants.defaultLLMTemperature
+                temperature: LLMConstants.temperature(for: request.taskKind)
             )
         )
         urlRequest.httpBody = try JSONEncoder().encode(body)

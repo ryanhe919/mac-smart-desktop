@@ -1,4 +1,4 @@
-// 定义 Smart Prompt Bar 与 Liquid Glass 悬浮对话助手面板的热区属性、文案、审校阈值与 14 工具标签常量。
+// 定义 Smart Prompt Bar 与 Liquid Glass 悬浮对话助手面板的热区属性、文案、动态建议模板与 15 工具标签常量。
 import type { AssistantToolName } from "@bridge/types";
 
 /** 快捷示例建议芯片单条数据结构定义。 */
@@ -20,7 +20,7 @@ export const PROMPT_BAR_CONSTANTS = {
   LAYOUT_PLAN_WIDGET_ID: "layout-plan", // 整桌 AI 布局设计结果使用的稳定哨兵组件标识
   BAR_ARIA_LABEL: "Smart Prompt Bar 智能需求输入条", // 智能输入条整体容器的无障碍名称
   INPUT_ARIA_LABEL: "输入你想新建或微调的小组件需求", // 文本输入框的无障碍标签
-  DEFAULT_PLACEHOLDER: "描述你想做的调整：移除多余组件、整理布局、设计或美化小组件…", // 多意图默认输入框占位文案
+  DEFAULT_PLACEHOLDER: "告诉我你的需求：定制实用小组件、搭一套工作台，或调整桌面布局…", // 创造导向默认输入框占位文案
   TWEAK_PLACEHOLDER_PREFIX: "输入微调要求，回车应用（原：", // 微调模式回显原组件需求时的占位前缀
   TWEAK_PLACEHOLDER_SUFFIX: "）", // 微调模式回显原组件需求时的占位后缀
   TWEAK_FALLBACK_PLACEHOLDER: "输入微调要求，回车应用（如调整样式、内容或交互）…", // 目标组件无历史需求时的微调占位文案
@@ -93,9 +93,13 @@ export const ASSISTANT_THREAD_CONSTANTS = {
   TOOL_SUMMARY_SUFFIX: " 步", // 已完成工具步骤收束轻胶囊的计数单位后缀文案
   TOOL_SUMMARY_CARET_COLLAPSED: "▾", // 工具步骤收束轻胶囊处于折叠态时的展开指示箭头
   TOOL_SUMMARY_CARET_EXPANDED: "▴", // 工具步骤收束轻胶囊处于展开态时的收起指示箭头
+  MAX_PROPOSAL_CHIPS: 3, // 单条助手气泡内最多呈现的一键创意提案胶囊数量上限
+  PROPOSALS_ARIA_LABEL: "推荐创意操作", // 助手气泡内一键创意提案胶囊容器的无障碍区域标签
+  PROPOSAL_CHIP_ARIA_PREFIX: "一键执行建议：", // 单枚一键创意提案胶囊按钮的无障碍标签前缀
+  PROPOSAL_ICON_SIZE_PX: 11, // 一键创意提案胶囊前置微型星光图标像素尺寸
 } as const;
 
-/** 14 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */
+/** 15 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */
 export const ASSISTANT_TOOL_LABELS: Readonly<Record<AssistantToolName, string>> = {
   list_widgets: "读取桌面组件", // 查询当前活跃与归档小组件清单
   get_widget_detail: "查看组件详情", // 读取单个小组件配置与源码细节
@@ -111,6 +115,7 @@ export const ASSISTANT_TOOL_LABELS: Readonly<Record<AssistantToolName, string>> 
   beautify_or_edit_widget: "美化与微调", // 原地升级或微调目标小组件样式与功能
   generate_and_apply_wallpaper: "生成并替换壁纸", // 调用生图模型生成适配壁纸并安全替换桌面背景
   design_rust_plugin_widget: "编写并编译 Rust 插件", // 编写、审计、编译 Rust 采集插件并生成绑定沙箱小组件
+  save_user_preference: "记住偏好设置", // 将脱敏后的长期用户偏好持久化至本地记忆表
 } as const;
 
 /** 四阶段可视化审校圆点序号固定列表。 */
@@ -126,26 +131,94 @@ export const REVIEW_REFINE_KEYWORDS: readonly string[] = [
   "生图",
 ] as const; // 命中任意精修或壁纸生图关键词时进度条保持在 82% 第 3 阶段
 
-/** HUD 态未展开对话流时展示的 4 类多意图高频快捷建议芯片列表。 */
+/** 上下文感知动态创意建议的候选胶囊模板字典。 */
+export const CONTEXTUAL_SUGGESTION_ITEMS = {
+  WORKBENCH_ACTIVE: {
+    id: "contextual-workbench-active",
+    label: "定制工作台",
+    prompt: "结合我当前的活跃项目和端口，帮我新建 1-2 个实用创意小组件并美化桌面布局",
+  }, // 存在活跃项目时槽位 1 主推的定制工作台提案
+  WORKBENCH_FRESH: {
+    id: "contextual-workbench-fresh",
+    label: "打造高效桌面",
+    prompt: "帮我规划一套适合高效工作的实用小组件并美化桌面布局",
+  }, // 无活跃项目时槽位 1 主推的打造高效桌面提案
+  GIT_SPRINT: {
+    id: "contextual-git-sprint",
+    label: "Git 冲刺看板",
+    prompt:
+      "基于我当前有未提交改动或待推送分支的项目，设计一个带状态筛选与快捷打开的 Git 冲刺看板沙箱小组件",
+  }, // 检测到脏改或待推送项目且桌面缺少定制 Git 看板时槽位 2 推荐项
+  SERVICE_HEALTH: {
+    id: "contextual-service-health",
+    label: "服务健康看板",
+    prompt:
+      "结合我本地监听的开发端口，设计一个带一键跳转、地址复制与服务状态分组的液态玻璃服务健康看板小组件",
+  }, // 检测到本地监听端口且缺少定制服务看板时槽位 2 推荐项
+  CHROME_SHELF: {
+    id: "contextual-chrome-shelf",
+    label: "Chrome 调研架",
+    prompt:
+      "把我的近期 Chrome 调研标签整理成一个支持按域名筛选与一键打开的液态玻璃调研资料架小组件",
+  }, // 检测到近期 Chrome 标签且缺少调研架时槽位 2 推荐项
+  FOCUS_POMODORO: {
+    id: "contextual-focus-pomodoro",
+    label: "专注番茄钟",
+    prompt: "设计一个带倒计时切换、任务打卡与状态持久化的 Apple Liquid Glass 专注番茄钟小组件",
+  }, // 无活数据空缺时槽位 2 兜底推荐的专注番茄钟提案
+  RUST_HARDWARE: {
+    id: "contextual-rust-hardware",
+    label: "Rust 硬件监控",
+    prompt: "用 Rust 插件做一个实时 CPU、内存与磁盘健康监控的液态玻璃小组件",
+  }, // 探测到本机 Rust 工具链就绪且无运行中硬件监控插件时槽位 3 推荐项
+  POMODORO_TODO: {
+    id: "contextual-pomodoro-todo",
+    label: "番茄钟与待办",
+    prompt: "设计一个带任务勾选、专注计时与今日完成统计的 Liquid Glass 番茄钟小组件",
+  }, // 桌面尚无番茄钟或计时组件时槽位 3 推荐项
+  DEV_TOOLBOX: {
+    id: "contextual-dev-toolbox",
+    label: "开发者工具箱",
+    prompt: "设计一个集时间戳转换、JSON 格式化校验和常用命令复制于一体的开发者小工具箱",
+  }, // 已有硬件监控与番茄钟时槽位 3 推荐的互动效率工具箱提案
+  BEAUTIFY_LAYOUT: {
+    id: "contextual-beautify-layout",
+    label: "美化桌面布局",
+    prompt: "帮我美化并整理整个桌面小组件布局，保持清爽留白",
+  }, // 槽位 4 始终提供的整桌 4-4-4 Bento 美化整理提案
+} as const satisfies Record<string, PromptSuggestionItem>;
+
+/** 上下文动态建议用于识别桌面已有定制组件与运行中硬件监控插件的关键词表。 */
+export const CONTEXTUAL_SUGGESTION_MATCHERS = {
+  GIT_SANDBOX_KEYWORDS: ["git", "冲刺", "sprint", "commit", "分支"], // 判断桌面是否已存在定制 Git 或冲刺看板沙箱组件的关键词
+  SERVICE_SANDBOX_KEYWORDS: ["健康看板", "服务健康", "服务状态", "service health", "port monitor"], // 判断桌面是否已存在定制服务健康看板沙箱组件的关键词
+  CHROME_SANDBOX_KEYWORDS: ["chrome", "调研架", "资料架", "标签架", "research shelf"], // 判断桌面是否已存在定制 Chrome 调研架沙箱组件的关键词
+  POMODORO_WIDGET_KEYWORDS: ["番茄", "pomodoro", "专注计时", "倒计时", "timer"], // 判断桌面是否已存在番茄钟或专注计时类组件的关键词
+  HARDWARE_PLUGIN_KEYWORDS: [
+    "cpu",
+    "mem",
+    "memory",
+    "disk",
+    "temp",
+    "battery",
+    "hardware",
+    "system",
+    "sys",
+    "硬件",
+    "系统",
+    "内存",
+    "磁盘",
+    "监控",
+    "温度",
+    "电池",
+  ], // 判断是否存在运行中硬件或系统监控 Rust 插件的关键词
+  RUNNING_PLUGIN_STATUS: "running", // 判定 Rust 插件当前处于活跃运行态的生命周期状态值
+} as const;
+
+/** 未传入动态上下文建议时的 4 枚创造导向兜底快捷建议芯片列表。 */
 export const PROMPT_SUGGESTIONS: readonly PromptSuggestionItem[] = [
-  {
-    id: "keep-clock-clean",
-    label: "仅保留时钟/清理",
-    prompt: "移除多余的组件，只保留带表盘的时钟",
-  },
-  {
-    id: "beautify-layout",
-    label: "美化整理布局",
-    prompt: "帮我美化并整理整个桌面小组件布局",
-  },
-  {
-    id: "design-clock",
-    label: "设计模拟时钟",
-    prompt: "设计一个 Apple Liquid Glass 极简模拟时钟小组件",
-  },
-  {
-    id: "inspect-layout",
-    label: "检查桌面排版",
-    prompt: "检查当前桌面排版、覆盖率并给出美学建议",
-  },
-] as const; // 覆盖清理精简、美化布局、新建时钟与只读排版诊断四类多意图高频入口
+  CONTEXTUAL_SUGGESTION_ITEMS.WORKBENCH_FRESH,
+  CONTEXTUAL_SUGGESTION_ITEMS.FOCUS_POMODORO,
+  CONTEXTUAL_SUGGESTION_ITEMS.DEV_TOOLBOX,
+  CONTEXTUAL_SUGGESTION_ITEMS.BEAUTIFY_LAYOUT,
+] as const; // 独立测试或冷启动无快照时的 4 枚创造导向兜底建议

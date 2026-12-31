@@ -12,6 +12,7 @@ import type {
   AssistantLockedConfirmation,
   AssistantLockedOperation,
   AssistantProgressPhase,
+  AssistantSuggestedAction,
   AssistantToolCallStatus,
   AssistantToolName,
   GridConfig,
@@ -61,6 +62,7 @@ export interface MockAssistantOutcome {
   canUndo: boolean;
   visualScore: number | null;
   pendingConfirmation: AssistantLockedConfirmation | null;
+  suggestions?: readonly AssistantSuggestedAction[];
 }
 
 /** 清理意图预处理保留目标后的状态集合。 */

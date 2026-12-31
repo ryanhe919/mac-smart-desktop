@@ -31,6 +31,9 @@ public final class SettingsWindowController {
     public var onSetPluginEnabled: ((String, Bool) async throws -> RustPluginSummary)?
     public var onRemovePlugin: ((String) async throws -> Void)?
     public var onOpenPluginsDirectory: (() -> Void)?
+    public var onFetchUserMemories: (() -> [UserMemoryItem])?
+    public var onDeleteUserMemory: ((String) throws -> [UserMemoryItem])?
+    public var onClearUserMemories: (() throws -> [UserMemoryItem])?
 
     private var window: NSWindow?
     private var hasPositionedWindow: Bool = false
@@ -87,6 +90,7 @@ public final class SettingsWindowController {
         viewModel.refreshPermissions()
         viewModel.refreshWallpaperRestoreState()
         viewModel.refreshLaunchAtLoginStatus()
+        viewModel.refreshUserMemories()
         if let displays = onFetchAvailableDisplays?() {
             viewModel.updateAvailableDisplays(displays)
         }
@@ -256,6 +260,20 @@ public final class SettingsWindowController {
         }
         viewModel.onOpenPluginsDirectory = { [weak self] in
             self?.onOpenPluginsDirectory?()
+        }
+        bindMemoryCallbacks()
+    }
+
+    /// 将 AI 偏好记忆读取、单条删除与一键清空回调转发至外部状态服务闭包。
+    private func bindMemoryCallbacks() {
+        viewModel.onFetchUserMemories = { [weak self] in
+            self?.onFetchUserMemories?() ?? []
+        }
+        viewModel.onDeleteUserMemory = { [weak self] key in
+            try self?.onDeleteUserMemory?(key) ?? []
+        }
+        viewModel.onClearUserMemories = { [weak self] in
+            try self?.onClearUserMemories?() ?? []
         }
     }
 
