@@ -1,23 +1,23 @@
-// 渲染原生 AI 模型设置页，包含 2x2 路由模式卡、实时健康卡、折叠 CLI、本地胶囊与钥匙串卡。
+// 渲染原生 AI 模型设置页，包含 2x2 固定通道单选卡、实时健康卡、折叠 CLI、本地胶囊与钥匙串卡。
 import SmartDesktopCore
 import SmartDesktopLLM
 import SwiftUI
 
-/// 渲染 SmartDesktop AI 模型与四通道网关配置的原生 Apple System Settings 分页。
+/// 渲染 SmartDesktop 固定单选 AI 通道与四类提供者配置的原生 Apple System Settings 分页。
 struct AISettingsView: View {
     let viewModel: SettingsViewModel
     @State private var apiKeyDraft: String = ""
     @State private var isCLIAdvancedExpanded: Bool = false
 
-    private let routeColumns = [
+    private let providerColumns = [
         GridItem(.flexible(), spacing: SettingsMetrics.grid.gap),
         GridItem(.flexible(), spacing: SettingsMetrics.grid.gap),
     ]
 
-    /// 纵向排布 2x2 智能路由、通道健康、订阅 CLI、本地模型、钥匙串云端 API 与本地偏好记忆六大分区。
+    /// 纵向排布 2x2 固定通道单选、通道健康、订阅 CLI、本地模型、钥匙串云端 API 与本地偏好记忆六大分区。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
-            routeModeSection
+            providerChoiceSection
             channelHealthCard
             cliProvidersSection
             localModelSection
@@ -26,42 +26,41 @@ struct AISettingsView: View {
         }
     }
 
-    /// 渲染 2x2 交互式智能路由模式选择网格卡片组。
-    private var routeModeSection: some View {
+    /// 渲染 2x2 固定 AI 通道单选网格卡片组。
+    private var providerChoiceSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsSectionHeader(SettingsText.aiRoutes.section)
-            LazyVGrid(columns: routeColumns, spacing: SettingsMetrics.grid.gap) {
-                routeCard(
-                    mode: .hybrid, title: SettingsText.aiRoutes.hybridT, desc: SettingsText.aiRoutes.hybridD,
+            SettingsSectionHeader(SettingsText.aiProviders.section)
+            LazyVGrid(columns: providerColumns, spacing: SettingsMetrics.grid.gap) {
+                providerCard(
+                    choice: .antigravity, title: SettingsText.aiProviders.agyT, desc: SettingsText.aiProviders.agyD,
                     symbol: "sparkles", gradient: SettingsColors.grads.ai
                 )
-                routeCard(
-                    mode: .cliOnly, title: SettingsText.aiRoutes.cliT, desc: SettingsText.aiRoutes.cliD,
+                providerCard(
+                    choice: .codex, title: SettingsText.aiProviders.codexT, desc: SettingsText.aiProviders.codexD,
                     symbol: "terminal.fill", gradient: SettingsColors.grads.term
                 )
-                routeCard(
-                    mode: .localOnly, title: SettingsText.aiRoutes.localT, desc: SettingsText.aiRoutes.localD,
+                providerCard(
+                    choice: .local, title: SettingsText.aiProviders.localT, desc: SettingsText.aiProviders.localD,
                     symbol: "desktopcomputer", gradient: SettingsColors.grads.sensing
                 )
-                routeCard(
-                    mode: .cloudOnly, title: SettingsText.aiRoutes.cloudT, desc: SettingsText.aiRoutes.cloudD,
+                providerCard(
+                    choice: .gemini, title: SettingsText.aiProviders.geminiT, desc: SettingsText.aiProviders.geminiD,
                     symbol: "cloud.fill", gradient: SettingsColors.grads.appear
                 )
             }
         }
     }
 
-    /// 渲染包含实时活跃通道摘要、内嵌 ProgressView 检测按钮与四通道明细的健康状态卡。
+    /// 渲染包含实时选中通道摘要、内嵌 ProgressView 检测按钮与四通道明细的健康状态卡。
     private var channelHealthCard: some View {
-        let readyCount = viewModel.providerHealths.filter(\.isAvailable).count
-        return SettingsGroupCard {
+        SettingsGroupCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     Circle()
-                        .fill(healthDotColor(readyCount: readyCount))
+                        .fill(healthDotColor(selectedHealth: selectedProviderHealth))
                         .frame(width: SettingsMetrics.icons.dot, height: SettingsMetrics.icons.dot)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(activeRouteSummary)
+                        Text(activeProviderSummary)
                             .font(.system(size: SettingsMetrics.font.body, weight: .medium, design: .monospaced))
                             .lineLimit(1)
                         healthSubtitleText
@@ -147,7 +146,7 @@ struct AISettingsView: View {
         .disabled(viewModel.isCheckingHealth)
     }
 
-    /// 渲染订阅 CLI 首选分段选择器、探测状态与默认收起的高级路径模型折叠卡片。
+    /// 渲染订阅 CLI 自动探测状态与默认收起的高级路径模型覆写折叠卡片。
     private var cliProvidersSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsSectionHeader(SettingsText.aiCopy.cliSec) {
@@ -158,8 +157,6 @@ struct AISettingsView: View {
             }
             SettingsGroupCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    primaryCLIPickerRow
-                    SettingsInsetDivider(hasIcon: false)
                     CLIDetectionStatusRow(
                         name: AppConstants.settingsAICLIAntigravity,
                         detectedPath: viewModel.resolvedAntigravityPath
@@ -174,22 +171,6 @@ struct AISettingsView: View {
                 .padding(.vertical, SettingsMetrics.cardPad.compactV)
                 .padding(.horizontal, SettingsMetrics.cardPad.compactH)
             }
-        }
-    }
-
-    /// 渲染首选订阅 CLI 分段选择器行。
-    private var primaryCLIPickerRow: some View {
-        HStack {
-            Text(SettingsText.aiCopy.primaryCLI)
-                .font(.system(size: SettingsMetrics.font.body, weight: .medium))
-            Spacer()
-            Picker("", selection: primaryCLIBinding) {
-                Text(AppConstants.settingsAICLIAntigravity).tag(CLIProviderKind.antigravity)
-                Text(AppConstants.settingsAICLICodex).tag(CLIProviderKind.codex)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 260)
         }
     }
 
@@ -342,54 +323,65 @@ struct AISettingsView: View {
         }
     }
 
-    /// 构造单枚路由模式选择卡片并绑定即时提交偏好的点击事件。
-    private func routeCard(
-        mode: LLMRouteMode,
+    /// 构造单枚固定 AI 通道单选卡片并绑定即时提交偏好的点击事件。
+    private func providerCard(
+        choice: AIProviderChoice,
         title: String,
         desc: String,
         symbol: String,
         gradient: (UInt32, UInt32)
     ) -> some View {
-        AIRouteModeCard(
-            mode: mode,
+        AIProviderChoiceCard(
+            choice: choice,
             title: title,
             description: desc,
             symbol: symbol,
             gradient: SettingsBadgeGradient(gradient),
-            isSelected: viewModel.preferences.ai.routeMode == mode
+            isSelected: viewModel.preferences.ai.selectedProvider == choice
         ) {
-            viewModel.updateAIPreferences { $0.routeMode = mode }
+            viewModel.updateAIPreferences { $0.selectedProvider = choice }
         }
     }
 
-    /// 返回健康状态卡首行展示的当前生效路由与核心模型等宽摘要。
-    private var activeRouteSummary: String {
+    /// 返回健康状态卡首行展示的当前固定选中通道与模型等宽摘要。
+    private var activeProviderSummary: String {
         let ai = viewModel.preferences.ai
-        switch ai.routeMode {
-        case .hybrid:
-            return "\(SettingsText.aiRoutes.hybridT) · \(ai.primaryCLI.rawValue) / \(ai.localModel)"
-        case .cliOnly:
-            return "\(SettingsText.aiRoutes.cliT) · \(ai.primaryCLI.rawValue)"
-        case .localOnly:
-            return "\(SettingsText.aiRoutes.localT) · \(ai.localModel)"
-        case .cloudOnly:
-            return "\(SettingsText.aiRoutes.cloudT) · \(ai.geminiFastModel)"
+        switch ai.selectedProvider {
+        case .antigravity:
+            let model = ai.antigravityModel ?? LLMConstants.antigravityDefaultModelLabel
+            return "\(SettingsText.aiProviders.agyT) · \(model)"
+        case .codex:
+            let model = ai.codexModel ?? LLMConstants.codexDefaultModelLabel
+            return "\(SettingsText.aiProviders.codexT) · \(model)"
+        case .local:
+            return "\(SettingsText.aiProviders.localT) · \(ai.localModel)"
+        case .gemini:
+            return "\(SettingsText.aiProviders.geminiT) · \(ai.geminiFastModel)"
         }
     }
 
-    /// 按探测结果数量返回健康状态卡左侧状态指示圆点颜色。
-    private func healthDotColor(readyCount: Int) -> Color {
-        if viewModel.providerHealths.isEmpty {
+    /// 匹配当前固定单选通道对应的实时健康探测记录。
+    private var selectedProviderHealth: ProviderHealth? {
+        let targetId: String = switch viewModel.preferences.ai.selectedProvider {
+        case .antigravity:
+            LLMConstants.providerIdAntigravity
+        case .codex:
+            LLMConstants.providerIdCodex
+        case .local:
+            LLMConstants.providerIdLocal
+        case .gemini:
+            LLMConstants.providerIdGemini
+        }
+        return viewModel.providerHealths.first { $0.id == targetId }
+    }
+
+    /// 按当前固定选中通道的实时探测结果返回健康状态卡左侧状态指示圆点颜色。
+    private func healthDotColor(selectedHealth: ProviderHealth?) -> Color {
+        guard let selectedHealth else {
             return Color(rgbHex: SettingsColors.statusDot.gray)
         }
-        return Color(rgbHex: readyCount > 0 ? SettingsColors.statusDot.green : SettingsColors.statusDot.amber)
-    }
-
-    /// 创建绑定至首选订阅 CLI 偏好的双向绑定。
-    private var primaryCLIBinding: Binding<CLIProviderKind> {
-        Binding(
-            get: { viewModel.preferences.ai.primaryCLI },
-            set: { value in viewModel.updateAIPreferences { $0.primaryCLI = value } }
+        return Color(
+            rgbHex: selectedHealth.isAvailable ? SettingsColors.statusDot.green : SettingsColors.statusDot.amber
         )
     }
 

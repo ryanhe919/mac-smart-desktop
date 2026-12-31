@@ -1,9 +1,9 @@
-// 实现四通道 LLMGateway 路由表、故障自动降级、自修正重试与全通道健康检查。
+// 实现固定单选通道的 LLMGateway 调度、预算钳制、自修正重试与全通道健康检查。
 import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 统一调度 Antigravity、Codex、本地模型与 Gemini 四通道并执行降级与自修正重试的网关。
+/// 按固定单选配置调度唯一生效 AI 通道并执行自修正重试与全通道健康检查的网关。
 public actor LLMGateway {
     var preferences: AIProviderPreferences
     private let credentialStore: any CredentialStoring
@@ -96,69 +96,52 @@ public actor LLMGateway {
         )
     }
 
-    /// 按当前路由模式与任务类型返回有序的候选提供者降级链。
-    public func orderedProviders(for taskKind: LLMTaskKind) -> [any LLMProvider] {
-        let cliPair: [any LLMProvider] = preferences.primaryCLI == .antigravity
-            ? [providers.antigravity, providers.codex]
-            : [providers.codex, providers.antigravity]
-        switch preferences.routeMode {
-        case .cliOnly:
-            return cliPair
-        case .localOnly:
-            return [providers.local]
-        case .cloudOnly:
-            return [providers.gemini]
-        case .hybrid:
-            switch taskKind {
-            case .contextSummarize:
-                return [providers.local] + cliPair + [providers.gemini]
-            case .layoutPlan:
-                return cliPair + [providers.local, providers.gemini]
-            case .widgetSchemaGen, .widgetSandboxCodeGen, .rustPluginCodeGen, .visualReview, .agentStep:
-                return cliPair + [providers.gemini, providers.local]
-            case .wallpaperImageGen:
-                return cliPair + [providers.gemini]
-            }
+    /// 返回当前固定单选偏好对应的唯一生效 AI 通道提供者实例。
+    public func selectedProvider() -> any LLMProvider {
+        switch preferences.selectedProvider {
+        case .antigravity:
+            providers.antigravity
+        case .codex:
+            providers.codex
+        case .local:
+            providers.local
+        case .gemini:
+            providers.gemini
         }
     }
 
-    /// 按路由降级链依次尝试可用通道执行单次补全，支持可选截止时间戳约束降级与单次超时。
+    /// 按当前固定单选偏好返回仅包含唯一生效提供者的单元素通道列表。
+    public func orderedProviders(for _: LLMTaskKind) -> [any LLMProvider] {
+        [selectedProvider()]
+    }
+
+    /// 仅调用当前固定选中的唯一 AI 通道执行单次补全，支持可选截止时间钳制单次超时，失败直接报错不降级。
     public func complete(_ request: LLMRequest, deadlineMs: Int64? = nil) async throws -> LLMResponse {
-        let candidates = orderedProviders(for: request.taskKind)
-        var failureReasons: [String] = []
-        for (index, provider) in candidates.enumerated() {
-            guard let boundedRequest = clampedRequest(request, deadlineMs: deadlineMs) else {
-                let minSec = Int(LLMConstants.minProviderFallbackRemainingSeconds)
-                failureReasons.append("Remaining time budget below \(minSec)s")
-                break
-            }
-            let startMs = clock.nowTimestampMs()
-            do {
-                let response = try await provider.complete(boundedRequest)
-                recordRouteSuccess(request: boundedRequest, response: response, startMs: startMs, usedFallback: index > 0)
-                return response
-            } catch let error as SmartDesktopError {
-                recordRouteFailure(
-                    request: boundedRequest,
-                    provider: provider,
-                    error: error,
-                    startMs: startMs,
-                    usedFallback: index > 0
-                )
-                if error.code == .llmUnavailable {
-                    let pid = provider.id
-                    let reason = error.userMessage
-                    logger.warning("Provider '\(pid, privacy: .public)' unavailable: \(reason, privacy: .public)")
-                    failureReasons.append("\(provider.displayName): \(reason)")
-                    continue
-                }
-                throw error
-            }
+        let provider = selectedProvider()
+        guard let boundedRequest = clampedRequest(request, deadlineMs: deadlineMs) else {
+            let minSec = Int(LLMConstants.minProviderFallbackRemainingSeconds)
+            throw SmartDesktopError.llmUnavailable("Remaining time budget below \(minSec)s")
         }
-        let summary = failureReasons.isEmpty
-            ? "No LLM providers configured for route mode '\(preferences.routeMode.rawValue)'"
-            : failureReasons.joined(separator: "; ")
-        throw SmartDesktopError.llmUnavailable(summary)
+        let startMs = clock.nowTimestampMs()
+        do {
+            let response = try await provider.complete(boundedRequest)
+            recordRouteSuccess(request: boundedRequest, response: response, startMs: startMs, usedFallback: false)
+            return response
+        } catch let error as SmartDesktopError {
+            recordRouteFailure(
+                request: boundedRequest,
+                provider: provider,
+                error: error,
+                startMs: startMs,
+                usedFallback: false
+            )
+            if error.code == .llmUnavailable {
+                let pid = provider.id
+                let reason = error.userMessage
+                logger.warning("Provider '\(pid, privacy: .public)' unavailable: \(reason, privacy: .public)")
+            }
+            throw error
+        }
     }
 
     /// 执行结构化组件生成、单边界 Schema 校验、沙箱静态审计及受可选截止时间约束的自修正重试。
@@ -168,15 +151,24 @@ public actor LLMGateway {
         auditor: SandboxCodeAuditor = SandboxCodeAuditor(),
         auditedAtProvider: @Sendable () -> Int64 = { SystemClock().nowTimestampMs() },
         onValidating: (@Sendable () async -> Void)? = nil,
-        deadlineMs: Int64? = nil
+        deadlineMs: Int64? = nil,
+        onProgress: (@Sendable (String) async -> Void)? = nil
     ) async throws -> VerifiedWidgetDraft {
         var currentContext = context
         var lastErrorMessage = "Model returned invalid widget output"
         var notifiedValidating = false
 
         for attempt in 0 ... maxSelfCorrectionRetries {
-            if attempt > 0, !hasRemainingBudget(until: deadlineMs) {
-                break
+            if attempt > 0 {
+                guard hasRemainingBudget(until: deadlineMs) else {
+                    break
+                }
+                let retryMsg = String(
+                    format: LLMConstants.gatewayDraftAuditRetryProgressFormat,
+                    attempt,
+                    maxSelfCorrectionRetries
+                )
+                await onProgress?(retryMsg)
             }
             let request = promptBuilder.buildWidgetGenerationRequest(context: currentContext)
             let response = try await complete(request, deadlineMs: deadlineMs)
@@ -232,7 +224,7 @@ public actor LLMGateway {
     }
 
     /// 判断可选截止时间是否仍保留足够的降级或自修正重试预算秒数。
-    private func hasRemainingBudget(until deadlineMs: Int64?) -> Bool {
+    func hasRemainingBudget(until deadlineMs: Int64?) -> Bool {
         guard let deadlineMs else {
             return true
         }
@@ -240,7 +232,7 @@ public actor LLMGateway {
     }
 
     /// 计算网关时钟当前时刻距离目标截止时间戳的剩余秒数。
-    private func remainingSeconds(until deadlineMs: Int64) -> TimeInterval {
+    func remainingSeconds(until deadlineMs: Int64) -> TimeInterval {
         TimeInterval(deadlineMs - clock.nowTimestampMs()) / CoreConstants.millisecondsPerSecond
     }
 

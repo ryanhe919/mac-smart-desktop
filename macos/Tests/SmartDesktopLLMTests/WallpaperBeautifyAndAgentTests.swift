@@ -167,7 +167,7 @@ struct WallpaperBeautifyAndAgentTests {
     /// 构造仅挂载单个 Antigravity 双能桩的隔离 CLI 网关。
     private func makeSingleCLIWallpaperGateway(provider: any LLMProvider) -> LLMGateway {
         let unused = ScriptedImageAndLLMProvider(id: LLMTestConstants.unusedProviderId)
-        return makeWallpaperGateway(routeMode: .cliOnly, agy: provider, codex: unused, gemini: unused)
+        return makeWallpaperGateway(selectedProvider: .antigravity, agy: provider, codex: unused, gemini: unused)
     }
 
     /// 构造先归档一个未锁定组件并调用第十三工具换壁纸的对话 Agent 单步决策 JSON。

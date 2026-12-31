@@ -11,6 +11,15 @@ private struct AuditedPluginDraft {
     let sandboxMetadata: SandboxMetadata
 }
 
+/// 封装单次 Rust 插件生成闭环共享的请求标识、预算截止时间与双通道进度回调。
+private struct PluginGenerationRunContext: Sendable {
+    let requestId: String?
+    let localDeadlineMs: Int64
+    let gatewayDeadlineMs: Int64?
+    let onStatus: (@MainActor @Sendable (PlannerStatusPayload) -> Void)?
+    let onProgress: (@Sendable (String) async -> Void)?
+}
+
 /// 统一执行工具链探测、AI 双端代码生成、双静态审计自修正、rustc 编译自修正与桌面落位的专职服务。
 public final class RustPluginGenerationService: Sendable {
     private let store: any SnapshotStoring
@@ -58,7 +67,9 @@ public final class RustPluginGenerationService: Sendable {
         prompt: String,
         requestId: String? = nil,
         preferredGrid: GridRect? = nil,
-        onStatus: (@MainActor @Sendable (PlannerStatusPayload) -> Void)? = nil
+        deadlineMs: Int64? = nil,
+        onStatus: (@MainActor @Sendable (PlannerStatusPayload) -> Void)? = nil,
+        onProgress: (@Sendable (String) async -> Void)? = nil
     ) async throws -> RustPluginGenerationResult {
         let toolchain = await compiler.detectToolchain()
         guard toolchain.available else {
@@ -66,17 +77,20 @@ public final class RustPluginGenerationService: Sendable {
                 "本机未安装 Rust 工具链，请先安装后再生成 Rust 插件：\(toolchain.installHint)"
             )
         }
-        await emitStatus(
+        let deadlines = await resolveEffectiveDeadlines(externalDeadlineMs: deadlineMs)
+        let runContext = PluginGenerationRunContext(
+            requestId: requestId,
+            localDeadlineMs: deadlines.localMs,
+            gatewayDeadlineMs: deadlines.gatewayMs,
+            onStatus: onStatus,
+            onProgress: onProgress
+        )
+        await emitProgress(
             state: .thinking,
-            requestId: requestId,
             message: LLMConstants.rustPluginStatusThinking,
-            onStatus: onStatus
+            runContext: runContext
         )
-        let (audited, compileOutput) = try await generateAuditAndCompile(
-            prompt: prompt,
-            requestId: requestId,
-            onStatus: onStatus
-        )
+        let (audited, compileOutput) = try await generateAuditAndCompile(prompt: prompt, runContext: runContext)
         let autoApprove = await autoApproveEnabled()
         let pluginSummary = try await host.registerCompiledPlugin(compileOutput, autoApprove: autoApprove)
         let allPlugins = await host.listPlugins()
@@ -90,12 +104,11 @@ public final class RustPluginGenerationService: Sendable {
         let readyMessage = autoApprove
             ? LLMConstants.rustPluginStatusAutoApprovedReady
             : LLMConstants.rustPluginStatusPendingReady
-        await emitStatus(
+        await emitProgress(
             state: .ready,
-            requestId: requestId,
             targetWidgetId: widget.id,
             message: readyMessage,
-            onStatus: onStatus
+            runContext: runContext
         )
         let finalWidget = snapshot.widgets.first { $0.id == widget.id } ?? widget
         return RustPluginGenerationResult(
@@ -106,27 +119,34 @@ public final class RustPluginGenerationService: Sendable {
         )
     }
 
-    /// 执行「双静态审计自修正 + 编译 stderr 反馈自修正」闭环并产出可注册编译产物。
+    /// 执行「双静态审计自修正 + 编译 stderr 反馈自修正」闭环并在预算不足时提前收敛。
     private func generateAuditAndCompile(
         prompt: String,
-        requestId: String?,
-        onStatus: (@MainActor @Sendable (PlannerStatusPayload) -> Void)?
+        runContext: PluginGenerationRunContext
     ) async throws -> (AuditedPluginDraft, RustPluginCompileOutput) {
         var feedback: String?
         var lastCompileError = "Rust 插件编译失败"
 
         for compileAttempt in 0 ... maxCompileRetries {
+            if compileAttempt > 0 {
+                try await prepareCompileRetry(
+                    attempt: compileAttempt,
+                    lastCompileError: lastCompileError,
+                    runContext: runContext
+                )
+            }
             let audited = try await generateAndAuditDraft(
                 prompt: prompt,
                 initialFeedback: feedback,
-                requestId: requestId,
-                onStatus: onStatus
+                runContext: runContext
             )
-            await emitStatus(
+            guard await hasRemainingBudget(runContext: runContext) else {
+                throw SmartDesktopError.llmUnavailable(LLMConstants.rustPluginStatusBudgetExceeded)
+            }
+            await emitProgress(
                 state: .generating,
-                requestId: requestId,
                 message: LLMConstants.rustPluginStatusCompiling,
-                onStatus: onStatus
+                runContext: runContext
             )
             let compileRequest = RustPluginCompileRequest(
                 manifest: audited.manifest,
@@ -146,24 +166,29 @@ public final class RustPluginGenerationService: Sendable {
         throw SmartDesktopError.pluginCompileFailed(lastCompileError)
     }
 
-    /// 最多执行两轮带违规反馈自修正的 Rust + 沙箱双层静态安全审计。
+    /// 最多执行两轮带违规反馈自修正的 Rust + 沙箱双层静态安全审计并在预算不足时提前收敛。
     private func generateAndAuditDraft(
         prompt: String,
         initialFeedback: String?,
-        requestId: String?,
-        onStatus: (@MainActor @Sendable (PlannerStatusPayload) -> Void)?
+        runContext: PluginGenerationRunContext
     ) async throws -> AuditedPluginDraft {
         var currentFeedback = initialFeedback
         var lastAuditReason = "Rust 插件未通过静态安全审计"
 
         for auditAttempt in 0 ... maxAuditRetries {
+            if auditAttempt > 0 {
+                try await prepareAuditRetry(
+                    attempt: auditAttempt,
+                    lastAuditReason: lastAuditReason,
+                    runContext: runContext
+                )
+            }
             let request = buildGenerationRequest(prompt: prompt, retryFeedback: currentFeedback)
-            let response = try await gateway.complete(request)
-            await emitStatus(
+            let response = try await gateway.complete(request, deadlineMs: runContext.gatewayDeadlineMs)
+            await emitProgress(
                 state: .generating,
-                requestId: requestId,
                 message: LLMConstants.rustPluginStatusAuditing,
-                onStatus: onStatus
+                runContext: runContext
             )
             switch verifyAndAuditDraft(rawOutput: response.content) {
             case let .success(audited):
@@ -177,6 +202,57 @@ public final class RustPluginGenerationService: Sendable {
             }
         }
         throw SmartDesktopError.pluginAuditFailed(lastAuditReason)
+    }
+
+    /// 在进入审计自修正重试前核查剩余预算并推送重试进度心跳。
+    private func prepareAuditRetry(
+        attempt: Int,
+        lastAuditReason: String,
+        runContext: PluginGenerationRunContext
+    ) async throws {
+        guard await hasRemainingBudget(runContext: runContext) else {
+            throw SmartDesktopError.pluginAuditFailed(
+                "\(lastAuditReason)（\(LLMConstants.rustPluginStatusBudgetExceeded)）"
+            )
+        }
+        let message = String(format: LLMConstants.rustPluginStatusAuditRetryingFormat, attempt, maxAuditRetries)
+        await emitProgress(state: .generating, message: message, runContext: runContext)
+    }
+
+    /// 在进入编译失败自修正重试前核查剩余预算并推送修复进度心跳。
+    private func prepareCompileRetry(
+        attempt: Int,
+        lastCompileError: String,
+        runContext: PluginGenerationRunContext
+    ) async throws {
+        guard await hasRemainingBudget(runContext: runContext) else {
+            throw SmartDesktopError.pluginCompileFailed(
+                "\(lastCompileError)（\(LLMConstants.rustPluginStatusBudgetExceeded)）"
+            )
+        }
+        let message = String(format: LLMConstants.rustPluginStatusCompileRetryingFormat, attempt, maxCompileRetries)
+        await emitProgress(state: .generating, message: message, runContext: runContext)
+    }
+
+    /// 取服务自身总预算与可选外部截止时间的较早者并换算至网关时钟坐标系。
+    private func resolveEffectiveDeadlines(externalDeadlineMs: Int64?) async -> (localMs: Int64, gatewayMs: Int64?) {
+        let budgetMs = Int64(
+            (LLMConstants.rustPluginGenerationBudgetSeconds * CoreConstants.millisecondsPerSecond).rounded()
+        )
+        let serviceDeadlineMs = clock.nowTimestampMs() + budgetMs
+        let localDeadlineMs = externalDeadlineMs.map { min(serviceDeadlineMs, $0) } ?? serviceDeadlineMs
+        let gatewayDeadlineMs = await gateway.resolvedDeadlineMs(from: localDeadlineMs, localClock: clock)
+        return (localDeadlineMs, gatewayDeadlineMs)
+    }
+
+    /// 核查服务本地时钟与网关时钟是否均保留足够的继续执行预算秒数。
+    private func hasRemainingBudget(runContext: PluginGenerationRunContext) async -> Bool {
+        let remainingMs = runContext.localDeadlineMs - clock.nowTimestampMs()
+        let remainingSeconds = TimeInterval(remainingMs) / CoreConstants.millisecondsPerSecond
+        guard remainingSeconds >= LLMConstants.minProviderFallbackRemainingSeconds else {
+            return false
+        }
+        return await gateway.hasRemainingBudget(until: runContext.gatewayDeadlineMs)
     }
 
     /// 在单一边界解码模型草稿并同步执行 RustCodeAuditor 与 SandboxCodeAuditor 双审计。
@@ -312,6 +388,23 @@ public final class RustPluginGenerationService: Sendable {
             return nil
         }
         return rect
+    }
+
+    /// 统一向规划器状态回调与助手文本进度回调同步发送当前阶段进度心跳。
+    private func emitProgress(
+        state: PlannerState,
+        targetWidgetId: String? = nil,
+        message: String,
+        runContext: PluginGenerationRunContext
+    ) async {
+        await emitStatus(
+            state: state,
+            requestId: runContext.requestId,
+            targetWidgetId: targetWidgetId,
+            message: message,
+            onStatus: runContext.onStatus
+        )
+        await runContext.onProgress?(message)
     }
 
     /// 在存在规划器状态回调时于主线程同步快照规划状态并推送进度事件。

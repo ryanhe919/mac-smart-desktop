@@ -99,6 +99,23 @@ export const ASSISTANT_THREAD_CONSTANTS = {
   PROPOSAL_ICON_SIZE_PX: 11, // 一键创意提案胶囊前置微型星光图标像素尺寸
 } as const;
 
+/** 助手回复轻量 Markdown 解析与安全渲染使用的标记与正则常量集合。 */
+export const ASSISTANT_MARKDOWN_CONSTANTS = {
+  LINE_BREAK_PATTERN: /\r\n?|\n/, // 统一拆分 CRLF、CR 与 LF 换行的分隔正则
+  CODE_FENCE_OPEN_PATTERN: /^\s*```([^\s`]*)\s*$/, // 匹配围栏代码块起始行与可选语言标记的正则
+  CODE_FENCE_CLOSE_PATTERN: /^\s*```\s*$/, // 匹配围栏代码块结束行的正则
+  UNORDERED_LIST_PATTERN: /^\s*[-*•]\s+(.+)$/, // 匹配短横线、星号或圆点无序列表项的正则
+  ORDERED_LIST_PATTERN: /^\s*(\d+)\.\s+(.+)$/, // 匹配数字序号有序列表项并提取起始编号的正则
+  INLINE_CODE_MARKER: "`", // 行内代码起止反引号分隔标记
+  INLINE_BOLD_MARKER: "**", // 行内加粗起止双星号分隔标记
+  INLINE_CODE_MARKER_LENGTH: 1, // 行内代码单反引号标记字符长度
+  INLINE_BOLD_MARKER_LENGTH: 2, // 行内加粗双星号标记字符长度
+  DEFAULT_ORDERED_START: 1, // 有序列表默认起始序号
+  RADIX_DECIMAL: 10, // 解析有序列表起始序号使用的十进制基数
+  NOT_FOUND_INDEX: -1, // 字符串与数组查找未命中时的哨兵索引值
+  NEWLINE_JOINER: "\n", // 拼接围栏代码块多行内容使用的换行符
+} as const;
+
 /** 15 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */
 export const ASSISTANT_TOOL_LABELS: Readonly<Record<AssistantToolName, string>> = {
   list_widgets: "读取桌面组件", // 查询当前活跃与归档小组件清单

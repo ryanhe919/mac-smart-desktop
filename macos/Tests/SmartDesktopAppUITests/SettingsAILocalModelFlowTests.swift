@@ -49,7 +49,7 @@ struct SettingsAILocalModelFlowTests {
     func healthCheckMisconfiguredFlowSupportsInPlaceFetchSwitchAndRecovery() async throws {
         _ = NSApplication.shared
         var initialPrefs = UserPreferences.defaultPreferences()
-        initialPrefs.ai.routeMode = .localOnly
+        initialPrefs.ai.selectedProvider = .local
         initialPrefs.ai.localModel = AppUITestConstants.settingsLocalMissingModel
         let viewModel = makeSettingsViewModel(preferences: initialPrefs)
         var committedModels: [String] = []

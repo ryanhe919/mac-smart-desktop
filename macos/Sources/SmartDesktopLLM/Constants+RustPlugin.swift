@@ -3,13 +3,20 @@ import Foundation
 
 /// 扩展 LLMConstants 统一管理 Rust 插件代码生成、审计规则、自修正上限与意图词表。
 public extension LLMConstants {
-    static let rustPluginCodeGenTimeoutSeconds: TimeInterval = 90.0 // 单次 Rust 插件与沙箱双端代码生成超时秒数
+    static let rustPluginCodeGenTimeoutSeconds: TimeInterval = 135.0 // 单次 Rust 插件与沙箱双端代码生成超时秒数
+    static let rustPluginGenerationBudgetSeconds: TimeInterval = 240.0 // 单次 Rust 插件代码生成、双审计与编译自修正的累计耗时硬上限秒数
     static let rustPluginMaxAuditRetryCount: Int = 2 // Rust 与沙箱静态安全审计未通过时的最大自修正轮次
     static let rustPluginMaxCompileRetryCount: Int = 2 // rustc 编译失败带 stderr 反馈的最大自修正轮次
     static let rustPluginMaxSourceBytes: Int = 65_536 // AI 生成单文件 Rust 源码最大允许字节数
     static let rustPluginStatusThinking: String = "正在设计 Rust 原生采集插件与液态玻璃小组件…" // Rust 插件规划进度提示
     static let rustPluginStatusAuditing: String = "正在执行 Rust 源码与沙箱双层静态安全审计…" // 双层安全审计进度提示
+    static let rustPluginStatusAuditRetryingFormat: String =
+        "双层安全审计未通过，正在自动修正重试（第 %d/%d 轮）…" // 双层静态安全审计未通过进入自修正重试的中文进度提示模板
     static let rustPluginStatusCompiling: String = "正在调用本机 rustc 编译原生采集插件…" // 本机编译进度提示
+    static let rustPluginStatusCompileRetryingFormat: String =
+        "rustc 编译未通过，正在结合报错信息自动修复（第 %d/%d 轮）…" // 本机编译失败进入自修正重试的中文进度提示模板
+    static let rustPluginStatusBudgetExceeded: String =
+        "剩余时间预算不足，已提前停止重试以避免超时" // 剩余预算低于降级门槛时提前收敛的领域错误提示文案
     static let rustPluginStatusPendingReady: String = "Rust 插件已编译就绪，请在桌面卡片审查源码后点击「批准并运行」" // 待授权完成文案
     static let rustPluginStatusAutoApprovedReady: String = "Rust 插件已编译并自动启动运行" // 自动批准完成文案
 
@@ -156,6 +163,7 @@ public extension LLMConstants {
 
     STRICT RUST RULES (compiled with `rustc --edition 2021 -O src/main.rs` with ZERO external crates):
     - Use ONLY Rust `std` library (no serde, no reqwest, no external crates).
+    - Keep `rustSource` concise, idiomatic, and clean (<= 220 lines) with zero redundant boilerplate.
     - Loop forever (sleeping `intervalMs`), collecting read-only local metrics and printing ONE valid
       compact JSON line (NDJSON) per cycle to stdout, then flush stdout (`io::stdout().flush()`):
       `{"topic":"plugin.<pluginId>.<metric>","data":{...},"ts":<unix_epoch_ms>}`
@@ -169,7 +177,7 @@ public extension LLMConstants {
 
     STRICT SANDBOX HTML & FULL SDK RULES (Apple Liquid Glass Bento micro-widget):
     - NEVER output <!DOCTYPE>, <html>, <head>, or <body> wrappers; output ONLY clean inner fragment +
-      scoped <style>/<script> (target <= 16KB, zero overflow, defensive null checks).
+      scoped <style>/<script> (compact target <= 14KB, zero overflow, defensive null checks).
     - Subscribe via `window.SmartDesktop.subscribe('plugin.<pluginId>.<metric>', (data) => { ... })`.
       You may ALSO combine built-in topics (`projects.recent`, `ports.listening`, `context.brief`,
       `inbox.recent`, `chrome.recent`, `system.time`) by listing them in `subscriptions`.

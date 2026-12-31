@@ -47,10 +47,11 @@ export interface SmartPromptBarProps {
   onSyncHitRegions?: () => void;
 }
 
-/** 记录最近一次提交的指令与目标组件编号，供错误重试按钮复用。 */
+/** 记录最近一次提交的指令、目标组件编号与草稿清理策略，供错误重试按钮复用。 */
 interface LastPromptAttempt {
   prompt: string;
   targetWidgetId: string | null;
+  clearDraftOnSuccess: boolean;
 }
 
 /** 保存对话面板退场期间需要保留的末帧消息与思考上下文快照。 */
@@ -84,6 +85,7 @@ interface PromptBarUpperSlotProps {
   canRetry: boolean;
   onRetry: () => void;
   onSelectSuggestion: (promptText: string) => void;
+  onSelectProposal: (promptText: string) => void;
 }
 
 /** 将规划器错误态载荷格式化为用户可读提示，缺失 Rust 工具链时补全 rustup 安装指引。 */
@@ -199,10 +201,12 @@ function MountedThreadSlot({
   snapshot,
   isExiting,
   props,
+  onSelectProposal,
 }: {
   snapshot: AssistantThreadSnapshot;
   isExiting: boolean;
   props: SmartPromptBarProps;
+  onSelectProposal: (promptText: string) => void;
 }) {
   const noop = (): void => undefined;
   return (
@@ -226,9 +230,7 @@ function MountedThreadSlot({
         onUndoTurn={isExiting ? noop : (turnId) => void props.onUndoTurn(turnId)}
         onResetSession={isExiting ? noop : () => void props.onResetSession()}
         onCollapse={isExiting ? noop : () => props.onSetAssistantExpanded(false)}
-        onSelectProposal={
-          isExiting ? noop : (promptText) => void props.onSendAssistantMessage(promptText)
-        }
+        onSelectProposal={isExiting ? noop : onSelectProposal}
       />
     </div>
   );
@@ -246,7 +248,12 @@ function PromptBarUpperSlot(slotProps: PromptBarUpperSlotProps) {
   return (
     <div className="pointer-events-none relative flex w-full flex-col items-center gap-2.5">
       {snapshot !== null ? (
-        <MountedThreadSlot snapshot={snapshot} isExiting={isExiting} props={props} />
+        <MountedThreadSlot
+          snapshot={snapshot}
+          isExiting={isExiting}
+          props={props}
+          onSelectProposal={slotProps.onSelectProposal}
+        />
       ) : null}
       {isThreadActive ? (
         activeError !== null && !props.isAssistantBusy ? (
@@ -304,16 +311,20 @@ function usePromptSubmitHandler(
   setLastAttempt: (attempt: LastPromptAttempt) => void,
 ) {
   return useCallback(
-    async (promptText: string): Promise<void> => {
+    async (promptText: string, clearDraftOnSuccess: boolean): Promise<void> => {
       const normalized = promptText.trim();
       if (normalized.length === 0 || isBusy) {
         return;
       }
-      setLastAttempt({ prompt: normalized, targetWidgetId: currentTargetId });
+      setLastAttempt({
+        prompt: normalized,
+        targetWidgetId: currentTargetId,
+        clearDraftOnSuccess,
+      });
       const options =
         props.targetWidget === null ? undefined : { focusedWidgetId: props.targetWidget.id };
       const ok = await props.onSendAssistantMessage(normalized, options);
-      if (ok) {
+      if (ok && clearDraftOnSuccess) {
         setValue("");
       }
     },
@@ -381,12 +392,15 @@ export function SmartPromptBar(props: SmartPromptBarProps) {
         activeError={ctrl.view.activeError}
         canRetry={ctrl.view.canRetry}
         onRetry={() =>
-          ctrl.lastAttempt !== null ? void ctrl.executeSubmit(ctrl.lastAttempt.prompt) : undefined
+          ctrl.lastAttempt !== null
+            ? void ctrl.executeSubmit(ctrl.lastAttempt.prompt, ctrl.lastAttempt.clearDraftOnSuccess)
+            : undefined
         }
         onSelectSuggestion={(text) => {
           ctrl.setValue(text);
           ctrl.inputRef.current?.focus();
         }}
+        onSelectProposal={(promptText) => void ctrl.executeSubmit(promptText, false)}
       />
       <PromptBarDockPill
         isHudMode={props.isHudMode}
@@ -402,7 +416,7 @@ export function SmartPromptBar(props: SmartPromptBarProps) {
         onClearTarget={props.onClearTarget}
         onToggleDrawer={props.onToggleDrawer}
         onDismissHUD={props.onDismissHUD}
-        onSubmitPrompt={() => void ctrl.executeSubmit(ctrl.value)}
+        onSubmitPrompt={() => void ctrl.executeSubmit(ctrl.value, true)}
       />
     </div>
   );

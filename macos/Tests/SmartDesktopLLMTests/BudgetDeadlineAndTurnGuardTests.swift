@@ -1,4 +1,4 @@
-// 验证网关截止时间钳制防双 CLI 击穿、单组件精修最小剩余时间与外层截止收口及代理轮次总预算保护。
+// 验证网关截止时间钳制与单通道零降级、单组件精修最小剩余时间与外层截止收口及代理轮次总预算保护。
 import Foundation
 import SmartDesktopCore
 import SmartDesktopLLM
@@ -55,9 +55,9 @@ private final class ClockSteppingProvider: LLMProvider, @unchecked Sendable {
 @Suite
 @MainActor
 struct BudgetDeadlineAndTurnGuardTests {
-    /// 验证主 CLI 失败后剩余预算不足十五秒时跳过备选 CLI 并抛出包含预算提示的聚合不可用错误。
+    /// 验证固定单通道失败绝不切换备选通道，且调用前剩余预算不足十五秒时直接拦截不调用任何提供者。
     @Test
-    func llmGatewaySkipsFallbackCLIWhenRemainingBudgetDropsBelowFifteenSeconds() async throws {
+    func llmGatewayBlocksFallbackOnFailureAndRejectsCallsBelowFifteenSecondsBudget() async throws {
         let clock = MutableTestClock(initialSeconds: LLMTestConstants.deadlineInitialSeconds)
         let deadlineMs = makeDeadlineMs(clock: clock, budgetSeconds: LLMTestConstants.deadlineFallbackBudgetSeconds)
         let primary = ClockSteppingProvider(id: LLMConstants.providerIdAntigravity) { _, _ in
@@ -70,18 +70,28 @@ struct BudgetDeadlineAndTurnGuardTests {
         let gateway = makeCLIOnlyGateway(primary: primary, fallback: fallback, clock: clock)
         let request = makeTimeoutTestRequest(timeoutSeconds: LLMTestConstants.deadlineOriginalTimeoutSeconds)
 
-        var capturedError: SmartDesktopError?
+        var firstError: SmartDesktopError?
         do {
             _ = try await gateway.complete(request, deadlineMs: deadlineMs)
         } catch let error as SmartDesktopError {
-            capturedError = error
+            firstError = error
         }
 
         #expect(primary.requests().count == 1)
         #expect(fallback.requests().isEmpty)
-        #expect(capturedError?.code == .llmUnavailable)
-        #expect(capturedError?.userMessage.contains(LLMTestConstants.deadlinePrimaryFailureReason) == true)
-        #expect(capturedError?.userMessage.contains(LLMTestConstants.deadlineBudgetExceededNeedle) == true)
+        #expect(firstError?.code == .llmUnavailable)
+        #expect(firstError?.userMessage == LLMTestConstants.deadlinePrimaryFailureReason)
+
+        var budgetError: SmartDesktopError?
+        do {
+            _ = try await gateway.complete(request, deadlineMs: deadlineMs)
+        } catch let error as SmartDesktopError {
+            budgetError = error
+        }
+        #expect(primary.requests().count == 1)
+        #expect(fallback.requests().isEmpty)
+        #expect(budgetError?.code == .llmUnavailable)
+        #expect(budgetError?.userMessage.contains(LLMTestConstants.deadlineBudgetExceededNeedle) == true)
     }
 
     /// 验证截止时间剩余三十秒而原始超时一百二十秒时发往提供者的请求超时被精确钳制为三十秒。
@@ -281,7 +291,7 @@ struct BudgetDeadlineAndTurnGuardTests {
         clock.nowTimestampMs() + Int64((budgetSeconds * CoreConstants.millisecondsPerSecond).rounded())
     }
 
-    /// 构造带可控时钟的 cli_only 双通道隔离测试网关。
+    /// 构造带可控时钟的固定单选隔离测试网关。
     private func makeCLIOnlyGateway(
         primary: any LLMProvider,
         fallback: any LLMProvider,
@@ -291,7 +301,7 @@ struct BudgetDeadlineAndTurnGuardTests {
             throw SmartDesktopError.llmUnavailable(LLMTestConstants.deadlinePrimaryFailureReason)
         }
         return LLMGateway(
-            preferences: AIProviderPreferences(routeMode: .cliOnly, primaryCLI: .antigravity),
+            preferences: AIProviderPreferences(selectedProvider: .antigravity),
             antigravityProvider: primary,
             codexProvider: fallback,
             localProvider: unused,
@@ -300,14 +310,14 @@ struct BudgetDeadlineAndTurnGuardTests {
         )
     }
 
-    /// 构造注入指定可控时钟与单一脚本化主通道的隔离测试网关。
+    /// 构造注入指定可控时钟与单一脚本化固定通道的隔离测试网关。
     private func makeSingleCLIProviderGateway(
         provider: TaskScriptedProvider,
         clock: MutableTestClock
     ) -> LLMGateway {
         let unused = TaskScriptedProvider(id: LLMTestConstants.unusedProviderId, queues: [:])
         return LLMGateway(
-            preferences: AIProviderPreferences(routeMode: .cliOnly, primaryCLI: .antigravity),
+            preferences: AIProviderPreferences(selectedProvider: .antigravity),
             antigravityProvider: provider,
             codexProvider: unused,
             localProvider: unused,

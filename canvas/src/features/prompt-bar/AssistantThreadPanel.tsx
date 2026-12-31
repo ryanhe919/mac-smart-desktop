@@ -9,6 +9,7 @@ import type {
   LockedConfirmationResolution,
 } from "@store/assistantState";
 import { type RefObject, useEffect, useRef } from "react";
+import { AssistantMarkdown } from "./AssistantMarkdown";
 import { AssistantProposalChips } from "./AssistantProposalChips";
 import { AssistantToolChips } from "./AssistantToolChips";
 import { ASSISTANT_THREAD_CONSTANTS, PROMPT_BAR_CONSTANTS } from "./constants";
@@ -262,7 +263,7 @@ function AssistantMessageBubble(props: AssistantMessageBubbleProps) {
       {message.toolCalls !== undefined && message.toolCalls.length > 0 ? (
         <AssistantToolChips steps={message.toolCalls} />
       ) : null}
-      <p className="sd-assistant-msg-body">{message.content}</p>
+      <AssistantMarkdown content={message.content} />
       {message.suggestions !== undefined && message.suggestions.length > 0 ? (
         <AssistantProposalChips
           suggestions={message.suggestions}

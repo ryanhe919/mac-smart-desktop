@@ -173,9 +173,9 @@ struct WallpaperImageGenProvidersTests {
         await assertThrowsUnavailable { _ = try await noImg.generateImage(makeSampleWallpaperImageRequest()) }
     }
 
-    /// 验证 hybrid 下 agy 503 空路径自动故障切换至 codex 与 gemini 并写入 DiagnosticsRecorder 路由日志。
+    /// 验证固定单通道下 agy 503 空路径直接报错不切换并记录无降级诊断，切至 codex 与 gemini 独立成功。
     @Test
-    func gatewayHybridFailsOverFromAgy503ToCodexAndGeminiWithDiagnostics() async throws {
+    func gatewayFixedProvidersRecordNoFallbackDiagnosticsOnAgy503AndManualSwitch() async throws {
         let agy503 = AntigravityCLIProvider(
             processRunner: MultimodalProcessRunner { _, _ in
                 ProcessOutput(exitCode: 0, stdout: LLMTestConstants.wallpaperAgy503EmptyPathStdout, stderr: "")
@@ -184,10 +184,7 @@ struct WallpaperImageGenProvidersTests {
         )
         let codex = try ScriptedImageAndLLMProvider(
             id: LLMConstants.providerIdCodex,
-            imageQueue: [
-                .success(makeSampleImageResponse(providerId: LLMConstants.providerIdCodex)),
-                .failure(.llmUnavailable("codex down")),
-            ]
+            imageQueue: [.success(makeSampleImageResponse(providerId: LLMConstants.providerIdCodex))]
         )
         let gemini = try ScriptedImageAndLLMProvider(
             id: LLMConstants.providerIdGemini,
@@ -195,27 +192,33 @@ struct WallpaperImageGenProvidersTests {
         )
         let recorder = DiagnosticsRecorder()
         let gateway = makeWallpaperGateway(
-            routeMode: .hybrid,
+            selectedProvider: .antigravity,
             agy: agy503,
             codex: codex,
             gemini: gemini,
             recorder: recorder
         )
 
+        await assertThrowsUnavailable { _ = try await gateway.generateImage(makeSampleWallpaperImageRequest()) }
+        #expect(codex.imageRequests().isEmpty && gemini.imageRequests().isEmpty)
+
+        await gateway.updatePreferences(AIProviderPreferences(selectedProvider: .codex))
         #expect(try await gateway.generateImage(makeSampleWallpaperImageRequest()).providerId == LLMConstants
             .providerIdCodex)
+        await gateway.updatePreferences(AIProviderPreferences(selectedProvider: .gemini))
         #expect(try await gateway.generateImage(makeSampleWallpaperImageRequest()).providerId == LLMConstants
             .providerIdGemini)
+
         let routes = recorder.snapshot().llmRoutes
-        #expect(routes.allSatisfy { $0.taskKind == LLMTestConstants.wallpaperExpectedRouteTaskKind })
+        #expect(routes.allSatisfy { $0.taskKind == LLMTestConstants.wallpaperExpectedRouteTaskKind && !$0.usedFallback })
         #expect(routes.contains { $0.providerId == LLMConstants.providerIdAntigravity && !$0.succeeded })
-        #expect(routes.contains { $0.providerId == LLMConstants.providerIdCodex && $0.succeeded && $0.usedFallback })
-        #expect(routes.contains { $0.providerId == LLMConstants.providerIdGemini && $0.succeeded && $0.usedFallback })
+        #expect(routes.contains { $0.providerId == LLMConstants.providerIdCodex && $0.succeeded })
+        #expect(routes.contains { $0.providerId == LLMConstants.providerIdGemini && $0.succeeded })
     }
 
-    /// 验证 cliOnly、cloudOnly 与 localOnly 三种生图路由模式的候选边界及离线零外联承诺。
+    /// 验证 antigravity、codex、gemini 与 local 四种固定生图通道的严格单通道隔离与本地零外联承诺。
     @Test
-    func gatewayEnforcesCLIOnlyCloudOnlyAndLocalOnlyImageRoutes() async throws {
+    func gatewayEnforcesStrictSingleProviderImageRoutesAndBlocksLocalImageGen() async throws {
         let agyFail = ScriptedImageAndLLMProvider(
             id: LLMConstants.providerIdAntigravity,
             imageQueue: [.failure(.llmUnavailable("agy busy"))]
@@ -229,19 +232,24 @@ struct WallpaperImageGenProvidersTests {
             imageQueue: [.success(makeSampleImageResponse(providerId: LLMConstants.providerIdGemini))]
         )
 
-        let cliOnly = makeWallpaperGateway(routeMode: .cliOnly, agy: agyFail, codex: codexOK, gemini: geminiOK)
-        #expect(try await cliOnly.generateImage(makeSampleWallpaperImageRequest()).providerId == LLMConstants
+        let agyOnly = makeWallpaperGateway(selectedProvider: .antigravity, agy: agyFail, codex: codexOK, gemini: geminiOK)
+        await assertThrowsUnavailable { _ = try await agyOnly.generateImage(makeSampleWallpaperImageRequest()) }
+        #expect(codexOK.imageRequests().isEmpty && geminiOK.imageRequests().isEmpty)
+
+        let codexOnly = makeWallpaperGateway(selectedProvider: .codex, agy: agyFail, codex: codexOK, gemini: geminiOK)
+        #expect(try await codexOnly.generateImage(makeSampleWallpaperImageRequest()).providerId == LLMConstants
             .providerIdCodex)
         #expect(geminiOK.imageRequests().isEmpty)
 
-        let cloudOnly = makeWallpaperGateway(routeMode: .cloudOnly, agy: agyFail, codex: codexOK, gemini: geminiOK)
-        #expect(try await cloudOnly.generateImage(makeSampleWallpaperImageRequest()).providerId == LLMConstants
+        let geminiOnly = makeWallpaperGateway(selectedProvider: .gemini, agy: agyFail, codex: codexOK, gemini: geminiOK)
+        #expect(try await geminiOnly.generateImage(makeSampleWallpaperImageRequest()).providerId == LLMConstants
             .providerIdGemini)
 
         let agyZero = ScriptedImageAndLLMProvider(id: LLMConstants.providerIdAntigravity)
         let codexZero = ScriptedImageAndLLMProvider(id: LLMConstants.providerIdCodex)
         let geminiZero = ScriptedImageAndLLMProvider(id: LLMConstants.providerIdGemini)
-        let localOnly = makeWallpaperGateway(routeMode: .localOnly, agy: agyZero, codex: codexZero, gemini: geminiZero)
+        let localOnly = makeWallpaperGateway(selectedProvider: .local, agy: agyZero, codex: codexZero, gemini: geminiZero)
+        #expect(await localOnly.orderedImageProviders().isEmpty)
         await assertThrowsUnavailable { _ = try await localOnly.generateImage(makeSampleWallpaperImageRequest()) }
         #expect(agyZero.imageRequests().isEmpty && codexZero.imageRequests().isEmpty && geminiZero.imageRequests()
             .isEmpty)

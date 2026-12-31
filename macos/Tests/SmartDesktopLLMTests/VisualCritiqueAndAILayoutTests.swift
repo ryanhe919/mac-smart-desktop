@@ -70,7 +70,7 @@ struct VisualCritiqueAndAILayoutTests {
         }
         let plainLocal = LocalLLMProvider(protocolKind: .ollama, transport: rejectTransport)
         let localGateway = LLMGateway(
-            preferences: AIProviderPreferences(routeMode: .localOnly),
+            preferences: AIProviderPreferences(selectedProvider: .local),
             antigravityProvider: plainLocal,
             codexProvider: plainLocal,
             localProvider: plainLocal,
@@ -395,7 +395,7 @@ struct VisualCritiqueAndAILayoutTests {
     private func makeCLIOnlyGateway(primary: TaskScriptedProvider) -> LLMGateway {
         let unused = TaskScriptedProvider(id: LLMTestConstants.unusedProviderId, queues: [:])
         return LLMGateway(
-            preferences: AIProviderPreferences(routeMode: .cliOnly, primaryCLI: .antigravity),
+            preferences: AIProviderPreferences(selectedProvider: .antigravity),
             antigravityProvider: primary,
             codexProvider: unused,
             localProvider: unused,

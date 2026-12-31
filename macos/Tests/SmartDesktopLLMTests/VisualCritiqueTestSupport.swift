@@ -311,7 +311,7 @@ final class InspectingVisualVerifier: VisualVerifying, @unchecked Sendable {
 func makeSingleCLIProviderGateway(_ provider: TaskScriptedProvider) -> LLMGateway {
     let unused = TaskScriptedProvider(id: LLMTestConstants.unusedProviderId, queues: [:])
     return LLMGateway(
-        preferences: AIProviderPreferences(routeMode: .cliOnly, primaryCLI: .antigravity),
+        preferences: AIProviderPreferences(selectedProvider: .antigravity),
         antigravityProvider: provider,
         codexProvider: unused,
         localProvider: unused,

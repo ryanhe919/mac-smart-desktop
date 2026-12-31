@@ -33,7 +33,8 @@ extension AgentToolExecutor {
                 call: call,
                 prompt: prompt,
                 preferredGrid: preferredGrid,
-                context: &context
+                context: &context,
+                onProgress: onProgress
             )
         default:
             makeFailedOutput(
@@ -171,7 +172,8 @@ extension AgentToolExecutor {
         )
         guard let verified = await generateVerifiedDraftOrFail(
             context: genContext,
-            deadlineMs: draftDeadlineMs
+            deadlineMs: draftDeadlineMs,
+            onProgress: onProgress
         ) else {
             let summary = existing == nil
                 ? "生成新组件未通过结构校验或沙箱安全审计"
@@ -215,7 +217,8 @@ extension AgentToolExecutor {
         call: AgentPlannedToolCall,
         prompt: String,
         preferredGrid: GridRect?,
-        context: inout AgentTurnExecutionContext
+        context: inout AgentTurnExecutionContext,
+        onProgress: (@Sendable (String) async -> Void)?
     ) async -> AgentToolExecutionOutput {
         guard let rustService = rustPluginGenerationService else {
             return makeFailedOutput(
@@ -230,27 +233,11 @@ extension AgentToolExecutor {
                 prompt: prompt,
                 requestId: context.turnId,
                 preferredGrid: preferredGrid,
-                onStatus: nil
+                deadlineMs: context.turnDeadlineMs,
+                onStatus: nil,
+                onProgress: onProgress
             )
-            let stateText = result.autoApproved
-                ? "已自动批准并启动运行"
-                : "处于待批准状态，请在桌面卡片审查源码后点击「批准并运行」"
-            let summaryText = "已编译 Rust 插件「\(result.plugin.name)」并创建小组件「\(result.widget.title)」（\(stateText)）"
-            let rect = result.widget.grid
-            let obs = "[\(call.callId) design_rust_plugin_widget OK] pluginId=\(result.plugin.id) "
-                + "widgetId=\(result.widget.id) status=\(result.plugin.status.rawValue) "
-                + "grid=(\(rect.x),\(rect.y),\(rect.w),\(rect.h))"
-            return AgentToolExecutionOutput(
-                summary: makeSummary(
-                    callId: call.callId,
-                    tool: call.tool,
-                    status: .completed,
-                    summary: summaryText,
-                    affectedWidgetIds: [result.widget.id]
-                ),
-                observationForModel: obs,
-                mutatedSnapshot: result.snapshot
-            )
+            return makeRustPluginCompletedOutput(call: call, result: result)
         } catch let error as SmartDesktopError {
             return makeFailedOutput(
                 call: call,
@@ -266,6 +253,32 @@ extension AgentToolExecutor {
         }
     }
 
+    /// 组装 Rust 插件编译注册与小组件落位完成后的工具摘要与模型观测输出。
+    private func makeRustPluginCompletedOutput(
+        call: AgentPlannedToolCall,
+        result: RustPluginGenerationResult
+    ) -> AgentToolExecutionOutput {
+        let stateText = result.autoApproved
+            ? "已自动批准并启动运行"
+            : "处于待批准状态，请在桌面卡片审查源码后点击「批准并运行」"
+        let summaryText = "已编译 Rust 插件「\(result.plugin.name)」并创建小组件「\(result.widget.title)」（\(stateText)）"
+        let rect = result.widget.grid
+        let obs = "[\(call.callId) design_rust_plugin_widget OK] pluginId=\(result.plugin.id) "
+            + "widgetId=\(result.widget.id) status=\(result.plugin.status.rawValue) "
+            + "grid=(\(rect.x),\(rect.y),\(rect.w),\(rect.h))"
+        return AgentToolExecutionOutput(
+            summary: makeSummary(
+                callId: call.callId,
+                tool: call.tool,
+                status: .completed,
+                summary: summaryText,
+                affectedWidgetIds: [result.widget.id]
+            ),
+            observationForModel: obs,
+            mutatedSnapshot: result.snapshot
+        )
+    }
+
     /// 计算设计初稿在组件预留预算与可选轮次截止时间之间取较早者的网关截止时间戳。
     private func resolveDesignDraftDeadlineMs(startedAtMs: Int64, turnDeadlineMs: Int64?) async -> Int64? {
         let reserveSeconds = visualVerifier != nil ? LLMConstants.widgetDraftReserveForCritiqueSeconds : 0
@@ -279,10 +292,11 @@ extension AgentToolExecutor {
         return await gateway.resolvedDeadlineMs(from: localDeadlineMs, localClock: clock)
     }
 
-    /// 调用大模型网关执行带沙箱安全审计、可选截止时间约束与自修正重试的专职生成草稿管线。
+    /// 调用大模型网关执行带沙箱安全审计、可选截止时间约束与进度回调的自修正生成草稿管线。
     func generateVerifiedDraftOrFail(
         context: WidgetPromptContext,
-        deadlineMs: Int64? = nil
+        deadlineMs: Int64? = nil,
+        onProgress: (@Sendable (String) async -> Void)? = nil
     ) async -> VerifiedWidgetDraft? {
         do {
             return try await gateway.generateVerifiedDraft(
@@ -290,7 +304,8 @@ extension AgentToolExecutor {
                 promptBuilder: promptBuilder,
                 auditor: auditor,
                 auditedAtProvider: { [clock] in clock.nowTimestampMs() },
-                deadlineMs: deadlineMs
+                deadlineMs: deadlineMs,
+                onProgress: onProgress
             )
         } catch {
             logger.warning("Agent design delegation failed: \(error.localizedDescription, privacy: .public)")

@@ -249,10 +249,9 @@ final class WallpaperAttemptCounter: @unchecked Sendable {
     }
 }
 
-/// 使用指定路由模式与四通道提供者构造隔离生图网关。
+/// 使用指定固定单选通道与四通道提供者构造隔离生图网关。
 func makeWallpaperGateway(
-    routeMode: LLMRouteMode,
-    primaryCLI: CLIProviderKind = .antigravity,
+    selectedProvider: AIProviderChoice = .antigravity,
     agy: any LLMProvider,
     codex: any LLMProvider,
     local: any LLMProvider = ScriptedImageAndLLMProvider(id: LLMConstants.providerIdLocal),
@@ -260,7 +259,7 @@ func makeWallpaperGateway(
     recorder: DiagnosticsRecorder? = nil
 ) -> LLMGateway {
     LLMGateway(
-        preferences: AIProviderPreferences(routeMode: routeMode, primaryCLI: primaryCLI),
+        preferences: AIProviderPreferences(selectedProvider: selectedProvider),
         antigravityProvider: agy,
         codexProvider: codex,
         localProvider: local,

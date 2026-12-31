@@ -1,76 +1,98 @@
-// 扩展 LLMGateway 实现四路由模式下的三通道壁纸生图调度、故障切换与路由诊断记录。
+// 扩展 LLMGateway 实现固定单选通道下的桌面壁纸生图调度、预算钳制与路由诊断记录。
 import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 为 LLMGateway 扩展支持离线零出境保护与自动故障切换的桌面壁纸生图路由能力。
+/// 为 LLMGateway 扩展按固定单选 AI 通道执行桌面壁纸生图与预算约束的能力。
 extension LLMGateway {
-    /// 按当前路由模式与首选订阅 CLI 返回有序的支持生图候选提供者降级链。
+    /// 按当前固定单选 AI 通道返回唯一支持生图的单元素列表，本地通道不支持生图时返回空列表。
     public func orderedImageProviders() -> [any ImageGeneratingProvider] {
-        let cliPair: [any LLMProvider] = preferences.primaryCLI == .antigravity
-            ? [providers.antigravity, providers.codex]
-            : [providers.codex, providers.antigravity]
-        let rawCandidates: [any LLMProvider] = switch preferences.routeMode {
-        case .hybrid:
-            cliPair + [providers.gemini]
-        case .cliOnly:
-            cliPair
-        case .cloudOnly:
-            [providers.gemini]
-        case .localOnly:
-            []
+        let candidate: (any LLMProvider)? = switch preferences.selectedProvider {
+        case .antigravity:
+            providers.antigravity
+        case .codex:
+            providers.codex
+        case .gemini:
+            providers.gemini
+        case .local:
+            nil
         }
-        return rawCandidates.compactMap { $0 as? any ImageGeneratingProvider }
+        guard let imageProvider = candidate as? any ImageGeneratingProvider else {
+            return []
+        }
+        return [imageProvider]
     }
 
-    /// 按生图降级链依次尝试生成壁纸，命中通道不可用、坏图输出或意外异常时自动切换至下一通道并记录路由诊断。
-    public func generateImage(_ request: LLMImageGenerationRequest) async throws -> LLMImageGenerationResponse {
-        let candidates = orderedImageProviders()
-        var failureReasons: [String] = []
-        for (index, provider) in candidates.enumerated() {
-            let startMs = clock.nowTimestampMs()
-            do {
-                let response = try await provider.generateImage(request)
-                recordImageRouteSuccess(response: response, startMs: startMs, usedFallback: index > 0)
-                return response
-            } catch let error as SmartDesktopError {
-                recordImageRouteFailure(
-                    provider: provider,
-                    errorCode: error.code.rawValue,
-                    startMs: startMs,
-                    usedFallback: index > 0
-                )
-                if error.code == .llmUnavailable || error.code == .llmInvalidOutput {
-                    appendProviderFailure(provider: provider, reason: error.userMessage, into: &failureReasons)
-                    continue
-                }
-                throw error
-            } catch {
-                recordImageRouteFailure(
-                    provider: provider,
-                    errorCode: BridgeErrorCode.llmUnavailable.rawValue,
-                    startMs: startMs,
-                    usedFallback: index > 0
-                )
-                appendProviderFailure(provider: provider, reason: error.localizedDescription, into: &failureReasons)
-                continue
-            }
+    /// 仅调用当前固定选中的唯一生图通道生成壁纸，支持截止时间钳制超时，不支持或失败时直接报错不降级。
+    public func generateImage(
+        _ request: LLMImageGenerationRequest,
+        deadlineMs: Int64? = nil
+    ) async throws -> LLMImageGenerationResponse {
+        guard let provider = orderedImageProviders().first else {
+            throw SmartDesktopError.llmUnavailable(
+                "No image generation provider available for selected provider '\(preferences.selectedProvider.rawValue)'"
+            )
         }
-        let summary = failureReasons.isEmpty
-            ? "No image generation providers available for route mode '\(preferences.routeMode.rawValue)'"
-            : failureReasons.joined(separator: "; ")
-        throw SmartDesktopError.llmUnavailable(summary)
+        guard let boundedRequest = clampedImageRequest(request, deadlineMs: deadlineMs) else {
+            let minSec = Int(LLMConstants.minProviderFallbackRemainingSeconds)
+            throw SmartDesktopError.llmUnavailable("Remaining time budget below \(minSec)s")
+        }
+        let startMs = clock.nowTimestampMs()
+        do {
+            let response = try await provider.generateImage(boundedRequest)
+            recordImageRouteSuccess(response: response, startMs: startMs, usedFallback: false)
+            return response
+        } catch let error as SmartDesktopError {
+            recordImageRouteFailure(
+                provider: provider,
+                errorCode: error.code.rawValue,
+                startMs: startMs,
+                usedFallback: false
+            )
+            logImageProviderFailure(provider: provider, reason: error.userMessage)
+            throw error
+        } catch {
+            recordImageRouteFailure(
+                provider: provider,
+                errorCode: BridgeErrorCode.llmUnavailable.rawValue,
+                startMs: startMs,
+                usedFallback: false
+            )
+            logImageProviderFailure(provider: provider, reason: error.localizedDescription)
+            throw SmartDesktopError.llmUnavailable("\(provider.displayName): \(error.localizedDescription)")
+        }
     }
 
-    /// 输出单通道生图降级警告日志并将原因追加至汇总列表。
-    private func appendProviderFailure(
-        provider: any ImageGeneratingProvider,
-        reason: String,
-        into failureReasons: inout [String]
-    ) {
+    /// 按可选截止时间戳钳制单次生图超时秒数，剩余预算低于下限时返回空值。
+    private func clampedImageRequest(
+        _ request: LLMImageGenerationRequest,
+        deadlineMs: Int64?
+    ) -> LLMImageGenerationRequest? {
+        guard let deadlineMs else {
+            return request
+        }
+        let remaining = remainingSeconds(until: deadlineMs)
+        guard remaining >= LLMConstants.minProviderFallbackRemainingSeconds else {
+            return nil
+        }
+        let clampedTimeout = min(request.timeoutSeconds, remaining)
+        guard clampedTimeout < request.timeoutSeconds else {
+            return request
+        }
+        return LLMImageGenerationRequest(
+            prompt: request.prompt,
+            aspectRatio: request.aspectRatio,
+            appearance: request.appearance,
+            accentColor: request.accentColor,
+            timeoutSeconds: clampedTimeout,
+            preferredModel: request.preferredModel
+        )
+    }
+
+    /// 输出固定生图通道调用失败的结构化告警日志。
+    private func logImageProviderFailure(provider: any ImageGeneratingProvider, reason: String) {
         let pid = provider.id
         logger.warning("Image provider '\(pid, privacy: .public)' failed: \(reason, privacy: .public)")
-        failureReasons.append("\(provider.displayName): \(reason)")
     }
 
     /// 向可选诊断记录器写入单次成功的壁纸生图路由命中与耗时日志。
@@ -93,7 +115,7 @@ extension LLMGateway {
         )
     }
 
-    /// 向可选诊断记录器写入单次失败或触发降级的壁纸生图路由错误日志。
+    /// 向可选诊断记录器写入单次失败的壁纸生图路由错误日志。
     private func recordImageRouteFailure(
         provider: any ImageGeneratingProvider,
         errorCode: String,

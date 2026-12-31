@@ -159,7 +159,7 @@ public enum AppConstants {
     public static let onboardingStepWorkspaceTitle: String = "选择工作区与默认编辑器" // 向导第一步标题
     public static let onboardingStepWorkspaceSubtitle: String = "仅在您显式授权的目录内只读感知 Git 分支与活跃项目。" // 第一步副标题
     public static let onboardingStepAITitle: String = "确认本机 AI 通道" // 向导第二步标题
-    public static let onboardingStepAISubtitle: String = "零 API 费优先复用本机订阅 CLI 或本地 Ollama，离线自动降级规则引擎。" // 第二步副标题
+    public static let onboardingStepAISubtitle: String = "按需固定单选本机订阅 CLI、本地离线模型或云端 Gemini API，随时可在设置中切换。" // 第二步副标题
     public static let onboardingStepPrivacyTitle: String = "权限与隐私边界说明" // 向导第三步标题
     public static let onboardingStepPrivacySubtitle: String = "所有感知默认仅在本地运行，银行与登录隐私域名严格屏蔽且绝不上传。" // 第三步副标题
     public static let onboardingBackButton: String = "上一步" // 向导返回上一步按钮标题
@@ -289,7 +289,7 @@ public enum SettingsText {
     public static let tabTitles = (sensing: "本地感知", permissions: "系统权限", appearance: "外观与状态") // 新增三分页名
     public static let tabSubtitles = (
         general: "工作区目录、默认编辑器与全局快捷键", sensing: "控制本地只读信号采集与可选自动化联动",
-        permissions: "提前完成授权，避免运行中反复弹出系统确认框", ai: "配置路由策略、订阅 CLI、本地模型与云端密钥",
+        permissions: "提前完成授权，避免运行中反复弹出系统确认框", ai: "固定单选 AI 通道，配置订阅 CLI、本地模型与云端密钥",
         appearance: "实时预览 Liquid Glass 效果与系统主题壁纸状态", diagnostics: "采集器在线率、Bridge 通信、LLM 调用与审校日志"
     ) // 六大分页顶栏一句话副标题
     public static let tabSymbols = (
@@ -320,15 +320,16 @@ public enum SettingsText {
         itermT: "iTerm2", itermS: "读取终端工作目录并支持项目一键切入会话",
         chromeT: "Chrome", chromeS: "聚合本地开发预览标签页与快捷打开端口"
     ) // 本地感知六项开关标题与副标题文案
-    public static let aiRoutes = (
-        section: "智能路由模式", hybridT: "混合智能", hybridD: "优先零费订阅 CLI 与本地模型，云端按需兜底",
-        cliT: "仅订阅 CLI", cliD: "仅调用本机 Antigravity / Codex 订阅代理",
-        localT: "仅本地模型", localD: "100% 离线调用本机 Ollama 或兼容服务",
-        cloudT: "仅云端 API", cloudD: "直接调用 Keychain 托管的 Google AI Studio"
-    ) // AI 路由模式 2x2 交互卡片标题与策略说明
+    public static let aiProviders = (
+        section: "固定 AI 通道",
+        agyT: "Antigravity CLI", agyD: "固定使用本机 agy 订阅代理，零 API 费",
+        codexT: "Codex CLI", codexD: "固定使用本机 codex 订阅代理，零 API 费",
+        localT: "本地离线模型", localD: "固定调用本机 Ollama 或 OpenAI 兼容服务",
+        geminiT: "云端 Gemini API", geminiD: "固定调用钥匙串托管的 Google AI Studio"
+    ) // 固定 AI 通道 2x2 单选卡片标题与说明文案
     public static let aiCopy = (
         cliSec: "订阅 CLI", localSec: "本地离线模型", cloudSec: "云端 API（macOS 钥匙串）",
-        primaryCLI: "首选 CLI", redetect: "重新探测", advCLI: "高级自定义路径与模型",
+        redetect: "重新探测", advCLI: "高级自定义路径与模型",
         customPath: "自定义绝对路径（留空自动探测）", customModel: "模型覆写（留空使用 CLI 默认）",
         proto: "接口协议", ollama: "Ollama", openAI: "OpenAI 兼容", endpoint: "服务地址", model: "模型名称",
         fetch: "拉取模型", fetching: "拉取中…", keyT: "Google AI Studio API Key",
