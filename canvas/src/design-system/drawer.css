@@ -93,16 +93,20 @@
   justify-content: center;
   gap: 4px;
   height: 26px;
-  padding: 0 8px;
-  border-radius: 8px;
-  border: 0.5px solid transparent;
+  padding: 0 9px;
+  border-radius: var(--sd-radius-pill);
+  border: 0.75px solid transparent;
   font-size: 11.5px;
   line-height: 15px;
   font-weight: 500;
   cursor: pointer;
   text-shadow: none;
-  transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out,
-    transform 80ms ease-out;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  transition:
+    background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out,
+    filter 120ms ease-out, transform 80ms ease-out;
 }
 
 .sd-drawer-btn:disabled {
@@ -127,14 +131,29 @@
 
 .sd-drawer-btn--lock {
   flex: 1.25;
-  background: color-mix(in srgb, var(--sd-accent) 16%, transparent);
-  border-color: color-mix(in srgb, var(--sd-accent) 34%, transparent);
-  color: var(--sd-text-primary);
+  background: linear-gradient(180deg, rgba(0, 102, 222, 0.92) 0%, #0066de 100%);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+[data-appearance="light"] .sd-drawer-btn--lock {
+  background: linear-gradient(180deg, rgba(0, 100, 217, 0.92) 0%, #0064d9 100%);
+  color: #ffffff;
 }
 
 .sd-drawer-btn--lock:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--sd-accent) 24%, transparent);
-  border-color: color-mix(in srgb, var(--sd-accent) 48%, transparent);
+  filter: brightness(1.06);
+}
+
+[data-reduced-transparency="true"] .sd-drawer-btn--lock {
+  background: #0066de;
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-drawer-btn--lock {
+  background: #0052b4;
 }
 
 .sd-drawer-btn--delete {

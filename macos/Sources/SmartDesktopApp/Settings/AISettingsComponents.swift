@@ -3,7 +3,7 @@ import SmartDesktopCore
 import SmartDesktopLLM
 import SwiftUI
 
-/// 渲染 2x2 固定 AI 通道单选网格中的单枚交互式通道选择卡片。
+/// 渲染 2x2 固定 AI 通道单选网格中的单枚 OhMyMac GlassSurfaceCard 风格选择卡片。
 struct AIProviderChoiceCard: View {
     let choice: AIProviderChoice
     let title: String
@@ -17,27 +17,32 @@ struct AIProviderChoiceCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
-    /// 排布 22pt 方标、通道名称、右上角选中对勾徽标与两行通道说明。
+    /// 排布 22pt 方标、通道名称、右上角强调蓝选中对勾徽标与两行说明。
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.section.cardRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.glassSurfaceCardRadius, style: .continuous)
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
                 cardHeader
                 Text(description)
                     .font(.system(size: SettingsMetrics.font.mono))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SettingsTheme.detail)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(12)
+            .padding(13)
             .frame(maxWidth: .infinity, minHeight: SettingsMetrics.grid.routeH, alignment: .topLeading)
             .background(backgroundFill, in: shape)
             .overlay(
                 shape.strokeBorder(
                     borderColor,
-                    lineWidth: isSelected ? SettingsMetrics.grid.stroke : SettingsMetrics.divider.thickness
+                    lineWidth: isSelected ? SettingsMetrics.grid.stroke : SettingsMetrics.groupRimWidth
                 )
+            )
+            .shadow(
+                color: reducedTransparency ? .clear : Color.black.opacity(colorScheme == .dark ? 0.16 : 0.045),
+                radius: isSelected ? 8 : 4,
+                y: 2
             )
             .contentShape(shape)
         }
@@ -54,13 +59,13 @@ struct AIProviderChoiceCard: View {
             SettingsIconBadge(symbol: symbol, gradient: gradient, size: .sidebar)
             Text(title)
                 .font(.system(size: SettingsMetrics.font.body, weight: .semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(SettingsTheme.ink)
                 .lineLimit(1)
             Spacer(minLength: 4)
             if isSelected {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: SettingsMetrics.grid.check))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(SettingsTheme.accentBlue)
             }
         }
     }
@@ -68,29 +73,27 @@ struct AIProviderChoiceCard: View {
     /// 计算选中态、降透态与常态下通道卡片的填充底色。
     private var backgroundFill: Color {
         if isSelected {
-            let opacity = reducedTransparency ? 0.20 : (colorScheme == .dark ? 0.14 : 0.08)
-            return Color.accentColor.opacity(opacity)
+            return reducedTransparency
+                ? SettingsTheme.selection
+                : SettingsTheme.selection.opacity(colorScheme == .dark ? 0.55 : 0.72)
         }
         if reducedTransparency {
-            return Color(rgbHex: colorScheme == .dark ? SettingsColors.surfaceD.card : SettingsColors.surfaceL.card)
+            return SettingsTheme.paper
         }
-        return colorScheme == .dark ? Color.white.opacity(0.055) : Color.white.opacity(0.84)
+        return colorScheme == .dark
+            ? Color.white.opacity(isHovered ? 0.08 : 0.055)
+            : Color.white.opacity(isHovered ? 0.88 : 0.72)
     }
 
-    /// 计算选中强调描边、悬停提亮描边与常态描边颜色。
+    /// 计算选中强调蓝描边、悬停提亮描边与常态冷灰描边颜色。
     private var borderColor: Color {
         if isSelected {
-            return .accentColor
+            return SettingsTheme.accentBlue
         }
         if isHovered {
-            return colorScheme == .dark
-                ? Color.white.opacity(0.24)
-                : Color(rgbHex: SettingsColors.slateInk, opacity: 0.20)
+            return SettingsTheme.accentBlue.opacity(0.35)
         }
-        let alpha = reducedTransparency ? 0.16 : (colorScheme == .dark ? 0.10 : 0.08)
-        return colorScheme == .dark
-            ? Color.white.opacity(alpha)
-            : Color(rgbHex: SettingsColors.slateInk, opacity: alpha)
+        return SettingsTheme.edge
     }
 }
 
@@ -103,7 +106,8 @@ struct CLIDetectionStatusRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(name)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: SettingsMetrics.font.sub, weight: .medium))
+                .foregroundStyle(SettingsTheme.ink)
             StatusPillBadge(
                 text: detectedPath == nil ? SettingsText.aiCopy.cliMiss : SettingsText.aiCopy.cliFound,
                 tone: detectedPath == nil ? .neutral : .granted
@@ -112,7 +116,7 @@ struct CLIDetectionStatusRow: View {
             if let detectedPath {
                 Text(detectedPath)
                     .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SettingsTheme.detail)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -131,7 +135,7 @@ struct CLIAdvancedFieldsBlock: View {
         VStack(alignment: .leading, spacing: AppConstants.settingsAISmallSpacing) {
             Text(name)
                 .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsTheme.detail)
             TextField(SettingsText.aiCopy.customPath, text: $pathText)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
@@ -152,8 +156,8 @@ struct AILabeledTextField: View {
     var body: some View {
         HStack(spacing: AppConstants.settingsRowSpacing) {
             Text(label)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .font(.system(size: SettingsMetrics.font.sub))
+                .foregroundStyle(SettingsTheme.detail)
                 .frame(width: SettingsMetrics.ctrl.fieldW, alignment: .leading)
             TextField(placeholder, text: $text)
                 .textFieldStyle(.roundedBorder)
@@ -183,12 +187,10 @@ struct LocalModelCapsulePicker: View {
 
     /// 渲染单个高度 24pt 的等宽模型名称点选胶囊。
     private func modelCapsule(_ model: String, isSelected: Bool) -> some View {
-        let bg = isSelected
-            ? Color.accentColor.opacity(reducedTransparency ? 0.24 : (colorScheme == .dark ? 0.22 : 0.14))
-            : (colorScheme == .dark ? Color.white.opacity(0.06) : Color(rgbHex: SettingsColors.slateInk, opacity: 0.05))
-        let border = isSelected
-            ? Color.accentColor.opacity(0.75)
-            : (colorScheme == .dark ? Color.white.opacity(0.14) : Color(rgbHex: SettingsColors.slateInk, opacity: 0.12))
+        let bg: Color = isSelected
+            ? (reducedTransparency ? SettingsTheme.selection : SettingsTheme.selection.opacity(colorScheme == .dark ? 0.65 : 0.85))
+            : (reducedTransparency ? SettingsTheme.field : SettingsTheme.soft)
+        let border = isSelected ? SettingsTheme.accentBlue.opacity(0.75) : SettingsTheme.edge
         return Button {
             onSelect(model)
         } label: {
@@ -200,18 +202,18 @@ struct LocalModelCapsulePicker: View {
                 Text(model)
                     .font(
                         .system(
-                            size: SettingsMetrics.font.sub,
+                            size: SettingsMetrics.font.mono,
                             weight: isSelected ? .semibold : .regular,
                             design: .monospaced
                         )
                     )
                     .lineLimit(1)
             }
-            .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+            .foregroundStyle(isSelected ? SettingsTheme.accentBlue : SettingsTheme.ink)
             .padding(.horizontal, 10)
             .frame(height: SettingsMetrics.btn.compactH)
             .background(bg, in: Capsule())
-            .overlay(Capsule().strokeBorder(border, lineWidth: isSelected ? 1 : 0.5))
+            .overlay(Capsule().strokeBorder(border, lineWidth: isSelected ? 1 : 0.75))
         }
         .buttonStyle(.plain)
     }
@@ -238,12 +240,13 @@ struct AIProviderHealthRow: View {
         HStack(alignment: .firstTextBaseline, spacing: AppConstants.settingsRowSpacing) {
             statusIndicatorDot
             Text(health.displayName)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: SettingsMetrics.font.sub, weight: .medium))
+                .foregroundStyle(SettingsTheme.ink)
             Spacer(minLength: 8)
             Text(health.detail)
                 .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsTheme.detail)
                 .multilineTextAlignment(.trailing)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -256,7 +259,8 @@ struct AIProviderHealthRow: View {
             HStack(spacing: AppConstants.settingsRowSpacing) {
                 statusIndicatorDot
                 Text(health.displayName)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: SettingsMetrics.font.sub, weight: .medium))
+                    .foregroundStyle(SettingsTheme.ink)
                 Spacer(minLength: 8)
                 if let actionTitle, let onAction {
                     actionButton(title: actionTitle, action: onAction)
@@ -265,7 +269,7 @@ struct AIProviderHealthRow: View {
             Text(health.detail)
                 .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsTheme.detail)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 .padding(.leading, AppConstants.settingsAIHealthDotSize + AppConstants.settingsRowSpacing)
@@ -293,15 +297,15 @@ struct AIProviderHealthRow: View {
             .frame(width: AppConstants.settingsAIHealthDotSize, height: AppConstants.settingsAIHealthDotSize)
     }
 
-    /// 将通道健康状态枚举映射为绿色就绪、橙色待配或灰色不可用颜色。
+    /// 将通道健康状态枚举映射为翡翠绿就绪、琥珀金待配或中性灰不可用颜色。
     private var statusColor: Color {
         switch health.status {
         case .ready:
-            Color(rgbHex: SettingsColors.statusDot.green)
+            SettingsTheme.safeEmerald
         case .misconfigured:
-            Color(rgbHex: SettingsColors.statusDot.amber)
+            SettingsTheme.brewAmber
         case .unavailable:
-            Color(rgbHex: SettingsColors.statusDot.gray)
+            SettingsTheme.detail
         }
     }
 }

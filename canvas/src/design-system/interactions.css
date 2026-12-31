@@ -102,9 +102,9 @@
 .sd-glass-subtle.sd-widget-hovered {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.44) 0%,
-    rgba(255, 255, 255, 0.14) 42%,
-    rgba(255, 255, 255, 0.22) 100%
+    rgba(255, 255, 255, 0.46) 0%,
+    rgba(242, 247, 255, 0.14) 42%,
+    rgba(242, 247, 255, 0.22) 100%
   );
   box-shadow: var(--sd-rt-subtle-inner-glow), 0 12px 30px -4px rgba(0, 0, 0, 0.28), 0 2px 6px 0
     rgba(0, 0, 0, 0.18);
@@ -113,29 +113,29 @@
 .sd-glass-subtle.sd-glass-tinted.sd-widget-hovered {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--sd-widget-tint) 28%, rgba(255, 255, 255, 0.46)) 0%,
-    rgba(255, 255, 255, 0.14) 44%,
-    color-mix(in srgb, var(--sd-widget-tint) 18%, rgba(255, 255, 255, 0.22)) 100%
+    color-mix(in srgb, var(--sd-widget-tint) 26%, rgba(255, 255, 255, 0.48)) 0%,
+    rgba(242, 247, 255, 0.14) 44%,
+    color-mix(in srgb, var(--sd-widget-tint) 18%, rgba(242, 247, 255, 0.22)) 100%
   );
 }
 
 [data-appearance="light"] .sd-glass-subtle.sd-widget-hovered {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.88) 0%,
-    rgba(255, 255, 255, 0.34) 45%,
-    rgba(15, 23, 42, 0.12) 100%
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(255, 255, 255, 0.36) 45%,
+    rgba(34, 47, 78, 0.13) 100%
   );
-  box-shadow: var(--sd-rt-subtle-inner-glow), 0 12px 28px -4px rgba(15, 23, 42, 0.11), 0 2px 6px 0
-    rgba(15, 23, 42, 0.06), 0 0 0 0.5px rgba(15, 23, 42, 0.1);
+  box-shadow: var(--sd-rt-subtle-inner-glow), 0 12px 28px -4px rgba(23, 30, 42, 0.11), 0 2px 6px 0
+    rgba(23, 30, 42, 0.06), 0 0 0 0.5px rgba(34, 47, 78, 0.11);
 }
 
 [data-appearance="light"] .sd-glass-subtle.sd-glass-tinted.sd-widget-hovered {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--sd-widget-tint) 24%, rgba(255, 255, 255, 0.9)) 0%,
-    rgba(255, 255, 255, 0.34) 45%,
-    rgba(15, 23, 42, 0.12) 100%
+    color-mix(in srgb, var(--sd-widget-tint) 22%, rgba(255, 255, 255, 0.92)) 0%,
+    rgba(255, 255, 255, 0.36) 45%,
+    rgba(34, 47, 78, 0.13) 100%
   );
 }
 
@@ -143,9 +143,9 @@
   .sd-glass-subtle.sd-widget-hovered {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.32) 0%,
-    rgba(255, 255, 255, 0.1) 45%,
-    rgba(255, 255, 255, 0.15) 100%
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(242, 247, 255, 0.1) 45%,
+    rgba(242, 247, 255, 0.16) 100%
   );
   background-color: transparent;
   background-image: none;
@@ -158,9 +158,9 @@
   .sd-glass-subtle.sd-glass-tinted.sd-widget-hovered {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--sd-widget-tint) 24%, rgba(255, 255, 255, 0.34)) 0%,
-    rgba(255, 255, 255, 0.1) 45%,
-    color-mix(in srgb, var(--sd-widget-tint) 14%, rgba(255, 255, 255, 0.15)) 100%
+    color-mix(in srgb, var(--sd-widget-tint) 24%, rgba(255, 255, 255, 0.36)) 0%,
+    rgba(242, 247, 255, 0.1) 45%,
+    color-mix(in srgb, var(--sd-widget-tint) 14%, rgba(242, 247, 255, 0.16)) 100%
   );
 }
 
@@ -168,9 +168,9 @@
   .sd-glass-subtle.sd-widget-hovered {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.64) 0%,
-    rgba(255, 255, 255, 0.22) 45%,
-    rgba(15, 23, 42, 0.1) 100%
+    rgba(255, 255, 255, 0.66) 0%,
+    rgba(255, 255, 255, 0.24) 45%,
+    rgba(34, 47, 78, 0.11) 100%
   );
 }
 
@@ -178,9 +178,9 @@
   .sd-glass-subtle.sd-glass-tinted.sd-widget-hovered {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--sd-widget-tint) 24%, rgba(255, 255, 255, 0.66)) 0%,
-    rgba(255, 255, 255, 0.22) 45%,
-    rgba(15, 23, 42, 0.1) 100%
+    color-mix(in srgb, var(--sd-widget-tint) 24%, rgba(255, 255, 255, 0.68)) 0%,
+    rgba(255, 255, 255, 0.24) 45%,
+    rgba(34, 47, 78, 0.11) 100%
   );
 }
 

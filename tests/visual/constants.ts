@@ -64,8 +64,8 @@ export const VISUAL_CONSTANTS = {
   PILL_OVERLAY_MIN_ALPHA: 0.74, // 顶层悬浮胶囊磨砂遮蔽最低允许不透明度红线
   PILL_OVERLAY_EXACT_ALPHA: 0.76, // 顶层悬浮胶囊磨砂遮蔽精确预期不透明度
   OPAQUE_ALPHA: 1, // 降透明实面模式下的完全不透明度数值
-  LIGHT_REDUCED_MENU_RGB: "rgb(250, 250, 252)", // 亮色降透明右键菜单不透明实面计算背景色（#FAFAFC）
-  DARK_REDUCED_MENU_RGB: "rgb(36, 36, 40)", // 暗色降透明右键菜单不透明实面计算背景色（#242428）
+  LIGHT_REDUCED_MENU_RGB: "rgb(252, 252, 253)", // 亮色降透明右键菜单不透明实面计算背景色（#FCFCFD）
+  DARK_REDUCED_MENU_RGB: "rgb(35, 38, 45)", // 暗色降透明右键菜单不透明实面计算背景色（#23262D）
   SUBTLE_CARD_SELECTOR: ".sd-glass-subtle", // 桌面底层清玻璃小组件选择器
   CONTEXT_MENU_SELECTOR: ".sd-context-menu", // 右键上下文菜单容器选择器
   HISTORY_DRAWER_SELECTOR: ".sd-history-drawer", // 历史收纳抽屉容器选择器
@@ -89,8 +89,8 @@ export const VISUAL_CONSTANTS = {
   ASSISTANT_TOOL_CHIP_HEIGHT_PX: 20, // 工具步骤胶囊预期高度像素值
   ASSISTANT_CONFIRM_BTN_HEIGHT_PX: 26, // 锁定二次确认卡操作胶囊预期高度像素值
   ASSISTANT_BAR_GAP_PX: 10, // 对话面板底缘与 SmartPromptBar 顶缘预期间距像素值
-  ASSISTANT_LIGHT_REDUCED_BG_RGB: "rgb(250, 250, 252)", // 亮色降透明对话面板实面计算背景色（#FAFAFC）
-  ASSISTANT_DARK_REDUCED_BG_RGB: "rgb(36, 36, 40)", // 暗色降透明对话面板实面计算背景色（#242428）
+  ASSISTANT_LIGHT_REDUCED_BG_RGB: "rgb(252, 252, 253)", // 亮色降透明对话面板实面计算背景色（#FCFCFD）
+  ASSISTANT_DARK_REDUCED_BG_RGB: "rgb(35, 38, 45)", // 暗色降透明对话面板实面计算背景色（#23262D）
   ASSISTANT_PLACEHOLDER: "告诉我你的需求：定制实用小组件、搭一套工作台，或调整桌面布局…", // 创造导向默认占位提示文案
   ASSISTANT_SUGGESTION_LABELS: [
     "定制工作台",

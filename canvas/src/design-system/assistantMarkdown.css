@@ -29,8 +29,8 @@
   font-size: 11.5px;
   line-height: 17px;
   color: var(--sd-text-primary);
-  background: rgba(255, 255, 255, 0.09);
-  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  background: rgba(242, 247, 255, 0.085);
+  border: 0.5px solid rgba(242, 247, 255, 0.15);
   overflow-wrap: anywhere;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -38,8 +38,8 @@
 }
 
 [data-appearance="light"] .sd-md-inline-code {
-  background: rgba(15, 23, 42, 0.07);
-  border-color: rgba(15, 23, 42, 0.14);
+  background: rgba(34, 47, 78, 0.065);
+  border-color: rgba(34, 47, 78, 0.13);
 }
 
 .sd-md-list {
@@ -74,8 +74,8 @@
   max-width: 100%;
   overflow-x: auto;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.24);
-  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  background: rgba(23, 26, 33, 0.32);
+  border: 0.5px solid rgba(242, 247, 255, 0.13);
   user-select: text;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -83,8 +83,8 @@
 }
 
 [data-appearance="light"] .sd-md-code-block {
-  background: rgba(15, 23, 42, 0.055);
-  border-color: rgba(15, 23, 42, 0.11);
+  background: rgba(34, 47, 78, 0.05);
+  border-color: rgba(34, 47, 78, 0.11);
 }
 
 .sd-md-code-content {
@@ -98,21 +98,21 @@
 }
 
 [data-reduced-transparency="true"] .sd-md-inline-code {
-  background: #3a3b44;
-  border-color: rgba(255, 255, 255, 0.22);
+  background: #30333a;
+  border-color: rgba(242, 247, 255, 0.2);
 }
 
 [data-reduced-transparency="true"][data-appearance="light"] .sd-md-inline-code {
-  background: #e2e5ec;
-  border-color: rgba(15, 23, 42, 0.2);
+  background: #edf0f4;
+  border-color: rgba(34, 47, 78, 0.18);
 }
 
 [data-reduced-transparency="true"] .sd-md-code-block {
-  background: #1d1e24;
-  border-color: rgba(255, 255, 255, 0.18);
+  background: #1b1d22;
+  border-color: rgba(242, 247, 255, 0.16);
 }
 
 [data-reduced-transparency="true"][data-appearance="light"] .sd-md-code-block {
-  background: #e6e9ef;
-  border-color: rgba(15, 23, 42, 0.16);
+  background: #edf0f4;
+  border-color: rgba(34, 47, 78, 0.15);
 }

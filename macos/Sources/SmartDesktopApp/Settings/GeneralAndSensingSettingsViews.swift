@@ -2,12 +2,12 @@
 import SmartDesktopCore
 import SwiftUI
 
-/// 渲染包含 Hero 品牌状态卡、工作区目录管理、默认编辑器与物理键帽热键的通用设置分页。
+/// 渲染包含 GlassSurfaceCard 品牌状态卡、工作区目录、默认编辑器与物理键帽热键的通用设置分页。
 struct GeneralSettingsView: View {
     let viewModel: SettingsViewModel
     @State private var isHotKeyPopoverPresented: Bool = false
 
-    /// 纵向排布通用分页全部 Apple System Settings 分组卡片。
+    /// 纵向排布通用分页全部 OhMyMac 风格分组卡片。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             heroBrandCard
@@ -18,7 +18,7 @@ struct GeneralSettingsView: View {
         }
     }
 
-    /// 渲染带 44pt 品牌方标、实时状态胶囊、工作区计数与重新打开引导按钮的 Hero 状态卡。
+    /// 渲染带 44pt 玻璃气泡品牌图标、实时状态胶囊、工作区计数与引导入口的 Hero 概览卡。
     private var heroBrandCard: some View {
         let status = viewModel.sensingHeroStatus
         let summary = String(
@@ -26,36 +26,35 @@ struct GeneralSettingsView: View {
             viewModel.appVersionString,
             viewModel.preferences.workspaceRoots.count
         )
-        let heroTint = [
-            Color(rgbHex: SettingsColors.grads.brand.0, opacity: 0.07),
-            Color(rgbHex: SettingsColors.grads.brand.1, opacity: 0.04),
-        ]
-        return SettingsGroupCard(heroTintColors: heroTint) {
+        return SettingsGlassSurfaceCard(
+            padding: SettingsMetrics.cardPad.hero,
+            cornerRadius: SettingsMetrics.glassSurfaceHeroRadius,
+            tint: SettingsTheme.accentBlue
+        ) {
             HStack(spacing: 14) {
-                SettingsIconBadge(
+                SettingsHeroIconTile(
                     symbol: AppConstants.statusBarSymbolActive,
-                    gradient: SettingsBadgeGradient(SettingsColors.grads.brand),
-                    size: .hero
+                    tint: SettingsTheme.accentBlue
                 )
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(AppConstants.statusBarAccessibilityTitle)
                             .font(.system(size: SettingsMetrics.font.hero, weight: .semibold))
+                            .foregroundStyle(SettingsTheme.ink)
                         StatusPillBadge(text: status.text, tone: status.tone)
                     }
                     Text(summary)
-                        .font(.system(size: SettingsMetrics.font.sub))
+                        .font(.system(size: SettingsMetrics.font.sub, design: .monospaced))
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SettingsTheme.detail)
                 }
                 Spacer(minLength: 12)
                 reopenOnboardingButton
             }
-            .padding(SettingsMetrics.cardPad.hero)
         }
     }
 
-    /// 渲染 Hero 状态卡右侧的重新打开首次启动引导玻璃胶囊按钮。
+    /// 渲染 Hero 状态卡右侧的重新打开首次启动引导次级磨砂胶囊按钮。
     private var reopenOnboardingButton: some View {
         Button {
             viewModel.onReopenOnboarding?()
@@ -65,7 +64,7 @@ struct GeneralSettingsView: View {
         .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
     }
 
-    /// 渲染授权工作区目录分组区块，空态展示精致引导，非空态展示蓝标路径与移除操作。
+    /// 渲染授权工作区目录分组区块，空态展示精致引导，非空态展示路径列表与移除操作。
     private var workspaceSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsSectionHeader(SettingsText.general.wsHeader) {
@@ -74,7 +73,7 @@ struct GeneralSettingsView: View {
                 } label: {
                     Label(SettingsText.general.addBtn, systemImage: "plus")
                 }
-                .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactProminent))
             }
             SettingsGroupCard {
                 if viewModel.preferences.workspaceRoots.isEmpty {
@@ -96,17 +95,16 @@ struct GeneralSettingsView: View {
         }
     }
 
-    /// 渲染尚未授权工作区目录时的居中蓝色文件夹图标与主强调色操作空态。
+    /// 渲染尚未授权工作区目录时的居中蓝色文件夹图标与蓝宝石主操作空态。
     private var emptyWorkspaceState: some View {
         VStack(spacing: 8) {
-            Image(systemName: "folder.badge.plus")
-                .font(.system(size: SettingsMetrics.icons.empty, weight: .light))
-                .foregroundStyle(Color(rgbHex: SettingsColors.grads.folder.1))
+            SettingsHeroIconTile(symbol: "folder.badge.plus", tint: SettingsTheme.accentBlue)
             Text(SettingsText.general.emptyTitle)
-                .font(.system(size: SettingsMetrics.font.body, weight: .medium))
+                .font(.system(size: SettingsMetrics.font.body, weight: .semibold))
+                .foregroundStyle(SettingsTheme.ink)
             Text(SettingsText.general.emptySub)
                 .font(.system(size: SettingsMetrics.font.sub))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsTheme.detail)
                 .multilineTextAlignment(.center)
             Button(SettingsText.general.emptyCTA) {
                 viewModel.onPickWorkspaceDirectories?()
@@ -161,7 +159,7 @@ struct GeneralSettingsView: View {
                 HotKeyKeycapView(preset: viewModel.preferences.hudHotKeyPreset)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SettingsTheme.detail)
             }
             .contentShape(Rectangle())
         }
@@ -186,13 +184,13 @@ struct GeneralSettingsView: View {
                         Spacer(minLength: 8)
                         Image(systemName: "checkmark")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(SettingsTheme.accentBlue)
                             .opacity(isSelected ? 1 : 0)
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(
-                        isSelected ? Color.accentColor.opacity(0.10) : Color.clear,
+                        isSelected ? SettingsTheme.selection : Color.clear,
                         in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                     )
                     .contentShape(Rectangle())
@@ -214,7 +212,7 @@ struct GeneralSettingsView: View {
     }
 }
 
-/// 渲染单条带 Apple 文件夹蓝标、波浪号缩短路径与悬停提亮移除按钮的工作区目录行。
+/// 渲染单条带文件夹方标、波浪号缩短路径与悬停珊瑚红移除按钮的工作区目录行。
 private struct WorkspaceDirectoryRow: View {
     let folderName: String
     let shortPath: String
@@ -234,7 +232,7 @@ private struct WorkspaceDirectoryRow: View {
             Button(action: onRemove) {
                 Image(systemName: AppConstants.settingsWorkspaceRemoveSymbol)
                     .font(.system(size: 15))
-                    .foregroundStyle(isHovered ? Color.red : Color.secondary)
+                    .foregroundStyle(isHovered ? SettingsTheme.dangerCoral : SettingsTheme.detail)
                     .opacity(isHovered ? 1.0 : 0.45)
             }
             .buttonStyle(.plain)
@@ -246,14 +244,13 @@ private struct WorkspaceDirectoryRow: View {
     }
 }
 
-/// 渲染包含感知总览条、四项核心感知开关与两项可选自动化联动的本地感知分页。
+/// 渲染包含翡翠玻璃 Hero 概览卡、四项核心感知开关与两项可选自动化联动的本地感知分页。
 struct SensingSettingsView: View {
     let viewModel: SettingsViewModel
 
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
-    /// 纵向排布感知总状态条、核心本地感知分组与可选自动化联动分组卡片。
+    /// 纵向排布感知总状态 Hero 卡、核心本地感知分组与可选自动化联动分组卡片。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             summaryCard
@@ -262,24 +259,30 @@ struct SensingSettingsView: View {
         }
     }
 
-    /// 渲染顶部本地信号感知运行总览与实时在线采集器计数胶囊卡片。
+    /// 渲染顶部翡翠绿玻璃气泡图标与实时在线采集器计数胶囊 Hero 概览卡。
     private var summaryCard: some View {
         let enabled = viewModel.enabledCollectorCount
         let titleFormat = viewModel.isSensingPaused ? SettingsText.sensing.offFmt : SettingsText.sensing.onFmt
         let onlineText = String(format: SettingsText.sensing.onlineFmt, viewModel.onlineCollectorCount)
-        let dotHex = viewModel.isSensingPaused ? SettingsColors.statusDot.gray : SettingsColors.statusDot.green
-        return SettingsGroupCard {
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(Color(rgbHex: dotHex))
-                    .frame(width: SettingsMetrics.icons.dot, height: SettingsMetrics.icons.dot)
-                VStack(alignment: .leading, spacing: 2) {
+        let heroTint = viewModel.isSensingPaused ? SettingsTheme.detail : SettingsTheme.safeEmerald
+        return SettingsGlassSurfaceCard(
+            padding: SettingsMetrics.cardPad.hero,
+            cornerRadius: SettingsMetrics.glassSurfaceHeroRadius,
+            tint: heroTint
+        ) {
+            HStack(spacing: 14) {
+                SettingsHeroIconTile(
+                    symbol: SettingsText.tabSymbols.sensing,
+                    tint: heroTint
+                )
+                VStack(alignment: .leading, spacing: 3) {
                     Text(String(format: titleFormat, enabled))
-                        .font(.system(size: SettingsMetrics.font.body, weight: .semibold))
+                        .font(.system(size: SettingsMetrics.font.hero, weight: .semibold))
                         .monospacedDigit()
+                        .foregroundStyle(SettingsTheme.ink)
                     Text(SettingsText.sensing.privacySub)
-                        .font(.system(size: SettingsMetrics.font.mono))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: SettingsMetrics.font.sub))
+                        .foregroundStyle(SettingsTheme.detail)
                 }
                 Spacer(minLength: 8)
                 StatusPillBadge(
@@ -288,8 +291,6 @@ struct SensingSettingsView: View {
                     monospacedText: true
                 )
             }
-            .padding(.vertical, SettingsMetrics.cardPad.compactV)
-            .padding(.horizontal, SettingsMetrics.cardPad.compactH)
         }
     }
 
@@ -348,31 +349,29 @@ struct SensingSettingsView: View {
         }
     }
 
-    /// 渲染任一可选自动化开关开启但未获 AppleEvents 授权时的直达系统权限引导条。
+    /// 渲染任一可选自动化开关开启但未获 AppleEvents 授权时的柔蓝内衬权限引导条。
     private var automationGuideBanner: some View {
-        let accentBlue = Color(rgbHex: SettingsColors.grads.perm.0)
-        let bg = reducedTransparency
-            ? Color(rgbHex: colorScheme == .dark ? SettingsColors.pillWarning.rtDBg : SettingsColors.pillWarning.rtLBg)
-            : accentBlue.opacity(colorScheme == .dark ? 0.12 : 0.07)
+        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.commandBoxCornerRadius, style: .continuous)
         return HStack(spacing: 10) {
             Image(systemName: "hand.raised.fill")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(accentBlue)
+                .foregroundStyle(SettingsTheme.accentBlue)
             Text(SettingsText.sensing.guide)
                 .font(.system(size: SettingsMetrics.font.mono))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsTheme.detail)
                 .lineLimit(2)
             Spacer(minLength: 8)
             Button(SettingsText.sensing.goPerm) {
                 viewModel.selectedTab = .permissions
             }
-            .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactAccentOutline))
+            .buttonStyle(SettingsGlassPillButtonStyle(variant: .link))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(bg, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .padding(.top, 10)
-        .padding(.horizontal, 14)
+        .background(reducedTransparency ? SettingsTheme.field : SettingsTheme.selection.opacity(0.65), in: shape)
+        .overlay(shape.strokeBorder(SettingsTheme.edge, lineWidth: 0.5))
+        .padding(.top, 8)
+        .padding(.horizontal, SettingsMetrics.row.hPad)
         .padding(.bottom, 12)
     }
 

@@ -1,4 +1,4 @@
-// 定义设置窗口五档状态胶囊、微标签、物理快捷键键帽、悬浮胶囊按钮与流式标签布局原语。
+// 定义设置窗口五档状态胶囊、微标签、物理快捷键键帽与流式标签布局原语。
 import SmartDesktopCore
 import SwiftUI
 
@@ -24,11 +24,11 @@ public enum StatusPillTone: Sendable, Equatable {
     /// 返回当前档位在亮色和暗色常规态下的底色与描边透明度。
     var opacities: (lBg: Double, lBr: Double, dBg: Double, dBr: Double) {
         switch self {
-        case .granted: (0.14, 0.26, 0.16, 0.34)
-        case .warning: (0.15, 0.28, 0.18, 0.36)
-        case .danger: (0.13, 0.26, 0.18, 0.38)
-        case .neutral: (0.12, 0.22, 0.16, 0.30)
-        case .muted: (0.08, 0.18, 0.09, 0.18)
+        case .granted: (0.12, 0.26, 0.15, 0.34)
+        case .warning: (0.12, 0.26, 0.16, 0.36)
+        case .danger: (0.11, 0.26, 0.16, 0.36)
+        case .neutral: (0.11, 0.20, 0.15, 0.26)
+        case .muted: (0.07, 0.15, 0.08, 0.16)
         }
     }
 
@@ -70,7 +70,7 @@ struct StatusPillBadge: View {
         .padding(.horizontal, SettingsMetrics.pill.hPad)
         .frame(height: SettingsMetrics.pill.h)
         .background(colors.bg, in: Capsule())
-        .overlay(Capsule().strokeBorder(colors.border, lineWidth: SettingsMetrics.divider.thickness))
+        .overlay(Capsule().strokeBorder(colors.border, lineWidth: 0.5))
     }
 
     /// 根据当前明暗外观与降透模式解析胶囊底色、描边、圆点与文字色。
@@ -82,7 +82,7 @@ struct StatusPillBadge: View {
             let bg = Color(rgbHex: isDark ? pal.rtDBg : pal.rtLBg)
             let txt = Color(rgbHex: isDark ? pal.rtDTxt : pal.rtLTxt)
             let dot = Color(rgbHex: isDark ? pal.dDot : pal.lDot)
-            let brd = txt.opacity(0.32)
+            let brd = txt.opacity(0.30)
             return (bg, brd, dot, txt)
         }
         let bg = Color(rgbHex: isDark ? pal.dBg : pal.lBg, opacity: isDark ? alpha.dBg : alpha.lBg)
@@ -93,7 +93,7 @@ struct StatusPillBadge: View {
     }
 }
 
-/// 渲染紧随设置行标题后的 17pt 零模糊轻量语义微标签胶囊。
+/// 渲染紧随设置行标题后的零模糊轻量语义微标签胶囊。
 struct SettingsMicroTag: View {
     let text: String
     let tone: StatusPillTone
@@ -180,29 +180,23 @@ struct HotKeyKeycapView: View {
         let minWidth = isWideLabel ? SettingsMetrics.keycap.spaceW : SettingsMetrics.keycap.minW
         return Text(label)
             .font(.system(size: 12, weight: .medium, design: isWideLabel ? .default : .monospaced))
-            .foregroundStyle(keycapTextColor)
+            .foregroundStyle(SettingsTheme.ink)
             .padding(.horizontal, SettingsMetrics.keycap.hPad)
             .frame(minWidth: minWidth, minHeight: SettingsMetrics.keycap.h, maxHeight: SettingsMetrics.keycap.h)
             .background(keycapFill, in: shape)
-            .overlay(shape.strokeBorder(keycapBorderColor, lineWidth: reducedTransparency ? 1 : 0.5))
+            .overlay(shape.strokeBorder(keycapBorderColor, lineWidth: reducedTransparency ? 1 : 0.75))
             .shadow(color: keycapShadowColor, radius: 0.5, y: reducedTransparency ? 0 : 1)
-    }
-
-    /// 解析当前外观下物理键帽的字符颜色。
-    private var keycapTextColor: Color {
-        colorScheme == .dark ? Color.white.opacity(0.94) : Color(rgbHex: SettingsColors.keycapL.txt)
     }
 
     /// 解析当前外观与降透模式下的物理键帽表面填充渐变或实色。
     private var keycapFill: AnyShapeStyle {
         if reducedTransparency {
-            let hex = colorScheme == .dark ? SettingsColors.keycapD.sol : SettingsColors.keycapL.sol
-            return AnyShapeStyle(Color(rgbHex: hex))
+            return AnyShapeStyle(SettingsTheme.field)
         }
         if colorScheme == .dark {
             return AnyShapeStyle(
                 LinearGradient(
-                    colors: [Color.white.opacity(0.14), Color.white.opacity(0.07)],
+                    colors: [Color.white.opacity(0.13), Color.white.opacity(0.06)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -222,9 +216,7 @@ struct HotKeyKeycapView: View {
         if reducedTransparency {
             return Color(rgbHex: colorScheme == .dark ? SettingsColors.keycapD.brd : SettingsColors.keycapL.brd)
         }
-        return colorScheme == .dark
-            ? Color.white.opacity(0.20)
-            : Color(rgbHex: SettingsColors.slateInk, opacity: 0.16)
+        return colorScheme == .dark ? Color.white.opacity(0.18) : SettingsTheme.edge
     }
 
     /// 解析非降透态下键帽底部的 1pt 物理立体阴影色。
@@ -233,148 +225,8 @@ struct HotKeyKeycapView: View {
             return .clear
         }
         return colorScheme == .dark
-            ? Color.black.opacity(0.62)
-            : Color(rgbHex: SettingsColors.slateInk, opacity: 0.15)
-    }
-}
-
-/// 标识胶囊按钮的视觉层级、语义色彩与高度规格。
-enum SettingsPillButtonVariant {
-    case prominent
-    case secondary
-    case compactSecondary
-    case compactAccentOutline
-    case compactDestructive
-}
-
-/// 提供严格满足 WCAG 对比度且零嵌套重模糊的设置窗口胶囊按钮样式。
-struct SettingsGlassPillButtonStyle: ButtonStyle {
-    let variant: SettingsPillButtonVariant
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.sdReducedTransparency) private var reducedTransparency
-
-    /// 根据按钮变体与按压态构建高对比胶囊按钮外观。
-    func makeBody(configuration: Configuration) -> some View {
-        let isCompact = variant == .compactSecondary
-            || variant == .compactAccentOutline
-            || variant == .compactDestructive
-        let height = isCompact ? SettingsMetrics.btn.compactH : SettingsMetrics.btn.stdH
-        let hPad: CGFloat = isCompact ? 10 : SettingsMetrics.btn.hPad
-        let base = configuration.label
-            .font(.system(size: isCompact ? 11.5 : 12, weight: variant == .prominent ? .semibold : .medium))
-            .foregroundStyle(foregroundColor)
-            .padding(.horizontal, hPad)
-            .frame(height: height)
-            .contentShape(Capsule())
-        return applySurface(to: base, isPressed: configuration.isPressed)
-            .opacity(isEnabled ? 1.0 : 0.48)
-    }
-
-    /// 为按钮应用主色实底、顶栏柔和悬浮、卡片行零模糊或危险态胶囊表面。
-    @ViewBuilder
-    private func applySurface(to view: some View, isPressed: Bool) -> some View {
-        switch variant {
-        case .prominent:
-            view.background(Color.accentColor.opacity(isPressed ? 0.85 : 1.0), in: Capsule())
-        case .compactAccentOutline:
-            let tintOpacity = colorScheme == .dark ? (isPressed ? 0.26 : 0.18) : (isPressed ? 0.16 : 0.10)
-            view
-                .background(Color.accentColor.opacity(reducedTransparency ? 0.22 : tintOpacity), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.55), lineWidth: 0.75))
-        case .secondary:
-            secondaryPillSurface(for: view, isPressed: isPressed)
-        case .compactSecondary:
-            compactSecondarySurface(for: view, isPressed: isPressed)
-        case .compactDestructive:
-            destructiveSurface(for: view, isPressed: isPressed)
-        }
-    }
-
-    /// 渲染顶栏与 Hero 次级胶囊按钮在暗亮及降透四态下的清晰表面。
-    @ViewBuilder
-    private func secondaryPillSurface(for view: some View, isPressed: Bool) -> some View {
-        let isDark = colorScheme == .dark
-        if reducedTransparency {
-            let fill = Color(rgbHex: isDark ? SettingsColors.surfaceD.btn : SettingsColors.surfaceL.btn)
-            let stroke = isDark ? Color.white.opacity(0.24) : Color(rgbHex: SettingsColors.slateInk, opacity: 0.22)
-            view
-                .background(fill, in: Capsule())
-                .overlay(Capsule().strokeBorder(stroke, lineWidth: SettingsMetrics.divider.thickness))
-        } else {
-            let fill = isDark
-                ? Color.white.opacity(isPressed ? 0.17 : 0.11)
-                : Color.white.opacity(isPressed ? 0.72 : 0.88)
-            let stroke = isDark
-                ? Color.white.opacity(0.20)
-                : Color(rgbHex: SettingsColors.slateInk, opacity: 0.16)
-            let shadow = isDark ? Color.clear : Color(rgbHex: SettingsColors.slateInk, opacity: 0.06)
-            view
-                .background(fill, in: Capsule())
-                .overlay(Capsule().strokeBorder(stroke, lineWidth: SettingsMetrics.divider.thickness))
-                .shadow(color: shadow, radius: 1.5, y: 0.5)
-        }
-    }
-
-    /// 渲染分组卡片内部零模糊行内次级胶囊按钮表面。
-    @ViewBuilder
-    private func compactSecondarySurface(for view: some View, isPressed: Bool) -> some View {
-        let isDark = colorScheme == .dark
-        let fill: Color = reducedTransparency
-            ? Color(rgbHex: isDark ? SettingsColors.surfaceD.btn : SettingsColors.surfaceL.btn)
-            : (isDark
-                ? Color.white.opacity(isPressed ? 0.15 : 0.09)
-                : Color(rgbHex: SettingsColors.slateInk, opacity: isPressed ? 0.11 : 0.06))
-        let stroke: Color = reducedTransparency
-            ? (isDark ? Color.white.opacity(0.24) : Color(rgbHex: SettingsColors.slateInk, opacity: 0.22))
-            : (isDark ? Color.white.opacity(0.18) : Color(rgbHex: SettingsColors.slateInk, opacity: 0.14))
-        view
-            .background(fill, in: Capsule())
-            .overlay(Capsule().strokeBorder(stroke, lineWidth: SettingsMetrics.divider.thickness))
-    }
-
-    /// 渲染清除密钥等破坏性操作的柔和危险态高对比胶囊表面。
-    @ViewBuilder
-    private func destructiveSurface(for view: some View, isPressed: Bool) -> some View {
-        let isDark = colorScheme == .dark
-        let pal = SettingsColors.pillDanger
-        let fill: Color = reducedTransparency
-            ? Color(rgbHex: isDark ? pal.rtDBg : pal.rtLBg)
-            : Color.red.opacity(isDark ? (isPressed ? 0.24 : 0.16) : (isPressed ? 0.16 : 0.10))
-        let stroke: Color = reducedTransparency
-            ? Color(rgbHex: isDark ? pal.rtDTxt : pal.rtLTxt, opacity: 0.36)
-            : Color.red.opacity(isDark ? 0.36 : 0.28)
-        view
-            .background(fill, in: Capsule())
-            .overlay(Capsule().strokeBorder(stroke, lineWidth: SettingsMetrics.divider.thickness))
-    }
-
-    /// 显式计算各按钮变体在暗亮与降透四态下满足 WCAG 的文字及图标前景色。
-    private var foregroundColor: Color {
-        let isDark = colorScheme == .dark
-        switch variant {
-        case .prominent:
-            return .white
-        case .compactAccentOutline:
-            return .accentColor
-        case .secondary:
-            return isDark
-                ? Color.white.opacity(0.94)
-                : Color(rgbHex: SettingsColors.slateInk, opacity: 0.92)
-        case .compactSecondary:
-            return isDark
-                ? Color.white.opacity(0.92)
-                : Color(rgbHex: SettingsColors.slateInk, opacity: 0.88)
-        case .compactDestructive:
-            if reducedTransparency {
-                let pal = SettingsColors.pillDanger
-                return Color(rgbHex: isDark ? pal.rtDTxt : pal.rtLTxt)
-            }
-            return Color(
-                rgbHex: isDark ? SettingsColors.destructiveBtn.darkTxt : SettingsColors.destructiveBtn.lightTxt
-            )
-        }
+            ? Color.black.opacity(0.55)
+            : SettingsTheme.veil.opacity(0.12)
     }
 }
 

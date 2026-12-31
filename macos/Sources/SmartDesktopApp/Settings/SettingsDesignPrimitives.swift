@@ -1,4 +1,4 @@
-// 定义原生设置窗口复用的液态玻璃容器、Apple 彩色方标与 Grouped Inset 分组卡片原语。
+// 定义原生设置窗口复用的无障碍环境值、颜色构造器、图标徽章与双镜面卡片容器原语。
 import SwiftUI
 
 /// 向 SwiftUI 环境值注册合并系统与 ThemeState 后的无障碍降级状态。
@@ -32,54 +32,6 @@ extension Color {
             return
         }
         self.init(rgbHex: value)
-    }
-}
-
-/// 为向导等兼容卡片在 macOS 26 以上应用液态玻璃并在旧版或降透模式优雅回退。
-struct SettingsGlassCardModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var systemReducedTransparency
-    @Environment(\.sdReducedTransparency) private var themeReducedTransparency
-
-    /// 根据系统版本与降透状态为卡片容器应用对应层级表面材质。
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: AppConstants.settingsCardCornerRadius, style: .continuous)
-        let isReduced = systemReducedTransparency || themeReducedTransparency
-        if isReduced {
-            let fillHex = colorScheme == .dark ? SettingsColors.surfaceD.card : SettingsColors.surfaceL.card
-            let stroke = colorScheme == .dark
-                ? Color.white.opacity(0.16)
-                : Color(rgbHex: SettingsColors.slateInk, opacity: 0.16)
-            content
-                .padding(AppConstants.settingsCardPadding)
-                .background(Color(rgbHex: fillHex), in: shape)
-                .overlay(shape.strokeBorder(stroke, lineWidth: SettingsMetrics.divider.thickness))
-        } else {
-            #if compiler(>=6.2)
-                if #available(macOS 26.0, *) {
-                    content
-                        .padding(AppConstants.settingsCardPadding)
-                        .glassEffect(.regular, in: shape)
-                } else {
-                    fallbackGlassCard(content: content, shape: shape)
-                }
-            #else
-                fallbackGlassCard(content: content, shape: shape)
-            #endif
-        }
-    }
-
-    /// 在旧版 macOS 或旧版 SDK 编译期构建超薄毛玻璃与细描边回退卡片。
-    private func fallbackGlassCard(content: Content, shape: RoundedRectangle) -> some View {
-        content
-            .padding(AppConstants.settingsCardPadding)
-            .background(.ultraThinMaterial, in: shape)
-            .overlay(
-                shape.strokeBorder(
-                    Color.white.opacity(AppConstants.settingsCardFallbackStrokeOpacity),
-                    lineWidth: AppConstants.settingsCardFallbackStrokeWidth
-                )
-            )
     }
 }
 
@@ -134,7 +86,7 @@ public struct SettingsBadgeGradient: Sendable, Equatable {
     }
 }
 
-/// 渲染遵循 macOS System Settings 几何比例与光学层次的彩色圆角方标图标。
+/// 渲染遵循 Apple 原生比例与光学层次的彩色圆角方标图标。
 struct SettingsIconBadge: View {
     let symbol: String
     let gradient: SettingsBadgeGradient
@@ -143,7 +95,7 @@ struct SettingsIconBadge: View {
 
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
-    /// 叠加纵向渐变、白 SF Symbol、0.5pt 内高光边与柔和彩色微投影。
+    /// 叠加纵向渐变、白 SF Symbol、内高光边与柔和彩色微投影。
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size.cornerRadius, style: .continuous)
         ZStack {
@@ -174,14 +126,39 @@ struct SettingsIconBadge: View {
             )
         )
         .shadow(
-            color: reducedTransparency ? .clear : Color(rgbHex: gradient.bottomHex, opacity: 0.24),
+            color: reducedTransparency ? .clear : Color(rgbHex: gradient.bottomHex, opacity: 0.22),
             radius: reducedTransparency ? 0 : 3,
             y: reducedTransparency ? 0 : 1.5
         )
     }
 }
 
-/// 渲染遵循单层模糊红线的 Grouped Inset 分组卡片容器，零背景模糊。
+/// 渲染 44x44pt 12pt 圆角的微染液态玻璃气泡 Hero 图标瓦片。
+struct SettingsHeroIconTile: View {
+    let symbol: String
+    let tint: Color
+
+    @Environment(\.sdReducedTransparency) private var reducedTransparency
+
+    /// 绘制半透明语义微染气泡图标瓦片并在降透态切换高对比柔底。
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.heroTileCornerRadius, style: .continuous)
+        Image(systemName: symbol)
+            .font(.system(size: SettingsMetrics.heroTileSymbolSize, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: SettingsMetrics.heroTileSize, height: SettingsMetrics.heroTileSize)
+            .settingsGlassBubble(
+                tint: tint,
+                isSelected: !reducedTransparency,
+                isInteractive: false,
+                reducedFill: SettingsTheme.soft,
+                in: shape
+            )
+            .accessibilityHidden(true)
+    }
+}
+
+/// 渲染对齐 OhMyMac MacGroup 美学的 18pt 连续圆角双镜面材质分组卡片容器。
 struct SettingsGroupCard<Content: View>: View {
     var heroTintColors: [Color]?
     @ViewBuilder let content: () -> Content
@@ -189,66 +166,139 @@ struct SettingsGroupCard<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
-    /// 绘制 12pt 圆角克制明暗底衬、0.5pt 描边、顶部微高光与可选 Hero 顶光。
+    /// 绘制 ultraThinMaterial 白纱底衬、内外双层 0.75pt 镜面描边或降透实面 paper。
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: SettingsMetrics.section.cardRadius, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(cardFill, in: shape)
-        .overlay {
-            if let heroTintColors, !reducedTransparency {
+        .background { groupBackground(shape: shape) }
+        .overlay { optionalHeroTint(shape: shape) }
+        .overlay { groupBorder(shape: shape) }
+    }
+
+    /// 渲染常规透明态双层白纱毛玻璃或降透明态不透明纸底。
+    @ViewBuilder
+    private func groupBackground(shape: RoundedRectangle) -> some View {
+        if reducedTransparency {
+            shape.fill(SettingsTheme.paper)
+        } else {
+            ZStack {
+                shape.fill(.ultraThinMaterial)
                 shape.fill(
-                    LinearGradient(
-                        colors: heroTintColors,
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                    Color.white.opacity(
+                        colorScheme == .dark
+                            ? SettingsMetrics.groupVeilDarkOpacity
+                            : SettingsMetrics.groupVeilLightOpacity
                     )
                 )
-                .allowsHitTesting(false)
             }
         }
-        .overlay(shape.strokeBorder(borderGradient, lineWidth: SettingsMetrics.divider.thickness))
-        .shadow(color: shadowColor, radius: colorScheme == .dark ? 3 : 2, y: 1)
     }
 
-    /// 计算当前明暗与降透模式下的分组卡片填充底色。
-    private var cardFill: Color {
+    /// 在非降透态按需叠加可选顶部极轻 Hero 微染渐变。
+    @ViewBuilder
+    private func optionalHeroTint(shape: RoundedRectangle) -> some View {
+        if let heroTintColors, !reducedTransparency {
+            shape.fill(LinearGradient(colors: heroTintColors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// 绘制内外双层 0.75pt 镜面描边或在降透明态绘制 0.8pt 高对比实描边。
+    @ViewBuilder
+    private func groupBorder(shape: RoundedRectangle) -> some View {
         if reducedTransparency {
-            return Color(rgbHex: colorScheme == .dark ? SettingsColors.surfaceD.card : SettingsColors.surfaceL.card)
+            shape.strokeBorder(SettingsTheme.edge, lineWidth: SettingsMetrics.groupReducedStrokeWidth)
+                .allowsHitTesting(false)
+        } else {
+            ZStack {
+                shape.strokeBorder(outerRimGradient, lineWidth: SettingsMetrics.groupRimWidth)
+                shape.inset(by: SettingsMetrics.groupRimWidth)
+                    .strokeBorder(innerRimGradient, lineWidth: SettingsMetrics.groupRimWidth)
+            }
+            .allowsHitTesting(false)
         }
-        if colorScheme == .dark {
-            return Color.white.opacity(0.055)
-        }
-        if #available(macOS 26.0, *) {
-            return Color.white.opacity(0.82)
-        }
-        return Color.white.opacity(0.88)
     }
 
-    /// 构造含顶部镜面微高光的 0.5pt 描边渐变。
-    private var borderGradient: LinearGradient {
+    /// 构造外层 0.75pt 垂直渐变镜面轮廓色。
+    private var outerRimGradient: LinearGradient {
+        let colors: [Color] = colorScheme == .dark
+            ? [Color.white.opacity(0.22), Color.white.opacity(0.07)]
+            : [Color.black.opacity(0.06), Color.black.opacity(0.11)]
+        return LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+    }
+
+    /// 构造内缩 0.75pt 顶部提亮光学高光轮廓色。
+    private var innerRimGradient: LinearGradient {
+        let colors: [Color] = colorScheme == .dark
+            ? [Color.white.opacity(0.10), Color.clear]
+            : [Color.white.opacity(0.90), Color.white.opacity(0.18)]
+        return LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+    }
+}
+
+/// 渲染对齐 OhMyMac GlassSurfaceCard 的 Hero 概览与 Bento KPI 玻璃表面卡片。
+struct SettingsGlassSurfaceCard<Content: View>: View {
+    var padding: CGFloat = SettingsMetrics.cardPad.hero
+    var cornerRadius: CGFloat = SettingsMetrics.glassSurfaceHeroRadius
+    var tint: Color?
+    var isHighlighted: Bool = false
+    @ViewBuilder let content: () -> Content
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.sdReducedTransparency) private var reducedTransparency
+
+    /// 排布半透明白纱、可选语义微染洗色、方向描边与克制悬浮投影。
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content()
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { surfaceFill(shape: shape) }
+            .overlay { surfaceBorder(shape: shape) }
+            .shadow(color: shadowColor, radius: isHighlighted ? 10 : 6, y: 2)
+    }
+
+    /// 渲染常规半透明语义微染底或降透明不透明 paper 底色。
+    @ViewBuilder
+    private func surfaceFill(shape: RoundedRectangle) -> some View {
         if reducedTransparency {
-            let color = colorScheme == .dark
-                ? Color.white.opacity(0.16)
-                : Color(rgbHex: SettingsColors.slateInk, opacity: 0.16)
-            return LinearGradient(colors: [color, color], startPoint: .top, endPoint: .bottom)
+            shape.fill(SettingsTheme.paper)
+        } else {
+            ZStack {
+                shape.fill(
+                    colorScheme == .dark
+                        ? Color.white.opacity(isHighlighted ? 0.095 : 0.058)
+                        : Color.white.opacity(isHighlighted ? 0.86 : 0.68)
+                )
+                if let tint {
+                    shape.fill(tint.opacity(isHighlighted ? 0.14 : 0.065))
+                }
+            }
         }
-        let top = colorScheme == .dark ? Color.white.opacity(0.12) : Color.white.opacity(0.92)
-        let edge = colorScheme == .dark
-            ? Color.white.opacity(0.10)
-            : Color(rgbHex: SettingsColors.slateInk, opacity: 0.08)
-        return LinearGradient(colors: [top, edge, edge], startPoint: .top, endPoint: .bottom)
     }
 
-    /// 计算非降透模式下的极克制卡片微投影色。
+    /// 绘制高亮语义描边、常规微光描边或降透高对比实描边。
+    private func surfaceBorder(shape: RoundedRectangle) -> some View {
+        let strokeColor: Color = if reducedTransparency {
+            isHighlighted ? (tint ?? SettingsTheme.accentBlue) : SettingsTheme.edge
+        } else if isHighlighted {
+            (tint ?? SettingsTheme.accentBlue).opacity(colorScheme == .dark ? 0.48 : 0.40)
+        } else {
+            SettingsTheme.edge
+        }
+        let lineWidth: CGFloat = isHighlighted ? 1.0 : SettingsMetrics.groupRimWidth
+        return shape.strokeBorder(strokeColor, lineWidth: lineWidth)
+            .allowsHitTesting(false)
+    }
+
+    /// 计算非降透态下的克制卡片投影颜色。
     private var shadowColor: Color {
         guard !reducedTransparency else {
             return .clear
         }
-        return colorScheme == .dark
-            ? Color.black.opacity(0.22)
-            : Color(rgbHex: SettingsColors.slateInk, opacity: 0.04)
+        return Color.black.opacity(colorScheme == .dark ? 0.18 : 0.05)
     }
 }

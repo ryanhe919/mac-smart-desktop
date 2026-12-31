@@ -62,11 +62,11 @@
   gap: 8px;
   height: 38px;
   padding: 7px 12px;
-  border-bottom: 0.5px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 0.5px solid rgba(228, 238, 255, 0.105);
 }
 
 [data-appearance="light"] .sd-assistant-header {
-  border-bottom-color: rgba(15, 23, 42, 0.08);
+  border-bottom-color: rgba(36, 49, 75, 0.105);
 }
 
 .sd-assistant-focus-badge {
@@ -91,8 +91,8 @@
   height: 24px;
   padding: 0 9px;
   border-radius: var(--sd-radius-pill);
-  background: rgba(255, 255, 255, 0.06);
-  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  background: rgba(242, 247, 255, 0.06);
+  border: 0.5px solid rgba(242, 247, 255, 0.13);
   color: var(--sd-text-secondary);
   font-size: 11px;
   line-height: 14px;
@@ -102,7 +102,7 @@
 }
 
 .sd-assistant-header-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(242, 247, 255, 0.12);
   color: var(--sd-text-primary);
 }
 
@@ -116,12 +116,12 @@
 }
 
 [data-appearance="light"] .sd-assistant-header-btn {
-  background: rgba(15, 23, 42, 0.045);
-  border-color: rgba(15, 23, 42, 0.1);
+  background: rgba(34, 47, 78, 0.045);
+  border-color: rgba(34, 47, 78, 0.12);
 }
 
 [data-appearance="light"] .sd-assistant-header-btn:hover:not(:disabled) {
-  background: rgba(15, 23, 42, 0.09);
+  background: rgba(34, 47, 78, 0.09);
 }
 
 .sd-assistant-messages {
@@ -143,13 +143,13 @@
   align-self: flex-end;
   max-width: 82%;
   padding: 7px 11px;
-  background: rgba(64, 156, 255, 0.2);
-  border: 0.5px solid rgba(64, 156, 255, 0.36);
+  background: rgba(128, 190, 255, 0.18);
+  border: 0.5px solid rgba(128, 190, 255, 0.36);
 }
 
 [data-appearance="light"] .sd-assistant-msg--user {
-  background: rgba(0, 98, 204, 0.12);
-  border-color: rgba(0, 98, 204, 0.28);
+  background: rgba(0, 91, 198, 0.11);
+  border-color: rgba(0, 91, 198, 0.26);
 }
 
 .sd-assistant-msg--assistant {
@@ -159,13 +159,13 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  background: rgba(242, 247, 255, 0.055);
+  border: 0.5px solid rgba(242, 247, 255, 0.12);
 }
 
 [data-appearance="light"] .sd-assistant-msg--assistant {
-  background: rgba(15, 23, 42, 0.045);
-  border-color: rgba(15, 23, 42, 0.09);
+  background: rgba(34, 47, 78, 0.04);
+  border-color: rgba(34, 47, 78, 0.1);
 }
 
 .sd-assistant-msg-body {
@@ -219,13 +219,13 @@
 }
 
 .sd-tool-chip--summary:hover {
-  background: rgba(48, 209, 88, 0.24);
-  border-color: rgba(48, 209, 88, 0.48);
+  background: rgba(109, 230, 172, 0.22);
+  border-color: rgba(109, 230, 172, 0.44);
 }
 
 [data-appearance="light"] .sd-tool-chip--summary:hover {
-  background: rgba(48, 209, 88, 0.19);
-  border-color: rgba(21, 122, 52, 0.36);
+  background: rgba(8, 115, 68, 0.16);
+  border-color: rgba(8, 115, 68, 0.34);
 }
 
 .sd-tool-chip-check,
@@ -273,51 +273,51 @@
 }
 
 .sd-tool-chip--running {
-  background: rgba(64, 156, 255, 0.18);
-  border: 0.5px solid rgba(64, 156, 255, 0.38);
-  color: #d4eaff;
+  background: rgba(128, 190, 255, 0.16);
+  border: 0.5px solid rgba(128, 190, 255, 0.36);
+  color: #b4daff;
 }
 
 [data-appearance="light"] .sd-tool-chip--running {
-  background: rgba(0, 98, 204, 0.11);
-  border-color: rgba(0, 98, 204, 0.26);
-  color: #003b82;
+  background: rgba(0, 91, 198, 0.1);
+  border-color: rgba(0, 91, 198, 0.24);
+  color: #004ea9;
 }
 
 .sd-tool-chip--completed {
-  background: rgba(48, 209, 88, 0.16);
-  border: 0.5px solid rgba(48, 209, 88, 0.36);
-  color: #b8fac8;
+  background: rgba(109, 230, 172, 0.15);
+  border: 0.5px solid rgba(109, 230, 172, 0.34);
+  color: #9bf2c7;
 }
 
 [data-appearance="light"] .sd-tool-chip--completed {
-  background: rgba(48, 209, 88, 0.12);
-  border-color: rgba(21, 122, 52, 0.26);
-  color: #0a4a1d;
+  background: rgba(8, 115, 68, 0.11);
+  border-color: rgba(8, 115, 68, 0.24);
+  color: #065c36;
 }
 
 .sd-tool-chip--skipped_locked {
-  background: rgba(255, 159, 10, 0.18);
-  border: 0.5px solid rgba(255, 159, 10, 0.38);
-  color: #ffebad;
+  background: rgba(255, 196, 119, 0.16);
+  border: 0.5px solid rgba(255, 196, 119, 0.36);
+  color: #ffdaa3;
 }
 
 [data-appearance="light"] .sd-tool-chip--skipped_locked {
-  background: rgba(255, 159, 10, 0.14);
-  border-color: rgba(178, 96, 0, 0.28);
-  color: #6b3400;
+  background: rgba(147, 80, 0, 0.12);
+  border-color: rgba(147, 80, 0, 0.26);
+  color: #7a4200;
 }
 
 .sd-tool-chip--failed {
-  background: rgba(255, 105, 97, 0.18);
-  border: 0.5px solid rgba(255, 105, 97, 0.38);
-  color: #ffdcd9;
+  background: rgba(255, 147, 139, 0.16);
+  border: 0.5px solid rgba(255, 147, 139, 0.36);
+  color: #ffb8b3;
 }
 
 [data-appearance="light"] .sd-tool-chip--failed {
-  background: rgba(255, 69, 58, 0.12);
-  border-color: rgba(201, 0, 22, 0.26);
-  color: #87000f;
+  background: rgba(189, 40, 41, 0.11);
+  border-color: rgba(189, 40, 41, 0.26);
+  color: #9e1d1e;
 }
 
 .sd-assistant-expand-pill {

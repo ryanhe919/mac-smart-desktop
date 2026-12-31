@@ -83,8 +83,8 @@
 [data-render-surface="mock"][data-reduced-transparency="false"][data-appearance="light"]
   .sd-glass-subtle.sd-glass-tinted.sd-widget-hovered {
   box-shadow:
-    var(--sd-rt-subtle-inner-glow), 0 12px 28px -4px rgba(15, 23, 42, 0.11), 0 2px 6px 0
-    rgba(15, 23, 42, 0.06), 0 0 0 0.5px rgba(15, 23, 42, 0.1), 0 14px 34px -8px
+    var(--sd-rt-subtle-inner-glow), 0 12px 28px -4px rgba(23, 30, 42, 0.11), 0 2px 6px 0
+    rgba(23, 30, 42, 0.06), 0 0 0 0.5px rgba(34, 47, 78, 0.11), 0 14px 34px -8px
     color-mix(in srgb, var(--sd-widget-tint) 16%, transparent);
 }
 
@@ -134,35 +134,86 @@
 .sd-edit-done-pill--primary,
 [data-render-surface="native"][data-reduced-transparency="false"] .sd-edit-done-pill--primary {
   min-width: 84px;
+  color: #ffffff;
   --sd-specular-gradient: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--sd-accent) 56%, var(--sd-glass-specular-border)) 0%,
-    color-mix(in srgb, var(--sd-accent) 26%, rgba(255, 255, 255, 0.28)) 48%,
-    color-mix(in srgb, var(--sd-accent) 44%, var(--sd-glass-specular-border)) 100%
-  );
-  background-image: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--sd-accent) 11%, transparent) 0%,
-    color-mix(in srgb, var(--sd-accent) 4%, transparent) 100%
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.16) 55%,
+    rgba(242, 247, 255, 0.22) 100%
   );
+  background-image: linear-gradient(180deg, rgba(0, 102, 222, 0.92) 0%, #0066de 100%);
+  box-shadow: inset 0 0 0 0.75px rgba(255, 255, 255, 0.28), 0 3px 10px -1px rgba(0, 102, 222, 0.3),
+    var(--sd-rt-pill-shadow);
+}
+
+[data-appearance="light"] .sd-edit-done-pill--primary,
+[data-appearance="light"][data-render-surface="native"][data-reduced-transparency="false"]
+  .sd-edit-done-pill--primary {
+  background-image: linear-gradient(180deg, rgba(0, 100, 217, 0.92) 0%, #0064d9 100%);
+  box-shadow: inset 0 0 0 0.75px rgba(255, 255, 255, 0.28), 0 3px 10px -1px rgba(0, 100, 217, 0.3),
+    var(--sd-rt-pill-shadow);
+}
+
+.sd-edit-done-pill--primary:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
 [data-render-surface="native"][data-reduced-transparency="false"] .sd-edit-beautify-pill {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    color-mix(in srgb, #5e5ce6 40%, var(--sd-glass-specular-border)) 0%,
-    rgba(255, 255, 255, 0.18) 48%,
-    color-mix(in srgb, #5e5ce6 32%, var(--sd-glass-specular-border)) 100%
+    color-mix(in srgb, #aeb1ff 38%, var(--sd-glass-specular-border)) 0%,
+    rgba(242, 247, 255, 0.16) 48%,
+    color-mix(in srgb, #525bca 30%, var(--sd-glass-specular-border)) 100%
+  );
+}
+
+[data-appearance="light"][data-render-surface="native"][data-reduced-transparency="false"]
+  .sd-edit-beautify-pill {
+  --sd-specular-gradient: linear-gradient(
+    135deg,
+    color-mix(in srgb, #525bca 36%, var(--sd-glass-specular-border)) 0%,
+    rgba(255, 255, 255, 0.24) 48%,
+    color-mix(in srgb, #525bca 26%, rgba(34, 47, 78, 0.12)) 100%
   );
 }
 
 [data-reduced-transparency="true"] .sd-edit-done-pill--primary {
-  --sd-specular-gradient: linear-gradient(135deg, var(--sd-accent) 0%, var(--sd-accent) 100%);
+  --sd-specular-gradient: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.28) 100%
+  );
+  background-color: #0066de;
   background-image: none;
+  color: #ffffff;
+  box-shadow: inset 0 0 0 0.75px rgba(255, 255, 255, 0.28);
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-edit-done-pill--primary {
+  background-color: #0052b4;
 }
 
 .sd-edit-done-icon {
-  color: var(--sd-accent);
+  color: #ffffff;
+}
+
+[data-appearance="light"] .sd-pill-accent-solid {
+  background: linear-gradient(180deg, rgba(0, 100, 217, 0.92) 0%, #0064d9 100%);
+  color: #ffffff;
+}
+
+.sd-pill-accent-solid:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+[data-reduced-transparency="true"] .sd-pill-accent-solid {
+  background: #0066de;
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-pill-accent-solid {
+  background: #0052b4;
 }
 
 .sd-edit-drawer-pill {

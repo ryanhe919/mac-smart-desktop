@@ -1,4 +1,4 @@
-// 渲染开发者诊断设置分页，包含四枚 Bento KPI 指标卡、三段式筛选器与等宽分类日志流。
+// 渲染开发者诊断设置分页，包含四枚 GlassSurfaceCard KPI 指标卡、胶囊分段栏与等宽分类日志流。
 import SmartDesktopCore
 import SwiftUI
 
@@ -13,7 +13,7 @@ private struct DiagnosticsLogRowItem: Identifiable {
     let detail: String?
 }
 
-/// 渲染对标 Apple System Settings 美学的开发者可观测性诊断面板。
+/// 渲染对标 OhMyMac 液态玻璃美学的开发者可观测性诊断面板。
 struct DiagnosticsView: View {
     let viewModel: SettingsViewModel
 
@@ -31,15 +31,30 @@ struct DiagnosticsView: View {
         return formatter
     }()
 
-    /// 纵向排布四枚 Bento KPI 卡片、通栏三段式分类筛选器与等宽脱敏日志流卡片。
+    /// 纵向排布四枚 Bento KPI 卡片、胶囊液态玻璃三段筛选器与等宽脱敏日志流卡片。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             kpiGrid
-            DiagnosticsSegmentControl(selection: categoryBinding)
+            SettingsGlassSegmentedBar(
+                selection: categoryBinding,
+                options: DiagnosticsCategory.allCases,
+                fullWidth: true,
+                title: { $0.displayName },
+                icon: { categorySymbol(for: $0) }
+            )
             logStreamCard
         }
         .onAppear {
             viewModel.refreshDiagnostics()
+        }
+    }
+
+    /// 返回指定诊断分类对应的 SF Symbol 图标名。
+    private func categorySymbol(for category: DiagnosticsCategory) -> String {
+        switch category {
+        case .overviewAndReview: SettingsText.diagCategorySymbols.overview
+        case .bridgeAndLLM: SettingsText.diagCategorySymbols.comm
+        case .layout: SettingsText.diagCategorySymbols.layout
         }
     }
 
@@ -50,35 +65,35 @@ struct DiagnosticsView: View {
         let latestReview = snap.visualReviews.last
         let scoreColor: Color = latestReview.map {
             $0.overallScore >= SettingsMetrics.diag.pass
-                ? Color(rgbHex: SettingsColors.statusDot.green)
-                : Color(rgbHex: SettingsColors.statusDot.amber)
-        } ?? .primary
+                ? SettingsTheme.safeEmerald
+                : SettingsTheme.brewAmber
+        } ?? SettingsTheme.ink
         return LazyVGrid(columns: kpiColumns, spacing: SettingsMetrics.grid.gap) {
             kpiCard(
                 title: SettingsText.diag.kCol, value: "\(viewModel.onlineCollectorCount)/\(totalCollectors)",
                 unit: nil, symbol: "dot.radiowaves.left.and.right",
-                iconColor: Color(rgbHex: SettingsColors.statusDot.green), valueColor: .primary
+                iconColor: SettingsTheme.safeEmerald, valueColor: SettingsTheme.ink
             )
             kpiCard(
                 title: SettingsText.diag.kBr, value: "\(snap.bridgeMessages.count)", unit: nil,
-                symbol: "arrow.left.arrow.right", iconColor: Color(rgbHex: SettingsColors.grads.perm.0),
-                valueColor: .primary
+                symbol: "arrow.left.arrow.right", iconColor: SettingsTheme.accentBlue,
+                valueColor: SettingsTheme.ink
             )
             kpiCard(
                 title: SettingsText.diag.kLLM, value: "\(snap.llmRoutes.count)", unit: nil,
-                symbol: "sparkles", iconColor: Color(rgbHex: SettingsColors.grads.ai.0), valueColor: .primary
+                symbol: "sparkles", iconColor: SettingsTheme.caskViolet, valueColor: SettingsTheme.ink
             )
             kpiCard(
                 title: SettingsText.diag.kRev,
                 value: latestReview.map { "\($0.overallScore)" } ?? SettingsText.diag.none,
                 unit: latestReview == nil ? nil : SettingsText.diag.unit, symbol: "checkmark.seal.fill",
-                iconColor: latestReview == nil ? Color(rgbHex: SettingsColors.grads.diag.0) : scoreColor,
+                iconColor: latestReview == nil ? SettingsTheme.brewAmber : scoreColor,
                 valueColor: scoreColor
             )
         }
     }
 
-    /// 渲染单枚高度 74pt 带语义小图标与 22pt 等宽数字的 Bento KPI 卡片。
+    /// 渲染单枚对齐 OhMyMac GlassSurfaceCard 的 Bento 指标卡片。
     private func kpiCard(
         title: String,
         value: String,
@@ -87,15 +102,19 @@ struct DiagnosticsView: View {
         iconColor: Color,
         valueColor: Color
     ) -> some View {
-        SettingsGroupCard {
-            VStack(alignment: .leading, spacing: 6) {
+        SettingsGlassSurfaceCard(
+            padding: 13,
+            cornerRadius: SettingsMetrics.glassSurfaceCardRadius,
+            tint: iconColor
+        ) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 5) {
                     Image(systemName: symbol)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(iconColor)
                     Text(title)
                         .font(.system(size: SettingsMetrics.font.mono, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SettingsTheme.detail)
                         .lineLimit(1)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -106,13 +125,12 @@ struct DiagnosticsView: View {
                         .lineLimit(1)
                     if let unit {
                         Text(unit)
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: SettingsMetrics.font.sub, design: .monospaced))
+                            .foregroundStyle(SettingsTheme.detail)
                     }
                 }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: SettingsMetrics.grid.kpiH, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: SettingsMetrics.grid.kpiH - 26, alignment: .topLeading)
         }
     }
 
@@ -123,8 +141,8 @@ struct DiagnosticsView: View {
             if rows.isEmpty {
                 VStack {
                     Text(SettingsText.diag.empty)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: SettingsMetrics.font.sub))
+                        .foregroundStyle(SettingsTheme.detail)
                 }
                 .frame(maxWidth: .infinity, minHeight: SettingsMetrics.diag.minH)
             } else {
@@ -148,23 +166,23 @@ struct DiagnosticsView: View {
                 Text(formatTimestamp(row.timestampMs))
                     .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SettingsTheme.detail)
                 categoryBadge(text: row.tag, tone: row.tagTone)
                 Text(row.summary)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.primary)
+                    .font(.system(size: SettingsMetrics.font.sub, weight: .medium))
+                    .foregroundStyle(SettingsTheme.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 8)
                 Text(row.trailingMetric)
                     .font(.system(size: SettingsMetrics.font.mono, weight: .medium, design: .monospaced))
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SettingsTheme.detail)
             }
             if let detail = row.detail, !detail.isEmpty {
                 Text(detail)
                     .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SettingsTheme.detail)
                     .lineLimit(2)
                     .textSelection(.enabled)
             }
@@ -173,7 +191,7 @@ struct DiagnosticsView: View {
         .padding(.horizontal, SettingsMetrics.diag.logH)
     }
 
-    /// 渲染高度 17pt 圆角 4pt 的等宽大写诊断分类微标签。
+    /// 渲染高度 18pt 圆角 4pt 的等宽大写诊断分类微标签。
     private func categoryBadge(text: String, tone: StatusPillTone) -> some View {
         let pal = tone.palette
         let alpha = tone.opacities
@@ -300,96 +318,5 @@ struct DiagnosticsView: View {
             get: { viewModel.diagnosticsCategory },
             set: { viewModel.diagnosticsCategory = $0 }
         )
-    }
-}
-
-/// 渲染与卡片等宽铺满的三等分 Apple 风格诊断分类分段控制器。
-private struct DiagnosticsSegmentControl: View {
-    @Binding var selection: DiagnosticsCategory
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.sdReducedTransparency) private var reducedTransparency
-    @Environment(\.sdReducedMotion) private var reducedMotion
-
-    /// 排布三枚等宽自适应分段按钮及高对比选中滑块胶囊。
-    var body: some View {
-        let trackShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        HStack(spacing: 2) {
-            ForEach(DiagnosticsCategory.allCases) { category in
-                segmentButton(for: category)
-            }
-        }
-        .padding(2)
-        .frame(maxWidth: .infinity)
-        .frame(height: SettingsMetrics.btn.stdH)
-        .background(trackFill, in: trackShape)
-        .overlay(trackShape.strokeBorder(trackStroke, lineWidth: SettingsMetrics.divider.thickness))
-    }
-
-    /// 渲染单个等宽分段选项及其选中高亮浮层与无障碍选中语义。
-    private func segmentButton(for category: DiagnosticsCategory) -> some View {
-        let isSelected = selection == category
-        let pillShape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        let shadowColor: Color = isSelected && !reducedTransparency
-            ? Color.black.opacity(colorScheme == .dark ? 0.25 : 0.08)
-            : .clear
-        return Button {
-            if reducedMotion {
-                selection = category
-            } else {
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    selection = category
-                }
-            }
-        } label: {
-            Text(category.displayName)
-                .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(isSelected ? selectedFill : Color.clear, in: pillShape)
-                .overlay(
-                    pillShape.strokeBorder(
-                        isSelected ? selectedStroke : Color.clear,
-                        lineWidth: SettingsMetrics.divider.thickness
-                    )
-                )
-                .shadow(color: shadowColor, radius: 1.5, y: 0.5)
-                .contentShape(pillShape)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    /// 计算分段器底槽填充色。
-    private var trackFill: Color {
-        if reducedTransparency {
-            return Color(rgbHex: colorScheme == .dark ? SettingsColors.surfaceD.btn : SettingsColors.surfaceL.btn)
-        }
-        return colorScheme == .dark
-            ? Color.white.opacity(0.08)
-            : Color(rgbHex: SettingsColors.slateInk, opacity: 0.07)
-    }
-
-    /// 计算分段器底槽外描边色。
-    private var trackStroke: Color {
-        let alpha = reducedTransparency ? 0.20 : 0.08
-        return colorScheme == .dark
-            ? Color.white.opacity(alpha)
-            : Color(rgbHex: SettingsColors.slateInk, opacity: alpha)
-    }
-
-    /// 计算当前选中分段滑块背景色。
-    private var selectedFill: Color {
-        if reducedTransparency {
-            return Color(rgbHex: colorScheme == .dark ? SettingsColors.surfaceD.card : SettingsColors.surfaceL.card)
-        }
-        return colorScheme == .dark ? Color.white.opacity(0.16) : Color.white
-    }
-
-    /// 计算当前选中分段滑块描边色。
-    private var selectedStroke: Color {
-        colorScheme == .dark
-            ? Color.white.opacity(0.18)
-            : Color(rgbHex: SettingsColors.slateInk, opacity: 0.10)
     }
 }

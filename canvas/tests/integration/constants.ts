@@ -61,7 +61,7 @@ export const BRIDGE_INTEGRATION_CONSTANTS = {
   EXPECTED_DARK_SATURATE: "185%", // 初始暗色主题根元素预期饱和度
   EXPECTED_REDUCED_BLUR: "0px", // 降低透明度推送后根元素预期模糊半径
   EXPECTED_REDUCED_SATURATE: "100%", // 降低透明度推送后根元素预期饱和度
-  EXPECTED_LIGHT_REDUCED_BG: "#FAFAFC", // 亮色降低透明度推送后根元素预期实面底色
+  EXPECTED_LIGHT_REDUCED_BG: "#FCFCFD", // 亮色降低透明度推送后根元素预期实面底色（OhMyMacTheme panel）
   EXPECTED_DISMISS_CALL_COUNT: 2, // 按键与点击背板两次关闭 HUD 预期调用总次数
   ARCHIVED_BLOCKS_WIDGET_ID: "w-archived-blocks", // 共享夹具首条已收纳积木组件标识
   ARCHIVED_BLOCKS_WIDGET_TITLE: "本周交付进度", // 共享夹具首条已收纳积木组件标题

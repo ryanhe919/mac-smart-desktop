@@ -19,106 +19,106 @@
 }
 
 .sd-eyebrow-pill--projects {
-  background: rgba(10, 132, 255, 0.14);
-  border-color: rgba(10, 132, 255, 0.32);
-  color: #8cc8ff;
+  background: rgba(128, 190, 255, 0.15);
+  border-color: rgba(128, 190, 255, 0.34);
+  color: #b4daff;
 }
 
 [data-appearance="light"] .sd-eyebrow-pill--projects {
-  background: rgba(10, 132, 255, 0.11);
-  border-color: rgba(0, 98, 204, 0.22);
-  color: #0052ad;
+  background: rgba(0, 91, 198, 0.1);
+  border-color: rgba(0, 91, 198, 0.24);
+  color: #004ea9;
 }
 
 [data-reduced-transparency="true"] .sd-eyebrow-pill--projects {
-  background: #1f3047;
-  color: #9fd1ff;
+  background: #1c426d;
+  color: #b4daff;
 }
 
 [data-reduced-transparency="true"][data-appearance="light"] .sd-eyebrow-pill--projects {
-  background: #dcebfa;
-  color: #004694;
+  background: #e2efff;
+  color: #004ea9;
 }
 
 .sd-eyebrow-pill--ports {
-  background: rgba(48, 209, 88, 0.14);
-  border-color: rgba(48, 209, 88, 0.34);
-  color: #7bf09a;
+  background: rgba(109, 230, 172, 0.15);
+  border-color: rgba(109, 230, 172, 0.34);
+  color: #9bf2c7;
 }
 
 [data-appearance="light"] .sd-eyebrow-pill--ports {
-  background: rgba(48, 209, 88, 0.13);
-  border-color: rgba(21, 122, 52, 0.28);
-  color: #0a4a1d;
+  background: rgba(8, 115, 68, 0.11);
+  border-color: rgba(8, 115, 68, 0.26);
+  color: #065c36;
 }
 
 [data-reduced-transparency="true"] .sd-eyebrow-pill--ports {
-  background: #1c3424;
-  color: #8bf5a6;
+  background: #1a3429;
+  color: #9bf2c7;
 }
 
 [data-reduced-transparency="true"][data-appearance="light"] .sd-eyebrow-pill--ports {
-  background: #ddf4e4;
-  color: #0a4a1d;
+  background: #dcf4e7;
+  color: #065c36;
 }
 
 .sd-eyebrow-pill--ports-empty,
 .sd-eyebrow-pill--brief-rule {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(242, 247, 255, 0.08);
+  border-color: rgba(242, 247, 255, 0.15);
   color: var(--sd-text-secondary);
 }
 
 [data-appearance="light"] :is(.sd-eyebrow-pill--ports-empty, .sd-eyebrow-pill--brief-rule) {
-  background: rgba(15, 23, 42, 0.06);
-  border-color: rgba(15, 23, 42, 0.12);
+  background: rgba(34, 47, 78, 0.06);
+  border-color: rgba(34, 47, 78, 0.12);
 }
 
 .sd-eyebrow-pill--brief-ai {
-  background: linear-gradient(90deg, rgba(137, 68, 255, 0.22), rgba(191, 90, 242, 0.18));
-  border-color: rgba(183, 139, 255, 0.38);
-  color: #dec4ff;
+  background: linear-gradient(90deg, rgba(117, 65, 188, 0.24), rgba(82, 91, 202, 0.2));
+  border-color: rgba(203, 172, 255, 0.38);
+  color: #e2d0ff;
 }
 
 [data-appearance="light"] .sd-eyebrow-pill--brief-ai {
-  background: rgba(137, 68, 255, 0.12);
-  border-color: rgba(107, 44, 224, 0.26);
-  color: #571fc2;
+  background: rgba(117, 65, 188, 0.11);
+  border-color: rgba(117, 65, 188, 0.26);
+  color: #7541bc;
 }
 
 [data-reduced-transparency="true"] .sd-eyebrow-pill--brief-ai {
-  background: #2e2445;
-  color: #e4d0ff;
+  background: #2c2242;
+  color: #e2d0ff;
 }
 
 [data-reduced-transparency="true"][data-appearance="light"] .sd-eyebrow-pill--brief-ai {
-  background: #ebe2fc;
-  color: #4f1ab5;
+  background: #efeaf9;
+  color: #5c2e9c;
 }
 
 .sd-eyebrow-pill--inbox {
   min-width: 20px;
   justify-content: center;
-  background: rgba(50, 173, 230, 0.18);
-  border-color: rgba(50, 173, 230, 0.34);
-  color: #82daff;
+  background: rgba(128, 190, 255, 0.16);
+  border-color: rgba(128, 190, 255, 0.34);
+  color: #b4daff;
   font-weight: 600;
 }
 
 [data-appearance="light"] .sd-eyebrow-pill--inbox {
-  background: rgba(50, 173, 230, 0.14);
-  border-color: rgba(0, 108, 158, 0.24);
-  color: #005e8a;
+  background: rgba(0, 91, 198, 0.11);
+  border-color: rgba(0, 91, 198, 0.24);
+  color: #004ea9;
 }
 
 [data-reduced-transparency="true"] .sd-eyebrow-pill--inbox {
-  background: #1b313f;
-  color: #9be2ff;
+  background: #1c426d;
+  color: #b4daff;
 }
 
 [data-reduced-transparency="true"][data-appearance="light"] .sd-eyebrow-pill--inbox {
-  background: #d9f0fa;
-  color: #004e73;
+  background: #e2efff;
+  color: #004ea9;
 }
 
 .sd-eyebrow-dot {
@@ -128,11 +128,11 @@
   height: 6px;
   border-radius: 9999px;
   flex-shrink: 0;
-  background-color: #30d158;
+  background-color: #6de6ac;
 }
 
 [data-appearance="light"] .sd-eyebrow-dot {
-  background-color: #157a34;
+  background-color: #087344;
 }
 
 .sd-eyebrow-dot::after {
@@ -180,50 +180,50 @@
 }
 
 .sd-project-port-badge {
-  background: rgba(48, 209, 88, 0.16);
-  border: 0.5px solid rgba(48, 209, 88, 0.34);
-  color: #7bf09a;
+  background: rgba(109, 230, 172, 0.15);
+  border: 0.5px solid rgba(109, 230, 172, 0.34);
+  color: #9bf2c7;
 }
 
 .sd-project-port-badge:hover {
-  background: rgba(48, 209, 88, 0.26);
-  border-color: rgba(48, 209, 88, 0.52);
+  background: rgba(109, 230, 172, 0.24);
+  border-color: rgba(109, 230, 172, 0.5);
 }
 
 [data-appearance="light"] .sd-project-port-badge {
-  background: rgba(48, 209, 88, 0.14);
-  border-color: rgba(21, 122, 52, 0.28);
-  color: #0a4a1d;
+  background: rgba(8, 115, 68, 0.11);
+  border-color: rgba(8, 115, 68, 0.26);
+  color: #065c36;
 }
 
 [data-appearance="light"] .sd-project-port-badge:hover {
-  background: rgba(48, 209, 88, 0.22);
-  border-color: rgba(21, 122, 52, 0.42);
+  background: rgba(8, 115, 68, 0.18);
+  border-color: rgba(8, 115, 68, 0.4);
 }
 
 .sd-project-link-badge {
   gap: 3px;
   max-width: 108px;
   overflow: hidden;
-  background: rgba(10, 132, 255, 0.16);
-  border: 0.5px solid rgba(10, 132, 255, 0.36);
-  color: #c2e6ff;
+  background: rgba(128, 190, 255, 0.16);
+  border: 0.5px solid rgba(128, 190, 255, 0.36);
+  color: #b4daff;
 }
 
 .sd-project-link-badge:hover {
-  background: rgba(10, 132, 255, 0.26);
-  border-color: rgba(10, 132, 255, 0.52);
+  background: rgba(128, 190, 255, 0.25);
+  border-color: rgba(128, 190, 255, 0.5);
 }
 
 [data-appearance="light"] .sd-project-link-badge {
-  background: rgba(10, 132, 255, 0.12);
-  border-color: rgba(0, 62, 138, 0.26);
-  color: #003e8a;
+  background: rgba(0, 91, 198, 0.1);
+  border-color: rgba(0, 91, 198, 0.24);
+  color: #004ea9;
 }
 
 [data-appearance="light"] .sd-project-link-badge:hover {
-  background: rgba(10, 132, 255, 0.2);
-  border-color: rgba(0, 62, 138, 0.4);
+  background: rgba(0, 91, 198, 0.17);
+  border-color: rgba(0, 91, 198, 0.38);
 }
 
 .sd-inbox-chip {
@@ -255,15 +255,15 @@
 }
 
 .sd-inbox-chip--screenshot {
-  background: linear-gradient(160deg, #d580ff 0%, #bf5af2 55%, #9333ea 100%);
+  background: linear-gradient(160deg, #b88cff 0%, #7541bc 58%, #5b2e99 100%);
 }
 
 .sd-inbox-chip--pdf {
-  background: linear-gradient(160deg, #ff6961 0%, #ff453a 55%, #d92d20 100%);
+  background: linear-gradient(160deg, #ff7e75 0%, #bd2829 58%, #9b1d1f 100%);
 }
 
 .sd-inbox-chip--generic {
-  background: linear-gradient(160deg, #5ac8fa 0%, #32ade6 55%, #0284c7 100%);
+  background: linear-gradient(160deg, #56a8ff 0%, #0064d9 58%, #004ea9 100%);
 }
 
 [data-reduced-motion="true"] .sd-eyebrow-dot::after {

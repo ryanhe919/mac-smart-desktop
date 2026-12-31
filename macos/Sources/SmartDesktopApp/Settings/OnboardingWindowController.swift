@@ -204,7 +204,10 @@ public final class OnboardingWindowController {
             defer: false
         )
         newWindow.title = AppConstants.onboardingWindowTitle
+        newWindow.titleVisibility = .hidden
         newWindow.titlebarAppearsTransparent = true
+        newWindow.isMovableByWindowBackground = true
+        newWindow.backgroundColor = NSColor(SettingsTheme.panel)
         newWindow.isReleasedWhenClosed = false
         newWindow.contentView = NSHostingView(rootView: OnboardingView(viewModel: viewModel))
         window = newWindow

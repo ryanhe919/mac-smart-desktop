@@ -64,17 +64,17 @@ struct GeneralDisplayAndPrivacySection: View {
         HStack(spacing: SettingsMetrics.row.vPad) {
             Image(systemName: ConvenienceSettingsText.symbolWarningNotice)
                 .font(.system(size: SettingsMetrics.font.sub, weight: .semibold))
-                .foregroundStyle(Color(rgbHex: SettingsColors.statusDot.amber))
+                .foregroundStyle(SettingsTheme.brewAmber)
             Text(notice)
                 .font(.system(size: SettingsMetrics.font.mono))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsTheme.detail)
                 .lineLimit(2)
             Spacer(minLength: 0)
             if viewModel.isLaunchAtLoginApprovalRequired {
                 Button(ConvenienceSettingsText.openLoginItemsButton) {
                     viewModel.openLoginItemsSettings()
                 }
-                .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactAccentOutline))
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .link))
             }
         }
         .padding(.leading, SettingsMetrics.divider.iconLead)
@@ -158,7 +158,7 @@ struct GeneralDisplayAndPrivacySection: View {
                 stealthPresetPreview(for: currentPreset)
                 Image(systemName: ConvenienceSettingsText.symbolChevronUpDown)
                     .font(.system(size: SettingsMetrics.font.micro, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SettingsTheme.detail)
             }
             .contentShape(Rectangle())
         }
@@ -183,15 +183,13 @@ struct GeneralDisplayAndPrivacySection: View {
                         Spacer(minLength: AppConstants.settingsRowSpacing)
                         Image(systemName: ConvenienceSettingsText.symbolCheckmark)
                             .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(SettingsTheme.accentBlue)
                             .opacity(isSelected ? 1 : 0)
                     }
                     .padding(.horizontal, SettingsMetrics.row.vPad)
                     .padding(.vertical, AppConstants.settingsAISmallSpacing)
                     .background(
-                        isSelected
-                            ? Color.accentColor.opacity(ConvenienceSettingsText.popoverSelectedBackgroundOpacity)
-                            : Color.clear,
+                        isSelected ? SettingsTheme.selection : Color.clear,
                         in: RoundedRectangle(cornerRadius: SettingsMetrics.keycap.r, style: .continuous)
                     )
                     .contentShape(Rectangle())

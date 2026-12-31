@@ -217,66 +217,66 @@ public enum AppConstants {
     """ // 轮询等待组件挂载与沙箱健康探针稳定的异步脚本
 }
 
-/// 定义原生 Apple System Settings 双栏窗口、分组卡片、键帽与胶囊尺寸及动效常量。
+/// 定义原生 OhMyMac × Apple Liquid Glass 双栏窗口、分组卡片、键帽与胶囊尺寸及动效常量。
 public enum SettingsMetrics {
     public static let windowMinSize = (width: 700.0, height: 520.0) // 设置窗口最小缩放宽高
-    public static let sidebar = (width: 212.0, topInset: 38.0, headerH: 14.0, headerBot: 12.0) // 侧边栏尺寸与避让留白
-    public static let sidebarRow = (height: 32.0, radius: 8.0, hPad: 8.0, listPad: 10.0, gap: 2.0) // 导航行几何尺寸
-    public static let sidebarBadge = (minW: 18.0, height: 16.0, hPad: 5.0, dot: 7.0, brand: 24.0) // 徽章与状态点尺寸
-    public static let detail = (headerH: 56.0, hPad: 24.0, topPad: 16.0, botPad: 24.0, maxW: 660.0) // 右侧标题与滚动留白
-    public static let section = (gap: 16.0, headerGap: 6.0, headerLead: 4.0, cardRadius: 12.0) // 分组间距与卡片圆角
-    public static let cardPad = (hero: 16.0, compactV: 12.0, compactH: 14.0, emptyV: 22.0) // 卡片内边距阶梯
-    public static let row = (minH: 46.0, singleH: 40.0, hPad: 14.0, vPad: 10.0, iconGap: 12.0) // 标准设置行几何
-    public static let divider = (thickness: 0.5, iconLead: 52.0, plainLead: 14.0, trail: 14.0) // 内缩分割线尺寸
+    public static let sidebar = (width: 212.0, topInset: 30.0, headerH: 10.0, headerBot: 12.0) // 侧边栏尺寸与避让留白
+    public static let sidebarRow = (height: 34.0, radius: 9999.0, hPad: 9.0, listPad: 8.0, gap: 3.0) // 导航行几何尺寸
+    public static let sidebarBadge = (minW: 18.0, height: 18.0, hPad: 6.0, dot: 7.0, brand: 24.0) // 徽章与状态点尺寸
+    public static let detail = (headerH: 66.0, hPad: 24.0, topPad: 8.0, botPad: 20.0, maxW: 700.0) // 右侧标题与滚动留白
+    public static let section = (gap: 16.0, headerGap: 8.0, headerLead: 4.0, cardRadius: 18.0) // 分组间距与卡片圆角
+    public static let cardPad = (hero: 16.0, compactV: 12.0, compactH: 17.0, emptyV: 22.0) // 卡片内边距阶梯
+    public static let row = (minH: 46.0, singleH: 40.0, hPad: 17.0, vPad: 10.0, iconGap: 12.0) // 标准设置行几何
+    public static let divider = (thickness: 0.75, iconLead: 55.0, plainLead: 17.0, trail: 17.0) // 内缩分割线尺寸
     public static let badgeSize = (sidebar: 22.0, row: 26.0, header: 28.0, hero: 44.0) // 四档 Apple 方标边长
     public static let badgeSym = (sidebar: 11.5, row: 13.0, header: 14.0, hero: 22.0) // 四档方标内嵌符号字号
     public static let badgeRadiusRatio: CGFloat = 0.25 // 方标连续圆角与边长比例系数
     public static let keycap = (h: 24.0, hPad: 8.0, minW: 26.0, spaceW: 54.0, r: 6.0, gap: 5.0) // 快捷键物理键帽几何
     public static let pill = (h: 20.0, hPad: 8.0, dot: 6.0, dotGap: 5.0, capsule: 9999.0) // 五档语义状态胶囊几何
-    public static let btn = (stdH: 28.0, compactH: 24.0, hPad: 12.0, microH: 17.0) // 主次胶囊按钮与微标签高度
+    public static let btn = (stdH: 34.0, compactH: 24.0, hPad: 16.0, microH: 18.0) // 主次胶囊按钮与微标签高度
     public static let ctrl = (editorW: 156.0, ring: 54.0, ringW: 5.0, step: 16.0, fieldW: 78.0) // 控件与进度环尺寸
-    public static let grid = (routeH: 78.0, gap: 10.0, stroke: 1.5, check: 18.0, kpiH: 74.0) // 路由卡与诊断 KPI 网格
-    public static let preview = (h: 168.0, r: 14.0, menuH: 14.0, lumW: 110.0, lumH: 6.0) // 迷你壁纸预览与亮度条尺寸
-    public static let diag = (minH: 260.0, pass: 82, logV: 8.0, logH: 12.0, tagR: 4.0) // 诊断日志几何与通过分阈值
+    public static let grid = (routeH: 82.0, gap: 10.0, stroke: 1.5, check: 18.0, kpiH: 82.0) // 路由卡与诊断 KPI 网格
+    public static let preview = (h: 168.0, r: 18.0, menuH: 14.0, lumW: 110.0, lumH: 6.0) // 迷你壁纸预览与亮度条尺寸
+    public static let diag = (minH: 260.0, pass: 82, logV: 8.0, logH: 14.0, tagR: 4.0) // 诊断日志几何与通过分阈值
     public static let timing = (reactivateMs: UInt64(300), copyMs: UInt64(1500), launchMs: UInt64(600), fade: 0.12) // 时序
-    public static let font = (hero: 15.0, header: 16.0, body: 13.0, sub: 11.5, mono: 11.0, micro: 10.5) // 标准化字号阶梯
+    public static let font = (hero: 15.0, header: 21.0, body: 13.0, sub: 12.0, mono: 11.5, micro: 10.5) // 标准化字号阶梯
     public static let icons = (empty: 28.0, shield: 24.0, swatch: 14.0, dot: 8.0) // 装饰与状态图标尺寸
 }
 
-/// 定义原生设置窗口材质底衬、方标渐变、键帽与五档状态胶囊的 WCAG 配色常量。
+/// 定义原生设置窗口材质底衬、方标渐变、键帽与五档状态胶囊的 OhMyMac 自适应 WCAG 配色常量。
 public enum SettingsColors {
-    public static let slateInk: UInt32 = 0x0F172A // 亮色模式描边、分割线与悬停基准深蓝灰
+    public static let slateInk: UInt32 = 0x222F4E // 亮色模式描边、分割线与悬停基准冷蓝灰
     public static let surfaceL: (side: UInt32, can: UInt32, canSol: UInt32, card: UInt32, btn: UInt32) =
-        (0xEFEFF2, 0xF5F5F7, 0xF2F2F5, 0xFFFFFF, 0xE6E6EB) // 亮色模式侧边栏、画布、卡片与胶囊实面底色
+        (0xE9F1FB, 0xFCFCFD, 0xFCFCFD, 0xFFFFFF, 0xEDF0F4) // 亮色模式侧边栏、画布、卡片与胶囊实面底色
     public static let surfaceD: (side: UInt32, can: UInt32, canSol: UInt32, card: UInt32, btn: UInt32) =
-        (0x202024, 0x1A1A1E, 0x18181B, 0x242429, 0x323238) // 暗色模式侧边栏、画布、卡片与胶囊实面底色
+        (0x272C3A, 0x1B1D22, 0x1B1D22, 0x25282E, 0x30333A) // 暗色模式侧边栏、画布、卡片与胶囊实面底色
     public static let keycapL: (top: UInt32, bot: UInt32, txt: UInt32, sol: UInt32, brd: UInt32) =
-        (0xFFFFFF, 0xF2F3F5, 0x1D1D1F, 0xF4F4F6, 0xB0B3BA) // 亮色物理键帽渐变、文本与降透色值
-    public static let keycapD = (sol: UInt32(0x34343A), brd: UInt32(0x63636A)) // 暗色降透物理键帽底色与边框
-    public static let statusDot = (green: UInt32(0x34C759), amber: UInt32(0xFF9F0A), gray: UInt32(0x8E8E93)) // 状态点色
+        (0xFFFFFF, 0xEDF0F4, 0x171A21, 0xEDF0F4, 0xB8C0CE) // 亮色物理键帽渐变、文本与降透色值
+    public static let keycapD = (sol: UInt32(0x30333A), brd: UInt32(0x5C6270)) // 暗色降透物理键帽底色与边框
+    public static let statusDot = (green: UInt32(0x087344), amber: UInt32(0x935000), gray: UInt32(0x4C5667)) // 状态点色
     public static let badgeAlert: (redL: UInt32, redD: UInt32, ambL: UInt32, ambD: UInt32, ambTxt: UInt32) =
-        (0xD92D20, 0xFF453A, 0xD97706, 0xFF9F0A, 0x1C1C1F) // 侧边栏未授权数字微徽章红琥珀色阶
+        (0xBE2D32, 0xBE2D32, 0x935000, 0xFFC477, 0x171A21) // 侧边栏未授权数字微徽章红琥珀色阶
     public static let grads = (
-        brand: (UInt32(0x0A84FF), UInt32(0x5E5CE6)), general: (UInt32(0x64748B), UInt32(0x475569)),
-        sensing: (UInt32(0x34C759), UInt32(0x248A3D)), perm: (UInt32(0x0A84FF), UInt32(0x0055D4)),
-        ai: (UInt32(0x8944FF), UInt32(0x5E5CE6)), appear: (UInt32(0x32ADE6), UInt32(0x007AFF)),
-        diag: (UInt32(0xFF9F0A), UInt32(0xD97706)), folder: (UInt32(0x42A5FF), UInt32(0x0A84FF)),
-        git: (UInt32(0x0A84FF), UInt32(0x0066DB)), inbox: (UInt32(0x32ADE6), UInt32(0x0284C7)),
-        term: (UInt32(0x475569), UInt32(0x1E293B)), finder: (UInt32(0x38BDF8), UInt32(0x0284C7)),
-        fda: (UInt32(0x5E5CE6), UInt32(0x3730A3)), desktop: (UInt32(0x06B6D4), UInt32(0x0284C7)),
+        brand: (UInt32(0x0064D9), UInt32(0x525BCA)), general: (UInt32(0x4C5667), UInt32(0x334155)),
+        sensing: (UInt32(0x12A163), UInt32(0x087344)), perm: (UInt32(0x0064D9), UInt32(0x004EA9)),
+        ai: (UInt32(0x7541BC), UInt32(0x525BCA)), appear: (UInt32(0x32ADE6), UInt32(0x005BC6)),
+        diag: (UInt32(0xD97706), UInt32(0x935000)), folder: (UInt32(0x3B9EFF), UInt32(0x0064D9)),
+        git: (UInt32(0x0066DE), UInt32(0x004EA9)), inbox: (UInt32(0x32ADE6), UInt32(0x0284C7)),
+        term: (UInt32(0x4C5667), UInt32(0x272C3A)), finder: (UInt32(0x38BDF8), UInt32(0x0284C7)),
+        fda: (UInt32(0x525BCA), UInt32(0x3730A3)), desktop: (UInt32(0x06B6D4), UInt32(0x0284C7)),
         docs: (UInt32(0x6366F1), UInt32(0x4338CA))
     ) // 全设置页 Apple 彩色圆角方标顶亮至底饱和渐变色对表
-    public static let pillGranted: PillPalette = (0x34C759, 0x157A34, 0x248A3D, 0x0F5C24, 0x30D158, 0x30D158,
-                                                  0x32D74B, 0x7BF09A, 0xDCF4E2, 0x0A4A1D, 0x1C3424, 0x96F7AE) // 已授权绿胶囊四态色板
-    public static let pillWarning: PillPalette = (0xFF9F0A, 0xB45309, 0xD97706, 0x8A4500, 0xFF9F0A, 0xFFB340,
-                                                  0xFF9F0A, 0xFFD580, 0xFBEBD0, 0x7A3C00, 0x3A2D18, 0xFFE09E) // 待授权琥珀胶囊四态色板
-    public static let pillDanger: PillPalette = (0xFF3B30, 0xC90016, 0xD92D20, 0xA60D19, 0xFF453A, 0xFF6961,
-                                                 0xFF453A, 0xFF9B94, 0xFCE0DE, 0x990A15, 0x3D1F21, 0xFFB0AA) // 已拒绝红胶囊四态色板
-    public static let pillNeutral: PillPalette = (0x64748B, 0x475569, 0x64748B, 0x334155, 0x94A3B8, 0x94A3B8,
-                                                  0x94A3B8, 0xCBD5E1, 0xE6E9EE, 0x283548, 0x2C3038, 0xD8E0EA) // 未运行灰胶囊四态色板
-    public static let pillMuted: PillPalette = (0x94A3B8, 0x94A3B8, 0x94A3B8, 0x475569, 0x94A3B8, 0x94A3B8,
-                                                0x94A3B8, 0x94A3B8, 0xEEEFF2, 0x475569, 0x26272C, 0xA5B1C2) // 未安装淡灰胶囊四态色板
-    public static let destructiveBtn = (lightTxt: UInt32(0xB40E1A), darkTxt: UInt32(0xFF7B74)) // 清除密钥危险按钮高对比字色
+    public static let pillGranted: PillPalette = (0x087344, 0x087344, 0x087344, 0x065C36, 0x6DE6AC, 0x6DE6AC,
+                                                  0x6DE6AC, 0x9BF2C7, 0xDCF4E7, 0x065C36, 0x1A3429, 0x9BF2C7) // 已授权绿胶囊四态色板
+    public static let pillWarning: PillPalette = (0x935000, 0x935000, 0x935000, 0x7A4200, 0xFFC477, 0xFFC477,
+                                                  0xFFC477, 0xFFDAA3, 0xFBEED8, 0x7A4200, 0x382C1B, 0xFFDAA3) // 待授权琥珀胶囊四态色板
+    public static let pillDanger: PillPalette = (0xBD2829, 0xBD2829, 0xBD2829, 0x9E1D1E, 0xFF938B, 0xFF938B,
+                                                 0xFF938B, 0xFFB8B3, 0xFCE2E2, 0x9E1D1E, 0x3D2123, 0xFFB8B3) // 已拒绝红胶囊四态色板
+    public static let pillNeutral: PillPalette = (0x4C5667, 0x222F4E, 0x4C5667, 0x384152, 0xC0C8D6, 0xF2F7FF,
+                                                  0xC0C8D6, 0xD8E0EC, 0xE8ECF2, 0x2C3544, 0x2E323C, 0xD8E0EC) // 未运行灰胶囊四态色板
+    public static let pillMuted: PillPalette = (0x4C5667, 0x222F4E, 0x4C5667, 0x4C5667, 0xC0C8D6, 0xF2F7FF,
+                                                0xC0C8D6, 0xA5B0C2, 0xEFF2F6, 0x4C5667, 0x262930, 0xB0BAC9) // 未安装淡灰胶囊四态色板
+    public static let destructiveBtn = (lightTxt: UInt32(0xBD2829), darkTxt: UInt32(0xFF938B)) // 清除密钥危险按钮高对比字色
     public static let wallpaperBg = (
         darkA: UInt32(0x162447), darkB: UInt32(0x0B0F1A), lightA: UInt32(0xCFE4FA), lightB: UInt32(0xEEF4FC),
         vibA: UInt32(0x311B66), vibB: UInt32(0xA83279), vibC: UInt32(0x1E6091)

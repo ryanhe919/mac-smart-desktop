@@ -92,18 +92,18 @@ body,
 .sd-glass-subtle.sd-glass-tinted {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--sd-widget-tint) 22%, rgba(255, 255, 255, 0.36)) 0%,
-    rgba(255, 255, 255, 0.1) 42%,
-    color-mix(in srgb, var(--sd-widget-tint) 14%, rgba(255, 255, 255, 0.16)) 100%
+    color-mix(in srgb, var(--sd-widget-tint) 20%, rgba(255, 255, 255, 0.38)) 0%,
+    rgba(242, 247, 255, 0.1) 42%,
+    color-mix(in srgb, var(--sd-widget-tint) 14%, rgba(242, 247, 255, 0.16)) 100%
   );
 }
 
 [data-appearance="dark"][data-wallpaper-tone="light"] .sd-glass-subtle.sd-glass-tinted {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--sd-widget-tint) 22%, rgba(255, 255, 255, 0.4)) 0%,
-    rgba(255, 255, 255, 0.14) 42%,
-    color-mix(in srgb, var(--sd-widget-tint) 14%, rgba(255, 255, 255, 0.2)) 100%
+    color-mix(in srgb, var(--sd-widget-tint) 20%, rgba(255, 255, 255, 0.42)) 0%,
+    rgba(242, 247, 255, 0.14) 42%,
+    color-mix(in srgb, var(--sd-widget-tint) 14%, rgba(242, 247, 255, 0.2)) 100%
   );
 }
 
@@ -120,18 +120,18 @@ body,
 [data-appearance="light"] .sd-glass-subtle.sd-glass-tinted {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--sd-widget-tint) 16%, rgba(255, 255, 255, 0.8)) 0%,
-    rgba(255, 255, 255, 0.26) 45%,
-    rgba(15, 23, 42, 0.1) 100%
+    color-mix(in srgb, var(--sd-widget-tint) 16%, rgba(255, 255, 255, 0.82)) 0%,
+    rgba(255, 255, 255, 0.28) 45%,
+    rgba(34, 47, 78, 0.11) 100%
   );
 }
 
 [data-appearance="light"][data-wallpaper-tone="dark"] .sd-glass-subtle.sd-glass-tinted {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--sd-widget-tint) 16%, rgba(255, 255, 255, 0.68)) 0%,
+    color-mix(in srgb, var(--sd-widget-tint) 16%, rgba(255, 255, 255, 0.7)) 0%,
     rgba(255, 255, 255, 0.24) 45%,
-    rgba(15, 23, 42, 0.1) 100%
+    rgba(34, 47, 78, 0.11) 100%
   );
 }
 
@@ -191,9 +191,9 @@ body,
 [data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-subtle.sd-glass-tinted {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--sd-widget-tint) 18%, rgba(255, 255, 255, 0.24)) 0%,
-    rgba(255, 255, 255, 0.06) 45%,
-    color-mix(in srgb, var(--sd-widget-tint) 10%, rgba(255, 255, 255, 0.1)) 100%
+    color-mix(in srgb, var(--sd-widget-tint) 18%, rgba(255, 255, 255, 0.26)) 0%,
+    rgba(242, 247, 255, 0.06) 45%,
+    color-mix(in srgb, var(--sd-widget-tint) 10%, rgba(242, 247, 255, 0.11)) 100%
   );
 }
 
@@ -201,9 +201,9 @@ body,
   .sd-glass-subtle.sd-glass-tinted {
   --sd-specular-gradient: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--sd-widget-tint) 18%, rgba(255, 255, 255, 0.56)) 0%,
-    rgba(255, 255, 255, 0.16) 45%,
-    rgba(15, 23, 42, 0.08) 100%
+    color-mix(in srgb, var(--sd-widget-tint) 18%, rgba(255, 255, 255, 0.58)) 0%,
+    rgba(255, 255, 255, 0.18) 45%,
+    rgba(34, 47, 78, 0.09) 100%
   );
 }
 
@@ -323,8 +323,14 @@ body,
 }
 
 .sd-pill-accent-solid {
-  background: var(--sd-accent);
-  color: var(--sd-rt-accent-ink);
+  --sd-specular-gradient: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.32) 0%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  background: linear-gradient(180deg, rgba(0, 102, 222, 0.92) 0%, #0066de 100%);
+  border: 0.75px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
   text-shadow: none;
 }
 

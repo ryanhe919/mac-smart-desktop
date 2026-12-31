@@ -31,7 +31,7 @@ export const DESIGN_SYSTEM_CONSTANTS = {
   LIGHT_MAX_ALPHA: 0.92, // 亮色模式玻璃底色最终不透明度上限
   ACCENT_INK_LUMINANCE_THRESHOLD: 0.42, // 实心强调色按钮切换白字与深字的前景亮度分界值
   ACCENT_INK_LIGHT: "#FFFFFF", // 深色强调色背景上的高对比度浅色文字
-  ACCENT_INK_DARK: "#0F172A", // 浅色强调色背景上的高对比度深色文字
+  ACCENT_INK_DARK: "#171A21", // 浅色强调色背景上的高对比度深色文字（对齐 OhMyMacTheme ink）
   DARK_LIGHT_WALLPAPER_SHADOW_RING: ", 0 0 0 0.5px rgba(0, 0, 0, 0.24)", // 暗色卡片叠加极亮壁纸时的外轮廓冷暗微环
   HUD_ENTER_MS: 150, // HUD 浮现态弹簧进入动效时长毫秒数
   HUD_EXIT_MS: 130, // HUD 退场快收动效时长毫秒数
@@ -46,6 +46,9 @@ export const DESIGN_SYSTEM_CONSTANTS = {
   LUMINANCE_GREEN_WEIGHT: 0.7152, // WCAG 相对亮度绿色通道权重
   LUMINANCE_BLUE_WEIGHT: 0.0722, // WCAG 相对亮度蓝色通道权重
   RGB_CHANNEL_MAX: 255, // 8 位 RGB 颜色通道最大值
+  WHITE_RGB: [255, 255, 255] as const, // 镜面顶部纯白高光 RGB 基色
+  EDGE_RGB_LIGHT: [34, 47, 78] as const, // 亮色外框冷调岩蓝描边 RGB 基色（#222F4E）
+  EDGE_RGB_DARK: [242, 247, 255] as const, // 暗色外框冰白描边 RGB 基色（#F2F7FF）
 } as const;
 
 /** 三层清玻璃暗色与亮色基准填充 RGB 及基准透明度参数表。 */
@@ -146,17 +149,17 @@ export const GLASS_SURFACE_EFFECTS = {
     },
     innerGlow: {
       subtle:
-        "inset 0 1px 0 0 rgba(255, 255, 255, 0.68), inset 0 -0.5px 0 0 rgba(15, 23, 42, 0.05)", // 亮色 Subtle 内发光斜角
+        "inset 0 1px 0 0 rgba(255, 255, 255, 0.68), inset 0 -0.5px 0 0 rgba(34, 47, 78, 0.05)", // 亮色 Subtle 内发光斜角
       regular:
-        "inset 0 1px 0 0 rgba(255, 255, 255, 0.80), inset 0 -0.5px 0 0 rgba(15, 23, 42, 0.07)", // 亮色 Regular 内发光斜角
-      pill: "inset 0 1px 0 0 rgba(255, 255, 255, 0.90), inset 0 -1px 0 0 rgba(15, 23, 42, 0.08)", // 亮色 Pill 内发光斜角
+        "inset 0 1px 0 0 rgba(255, 255, 255, 0.80), inset 0 -0.5px 0 0 rgba(34, 47, 78, 0.07)", // 亮色 Regular 内发光斜角
+      pill: "inset 0 1px 0 0 rgba(255, 255, 255, 0.90), inset 0 -1px 0 0 rgba(34, 47, 78, 0.08)", // 亮色 Pill 内发光斜角
     },
     shadow: {
       subtle:
-        "0 8px 24px -4px rgba(15, 23, 42, 0.08), 0 1px 3px 0 rgba(15, 23, 42, 0.05), 0 0 0 0.5px rgba(15, 23, 42, 0.08)", // 亮色 Subtle 含冷灰微环的环境投影
+        "0 8px 24px -4px rgba(23, 30, 42, 0.08), 0 1px 3px 0 rgba(23, 30, 42, 0.05), 0 0 0 0.5px rgba(34, 47, 78, 0.08)", // 亮色 Subtle 含冷灰微环的环境投影
       regular:
-        "0 16px 36px -6px rgba(15, 23, 42, 0.13), 0 2px 8px 0 rgba(15, 23, 42, 0.07), 0 0 0 0.5px rgba(15, 23, 42, 0.10)", // 亮色 Regular 含冷灰微环的环境投影
-      pill: "0 20px 44px -8px rgba(15, 23, 42, 0.16), 0 4px 12px 0 rgba(15, 23, 42, 0.09), 0 0 0 0.5px rgba(15, 23, 42, 0.12)", // 亮色 Pill 含冷灰微环的环境投影
+        "0 16px 36px -6px rgba(23, 30, 42, 0.13), 0 2px 8px 0 rgba(23, 30, 42, 0.07), 0 0 0 0.5px rgba(34, 47, 78, 0.10)", // 亮色 Regular 含冷灰微环的环境投影
+      pill: "0 20px 44px -8px rgba(23, 30, 42, 0.16), 0 4px 12px 0 rgba(23, 30, 42, 0.09), 0 0 0 0.5px rgba(34, 47, 78, 0.12)", // 亮色 Pill 含冷灰微环的环境投影
     },
   },
 } as const;
@@ -165,81 +168,85 @@ export const GLASS_SURFACE_EFFECTS = {
 export const NATIVE_SURFACE_EFFECTS = {
   dark: {
     subtleSpecular:
-      "linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.06) 45%, rgba(255, 255, 255, 0.10) 100%)", // 真机暗色小组件极轻高光描边
+      "linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(242, 247, 255, 0.06) 45%, rgba(242, 247, 255, 0.10) 100%)", // 真机暗色小组件极轻双镜面高光描边
     regularSpecular:
-      "linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.08) 45%, rgba(255, 255, 255, 0.14) 100%)", // 真机暗色菜单与胶囊极轻高光描边
+      "linear-gradient(135deg, rgba(255, 255, 255, 0.30) 0%, rgba(242, 247, 255, 0.08) 45%, rgba(242, 247, 255, 0.14) 100%)", // 真机暗色菜单与胶囊极轻双镜面高光描边
     textShadow: "0 1px 2px rgba(0, 0, 0, 0.24)", // 真机暗色防复杂壁纸淹没的光学文字阴影
   },
   light: {
     subtleSpecular:
-      "linear-gradient(135deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.16) 45%, rgba(15, 23, 42, 0.08) 100%)", // 真机亮色小组件极轻高光描边
+      "linear-gradient(135deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.18) 45%, rgba(34, 47, 78, 0.09) 100%)", // 真机亮色小组件极轻双镜面高光描边
     regularSpecular:
-      "linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.22) 45%, rgba(15, 23, 42, 0.10) 100%)", // 真机亮色菜单与胶囊极轻高光描边
+      "linear-gradient(135deg, rgba(255, 255, 255, 0.66) 0%, rgba(255, 255, 255, 0.24) 45%, rgba(34, 47, 78, 0.11) 100%)", // 真机亮色菜单与胶囊极轻双镜面高光描边
     textShadow: "0 0.5px 1px rgba(255, 255, 255, 0.36)", // 真机亮色防复杂壁纸淹没的光学文字阴影
   },
 } as const;
 
-/** 开启系统降低透明度时三层高对比度不透明磨砂实面参数表。 */
+/** 开启系统降低透明度时三层高对比度不透明磨砂实面参数表（对齐 OhMyMacTheme）。 */
 export const REDUCED_TRANSPARENCY_SURFACES = {
   dark: {
     subtle: {
-      bg: "#1C1C1F", // 暗色降透明 Subtle 实面底色
-      border: "rgba(255, 255, 255, 0.16)", // 暗色降透明 Subtle 描边色
+      bg: "#1B1D22", // 暗色降透明 Subtle 实面底色（panel）
+      border: "rgba(242, 247, 255, 0.16)", // 暗色降透明 Subtle 描边色
       innerGlow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.08)", // 暗色降透明 Subtle 内高光
       shadow: "0 8px 20px -4px rgba(0, 0, 0, 0.42), 0 1px 3px 0 rgba(0, 0, 0, 0.28)", // 暗色降透明 Subtle 投影
     },
     regular: {
-      bg: "#242428", // 暗色降透明 Regular 实面底色
-      border: "rgba(255, 255, 255, 0.20)", // 暗色降透明 Regular 描边色
+      bg: "#23262D", // 暗色降透明 Regular 实面底色（soft）
+      border: "rgba(242, 247, 255, 0.20)", // 暗色降透明 Regular 描边色
       innerGlow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.10)", // 暗色降透明 Regular 内高光
       shadow: "0 14px 32px -6px rgba(0, 0, 0, 0.50), 0 2px 6px 0 rgba(0, 0, 0, 0.30)", // 暗色降透明 Regular 投影
     },
     pill: {
-      bg: "#2C2C32", // 暗色降透明 Floating Pill 实面底色
-      border: "rgba(255, 255, 255, 0.24)", // 暗色降透明 Floating Pill 描边色
+      bg: "#25282E", // 暗色降透明 Floating Pill 实面底色（paper）
+      border: "rgba(242, 247, 255, 0.24)", // 暗色降透明 Floating Pill 描边色
       innerGlow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.12)", // 暗色降透明 Floating Pill 内高光
       shadow: "0 18px 40px -8px rgba(0, 0, 0, 0.56), 0 4px 10px 0 rgba(0, 0, 0, 0.34)", // 暗色降透明 Floating Pill 投影
     },
   },
   light: {
     subtle: {
-      bg: "#F5F5F7", // 亮色降透明 Subtle 实面底色
-      border: "rgba(15, 23, 42, 0.14)", // 亮色降透明 Subtle 描边色
-      innerGlow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.70)", // 亮色降透明 Subtle 内高光
-      shadow: "0 6px 18px -4px rgba(15, 23, 42, 0.12), 0 1px 3px 0 rgba(15, 23, 42, 0.08)", // 亮色降透明 Subtle 投影
+      bg: "#F3F5F8", // 亮色降透明 Subtle 实面底色（soft）
+      border: "rgba(34, 47, 78, 0.14)", // 亮色降透明 Subtle 描边色
+      innerGlow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.78)", // 亮色降透明 Subtle 内高光
+      shadow: "0 6px 18px -4px rgba(23, 30, 42, 0.11), 0 1px 3px 0 rgba(23, 30, 42, 0.07)", // 亮色降透明 Subtle 投影
     },
     regular: {
-      bg: "#FAFAFC", // 亮色降透明 Regular 实面底色
-      border: "rgba(15, 23, 42, 0.16)", // 亮色降透明 Regular 描边色
-      innerGlow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.85)", // 亮色降透明 Regular 内高光
-      shadow: "0 12px 28px -6px rgba(15, 23, 42, 0.16), 0 2px 6px 0 rgba(15, 23, 42, 0.10)", // 亮色降透明 Regular 投影
+      bg: "#FCFCFD", // 亮色降透明 Regular 实面底色（panel）
+      border: "rgba(34, 47, 78, 0.16)", // 亮色降透明 Regular 描边色
+      innerGlow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.90)", // 亮色降透明 Regular 内高光
+      shadow: "0 12px 28px -6px rgba(23, 30, 42, 0.15), 0 2px 6px 0 rgba(23, 30, 42, 0.09)", // 亮色降透明 Regular 投影
     },
     pill: {
-      bg: "#FFFFFF", // 亮色降透明 Floating Pill 实面底色
-      border: "rgba(15, 23, 42, 0.20)", // 亮色降透明 Floating Pill 描边色
-      innerGlow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.95)", // 亮色降透明 Floating Pill 内高光
-      shadow: "0 16px 36px -8px rgba(15, 23, 42, 0.20), 0 4px 10px 0 rgba(15, 23, 42, 0.12)", // 亮色降透明 Floating Pill 投影
+      bg: "#FFFFFF", // 亮色降透明 Floating Pill 实面底色（paper）
+      border: "rgba(34, 47, 78, 0.20)", // 亮色降透明 Floating Pill 描边色
+      innerGlow: "inset 0 1px 0 0 rgba(255, 255, 255, 0.96)", // 亮色降透明 Floating Pill 内高光
+      shadow: "0 16px 36px -8px rgba(23, 30, 42, 0.18), 0 4px 10px 0 rgba(23, 30, 42, 0.11)", // 亮色降透明 Floating Pill 投影
     },
   },
 } as const;
 
-/** 前景文字与语义色在暗/亮外观下的对比度达标色值表。 */
+/** 前景文字与语义色在暗/亮外观下的对比度达标色值表（对齐 OhMyMacTheme）。 */
 export const FOREGROUND_SEMANTIC_TOKENS = {
   dark: {
-    textPrimary: "rgba(255, 255, 255, 0.95)", // 暗色主文本前景色（对比度 >= 5.65:1）
-    textSecondary: "rgba(255, 255, 255, 0.80)", // 暗色次要文本前景色（对比度 >= 4.56:1）
-    defaultAccent: "#409CFF", // 暗色默认系统强调色
-    success: "#32D74B", // 暗色成功/运行状态语义色
-    warning: "#FFD60A", // 暗色警告/未提交状态语义色
-    danger: "#FF6961", // 暗色异常/危险操作语义色
+    textPrimary: "rgba(241, 244, 250, 0.95)", // 暗色主文本前景色（对比度 >= 5.52:1）
+    textPrimaryReduced: "#F1F4FA", // 暗色降透明主文本高对比实色（ink）
+    textSecondary: "rgba(192, 200, 214, 0.86)", // 暗色次要文本前景色（对比度 >= 4.58:1）
+    textSecondaryReduced: "#C0C8D6", // 暗色降透明次要文本高对比实色（detail）
+    defaultAccent: "#80BEFF", // 暗色默认系统强调色（accentBlue）
+    success: "#6DE6AC", // 暗色成功/运行状态语义色（safeEmerald）
+    warning: "#FFC477", // 暗色警告/未提交状态语义色（brewAmber）
+    danger: "#FF938B", // 暗色异常/危险操作语义色（dangerCoral）
   },
   light: {
-    textPrimary: "rgba(15, 23, 42, 0.92)", // 亮色主文本前景色（对比度 >= 7.40:1）
-    textSecondary: "rgba(15, 23, 42, 0.72)", // 亮色次要文本前景色（对比度 >= 4.73:1）
-    defaultAccent: "#0062CC", // 亮色默认系统强调色
-    success: "#157A34", // 亮色成功/运行状态语义色
-    warning: "#9A5200", // 亮色警告/未提交状态语义色
-    danger: "#C90016", // 亮色异常/危险操作语义色
+    textPrimary: "rgba(23, 26, 33, 0.94)", // 亮色主文本前景色（对比度 >= 7.25:1）
+    textPrimaryReduced: "#171A21", // 亮色降透明主文本高对比实色（ink）
+    textSecondary: "rgba(76, 86, 103, 0.88)", // 亮色次要文本前景色（对比度 >= 4.68:1）
+    textSecondaryReduced: "#4C5667", // 亮色降透明次要文本高对比实色（detail）
+    defaultAccent: "#005BC6", // 亮色默认系统强调色（accentBlue）
+    success: "#087344", // 亮色成功/运行状态语义色（safeEmerald）
+    warning: "#935000", // 亮色警告/未提交状态语义色（brewAmber）
+    danger: "#BD2829", // 亮色异常/危险操作语义色（dangerCoral）
   },
 } as const;
 
@@ -247,54 +254,54 @@ export const FOREGROUND_SEMANTIC_TOKENS = {
 export const COMPANION_SURFACE_TOKENS = {
   row: {
     dark: {
-      hover: "rgba(255, 255, 255, 0.08)", // 暗色无边框列表行悬浮高亮底色
-      active: "rgba(255, 255, 255, 0.13)", // 暗色无边框列表行按压高亮底色
-      reducedHover: "#2A2A30", // 暗色降透明列表行悬浮实面底色
-      reducedActive: "#34343B", // 暗色降透明列表行按压实面底色
+      hover: "rgba(228, 238, 255, 0.085)", // 暗色无边框列表行悬浮高亮底色
+      active: "rgba(228, 238, 255, 0.135)", // 暗色无边框列表行按压高亮底色
+      reducedHover: "#2B2F38", // 暗色降透明列表行悬浮实面底色
+      reducedActive: "#343944", // 暗色降透明列表行按压实面底色
     },
     light: {
-      hover: "rgba(15, 23, 42, 0.06)", // 亮色无边框列表行悬浮高亮底色
-      active: "rgba(15, 23, 42, 0.10)", // 亮色无边框列表行按压高亮底色
-      reducedHover: "#E8E8EC", // 亮色降透明列表行悬浮实面底色
-      reducedActive: "#DCDCE2", // 亮色降透明列表行按压实面底色
+      hover: "rgba(36, 49, 75, 0.06)", // 亮色无边框列表行悬浮高亮底色
+      active: "rgba(36, 49, 75, 0.105)", // 亮色无边框列表行按压高亮底色
+      reducedHover: "#E9EDF3", // 亮色降透明列表行悬浮实面底色
+      reducedActive: "#DFE5EE", // 亮色降透明列表行按压实面底色
     },
   },
   inset: {
     dark: {
-      bg: "rgba(255, 255, 255, 0.045)", // 暗色局部内嵌容器常规半透明底色
-      bgHover: "rgba(255, 255, 255, 0.08)", // 暗色局部内嵌容器悬浮半透明底色
-      bgReduced: "#28282D", // 暗色降透明内嵌容器实面底色
-      bgReducedHover: "#313138", // 暗色降透明内嵌容器悬浮实面底色
-      border: "rgba(255, 255, 255, 0.08)", // 暗色局部内嵌容器描边色
+      bg: "rgba(242, 247, 255, 0.045)", // 暗色局部内嵌容器常规半透明底色
+      bgHover: "rgba(242, 247, 255, 0.085)", // 暗色局部内嵌容器悬浮半透明底色
+      bgReduced: "#2B2E36", // 暗色降透明内嵌容器实面底色
+      bgReducedHover: "#333741", // 暗色降透明内嵌容器悬浮实面底色
+      border: "rgba(242, 247, 255, 0.10)", // 暗色局部内嵌容器描边色
     },
     light: {
-      bg: "rgba(15, 23, 42, 0.035)", // 亮色局部内嵌容器常规半透明底色
-      bgHover: "rgba(15, 23, 42, 0.065)", // 亮色局部内嵌容器悬浮半透明底色
-      bgReduced: "#EBECEF", // 亮色降透明内嵌容器实面底色
-      bgReducedHover: "#E2E4E9", // 亮色降透明内嵌容器悬浮实面底色
-      border: "rgba(15, 23, 42, 0.07)", // 亮色局部内嵌容器描边色
+      bg: "rgba(34, 47, 78, 0.035)", // 亮色局部内嵌容器常规半透明底色
+      bgHover: "rgba(34, 47, 78, 0.065)", // 亮色局部内嵌容器悬浮半透明底色
+      bgReduced: "#EDF0F4", // 亮色降透明内嵌容器实面底色（field）
+      bgReducedHover: "#E4E8EF", // 亮色降透明内嵌容器悬浮实面底色
+      border: "rgba(34, 47, 78, 0.09)", // 亮色局部内嵌容器描边色
     },
   },
   divider: {
     dark: {
-      normal: "rgba(255, 255, 255, 0.12)", // 暗色右键菜单分组分割线颜色
-      reduced: "rgba(255, 255, 255, 0.18)", // 暗色降透明菜单分组分割线颜色
+      normal: "rgba(228, 238, 255, 0.11)", // 暗色右键菜单分组分割线颜色
+      reduced: "rgba(242, 247, 255, 0.18)", // 暗色降透明菜单分组分割线颜色
     },
     light: {
-      normal: "rgba(15, 23, 42, 0.10)", // 亮色右键菜单分组分割线颜色
-      reduced: "rgba(15, 23, 42, 0.16)", // 亮色降透明菜单分组分割线颜色
+      normal: "rgba(36, 49, 75, 0.105)", // 亮色右键菜单分组分割线颜色（line）
+      reduced: "rgba(34, 47, 78, 0.16)", // 亮色降透明菜单分组分割线颜色
     },
   },
   editChrome: {
     dark: {
-      lockUnlockedBg: "rgba(44, 46, 54, 0.84)", // 暗色编辑态未锁定圆标填充底色
-      lockUnlockedBorder: "rgba(255, 255, 255, 0.22)", // 暗色编辑态未锁定圆标描边色
-      resizeStroke: "rgba(255, 255, 255, 0.52)", // 暗色编辑态右下角圆弧缩放手柄默认描边色
+      lockUnlockedBg: "rgba(37, 40, 46, 0.86)", // 暗色编辑态未锁定圆标填充底色
+      lockUnlockedBorder: "rgba(242, 247, 255, 0.22)", // 暗色编辑态未锁定圆标描边色
+      resizeStroke: "rgba(242, 247, 255, 0.54)", // 暗色编辑态右下角圆弧缩放手柄默认描边色
     },
     light: {
-      lockUnlockedBg: "rgba(250, 251, 255, 0.88)", // 亮色编辑态未锁定圆标填充底色
-      lockUnlockedBorder: "rgba(15, 23, 42, 0.14)", // 亮色编辑态未锁定圆标描边色
-      resizeStroke: "rgba(15, 23, 42, 0.36)", // 亮色编辑态右下角圆弧缩放手柄默认描边色
+      lockUnlockedBg: "rgba(252, 252, 253, 0.90)", // 亮色编辑态未锁定圆标填充底色
+      lockUnlockedBorder: "rgba(34, 47, 78, 0.15)", // 亮色编辑态未锁定圆标描边色
+      resizeStroke: "rgba(34, 47, 78, 0.38)", // 亮色编辑态右下角圆弧缩放手柄默认描边色
     },
   },
   hudScrim: {
@@ -309,20 +316,20 @@ export const COMPANION_SURFACE_TOKENS = {
   },
   overlayShield: {
     dark: {
-      menuBg: "rgba(30, 32, 40, 0.84)", // 暗色右键菜单高可读磨砂遮蔽底色
-      menuBgReduced: "#242428", // 暗色降透明右键菜单不透明实面底色
-      surfaceBg: "rgba(28, 30, 38, 0.78)", // 暗色抽屉与拖拽提升面板磨砂遮蔽底色
-      surfaceBgReduced: "#242428", // 暗色降透明抽屉与拖拽提升面板不透明实面底色
-      pillBg: "rgba(30, 32, 40, 0.76)", // 暗色顶层悬浮胶囊高可读磨砂遮蔽底色
-      pillBgReduced: "#2C2C32", // 暗色降透明顶层悬浮胶囊不透明实面底色
+      menuBg: "rgba(35, 38, 45, 0.84)", // 暗色右键菜单高可读磨砂遮蔽底色（alpha = 0.84）
+      menuBgReduced: "#23262D", // 暗色降透明右键菜单不透明实面底色（soft）
+      surfaceBg: "rgba(27, 29, 34, 0.78)", // 暗色抽屉、对话面板与拖拽提升磨砂遮蔽底色（alpha = 0.78）
+      surfaceBgReduced: "#23262D", // 暗色降透明抽屉与拖拽提升面板不透明实面底色（soft）
+      pillBg: "rgba(37, 40, 46, 0.76)", // 暗色顶层悬浮胶囊高可读磨砂遮蔽底色（alpha = 0.76）
+      pillBgReduced: "#25282E", // 暗色降透明顶层悬浮胶囊不透明实面底色（paper）
     },
     light: {
-      menuBg: "rgba(246, 247, 251, 0.84)", // 亮色右键菜单高可读磨砂遮蔽底色
-      menuBgReduced: "#FAFAFC", // 亮色降透明右键菜单不透明实面底色
-      surfaceBg: "rgba(246, 247, 251, 0.78)", // 亮色抽屉与拖拽提升面板磨砂遮蔽底色
-      surfaceBgReduced: "#FAFAFC", // 亮色降透明抽屉与拖拽提升面板不透明实面底色
-      pillBg: "rgba(248, 249, 253, 0.76)", // 亮色顶层悬浮胶囊高可读磨砂遮蔽底色
-      pillBgReduced: "#FFFFFF", // 亮色降透明顶层悬浮胶囊不透明实面底色
+      menuBg: "rgba(252, 252, 253, 0.84)", // 亮色右键菜单高可读磨砂遮蔽底色（alpha = 0.84）
+      menuBgReduced: "#FCFCFD", // 亮色降透明右键菜单不透明实面底色（panel）
+      surfaceBg: "rgba(252, 252, 253, 0.78)", // 亮色抽屉、对话面板与拖拽提升磨砂遮蔽底色（alpha = 0.78）
+      surfaceBgReduced: "#FCFCFD", // 亮色降透明抽屉与拖拽提升面板不透明实面底色（panel）
+      pillBg: "rgba(255, 255, 255, 0.76)", // 亮色顶层悬浮胶囊高可读磨砂遮蔽底色（alpha = 0.76）
+      pillBgReduced: "#FFFFFF", // 亮色降透明顶层悬浮胶囊不透明实面底色（paper）
     },
   },
 } as const;

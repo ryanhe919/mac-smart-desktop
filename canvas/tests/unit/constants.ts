@@ -116,8 +116,8 @@ export const EXPECTED_TOKEN_VALUES = {
   DARK_SUBTLE_BG: "rgba(18, 20, 26, 0.28)", // 暗色深壁纸 Subtle 清玻璃预期底色
   DARK_REGULAR_BG: "rgba(22, 24, 30, 0.46)", // 暗色深壁纸 Regular 清玻璃预期底色
   DARK_PILL_BG: "rgba(26, 28, 36, 0.58)", // 暗色深壁纸 Floating Pill 清玻璃预期底色
-  DARK_TEXT_PRIMARY: "rgba(255, 255, 255, 0.95)", // 暗色主文本前景色预期值
-  DARK_TEXT_SECONDARY: "rgba(255, 255, 255, 0.80)", // 暗色次要文本前景色预期值
+  DARK_TEXT_PRIMARY: "rgba(241, 244, 250, 0.95)", // 暗色主文本前景色预期值（OhMyMacTheme ink）
+  DARK_TEXT_SECONDARY: "rgba(192, 200, 214, 0.86)", // 暗色次要文本前景色预期值（OhMyMacTheme detail）
   DARK_MID_LUMINANCE_SUBTLE_BG: "rgba(18, 20, 26, 0.32)", // 暗色深壁纸 L=0.38 连续微调后 Subtle 预期底色
   DARK_VIBRANT_REGULAR_BG: "rgba(22, 24, 30, 0.76)", // 暗色高彩 L=0.55 时 Regular 预期底色
   DARK_LIGHT_REGULAR_BG: "rgba(22, 24, 30, 0.82)", // 暗色浅壁纸 Regular 预期底色
@@ -126,8 +126,8 @@ export const EXPECTED_TOKEN_VALUES = {
   LIGHT_SUBTLE_BG: "rgba(255, 255, 255, 0.16)", // 亮色浅壁纸去乳白 Subtle 清玻璃预期底色
   LIGHT_REGULAR_BG: "rgba(252, 253, 255, 0.34)", // 亮色浅壁纸 Regular 清玻璃预期底色
   LIGHT_PILL_BG: "rgba(254, 254, 255, 0.48)", // 亮色浅壁纸 Floating Pill 清玻璃预期底色
-  LIGHT_TEXT_PRIMARY: "rgba(15, 23, 42, 0.92)", // 亮色主文本前景色预期值
-  LIGHT_TEXT_SECONDARY: "rgba(15, 23, 42, 0.72)", // 亮色次要文本前景色预期值
+  LIGHT_TEXT_PRIMARY: "rgba(23, 26, 33, 0.94)", // 亮色主文本前景色预期值（OhMyMacTheme ink）
+  LIGHT_TEXT_SECONDARY: "rgba(76, 86, 103, 0.88)", // 亮色次要文本前景色预期值（OhMyMacTheme detail）
   LIGHT_MID_LUMINANCE_SUBTLE_BG: "rgba(255, 255, 255, 0.21)", // 亮色浅壁纸 L=0.55 连续微调后 Subtle 预期底色
   LIGHT_VIBRANT_REGULAR_BG: "rgba(252, 253, 255, 0.64)", // 亮色高彩 L=0.35 时 Regular 预期底色
   LIGHT_DARK_REGULAR_BG: "rgba(252, 253, 255, 0.88)", // 亮色深壁纸 Regular 预期底色
@@ -139,17 +139,17 @@ export const EXPECTED_TOKEN_VALUES = {
   DARK_LIGHT_SATURATE: "160%", // 暗色浅壁纸饱和度上限预期值
   LIGHT_VIBRANT_SATURATE: "150%", // 亮色高彩壁纸饱和度上限预期值
   LIGHT_DARK_SATURATE: "165%", // 亮色深壁纸饱和度上限预期值
-  DARK_REDUCED_SUBTLE_BG: "#1C1C1F", // 暗色降透明 Subtle 预期不透明实面色
-  DARK_REDUCED_REGULAR_BG: "#242428", // 暗色降透明 Regular 预期不透明实面色
-  DARK_REDUCED_PILL_BG: "#2C2C32", // 暗色降透明 Floating Pill 预期不透明实面色
-  LIGHT_REDUCED_SUBTLE_BG: "#F5F5F7", // 亮色降透明 Subtle 预期不透明实面色
-  LIGHT_REDUCED_REGULAR_BG: "#FAFAFC", // 亮色降透明 Regular 预期不透明实面色
-  LIGHT_REDUCED_PILL_BG: "#FFFFFF", // 亮色降透明 Floating Pill 预期不透明实面色
+  DARK_REDUCED_SUBTLE_BG: "#1B1D22", // 暗色降透明 Subtle 预期不透明实面色（OhMyMacTheme panel）
+  DARK_REDUCED_REGULAR_BG: "#23262D", // 暗色降透明 Regular 预期不透明实面色（OhMyMacTheme soft）
+  DARK_REDUCED_PILL_BG: "#25282E", // 暗色降透明 Floating Pill 预期不透明实面色（OhMyMacTheme paper）
+  LIGHT_REDUCED_SUBTLE_BG: "#F3F5F8", // 亮色降透明 Subtle 预期不透明实面色（OhMyMacTheme soft）
+  LIGHT_REDUCED_REGULAR_BG: "#FCFCFD", // 亮色降透明 Regular 预期不透明实面色（OhMyMacTheme panel）
+  LIGHT_REDUCED_PILL_BG: "#FFFFFF", // 亮色降透明 Floating Pill 预期不透明实面色（OhMyMacTheme paper）
   CONTRAST_RING_SUBSTRING: "0 0 0 0.5px rgba(0, 0, 0, 0.24)", // 暗色配浅壁纸外轮廓对比微环片段
   DARK_ACCENT_SAMPLE: "#0062CC", // 应搭配浅色前景文字的深色强调色样本
   BRIGHT_ACCENT_SAMPLE: "#FFD60A", // 应搭配深色前景文字的高亮强调色样本
   ACCENT_INK_WHITE: "#FFFFFF", // 深强调色按钮前景白字预期值
-  ACCENT_INK_DARK: "#0F172A", // 亮强调色按钮前景深字预期值
+  ACCENT_INK_DARK: "#171A21", // 亮强调色按钮前景深字预期值（OhMyMacTheme ink）
   BACKDROP_NONE: "none", // 降透明态运行时背景滤镜关闭预期值
   OUTER_RADIUS: "22px", // 外层同心圆角预期值（对齐原生 NSGlassEffectView）
   INNER_RADIUS: "14px", // 右键菜单与局部子块同心圆角预期值
@@ -164,27 +164,27 @@ export const EXPECTED_TOKEN_VALUES = {
 export const EXPECTED_OVERLAY_SHIELD_VALUES = {
   DARK_NORMAL: {
     backdrop: "blur(28px) saturate(185%)", // 暗色正常透明态浮层磨砂遮蔽滤镜预期值
-    menuBg: "rgba(30, 32, 40, 0.84)", // 暗色模式右键上下文菜单磨砂遮蔽预期底色
-    surfaceBg: "rgba(28, 30, 38, 0.78)", // 暗色模式历史抽屉与拖拽面板磨砂遮蔽预期底色
-    pillBg: "rgba(30, 32, 40, 0.76)", // 暗色模式顶层悬浮胶囊磨砂遮蔽预期底色
+    menuBg: "rgba(35, 38, 45, 0.84)", // 暗色模式右键上下文菜单磨砂遮蔽预期底色
+    surfaceBg: "rgba(27, 29, 34, 0.78)", // 暗色模式历史抽屉与拖拽面板磨砂遮蔽预期底色
+    pillBg: "rgba(37, 40, 46, 0.76)", // 暗色模式顶层悬浮胶囊磨砂遮蔽预期底色
   },
   LIGHT_NORMAL: {
     backdrop: "blur(28px) saturate(185%)", // 亮色正常透明态浮层磨砂遮蔽滤镜预期值
-    menuBg: "rgba(246, 247, 251, 0.84)", // 亮色模式右键上下文菜单磨砂遮蔽预期底色
-    surfaceBg: "rgba(246, 247, 251, 0.78)", // 亮色模式历史抽屉与拖拽面板磨砂遮蔽预期底色
-    pillBg: "rgba(248, 249, 253, 0.76)", // 亮色模式顶层悬浮胶囊磨砂遮蔽预期底色
+    menuBg: "rgba(252, 252, 253, 0.84)", // 亮色模式右键上下文菜单磨砂遮蔽预期底色
+    surfaceBg: "rgba(252, 252, 253, 0.78)", // 亮色模式历史抽屉与拖拽面板磨砂遮蔽预期底色
+    pillBg: "rgba(255, 255, 255, 0.76)", // 亮色模式顶层悬浮胶囊磨砂遮蔽预期底色
   },
   DARK_REDUCED: {
     backdrop: "none", // 暗色降透明态浮层磨砂遮蔽关闭预期值
-    menuBg: "#242428", // 暗色降透明态右键上下文菜单不透明实面预期底色
-    surfaceBg: "#242428", // 暗色降透明态抽屉与拖拽面板不透明实面预期底色
-    pillBg: "#2C2C32", // 暗色降透明态顶层悬浮胶囊不透明实面预期底色
+    menuBg: "#23262D", // 暗色降透明态右键上下文菜单不透明实面预期底色（OhMyMacTheme soft）
+    surfaceBg: "#23262D", // 暗色降透明态抽屉与拖拽面板不透明实面预期底色（OhMyMacTheme soft）
+    pillBg: "#25282E", // 暗色降透明态顶层悬浮胶囊不透明实面预期底色（OhMyMacTheme paper）
   },
   LIGHT_REDUCED: {
     backdrop: "none", // 亮色降透明态浮层磨砂遮蔽关闭预期值
-    menuBg: "#FAFAFC", // 亮色降透明态右键上下文菜单不透明实面预期底色
-    surfaceBg: "#FAFAFC", // 亮色降透明态抽屉与拖拽面板不透明实面预期底色
-    pillBg: "#FFFFFF", // 亮色降透明态顶层悬浮胶囊不透明实面预期底色
+    menuBg: "#FCFCFD", // 亮色降透明态右键上下文菜单不透明实面预期底色（OhMyMacTheme panel）
+    surfaceBg: "#FCFCFD", // 亮色降透明态抽屉与拖拽面板不透明实面预期底色（OhMyMacTheme panel）
+    pillBg: "#FFFFFF", // 亮色降透明态顶层悬浮胶囊不透明实面预期底色（OhMyMacTheme paper）
   },
 } as const;
 

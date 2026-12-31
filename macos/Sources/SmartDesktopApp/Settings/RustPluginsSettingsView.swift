@@ -2,9 +2,11 @@
 import SmartDesktopCore
 import SwiftUI
 
-/// 渲染遵循 Apple Liquid Glass 分组卡片规范的 Rust 插件与工具链管理视图。
+/// 渲染遵循 OhMyMac 液态玻璃分组卡片规范的 Rust 插件与工具链管理视图。
 struct RustPluginsSettingsView: View {
     let viewModel: SettingsViewModel
+
+    @Environment(\.sdReducedTransparency) private var reducedTransparency
 
     /// 按工具链状态、授权策略与已安装插件列表三段式排布设置详情内容。
     var body: some View {
@@ -69,39 +71,44 @@ struct RustPluginsSettingsView: View {
         ) {
             Text(version ?? RustPluginSettingsText.notDetected)
                 .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsTheme.detail)
                 .lineLimit(1)
         }
     }
 
-    /// 渲染未检测到 rustc 时的无侵入说明、等宽安装命令与一键复制按钮。
+    /// 渲染未检测到 rustc 时的无侵入说明、field 柔底等宽安装命令块与一键复制按钮。
     private var missingToolchainInstallRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let boxShape = RoundedRectangle(cornerRadius: SettingsMetrics.commandBoxCornerRadius, style: .continuous)
+        let copied = viewModel.isInstallHintCopied
+        return VStack(alignment: .leading, spacing: 10) {
             Text(RustPluginSettingsText.toolchainMissingHint)
                 .font(.system(size: SettingsMetrics.font.sub))
-                .foregroundStyle(.secondary)
-            HStack(spacing: 8) {
+                .foregroundStyle(SettingsTheme.detail)
+            HStack(spacing: 10) {
                 Text(viewModel.rustToolchain.installHint)
                     .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(SettingsTheme.ink)
                     .textSelection(.enabled)
                     .lineLimit(2)
                 Spacer(minLength: 8)
                 Button {
                     viewModel.copyRustInstallHint()
                 } label: {
-                    Label(
-                        viewModel.isInstallHintCopied
-                            ? RustPluginSettingsText.copiedInstallCmd
-                            : RustPluginSettingsText.copyInstallCmd,
-                        systemImage: viewModel.isInstallHintCopied ? "checkmark.circle.fill" : "doc.on.doc"
-                    )
+                    HStack(spacing: 4) {
+                        Image(systemName: copied ? "checkmark.circle.fill" : "doc.on.doc")
+                            .foregroundStyle(copied ? SettingsTheme.safeEmerald : SettingsTheme.ink)
+                        Text(copied ? RustPluginSettingsText.copiedInstallCmd : RustPluginSettingsText.copyInstallCmd)
+                    }
                 }
                 .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(reducedTransparency ? SettingsTheme.field : SettingsTheme.soft, in: boxShape)
+            .overlay(boxShape.strokeBorder(SettingsTheme.edge, lineWidth: SettingsMetrics.divider.thickness))
         }
         .padding(.horizontal, SettingsMetrics.row.hPad)
-        .padding(.vertical, SettingsMetrics.row.vPad)
+        .padding(.vertical, SettingsMetrics.cardPad.compactV)
     }
 
     /// 渲染开发者自动批准开关与安全边界说明卡片。
@@ -126,6 +133,7 @@ struct RustPluginsSettingsView: View {
                     )
                     .labelsHidden()
                     .toggleStyle(.switch)
+                    .controlSize(.small)
                 }
             }
         }
@@ -159,7 +167,7 @@ struct RustPluginsSettingsView: View {
             if let notice = viewModel.pluginNotice {
                 Text(notice)
                     .font(.system(size: SettingsMetrics.font.sub))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SettingsTheme.detail)
                     .padding(.leading, SettingsMetrics.section.headerLead)
                     .padding(.bottom, 6)
             }
@@ -180,18 +188,16 @@ struct RustPluginsSettingsView: View {
         }
     }
 
-    /// 渲染暂无插件时的友好引导空态视图。
+    /// 渲染暂无插件时的居中微染玻璃气泡瓦片与引导空态视图。
     private var emptyPluginsView: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "shippingbox")
-                .font(.system(size: SettingsMetrics.icons.empty))
-                .foregroundStyle(.secondary)
+        VStack(spacing: 8) {
+            SettingsHeroIconTile(symbol: RustPluginSettingsText.tabSymbol, tint: SettingsTheme.brewAmber)
             Text(RustPluginSettingsText.emptyTitle)
                 .font(.system(size: SettingsMetrics.font.body, weight: .semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(SettingsTheme.ink)
             Text(RustPluginSettingsText.emptySubtitle)
                 .font(.system(size: SettingsMetrics.font.sub))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsTheme.detail)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 460)
         }
@@ -209,7 +215,7 @@ struct RustPluginsSettingsView: View {
                     HStack(spacing: 6) {
                         Text(plugin.name)
                             .font(.system(size: SettingsMetrics.font.body, weight: .semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(SettingsTheme.ink)
                             .lineLimit(1)
                         SettingsMicroTag(
                             text: plugin.source == .aiGenerated
@@ -226,7 +232,7 @@ struct RustPluginsSettingsView: View {
                     }
                     Text(plugin.description)
                         .font(.system(size: SettingsMetrics.font.sub))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SettingsTheme.detail)
                         .lineLimit(2)
                 }
                 Spacer(minLength: 8)
@@ -236,7 +242,7 @@ struct RustPluginsSettingsView: View {
             if let errorText = plugin.lastError, !errorText.isEmpty {
                 Text(errorText)
                     .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
-                    .foregroundStyle(Color(rgbHex: SettingsColors.destructiveBtn.darkTxt))
+                    .foregroundStyle(SettingsTheme.dangerCoral)
                     .lineLimit(3)
             }
             pluginActionButtonsRow(plugin, isBusy: isBusy)
@@ -256,18 +262,18 @@ struct RustPluginsSettingsView: View {
         }
     }
 
-    /// 渲染单插件对应的批准、启停与移除快捷操作按钮行。
+    /// 渲染单插件对应的批准蓝宝石主胶囊、启停与移除快捷操作按钮行。
     private func pluginActionButtonsRow(_ plugin: RustPluginSummary, isBusy: Bool) -> some View {
         HStack(spacing: 8) {
             Text(plugin.id)
                 .font(.system(size: SettingsMetrics.font.micro, design: .monospaced))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(SettingsTheme.detail)
             Spacer()
             if plugin.approvalState != .approved {
                 Button(RustPluginSettingsText.actionApprove) {
                     viewModel.approvePlugin(id: plugin.id)
                 }
-                .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactAccentOutline))
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactProminent))
                 .disabled(isBusy || plugin.status == .compileError)
             } else {
                 Button(plugin.enabled ? RustPluginSettingsText.actionDisable : RustPluginSettingsText.actionEnable) {

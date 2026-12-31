@@ -104,7 +104,7 @@
 }
 
 [data-appearance="light"] .sd-prompt-input:focus {
-  background: color-mix(in srgb, var(--sd-accent) 7%, rgba(15, 23, 42, 0.035));
+  background: color-mix(in srgb, var(--sd-accent) 7%, rgba(34, 47, 78, 0.035));
 }
 
 [data-reduced-transparency="true"] .sd-prompt-input {
@@ -168,6 +168,40 @@
   color: var(--sd-text-primary);
 }
 
+.sd-prompt-submit-btn {
+  background: linear-gradient(180deg, rgba(0, 102, 222, 0.92) 0%, #0066de 100%);
+  border: 0.75px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-weight: 600;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  transition: filter 120ms ease-out, transform 80ms ease-out;
+}
+
+[data-appearance="light"] .sd-prompt-submit-btn {
+  background: linear-gradient(180deg, rgba(0, 100, 217, 0.92) 0%, #0064d9 100%);
+  color: #ffffff;
+}
+
+.sd-prompt-submit-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.sd-prompt-submit-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+[data-reduced-transparency="true"] .sd-prompt-submit-btn {
+  background: #0066de;
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-prompt-submit-btn {
+  background: #0052b4;
+}
+
 @keyframes sd-prompt-shimmer {
   from {
     transform: translateX(-100%);
@@ -207,8 +241,13 @@
   transition: none;
 }
 
-[data-reduced-motion="true"] .sd-prompt-tweak-clear {
+[data-reduced-motion="true"] .sd-prompt-tweak-clear,
+[data-reduced-motion="true"] .sd-prompt-submit-btn {
   transition: opacity 120ms linear;
+}
+
+[data-reduced-motion="true"] .sd-prompt-submit-btn:active:not(:disabled) {
+  transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -233,7 +272,12 @@
     transition: none;
   }
 
-  .sd-prompt-tweak-clear {
+  .sd-prompt-tweak-clear,
+  .sd-prompt-submit-btn {
     transition: opacity 120ms linear;
+  }
+
+  .sd-prompt-submit-btn:active:not(:disabled) {
+    transform: none;
   }
 }

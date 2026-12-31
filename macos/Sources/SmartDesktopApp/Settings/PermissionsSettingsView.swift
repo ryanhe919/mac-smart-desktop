@@ -1,12 +1,11 @@
-// 渲染包含就绪度进度环、核心权限、五态 AppleEvents 联动与目录免弹窗引导的系统权限分页。
+// 渲染包含就绪度进度环 Hero 卡、核心权限、五态 AppleEvents 联动与目录免弹窗引导的系统权限分页。
 import SwiftUI
 
-/// 渲染对标 Apple Privacy & Security 与 Liquid Glass 的系统权限集中引导设置分页。
+/// 渲染对标 OhMyMac 液态玻璃规范的系统权限集中引导设置分页。
 struct PermissionsSettingsView: View {
     let viewModel: SettingsViewModel
 
     @State private var recheckRotationDegrees: Double = 0
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.sdReducedTransparency) private var reducedTransparency
     @Environment(\.sdReducedMotion) private var reducedMotion
 
@@ -24,56 +23,56 @@ struct PermissionsSettingsView: View {
         }
     }
 
-    /// 渲染顶部 54pt 环形就绪进度指示器、标题说明与一键引导和重新检测操作卡。
+    /// 渲染顶部 54pt 环形就绪进度指示器、数字翻滚标题与蓝宝石引导按钮的 GlassSurfaceCard。
     private var readinessHeroCard: some View {
         let snap = viewModel.permissions
         let allReady = snap.pendingBadgeCount == 0
+        let heroTint = allReady ? SettingsTheme.safeEmerald : SettingsTheme.accentBlue
         let title = allReady
             ? PermissionConstants.hero.allReady
             : String(format: PermissionConstants.hero.readyFmt, snap.grantedCount, snap.totalCount)
-        return SettingsGroupCard(heroTintColors: [
-            Color(rgbHex: SettingsColors.grads.perm.0, opacity: 0.06),
-            Color(rgbHex: SettingsColors.grads.perm.1, opacity: 0.02),
-        ]) {
+        return SettingsGlassSurfaceCard(
+            padding: SettingsMetrics.cardPad.hero,
+            cornerRadius: SettingsMetrics.glassSurfaceHeroRadius,
+            tint: heroTint,
+            isHighlighted: !allReady
+        ) {
             HStack(alignment: .center, spacing: 14) {
                 readinessRing(snapshot: snap)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                         .font(.system(size: SettingsMetrics.font.hero, weight: .semibold))
+                        .foregroundStyle(SettingsTheme.ink)
                         .monospacedDigit()
                         .contentTransition(reducedMotion ? .identity : .numericText())
                         .animation(numericTextAnimation, value: snap.grantedCount)
                     Text(PermissionConstants.hero.sub)
                         .font(.system(size: SettingsMetrics.font.sub))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SettingsTheme.detail)
                         .fixedSize(horizontal: false, vertical: true)
                     if let notice = viewModel.permissionGuideNotice {
                         Text(notice)
                             .font(.system(size: SettingsMetrics.font.mono))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(SettingsTheme.accentBlue)
                             .padding(.top, 2)
                     }
                 }
                 Spacer(minLength: 8)
                 heroActionButtons(allReady: allReady)
             }
-            .padding(SettingsMetrics.cardPad.hero)
         }
     }
 
-    /// 渲染 54x54pt 线宽 5pt 圆头环形权限就绪进度环与等宽 X/Y 居中计数。
+    /// 渲染 54x54pt 线宽 5pt 圆头环形权限就绪进度环与等宽 X/Y 数字翻滚居中计数。
     private func readinessRing(snapshot: SystemPermissionSnapshot) -> some View {
-        let trackColor = colorScheme == .dark
-            ? Color.white.opacity(0.10)
-            : Color(rgbHex: SettingsColors.slateInk, opacity: 0.08)
         let ringColors: [Color] = snapshot.pendingBadgeCount == 0
-            ? [Color(rgbHex: SettingsColors.statusDot.green), Color(rgbHex: SettingsColors.statusDot.green)]
+            ? [SettingsTheme.safeEmerald, SettingsTheme.safeEmerald]
             : snapshot.hasCriticalMissing
-            ? [Color(rgbHex: SettingsColors.statusDot.amber), Color(rgbHex: SettingsColors.statusDot.amber)]
-            : [Color(rgbHex: SettingsColors.grads.perm.0), Color(rgbHex: SettingsColors.grads.appear.0)]
+            ? [SettingsTheme.brewAmber, SettingsTheme.brewAmber]
+            : [SettingsTheme.accentBlue, SettingsTheme.storeIndigo]
         return ZStack {
             Circle()
-                .stroke(trackColor, lineWidth: SettingsMetrics.ctrl.ringW)
+                .stroke(SettingsTheme.line, lineWidth: SettingsMetrics.ctrl.ringW)
             Circle()
                 .trim(from: 0, to: snapshot.progressRatio)
                 .stroke(
@@ -87,6 +86,7 @@ struct PermissionsSettingsView: View {
                 )
             Text("\(snapshot.grantedCount)/\(snapshot.totalCount)")
                 .font(.system(size: SettingsMetrics.font.body, weight: .semibold, design: .monospaced))
+                .foregroundStyle(SettingsTheme.ink)
                 .monospacedDigit()
                 .contentTransition(reducedMotion ? .identity : .numericText())
                 .animation(numericTextAnimation, value: snapshot.grantedCount)
@@ -100,7 +100,7 @@ struct PermissionsSettingsView: View {
         reducedMotion ? nil : .snappy(duration: SettingsMetrics.numericCountSnappyDuration)
     }
 
-    /// 渲染 Hero 卡右侧一键引导授权主按钮与重新检测次级按钮。
+    /// 渲染 Hero 卡右侧蓝宝石一键引导授权主胶囊与次级重新检测胶囊按钮。
     private func heroActionButtons(allReady: Bool) -> some View {
         VStack(alignment: .trailing, spacing: 8) {
             Button(allReady ? PermissionConstants.hero.doneBtn : PermissionConstants.hero.guide) {
@@ -182,12 +182,9 @@ struct PermissionsSettingsView: View {
         }
     }
 
-    /// 渲染完全磁盘访问未授权时展示的编号 1-2-3 三步微型引导操作条。
+    /// 渲染完全磁盘访问未授权时展示的编号 1-2-3 柔蓝零模糊微型引导操作条。
     private var fullDiskGuideStepsStrip: some View {
-        let blue = Color(rgbHex: SettingsColors.grads.perm.0)
-        let bg = reducedTransparency
-            ? Color(rgbHex: colorScheme == .dark ? SettingsColors.pillNeutral.rtDBg : SettingsColors.pillNeutral.rtLBg)
-            : blue.opacity(colorScheme == .dark ? 0.10 : 0.06)
+        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.commandBoxCornerRadius, style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(PermissionConstants.fdaSteps.enumerated()), id: \.offset) { idx, stepText in
                 HStack(alignment: .center, spacing: 8) {
@@ -195,17 +192,18 @@ struct PermissionsSettingsView: View {
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Color.white)
                         .frame(width: SettingsMetrics.ctrl.step, height: SettingsMetrics.ctrl.step)
-                        .background(blue, in: Circle())
+                        .background(SettingsTheme.accentBlue, in: Circle())
                     Text(stepText)
                         .font(.system(size: SettingsMetrics.font.mono))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SettingsTheme.detail)
                 }
             }
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(bg, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(reducedTransparency ? SettingsTheme.field : SettingsTheme.selection.opacity(0.65), in: shape)
+        .overlay(shape.strokeBorder(SettingsTheme.edge, lineWidth: 0.5))
         .padding(.leading, SettingsMetrics.divider.iconLead)
         .padding(.trailing, SettingsMetrics.divider.trail)
         .padding(.bottom, 10)
@@ -217,20 +215,21 @@ struct PermissionsSettingsView: View {
             HStack(spacing: 12) {
                 Image(systemName: "checkmark.shield.fill")
                     .font(.system(size: SettingsMetrics.icons.shield))
-                    .foregroundStyle(Color(rgbHex: SettingsColors.statusDot.green))
+                    .foregroundStyle(SettingsTheme.safeEmerald)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(PermissionConstants.sections.privT)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: SettingsMetrics.font.sub, weight: .semibold))
+                        .foregroundStyle(SettingsTheme.ink)
                     Text(PermissionConstants.sections.privS)
                         .font(.system(size: SettingsMetrics.font.mono))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SettingsTheme.detail)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 Button(PermissionConstants.sections.addWs) {
                     viewModel.selectedTab = .general
                 }
-                .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .link))
             }
             .padding(.vertical, SettingsMetrics.cardPad.compactV)
             .padding(.horizontal, SettingsMetrics.cardPad.compactH)
@@ -263,7 +262,7 @@ struct PermissionsSettingsView: View {
                 } else if state == .granted {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 14))
-                        .foregroundStyle(Color(rgbHex: SettingsColors.statusDot.green))
+                        .foregroundStyle(SettingsTheme.safeEmerald)
                         .accessibilityHidden(true)
                 }
             }
@@ -308,7 +307,7 @@ struct PermissionsSettingsView: View {
             return nil
         }
         if id == .accessibility {
-            return (PermissionConstants.btns.grant, .compactAccentOutline)
+            return (PermissionConstants.btns.grant, .compactProminent)
         }
         if id == .screenRecording || id == .fullDiskAccess {
             return (PermissionConstants.btns.open, .compactSecondary)

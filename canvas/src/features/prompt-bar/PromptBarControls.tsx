@@ -214,7 +214,7 @@ export function PromptInputForm(props: PromptInputFormProps) {
         type="submit"
         disabled={submitDisabled}
         aria-label={PROMPT_BAR_CONSTANTS.SUBMIT_ARIA_LABEL}
-        className="sd-glass-pill sd-glass-pill--interactive sd-pill-accent-solid sd-focus-ring min-h-[32px] shrink-0 px-3.5 text-[12px] leading-[16px] font-medium disabled:cursor-not-allowed disabled:opacity-45"
+        className="sd-glass-pill sd-glass-pill--interactive sd-pill-accent-solid sd-prompt-submit-btn sd-focus-ring min-h-[32px] shrink-0 px-3.5 text-[12px] leading-[16px] font-semibold disabled:cursor-not-allowed disabled:opacity-45"
       >
         {submitLabel}
       </button>
@@ -285,7 +285,7 @@ export function ExitingPromptTrailingMirror({
   const drawerClass = isDrawerOpen ? `${pillBase} sd-pill-accent-tint` : pillBase;
   return (
     <div className="flex shrink-0 items-center gap-1.5">
-      <span className="sd-glass-pill sd-pill-accent-solid inline-flex min-h-[32px] shrink-0 items-center justify-center px-3.5 text-[12px] leading-[16px] font-medium opacity-45">
+      <span className="sd-glass-pill sd-pill-accent-solid sd-prompt-submit-btn inline-flex min-h-[32px] shrink-0 items-center justify-center px-3.5 text-[12px] leading-[16px] font-semibold opacity-45">
         {PROMPT_BAR_CONSTANTS.SUBMIT_CREATE_LABEL}
       </span>
       {isHudMode ? (

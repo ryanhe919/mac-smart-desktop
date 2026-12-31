@@ -1,8 +1,7 @@
-// 定义原生设置窗口的区块头、三段式标准设置行、内缩分割线与侧边栏玻璃背板原语。
-import AppKit
+// 定义原生设置窗口的 MacSectionTitle 区块头、标准设置行、MacRule 分割线与浮空天冰折射侧边栏背板。
 import SwiftUI
 
-/// 渲染位于分组卡片上方的 12pt 半粗体区块标题及可选右侧快捷动作。
+/// 渲染位于分组卡片上方的 14pt 半粗体区块标题及可选右侧快捷动作。
 struct SettingsSectionHeader<Trailing: View>: View {
     let title: String
     @ViewBuilder let trailing: () -> Trailing
@@ -19,12 +18,13 @@ struct SettingsSectionHeader<Trailing: View>: View {
         self.trailing = trailing
     }
 
-    /// 横向排布左内缩区块标题与可选右侧计数或小胶囊按钮。
+    /// 横向排布带无障碍标题语义的小节标题与可选右侧计数或快捷按钮。
     var body: some View {
         HStack(alignment: .center) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .font(.system(size: SettingsMetrics.sectionTitleSize, weight: .semibold))
+                .foregroundStyle(SettingsTheme.ink)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             trailing()
         }
@@ -54,7 +54,7 @@ struct SettingsRow<Accessory: View>: View {
                 HStack(spacing: 6) {
                     Text(title)
                         .font(.system(size: SettingsMetrics.font.body, weight: .medium))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(SettingsTheme.ink)
                         .lineLimit(1)
                     if let microTag {
                         SettingsMicroTag(text: microTag, tone: microTagTone)
@@ -63,7 +63,7 @@ struct SettingsRow<Accessory: View>: View {
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(subtitleFont)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SettingsTheme.detail)
                         .lineLimit(2)
                         .truncationMode(subtitleMonospaced ? .middle : .tail)
                 }
@@ -79,7 +79,7 @@ struct SettingsRow<Accessory: View>: View {
         )
     }
 
-    /// 按是否等宽返回标准 11pt 副标题字体。
+    /// 按是否等宽返回标准 11.5pt 副标题字体。
     private var subtitleFont: Font {
         subtitleMonospaced
             ? .system(size: SettingsMetrics.font.mono, weight: .regular, design: .monospaced)
@@ -87,63 +87,102 @@ struct SettingsRow<Accessory: View>: View {
     }
 }
 
-/// 渲染精确对齐行内文字起点的 0.5pt 分组卡片内缩分割线。
+/// 渲染精确对齐行内文字起点的 0.75pt MacRule 分组卡片细分割线。
 struct SettingsInsetDivider: View {
     var hasIcon: Bool = true
 
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
-    /// 绘制 0.5pt 高度并随明暗与降透状态调节不透明度的细线。
+    /// 绘制 0.75pt 高度并随降透状态切换冷调细线或增强对比度描边的水平分割线。
     var body: some View {
-        let opacity = reducedTransparency ? 0.16 : 0.08
-        let color = colorScheme == .dark
-            ? Color.white.opacity(opacity)
-            : Color(rgbHex: SettingsColors.slateInk, opacity: opacity)
         Rectangle()
-            .fill(color)
+            .fill(reducedTransparency ? SettingsTheme.edge : SettingsTheme.line)
             .frame(height: SettingsMetrics.divider.thickness)
             .padding(.leading, hasIcon ? SettingsMetrics.divider.iconLead : SettingsMetrics.divider.plainLead)
             .padding(.trailing, SettingsMetrics.divider.trail)
+            .accessibilityHidden(true)
     }
 }
 
-/// 渲染原生设置左侧边栏液态玻璃背板，并在旧版系统或降透模式按规范切换材质。
+/// 渲染对齐 OhMyMac 浮空天冰折射同心圆角风格的原生设置侧边栏背板。
 struct SettingsSidebarBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
-    /// 按系统版本与降透偏好选择原生液态玻璃、侧边栏毛玻璃或 100% 不透明实面。
+    /// 在 macOS 26 以上使用同心圆角矩形并叠加天冰环境折射光晕，旧版系统平滑回退连续圆角。
     var body: some View {
-        if reducedTransparency {
-            Color(rgbHex: colorScheme == .dark ? SettingsColors.surfaceD.side : SettingsColors.surfaceL.side)
-        } else {
-            #if compiler(>=6.2)
-                if #available(macOS 26.0, *) {
-                    Rectangle()
-                        .fill(.clear)
-                        .glassEffect(.regular, in: Rectangle())
-                } else {
-                    SidebarVisualEffectView()
+        let shadowColor = Color.black.opacity(colorScheme == .dark ? 0.15 : 0.045)
+        #if compiler(>=6.2)
+            if #available(macOS 26.0, *) {
+                let shape = ConcentricRectangle(
+                    corners: .concentric(minimum: .fixed(SettingsMetrics.sidebarCornerRadius)),
+                    isUniform: true
+                )
+                shape.fill(SettingsTheme.sidebar)
+                    .overlay {
+                        if !reducedTransparency {
+                            refractionOverlay.clipShape(shape)
+                        }
+                    }
+                    .overlay(shape.stroke(SettingsTheme.edge, lineWidth: 1).clipShape(shape))
+                    .shadow(color: shadowColor, radius: 9, y: 4)
+            } else {
+                fallbackBackdrop(shadowColor: shadowColor)
+            }
+        #else
+            fallbackBackdrop(shadowColor: shadowColor)
+        #endif
+    }
+
+    /// 在 macOS 26 以下版本渲染 12pt 连续圆角天冰侧边栏底板。
+    private func fallbackBackdrop(shadowColor: Color) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.sidebarCornerRadius, style: .continuous)
+        return shape.fill(SettingsTheme.sidebar)
+            .overlay {
+                if !reducedTransparency {
+                    refractionOverlay.clipShape(shape)
                 }
-            #else
-                SidebarVisualEffectView()
-            #endif
+            }
+            .overlay(shape.strokeBorder(SettingsTheme.edge, lineWidth: 0.75))
+            .shadow(color: shadowColor, radius: 9, y: 4)
+    }
+
+    /// 绘制非降透态下的天冰径向靛蓝、天蓝与青色柔和镜面环境折射层。
+    private var refractionOverlay: some View {
+        GeometryReader { proxy in
+            let isDark = colorScheme == .dark
+            let size = proxy.size
+            ZStack {
+                RadialGradient(
+                    colors: [Color.indigo.opacity(isDark ? 0.20 : 0.12), .clear],
+                    center: UnitPoint(x: 1, y: 0.69),
+                    startRadius: 0,
+                    endRadius: 250
+                )
+                RadialGradient(
+                    colors: [Color.blue.opacity(isDark ? 0.33 : 0.24), .clear],
+                    center: .bottomLeading,
+                    startRadius: 0,
+                    endRadius: 310
+                )
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(isDark ? 0.04 : 0.36), .clear],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    )
+                    .frame(width: 460, height: 460)
+                    .position(x: size.width + 18, y: size.height * 0.67 + 230)
+                Circle()
+                    .stroke(Color.white.opacity(isDark ? 0.035 : 0.20), lineWidth: 1)
+                    .background(Circle().fill(Color.cyan.opacity(0.035)))
+                    .frame(width: 456, height: 456)
+                    .position(x: size.width - 230, y: size.height * 0.57 + 228)
+            }
+            .frame(width: size.width, height: size.height)
         }
+        .allowsHitTesting(false)
     }
-}
-
-/// 封装旧版 macOS 使用的 NSVisualEffectView 侧边栏窗口后方毛玻璃视图。
-private struct SidebarVisualEffectView: NSViewRepresentable {
-    /// 创建配置为 sidebar 材质与 behindWindow 混合模式的原生毛玻璃视图。
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .sidebar
-        view.blendingMode = .behindWindow
-        view.state = .followsWindowActiveState
-        return view
-    }
-
-    /// 保持原生毛玻璃视图参数同步，无需额外增量更新。
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }

@@ -22,7 +22,7 @@ struct AIMemoryCardView: View {
                     SettingsInsetDivider(hasIcon: false)
                     Text(notice)
                         .font(.system(size: SettingsMetrics.font.mono))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(SettingsTheme.detail)
                         .padding(.vertical, SettingsMetrics.row.vPad)
                         .padding(.horizontal, SettingsMetrics.row.hPad)
                 }
@@ -61,7 +61,7 @@ struct AIMemoryCardView: View {
             )
             Text(AIMemorySettingsText.emptyHint)
                 .font(.system(size: SettingsMetrics.font.sub))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsTheme.detail)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -87,7 +87,7 @@ struct AIMemoryCardView: View {
             SettingsMicroTag(text: item.key, tone: .granted)
             Text(item.value)
                 .font(.system(size: SettingsMetrics.font.body))
-                .foregroundStyle(.primary)
+                .foregroundStyle(SettingsTheme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: AIMemorySettingsText.rowSpacing)
             Button {

@@ -298,6 +298,7 @@ public final class SettingsWindowController {
         newWindow.titleVisibility = .hidden
         newWindow.titlebarAppearsTransparent = true
         newWindow.isMovableByWindowBackground = true
+        newWindow.backgroundColor = NSColor(SettingsTheme.panel)
         newWindow.isReleasedWhenClosed = false
         newWindow.minSize = NSSize(
             width: SettingsMetrics.windowMinSize.width,

@@ -83,7 +83,7 @@ export const VISUAL_PRESETS: Readonly<Record<VisualPresetId, VisualPresetConfig>
     id: "light-warm",
     theme: {
       appearance: "light",
-      accentColor: "#0062CC",
+      accentColor: "#005BC6",
       wallpaperTone: "light",
       wallpaperLuminance: 0.82,
       reducedTransparency: false,
@@ -95,7 +95,7 @@ export const VISUAL_PRESETS: Readonly<Record<VisualPresetId, VisualPresetConfig>
     id: "dark-wave",
     theme: {
       appearance: "dark",
-      accentColor: "#409CFF",
+      accentColor: "#80BEFF",
       wallpaperTone: "dark",
       wallpaperLuminance: 0.18,
       reducedTransparency: false,
@@ -107,7 +107,7 @@ export const VISUAL_PRESETS: Readonly<Record<VisualPresetId, VisualPresetConfig>
     id: "light-reduced",
     theme: {
       appearance: "light",
-      accentColor: "#0062CC",
+      accentColor: "#005BC6",
       wallpaperTone: "light",
       wallpaperLuminance: 0.82,
       reducedTransparency: true,
@@ -119,7 +119,7 @@ export const VISUAL_PRESETS: Readonly<Record<VisualPresetId, VisualPresetConfig>
     id: "dark-reduced",
     theme: {
       appearance: "dark",
-      accentColor: "#409CFF",
+      accentColor: "#80BEFF",
       wallpaperTone: "dark",
       wallpaperLuminance: 0.18,
       reducedTransparency: true,

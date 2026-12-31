@@ -1,29 +1,31 @@
-// 渲染对标 Apple System Settings 与 Liquid Glass 的双栏原生设置主框架与侧边栏导航。
+// 渲染对齐 OhMyMac 液态玻璃视觉体系的浮空天冰折射双栏原生设置主框架。
 import SmartDesktopCore
 import SwiftUI
 
-/// 渲染包含 212pt 液态玻璃侧边栏、固定分页顶栏与六大滚动详情页的原生设置主视图。
+/// 渲染统一 panel 底板、浮空天冰折射侧边栏、实时状态底行与 MacToolbar 详情区的原生设置主视图。
 struct SettingsRootView: View {
     let viewModel: SettingsViewModel
 
     @Namespace private var sidebarSelectionNamespace
-    @Environment(\.colorScheme) private var colorScheme
+    @State private var isFooterHovered: Bool = false
     @Environment(\.accessibilityReduceTransparency) private var systemReducedTransparency
     @Environment(\.accessibilityReduceMotion) private var systemReducedMotion
 
-    /// 排布全高双栏窗口布局并向子树透传合并系统与 ThemeState 后的无障碍状态。
+    /// 排布统一 panel 全窗底板、浮空 8pt 内缩侧边栏与无硬分割线右侧详情画布。
     var body: some View {
         let reducedTrans = systemReducedTransparency || viewModel.theme.reducedTransparency
         let reducedMot = systemReducedMotion || viewModel.theme.reducedMotion
         HStack(spacing: 0) {
             sidebarColumn(reducedMotion: reducedMot)
                 .frame(width: SettingsMetrics.sidebar.width)
-                .background(SettingsSidebarBackdrop())
-            verticalDivider(reducedTransparency: reducedTrans)
-            detailColumn(reducedTransparency: reducedTrans, reducedMotion: reducedMot)
+                .background { SettingsSidebarBackdrop() }
+                .padding(.leading, SettingsMetrics.sidebarOuterInset)
+                .padding(.vertical, SettingsMetrics.sidebarOuterInset)
+            detailColumn(reducedMotion: reducedMot)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(detailCanvasColor(reducedTransparency: reducedTrans))
         }
+        .foregroundStyle(SettingsTheme.ink)
+        .background { SettingsTheme.panel.ignoresSafeArea() }
         .ignoresSafeArea(.container, edges: .top)
         .frame(
             minWidth: SettingsMetrics.windowMinSize.width,
@@ -43,56 +45,57 @@ struct SettingsRootView: View {
         }
     }
 
-    /// 渲染带交通灯安全留白、品牌微头、五项主导航与高级诊断分组的左侧边栏。
+    /// 渲染带交通灯留白、品牌微头、七大分页胶囊导航与底部实时健康状态行的浮空侧边栏。
     private func sidebarColumn(reducedMotion: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer().frame(height: SettingsMetrics.sidebar.topInset)
             brandMicroHeader
-            VStack(spacing: SettingsMetrics.sidebarRow.gap) {
-                ForEach(SettingsTab.primaryTabs) { tab in
-                    sidebarItem(for: tab)
+            SettingsControlGroup(spacing: SettingsMetrics.sidebarRow.gap) {
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(spacing: SettingsMetrics.sidebarRow.gap) {
+                        ForEach(SettingsTab.primaryTabs) { tab in
+                            sidebarItem(for: tab, reducedMotion: reducedMotion)
+                        }
+                    }
+                    .padding(.horizontal, SettingsMetrics.sidebarRow.listPad)
+                    sidebarSectionDivider
+                    VStack(spacing: SettingsMetrics.sidebarRow.gap) {
+                        ForEach(SettingsTab.advancedTabs) { tab in
+                            sidebarItem(for: tab, reducedMotion: reducedMotion)
+                        }
+                    }
+                    .padding(.horizontal, SettingsMetrics.sidebarRow.listPad)
                 }
             }
-            .padding(.horizontal, SettingsMetrics.sidebarRow.listPad)
-            sidebarSectionDivider
-            VStack(spacing: SettingsMetrics.sidebarRow.gap) {
-                ForEach(SettingsTab.advancedTabs) { tab in
-                    sidebarItem(for: tab)
-                }
-            }
-            .padding(.horizontal, SettingsMetrics.sidebarRow.listPad)
-            Spacer(minLength: 0)
+            Spacer(minLength: 10)
+            sidebarLiveStatusFooter(reducedMotion: reducedMotion)
         }
         .frame(maxHeight: .infinity, alignment: .topLeading)
         .animation(tabSelectionAnimation(reducedMotion: reducedMotion), value: viewModel.selectedTab)
     }
 
-    /// 渲染侧边栏顶部 24pt 品牌方标、应用名、等宽版本号与 7pt 实时运行状态点。
+    /// 渲染侧边栏顶部 24pt 品牌玻璃徽标、紧凑字距应用名与等宽版本号。
     private var brandMicroHeader: some View {
-        let status = viewModel.sensingHeroStatus
-        return HStack(spacing: 8) {
+        HStack(spacing: 8) {
             brandMicroIcon
             VStack(alignment: .leading, spacing: 1) {
                 Text(AppConstants.statusBarAccessibilityTitle)
-                    .font(.system(size: SettingsMetrics.font.body, weight: .semibold))
+                    .font(.system(size: SettingsMetrics.sidebarBrandTitleSize, weight: .semibold))
+                    .tracking(SettingsMetrics.sidebarBrandTracking)
+                    .foregroundStyle(SettingsTheme.ink)
                     .lineLimit(1)
                 Text("v\(viewModel.appVersionString)")
                     .font(.system(size: SettingsMetrics.font.micro, design: .monospaced))
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(SettingsTheme.detail)
             }
-            Spacer(minLength: 4)
-            Circle()
-                .fill(Color(rgbHex: status.dotHex))
-                .frame(width: SettingsMetrics.sidebarBadge.dot, height: SettingsMetrics.sidebarBadge.dot)
-                .help(status.text)
-                .accessibilityLabel(status.text)
+            Spacer(minLength: 2)
         }
         .padding(.horizontal, SettingsMetrics.sidebar.headerH)
         .padding(.bottom, SettingsMetrics.sidebar.headerBot)
     }
 
-    /// 渲染侧边栏品牌微头左侧 24pt 蓝紫渐变微型方标。
+    /// 渲染侧边栏品牌微头左侧 24pt 连续圆角蓝靛品牌徽标。
     private var brandMicroIcon: some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         return ZStack {
@@ -111,67 +114,133 @@ struct SettingsRootView: View {
                 .foregroundStyle(Color.white)
         }
         .frame(width: SettingsMetrics.sidebarBadge.brand, height: SettingsMetrics.sidebarBadge.brand)
+        .overlay(shape.strokeBorder(Color.white.opacity(0.32), lineWidth: 0.5))
     }
 
-    /// 渲染单条侧边栏导航项并为系统权限项挂载实时未授权数字微徽章。
-    private func sidebarItem(for tab: SettingsTab) -> some View {
-        let badgeCount = tab == .permissions ? viewModel.permissions.pendingBadgeCount : 0
-        return SettingsSidebarRow(
+    /// 渲染单条侧边栏导航项并按分页状态挂载权限计数或 AI/插件状态圆点。
+    private func sidebarItem(for tab: SettingsTab, reducedMotion: Bool) -> some View {
+        SettingsSidebarRow(
             tab: tab,
             isSelected: viewModel.selectedTab == tab,
-            badgeCount: badgeCount,
-            badgeIsCritical: viewModel.permissions.hasCriticalMissing,
+            indicator: sidebarIndicator(for: tab),
             selectionNamespace: sidebarSelectionNamespace
         ) {
-            viewModel.selectedTab = tab
+            selectTab(tab, reducedMotion: reducedMotion)
         }
     }
 
-    /// 返回侧边栏选中指示切换使用的弹簧滑移或减弱动效线性淡变动画。
-    private func tabSelectionAnimation(reducedMotion: Bool) -> Animation {
-        reducedMotion
-            ? .linear(duration: SettingsMetrics.timing.fade)
-            : .spring(
-                response: SettingsMetrics.sidebarSpringResponse,
-                dampingFraction: SettingsMetrics.sidebarSpringDamping
-            )
+    /// 按目标分页当前实时状态解析侧边栏行尾徽章或状态圆点样式。
+    private func sidebarIndicator(for tab: SettingsTab) -> SettingsSidebarRowIndicator {
+        switch tab {
+        case .permissions:
+            let count = viewModel.permissions.pendingBadgeCount
+            return count > 0
+                ? .badge(count: count, isCritical: viewModel.permissions.hasCriticalMissing)
+                : .none
+        case .ai:
+            return .statusDot(isAIChannelConfigured ? SettingsTheme.safeEmerald : SettingsTheme.brewAmber)
+        case .plugins:
+            let ready = viewModel.rustToolchain.available
+            return .statusDot(ready ? SettingsTheme.safeEmerald : SettingsTheme.brewAmber)
+        default:
+            return .none
+        }
     }
 
-    /// 返回右侧详情页切换使用的柔和淡出或减弱动效线性淡变动画。
-    private func tabContentAnimation(reducedMotion: Bool) -> Animation {
-        reducedMotion
-            ? .linear(duration: SettingsMetrics.timing.fade)
-            : .easeOut(duration: SettingsMetrics.tabTransitionDuration)
+    /// 判断当前固定选中的 AI 通道是否已具备本机或钥匙串基础配置。
+    private var isAIChannelConfigured: Bool {
+        switch viewModel.preferences.ai.selectedProvider {
+        case .antigravity:
+            return viewModel.resolvedAntigravityPath != nil
+        case .codex:
+            return viewModel.resolvedCodexPath != nil
+        case .local:
+            return !viewModel.preferences.ai.localBaseURL.isEmpty && !viewModel.preferences.ai.localModel.isEmpty
+        case .gemini:
+            return viewModel.hasGeminiAPIKey
+        }
     }
 
-    /// 返回右侧详情页内容切换使用的极轻透明度纵移或减弱动效纯透明度过渡。
-    private func tabContentTransition(reducedMotion: Bool) -> AnyTransition {
+    /// 渲染对齐 OhMyMac 的侧边栏底部实时状态直跳开发者诊断交互行。
+    private func sidebarLiveStatusFooter(reducedMotion: Bool) -> some View {
+        let status = viewModel.sensingHeroStatus
+        let dotColor = footerStatusColor(for: status.tone)
+        return Button {
+            viewModel.refreshDiagnostics()
+            selectTab(.diagnostics, reducedMotion: reducedMotion)
+        } label: {
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: SettingsMetrics.sidebarBadge.dot, height: SettingsMetrics.sidebarBadge.dot)
+                    .background(
+                        Circle()
+                            .fill(dotColor.opacity(0.14))
+                            .padding(SettingsMetrics.sidebarFooterDotHaloPad)
+                    )
+                Text(status.text)
+                    .font(.system(size: SettingsMetrics.font.sub, weight: .medium))
+                    .foregroundStyle(SettingsTheme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.86)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: SettingsMetrics.sidebarFooterChevronSize, weight: .semibold))
+                    .foregroundStyle(SettingsTheme.detail)
+            }
+            .padding(.horizontal, SettingsMetrics.sidebar.headerH)
+            .frame(maxWidth: .infinity, minHeight: SettingsMetrics.sidebarFooterHeight, alignment: .leading)
+            .background(isFooterHovered ? SettingsTheme.line : Color.clear, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, SettingsMetrics.sidebarRow.listPad)
+        .padding(.bottom, 10)
+        .onHover { hovering in
+            isFooterHovered = hovering
+        }
+        .help(SettingsText.sidebarLiveStatusHelp)
+        .accessibilityLabel(String(format: SettingsText.sidebarLiveStatusA11yFormat, status.text))
+    }
+
+    /// 将实时感知状态档位映射为自适应语义圆点颜色。
+    private func footerStatusColor(for tone: StatusPillTone) -> Color {
+        switch tone {
+        case .granted: SettingsTheme.safeEmerald
+        case .warning: SettingsTheme.brewAmber
+        case .danger: SettingsTheme.dangerCoral
+        case .neutral, .muted: SettingsTheme.detail
+        }
+    }
+
+    /// 按无障碍动效偏好切换当前设置分页并刷新对应状态快照。
+    private func selectTab(_ tab: SettingsTab, reducedMotion: Bool) {
+        if tab == .diagnostics {
+            viewModel.refreshDiagnostics()
+        }
         if reducedMotion {
-            return .opacity
+            viewModel.selectedTab = tab
+        } else {
+            withAnimation(tabSelectionAnimation(reducedMotion: false)) {
+                viewModel.selectedTab = tab
+            }
         }
-        return .asymmetric(
-            insertion: .opacity.combined(with: .offset(y: SettingsMetrics.tabTransitionOffsetY)),
-            removal: .opacity
-        )
     }
 
-    /// 渲染主导航与高级诊断分组之间的 0.5pt 横向细分割线。
+    /// 渲染主导航与高级诊断分组之间的 0.75pt 冷调细分割线。
     private var sidebarSectionDivider: some View {
         Rectangle()
-            .fill(
-                colorScheme == .dark
-                    ? Color.white.opacity(0.09)
-                    : Color(rgbHex: SettingsColors.slateInk, opacity: 0.09)
-            )
+            .fill(SettingsTheme.line)
             .frame(height: SettingsMetrics.divider.thickness)
             .padding(.horizontal, SettingsMetrics.sidebarRow.listPad + SettingsMetrics.sidebarRow.hPad)
             .padding(.vertical, 8)
+            .accessibilityHidden(true)
     }
 
-    /// 渲染右侧固定 52pt 分页标题栏与居中收束的独立滚动详情视图区。
-    private func detailColumn(reducedTransparency: Bool, reducedMotion: Bool) -> some View {
+    /// 渲染右侧 MacToolbar 风格极简顶栏与启用柔和滚边的居中滚动详情区。
+    private func detailColumn(reducedMotion: Bool) -> some View {
         VStack(spacing: 0) {
-            detailHeaderBar(reducedTransparency: reducedTransparency)
+            detailHeaderBar
             ZStack {
                 ScrollView {
                     activeTabContent
@@ -181,6 +250,7 @@ struct SettingsRootView: View {
                         .padding(.top, SettingsMetrics.detail.topPad)
                         .padding(.bottom, SettingsMetrics.detail.botPad)
                 }
+                .settingsSoftScrollEdge()
                 .id(viewModel.selectedTab)
                 .transition(tabContentTransition(reducedMotion: reducedMotion))
             }
@@ -190,60 +260,65 @@ struct SettingsRootView: View {
         }
     }
 
-    /// 渲染高度 52pt 的当前分页方标、双行标题与右侧专属操作胶囊按钮栏。
-    private func detailHeaderBar(reducedTransparency: Bool) -> some View {
+    /// 渲染对齐 MacToolbar 的 21pt 半粗体标题、紧凑副标题与右侧 32pt 胶囊玻璃操作按钮栏。
+    private var detailHeaderBar: some View {
         let tab = viewModel.selectedTab
-        let lineOpacity = reducedTransparency ? 0.16 : 0.08
-        let lineColor = colorScheme == .dark
-            ? Color.white.opacity(lineOpacity)
-            : Color(rgbHex: SettingsColors.slateInk, opacity: lineOpacity)
-        return VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                SettingsIconBadge(symbol: tab.sfSymbol, gradient: tab.badgeGradient, size: .header)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(tab.displayName)
-                        .font(.system(size: SettingsMetrics.font.header, weight: .semibold))
-                        .foregroundStyle(.primary)
-                    Text(tab.subtitle)
-                        .font(.system(size: SettingsMetrics.font.sub))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 12)
-                toolbarActionView(for: tab)
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tab.displayName)
+                    .font(.system(size: SettingsMetrics.font.header, weight: .semibold))
+                    .foregroundStyle(SettingsTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .lineLimit(1)
+                Text(tab.subtitle)
+                    .font(.system(size: SettingsMetrics.font.sub))
+                    .foregroundStyle(SettingsTheme.detail)
+                    .lineLimit(1)
             }
-            .padding(.horizontal, SettingsMetrics.detail.hPad)
-            .frame(height: SettingsMetrics.detail.headerH)
-            Rectangle().fill(lineColor).frame(height: SettingsMetrics.divider.thickness)
+            Spacer(minLength: 12)
+            toolbarActionView(for: tab)
         }
+        .padding(.horizontal, SettingsMetrics.detail.hPad)
+        .padding(.top, 10)
+        .frame(height: SettingsMetrics.detail.headerH)
     }
 
-    /// 根据当前激活分页渲染顶部右侧对应的专属快捷悬浮胶囊按钮。
+    /// 根据当前激活分页渲染顶栏右侧对应的 32pt 液态玻璃气泡快捷按钮。
     @ViewBuilder
     private func toolbarActionView(for tab: SettingsTab) -> some View {
         switch tab {
         case .general:
-            EmptyView()
+            SettingsGlassBubbleButton(
+                title: SettingsText.general.reopen,
+                systemImage: "sparkles",
+                tooltip: SettingsText.general.reopen,
+                tint: SettingsTheme.accentBlue
+            ) {
+                viewModel.onReopenOnboarding?()
+            }
         case .sensing:
-            toolbarActionButton(SettingsText.toolbar.refreshSig, symbol: "arrow.clockwise") {
+            refreshToolbarButton(title: SettingsText.toolbar.refreshSig) {
                 viewModel.refreshSignalsNow()
             }
         case .permissions:
-            toolbarActionButton(SettingsText.toolbar.recheckPerm, symbol: "arrow.clockwise") {
+            refreshToolbarButton(
+                title: SettingsText.toolbar.recheckPerm,
+                isSpinning: viewModel.isRefreshingPermissions
+            ) {
                 viewModel.refreshPermissions()
             }
         case .ai:
-            toolbarActionButton(SettingsText.toolbar.testAI, symbol: "bolt.horizontal") {
-                viewModel.runConnectionTests()
-            }
-            .disabled(viewModel.isCheckingHealth)
+            aiToolbarButton
         case .plugins:
-            toolbarActionButton(RustPluginSettingsText.toolbarScan, symbol: "arrow.clockwise") {
+            refreshToolbarButton(
+                title: RustPluginSettingsText.toolbarScan,
+                isSpinning: viewModel.isScanningPlugins,
+                isDisabled: viewModel.isScanningPlugins
+            ) {
                 viewModel.scanLocalPlugins()
             }
-            .disabled(viewModel.isScanningPlugins)
         case .appearance:
-            toolbarActionButton(SettingsText.toolbar.refreshApp, symbol: "arrow.clockwise") {
+            refreshToolbarButton(title: SettingsText.toolbar.refreshApp) {
                 viewModel.refreshAppearanceNow()
             }
         case .diagnostics:
@@ -251,35 +326,52 @@ struct SettingsRootView: View {
         }
     }
 
-    /// 渲染统一风格的顶栏右侧次级玻璃胶囊快捷按钮。
-    private func toolbarActionButton(
-        _ title: String,
-        symbol: String,
+    /// 渲染顶栏右侧带刷新图标的 32pt 液态玻璃气泡按钮。
+    private func refreshToolbarButton(
+        title: String,
+        isSpinning: Bool = false,
+        isDisabled: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-        }
-        .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
+        SettingsGlassBubbleButton(
+            title: title,
+            systemImage: "arrow.clockwise",
+            tooltip: title,
+            isSpinning: isSpinning,
+            isDisabled: isDisabled,
+            action: action
+        )
     }
 
-    /// 渲染开发者诊断顶栏右侧常驻的一键复制脱敏摘要及翡翠绿已复制反馈胶囊按钮。
+    /// 渲染 AI 模型分页顶栏右侧的紫罗兰通道检测气泡按钮。
+    private var aiToolbarButton: some View {
+        SettingsGlassBubbleButton(
+            title: SettingsText.toolbar.testAI,
+            systemImage: "bolt.horizontal",
+            tooltip: SettingsText.toolbar.testAI,
+            tint: SettingsTheme.caskViolet,
+            isProminent: true,
+            isDisabled: viewModel.isCheckingHealth
+        ) {
+            viewModel.runConnectionTests()
+        }
+    }
+
+    /// 渲染开发者诊断顶栏右侧常驻的一键复制脱敏摘要玻璃气泡按钮。
     private var diagnosticsCopyToolbarButton: some View {
         let copied = viewModel.isDiagnosticsCopied
-        return Button {
+        return SettingsGlassBubbleButton(
+            title: copied ? SettingsText.toolbar.copied : AppConstants.diagnosticsCopySummaryButton,
+            systemImage: copied ? "checkmark.circle.fill" : "doc.on.doc",
+            tooltip: AppConstants.diagnosticsCopySummaryButton,
+            tint: copied ? SettingsTheme.safeEmerald : nil,
+            isProminent: copied
+        ) {
             viewModel.copyRedactedDiagnosticsSummary()
-        } label: {
-            if copied {
-                Label(SettingsText.toolbar.copied, systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(Color(rgbHex: SettingsColors.statusDot.green))
-            } else {
-                Label(AppConstants.diagnosticsCopySummaryButton, systemImage: "doc.on.doc")
-            }
         }
-        .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
     }
 
-    /// 按当前选中的侧边栏分页切换渲染对应六大设置详情子视图。
+    /// 按当前选中的侧边栏分页切换渲染对应七大设置详情子视图。
     @ViewBuilder
     private var activeTabContent: some View {
         switch viewModel.selectedTab {
@@ -300,20 +392,28 @@ struct SettingsRootView: View {
         }
     }
 
-    /// 渲染侧边栏与详情画布之间的 0.5pt 全高纵向分割线。
-    private func verticalDivider(reducedTransparency: Bool) -> some View {
-        let opacity: Double = reducedTransparency ? (colorScheme == .dark ? 0.18 : 0.16) : 0.09
-        let color = colorScheme == .dark
-            ? Color.white.opacity(opacity)
-            : Color(rgbHex: SettingsColors.slateInk, opacity: opacity)
-        return Rectangle().fill(color).frame(width: SettingsMetrics.divider.thickness).ignoresSafeArea()
+    /// 返回侧边栏选中指示切换使用的弹簧滑移或减弱动效线性淡变动画。
+    private func tabSelectionAnimation(reducedMotion: Bool) -> Animation {
+        reducedMotion
+            ? .linear(duration: SettingsMetrics.timing.fade)
+            : .snappy(duration: SettingsMetrics.snappyDuration, extraBounce: SettingsMetrics.snappyExtraBounce)
     }
 
-    /// 根据当前明暗与降透模式返回右侧详情画布背景色。
-    private func detailCanvasColor(reducedTransparency: Bool) -> Color {
-        if reducedTransparency {
-            return Color(rgbHex: colorScheme == .dark ? SettingsColors.surfaceD.canSol : SettingsColors.surfaceL.canSol)
+    /// 返回右侧详情页切换使用的柔和淡出或减弱动效线性淡变动画。
+    private func tabContentAnimation(reducedMotion: Bool) -> Animation {
+        reducedMotion
+            ? .linear(duration: SettingsMetrics.timing.fade)
+            : .easeOut(duration: SettingsMetrics.tabTransitionDuration)
+    }
+
+    /// 返回右侧详情页内容切换使用的极轻透明度纵移或减弱动效纯透明度过渡。
+    private func tabContentTransition(reducedMotion: Bool) -> AnyTransition {
+        if reducedMotion {
+            return .opacity
         }
-        return Color(rgbHex: colorScheme == .dark ? SettingsColors.surfaceD.can : SettingsColors.surfaceL.can)
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: SettingsMetrics.tabTransitionOffsetY)),
+            removal: .opacity
+        )
     }
 }

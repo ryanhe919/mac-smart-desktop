@@ -68,7 +68,7 @@ struct AppearanceWallpaperCard: View {
     private func wallpaperNoticeRow(_ text: String) -> some View {
         Text(text)
             .font(.system(size: SettingsMetrics.font.mono))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(SettingsTheme.detail)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, SettingsMetrics.row.hPad)
             .padding(.vertical, SettingsMetrics.row.vPad)

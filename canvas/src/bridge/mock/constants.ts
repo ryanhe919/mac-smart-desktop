@@ -276,8 +276,8 @@ export const MOCK_WALLPAPER_TONE_LABELS: Readonly<Record<"dark" | "light" | "vib
 
 /** Mock 预览切换外观与壁纸色调时的确定性基准参数。 */
 export const MOCK_THEME_DEFAULTS = {
-  DARK_ACCENT_COLOR: "#409CFF", // Mock 切换暗色外观时的默认系统强调色
-  LIGHT_ACCENT_COLOR: "#0062CC", // Mock 切换亮色外观时的默认系统强调色
+  DARK_ACCENT_COLOR: "#80BEFF", // Mock 切换暗色外观时的默认系统强调色（OhMyMacTheme accentBlue）
+  LIGHT_ACCENT_COLOR: "#005BC6", // Mock 切换亮色外观时的默认系统强调色（OhMyMacTheme accentBlue）
   LUMINANCE_DARK: 0.22, // Mock 切换深色壁纸时的默认相对亮度
   LUMINANCE_DARK_GENERATED: 0.16, // Mock 自动生成深色适配壁纸时的低反光相对亮度
   LUMINANCE_LIGHT: 0.82, // Mock 切换浅色壁纸时的默认相对亮度

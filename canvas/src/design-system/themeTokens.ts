@@ -63,6 +63,12 @@ function computeAdaptiveSaturate(theme: ThemeState, baseSaturate: number): numbe
   return Math.min(baseSaturate, cap);
 }
 
+/** 根据外观解析强调色，优先消费原生传入值，缺省时回退 OhMyMac 蓝宝石默认色。 */
+function resolveAccentColor(theme: ThemeState): string {
+  const trimmed = theme.accentColor.trim();
+  return trimmed.length > 0 ? trimmed : FOREGROUND_SEMANTIC_TOKENS[theme.appearance].defaultAccent;
+}
+
 /** 构造开启降低透明度时的 19 项高对比度不透明磨砂实面变量表。 */
 function resolveReducedTransparencyTokens(theme: ThemeState): LiquidGlassTokenMap {
   const surfaces = REDUCED_TRANSPARENCY_SURFACES[theme.appearance];
@@ -76,9 +82,9 @@ function resolveReducedTransparencyTokens(theme: ThemeState): LiquidGlassTokenMa
     "--sd-glass-specular-border": surfaces.regular.border,
     "--sd-glass-inner-glow": surfaces.regular.innerGlow,
     "--sd-glass-shadow": surfaces.regular.shadow,
-    "--sd-text-primary": semantic.textPrimary,
-    "--sd-text-secondary": semantic.textSecondary,
-    "--sd-accent": theme.accentColor,
+    "--sd-text-primary": semantic.textPrimaryReduced,
+    "--sd-text-secondary": semantic.textSecondaryReduced,
+    "--sd-accent": resolveAccentColor(theme),
     "--sd-success": semantic.success,
     "--sd-warning": semantic.warning,
     "--sd-danger": semantic.danger,
@@ -122,12 +128,12 @@ export function resolveLiquidGlassTokens(theme: ThemeState): LiquidGlassTokenMap
     ),
     "--sd-glass-blur": `${DESIGN_SYSTEM_CONSTANTS.BLUR_REGULAR_PX}px`,
     "--sd-glass-saturate": `${saturate}%`,
-    "--sd-glass-specular-border": formatRgba([255, 255, 255], borderAlpha),
+    "--sd-glass-specular-border": formatRgba(DESIGN_SYSTEM_CONSTANTS.WHITE_RGB, borderAlpha),
     "--sd-glass-inner-glow": effects.innerGlow.regular,
     "--sd-glass-shadow": regularShadow,
     "--sd-text-primary": semantic.textPrimary,
     "--sd-text-secondary": semantic.textSecondary,
-    "--sd-accent": theme.accentColor,
+    "--sd-accent": resolveAccentColor(theme),
     "--sd-success": semantic.success,
     "--sd-warning": semantic.warning,
     "--sd-danger": semantic.danger,
@@ -176,11 +182,11 @@ function buildSpecularGradient(theme: ThemeState, tier: "subtle" | "regular" | "
     const [top, mid, bottom] = GLASS_SURFACE_EFFECTS.dark.specularStops[tier];
     const delta = WALLPAPER_ADAPTATION_TABLE.dark[theme.wallpaperTone].specularAlphaDelta;
     const midStop = tier === "pill" ? "45%" : "42%";
-    return `linear-gradient(135deg, ${formatRgba([255, 255, 255], top + delta)} 0%, ${formatRgba([255, 255, 255], mid + delta)} ${midStop}, ${formatRgba([255, 255, 255], bottom + delta)} 100%)`;
+    return `linear-gradient(135deg, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.WHITE_RGB, top + delta)} 0%, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.EDGE_RGB_DARK, mid + delta)} ${midStop}, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.EDGE_RGB_DARK, bottom + delta)} 100%)`;
   }
   const [top, mid, bottom] = GLASS_SURFACE_EFFECTS.light.specularStops[tier];
   const topDelta = WALLPAPER_ADAPTATION_TABLE.light[theme.wallpaperTone].specularTopDelta;
-  return `linear-gradient(135deg, ${formatRgba([255, 255, 255], top + topDelta)} 0%, ${formatRgba([255, 255, 255], mid)} 45%, ${formatRgba([15, 23, 42], bottom)} 100%)`;
+  return `linear-gradient(135deg, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.WHITE_RGB, top + topDelta)} 0%, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.WHITE_RGB, mid)} 45%, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.EDGE_RGB_LIGHT, bottom)} 100%)`;
 }
 
 /** 生成指定玻璃层级在当前主题下的实时 backdrop-filter 滤镜表达式。 */
@@ -261,7 +267,7 @@ function resolveSurfaceDetailVars(theme: ThemeState): Record<string, string> {
     [RUNTIME_CSS_VARS.HUD_SCRIM_BACKDROP]: theme.reducedTransparency
       ? "none"
       : `blur(${DESIGN_SYSTEM_CONSTANTS.BLUR_HUD_SCRIM_PX}px) saturate(${hudSaturate}%)`,
-    [RUNTIME_CSS_VARS.ACCENT_INK]: resolveAccentInkColor(theme.accentColor),
+    [RUNTIME_CSS_VARS.ACCENT_INK]: resolveAccentInkColor(resolveAccentColor(theme)),
     ...resolveOverlayShieldVars(theme),
   };
 }

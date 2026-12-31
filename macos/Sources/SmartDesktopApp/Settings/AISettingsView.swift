@@ -1,9 +1,9 @@
-// 渲染原生 AI 模型设置页，包含 2x2 固定通道单选卡、实时健康卡、折叠 CLI、本地胶囊与钥匙串卡。
+// 渲染原生 AI 模型设置页，包含 2x2 通道单选卡、实时健康 Hero 卡、CLI、本地模型分段栏与钥匙串卡。
 import SmartDesktopCore
 import SmartDesktopLLM
 import SwiftUI
 
-/// 渲染 SmartDesktop 固定单选 AI 通道与四类提供者配置的原生 Apple System Settings 分页。
+/// 渲染 SmartDesktop 固定单选 AI 通道与四类提供者配置的 OhMyMac 风格设置分页。
 struct AISettingsView: View {
     let viewModel: SettingsViewModel
     @State private var apiKeyDraft: String = ""
@@ -14,7 +14,7 @@ struct AISettingsView: View {
         GridItem(.flexible(), spacing: SettingsMetrics.grid.gap),
     ]
 
-    /// 纵向排布 2x2 固定通道单选、通道健康、订阅 CLI、本地模型、钥匙串云端 API 与本地偏好记忆六大分区。
+    /// 纵向排布 2x2 固定通道单选、通道健康 Hero、订阅 CLI、本地模型、钥匙串云端 API 与本地偏好记忆六大分区。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             providerChoiceSection
@@ -51,25 +51,38 @@ struct AISettingsView: View {
         }
     }
 
-    /// 渲染包含实时选中通道摘要、内嵌 ProgressView 检测按钮与四通道明细的健康状态卡。
+    /// 渲染包含 44pt 紫罗兰玻璃图标瓦片、选中通道摘要与四通道明细的 GlassSurfaceCard 健康卡。
     private var channelHealthCard: some View {
-        SettingsGroupCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    Circle()
-                        .fill(healthDotColor(selectedHealth: selectedProviderHealth))
-                        .frame(width: SettingsMetrics.icons.dot, height: SettingsMetrics.icons.dot)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(activeProviderSummary)
-                            .font(.system(size: SettingsMetrics.font.body, weight: .medium, design: .monospaced))
-                            .lineLimit(1)
+        let selectedHealth = selectedProviderHealth
+        let cardTint = healthTintColor(selectedHealth: selectedHealth)
+        return SettingsGlassSurfaceCard(
+            padding: SettingsMetrics.cardPad.hero,
+            cornerRadius: SettingsMetrics.glassSurfaceHeroRadius,
+            tint: cardTint
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    SettingsHeroIconTile(symbol: "sparkles", tint: cardTint)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 7) {
+                            Circle()
+                                .fill(healthDotColor(selectedHealth: selectedHealth))
+                                .frame(width: SettingsMetrics.icons.dot, height: SettingsMetrics.icons.dot)
+                            Text(activeProviderSummary)
+                                .font(.system(size: SettingsMetrics.font.body, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(SettingsTheme.ink)
+                                .lineLimit(1)
+                        }
                         healthSubtitleText
                     }
                     Spacer(minLength: 8)
                     testConnectionButton
                 }
                 if !viewModel.providerHealths.isEmpty {
-                    SettingsInsetDivider(hasIcon: false)
+                    Rectangle()
+                        .fill(SettingsTheme.line)
+                        .frame(height: SettingsMetrics.divider.thickness)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(viewModel.providerHealths) { health in
                             providerHealthEntryView(for: health)
@@ -77,8 +90,6 @@ struct AISettingsView: View {
                     }
                 }
             }
-            .padding(.vertical, SettingsMetrics.cardPad.compactV)
-            .padding(.horizontal, SettingsMetrics.cardPad.compactH)
         }
     }
 
@@ -117,20 +128,20 @@ struct AISettingsView: View {
         if let notice = viewModel.aiStatusNotice {
             Text(notice)
                 .font(.system(size: SettingsMetrics.font.mono))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsTheme.detail)
         } else if let lastLatency = viewModel.diagnostics.llmRoutes.last?.durationMs {
             Text("最近调用耗时 \(lastLatency) ms")
                 .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsTheme.detail)
         } else {
             Text(SettingsText.aiCopy.healthHint)
                 .font(.system(size: SettingsMetrics.font.mono))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SettingsTheme.detail)
         }
     }
 
-    /// 渲染含加载中 ProgressView 指示器的通道测试胶囊按钮。
+    /// 渲染含加载中 ProgressView 指示器的通道测试次级胶囊按钮。
     private var testConnectionButton: some View {
         Button {
             viewModel.runConnectionTests()
@@ -142,7 +153,7 @@ struct AISettingsView: View {
                 Text(viewModel.isCheckingHealth ? SettingsText.aiCopy.testing : SettingsText.aiCopy.test)
             }
         }
-        .buttonStyle(SettingsGlassPillButtonStyle(variant: .prominent))
+        .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
         .disabled(viewModel.isCheckingHealth)
     }
 
@@ -191,10 +202,11 @@ struct AISettingsView: View {
             }
             .padding(.top, 8)
         }
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: SettingsMetrics.font.sub, weight: .medium))
+        .foregroundStyle(SettingsTheme.ink)
     }
 
-    /// 渲染本地离线模型协议切换、端点表单与流式高亮可选模型胶囊标签卡片。
+    /// 渲染本地离线模型玻璃分段协议切换、端点表单与流式高亮可选模型胶囊标签卡片。
     private var localModelSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsSectionHeader(SettingsText.aiCopy.localSec) {
@@ -244,23 +256,39 @@ struct AISettingsView: View {
         .disabled(viewModel.isLoadingLocalModels)
     }
 
-    /// 渲染本地离线模型协议分段选择器行。
+    /// 渲染使用 SettingsGlassSegmentedBar 的本地离线模型接口协议切换行。
     private var localProtocolRow: some View {
         HStack {
             Text(SettingsText.aiCopy.proto)
                 .font(.system(size: SettingsMetrics.font.body, weight: .medium))
+                .foregroundStyle(SettingsTheme.ink)
             Spacer()
-            Picker("", selection: localProtocolBinding) {
-                Text(SettingsText.aiCopy.ollama).tag(LocalLLMProtocol.ollama)
-                Text(SettingsText.aiCopy.openAI).tag(LocalLLMProtocol.openAICompatible)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 220)
+            SettingsGlassSegmentedBar(
+                selection: localProtocolBinding,
+                options: LocalLLMProtocol.allCases,
+                title: { protocolTitle(for: $0) },
+                icon: { protocolSymbol(for: $0) }
+            )
         }
     }
 
-    /// 渲染带暖琥珀钥匙方标、安全状态胶囊、掩码录入框与双档模型配置的钥匙串卡片。
+    /// 返回指定本地模型接口协议对应的展示标题。
+    private func protocolTitle(for proto: LocalLLMProtocol) -> String {
+        switch proto {
+        case .ollama: SettingsText.aiCopy.ollama
+        case .openAICompatible: SettingsText.aiCopy.openAI
+        }
+    }
+
+    /// 返回指定本地模型接口协议对应的 SF Symbol 图标名。
+    private func protocolSymbol(for proto: LocalLLMProtocol) -> String {
+        switch proto {
+        case .ollama: SettingsText.localProtocolSymbols.ollama
+        case .openAICompatible: SettingsText.localProtocolSymbols.openAI
+        }
+    }
+
+    /// 渲染带暖琥珀钥匙方标、安全状态胶囊、掩码录入框与多档模型配置的钥匙串卡片。
     private var cloudKeychainSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsSectionHeader(SettingsText.aiCopy.cloudSec)
@@ -301,7 +329,7 @@ struct AISettingsView: View {
         }
     }
 
-    /// 渲染云端 API Key 掩码输入框及保存、清除操作按钮行。
+    /// 渲染云端 API Key 掩码输入框及蓝宝石保存、珊瑚红清除胶囊按钮行。
     private var apiKeyInputRow: some View {
         HStack(spacing: AppConstants.settingsAISmallSpacing) {
             SecureField(SettingsText.aiCopy.keyHint, text: $apiKeyDraft)
@@ -375,14 +403,20 @@ struct AISettingsView: View {
         return viewModel.providerHealths.first { $0.id == targetId }
     }
 
-    /// 按当前固定选中通道的实时探测结果返回健康状态卡左侧状态指示圆点颜色。
+    /// 按当前通道健康状态返回 Hero 卡片微染语义色。
+    private func healthTintColor(selectedHealth: ProviderHealth?) -> Color {
+        guard let selectedHealth else {
+            return SettingsTheme.caskViolet
+        }
+        return selectedHealth.isAvailable ? SettingsTheme.safeEmerald : SettingsTheme.brewAmber
+    }
+
+    /// 按当前固定选中通道的实时探测结果返回健康状态卡状态指示圆点颜色。
     private func healthDotColor(selectedHealth: ProviderHealth?) -> Color {
         guard let selectedHealth else {
-            return Color(rgbHex: SettingsColors.statusDot.gray)
+            return SettingsTheme.detail
         }
-        return Color(
-            rgbHex: selectedHealth.isAvailable ? SettingsColors.statusDot.green : SettingsColors.statusDot.amber
-        )
+        return selectedHealth.isAvailable ? SettingsTheme.safeEmerald : SettingsTheme.brewAmber
     }
 
     /// 创建绑定至本地模型接口协议偏好的双向绑定。

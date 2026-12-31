@@ -1,24 +1,24 @@
 /* 定义五大内置 Apple Tinted Liquid Glass 模块专属彩色按钮、指示点与饰条样式。 */
 
 .sd-eyebrow-icon-projects {
-  color: #4da6ff;
+  color: #80beff;
 }
 
 [data-appearance="light"] .sd-eyebrow-icon-projects {
-  color: #0066d6;
+  color: #005bc6;
 }
 
 .sd-eyebrow-icon-ports {
-  color: #30d158;
+  color: #6de6ac;
 }
 
 [data-appearance="light"] .sd-eyebrow-icon-ports {
-  color: #157a34;
+  color: #087344;
 }
 
 .sd-eyebrow-icon-brief {
-  color: #b78bff;
-  filter: drop-shadow(0 0 4px rgba(137, 68, 255, 0.36));
+  color: #cbacff;
+  filter: drop-shadow(0 0 4px rgba(117, 65, 188, 0.36));
 }
 
 [data-appearance="light"] .sd-eyebrow-icon-brief,
@@ -27,15 +27,15 @@
 }
 
 [data-appearance="light"] .sd-eyebrow-icon-brief {
-  color: #6b2ce0;
+  color: #7541bc;
 }
 
 .sd-eyebrow-icon-inbox {
-  color: #5ac8fa;
+  color: #80beff;
 }
 
 [data-appearance="light"] .sd-eyebrow-icon-inbox {
-  color: #0077b3;
+  color: #005bc6;
 }
 
 .sd-folder-btn {
@@ -47,10 +47,10 @@
   height: 26px;
   padding: 0;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: linear-gradient(180deg, #389bff 0%, #0a84ff 55%, #006ce6 100%);
+  border: 0.75px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(180deg, #3c98ff 0%, #0066de 58%, #0052b4 100%);
   color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 8px rgba(10, 132, 255, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 2px 8px rgba(0, 100, 217, 0.32);
   opacity: 1;
   pointer-events: auto;
   cursor: pointer;
@@ -60,7 +60,7 @@
 
 .sd-folder-btn:hover {
   transform: scale(1.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 12px rgba(10, 132, 255, 0.44);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52), 0 4px 12px rgba(0, 100, 217, 0.42);
 }
 
 .sd-folder-btn:active {
@@ -78,8 +78,8 @@
   height: 24px;
   padding: 0;
   border-radius: 7px;
-  border: 0.5px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.08);
+  border: 0.5px solid rgba(242, 247, 255, 0.14);
+  background: rgba(242, 247, 255, 0.075);
   color: var(--sd-text-secondary);
   opacity: 0.82;
   pointer-events: auto;
@@ -91,8 +91,8 @@
 }
 
 [data-appearance="light"] .sd-quick-btn {
-  border-color: rgba(15, 23, 42, 0.1);
-  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(34, 47, 78, 0.11);
+  background: rgba(34, 47, 78, 0.055);
 }
 
 [data-reduced-transparency="true"] .sd-quick-btn {
@@ -110,75 +110,75 @@
 }
 
 .sd-quick-btn--editor {
-  color: #64b5ff;
-  background: rgba(10, 132, 255, 0.14);
-  border-color: rgba(10, 132, 255, 0.28);
+  color: #80beff;
+  background: rgba(0, 102, 222, 0.16);
+  border-color: rgba(128, 190, 255, 0.28);
 }
 
 .sd-quick-btn--editor:hover {
-  color: #9ad1ff;
-  background: rgba(10, 132, 255, 0.24);
-  border-color: rgba(10, 132, 255, 0.42);
+  color: #b4daff;
+  background: rgba(0, 102, 222, 0.26);
+  border-color: rgba(128, 190, 255, 0.44);
 }
 
 [data-appearance="light"] .sd-quick-btn--editor {
-  color: #005ecb;
-  background: rgba(10, 132, 255, 0.1);
-  border-color: rgba(10, 132, 255, 0.22);
+  color: #005bc6;
+  background: rgba(0, 91, 198, 0.09);
+  border-color: rgba(0, 91, 198, 0.22);
 }
 
 [data-appearance="light"] .sd-quick-btn--editor:hover {
-  color: #0049a3;
-  background: rgba(10, 132, 255, 0.16);
-  border-color: rgba(10, 132, 255, 0.34);
+  color: #004ea9;
+  background: rgba(0, 91, 198, 0.15);
+  border-color: rgba(0, 91, 198, 0.34);
 }
 
 .sd-quick-btn--iterm {
-  color: #30d158;
-  background: rgba(48, 209, 88, 0.12);
-  border-color: rgba(48, 209, 88, 0.24);
+  color: #6de6ac;
+  background: rgba(109, 230, 172, 0.13);
+  border-color: rgba(109, 230, 172, 0.26);
 }
 
 .sd-quick-btn--iterm:hover {
-  color: #7bf09a;
-  background: rgba(48, 209, 88, 0.22);
-  border-color: rgba(48, 209, 88, 0.38);
+  color: #9bf2c7;
+  background: rgba(109, 230, 172, 0.22);
+  border-color: rgba(109, 230, 172, 0.4);
 }
 
 [data-appearance="light"] .sd-quick-btn--iterm {
-  color: #157a34;
-  background: rgba(48, 209, 88, 0.1);
-  border-color: rgba(21, 122, 52, 0.22);
+  color: #087344;
+  background: rgba(8, 115, 68, 0.09);
+  border-color: rgba(8, 115, 68, 0.22);
 }
 
 [data-appearance="light"] .sd-quick-btn--iterm:hover {
-  color: #0a4a1d;
-  background: rgba(48, 209, 88, 0.16);
-  border-color: rgba(21, 122, 52, 0.34);
+  color: #065c36;
+  background: rgba(8, 115, 68, 0.15);
+  border-color: rgba(8, 115, 68, 0.34);
 }
 
 .sd-quick-btn--inbox {
-  color: #5ac8fa;
-  background: rgba(50, 173, 230, 0.12);
-  border-color: rgba(50, 173, 230, 0.24);
+  color: #80beff;
+  background: rgba(128, 190, 255, 0.13);
+  border-color: rgba(128, 190, 255, 0.26);
 }
 
 .sd-quick-btn--inbox:hover {
-  color: #82daff;
-  background: rgba(50, 173, 230, 0.22);
-  border-color: rgba(50, 173, 230, 0.38);
+  color: #b4daff;
+  background: rgba(128, 190, 255, 0.22);
+  border-color: rgba(128, 190, 255, 0.4);
 }
 
 [data-appearance="light"] .sd-quick-btn--inbox {
-  color: #005e8a;
-  background: rgba(50, 173, 230, 0.1);
-  border-color: rgba(0, 108, 158, 0.22);
+  color: #005bc6;
+  background: rgba(0, 91, 198, 0.09);
+  border-color: rgba(0, 91, 198, 0.22);
 }
 
 [data-appearance="light"] .sd-quick-btn--inbox:hover {
-  color: #00476b;
-  background: rgba(50, 173, 230, 0.16);
-  border-color: rgba(0, 108, 158, 0.34);
+  color: #004ea9;
+  background: rgba(0, 91, 198, 0.15);
+  border-color: rgba(0, 91, 198, 0.34);
 }
 
 .sd-quick-btn--neutral:hover {
@@ -228,11 +228,11 @@
 }
 
 .sd-note-eyebrow-icon {
-  color: #ffb340;
+  color: #ffc477;
 }
 
 [data-appearance="light"] .sd-note-eyebrow-icon {
-  color: #b26000;
+  color: #935000;
 }
 
 .sd-note-textarea--warm {
@@ -241,7 +241,7 @@
 
 .sd-port-dot,
 .sd-iterm-active-dot {
-  background-color: #30d158;
+  background-color: #6de6ac;
 }
 
 .sd-port-dot {
@@ -255,7 +255,7 @@
 
 [data-appearance="light"] .sd-port-dot,
 [data-appearance="light"] .sd-iterm-active-dot {
-  background-color: #157a34;
+  background-color: #087344;
 }
 
 .sd-port-dot::after {
@@ -275,19 +275,19 @@
   width: 6px;
   height: 6px;
   border-radius: 9999px;
-  box-shadow: 0 0 6px rgba(137, 68, 255, 0.4);
+  box-shadow: 0 0 6px rgba(117, 65, 188, 0.42);
 }
 
 .sd-workstream-dot--0 {
-  background-color: #8944ff;
+  background-color: #cbacff;
 }
 
 .sd-workstream-dot--1 {
-  background-color: #bf5af2;
+  background-color: #aeb1ff;
 }
 
 .sd-workstream-dot--2 {
-  background-color: #5e5ce6;
+  background-color: #7541bc;
 }
 
 @keyframes sd-port-pulse {

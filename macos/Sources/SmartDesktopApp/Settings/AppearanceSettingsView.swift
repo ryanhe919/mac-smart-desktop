@@ -36,13 +36,27 @@ struct AppearanceSettingsView: View {
         .frame(maxWidth: .infinity)
         .frame(height: SettingsMetrics.preview.h)
         .clipShape(shape)
-        .overlay(
-            shape.strokeBorder(
-                theme.appearance == .dark
-                    ? Color.white.opacity(0.18)
-                    : Color(rgbHex: SettingsColors.slateInk, opacity: 0.14),
-                lineWidth: SettingsMetrics.divider.thickness
-            )
+        .overlay {
+            ZStack {
+                shape.strokeBorder(SettingsTheme.edge, lineWidth: SettingsMetrics.groupRimWidth)
+                shape.inset(by: SettingsMetrics.groupRimWidth)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: theme.appearance == .dark
+                                ? [Color.white.opacity(0.18), Color.clear]
+                                : [Color.white.opacity(0.85), Color.white.opacity(0.15)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: SettingsMetrics.groupRimWidth
+                    )
+            }
+            .allowsHitTesting(false)
+        }
+        .shadow(
+            color: reducedTransparency ? .clear : Color.black.opacity(theme.appearance == .dark ? 0.24 : 0.08),
+            radius: reducedTransparency ? 0 : 10,
+            y: reducedTransparency ? 0 : 3
         )
     }
 
@@ -281,13 +295,13 @@ struct AppearanceSettingsView: View {
         ) {
             HStack(spacing: 8) {
                 Text(toneText)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: SettingsMetrics.font.sub))
+                    .foregroundStyle(SettingsTheme.detail)
                 luminanceTrack(value: clamped)
                 Text(lumText)
                     .font(.system(size: SettingsMetrics.font.mono, weight: .medium, design: .monospaced))
                     .monospacedDigit()
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(SettingsTheme.ink)
             }
         }
     }
@@ -304,7 +318,7 @@ struct AppearanceSettingsView: View {
                 .frame(width: width, height: height)
                 .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.35), lineWidth: 0.5))
             Circle()
-                .fill(Color.accentColor)
+                .fill(SettingsTheme.accentBlue)
                 .frame(width: dotSize, height: dotSize)
                 .overlay(Circle().strokeBorder(Color.white, lineWidth: 1.5))
                 .offset(x: offsetX)
@@ -325,7 +339,8 @@ struct AppearanceSettingsView: View {
                     .frame(width: SettingsMetrics.icons.swatch, height: SettingsMetrics.icons.swatch)
                     .overlay(Circle().strokeBorder(Color.primary.opacity(0.22), lineWidth: 0.5))
                 Text(theme.accentColor)
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .font(.system(size: SettingsMetrics.font.sub, weight: .medium, design: .monospaced))
+                    .foregroundStyle(SettingsTheme.ink)
                     .monospacedDigit()
             }
         }

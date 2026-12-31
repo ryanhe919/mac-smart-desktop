@@ -1,7 +1,7 @@
 # SmartDesktop Apple Liquid Glass 视觉与交互设计规格书
 
-> **文档状态**：M2 对话助手与美学定稿 + P1/P2 视觉光学与活桌面微反馈升级 + L1–L4 全链路智能体系视觉交互扩展（双层原生融合 + 浮层 Web 磨砂遮蔽 + Cursor-Reactive 1px 镜面高光 + `mock` 极轻光学质感 + 组件去套框版式精修 + Spotlight 无框 Prompt Bar + 上下文感知动态创意建议芯片 + Liquid Glass 悬浮对话助手面板与一键创意提案胶囊 + 沙箱 8 Bento + 11 项 Liquid Glass 交互原语 + 4-4-4 黄金 Bento 网格构图 + 五维 100 分可视化美学评审标尺 + Apple WidgetKit 富质感组件规范 + HUD/编辑态三胶囊与「AI 美化布局」分阶段反馈 + 原生 Haptics 与设置窗口打磨；前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
-> **数据契约**：[theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json)（19 项 `--sd-*` 字段名与类型 100% 向后兼容）  
+> **文档状态**：**`OhMyMac` 统一液态玻璃视觉体系定稿（Unified Liquid Glass Visual System）** + M2 对话助手与 L1–L4 全链路智能体系视觉交互规范（全仓共享 `OhMyMacTheme` 自适应语义色板 · 原生设置窗口 7 分页浮空天冰折射侧边栏 + `MacGroup` 18pt 双镜面卡片 + `GlassSurfaceCard` Hero + `MacButtonStyle` 蓝宝石渐变主胶囊 + `GlassSegmentedBar` 滑块分段栏 · 首次启动引导窗口 `560×500pt` `macSheetSurface` 26pt 容器升级 · Web 画布双层原生融合 + 浮层 Web 磨砂遮蔽 + 双层镜面轮廓锐度 + 蓝宝石渐变主胶囊跨端统一；前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
+> **数据契约**：[theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json)（19 项 `--sd-*` 字段名、类型与 `ThemeState` **100% 向后兼容，零字段增删**）  
 > **关联文档**：[01-product-design.md](./01-product-design.md) · [02-architecture.md](./02-architecture.md) · [03-code-structure-and-standards.md](./03-code-structure-and-standards.md)
 
 ---
@@ -10,14 +10,42 @@
 
 1. **双层原生融合分层原则（底层透明折射 + 浮层 Web 磨砂遮蔽）**：
    - **桌面底层卡片（`.sd-glass-subtle`）**：在真机 macOS 26+（`native` 模式，`reducedTransparency == false`）下因桌面网格互不重叠且下方仅为桌面壁纸，继续严格保持 `background: transparent; backdrop-filter: none; box-shadow: none`，由底层原生 **`NSGlassEffectView(.clear)`** 独立承担真实硬件折射与壁纸模糊，零双重发闷；严禁在桌面底层小组件上叠加「原生玻璃 + CSS 乳白底」。
-   - **叠加于小组件之上的浮层表面（Web Frosted Occlusion Shield）**：由于双层窗口架构中原生 `NSGlassEffectView` 位于 `WKWebView` 底层，仅能折射与模糊窗口背后的桌面壁纸、**无法模糊或遮蔽 `WKWebView` 内部浮层下方的小组件 DOM 与沙箱 `<iframe>` 文本**，因此凡叠加于小组件之上的浮层表面（右键上下文菜单 `.sd-context-menu`、历史收纳抽屉 `.sd-history-drawer`、悬浮对话助手面板 `.sd-assistant-thread`、顶/底顶层悬浮胶囊 `.sd-glass-pill` 及拖拽提升态 `.sd-glass-regular`）在真机 `native` 模式（`reducedTransparency == false`）下，底层继续复用 `NSGlassEffectView(.regular)` 折射壁纸，同时在 Web 层保留**高可读磨砂遮蔽层（Web Frosted Occlusion Shield）**：主动开启 `backdrop-filter: blur(28px) saturate(185%)` 模糊其下方 `WKWebView` 内的小组件 DOM / 沙箱 `<iframe>` 文本，叠加高通透克制的半透明磨砂底衬与轻量悬浮投影（并关闭 `text-shadow` 以保持原生菜单与对话正文锐利），彻底阻断底层小组件文字透出与混叠。
+   - **叠加于小组件之上的浮层表面（Web Frosted Occlusion Shield）**：由于双层窗口架构中原生 `NSGlassEffectView` 位于 `WKWebView` 底层，仅能折射与模糊窗口背后的桌面壁纸、**无法模糊或遮蔽 `WKWebView` 内部浮层下方的小组件 DOM 与沙箱 `<iframe>` 文本**，因此凡叠加于小组件之上的浮层表面（右键上下文菜单 `.sd-context-menu`、历史收纳抽屉 `.sd-history-drawer`、悬浮对话助手面板 `.sd-assistant-thread`、顶/底顶层悬浮胶囊 `.sd-glass-pill` 及拖拽提升态 `.sd-glass-regular`）在真机 `native` 模式（`reducedTransparency == false`）下，底层继续复用 `NSGlassEffectView(.regular)` 折射壁纸，同时在 Web 层保留**高可读磨砂遮蔽层（Web Frosted Occlusion Shield）**：主动开启 `backdrop-filter: blur(28px) saturate(185%)` 模糊其下方 `WKWebView` 内的小组件 DOM / 沙箱 `<iframe>` 文本，叠加与 `OhMyMacTheme` 统一冷清基调的高通透磨砂底衬与轻量悬浮投影（并关闭 `text-shadow` 以保持原生菜单与对话正文锐利），彻底阻断底层小组件文字透出与混叠。
    - **浏览器 / Playwright 视觉验收模式（`mock` 模式）及 macOS < 26 降级态**：桌面底层小组件使用**高通透清玻璃 CSS 拟真**，显著压低浅色白雾不透明度让壁纸纹理清晰透出；右键菜单、历史抽屉、悬浮对话助手面板、拖拽提升卡与顶层悬浮胶囊同步启用高可读磨砂遮蔽层，确保跨模式视觉一致与零文字穿透。
 2. **桌面极度纯净与 Apple WidgetKit 富质感并重原则**：
    - **桌面常态严禁出现任何调试状态条、遥测胶囊或模式指示栏**（如 `桌面态 · 亮色 · L 0.16 · 刷新信号`），所有遥测与运维控制统一收敛至菜单栏设置窗口；
    - **严禁窗口式标题栏、网格坐标文字、常态裸露锁图标与整卡厚重死灰外包框**；同时告别「两行孤字浮在空框里」的单调平面感，通过极轻语义顶栏微标 + 右侧状态微胶囊、Spotlight 英雄卡片内衬、柔和内衬行卡、分类彩色渐变徽标与 Bento 瓷砖微卡建立饱满克制的 Apple WidgetKit 层次质感。
-3. **零硬编码与单层模糊红线**：`canvas/` 所有组件及 AI 沙箱微组件严禁写死纯色网页底框（如 `#ffffff` / `#1c1c1e`）或杂乱阴影，统一消费 `LiquidGlassTokenMap` 的 19 个 `--sd-*` 变量与 `canvas/src/design-system/` 原语；**任何玻璃卡片与浮层面板内部子元素（英雄内衬卡、列表行卡、状态胶囊、框架徽章、Bento 瓷砖、暖金顶带、沙箱内 11 项交互与排版原语，以及对话面板 `.sd-assistant-thread` 内的消息气泡、工具胶囊 `.sd-tool-chip`、一键创意提案胶囊 `.sd-assistant-proposal-chip`、锁定确认卡 `.sd-locked-confirm-card` 与轻胶囊按钮）严禁嵌套 `backdrop-filter`**，仅允许使用半透明内衬底色、0.5px–1px 镜面内描边、彩色微光点缀与层次排版。
+3. **零硬编码、跨端视觉统一与单层模糊红线**：`canvas/` 与 `macos/` 原生设置/引导窗口共享 `OhMyMacTheme` 冷清冰蓝液态玻璃视觉体系；`canvas/` 所有组件及 AI 沙箱微组件严禁写死纯色网页底框或杂乱阴影，统一消费 `LiquidGlassTokenMap` 的 19 个 `--sd-*` 变量与 `canvas/src/design-system/` 原语；**任何玻璃卡片与浮层面板内部子元素（英雄内衬卡、列表行卡、状态胶囊、框架徽章、Bento 瓷砖、暖金顶带、沙箱内 11 项交互与排版原语、Rust 插件门禁卡内部按钮，以及对话面板 `.sd-assistant-thread` 内的消息气泡、工具胶囊 `.sd-tool-chip`、一键创意提案胶囊 `.sd-assistant-proposal-chip`、锁定确认卡 `.sd-locked-confirm-card` 与轻胶囊按钮）严禁嵌套 `backdrop-filter`**，仅允许使用半透明内衬底色、0.5px–1px 镜面内描边、蓝宝石渐变填充、彩色微光点缀与层次排版。
 4. **4-4-4 黄金 Bento 构图与可视化美学门禁纪律**：所有自动规划与「AI 美化布局」必须遵循 12×8 网格对称 4-4-4 黄金三栏构图（覆屏 ≤ 38% / ≤ 36 格），彻底消灭轨道锯齿错位与 1 格孤岛裂缝，并经五维 100 分可视化美学评审标尺检验（**≥ 82 分且零 P0 高危缺陷**准予呈现，不达标自动精修）。
 5. **无障碍一等公民**：实时响应原生 `theme.updated` 推送的 `reducedTransparency` 与 `reducedMotion`，关闭透明与弹簧缩放时保证高对比清晰可读（常规 ≥ 4.5:1，降级实面 ≥ 6:1）。
+
+### 0.1 全仓统一自适应语义色板（`OhMyMacTheme` Alignment）
+
+为使 SmartDesktop 的 **macOS 原生窗口（Settings / Onboarding）** 与 **Web 桌面画布（Canvas / Overlays / Controls）** 呈现一体化的冷清天冰 Apple Liquid Glass 质感，全仓共享以下自适应语义色板（原生侧直接定义于 `SmartDesktopTheme` / `OhMyMacTheme` 对齐常量表，Web 侧映射至现有 19 项 `--sd-*` 契约与内部运行时变量，**绝不改动 `theme-tokens.schema.json` 契约结构**）：
+
+| 语义角色 | Token 标识（Native / 映射） | Light（浅色外观） | Dark（深色外观） | 跨端职责与 WCAG 核验 |
+| :--- | :--- | :--- | :--- | :--- |
+| **主窗口底板** | `panel` | `#FCFCFD`（`rgb(252,252,253)`） | `#1B1D22`（`rgb(27,29,34)`） | 原生 Settings 详情画布 & Onboarding `macSheetSurface` 底色；Web 降透明 Regular 实面（L）/ Subtle 实面（D） |
+| **卡片实面纸底** | `paper` | `#FFFFFF`（`rgb(255,255,255)`） | `#25282E`（`rgb(37,40,46)`） | 原生 `MacGroup` 降透明实面 & 次级按钮混合底；Web 降透明 Floating Pill 实面（L / D） |
+| **柔和次级底面** | `soft` | `#F3F5F8`（`rgb(243,245,248)`） | `#23262D`（`rgb(35,38,45)`） | 原生内嵌柔光区；Web 降透明 Subtle 实面（L）/ Regular 实面（D） |
+| **输入与轨道底** | `field` | `#EDF0F4` | `#30333A` | 原生输入框 / 分段轨道降透明底；Web 降透明内嵌控件底 |
+| **内容选中柔底** | `selection` | `#E2EFFF` | `#1C426D` | 内容行 / 列表项轻高亮底 |
+| **浮空天冰侧边栏** | `sidebar` | `#E9F1FB` | `#272C3A` | 原生设置窗口浮空内嵌圆角同心侧边栏基底色 |
+| **侧边栏选中底** | `sidebarSelection` | `#C3DDFF` | `#2362A5` | 侧边栏非玻璃 / 降透明回退选中胶囊填充（按 `0.75` L / `0.40` D 叠于 `sidebar` 之上，与 `sidebarLabel` 对比度 L **6.0:1** / D **7.12:1**） |
+| **侧边栏选中字** | `sidebarLabel` | `#004EA9` | `#B4DAFF` | 原生侧边栏激活项文字色（配合 `accentBlue` 图标） |
+| **主正文墨色** | `ink` | `#171A21` | `#F1F4FA` | 全仓主标题与正文前景色（on `panel` L **16.98:1** / D **15.30:1**；on `paper` D **13.41:1**） |
+| **次要说明文字** | `detail` | `#4C5667` | `#C0C8D6` | 全仓副标题、路径、元信息与未选中侧边栏图标（on `paper` L **7.41:1** / D **8.77:1**） |
+| **品牌强调蓝** | `accentBlue` | `#005BC6` | `#80BEFF` | 链接按钮、激活侧边栏图标、默认 `--sd-accent` 回退值（on `paper` L **6.34:1** / D **7.55:1**） |
+| **蓝宝石主按钮** | `primaryButton` | `#0064D9` | `#0066DE` | 原生 `MacButtonStyle(.primary)` 与 Web 主胶囊按钮垂直渐变底 `[accent@0.92 → accent]`（配 `#FFFFFF` 字 L **5.49:1** / D **5.31:1**；降透明 L 可加深至 `#0052B4` 达 **7.27:1**） |
+| **危险主按钮** | `destructiveButton` | `#BE2D32` | `#BE2D32` | 原生与 Web 不可逆破坏性操作主按钮填充（配 `#FFFFFF` 字 **5.82:1**） |
+| **安全翡翠绿** | `safeEmerald` | `#087344` | `#6DE6AC` | 成功 / 在线 / 已授权语义色（on `paper` L **5.92:1** / D **9.54:1**） |
+| **警示琥珀金** | `brewAmber` | `#935000` | `#FFC477` | 警告 / 待授权 / 未提交语义色（on `paper` L **6.20:1** / D **9.44:1**） |
+| **异常珊瑚红** | `dangerCoral` | `#BD2829` | `#FF938B` | 错误 / 已拒绝 / 熔断语义色（on `paper` L **6.00:1** / D **6.89:1**） |
+| **工程靛蓝** | `storeIndigo` | `#525BCA` | `#AEB1FF` | AI / 工程能力与侧边栏微光辅色 |
+| **扩展紫罗兰** | `caskViolet` | `#7541BC` | `#CBACFF` | 插件 / 助手智能点缀辅色 |
+| **细分割线** | `line` | `rgba(36, 49, 75, 0.105)`（`0x24314B`） | `rgba(228, 238, 255, 0.105)`（`0xE4EEFF`） | 原生 `MacRule`（`0.75pt`）、侧边栏 Hover 底与冷调细分割线 |
+| **外框描边** | `edge` | `rgba(34, 47, 78, 0.13)`（`0x222F4E`） | `rgba(242, 247, 255, 0.13)`（`0xF2F7FF`） | 侧边栏外描边、`MacGroup` 降透明描边、次级按钮 `0.85pt` 描边与冷调轮廓 |
+| **暗幕基色** | `veil` | `#171E2A` | `#000000` | 模态暗幕与投影基色 |
 
 ---
 
@@ -30,9 +58,9 @@
 | 表面角色 | 真机 macOS 26+ 原生底层 (`NSGlassEffectView`) | Web 画布 `native` 模式 (`data-render-surface="native"`) | 浏览器 / Playwright `mock` 模式 & macOS < 26 降级 |
 | :--- | :--- | :--- | :--- |
 | **桌面常态小组件**<br>(`Subtle Glass` / `.sd-glass-subtle`) | `NSGlassEffectView(style: .clear)`<br>`cornerRadius = 22px`，按模块可选挂载极低透 `tintColor`（`alpha 0.10(Light) / 0.14(Dark)`，见 §1.7），由系统直接完成硬件折射与壁纸透光；常态悬浮 `isHovered: true` 时同步以 `200ms` 居中放大 `1.02×` | `background: transparent`<br>`backdrop-filter: none`<br>`box-shadow: none`<br>仅保留极轻 1px 高光描边 + 高对比文字/彩色图标 + 极轻光学防淹没 `text-shadow`；常态悬浮围绕中心平滑缩放 `scale(1.02)` | 高通透清玻璃 CSS 拟真（亮色浅壁纸 `alpha = 0.16`，暗色深壁纸 `alpha = 0.28`），按 §1.7 叠加克制 `145deg` 模块语义微染渐变，圆角 `22px` |
-| **右键上下文菜单**<br>(`Regular Liquid Glass` / `.sd-context-menu`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 14px`，跟随菜单弹出坐标同步挂载与销毁（仅折射桌面壁纸） | **高可读菜单磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(246, 247, 251, 0.84)` / Dark：`rgba(30, 32, 40, 0.84)`<br>保留镜面描边、内发光斜角与多层环境投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none` + 强调色菜单项高亮；<br>`reducedTransparency == true` 降级为 100% 不透明实面（Light `#FAFAFC` / Dark `#242428`）且 `backdrop-filter: none` | **与 `native` 双模式统一**采用高可读菜单磨砂遮蔽层（`reducedTransparency == false`）：`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(246, 247, 251, 0.84)` / Dark `rgba(30, 32, 40, 0.84)`，圆角 `14px`，保留镜面描边、内发光与多层环境投影、`text-shadow: none`；`reducedTransparency == true` 降级为 Light `#FAFAFC` / Dark `#242428` 且 `backdrop-filter: none` |
-| **历史收纳抽屉 / 悬浮对话助手面板 / 编辑态拖拽提升小组件**<br>(`Regular Liquid Glass` / `.sd-history-drawer` · `.sd-assistant-thread` & 拖拽态 `.sd-glass-regular.sd-widget-dragging`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 22px`（历史抽屉与悬浮对话面板展开时按 `data-hit-id` 同步挂载与销毁；拖拽小组件实时由 `.clear` 切至 `.regular` 并逐帧同步坐标，松手恢复 `.clear`） | **浮层面板磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(246, 247, 251, 0.78)` / Dark：`rgba(28, 30, 38, 0.78)`<br>保留镜面描边、内发光斜角与多层悬浮投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`；<br>对话面板内部所有气泡、工具胶囊、确认卡与按钮一律 `backdrop-filter: none; box-shadow: none`（见第 5.5 节）；拖拽提升态 `.sd-glass-regular` 同步采用该磨砂遮蔽层并叠加编辑态强调微光轮廓（见第 5.3 节），防止拖过其他卡片/沙箱 `<iframe>` 时文字混叠，松手即恢复 `.sd-glass-subtle` 透明融合 | 历史抽屉与悬浮对话面板与 `native` **双模式统一**采用同等浮层面板磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(246, 247, 251, 0.78)` / Dark `rgba(28, 30, 38, 0.78)`，圆角 `22px`，保留内发光与悬浮投影、`text-shadow: none`）；拖拽提升态 `.sd-glass-regular.sd-widget-dragging` 同步升级至该浮层磨砂遮蔽层，松手恢复 `.sd-glass-subtle` 清玻璃；`reducedTransparency == true` 降级为 Light `#FAFAFC` / Dark `#242428` 且 `backdrop-filter: none` |
-| **顶层悬浮胶囊（编辑「AI 美化布局」/「完成」/「抽屉 (N)」三胶囊 / Smart Prompt Bar / 状态胶囊 / 轻提示 / 建议芯片）**<br>(`Floating Pill Glass` / 顶层 `.sd-glass-pill`：`.sd-edit-beautify-pill` · `.sd-edit-done-pill` · `.sd-edit-drawer-pill` · `.sd-prompt-bar` · `.sd-prompt-status-pill` · `.sd-floating-toast` · `.sd-prompt-suggestion-chip`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = height / 2`（全胶囊圆角；**底部非交互轻提示 `.sd-floating-toast` 设为 `hitRegion={false}`，纯 Web 呈现、不挂载原生 `.regular` 玻璃底座**） | **顶层胶囊磨砂遮蔽层**（`reducedTransparency == false`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(248, 249, 253, 0.76)` / Dark：`rgba(30, 32, 40, 0.76)`<br>保留镜面描边、胶囊内发光与多层悬浮投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`；<br>**严守单层模糊红线**：嵌套在 `.sd-glass-card` 或 `.sd-glass-pill` 内部的次级 `.sd-glass-pill` 强制 `backdrop-filter: none; box-shadow: none` | 叠加于画布/小组件之上的顶层悬浮胶囊**同步采用**高可读胶囊磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(248, 249, 253, 0.76)` / Dark `rgba(30, 32, 40, 0.76)`，圆角 `9999px`，保留胶囊内发光与悬浮投影、`text-shadow: none`）；`reducedTransparency == true` 降级为 Light `#FFFFFF` / Dark `#2C2C32` 且 `backdrop-filter: none`；嵌套次级 `.sd-glass-pill` 同左强制 `backdrop-filter: none; box-shadow: none` |
+| **右键上下文菜单**<br>(`Regular Liquid Glass` / `.sd-context-menu`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 14px`，跟随菜单弹出坐标同步挂载与销毁（仅折射桌面壁纸） | **高可读菜单磨砂遮蔽层**（`reducedTransparency == false`，对齐 `OhMyMacTheme`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(252, 252, 253, 0.84)` / Dark：`rgba(35, 38, 45, 0.84)`<br>保留双层镜面描边、内发光斜角与多层环境投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none` + 强调色菜单项高亮；<br>`reducedTransparency == true` 降级为 100% 不透明实面（Light `#FCFCFD` `rgb(252, 252, 253)` / Dark `#23262D` `rgb(35, 38, 45)`）且 `backdrop-filter: none` | **与 `native` 双模式统一**采用高可读菜单磨砂遮蔽层（`reducedTransparency == false`）：`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(252, 252, 253, 0.84)` / Dark `rgba(35, 38, 45, 0.84)`，圆角 `14px`，保留镜面描边、内发光与多层环境投影、`text-shadow: none`；`reducedTransparency == true` 降级为 Light `#FCFCFD` / Dark `#23262D` 且 `backdrop-filter: none` |
+| **历史收纳抽屉 / 悬浮对话助手面板 / 编辑态拖拽提升小组件**<br>(`Regular Liquid Glass` / `.sd-history-drawer` · `.sd-assistant-thread` & 拖拽态 `.sd-glass-regular.sd-widget-dragging`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = 22px`（历史抽屉与悬浮对话面板展开时按 `data-hit-id` 同步挂载与销毁；拖拽小组件实时由 `.clear` 切至 `.regular` 并逐帧同步坐标，松手恢复 `.clear`） | **浮层面板磨砂遮蔽层**（`reducedTransparency == false`，对齐 `OhMyMacTheme`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(252, 252, 253, 0.78)` / Dark：`rgba(27, 29, 34, 0.78)`<br>保留双层镜面描边、内发光斜角与多层悬浮投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`；<br>对话面板内部所有气泡、工具胶囊、确认卡与按钮一律 `backdrop-filter: none; box-shadow: none`（见第 5.5 节）；拖拽提升态 `.sd-glass-regular` 同步采用该磨砂遮蔽层并叠加编辑态强调微光轮廓（见第 5.3 节），防止拖过其他卡片/沙箱 `<iframe>` 时文字混叠，松手即恢复 `.sd-glass-subtle` 透明融合 | 历史抽屉与悬浮对话面板与 `native` **双模式统一**采用同等浮层面板磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(252, 252, 253, 0.78)` / Dark `rgba(27, 29, 34, 0.78)`，圆角 `22px`，保留内发光与悬浮投影、`text-shadow: none`）；拖拽提升态 `.sd-glass-regular.sd-widget-dragging` 同步升级至该浮层磨砂遮蔽层，松手恢复 `.sd-glass-subtle` 清玻璃；`reducedTransparency == true` 降级为 Light `#FCFCFD`（`rgb(252, 252, 253)`）/ Dark `#23262D`（`rgb(35, 38, 45)`）且 `backdrop-filter: none` |
+| **顶层悬浮胶囊（编辑「AI 美化布局」/「完成」/「抽屉 (N)」三胶囊 / Smart Prompt Bar / 状态胶囊 / 轻提示 / 建议芯片）**<br>(`Floating Pill Glass` / 顶层 `.sd-glass-pill`：`.sd-edit-beautify-pill` · `.sd-edit-done-pill` · `.sd-edit-drawer-pill` · `.sd-prompt-bar` · `.sd-prompt-status-pill` · `.sd-floating-toast` · `.sd-prompt-suggestion-chip`) | `NSGlassEffectView(style: .regular)`<br>`cornerRadius = height / 2`（全胶囊圆角；**底部非交互轻提示 `.sd-floating-toast` 设为 `hitRegion={false}`，纯 Web 呈现、不挂载原生 `.regular` 玻璃底座**） | **顶层胶囊磨砂遮蔽层**（`reducedTransparency == false`，对齐 `OhMyMacTheme`）：<br>`backdrop-filter: blur(28px) saturate(185%)`<br>Light：`rgba(255, 255, 255, 0.76)` / Dark：`rgba(37, 40, 46, 0.76)`<br>保留镜面描边、胶囊内发光与多层悬浮投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`；<br>**严守单层模糊红线**：嵌套在 `.sd-glass-card` 或 `.sd-glass-pill` 内部的次级 `.sd-glass-pill` 强制 `backdrop-filter: none; box-shadow: none` | 叠加于画布/小组件之上的顶层悬浮胶囊**同步采用**高可读胶囊磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(255, 255, 255, 0.76)` / Dark `rgba(37, 40, 46, 0.76)`，圆角 `9999px`，保留胶囊内发光与悬浮投影、`text-shadow: none`）；`reducedTransparency == true` 降级为 Light `#FFFFFF` / Dark `#25282E` 且 `backdrop-filter: none`；嵌套次级 `.sd-glass-pill` 同左强制 `backdrop-filter: none; box-shadow: none` |
 | **HUD 全屏轻虚化背板 (`Quick Peek Scrim`)** | 不单独创建 `NSGlassEffectView`，由 Web HUD 背板层统一承载 | 保持轻微半透明虚化背板（表 1.5），聚焦 HUD 浮层 | 同左（表 1.5） |
 
 **原生 ↔ Web 融合同步硬约束**：
@@ -71,30 +99,30 @@
 | **内发光斜角 (`--sd-glass-inner-glow`)** | `inset 0 1px 0 0 rgba(255, 255, 255, 0.68), inset 0 -0.5px 0 0 rgba(15, 23, 42, 0.05)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.80), inset 0 -0.5px 0 0 rgba(15, 23, 42, 0.07)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.90), inset 0 -1px 0 0 rgba(15, 23, 42, 0.08)` |
 | **多层环境投影 (`--sd-glass-shadow`)** | `0 8px 24px -4px rgba(15, 23, 42, 0.08), 0 1px 3px 0 rgba(15, 23, 42, 0.05), 0 0 0 0.5px rgba(15, 23, 42, 0.08)` | `0 16px 36px -6px rgba(15, 23, 42, 0.13), 0 2px 8px 0 rgba(15, 23, 42, 0.07), 0 0 0 0.5px rgba(15, 23, 42, 0.10)` | `0 20px 44px -8px rgba(15, 23, 42, 0.16), 0 4px 12px 0 rgba(15, 23, 42, 0.09), 0 0 0 0.5px rgba(15, 23, 42, 0.12)` |
 
-### 1.4 降低透明度降级态（`reducedTransparency: true`，真机与 Mock 统一生效）
+### 1.4 降低透明度降级态（`reducedTransparency: true`，真机与 Mock 统一生效，全面对齐 `OhMyMacTheme`）
 
-> 此时真机侧同步隐藏/关闭原生 `NSGlassEffectView` 透明效果，Web 侧关闭所有实时模糊（`backdrop-filter: none`，`--sd-glass-blur: 0px`，`--sd-glass-saturate: 100%`）与光学文字阴影，切换为 100% 不透明高对比度磨砂实面，彻底消除壁纸穿透干扰。
+> 此时真机侧同步隐藏/关闭原生 `NSGlassEffectView` 透明效果，Web 侧关闭所有实时模糊（`backdrop-filter: none`，`--sd-glass-blur: 0px`，`--sd-glass-saturate: 100%`）与光学文字阴影，切换为 100% 不透明高对比度冷调磨砂实面（Light `#F3F5F8` / `#FCFCFD` / `#FFFFFF`，Dark `#1B1D22` / `#23262D` / `#25282E`），与原生设置/引导窗口色板 100% 统一；**QA `tests/visual/constants.ts` 须同步核验更新后的 Regular 实面计算色 `rgb(252, 252, 253)`（Light）与 `rgb(35, 38, 45)`（Dark）**。
 
-| 外观 | 材质层级 | 实面底色 | 描边 (`--sd-glass-specular-border`) | 内发光斜角 (`--sd-glass-inner-glow`) | 环境投影 (`--sd-glass-shadow`) |
+| 外观 | 材质层级 | 实面底色（对齐 `OhMyMacTheme`） | 描边 (`--sd-glass-specular-border`) | 内发光斜角 (`--sd-glass-inner-glow`) | 环境投影 (`--sd-glass-shadow`) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Dark** | Subtle | `#1C1C1F` | `rgba(255, 255, 255, 0.16)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.08)` | `0 8px 20px -4px rgba(0, 0, 0, 0.42), 0 1px 3px 0 rgba(0, 0, 0, 0.28)` |
-| **Dark** | Regular | `#242428` | `rgba(255, 255, 255, 0.20)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.10)` | `0 14px 32px -6px rgba(0, 0, 0, 0.50), 0 2px 6px 0 rgba(0, 0, 0, 0.30)` |
-| **Dark** | Floating Pill | `#2C2C32` | `rgba(255, 255, 255, 0.24)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.12)` | `0 18px 40px -8px rgba(0, 0, 0, 0.56), 0 4px 10px 0 rgba(0, 0, 0, 0.34)` |
-| **Light** | Subtle | `#F5F5F7` | `rgba(15, 23, 42, 0.14)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.70)` | `0 6px 18px -4px rgba(15, 23, 42, 0.12), 0 1px 3px 0 rgba(15, 23, 42, 0.08)` |
-| **Light** | Regular | `#FAFAFC` | `rgba(15, 23, 42, 0.16)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.85)` | `0 12px 28px -6px rgba(15, 23, 42, 0.16), 0 2px 6px 0 rgba(15, 23, 42, 0.10)` |
-| **Light** | Floating Pill | `#FFFFFF` | `rgba(15, 23, 42, 0.20)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.95)` | `0 16px 36px -8px rgba(15, 23, 42, 0.20), 0 4px 10px 0 rgba(15, 23, 42, 0.12)` |
+| **Dark** | Subtle | `#1B1D22`（`panel` · `rgb(27,29,34)`） | `rgba(242, 247, 255, 0.16)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.08)` | `0 8px 20px -4px rgba(0, 0, 0, 0.42), 0 1px 3px 0 rgba(0, 0, 0, 0.28)` |
+| **Dark** | Regular | `#23262D`（`soft` · `rgb(35,38,45)`） | `rgba(242, 247, 255, 0.20)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.10)` | `0 14px 32px -6px rgba(0, 0, 0, 0.50), 0 2px 6px 0 rgba(0, 0, 0, 0.30)` |
+| **Dark** | Floating Pill | `#25282E`（`paper` · `rgb(37,40,46)`） | `rgba(242, 247, 255, 0.24)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.12)` | `0 18px 40px -8px rgba(0, 0, 0, 0.56), 0 4px 10px 0 rgba(0, 0, 0, 0.34)` |
+| **Light** | Subtle | `#F3F5F8`（`soft` · `rgb(243,245,248)`） | `rgba(34, 47, 78, 0.14)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.78)` | `0 6px 18px -4px rgba(23, 30, 42, 0.11), 0 1px 3px 0 rgba(23, 30, 42, 0.07)` |
+| **Light** | Regular | `#FCFCFD`（`panel` · `rgb(252,252,253)`） | `rgba(34, 47, 78, 0.16)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.90)` | `0 12px 28px -6px rgba(23, 30, 42, 0.15), 0 2px 6px 0 rgba(23, 30, 42, 0.09)` |
+| **Light** | Floating Pill | `#FFFFFF`（`paper` · `rgb(255,255,255)`） | `rgba(34, 47, 78, 0.20)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.96)` | `0 16px 36px -8px rgba(23, 30, 42, 0.18), 0 4px 10px 0 rgba(23, 30, 42, 0.11)` |
 
 ### 1.5 行项轻量悬停底、局部按需子容器与 HUD 背板规格
 
 | 组件 / 表面 | 暗色模式 | 亮色模式 | `reducedTransparency: true`（暗 / 亮） |
 | :--- | :--- | :--- | :--- |
-| **无边框交互行项（默认替代大灰框）** | 常态 `transparent`；Hover `rgba(255,255,255,0.08)`；Active `rgba(255,255,255,0.13)` | 常态 `transparent`；Hover `rgba(15,23,42,0.06)`；Active `rgba(15,23,42,0.10)` | Hover `#2A2A30` / `#E8E8EC`；Active `#34343B` / `#DCDCE2` |
-| **`GlassInset`（仅限局部缩略图/代码块按需使用，严禁整卡包裹）** | 底色 `rgba(255,255,255,0.045)`（Hover `0.08`），描边 `0.5px solid rgba(255,255,255,0.08)`，禁 `backdrop-filter` | 底色 `rgba(15,23,42,0.035)`（Hover `0.065`），描边 `0.5px solid rgba(15,23,42,0.07)`，禁 `backdrop-filter` | `#28282D` / `#EBECEF`（描边不变） |
+| **无边框交互行项（默认替代大灰框）** | 常态 `transparent`；Hover `rgba(228,238,255,0.085)`；Active `rgba(228,238,255,0.135)` | 常态 `transparent`；Hover `rgba(36,49,75,0.06)`；Active `rgba(36,49,75,0.105)` | Hover `#2B2F38` / `#E9EDF3`；Active `#343944` / `#DFE5EE` |
+| **`GlassInset`（仅限局部缩略图/代码块按需使用，严禁整卡包裹）** | 底色 `rgba(242,247,255,0.045)`（Hover `0.085`），描边 `0.5px solid rgba(242,247,255,0.10)`，禁 `backdrop-filter` | 底色 `rgba(34,47,78,0.035)`（Hover `0.065`），描边 `0.5px solid rgba(34,47,78,0.09)`，禁 `backdrop-filter` | `#2B2E36` / `#EDF0F4`（`field`，描边对齐 `edge`） |
 | **HUD 全屏轻虚化背板（Quick Peek Scrim）** | `background: rgba(10,12,16,0.24); backdrop-filter: blur(10px) saturate(130%);` | `background: rgba(242,244,248,0.20); backdrop-filter: blur(10px) saturate(125%);` | `rgba(10,12,16,0.62)` / `rgba(242,244,248,0.68)`（`backdrop-filter: none`） |
 
-### 1.6 Specular Rim、`native` 模式覆写与浮层 Web 磨砂遮蔽参考（Retina 防锯齿规范）
+### 1.6 Specular Rim（双镜面光学锐度）、`native` 模式覆写与浮层 Web 磨砂遮蔽参考（Retina 防锯齿规范）
 
-为保证 `22px` / `14px` 圆角与 `9999px` 胶囊的镜面斜角描边无锯齿、不断角，外层玻璃容器通过 `::before` 遮罩层叠加 1px 方向性渐变。在真机 `native` 模式（`reducedTransparency == false`）下，**仅桌面底层小组件（`.sd-glass-subtle`）清空 Web 背景、模糊与投影**以交由底层 `NSGlassEffectView(.clear)` 独立折射；叠加于小组件之上的浮层（`.sd-glass-regular`、`.sd-context-menu`、`.sd-history-drawer`、`.sd-assistant-thread` 与顶层 `.sd-glass-pill`）应用 Web 磨砂遮蔽层（`Web Frosted Occlusion Shield`）阻断底层小组件与沙箱 `<iframe>` 文字穿透，并显式确保嵌套次级 `.sd-glass-pill` 及对话面板内全部气泡、工具胶囊、确认卡与按钮严格维持零二次模糊：
+为保证 `22px` / `14px` 圆角与 `9999px` 胶囊的镜面斜角描边无锯齿、不断角并呈现与原生 `MacGroup` 一致的**双镜面光学锐度（外 `1px` 方向性镜面描边 `::before` + 内顶缘 `inset 0 1px 0 0` 高光斜角 `--sd-glass-inner-glow`）**，外层玻璃容器通过 `::before` 遮罩层叠加 1px 方向性渐变。在真机 `native` 模式（`reducedTransparency == false`）下，**仅桌面底层小组件（`.sd-glass-subtle`）清空 Web 背景、模糊与投影**以交由底层 `NSGlassEffectView(.clear)` 独立折射；叠加于小组件之上的浮层（`.sd-glass-regular`、`.sd-context-menu`、`.sd-history-drawer`、`.sd-assistant-thread` 与顶层 `.sd-glass-pill`）应用 Web 磨砂遮蔽层（`Web Frosted Occlusion Shield`）阻断底层小组件与沙箱 `<iframe>` 文字穿透，并显式确保嵌套次级 `.sd-glass-pill` 及对话面板内全部气泡、工具胶囊、确认卡与按钮严格维持零二次模糊：
 
 ```css
 .sd-glass-card::before,
@@ -134,34 +162,34 @@
   text-shadow: none;
 }
 
-/* 2a. 历史收纳抽屉、悬浮对话助手面板与拖拽提升态 .sd-glass-regular 磨砂遮蔽底色（Light / Dark alpha = 0.78） */
+/* 2a. 历史收纳抽屉、悬浮对话助手面板与拖拽提升态 .sd-glass-regular 磨砂遮蔽底色（OhMyMacTheme 对齐，alpha = 0.78） */
 [data-appearance="light"][data-reduced-transparency="false"] .sd-history-drawer,
 [data-appearance="light"][data-reduced-transparency="false"] .sd-assistant-thread,
 [data-appearance="light"][data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-regular:not(.sd-context-menu),
 [data-appearance="light"][data-reduced-transparency="false"] .sd-glass-regular.sd-widget-dragging {
-  background: rgba(246, 247, 251, 0.78);
+  background: rgba(252, 252, 253, 0.78);
 }
 [data-appearance="dark"][data-reduced-transparency="false"] .sd-history-drawer,
 [data-appearance="dark"][data-reduced-transparency="false"] .sd-assistant-thread,
 [data-appearance="dark"][data-render-surface="native"][data-reduced-transparency="false"] .sd-glass-regular:not(.sd-context-menu),
 [data-appearance="dark"][data-reduced-transparency="false"] .sd-glass-regular.sd-widget-dragging {
-  background: rgba(28, 30, 38, 0.78);
+  background: rgba(27, 29, 34, 0.78);
 }
 
-/* 2b. 右键上下文菜单磨砂遮蔽底色（Light / Dark alpha = 0.84，独立于通用 .sd-glass-regular） */
+/* 2b. 右键上下文菜单磨砂遮蔽底色（OhMyMacTheme 对齐，alpha = 0.84，独立于通用 .sd-glass-regular） */
 [data-appearance="light"][data-reduced-transparency="false"] .sd-context-menu {
-  background: rgba(246, 247, 251, 0.84);
+  background: rgba(252, 252, 253, 0.84);
 }
 [data-appearance="dark"][data-reduced-transparency="false"] .sd-context-menu {
-  background: rgba(30, 32, 40, 0.84);
+  background: rgba(35, 38, 45, 0.84);
 }
 
-/* 2c. 顶层悬浮胶囊磨砂遮蔽底色（编辑「完成」胶囊 / Smart Prompt Bar / 状态胶囊 / 轻提示 / 建议芯片，alpha = 0.76） */
+/* 2c. 顶层悬浮胶囊磨砂遮蔽底色（OhMyMacTheme 对齐，alpha = 0.76） */
 [data-appearance="light"][data-reduced-transparency="false"] .sd-glass-pill:not(.sd-glass-card .sd-glass-pill):not(.sd-glass-pill .sd-glass-pill) {
-  background: rgba(248, 249, 253, 0.76);
+  background: rgba(255, 255, 255, 0.76);
 }
 [data-appearance="dark"][data-reduced-transparency="false"] .sd-glass-pill:not(.sd-glass-card .sd-glass-pill):not(.sd-glass-pill .sd-glass-pill) {
-  background: rgba(30, 32, 40, 0.76);
+  background: rgba(37, 40, 46, 0.76);
 }
 
 /* 3. 单层模糊硬红线：嵌套在 .sd-glass-card、.sd-assistant-thread 或 .sd-glass-pill 内部的所有次级元素无论 native / mock 一律强制零模糊与零外投影 */
@@ -225,7 +253,7 @@
 | :--- | :--- | :--- |
 | **真机 `native` 模式（macOS 26+）** | 通过 `canvas.updateHitRegions` 上报模块 6 位 Hex `tintColor`，原生侧将其以极低透明度赋给 **`NSGlassEffectView.tintColor`**：**Light `alpha = 0.10` / Dark `alpha = 0.14`**；Web 侧严守 `background: transparent; backdrop-filter: none`，仅在 1px 顶部镜面描边混入 `18%` 模块微色增强边缘光泽 | 系统硬件折射自动平衡明暗；Web 侧正文与次要元信息**一律使用中性高对比 `--sd-text-primary` / `--sd-text-secondary`**，配合 §1.1 光学防淹没 `text-shadow` |
 | **`mock` 清玻璃模式（Playwright / macOS < 26）** | 在清玻璃基准底色之上叠加克制的 `145deg` 语义微染渐变：<br>· **Dark**：`linear-gradient(145deg, rgba(R,G,B,0.14) 0%, rgba(R,G,B,0.05) 56%, rgba(R,G,B,0.00) 100%)`<br>· **Light**：`linear-gradient(145deg, rgba(R,G,B,0.10) 0%, rgba(R,G,B,0.03) 56%, rgba(R,G,B,0.00) 100%)`<br>同步按 §1.6.2 叠加极低透内联 SVG 微噪点（`fill-opacity <= 0.03`）并为带 `tintColor` 的 Subtle 卡片外投影混入克制微色环境辉（常态 `color-mix(in srgb, var(--sd-widget-tint) 10%, transparent)`、悬停柔和加强）；`native` 态与 `reducedTransparency: true` 不生效 | 当 Dark 壁纸 `L > 0.22` 或 Light 遇深壁纸时，先按 §2.2 自适应抬升清玻璃底衬再叠微染；经逐色合成测算，暗/亮全壁纸下主文本对比度 **`5.3–13.5:1`**、次文本 **`4.6–6.9:1`**（100% **≥ 4.5:1**） |
-| **`reducedTransparency: true` 降级实面** | 在 §1.4 不透明实面底色（`#1C1C1F` / `#F5F5F7`）中仅混入极轻语义底色（Dark `6%` / Light `5%`），完整保留彩色图标芯片、顶部细饰条与框架微标签 | 关闭全部透明与渐变渗色，暗/亮正文与次要文本对比度稳居 **≥ 6:1** |
+| **`reducedTransparency: true` 降级实面** | 在 §1.4 不透明实面底色（`#1B1D22` / `#F3F5F8`）中仅混入极轻语义底色（Dark `6%` / Light `5%`），完整保留彩色图标芯片、顶部细饰条与框架微标签 | 关闭全部透明与渐变渗色，暗/亮正文与次要文本对比度稳居 **≥ 6:1** |
 | **通用声明式积木 (`blocks`) / AI 沙箱微组件** | `blocks` 默认启用克制的 **AI Indigo `#5E5CE6`** 微染（原生 `Light alpha = 0.08 / Dark alpha = 0.12`，`mock` 态 `145deg` 极柔靛蓝渐变 Dark `0.12→0.04→0` / Light `0.08→0.025→0`）；AI 沙箱微组件默认省略 `tintColor` 保持纯净中性玻璃，按主题启用微染时必须严守 `Light alpha <= 0.10 / Dark alpha <= 0.14` 上限 | 禁止使用高饱和纯色背景或低对比彩色长文本 |
 
 #### 1.7.2 六类内置模块彩色微染与图形色板总表
@@ -266,18 +294,22 @@
 - **Dark Mode**：`extraAlpha = clamp((wallpaperLuminance - 0.22) * 0.25, 0, 0.08)`，仅在 `wallpaperTone != "light"` 时叠加；最终 `alpha = min(0.88, baseAlpha + Δalpha + extraAlpha)`。
 - **Light Mode**：`extraAlpha = clamp((0.75 - wallpaperLuminance) * 0.25, 0, 0.10)`，仅在 `wallpaperTone != "dark"` 时叠加；最终 `alpha = min(0.92, baseAlpha + Δalpha + extraAlpha)`。
 
-### 2.3 前景与语义色表（含极限壁纸合成对比度核验）
+### 2.3 前景与语义色表（`OhMyMacTheme` 统一对齐，含极限壁纸合成对比度核验）
 
-| Token | 暗色模式值 | 亮色模式值 | 最坏壁纸合成后对比度（Subtle 清玻璃极限测算） | 使用规范 |
+> 严格保留 [theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json) 的 19 项 `--sd-*` 契约名与类型零变更，仅将色值体系对齐至 §0.1 `OhMyMacTheme` 冷清高对比度色板：
+
+| Token | 暗色模式值（对齐 `OhMyMacTheme`） | 亮色模式值（对齐 `OhMyMacTheme`） | 最坏壁纸合成后对比度（Subtle 清玻璃极限测算 / 降透实面） | 使用规范 |
 | :--- | :--- | :--- | :--- | :--- |
-| `--sd-text-primary` | `rgba(255, 255, 255, 0.95)` | `rgba(15, 23, 42, 0.92)` | Dark **5.65:1**（`L=0.35`） / Light **7.40:1**（`L=0.0`） | 项目名、主要数值、简报正文、菜单项 |
-| `--sd-text-secondary` | `rgba(255, 255, 255, 0.80)` | `rgba(15, 23, 42, 0.72)` | Dark **4.56:1**（`L=0.35`） / Light **4.73:1**（`L=0.0`） | 11px 语义微标、Git 分支、路径、时间戳、辅助说明 |
-| `--sd-accent` | 同步 `ThemeState.accentColor`（默认 `#409CFF`） | 同步 `ThemeState.accentColor`（默认 `#0062CC`） | 常规壁纸 **4.94:1**（Dark） / **5.12:1**（Light） | 菜单 Hover 高亮、编辑态轮廓与锁圆标、焦点环；实心按钮内文字按强调色亮度自动选 `#FFFFFF`（`L <= 0.42`）或 `#0F172A`（`L > 0.42`） |
-| `--sd-success` | `#32D74B` | `#157A34` | 常规壁纸 **7.30:1** / **4.80:1** | 本地服务运行中 6px 圆点、已同步状态 |
-| `--sd-warning` | `#FFD60A` | `#9A5200` | 常规壁纸 **9.91:1** / **5.18:1** | Git 未提交变更计数、待推送提醒 |
-| `--sd-danger` | `#FF6961` | `#C90016` | 常规壁纸 **4.96:1** / **5.30:1** | 服务异常、永久删除破坏性确认操作 |
+| `--sd-text-primary` | `rgba(241, 244, 250, 0.95)`（降透 `#F1F4FA`） | `rgba(23, 26, 33, 0.94)`（降透 `#171A21`） | Dark **5.52:1** / 实面 **13.41–15.30:1**<br>Light **7.25:1** / 实面 **15.94–17.41:1** | 项目名、主要数值、简报正文、菜单项 |
+| `--sd-text-secondary` | `rgba(192, 200, 214, 0.86)`（降透 `#C0C8D6`） | `rgba(76, 86, 103, 0.88)`（降透 `#4C5667`） | Dark **4.58:1** / 实面 **8.77–9.00:1**<br>Light **4.68:1** / 实面 **6.78–7.41:1** | 11px 语义微标、Git 分支、路径、时间戳、辅助说明 |
+| `--sd-accent` | 同步 `ThemeState.accentColor`（默认 `#80BEFF`） | 同步 `ThemeState.accentColor`（默认 `#005BC6`） | 常规壁纸 **7.55:1**（Dark） / **6.34:1**（Light） | 菜单 Hover 高亮、编辑态轮廓与锁圆标、焦点环；实心按钮内文字按强调色亮度自动选 `#FFFFFF`（`L <= 0.42`）或 `#171A21`（`L > 0.42`） |
+| `--sd-success` | `#6DE6AC`（`safeEmerald`） | `#087344`（`safeEmerald`） | 常规壁纸 **9.54:1** / **5.92:1** | 本地服务运行中 6px 圆点、已同步状态 |
+| `--sd-warning` | `#FFC477`（`brewAmber`） | `#935000`（`brewAmber`） | 常规壁纸 **9.44:1** / **6.20:1** | Git 未提交变更计数、待推送提醒 |
+| `--sd-danger` | `#FF938B`（`dangerCoral`） | `#BD2829`（`dangerCoral`） | 常规壁纸 **6.89:1** / **6.00:1** | 服务异常、永久删除破坏性确认操作 |
 
-> **语义色护栏**：当语义色以纯文字标签展示于透明玻璃上时，必须搭配 `color-mix(in srgb, var(--sd-<semantic>) 14%, transparent)` 轻胶囊底衬或采用「语义色 `6px` 状态圆点 + `--sd-text-primary` 文本」组合，确保任何壁纸下清晰锐利。
+> **语义色与蓝宝石主按钮护栏**：
+> 1. 当语义色以纯文字标签展示于透明玻璃上时，必须搭配 `color-mix(in srgb, var(--sd-<semantic>) 14%, transparent)` 轻胶囊底衬或采用「语义色 `6px` 状态圆点 + `--sd-text-primary` 文本」组合，确保任何壁纸下清晰锐利；
+> 2. Web 画布核心主操作胶囊（编辑态「完成」主胶囊、Smart Prompt Bar 提交钮、助手主确认钮与 Rust 插件门禁卡主按钮）统一采用 `OhMyMacTheme.primaryButton` 蓝宝石垂直渐变配方（Light `linear-gradient(180deg, rgba(0,100,217,0.92), #0064D9)` / Dark `linear-gradient(180deg, rgba(0,102,222,0.92), #0066DE)` + `#FFFFFF` `font-semibold` 文案 + `0.75px rgba(255,255,255,0.28)` 内描边），详见 §5.3 与 §5.5.8。
 
 ---
 
@@ -558,7 +590,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 | 规格项 | 精确数值与行为 |
 | :--- | :--- |
-| **底层玻璃材质** | 真机 macOS 26+ 底层挂载 `NSGlassEffectView(.regular, cornerRadius: 14)` 折射桌面壁纸；Web 层（`.sd-context-menu`）在 **`native` 与 `mock` 双模式统一**启用高可读菜单磨砂遮蔽层（`reducedTransparency == false`）：`backdrop-filter: blur(28px) saturate(185%)`，Light 底色 `rgba(246, 247, 251, 0.84)` / Dark 底色 `rgba(30, 32, 40, 0.84)`，`border-radius: 14px`，保留镜面描边、内发光斜角与多层环境投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`，彻底阻断下方小组件 DOM 与沙箱 `<iframe>` 文本穿透；`reducedTransparency == true` 降级为 100% 不透明实面（Light `#FAFAFC` / Dark `#242428`）且 `backdrop-filter: none` |
+| **底层玻璃材质** | 真机 macOS 26+ 底层挂载 `NSGlassEffectView(.regular, cornerRadius: 14)` 折射桌面壁纸；Web 层（`.sd-context-menu`）在 **`native` 与 `mock` 双模式统一**启用高可读菜单磨砂遮蔽层（`reducedTransparency == false`，对齐 `OhMyMacTheme`）：`backdrop-filter: blur(28px) saturate(185%)`，Light 底色 `rgba(252, 252, 253, 0.84)` / Dark 底色 `rgba(35, 38, 45, 0.84)`，`border-radius: 14px`，保留镜面描边、内发光斜角与多层环境投影（`var(--sd-glass-inner-glow), var(--sd-glass-shadow)`），`text-shadow: none`，彻底阻断下方小组件 DOM 与沙箱 `<iframe>` 文本穿透；`reducedTransparency == true` 降级为 100% 不透明实面（Light `#FCFCFD` [`rgb(252, 252, 253)`] / Dark `#23262D` [`rgb(35, 38, 45)`]）且 `backdrop-filter: none` |
 | **菜单宽度** | 固定 **`188px`**（超长标签单行截断，防宽度抖动） |
 | **外容器内边距** | **`6px`**（与 `8px` 菜单项圆角满足 `14px - 6px = 8px` 精确同心几何） |
 | **单菜单项尺寸** | 高度 **`26px`**，水平内边距 **`8px`**，圆角 **`8px`**，图标与文字间距 **`8px`**；字号 `13px / 18px`，字重 `400` |
@@ -597,8 +629,8 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **卡片浮动高亮轮廓** | 所有小组件呈现清晰微光高亮框：<br>· 未锁定：`1.5px solid color-mix(in srgb, var(--sd-accent) 42%, rgba(255,255,255,0.45))`<br>· 已锁定：`1.5px solid color-mix(in srgb, var(--sd-accent) 75%, transparent)`<br>静态轻微上浮 `scale(1.005)`；编辑态下屏蔽卡片内部业务链接点击，卡片本体光标为 `grab`（拖起时 `grabbing`） |
 | **左上角锁定 / 解锁圆标** | **仅在编辑模式显示**；挂载于小组件外层容器（外层容器必须设 `overflow: visible`，内层内容容器独立以 `border-radius: 22px; overflow: hidden` 裁切，防止圆标被裁断）：<br>· 位置：`top: -9px; left: -9px; z-index: 10`<br>· 尺寸：视觉直径 **`24×24px`** 正圆（`border-radius: 9999px`），透明点击热区 **`28×28px`**<br>· **已锁定态**：实心 `var(--sd-accent)` 填充 + `12×12px` 锁定图标（`var(--sd-rt-accent-ink)`）+ `1.5px solid rgba(255,255,255,0.45)` 外环 + `0 2px 8px rgba(0,0,0,0.24)`<br>· **未锁定态**：Dark `rgba(44,46,54,0.84)` / Light `rgba(250,251,255,0.88)` + `1px` 细描边（Dark `rgba(255,255,255,0.22)` / Light `rgba(15,23,42,0.14)`）+ `12×12px` 开锁图标（`--sd-text-secondary`，Hover 转 `--sd-text-primary`） |
 | **右下角精致圆弧缩放手柄** | **仅在编辑模式显示**，贴合 `22px` 外圆角几何的同心圆弧指示柄（严禁使用生硬三角形斜线）：<br>· 交互热区：**`28×28px`** 锚定卡片右下角（`right: 0; bottom: 0`），光标 `nwse-resize`<br>· 视觉形态：SVG 90° 右下同心圆弧，半径 `12px`（内缩边缘 `6px`），`stroke-width: 2.5px; stroke-linecap: round; fill: none`<br>· 颜色：默认 Dark `rgba(255,255,255,0.52)` / Light `rgba(15,23,42,0.36)`；Hover 或缩放激活时切换为 `var(--sd-accent)` 且 `stroke-width: 3px`<br>· 缩放约束：最小尺寸 `2×2` 网格单元，最大不超过画布边界且不侵入已锁定锚点；拖拽结束调用 `widget.updatePlacement` 并自动上锁 |
-| **拖拽移动与缩放吸附预览框** | **仅在拖拽位置或缩放尺寸进行中显示**（静止编辑态不画满屏杂乱网格线）：<br>· 落位预览框：`border-radius: 22px`，`1.5px dashed color-mix(in srgb, var(--sd-accent) 60%, transparent)`，填充 `color-mix(in srgb, var(--sd-accent) 10%, transparent)`<br>· 被拖拽组件（`.sd-glass-regular.sd-widget-dragging`）：`scale(1.02)`，原生背板升级为 `.regular` 且 Web 层同步启用 §1.1 浮层面板磨砂遮蔽层（`blur(28px) saturate(185%)`，Light `rgba(246, 247, 251, 0.78)` / Dark `rgba(28, 30, 38, 0.78)`，`text-shadow: none`，防拖过其他卡片/沙箱 `<iframe>` 时文字混叠），松手吸附整数网格、恢复 `.sd-glass-subtle` 透明融合并自动锁定 |
-| **顶部居中三胶囊控制组与主次层次（「AI 美化布局」+「完成」+「抽屉 (N)」）** | **仅在编辑模式显示**，画布顶部水平居中，距顶部安全边 **`16px`**（`top: 16px`），三枚顶层 `.sd-glass-pill` 横向并排、间距 **`8px`**（均挂载真机 `NSGlassEffectView(.regular, cornerRadius: height / 2)` + Web §1.1 **顶层胶囊磨砂遮蔽层** `alpha = 0.76`、`backdrop-filter: blur(28px) saturate(185%)`、`text-shadow: none`，`height: 34px`，圆角 `9999px`），以清晰三档视觉权重区分主次：<br>· **左侧「AI 美化布局」胶囊（`.sd-edit-beautify-pill`，智能特色入口）**：水平内边距 **`14px`**，左侧配 `13×13px` 星芒图标（`SparklesIcon`，AI 靛蓝 `#8B89FF` / Light `#4F46E5`）+ `13px / 18px font-medium` 文案 **`AI 美化布局`**（`--sd-text-primary`）；叠加克制靛紫微光边缘（`color-mix(in srgb, #5E5CE6 36%, var(--sd-glass-specular-border))`）；单击触发全局未锁定组件 4-4-4 Bento 美化排布与可视化美学审校闭环（严格绕开全部已锁定锚点），执行中进入 `busy` 禁用态防重复触发；<br>· **中间「完成」胶囊（`.sd-edit-done-pill`，主视觉焦点）**：水平内边距 **`18px`**，最小宽度 **`84px`**，通过**强调色镜面高光边**（`color-mix(in srgb, var(--sd-accent) 52%, var(--sd-glass-specular-border))` 与极轻强调微底光）+ **左侧 `13×13px` 强调色对勾图标**（`color: var(--sd-accent)`，间距 `6px`）+ **`13px / 18px font-semibold`** 主文案 **`完成`**（`--sd-text-primary`）强化为主视觉焦点（Hover 轻提亮，Active `scale(0.97)`）；<br>· **右侧「抽屉 (N)」胶囊（`.sd-edit-drawer-pill`，轻量化次级胶囊）**：水平内边距 **`13px`**，左侧可选 `13×13px` 收纳图标 + `13px / 18px font-medium` 文案 **`抽屉 (N)`**（常态 `--sd-text-secondary`，Hover 转 `--sd-text-primary`，数量 `(N)` 启用 `SF Mono tabular-nums`），保持克制低权重视觉边界，单击展开/收起历史收纳抽屉 |
+| **拖拽移动与缩放吸附预览框** | **仅在拖拽位置或缩放尺寸进行中显示**（静止编辑态不画满屏杂乱网格线）：<br>· 落位预览框：`border-radius: 22px`，`1.5px dashed color-mix(in srgb, var(--sd-accent) 60%, transparent)`，填充 `color-mix(in srgb, var(--sd-accent) 10%, transparent)`<br>· 被拖拽组件（`.sd-glass-regular.sd-widget-dragging`）：`scale(1.02)`，原生背板升级为 `.regular` 且 Web 层同步启用 §1.1 浮层面板磨砂遮蔽层（`blur(28px) saturate(185%)`，Light `rgba(252, 252, 253, 0.78)` / Dark `rgba(27, 29, 34, 0.78)`，`text-shadow: none`，防拖过其他卡片/沙箱 `<iframe>` 时文字混叠），松手吸附整数网格、恢复 `.sd-glass-subtle` 透明融合并自动锁定 |
+| **顶部居中三胶囊控制组与主次层次（「AI 美化布局」+「完成」+「抽屉 (N)」）** | **仅在编辑模式显示**，画布顶部水平居中，距顶部安全边 **`16px`**（`top: 16px`），三枚顶层 `.sd-glass-pill` 横向并排、间距 **`8px`**（均挂载真机 `NSGlassEffectView(.regular, cornerRadius: height / 2)` + Web §1.1 **顶层胶囊磨砂遮蔽层** `background-color` 保持 `alpha = 0.76`、`backdrop-filter: blur(28px) saturate(185%)`、`text-shadow: none`，`height: 34px`，圆角 `9999px`），以清晰三档视觉权重区分主次：<br>· **左侧「AI 美化布局」胶囊（`.sd-edit-beautify-pill`，智能特色入口）**：水平内边距 **`14px`**，左侧配 `13×13px` 星芒图标（`SparklesIcon`，`storeIndigo` Light `#525BCA` / Dark `#AEB1FF`）+ `13px / 18px font-medium` 文案 **`AI 美化布局`**（`--sd-text-primary`）；叠加克制靛紫微光边缘（`color-mix(in srgb, #525BCA 36%, var(--sd-glass-specular-border))`）；单击触发全局未锁定组件 4-4-4 Bento 美化排布与可视化美学审校闭环（严格绕开全部已锁定锚点），执行中进入 `busy` 禁用态防重复触发；<br>· **中间「完成」胶囊（`.sd-edit-done-pill.sd-edit-done-pill--primary`，蓝宝石渐变主视觉焦点，对齐 `MacButtonStyle(.primary)`）**：水平内边距 **`18px`**，最小宽度 **`84px`**，保留底层 `background-color: var(--sd-rt-overlay-pill-bg)`（维持 `alpha = 0.76` 契约）与 `backdrop-filter: blur(28px) saturate(185%)`，通过 `background-image` 叠覆蓝宝石垂直渐变（Light `linear-gradient(180deg, rgba(0, 100, 217, 0.92), #0064D9)` / Dark `linear-gradient(180deg, rgba(0, 102, 222, 0.92), #0066DE)`）+ `inset 0 0 0 0.75px rgba(255, 255, 255, 0.28)` 内高光边 + 蓝宝石辉光投影（`0 3px 10px -1px rgba(0, 100, 217, 0.30)`）+ 左侧 `13×13px` 纯白对勾图标 + **`13px / 18px font-semibold` `#FFFFFF`** 主文案 **`完成`**（对比度 L **5.49:1** / D **5.31:1**；`reducedTransparency: true` 切换高对比纯实底 `#0052B4` L **7.27:1** / `#0066DE` D、零模糊；Hover 轻提亮，Active `scale(0.97)`）；<br>· **右侧「抽屉 (N)」胶囊（`.sd-edit-drawer-pill`，轻量化次级胶囊）**：水平内边距 **`13px`**，左侧可选 `13×13px` 收纳图标 + `13px / 18px font-medium` 文案 **`抽屉 (N)`**（常态 `--sd-text-secondary`，Hover 转 `--sd-text-primary`，数量 `(N)` 启用 `SF Mono tabular-nums`），保持克制低权重视觉边界，单击展开/收起历史收纳抽屉 |
 
 ---
 
@@ -668,7 +700,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | 规格项 | 精确参数与契约属性 |
 | :--- | :--- |
 | **定位与几何** | 位于 `SmartPromptBar` 正上方 `10px` 水平居中；`width: 100%; max-width: 680px; max-height: min(44vh, 360px);`；外圆角 **`22px`**（`var(--sd-radius-outer)`），`isolation: isolate; overflow: hidden;` |
-| **玻璃材质（Web Frosted Occlusion Shield）** | 严格遵循 §0 / §1.1 / §1.6 Regular Liquid Glass 浮层磨砂遮蔽层（`native` 与 `mock` 双模式在 `reducedTransparency == false` 下统一生效）：<br>· `backdrop-filter: blur(28px) saturate(185%); -webkit-backdrop-filter: blur(28px) saturate(185%);`<br>· **Light 底色**：`rgba(246, 247, 251, 0.78)`<br>· **Dark 底色**：`rgba(28, 30, 38, 0.78)`<br>· 1px Specular Rim 镜面斜角描边（`::before` mask）+ `box-shadow: var(--sd-glass-inner-glow), var(--sd-glass-shadow)` + `text-shadow: none` |
+| **玻璃材质（Web Frosted Occlusion Shield）** | 严格遵循 §0 / §1.1 / §1.6 Regular Liquid Glass 浮层磨砂遮蔽层（`native` 与 `mock` 双模式在 `reducedTransparency == false` 下统一生效，对齐 `OhMyMacTheme`）：<br>· `backdrop-filter: blur(28px) saturate(185%); -webkit-backdrop-filter: blur(28px) saturate(185%);`<br>· **Light 底色**：`rgba(252, 252, 253, 0.78)`<br>· **Dark 底色**：`rgba(27, 29, 34, 0.78)`<br>· 1px Specular Rim 镜面斜角描边（`::before` mask）+ `box-shadow: var(--sd-glass-inner-glow), var(--sd-glass-shadow)` + `text-shadow: none` |
 | **原生背板与点击穿透同步属性** | 面板根节点**必须显式标注**以下 4 项热区属性以同步原生 `NSGlassEffectView(.regular, cornerRadius: 22)` 与点击拦截：<br>· `data-hit-region="true"`<br>· `data-hit-id="sd-assistant-thread"`<br>· `data-corner-radius="22"`<br>· `data-glass-style="regular"`<br>面板收起或卸载时同步移出热区列表、即时销毁原生背板，零残影 |
 | **单层模糊硬红线** | `.sd-assistant-thread` 内部全部子元素——包括用户气泡、助手气泡、工具步骤胶囊（`.sd-tool-chip`）、一键创意提案胶囊（`.sd-assistant-proposal-chip`）、锁定二次确认卡（`.sd-locked-confirm-card`）、视觉评分徽章、顶栏按钮与「撤销此次调整」胶囊——一律严格强制 **`backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;`** |
 
@@ -825,7 +857,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | :--- | :--- |
 | **Spotlight 风格无框融合输入态** | 消除「悬浮胶囊套硬框输入框」的双框割裂感，并保证焦点态清晰可辨：<br>· **`.sd-prompt-input` 失焦常态**：保持透明背景（`background: transparent`）、透明 `1px` 边框（`border: 1px solid transparent`）与无阴影（`box-shadow: none`），自然直融外层 Floating Pill；<br>· **`.sd-prompt-input` 聚焦态**：呈现极轻强调色柔井背景（如 `color-mix(in srgb, var(--sd-accent) 7%, transparent)`）、细腻强调色微边框（`1px solid color-mix(in srgb, var(--sd-accent) 34%, transparent)`）与柔和 `inset` 内焦点微光（`inset 0 0 0 1px color-mix(in srgb, var(--sd-accent) 14%, transparent), inset 0 1px 2px color-mix(in srgb, var(--sd-accent) 10%, transparent)`）；<br>· **外层 `.sd-prompt-bar:focus-within`**：升级为精致 **`1.5px` 细光环 + 柔和强调光晕**（如 `0 0 0 1.5px color-mix(in srgb, var(--sd-accent) 52%, transparent), 0 0 18px -2px color-mix(in srgb, var(--sd-accent) 26%, transparent)` 叠于外层既有内发光与投影之上）；<br>· **单层模糊与可辨焦点红线**：`.sd-prompt-input` 严格保持**零 `backdrop-filter`**，且聚焦态与失焦态的 `borderColor` 与 `boxShadow` 计算样式值必须**清晰可辨**（`reducedTransparency: true` 同步维持高对比聚焦边界） |
 | **创造导向默认占位提示** | 默认态（无焦点锚定）：**`告诉我你的需求：定制实用小组件、搭一套工作台，或调整桌面布局…`**（明确以创造定制与工作台搭建为核心第一意图）；<br>右键组件锚定微调态：若组件含历史需求则回显原需求提示，否则显示 `输入微调要求，回车应用（如调整样式、内容或交互）…` |
-| **4 枚上下文感知动态创意建议芯片（`.sd-prompt-suggestion-chip`）** | 仅在 HUD 默认态且对话流未展开、非执行中、无错误条时展示于输入条正上方 `8px` 处；**由桌面实时信号、本机工具链能力与现有桌面组件空缺动态推导生成恰好 `4` 枚**（信号稀疏或冷启动无信号时自动平滑回退至 4 枚创造导向默认提案，绝不展示空行或超出 4 枚）：<br>· **动态推导维度**：① **实时信号驱动**（感知活跃项目/Git 脏改、本地监听端口、近期下载/截图或前台应用上下文，提出场景化定制工具）；② **工具链能力感知**（如检测到 Rust `rustc` 工具链或生图能力时，推荐定制高性能 Rust 采集微组件或主题壁纸搭配）；③ **组件空缺补齐**（对照当前桌面已挂载与已收纳组件，优先建议尚未拥有的高价值工作台模块或互动实用微组件）；④ **整桌美学/工作台编排**（一键美化布局或按当前场景搭建整套工作台）；<br>· **光学与尺寸规范（与现有顶层胶囊磨砂遮蔽 100% 一致）**：复用顶层 `.sd-glass-pill` + `.sd-prompt-suggestion-chip`，4 枚紧凑单行横向排列（`gap: 6px`，窄屏或较长动态标签下允许 `flex-wrap: wrap` 居中优雅换行），单枚高 **`24px`**、`padding: 3px 10px`、圆角 **`9999px`**、字号 **`11.5px / 16px font-medium`**，动态标签精炼在 `4–10` 字并施以 `max-width: 180px` 单行省略防撑破换行；`native` 与 `mock` 双模式统一启用 §1.1 顶层胶囊磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(248, 249, 253, 0.76)` / Dark `rgba(30, 32, 40, 0.76)`，`text-shadow: none`），`reducedTransparency: true` 降级实面 Light `#FFFFFF` / Dark `#2C2C32` 且 `backdrop-filter: none`，`reducedMotion: true` 禁用位移与按压缩放 |
+| **4 枚上下文感知动态创意建议芯片（`.sd-prompt-suggestion-chip`）** | 仅在 HUD 默认态且对话流未展开、非执行中、无错误条时展示于输入条正上方 `8px` 处；**由桌面实时信号、本机工具链能力与现有桌面组件空缺动态推导生成恰好 `4` 枚**（信号稀疏或冷启动无信号时自动平滑回退至 4 枚创造导向默认提案，绝不展示空行或超出 4 枚）：<br>· **动态推导维度**：① **实时信号驱动**（感知活跃项目/Git 脏改、本地监听端口、近期下载/截图或前台应用上下文，提出场景化定制工具）；② **工具链能力感知**（如检测到 Rust `rustc` 工具链或生图能力时，推荐定制高性能 Rust 采集微组件或主题壁纸搭配）；③ **组件空缺补齐**（对照当前桌面已挂载与已收纳组件，优先建议尚未拥有的高价值工作台模块或互动实用微组件）；④ **整桌美学/工作台编排**（一键美化布局或按当前场景搭建整套工作台）；<br>· **光学与尺寸规范（与现有顶层胶囊磨砂遮蔽 100% 一致）**：复用顶层 `.sd-glass-pill` + `.sd-prompt-suggestion-chip`，4 枚紧凑单行横向排列（`gap: 6px`，窄屏或较长动态标签下允许 `flex-wrap: wrap` 居中优雅换行），单枚高 **`24px`**、`padding: 3px 10px`、圆角 **`9999px`**、字号 **`11.5px / 16px font-medium`**，动态标签精炼在 `4–10` 字并施以 `max-width: 180px` 单行省略防撑破换行；`native` 与 `mock` 双模式统一启用 §1.1 顶层胶囊磨砂遮蔽层（`backdrop-filter: blur(28px) saturate(185%)`，Light `rgba(255, 255, 255, 0.76)` / Dark `rgba(37, 40, 46, 0.76)`，`text-shadow: none`），`reducedTransparency: true` 降级实面 Light `#FFFFFF` / Dark `#25282E` 且 `backdrop-filter: none`，`reducedMotion: true` 禁用位移与按压缩放 |
 | **右键组件锚定胶囊（保留）** | 延续 `.sd-prompt-tweak-chip`（高 `24px`，圆角 `9999px`，强调色低透底 + `0.5px` 强调描边），左侧呈现 **`🎯 <组件名>`**（最长 `140px` 单行省略）+ 右侧 `16×16px` 清除按钮 `×`；与对话面板顶栏焦点微标实时同步 |
 | **对话收起态快捷重展** | 当存在对话消息但用户收起了 `.sd-assistant-thread` 时，在输入条右侧或正上方提供轻胶囊入口（如 `对话 (N)`，高 `24px`），单击即可重新展开完整对话流 |
 | **`Esc` 6 级分层退出顺序** | 键盘按下 `Escape` 时严格按「由近及远、不误杀会话」分层收敛：<br>**① 右键上下文菜单**（关闭菜单）→ **② 历史收纳抽屉**（关闭抽屉）→ **③ 已展开的悬浮对话助手面板 `.sd-assistant-thread`**（仅收起面板，保留会话与输入条）→ **④ 右键组件锚定微调输入条**（清除锚定并关闭微调输入条）→ **⑤ 桌面编辑模式**（退出编辑态）→ **⑥ HUD 模式**（退出 HUD 返回纯净桌面） |
@@ -836,15 +868,25 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 | 组件表面 | Light 不透明实面（底色 / 描边 / 文本 · 对比度） | Dark 不透明实面（底色 / 描边 / 文本 · 对比度） |
 | :--- | :--- | :--- |
-| **对话浮层面板（`.sd-assistant-thread`）** | `#FAFAFC` / `rgba(15,23,42,0.16)` / `#0F172A`（**13.90:1**），关闭原生透明 | `#242428` / `rgba(255,255,255,0.20)` / `#FFFFFF`（**14.07:1**），关闭原生透明 |
-| **用户气泡** | `#DCEBFA` / `rgba(0,98,204,0.34)` / `#0F172A`（**14.71:1**） | `#1E324D` / `rgba(64,156,255,0.44)` / `#FFFFFF`（**12.97:1**） |
-| **助手气泡** | `#ECEEF2` / `rgba(15,23,42,0.14)` / `#0F172A`（**15.37:1**） | `#2E2F36` / `rgba(255,255,255,0.16)` / `#FFFFFF`（**13.32:1**） |
-| **锁定组件二次确认卡（`.sd-locked-confirm-card`）** | `#FCEFD6` / `rgba(154,77,0,0.42)` / 标题 `#7A3E00`（**7.33:1**）· 正文 `#0F172A`（**15.69:1**） | `#3A2E1B` / `rgba(255,179,64,0.46)` / 标题 `#FFD97D`（**9.75:1**）· 正文 `#FFFFFF`（**13.24:1**） |
-| **确认主钮 / 次钮与撤销/顶栏轻胶囊** | 主钮 `#9A4D00` + `#FFFFFF`（**6.11:1**）；次钮与轻胶囊 `#E6E8EE` + `#0F172A`（**14.57:1**） | 主钮 `#FFB340` + `#0F172A`（**10.01:1**）；次钮与轻胶囊 `#383942` + `#FFFFFF`（**11.46:1**） |
-| **一键创意提案胶囊（`.sd-assistant-proposal-chip`）** | `#DCEBFA` / `rgba(0,98,204,0.34)` / `#003B82`（**8.88:1**；Hover `#CBE1F7` · `#00326E` **9.31:1**） | `#1E324D` / `rgba(64,156,255,0.44)` / `#D4EAFF`（**10.51:1**；Hover `#253E5E` · `#E6F3FF` **9.66:1**） |
+| **对话浮层面板（`.sd-assistant-thread`）** | `#FCFCFD`（`rgb(252,252,253)`）/ `rgba(34,47,78,0.16)` / `#171A21`（**16.98:1**），关闭原生透明 | `#23262D`（`rgb(35,38,45)`）/ `rgba(242,247,255,0.20)` / `#F1F4FA`（**13.75:1**），关闭原生透明 |
+| **用户气泡** | `#E2EFFF`（`selection`）/ `rgba(0,91,198,0.30)` / `#171A21`（**15.10:1**） | `#1C426D`（`selection`）/ `rgba(128,190,255,0.40)` / `#F1F4FA`（**9.55:1**） |
+| **助手气泡** | `#F3F5F8`（`soft`）/ `rgba(34,47,78,0.14)` / `#171A21`（**15.94:1**） | `#25282E`（`paper`）/ `rgba(242,247,255,0.16)` / `#F1F4FA`（**13.41:1**） |
+| **锁定组件二次确认卡（`.sd-locked-confirm-card`）** | `#FCEFD6` / `rgba(147,80,0,0.42)` / 标题 `#7A3E00`（**7.33:1**）· 正文 `#171A21`（**15.12:1**） | `#3A2E1B` / `rgba(255,196,119,0.46)` / 标题 `#FFC477`（**9.08:1**）· 正文 `#F1F4FA`（**12.60:1**） |
+| **确认主钮 / 次钮与撤销/顶栏轻胶囊** | 主钮 `#935000` + `#FFFFFF`（**6.20:1**）；次钮与轻胶囊 `#EDF0F4` + `#171A21`（**15.23:1**） | 主钮 `#FFC477` + `#171A21`（**10.85:1**）；次钮与轻胶囊 `#30333A` + `#F1F4FA`（**11.35:1**） |
+| **一键创意提案胶囊（`.sd-assistant-proposal-chip`）** | `#E2EFFF` / `rgba(0,91,198,0.34)` / `#004EA9`（**7.36:1**；Hover `#C3DDFF` · `#004EA9` **6.00:1**） | `#1C426D` / `rgba(128,190,255,0.44)` / `#B4DAFF`（**6.82:1**；Hover `#2362A5` · `#E6F3FF` **6.20:1**） |
 | **4 态工具步骤胶囊（`.sd-tool-chip`）** | 见 §5.5.4 表末列实面色组（**8.45–9.02:1**） | 见 §5.5.4 表末列实面色组（**10.51–11.30:1**） |
 
 - **`reducedMotion: true`**：取消对话面板展开/收起弹簧缩放与纵向位移（改 `120ms linear` 纯 `opacity` 淡入淡出，`transform: none`）；取消消息气泡、一键创意提案胶囊（`.sd-assistant-proposal-chip`）与确认卡的入场位移及按压缩放、取消 `running` 工具胶囊脉冲动画（改静态实心强调色圆点）；消息滚底改用瞬时定位。
+
+#### 5.5.8 Web 蓝宝石渐变主按钮与 Rust 插件门禁卡视觉统一（`OhMyMac` `MacButtonStyle` 映射）
+
+为让 Web 画布关键操作控件与原生设置/引导窗口的 `MacButtonStyle` 胶囊按钮呈现统一品牌语言，所有 Web 主操作胶囊统一遵循以下配方（同时 100% 严守单层模糊与内嵌元素零外投影红线）：
+
+| 控件场景 | 视觉配方（Light / Dark） | 单层模糊与无障碍约束 |
+| :--- | :--- | :--- |
+| **Smart Prompt Bar 提交按钮**<br>(`.sd-prompt-submit-btn`) | 圆形/胶囊按钮（`32×32px` 或紧凑胶囊），采用 `OhMyMac` 蓝宝石垂直渐变：Light `linear-gradient(180deg, rgba(0, 100, 217, 0.92), #0064D9)` / Dark `linear-gradient(180deg, rgba(0, 102, 222, 0.92), #0066DE)` + 纯白 `#FFFFFF` 箭头图标 + `inset 0 0 0 0.75px rgba(255, 255, 255, 0.28)` 内高光边；Hover 提亮（`filter: brightness(1.06)`），Active `scale(0.96)`，Disabled `opacity: 0.45` | 位于 `.sd-prompt-bar` 内部，**严禁 `backdrop-filter`** 与外投影；`reducedTransparency: true` 切为纯实色 `#0052B4`（L）/ `#0066DE`（D）+ `#FFFFFF` 图标 |
+| **Rust 插件门禁卡主按钮**<br>(`.sd-plugin-gate` / `.sd-plugin-btn--primary`) | 高度 `26px`、圆角 `9999px`、水平内边距 `11px`、`11.5px font-semibold #FFFFFF`；采用同款蓝宝石垂直渐变（Light `#0064D9` / Dark `#0066DE`）+ `0.75px solid rgba(255, 255, 255, 0.28)` 内边（以 `border` 实现零 `box-shadow`）；次级按钮 `.sd-plugin-btn--secondary` 采用 `OhMyMac` 冷调柔底与 `edge` 细描边；危险按钮 `.sd-plugin-btn--danger` 对齐 `dangerCoral`（`#BD2829` L / `#FF938B` D）及 `#BE2D32` 实底态 | 位于 `.sd-glass-card` 内部，**严格强制 `backdrop-filter: none; box-shadow: none;`**；`reducedTransparency: true` 切换高对比实底（主钮 `#0052B4` L / `#0066DE` D + `#FFFFFF`） |
+| **编辑态「完成」主胶囊**<br>(`.sd-edit-done-pill--primary`) | 见 §5.3：顶层 `34px` 高蓝宝石渐变主胶囊，保留 `background-color` `alpha = 0.76` + `blur(28px)`，通过 `background-image` 叠覆蓝宝石垂直渐变 + `0.75px white@0.28` 内边 + 柔和蓝宝石辉光投影 | 属顶层独立悬浮胶囊，遵循 §1.1 顶层胶囊遮蔽与降透明规则 |
 
 ---
 
@@ -919,22 +961,22 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 
 以下 19 项 CSS 变量与 [theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json) 保持 100% 键名与类型兼容（升级悬浮对话助手面板、一键创意提案胶囊与沙箱 11 项交互原语均**零新增契约 Token 键名**，维持契约零膨胀），由前端主题引擎根据 `ThemeState` 实时计算并同步注入 Canvas `:root` 及所有沙箱微组件 `iframe`。在真机 `native` 模式（`reducedTransparency == false`）下，19 项变量照常注入以保证前景文字、强调色、同心圆角、字体栈与沙箱完全一致；同时通过第 1.6 节规则，仅桌面底层小组件（`.sd-glass-subtle`）将自身背景、模糊与阴影覆写为透明以交由底层 `NSGlassEffectView(.clear)` 独立折射，而叠加于小组件之上的浮层（右键菜单、历史抽屉、悬浮对话助手面板、拖拽提升卡与顶层悬浮胶囊）在底层 `NSGlassEffectView(.regular)` 之外保留 Web 磨砂遮蔽层以阻断底层小组件与沙箱 `<iframe>` 文本穿透。
 
-| CSS Token | 暗色基准值 (`wallpaperTone: "dark"`, `L <= 0.22`) | 亮色基准值 (`wallpaperTone: "light"`, `L >= 0.75`) | 降低透明度降级态（暗 / 亮） |
+| CSS Token | 暗色基准值 (`wallpaperTone: "dark"`, `L <= 0.22`) | 亮色基准值 (`wallpaperTone: "light"`, `L >= 0.75`) | 降低透明度降级态（暗 / 亮，对齐 `OhMyMacTheme`） |
 | :--- | :--- | :--- | :--- |
-| `--sd-glass-bg` | `rgba(22, 24, 30, 0.46)` | `rgba(252, 253, 255, 0.34)` | `#242428` / `#FAFAFC` |
-| `--sd-glass-bg-subtle` | `rgba(18, 20, 26, 0.28)` | `rgba(255, 255, 255, 0.16)` | `#1C1C1F` / `#F5F5F7` |
-| `--sd-glass-bg-elevated` | `rgba(26, 28, 36, 0.58)` | `rgba(254, 254, 255, 0.48)` | `#2C2C32` / `#FFFFFF` |
+| `--sd-glass-bg` | `rgba(22, 24, 30, 0.46)` | `rgba(252, 253, 255, 0.34)` | `#23262D` / `#FCFCFD` |
+| `--sd-glass-bg-subtle` | `rgba(18, 20, 26, 0.28)` | `rgba(255, 255, 255, 0.16)` | `#1B1D22` / `#F3F5F8` |
+| `--sd-glass-bg-elevated` | `rgba(26, 28, 36, 0.58)` | `rgba(254, 254, 255, 0.48)` | `#25282E` / `#FFFFFF` |
 | `--sd-glass-blur` | `24px` | `24px` | `0px` / `0px` |
 | `--sd-glass-saturate` | `185%` | `185%` | `100%` / `100%` |
-| `--sd-glass-specular-border` | `rgba(255, 255, 255, 0.24)` | `rgba(255, 255, 255, 0.68)` | `rgba(255, 255, 255, 0.20)` / `rgba(15, 23, 42, 0.16)` |
-| `--sd-glass-inner-glow` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.28), inset 0 -0.5px 0 0 rgba(255, 255, 255, 0.08)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.80), inset 0 -0.5px 0 0 rgba(15, 23, 42, 0.07)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.10)` / `inset 0 1px 0 0 rgba(255, 255, 255, 0.85)` |
-| `--sd-glass-shadow` | `0 16px 40px -6px rgba(0, 0, 0, 0.34), 0 2px 8px 0 rgba(0, 0, 0, 0.20)` | `0 16px 36px -6px rgba(15, 23, 42, 0.13), 0 2px 8px 0 rgba(15, 23, 42, 0.07), 0 0 0 0.5px rgba(15, 23, 42, 0.10)` | `0 14px 32px -6px rgba(0, 0, 0, 0.50), 0 2px 6px 0 rgba(0, 0, 0, 0.30)` / `0 12px 28px -6px rgba(15, 23, 42, 0.16), 0 2px 6px 0 rgba(15, 23, 42, 0.10)` |
-| `--sd-text-primary` | `rgba(255, 255, 255, 0.95)` | `rgba(15, 23, 42, 0.92)` | 同左 |
-| `--sd-text-secondary` | `rgba(255, 255, 255, 0.80)` | `rgba(15, 23, 42, 0.72)` | 同左 |
-| `--sd-accent` | `#409CFF`（或原生 `accentColor`） | `#0062CC`（或原生 `accentColor`） | 同左 |
-| `--sd-success` | `#32D74B` | `#157A34` | 同左 |
-| `--sd-warning` | `#FFD60A` | `#9A5200` | 同左 |
-| `--sd-danger` | `#FF6961` | `#C90016` | 同左 |
+| `--sd-glass-specular-border` | `rgba(255, 255, 255, 0.24)` | `rgba(255, 255, 255, 0.68)` | `rgba(242, 247, 255, 0.20)` / `rgba(34, 47, 78, 0.16)` |
+| `--sd-glass-inner-glow` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.28), inset 0 -0.5px 0 0 rgba(255, 255, 255, 0.08)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.80), inset 0 -0.5px 0 0 rgba(34, 47, 78, 0.07)` | `inset 0 1px 0 0 rgba(255, 255, 255, 0.10)` / `inset 0 1px 0 0 rgba(255, 255, 255, 0.90)` |
+| `--sd-glass-shadow` | `0 16px 40px -6px rgba(0, 0, 0, 0.34), 0 2px 8px 0 rgba(0, 0, 0, 0.20)` | `0 16px 36px -6px rgba(23, 30, 42, 0.13), 0 2px 8px 0 rgba(23, 30, 42, 0.07), 0 0 0 0.5px rgba(34, 47, 78, 0.10)` | `0 14px 32px -6px rgba(0, 0, 0, 0.50), 0 2px 6px 0 rgba(0, 0, 0, 0.30)` / `0 12px 28px -6px rgba(23, 30, 42, 0.15), 0 2px 6px 0 rgba(23, 30, 42, 0.09)` |
+| `--sd-text-primary` | `rgba(241, 244, 250, 0.95)` | `rgba(23, 26, 33, 0.94)` | `#F1F4FA` / `#171A21` |
+| `--sd-text-secondary` | `rgba(192, 200, 214, 0.86)` | `rgba(76, 86, 103, 0.88)` | `#C0C8D6` / `#4C5667` |
+| `--sd-accent` | `#80BEFF`（或原生 `accentColor`） | `#005BC6`（或原生 `accentColor`） | 同左 |
+| `--sd-success` | `#6DE6AC` | `#087344` | 同左 |
+| `--sd-warning` | `#FFC477` | `#935000` | 同左 |
+| `--sd-danger` | `#FF938B` | `#BD2829` | 同左 |
 | `--sd-radius-outer` | `22px` | `22px` | `22px` / `22px` |
 | `--sd-radius-inner` | `14px` | `14px` | `14px` / `14px` |
 | `--sd-radius-pill` | `9999px` | `9999px` | `9999px` / `9999px` |
@@ -963,7 +1005,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **`.sd-bento-tile`** | 标准 Bento 内衬瓷砖 | `border-radius: 12px; padding: 9px 10px; background: rgba(255,255,255,0.055); border: 0.5px solid rgba(255,255,255,0.10); box-shadow: inset 0 1px 0 rgba(255,255,255,0.12); backdrop-filter: none;` | `background: rgba(255,255,255,0.46); border: 0.5px solid rgba(15,23,42,0.08); box-shadow: inset 0 1px 0 rgba(255,255,255,0.72);` | Dark `#26262C` 描边 `rgba(255,255,255,0.14)` / Light `#EAECEF` 描边 `rgba(15,23,42,0.12)` |
 | **`.sd-hero-value`** | 大号焦点主指标数字 | `font-family: var(--sd-font-sans); font-size: 26px; line-height: 30px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: var(--sd-text-primary);` | 同左 | 同左 |
 | **`.sd-sub-label`** | 分类标签与次要说明 | `font-size: 11px; line-height: 14px; font-weight: 500; color: var(--sd-text-secondary);` | 同左 | 同左 |
-| **`.sd-accent-pill`** | 语义强调状态微胶囊 | `display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: var(--sd-radius-pill); font-size: 11px; font-weight: 500; background: color-mix(in srgb, var(--sd-accent) 18%, transparent); border: 0.5px solid color-mix(in srgb, var(--sd-accent) 38%, transparent); color: var(--sd-text-primary); backdrop-filter: none;` | `background: color-mix(in srgb, var(--sd-accent) 12%, transparent); border-color: color-mix(in srgb, var(--sd-accent) 28%, transparent);` | Dark `color-mix(in srgb, var(--sd-accent) 26%, #242428)` / Light `color-mix(in srgb, var(--sd-accent) 16%, #F5F5F7)` |
+| **`.sd-accent-pill`** | 语义强调状态微胶囊 | `display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: var(--sd-radius-pill); font-size: 11px; font-weight: 500; background: color-mix(in srgb, var(--sd-accent) 18%, transparent); border: 0.5px solid color-mix(in srgb, var(--sd-accent) 38%, transparent); color: var(--sd-text-primary); backdrop-filter: none;` | `background: color-mix(in srgb, var(--sd-accent) 12%, transparent); border-color: color-mix(in srgb, var(--sd-accent) 28%, transparent);` | Dark `color-mix(in srgb, var(--sd-accent) 26%, #23262D)` / Light `color-mix(in srgb, var(--sd-accent) 16%, #F3F5F8)` |
 | **`.sd-status-dot`** | 实时语义状态指示圆点 | `display: inline-block; width: 7px; height: 7px; flex-shrink: 0; border-radius: 9999px; background: var(--sd-success); box-shadow: 0 0 6px color-mix(in srgb, var(--sd-success) 55%, transparent);`（支持 `--accent` / `--warning` / `--danger` 语义变体） | 同左（自动继承亮色语义变量） | 移除 `box-shadow` 保持纯实心高对比圆点 |
 | **`.sd-progress-track`** | 进度条底槽 | `width: 100%; height: 6px; border-radius: var(--sd-radius-pill); overflow: hidden; background: rgba(255,255,255,0.10);` | `background: rgba(15,23,42,0.09);` | Dark `#32323A` / Light `#DCDCE2` |
 | **`.sd-progress-fill`** | 流光渐变进度填充条 | `height: 100%; border-radius: var(--sd-radius-pill); background: linear-gradient(90deg, var(--sd-accent) 0%, color-mix(in srgb, var(--sd-accent) 68%, #ffffff) 100%);` | `background: linear-gradient(90deg, var(--sd-accent) 0%, color-mix(in srgb, var(--sd-accent) 78%, #60a5fa) 100%);` | 纯色 `var(--sd-accent)` 无渐变发光 |
@@ -990,7 +1032,7 @@ row 7 · · · · · · · · · · · · · · · · · · · · · · · · ·
 | **`.sd-row`** | **可点击交互列表行**<br>圆角 **`8px`**；`min-height: 30px`；`padding: 5px 8px`；`display: flex; align-items: center; justify-content: space-between; gap: 8px;`；左侧内容默认 `min-width: 0` + 单行截断，右侧状态/动作 `flex-shrink: 0` | · 常态：`background: transparent; border: 0.5px solid transparent;`；<br>· Hover：底 `rgba(255,255,255,0.08)`，描边 `rgba(255,255,255,0.08)`；<br>· Active：底 `rgba(255,255,255,0.13)`，`scale(0.985)`；<br>· Focus-Visible：`outline: 2px solid var(--sd-accent); outline-offset: -2px;` | · 常态：`background: transparent; border: 0.5px solid transparent;`；<br>· Hover：底 `rgba(15,23,42,0.06)`，描边 `rgba(15,23,42,0.07)`；<br>· Active：底 `rgba(15,23,42,0.10)`，`scale(0.985)`；<br>· Focus-Visible 同 Dark | · Dark：Hover `#2A2A30` + `0.5px solid rgba(255,255,255,0.14)` / Active `#34343B`（对齐 §1.5，**≥ 11:1**）；<br>· Light：Hover `#E8E8EC` + `0.5px solid rgba(15,23,42,0.14)` / Active `#DCDCE2`（**≥ 11:1**） | `transition: none; transform: none;`（Active 禁 `scale(0.985)`） |
 | **`.sd-badge`** | **紧凑等宽数字/状态徽章**<br>全圆角 **`9999px`**；高 **`18px`**；`min-width: 18px; padding: 0 6px`；**`10.5px / 14px SF Mono font-semibold tabular-nums`**；支持可选 `--accent` / `--success` / `--warning` / `--danger` 语义变体 | 底 `rgba(255,255,255,0.09)`，描边 `0.5px solid rgba(255,255,255,0.16)`，字 `--sd-text-primary`（极限壁纸 **≥ 4.63:1**） | 底 `rgba(15,23,42,0.07)`，描边 `0.5px solid rgba(15,23,42,0.12)`，字 `--sd-text-primary`（极限壁纸 **≥ 6.60:1**） | · Dark：实底 `#2C2C34` + `1px solid rgba(255,255,255,0.18)` + 字 `--sd-text-primary`（**12.64:1**）；<br>· Light：实底 `#E4E6EC` + `1px solid rgba(15,23,42,0.16)` + 字 `--sd-text-primary`（**11.86:1**） | 静态徽章无动画 |
 | **`.sd-divider`** | **发丝分割线**<br>厚度 **`0.5px`**；`width: 100%; height: 0; border: none; margin: 6px 0;`（兼容 `<hr>` 与 `<div>`） | `border-top: 0.5px solid rgba(255,255,255,0.12);` | `border-top: 0.5px solid rgba(15,23,42,0.10);` | · Dark：`border-top: 1px solid rgba(255,255,255,0.18);`<br>· Light：`border-top: 1px solid rgba(15,23,42,0.18);` | 静态分割线无动画 |
-| **`.sd-empty`** | **居中低噪空状态提示**<br>`display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; padding: 14px 12px; text-align: center;`；`12px / 17px font-normal`；透明无框 | `background: transparent; border: none; color: var(--sd-text-secondary);`（极限壁纸 **≥ 4.56:1**） | `background: transparent; border: none; color: var(--sd-text-secondary);`（极限壁纸 **≥ 4.73:1**） | · Dark：色 `--sd-text-secondary`（在 `#1C1C1F` 上 **11.20:1**）；<br>· Light：色 `--sd-text-secondary`（在 `#F5F5F7` 上 **6.83:1**） | 静态提示无动画 |
+| **`.sd-empty`** | **居中低噪空状态提示**<br>`display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; padding: 14px 12px; text-align: center;`；`12px / 17px font-normal`；透明无框 | `background: transparent; border: none; color: var(--sd-text-secondary);`（极限壁纸 **≥ 4.58:1**） | `background: transparent; border: none; color: var(--sd-text-secondary);`（极限壁纸 **≥ 4.68:1**） | · Dark：色 `--sd-text-secondary`（在 `#1B1D22` 上 **10.17:1**）；<br>· Light：色 `--sd-text-secondary`（在 `#F3F5F8` 上 **6.78:1**） | 静态提示无动画 |
 
 **沙箱 11 项交互原语注入参考 CSS（`sandboxDocument.ts` 1:1 落地基线）**：
 
@@ -1506,296 +1548,241 @@ QA 在 `tests/visual/` 执行截图回归与真机基线审阅时，覆盖核心
 6. **[三层材质层级分明]** 同一画面出现桌面卡片（`.clear` / Subtle）、右键菜单（`.regular` / Regular）与悬浮胶囊（`.regular` / Floating Pill）时，通透度、轮廓锐度与层级关系清晰递增。
 7. **[镜面高光与同心圆角几何]** Retina `@2x` 截图放大核验：外层小组件 `22px`、右键菜单 `14px`（内边距 `6px`）、英雄内衬/Bento 瓷砖 `12px`、行卡 `10px`、行项/徽标 `8px`、胶囊 `9999px` 严格共圆心，1px 镜面描边无锯齿断角；亮色配纯白壁纸时 `0.5px` 冷灰微环清晰可见、边缘不融化。
 8. **[全壁纸对比度 ≥ 4.5:1]** Dark/Light × Dark/Light/Vibrant 全部 6 组壁纸场景下，六类微染模块与中性卡片的主文本、次文本、顶栏状态微胶囊及 8 档框架微标签经合成区域取色计算对比度均 **≥ 4.5:1**，无荧光渗色与吞字现象。
-9. **[右键上下文菜单达标与零穿透遮蔽]** 菜单（`.sd-context-menu`）宽度严格为 `188px`、圆角 `14px`、项高 `26px`、内边距 `6px`，包含「编辑桌面…」「锁定/解除锁定」「小/中/大（带激活勾选）」「专属动作」「收纳」分组与清晰 `1px` 分割线；在 `native` 与 `mock` 模式下（`reducedTransparency: false`）均具备有效 `backdrop-filter: blur(28px) saturate(185%)` 与高可读磨砂遮蔽底色（`alpha >= 0.80`），保留内发光斜角与多层环境投影且 `text-shadow: none`（`reducedTransparency: true` 降级为 Light `#FAFAFC` / Dark `#242428` 100% 不透明实面且 `backdrop-filter: none`），覆盖密集小组件文字或沙箱 `<iframe>` 时零文字穿透与混叠；Hover 呈系统强调色高亮；在屏幕四角右键触发时自动向内翻转不裁切出屏。
-10. **[编辑模式三胶囊主次层次与交互达标]** 进入编辑模式后无全屏黑幕；卡片呈现柔和强调轮廓；左上角出现未被裁切的 `24×24px` 锁定/解锁圆标（锁定态实心强调色）；右下角出现贴合 `22px` 弧度的精致圆弧缩放手柄（`28×28px` 热区）；顶部居中 `top: 16px` 并排显示高度 `34px` 的「AI 美化布局」「完成」「抽屉 (N)」三胶囊（间距 `8px`，统一启用顶层胶囊磨砂遮蔽层 `alpha = 0.76`），主次清晰：左「AI 美化布局」叠克制靛紫微光边缘、中「完成」强化为主视觉焦点（强调色镜面高光边 + 强调色对勾图标 + `font-semibold`）、右「抽屉 (N)」保持轻量化次级胶囊；拖拽/缩放时仅显示 `22px` 圆角吸附虚框；退出编辑态后所有编辑控件瞬间归零恢复纯净桌面。
+9. **[右键上下文菜单达标与零穿透遮蔽]** 菜单（`.sd-context-menu`）宽度严格为 `188px`、圆角 `14px`、项高 `26px`、内边距 `6px`，包含「编辑桌面…」「锁定/解除锁定」「小/中/大（带激活勾选）」「专属动作」「收纳」分组与清晰 `1px` 分割线；在 `native` 与 `mock` 模式下（`reducedTransparency: false`）均具备有效 `backdrop-filter: blur(28px) saturate(185%)` 与高可读磨砂遮蔽底色（Light `rgba(252,252,253,0.84)` / Dark `rgba(35,38,45,0.84)`，`alpha >= 0.80`），保留内发光斜角与多层环境投影且 `text-shadow: none`（`reducedTransparency: true` 降级为 Light `#FCFCFD` [`rgb(252, 252, 253)`] / Dark `#23262D` [`rgb(35, 38, 45)`] 100% 不透明实面且 `backdrop-filter: none`，`tests/visual/constants.ts` 同步此 RGB 基准），覆盖密集小组件文字或沙箱 `<iframe>` 时零文字穿透与混叠；Hover 呈系统强调色高亮；在屏幕四角右键触发时自动向内翻转不裁切出屏。
+10. **[编辑模式三胶囊主次层次与蓝宝石主钮达标]** 进入编辑模式后无全屏黑幕；卡片呈现柔和强调轮廓；左上角出现未被裁切的 `24×24px` 锁定/解锁圆标（锁定态实心强调色）；右下角出现贴合 `22px` 弧度的精致圆弧缩放手柄（`28×28px` 热区）；顶部居中 `top: 16px` 并排显示高度 `34px` 的「AI 美化布局」「完成」「抽屉 (N)」三胶囊（间距 `8px`，统一启用顶层胶囊磨砂遮蔽层 `background-color` `alpha = 0.76` + `blur(28px)`），主次清晰：左「AI 美化布局」叠克制靛紫微光边缘、中「完成」（`.sd-edit-done-pill--primary`）升级为 `OhMyMac` 蓝宝石垂直渐变主胶囊（`background-image` 叠 `#0064D9` / `#0066DE` + `0.75px white@0.28` 内边 + 纯白对勾与 `font-semibold` 文案，保持底层 `alpha = 0.76` 契约）、右「抽屉 (N)」保持轻量化次级胶囊；拖拽/缩放时仅显示 `22px` 圆角吸附虚框；退出编辑态后所有编辑控件瞬间归零恢复纯净桌面。
 11. **[排版截断与等宽防抖]** Git 变更数、端口号、文件体积、美学评分与时间戳均渲染为 `SF Mono` + `tabular-nums`，数值位数变动时相邻元素零水平跳动；超长文本严格单行省略或限行截断，不撑破卡片边界。
 12. **[沙箱微组件 Bento 与 11 项交互原语注入、壳清洗与单标题去重]** 沙箱 `iframe` 自动消费 19 项 `--sd-*` Token（`theme-tokens.schema.json` 100% 向后兼容零字段新增）、8 个 Bento 展示类（`.sd-bento-grid` / `.sd-bento-tile` / `.sd-hero-value` / `.sd-sub-label` / `.sd-accent-pill` / `.sd-status-dot` / `.sd-progress-track` / `.sd-progress-fill`）及 11 个交互与排版原语类（`.sd-btn` / `.sd-btn-primary` / `.sd-icon-btn` / `.sd-input` / `.sd-segmented` / `.sd-segmented-btn` / `.sd-segmented-btn--active` / `.sd-row` / `.sd-badge` / `.sd-divider` / `.sd-empty`）；全部 19 项沙箱类在计算样式中一律强制 `backdrop-filter: none; -webkit-backdrop-filter: none;`，严禁外加厚重纯色网页框，Dark / Light / `reducedTransparency: true` / `reducedMotion: true` 四态切换零滞后，常规对比度 ≥ 4.5:1、降透实面 ≥ 6:1，按钮与输入框具备清晰 `focus-visible` 环且 `.sd-input` 保持 `caret-color: var(--sd-accent)`；强制剥离冗余 `<!DOCTYPE>/<html>/<body>` 嵌套，禁止双重留白；当沙箱 HTML 内部自带标题/头部元素时宿主层自动隐藏外层重复 `eyebrow` 顶标，未自带标题时仍保留标准 `eyebrow`。
-13. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为 100% 不透明微染实面（含对话面板 `#FAFAFC` / `#242428` 及内衬气泡、一键创意提案胶囊、确认卡与沙箱 11 项交互原语实面）且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时关闭一切缩放变换（含提案胶囊与沙箱按钮/行按压缩放）、端口呼吸、审校与对话工具脉冲、对话面板弹簧缩放及 AI 扫光动画，仅保留柔和边框与透明度变化；全 DOM 巡检确认任意玻璃卡片与对话面板内部子元素（含英雄内衬、行卡、微胶囊、Bento 瓷砖、沙箱 11 项交互原语、消息气泡、`.sd-tool-chip`、`.sd-assistant-proposal-chip`、`.sd-locked-confirm-card` 及嵌套 `.sd-glass-pill`）零嵌套 `backdrop-filter`。
+13. **[无障碍降级与零嵌套模糊]** `reducedTransparency: true` 时原生透明关闭且 DOM 全部 `backdrop-filter: none`，切为对齐 `OhMyMacTheme` 的 100% 不透明微染实面（Subtle Light `#F3F5F8` / Dark `#1B1D22`，Regular 与对话面板 Light `#FCFCFD` [`rgb(252, 252, 253)`] / Dark `#23262D` [`rgb(35, 38, 45)`]，Floating Pill Light `#FFFFFF` / Dark `#25282E`，含内衬气泡、一键创意提案胶囊、确认卡、Rust 插件门禁卡与沙箱 11 项交互原语实面）且深/浅对比度 **≥ 6:1**；`reducedMotion: true` 时关闭一切缩放变换（含提案胶囊与沙箱按钮/行按压缩放）、端口呼吸、审校与对话工具脉冲、对话面板弹簧缩放及 AI 扫光动画，仅保留柔和边框与透明度变化；全 DOM 巡检确认任意玻璃卡片与对话面板内部子元素（含英雄内衬、行卡、微胶囊、Bento 瓷砖、沙箱 11 项交互原语、Rust 插件门禁按钮、消息气泡、`.sd-tool-chip`、`.sd-assistant-proposal-chip`、`.sd-locked-confirm-card` 及嵌套 `.sd-glass-pill`）零嵌套 `backdrop-filter`。
 14. **[4-4-4 黄金 Bento 构图与反锯齿对齐]** 默认 12×8 布局总占位严格 `<= 36` 格（`<= 38%` 覆盖率），左轨 `w-project-pods (0,0,4×3)` + `w-context-brief (0,3,4×2)` 齐平 `col 0..3`，右轨 `w-dev-ports (8,0,4×2)` + 双联方砖 `w-inbox-dock (8,2,2×2)` & `w-quick-note (10,2,2×2)` 齐平 `col 8..11`，彻底无 `col 8→9→10` 锯齿错位、无 1 格孤缝，中央焦点区 `col 4..7 × row 2..5` 保持 100% 净空。
 15. **[五大组件与通用积木反单调富质感达标]** 在 `1440×900` 最小基准屏下核验：① `project_pods` 具备顶栏状态胶囊、首条 Spotlight 英雄卡（`30×30` 渐变蓝徽标 + `14px` 粗体 + 热度微条）与次级行且底部无大块空洞；② `dev_ports` 具备在线计数呼吸胶囊（柔和 `3200ms` 周期、峰值透明度 `0.35`）、大号等宽 `:5173`、柔和行卡、8 档框架差异化彩色微标签及复制地址 `1000ms` 翡翠绿对勾微确认；③ `context_brief` 具备来源微光胶囊、左侧 `2.5px` 渐变流光竖条（AI 聚焦更新时触发单次星云微光扫过，`reducedMotion: true` 禁用）、摘要下方紧凑上下文元信息行（`SF Mono tabular-nums` 更新时间与主线数微标）衔接底部常驻 2 列 Bento 主线芯片，消除 `4×2` 中段断层；④ `inbox_dock` 具备数量微标、`26×26` 分类彩色渐变徽标与两行信息，在 `2×2` 窄宽下零裁切、悬浮顺畅显示操作浮囊，且复制路径具备 `1000ms` 翡翠绿对勾微确认；⑤ `quick_note` 采用全出血去套框设计（豁免外层 `14px` 宿主内边距 `p-0`），`32px` 高暖金渐变顶带（`.sd-note-header-band`，水平内边距 `14px`，编辑模式下左侧适当留白避让左上角 `24px` 锁圆标）与暖色内衬正文区直接贴合外层 `22px` 圆角边缘，外层 `.sd-glass-card::before` 置 `z-index: 2` 确保 1px 镜面高光边不被全出血顶带遮盖，一键复制微钮触发 `1000ms` 翡翠绿对勾确认；⑥ `blocks` 具备 AI 靛蓝微染、图标标题、`metric` 柔光瓷砖、`progress` 流光进度条与 `horizontal` 等宽 Bento 网格。
 16. **[五维 100 分美学评审门禁]** 确定性评分器（`LayoutAestheticEvaluator`）与多模态 `Vision Critic` 严格按 `25 / 20 / 20 / 20 / 15` 权重计算总分；默认 4-4-4 布局得分 `>= 90`；任何 `< 82` 分或命中 P0 缺陷的候选方案必须自动进入精修循环（最多 2 轮）且绝不侵犯已锁定锚点。
 17. **[HUD / 编辑态分阶段审校反馈]** 触发生成或点击「AI 美化布局」后，顶层状态胶囊清晰依次展示「构思版式 → 离屏渲染可视化审校 → （如触发）评分与自动精修 → 验证通过评分提示」四阶段节点、确定性进度条与 `SF Mono tabular-nums` 评分微胶囊，终态停留 `2400ms` 后平滑淡出。
-18. **[悬浮对话助手面板磨砂遮蔽、原生热区与空间视野]** `.sd-assistant-thread` 严格锚定于 `SmartPromptBar` 正上方 `10px` 居中，同宽 `max-width: 680px`、`max-height: min(44vh, 360px)` 且内部独立纵向滚动，桌面视口上方始终保留 ≥ 56% 净空视野让用户实时观察组件重排；启用 Web Frosted Occlusion Shield（Light `rgba(246,247,251,0.78)` / Dark `rgba(28,30,38,0.78)`，`backdrop-filter: blur(28px) saturate(185%)`，外圆角 `22px`，`text-shadow: none`），DOM 节点准确挂载 `data-hit-region="true"`、`data-hit-id="sd-assistant-thread"`、`data-corner-radius="22"`、`data-glass-style="regular"`；全面板内部所有气泡、`.sd-tool-chip`、`.sd-assistant-proposal-chip`、`.sd-locked-confirm-card` 与按钮计算样式均满足 `backdrop-filter: none` 与 `box-shadow: none`。
-19. **[对话消息层次、4 态工具步骤轨迹轻量化、一键创意提案胶囊、壁纸工具图标、撤销与锁定二次确认卡]** 紧凑顶栏含 `SparklesIcon 13px` + `AI 桌面助手`（`12px semibold`）+ 可选焦点微标及右侧 `24px` 高「新对话」「收起」胶囊；用户气泡右对齐（`max-width: 82%`，圆角 `12px`，强调色低透底 Light `0.12` / Dark `0.20`），助手气泡左对齐（`max-width: 92%`，圆角 `12px`，中性柔透底 Light `0.045` / Dark `0.06`，正文 `13px / 19px`）；`.sd-tool-chip` 高 `20px`、`11px SF Pro + SF Mono` 准确区分 `running`（脉冲强调点）、`completed`（翡翠绿）、`skipped_locked`（琥珀锁标）、`failed`（珊瑚红）4 态并完整保留 `data-tool-status` 属性与全壁纸对比度 ≥ 4.5:1，同时保留 `main` 的壁纸生成替换工具图标（`ToolStepGlyph` 渲染 `10×10px` `ImageFileIcon`）；其中 `running` 态实时展开、完成后 `>= 2` 条 `completed` 步骤默认收束为 `20px` 高可展开/收起轻胶囊（如 `✓ 已完成 N 步 ▾`，展开后完整展示含壁纸图标在内的步骤明细），`skipped_locked` 与 `failed` 警示胶囊始终直接外显；**助手气泡内一键创意提案胶囊容器 `.sd-assistant-proposals`（`flex-wrap: wrap; gap: 6px; margin-top: 8px;`）最多呈现 `3` 枚 `.sd-assistant-proposal-chip`（全圆角 `9999px`、高 `24px`、`padding: 0 10px`、`11.5px font-medium`、前置 `11×11px` sparkles 或 `+` 图标、强调色微透底 + `0.5px` 强调色描边、Hover 轻提亮），且一律强制 `backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;`，支持 `reducedTransparency` 实面降级（Light `#DCEBFA`/`#003B82`、Dark `#1E324D`/`#D4EAFF`，对比度 ≥ 8.8:1）与 `reducedMotion` 零位移零缩放退化**；消息底栏 `.sd-assistant-msg-footer` 采用左右分布（`justify-content: space-between`），左放 `24px` 高「↩ 撤销此次调整」胶囊、右放美学评分徽章；存在 `pendingConfirmation` 时展示圆角 `10px` 暖琥珀 `.sd-locked-confirm-card`（Light `rgba(255,159,10,0.10)` / Dark `rgba(255,159,10,0.14)`，描边 `0.5px solid rgba(255,159,10,0.34)`），内含锁图标、涉锁组件名列表与对比度 ≥ 4.5:1 的「确认一并处理」「保持锁定」双胶囊按钮。
-20. **[创造导向 SmartPromptBar、上下文感知动态建议芯片、`Esc` 分层退出与对话无障碍降级]** `SmartPromptBar` 默认态展示以创造为核心导向的占位文案 **`告诉我你的需求：定制实用小组件、搭一套工作台，或调整桌面布局…`**，上方展示由桌面实时信号、工具链与现有组件空缺动态推导的恰好 **4 枚 `.sd-prompt-suggestion-chip`**（保持紧凑单行/换行胶囊尺寸 `height: 24px; padding: 3px 10px; border-radius: 9999px; 11.5px font-medium; max-width: 180px` 单行省略，与既有顶层胶囊磨砂遮蔽光学规范 `blur(28px) saturate(185%)`、`alpha = 0.76`、`text-shadow: none` 100% 一致），右键微调保留 `🎯 <组件名>` 锚定胶囊；`Esc` 严格按「菜单 → 抽屉 → 收起对话面板 → 取消微调锚定 → 退出编辑态 → 退出 HUD」分层退出，绝不误清空会话；`reducedTransparency: true` 下对话面板切为 Light `#FAFAFC` / Dark `#242428` 实面且气泡、一键创意提案胶囊、确认卡与工具胶囊实面对比度全员 **≥ 6:1**、零 `backdrop-filter`；`reducedMotion: true` 下取消面板展开弹簧缩放、气泡与提案胶囊位移/按压缩放及 `running` 工具胶囊脉冲，仅保留 `120ms linear` 纯透明度淡入淡出。
+18. **[悬浮对话助手面板磨砂遮蔽、原生热区与空间视野]** `.sd-assistant-thread` 严格锚定于 `SmartPromptBar` 正上方 `10px` 居中，同宽 `max-width: 680px`、`max-height: min(44vh, 360px)` 且内部独立纵向滚动，桌面视口上方始终保留 ≥ 56% 净空视野让用户实时观察组件重排；启用 Web Frosted Occlusion Shield（Light `rgba(252,252,253,0.78)` / Dark `rgba(27,29,34,0.78)`，`backdrop-filter: blur(28px) saturate(185%)`，外圆角 `22px`，`text-shadow: none`），DOM 节点准确挂载 `data-hit-region="true"`、`data-hit-id="sd-assistant-thread"`、`data-corner-radius="22"`、`data-glass-style="regular"`；全面板内部所有气泡、`.sd-tool-chip`、`.sd-assistant-proposal-chip`、`.sd-locked-confirm-card` 与按钮计算样式均满足 `backdrop-filter: none` 与 `box-shadow: none`。
+19. **[对话消息层次、4 态工具步骤轨迹轻量化、一键创意提案胶囊、壁纸工具图标、撤销与锁定二次确认卡]** 紧凑顶栏含 `SparklesIcon 13px` + `AI 桌面助手`（`12px semibold`）+ 可选焦点微标及右侧 `24px` 高「新对话」「收起」胶囊；用户气泡右对齐（`max-width: 82%`，圆角 `12px`，强调色低透底 Light `0.12` / Dark `0.20`），助手气泡左对齐（`max-width: 92%`，圆角 `12px`，中性柔透底 Light `0.045` / Dark `0.06`，正文 `13px / 19px`）；`.sd-tool-chip` 高 `20px`、`11px SF Pro + SF Mono` 准确区分 `running`（脉冲强调点）、`completed`（翡翠绿）、`skipped_locked`（琥珀锁标）、`failed`（珊瑚红）4 态并完整保留 `data-tool-status` 属性与全壁纸对比度 ≥ 4.5:1，同时保留 `main` 的壁纸生成替换工具图标（`ToolStepGlyph` 渲染 `10×10px` `ImageFileIcon`）；其中 `running` 态实时展开、完成后 `>= 2` 条 `completed` 步骤默认收束为 `20px` 高可展开/收起轻胶囊（如 `✓ 已完成 N 步 ▾`，展开后完整展示含壁纸图标在内的步骤明细），`skipped_locked` 与 `failed` 警示胶囊始终直接外显；**助手气泡内一键创意提案胶囊容器 `.sd-assistant-proposals`（`flex-wrap: wrap; gap: 6px; margin-top: 8px;`）最多呈现 `3` 枚 `.sd-assistant-proposal-chip`（全圆角 `9999px`、高 `24px`、`padding: 0 10px`、`11.5px font-medium`、前置 `11×11px` sparkles 或 `+` 图标、强调色微透底 + `0.5px` 强调色描边、Hover 轻提亮），且一律强制 `backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;`，支持 `reducedTransparency` 实面降级（Light `#E2EFFF`/`#004EA9`、Dark `#1C426D`/`#B4DAFF`，对比度 ≥ 6.8:1）与 `reducedMotion` 零位移零缩放退化**；消息底栏 `.sd-assistant-msg-footer` 采用左右分布（`justify-content: space-between`），左放 `24px` 高「↩ 撤销此次调整」胶囊、右放美学评分徽章；存在 `pendingConfirmation` 时展示圆角 `10px` 暖琥珀 `.sd-locked-confirm-card`（Light `rgba(255,159,10,0.10)` / Dark `rgba(255,159,10,0.14)`，描边 `0.5px solid rgba(255,159,10,0.34)`），内含锁图标、涉锁组件名列表与对比度 ≥ 4.5:1 的「确认一并处理」「保持锁定」双胶囊按钮。
+20. **[创造导向 SmartPromptBar、上下文感知动态建议芯片、`Esc` 分层退出与对话无障碍降级]** `SmartPromptBar` 默认态展示以创造为核心导向的占位文案 **`告诉我你的需求：定制实用小组件、搭一套工作台，或调整桌面布局…`**，上方展示由桌面实时信号、工具链与现有组件空缺动态推导的恰好 **4 枚 `.sd-prompt-suggestion-chip`**（保持紧凑单行/换行胶囊尺寸 `height: 24px; padding: 3px 10px; border-radius: 9999px; 11.5px font-medium; max-width: 180px` 单行省略，与既有顶层胶囊磨砂遮蔽光学规范 `blur(28px) saturate(185%)`、`alpha = 0.76`、`text-shadow: none` 100% 一致），右键微调保留 `🎯 <组件名>` 锚定胶囊；`Esc` 严格按「菜单 → 抽屉 → 收起对话面板 → 取消微调锚定 → 退出编辑态 → 退出 HUD」分层退出，绝不误清空会话；`reducedTransparency: true` 下对话面板切为 Light `#FCFCFD`（`rgb(252, 252, 253)`）/ Dark `#23262D`（`rgb(35, 38, 45)`）实面且气泡、一键创意提案胶囊、确认卡与工具胶囊实面对比度全员 **≥ 6:1**、零 `backdrop-filter`（`tests/visual/constants.ts` 同步更新）；`reducedMotion: true` 下取消面板展开弹簧缩放、气泡与提案胶囊位移/按压缩放及 `running` 工具胶囊脉冲，仅保留 `120ms linear` 纯透明度淡入淡出。
 21. **[Cursor-Reactive Specular Rim 与 `mock` 态极轻光学质感]** 悬停 `.sd-glass-card` 时通过 rAF 更新 `--sd-ptr-x / --sd-ptr-y` 并标注 `data-pointer-active="true"`，在 1px `::before` 镜面遮罩层叠加克制局部径向高光（`radial-gradient(220px circle at ...)`），`native` 与 `mock` 双模式通用且绝不破坏 `native` 桌面底层卡片零 Web 底色/模糊/阴影红线；`reducedMotion: true` 或 `reducedTransparency: true` 时全面禁用。仅在 `mock` 且 `reducedTransparency: false` 下叠加内联 SVG 微噪点（`fill-opacity <= 0.03`）及带 `tintColor` 的 Subtle 卡片外投影微色环境辉（常态 `color-mix(in srgb, var(--sd-widget-tint) 10%, transparent)`、悬停柔和加强）；`native` 态与 `reducedTransparency: true` 严格不生效。
 22. **[Spotlight 无框融合 Smart Prompt Bar 焦点可辨性与零嵌套模糊]** `.sd-prompt-input` 失焦常态透明背景、透明 `1px` 边框与零阴影，直融外层 Floating Pill；聚焦时呈现极轻强调色柔井、细腻强调色微边框（`color-mix(in srgb, var(--sd-accent) 34%, transparent)`）与柔和 `inset` 内焦点微光，外层 `.sd-prompt-bar:focus-within` 升级为精致 `1.5px` 细光环 + 柔和强调光晕；DOM 计算样式核验 `.sd-prompt-input` 始终 `backdrop-filter: none`，且聚焦/失焦的 `borderColor` 与 `boxShadow` 明显不同、清晰可辨。
 23. **[P2 活桌面错峰入场、统一复制确认与平滑进度缓动]** 仅 `data-render-surface="mock"` 模式下，桌面小组件初次入场按网格坐标应用 `min((x + y) * 24ms, 240ms)` 阶梯延迟；**`data-render-surface="native"` 真机模式与 `reducedMotion: true` 均严格禁用卡片入场错峰延迟（固定 `0ms`）**，杜绝原生 `NSGlassEffectView` 0ms 现身而文字晚 240ms 淡入的空玻璃闪帧；`dev_ports`（复制地址）、`inbox_dock`（复制路径）与 `quick_note`（复制便签）统一具备 `1000ms` 翡翠绿对勾微确认反馈；`.sd-heat-fill` 与 `.sd-block-progress-fill` 启用 `360ms cubic-bezier(0.22, 1, 0.36, 1)` 宽度缓动（`reducedMotion: true` 禁用）；`dev_ports` 端口呼吸点周期为 `3200ms`、峰值透明度 `0.35`（`reducedMotion: true` 停用呼吸）。
-24. **[P2 macOS 原生 Force Touch Haptics 与设置窗口打磨]** 原生 Bridge 处理 `widget.setLocked` 与 `widget.updatePlacement` 成功时触发 `.alignment` 触控板微震，处理 `widget.archive`、`widget.restore`、`action.invoke` 及 AI 对话/美化布局成功时触发 `.generic` / `.levelChange` 微震（零新增协议字段；`reducedMotion: true` 或无头测试环境静默跳过）；原生设置窗口侧边栏选中指示采用 SwiftUI `matchedGeometryEffect` 平滑滑动（`reducedMotion: true` 切为 `120ms linear` 淡入淡出），系统权限页 Hero 进度环 `X/Y` 与标题数字启用 `.contentTransition(.numericText())` 平滑数字过渡。
+24. **[P2 macOS 原生 Force Touch Haptics 与 `OhMyMac` 原生设置/引导窗口统一]** 原生 Bridge 处理 `widget.setLocked` 与 `widget.updatePlacement` 成功时触发 `.alignment` 触控板微震，处理 `widget.archive`、`widget.restore`、`action.invoke` 及 AI 对话/美化布局成功时触发 `.generic` / `.levelChange` 微震（零新增协议字段；`reducedMotion: true` 或无头测试环境静默跳过）；原生设置窗口严格落地 §9 `OhMyMac` 统一视觉体系——`panel`（`#FCFCFD`/`#1B1D22`）统一画布、浮空内嵌天冰折射圆角同心侧边栏（`212pt` 宽、`12pt` 圆角、`8pt` 外内缩、`Capsule()` 选中态 `glassEffectID` 变形或回退 `sidebarSelection`、`7` 分页含 `Rust 插件` + 底部实时状态直跳诊断行）、`MacToolbar` `21pt semibold` 顶栏 + `scrollEdgeEffectStyle(.soft)`、`MacGroup` `18pt` 双镜面卡片、`GlassSurfaceCard` Hero 卡、`MacButtonStyle` 蓝宝石渐变胶囊与 `GlassSegmentedBar` 滑块分段栏，系统权限页 Hero 进度环与标题数字启用 `.contentTransition(.numericText())`；首次启动引导窗口（`560×500pt`）升级为 `macSheetSurface`（`26pt` 大圆角外壳 + 玻璃气泡 Hero 徽章 + `MacGroup` `18pt` 卡片 + 胶囊步骤条 + `MacButtonStyle` 胶囊按钮）。
 
 ---
 
-## 9. 原生设置窗口与系统权限引导页面（Apple System Settings × Liquid Glass 规范）
+## 9. 原生设置窗口与首次启动引导窗口（`OhMyMac` × Apple Liquid Glass 统一规范）
 
-本节定义 SmartDesktop macOS 原生设置窗口（AppKit 窗口宿主 + SwiftUI 内容视图）的视觉、结构与交互规格，严格对标 Apple macOS 26 (Tahoe) System Settings 与 Liquid Glass 美学，并作为 `smartdesktop-native-dev` 1:1 落地及 `smartdesktop-qa` 验收的单一事实源。
+本节定义 SmartDesktop 全部 macOS 原生配置界面——**原生设置窗口（7 分页）** 与 **首次启动引导窗口（`560 × 500pt`）** 的视觉、几何、材质与交互规格，全面对齐 `OhMyMac` 统一液态玻璃视觉体系与 §0.1 `OhMyMacTheme` 自适应语义色板，作为 `smartdesktop-native-dev` 1:1 落地及 `smartdesktop-qa` 验收的单一事实源。
 
-### 9.1 窗口框架与双栏布局（macOS System Settings 经典结构）
+### 9.1 原生设置窗口框架与浮空天冰折射双栏架构（Settings Split Shell）
 
-#### 9.1.1 窗口容器与标题栏参数
+#### 9.1.1 窗口容器、统一底板与详情画布参数
 
-| 规格项 | 精确值 / AppKit 配置 | 说明 |
+| 规格项 | 精确值 / AppKit & SwiftUI 配置 | 说明 |
 | :--- | :--- | :--- |
-| **窗口尺寸与缩放** | 默认 **`780 × 600pt`**；最小 **`700 × 520pt`**；允许自由调整大小 | 记忆用户最近窗口尺寸；详情滚动区内容宽度在宽屏下建议以 `maxWidth: 660pt` 居中收束（默认右栏宽 `568pt` 满铺零多余留白） |
-| **窗口样式与标题栏** | `styleMask` 包含 `.titled`, `.closable`, `.miniaturizable`, `.resizable`, `.fullSizeContentView`；`titlebarAppearsTransparent = true`；`titleVisibility = .hidden`；`isMovableByWindowBackground = true` | 隐藏原生窗口标题文字，标题栏透明融入全高双栏内容区；支持拖拽顶部标题区与侧边栏空白区移动窗口 |
-| **双栏尺寸分割** | 左侧边栏固定 **`212pt`** + **`0.5pt`** 纵向分割线 + 右侧详情区自适应（默认 `568pt`，最小 `488pt`） | 纵向分割线色：Light `rgba(15, 23, 42, 0.09)` / Dark `rgba(255, 255, 255, 0.09)`（`reducedTransparency: true` 分别为 `0.16` / `0.18`） |
-| **交通灯安全留白** | 左侧边栏顶部留白 **`38pt`** | 精准避开窗口左上角关闭/最小化/缩放交通灯，避免品牌微头与交通灯碰撞 |
-| **右侧详情页架构** | 固定顶部页面标题栏（高 **`52pt`**）+ 下方纵向 `ScrollView`（内边距：左右 `24pt`、上 `16pt`、下 `24pt`，分组卡片间距 `16pt`） | 顶部标题栏水平内边距 `24pt`，左侧显示 `28×28pt` 当前页彩色圆角方标 + `10pt` 间距 + 纵向双行（标题 `16pt semibold` primary / 一句话副标题 `11.5pt regular` secondary）；右侧放置当前分页专属快捷操作胶囊；底部分割线 `0.5pt`（Light `rgba(15,23,42,0.08)` / Dark `rgba(255,255,255,0.08)`） |
+| **窗口尺寸与缩放** | 默认 **`780 × 600pt`**；最小 **`700 × 520pt`**；允许自由调整大小 | 记忆用户最近窗口尺寸；右侧滚动区内容在宽屏下建议以 `maxWidth: 700pt` 收束居中 |
+| **窗口样式与标题栏** | `styleMask` 包含 `.titled`, `.closable`, `.miniaturizable`, `.resizable`, `.fullSizeContentView`；`titlebarAppearsTransparent = true`；`titleVisibility = .hidden`；`isMovableByWindowBackground = true` | 隐藏原生窗口标题文字，标题栏透明融入全高双栏内容区；支持拖拽顶栏与侧边栏空白区移动窗口 |
+| **统一窗口底板 (`UnifiedAppBackdrop`)** | 整窗底层铺满 **`panel`**（Light **`#FCFCFD`** / Dark **`#1B1D22`**），`.ignoresSafeArea()` | 消除传统双栏硬分割线割裂感，让浮空内嵌天冰侧边栏自然悬停于统一 `panel` 底板之上 |
+| **双栏布局与外内缩几何** | 左侧浮空侧边栏宽 **`212pt`**，外缘施加 **`8pt` 内缩**（`.padding([.leading, .vertical], 8)`），无硬纵向分割线；右侧详情画布占满剩余宽度（水平内边距 `22–26pt`，底部留白 `20pt`） | 严格复刻 `OhMyMac` `RootSplitView` 的浮空圆角同心侧边栏呼吸感，彻底替代贴边直切旧式边栏 |
+| **交通灯安全留白** | 侧边栏内部顶部留白 **`30pt`**（含 `8pt` 外内缩合计距窗顶 **`38pt`**） | 精准避开窗口左上角关闭/最小化/缩放交通灯 |
+| **右侧详情顶栏 (`MacToolbar` 风格) 与柔和滚边** | 顶栏高 **`64–70pt`**，左侧主标题 **`21pt semibold`**（`ink`，可于次行紧跟紧凑 `12pt regular` `detail` 一句话副标题），右侧通过弹性间距放置 `GlassBubbleButton`（高 `32pt`、`Capsule()`）快捷操作按钮；下方 `ScrollView` 在 macOS 26+ 必须挂载 **`.scrollEdgeEffectStyle(.soft, for: .all)`**（macOS < 26 优雅静默回退） | 清晰主次层次 + 滚动内容自然淡入顶栏底缘，无生硬截断硬线 |
 
-#### 9.1.2 左侧侧边栏结构（`212pt`）
+#### 9.1.2 浮空内嵌天冰折射侧边栏（`212pt`，`12pt` 同心圆角，`8pt` 外内缩）
 
-1. **SmartDesktop 品牌微头**（位于 `38pt` 安全留白下方，水平内边距 `14pt`，下边距 `12pt`）：
-   - 左侧：`24×24pt` 圆角 `6pt` 品牌微型方标（渐变 `#0A84FF → #5E5CE6`，内嵌白色 `12pt` SF Symbol）；
-   - 中部：`13pt semibold` `SmartDesktop` + 紧邻次行/同排 `10.5pt SF Mono secondary` 版本号；
-   - 右侧：**`7×7pt`** 实时感知运行状态点（运行中 `#34C759` / 部分受限 `#FF9F0A` / 已暂停 `#8E8E93`，附带悬停状态提示）。
-2. **导航分组列表**（水平外边距 `10pt`，单行高 **`32pt`**，圆角 **`8pt`**，水平内边距 `8pt`，行间距 **`2pt`**）：
-   - 结构：`22×22pt` 彩色圆角方标（`SettingsIconBadge(.sidebar)`） + `9pt` 间距 + `13pt medium` 分页名 + 右侧弹性占位 + 可选数字微徽章；
-   - 分组：主分组 **5 项** + 横向 **`0.5pt`** 细分割线（上下外边距 `8pt`，左右内缩 `8pt`）+ 高级分组 **1 项**；
-   - 交互态：
-     - 常态：`background: clear`，主文本色；
-     - Hover：Light `rgba(15, 23, 42, 0.05)` / Dark `rgba(255, 255, 255, 0.07)`；
-     - 选中（Key Window 激活）：实心系统强调色 `Color.accentColor` 填充 + `#FFFFFF` 文本（方标外缘保留 `0.5pt rgba(255,255,255,0.35)` 高光边确保蓝底清晰分离）；窗口非激活态回退为中性柔灰（Light `rgba(15,23,42,0.10)` / Dark `rgba(255,255,255,0.12)`）+ 主文本色；
-     - **选中指示平滑滑动**：选中背景胶囊/圆角背板使用 SwiftUI **`matchedGeometryEffect`** 实现跨行平滑滑动切换；当开启 **`reducedMotion: true`** 时禁用几何位移动效，切换为 **`120ms linear`** 纯透明度淡入淡出。
-3. **系统权限未授权数字微徽章**（仅挂于「系统权限」导航行右侧，计数 `== 0` 时隐藏）：
-   - 几何：最小宽 `18pt` × 高 `16pt`，水平内边距 `5pt`，圆角 `9999pt`，`10.5pt SF Mono semibold tabular-nums`；
-   - 语义色：缺失必需/核心权限（如辅助功能或被拒绝权限）使用系统红（Light `#D92D20` / Dark `#FF453A`，字 `#FFFFFF`）；仅可选联动待授权使用琥珀色（Light `#D97706` 字 `#FFFFFF` / Dark `#FF9F0A` 字 `#1C1C1F`，保证对比度 ≥ 4.5:1）；选中行上统一使用反白高对比微徽章（底 `rgba(255,255,255,0.24)` + 字 `#FFFFFF`）。
+1. **侧边栏容器与天冰环境折射光层（`sidebarBackdrop`）**：
+   - **容器形状**：macOS 26+ 使用 `ConcentricRectangle(corners: .concentric(minimum: .fixed(12)), isUniform: true)`；macOS < 26 回退 `RoundedRectangle(cornerRadius: 12, style: .continuous)`；
+   - **基底与描边**：填充 **`sidebar`**（Light **`#E9F1FB`** / Dark **`#272C3A`**），外框描边 **`edge`**（`rgba(34,47,78,0.13)` L / `rgba(242,247,255,0.13)` D；macOS 26+ `1pt` 裁切描边 / 回退 `0.5pt` `strokeBorder`），悬浮微投影 `Color.black.opacity(dark ? 0.15 : 0.045), radius: 9, y: 4`；
+   - **天冰环境玻璃折射层**（`!reduceTransparency` 时叠于基底之上并 `clipShape` 裁切，`allowsHitTesting(false)`）：
+     - 径向靛蓝柔光：`Color.indigo.opacity(dark ? 0.20 : 0.12) → .clear`，`center: UnitPoint(x: 1, y: 0.69)`，`endRadius: 250`；
+     - 径向天蓝柔光：`Color.blue.opacity(dark ? 0.33 : 0.24) → .clear`，`center: .bottomLeading`，`endRadius: 310`；
+     - 柔和顶白折射圆：`460 × 460pt` 填充 `LinearGradient([.white.opacity(dark ? 0.04 : 0.36), .clear], top → center)`，置于 `(size.width + 18, size.height * 0.67 + 230)`；
+     - 青色微染镜面光环：`456 × 456pt` 描边 `Color.white.opacity(dark ? 0.035 : 0.20)`（`1pt`）+ 填充 `Color.cyan.opacity(0.035)`，置于 `(size.width - 230, size.height * 0.57 + 228)`；
+   - **`reducedTransparency == true`**：完全关闭上述天冰折射层，保留纯实底 `sidebar` + `edge` 描边，保障高对比度与零干扰。
+2. **品牌微头**（位于 `30pt` 内部顶部安全留白下方，水平内边距 `10pt`，下边距 `12pt`）：
+   - `24×24pt` 连续圆角（`6pt`）品牌玻璃徽标 + `14.5pt semibold`（`tracking(-0.35)`）`SmartDesktop` + 轻量 `10.5pt SF Mono` `detail` 版本号。
+3. **分组导航列表与 `Capsule()` 液态玻璃选中态**（整组包裹于 `MacControlGroup` / macOS 26+ `GlassEffectContainer(spacing: 3)`）：
+   - 水平内边距 `8pt`，单行最小高 **`34pt`**（水平内边距 `9pt`，图标与标题间距 `8pt`），全胶囊热区 `.contentShape(Capsule())`；
+   - **主分组 6 项** + `0.75pt` `line` 细分割线（上下外边距 `8pt`，左右内缩 `8pt`）+ **高级分组 1 项（共 7 分页）**；
+   - **视觉与选中变形规范**：
+     - **未选中常态**：图标 `15pt medium` **`detail`**（`#4C5667` / `#C0C8D6`），文字 `13pt medium` **`ink`**（`#171A21` / `#F1F4FA`），Hover 填充 **`line`**（`Capsule()`）；
+     - **激活选中态**：图标切换 **`accentBlue`**（`#005BC6` / `#80BEFF`），文字切换 **`sidebarLabel`**（`#004EA9` / `#B4DAFF`）`13pt semibold`；
+       - **macOS 26+（`!reduceTransparency`）**：`.glassEffect(.regular.interactive(!reduceMotion), in: Capsule())` + `.glassEffectID("sidebar-active", in: sidebarNamespace)` 实现跨行液态玻璃胶囊变形滑动；
+       - **macOS < 26 或 `reduceTransparency == true`**：背景填充 **`sidebarSelection.opacity(dark ? 0.40 : 0.75)`**（`#C3DDFF` L / `#2362A5` D）`in: Capsule()`，配合 `matchedGeometryEffect(id: "sidebar-active", in: sidebarNamespace)` 实现丝滑胶囊滑移（实测对比度 L **6.00:1** / D **7.12:1**）；
+       - **`reducedMotion == true`**：禁用弹簧滑移与玻璃变形，统一切为 `120ms linear` 纯透明度过渡；
+   - **行右侧语义徽章 / 状态圆点**：
+     - `系统权限` 未授权数 `> 0` 时渲染全胶囊数字徽章（高 `18pt`、`padding(.horizontal, 6)`、`10.5pt SF Mono semibold tabular-nums`；含缺失必需权限时 `destructiveButton` `#BE2D32` 底 + `#FFFFFF` 字，仅可选待授权时 `brewAmber` 底衬，计数 `== 0` 时隐藏）；
+     - `AI 模型` / `Rust 插件` 可选呈现 `6×6pt` 语义状态圆点（`safeEmerald` 就绪 / `brewAmber` 待配置）。
+4. **侧边栏底部实时状态直达行（Footer Live Status Row）**：
+   - 紧贴侧边栏底部（位于弹性 `Spacer(minLength: 10)` 下方，`padding(.bottom, 10)`，高度 `34pt`，水平内边距 `10pt`，Hover 填充 `line` `in: Capsule()`）；
+   - 结构：左侧 **`7×7pt`** 实时感知运行圆点（`safeEmerald` 正常 / `brewAmber` 部分受限 / `detail` 已暂停）+ 柔光外环（`dotColor.opacity(0.14)` 扩出 `3pt`）+ `10pt` 间距 + `12pt medium` `ink` 状态摘要（如 `本地感知运行中` / `部分权限受限`）+ 右侧弹性占位 + `9pt` `chevron.right`（`detail`）；
+   - 交互：**单击直接刷新健康快照并跳转至 `开发者诊断`（`Diagnostics`）分页**，提供与 `OhMyMac` 同款的「一瞥知健康、一点入诊断」操作闭环。
 
-#### 9.1.3 六大分页导航清单与色标定义
+#### 9.1.3 七大分页导航清单与色标定义
 
-| 分组 | 序号 | 分页标题 | SF Symbol | Apple 渐变色标（顶亮 → 底饱和） | 顶栏一句话副标题 | 顶栏右侧专属快捷操作 |
+| 分组 | 序号 | 分页标题 | SF Symbol | 语义主色 / 玻璃微染 | 顶栏一句话副标题 | 顶栏右侧 `GlassBubbleButton`（`32pt`） |
 | :--- | :---: | :--- | :--- | :--- | :--- | :--- |
-| **主分组** | 1 | `通用` | `gearshape.fill` | 石墨蓝灰 `#64748B → #475569` | 工作区目录、默认编辑器与全局快捷键 | —（Hero 卡内含「重新打开引导」胶囊钮） |
-| **主分组** | 2 | `本地感知` | `dot.radiowaves.left.and.right` | 翡翠绿 `#34C759 → #248A3D` | 控制本地只读信号采集与可选自动化联动 | 「立即刷新」次级胶囊（`arrow.clockwise`） |
-| **主分组** | 3 | `系统权限` | `hand.raised.fill` | Apple 隐私蓝 `#0A84FF → #0055D4`（带未授权数字红/琥珀微徽章） | 提前完成授权，避免运行中反复弹出系统确认框 | 「重新检测」次级胶囊（`arrow.clockwise`） |
-| **主分组** | 4 | `AI 模型` | `sparkles` | 星云靛紫 `#8944FF → #5E5CE6` | 配置路由策略、订阅 CLI、本地模型与云端密钥 | 「检测通道」次级胶囊（`bolt.horizontal`） |
-| **主分组** | 5 | `外观与状态` | `circle.lefthalf.filled` | 天青蓝 `#32ADE6 → #007AFF` | 实时预览 Liquid Glass 效果与系统主题壁纸状态 | 「刷新状态」图标胶囊（`arrow.clockwise`） |
+| **主分组** | 1 | `通用` | `gearshape.fill` | `accentBlue` `#005BC6 / #80BEFF` | 工作区目录、默认编辑器、启动隐私与多显示器 | 「重新打开引导」（`sparkles`） |
+| **主分组** | 2 | `本地感知` | `dot.radiowaves.left.and.right` | `safeEmerald` `#087344 / #6DE6AC` | 控制本地只读信号采集与可选自动化联动 | 「立即刷新」（`arrow.clockwise`） |
+| **主分组** | 3 | `系统权限` | `hand.raised.fill` | `accentBlue` `#005BC6 / #80BEFF`（带未授权数字胶囊徽章） | 提前完成授权，避免运行中反复弹出系统确认框 | 「重新检测」（`arrow.clockwise`） |
+| **主分组** | 4 | `AI 模型` | `sparkles` | `caskViolet` `#7541BC / #CBACFF`（带配置状态圆点） | 配置路由策略、订阅 CLI、本地模型、记忆与云端密钥 | 「检测通道」（`bolt.horizontal`） |
+| **主分组** | 5 | `Rust 插件` | `hammer.fill` | `brewAmber` `#935000 / #FFC477`（橙铜微染 `#F97316`） | 本机 Rust 工具链状态、AI 插件授权策略与已安装原生采集插件 | 「扫描插件」（`arrow.clockwise`） |
+| **主分组** | 6 | `外观与状态` | `circle.lefthalf.filled` | `storeIndigo` `#525BCA / #AEB1FF` | 实时预览 Liquid Glass 效果、AI 智能壁纸与系统主题状态 | 「刷新状态」（`arrow.clockwise`） |
 | *— 分割线 —* | — | — | — | — | — | — |
-| **高级分组** | 6 | `开发者诊断` | `waveform.path.ecg` | 暖橙 `#FF9F0A → #D97706` | 采集器在线率、Bridge 通信、LLM 调用与审校日志 | 「复制脱敏摘要」次级胶囊（`doc.on.doc`） |
+| **高级分组** | 7 | `开发者诊断` | `waveform.path.ecg` | `brewAmber` `#935000 / #FFC477` | 采集器在线率、Bridge 通信、LLM 调用与审校日志 | 「复制脱敏摘要」（`doc.on.doc`） |
 
 ---
 
-### 9.2 Apple System Settings 材质分层与核心控件原语规范
+### 9.2 `OhMyMac` 原生材质分层与核心控件原语规范
 
-#### 9.2.1 窗口材质分层与跨版本降级表（严守单层模糊红线）
+> **单层模糊与光学层次铁律**：原生设置/引导窗口内仅允许**浮空侧边栏折射层**、**`MacGroup` 卡片外层 `.ultraThinMaterial`**、**顶栏/独立 `GlassBubbleButton`** 与 **`GlassSegmentedBar` 外槽**应用系统级玻璃材质；卡片内部所有行项、状态胶囊、键帽、输入框、内嵌提示条与按钮**严禁叠加 `.glassEffect` 或二次高半径模糊**，仅使用双层镜面描边、半透明白纱与 `MacRule` 细线构筑通透层次。
 
-> **单层模糊铁律**：仅允许**侧边栏容器**与**顶部/Hero 独立悬浮胶囊按钮**使用系统级玻璃材质（`.glassEffect` / `.ultraThinMaterial`）；Grouped Inset 分组卡片及其内部所有行项、状态胶囊、徽标、输入框、预览子卡**严禁叠加 `.glassEffect` 或高半径模糊**，通过克制明暗底衬与 `0.5pt` 镜面描边塑造层次。
+#### 9.2.1 `MacGroup` 18pt 双镜面分组卡片（核心内容容器）
 
-| 界面表面 | macOS 26+（`reducedTransparency == false`） | macOS < 26 优雅回退（`reducedTransparency == false`） | `reducedTransparency == true` 降级实面 |
+| 规格项 | 正常透明态（`reducedTransparency == false`） | 降透明态（`reducedTransparency == true`） |
+| :--- | :--- | :--- |
+| **几何与内距** | `RoundedRectangle(cornerRadius: 18, style: .continuous)`；默认水平内边距 **`17pt`**（紧凑表格式列表可采用 `14–17pt`） | 同左（`18pt` 连续圆角） |
+| **表面材质填充** | 双层叠底：底层 `.ultraThinMaterial` + 顶层白色薄纱 **Light `Color.white.opacity(0.58)` / Dark `Color.white.opacity(0.035)`** | 100% 不透明 **`paper`**（Light **`#FFFFFF`** / Dark **`#25282E`**），关闭 `.ultraThinMaterial` |
+| **双层镜面描边（Double Specular Rim）** | 1. **外缘描边（`0.75pt`）**：垂直渐变 — Dark `[white@0.22 → white@0.07]` / Light `[black@0.06 → black@0.11]`；<br>2. **内缩高光边（`shape.inset(by: 0.75)`，`0.75pt`）**：垂直渐变 — Dark `[white@0.10 → clear]` / Light `[white@0.90 → white@0.18]`；<br>全层 `.allowsHitTesting(false)` | 单层高对比实描边：**`edge`**（Light `rgba(34,47,78,0.13)` / Dark `rgba(242,247,255,0.13)`），线宽 **`0.8pt`** |
+| **内部行间分割线 (`MacRule`)** | `Rectangle().fill(line).frame(height: 0.75)`（`adaptive(0x24314B, 0xE4EEFF) @ 0.105`），按行有无图标自动对齐文字起点 | 同色阶增强对比度（`edge` `0.13–0.16`），`height: 0.75` |
+
+#### 9.2.2 `GlassSurfaceCard` Hero 卡片与 `44×44pt` 微染玻璃气泡图标瓦片
+
+- **容器几何**：圆角 **`16–18pt`**（`.continuous`），内边距 **`16pt`**，用于各分页顶部 Hero 概览卡（`通用` 品牌状态卡、`系统权限` 就绪度 Hero 卡、`AI 模型` 通道健康卡、`外观与状态` 预览壳）；
+- **表面配方**（`reducedTransparency == false`）：
+  - 柔白半透明填充：Light `white@0.68`（高亮 `0.86`）/ Dark `white@0.058`（高亮 `0.095`），叠加可选语义微染层 `tint.opacity(highlighted ? 0.15 : 0.065)`；
+  - 描边：`0.75pt`（高亮 `1.0pt` 语义着色 `tint@0.40 L / 0.48 D`），柔和阴影 `black@0.05 L / 0.18 D, radius: 6, y: 2`；
+  - `reducedTransparency == true`：切换不透明 `paper` + `0.8pt` `edge` 描边、零投影；
+- **`44×44pt` 微染玻璃气泡图标瓦片**：`RoundedRectangle(cornerRadius: 12, style: .continuous)` 包裹 `20–22pt semibold` 语义色或纯白 SF Symbol，应用 `ohMyMacGlassBubble(tint: sectionTint, isSelected: false, isInteractive: false, in: RoundedRectangle(cornerRadius: 12, style: .continuous))`（Light `white@0.66` + `tint@0.07` / Dark `white@0.075` + `tint@0.10` + 顶部 `0.7pt` 白渐变镜面边 + macOS 26+ `.glassEffect`），替代沉重纯实色方块的塑料感。
+
+#### 9.2.3 `MacButtonStyle` 胶囊按钮体系与 `GlassBubbleButton`
+
+| 按钮变体 | 尺寸与字阶 | 表面、描边与投影配方 | 降透明 / 禁用 / 失活态 |
 | :--- | :--- | :--- | :--- |
-| **左侧边栏 (`212pt`)** | 原生 Liquid Glass 侧边栏（`.glassEffect(.regular)` 或系统 Tahoe 玻璃侧边材质） | `.ultraThinMaterial`（`NSVisualEffectView.Material.sidebar`, `.behindWindow`） | Light `#EFEFF2` / Dark `#202024`（100% 不透明） |
-| **右侧详情区画布** | 柔和低对比系统底衬：Light `#F5F5F7` / Dark `#1A1A1E` | 同左（确保 Grouped Inset 卡片与画布拉开清晰边界） | Light `#F2F2F5` / Dark `#18181B` |
-| **Grouped Inset 分组卡片 (`SettingsGroupCard`)** | 圆角 **`12pt`**，零重模糊：<br>· Light：底 `rgba(255,255,255,0.82)`，`0.5pt` 描边 `rgba(15,23,42,0.08)`，顶内高光 `rgba(255,255,255,0.92)`，轻影 `0 1px 2px rgba(15,23,42,0.04)`<br>· Dark：底 `rgba(255,255,255,0.055)`，`0.5pt` 描边 `rgba(255,255,255,0.10)`，顶内高光 `rgba(255,255,255,0.12)`，轻影 `0 1px 3px rgba(0,0,0,0.22)` | 同左（Light 底提至 `rgba(255,255,255,0.88)` 保证在非玻璃底板上干净锐利） | Light `#FFFFFF` + `0.5pt` 描边 `rgba(15,23,42,0.16)`<br>Dark `#242429` + `0.5pt` 描边 `rgba(255,255,255,0.16)` |
-| **顶栏 / Hero 悬浮胶囊按钮** | 次级胶囊使用 `.glassEffect(.regular.interactive(), in: .capsule)`；主操作按钮使用实心系统强调色胶囊（高 `26–28pt`，字 `#FFFFFF`） | 次级胶囊使用 `.regularMaterial` + `0.5pt` 描边；主操作按钮同左 | 次级胶囊实面（Light `#E6E6EB` / Dark `#323238` + `0.5pt` 高对比描边）；主按钮实心强调色 |
+| **`MacButtonStyle(.primary)`**<br>（主操作蓝宝石胶囊） | 高 **`34pt`**，水平内边距 **`16pt`**，`13pt semibold` `#FFFFFF`，`Capsule()` | 垂直蓝宝石渐变 `[primaryButton@0.92 → primaryButton]`（Light **`#0064D9`** / Dark **`#0066DE`**）+ **`0.75pt` `white@0.28` 内描边** + 彩色柔辉阴影 `primaryButton.opacity(active ? 0.30 : 0.14), radius: 7, y: 3` | 禁用 `opacity: 0.45`；窗口非激活 `opacity: 0.88`；降透明去渐变/去辉光，Light 可切 `#0052B4` 达 **7.27:1** |
+| **`MacButtonStyle(.destructive)`**<br>（危险操作胶囊） | 高 **`34pt`**，水平内边距 **`16pt`**，`13pt semibold` `#FFFFFF`，`Capsule()` | 同上结构，主色替换 **`destructiveButton`**（**`#BE2D32`**，配白字 **5.82:1**） | 同上 |
+| **`MacButtonStyle(.secondary)`**<br>（次级磨砂胶囊） | 高 **`32pt`**，水平内边距 **`14pt`**，`12.5pt medium` `ink`，`Capsule()` | `.ultraThinMaterial` + `paper.opacity(0.72)` 叠底 + **`0.85pt` `edge` 描边** + `black@0.05, radius: 4, y: 1.5` 轻影 | `reduceTransparency` → 100% 不透明 `paper` + `0.85pt` `edge` 描边；禁用 `opacity: 0.45` |
+| **Compact 紧凑变体**<br>（行内主 / 次级操作） | 高 **`24pt`**，水平内边距 **`10–11pt`**，`11.5pt semibold/medium`，`Capsule()` | 完整继承 `.primary`（蓝宝石渐变 + `0.75pt` 白内边，柔和收敛阴影 `radius: 4, y: 1.5`）或 `.secondary`（`paper@0.72` + `0.8pt` `edge`，卡片内零二次模糊） | 同步降透明实面，严格禁止在 `MacGroup` 行内叠加 `.ultraThinMaterial` 二次模糊 |
+| **`GlassBubbleButton`**<br>（顶栏右侧玻璃气泡按钮） | 高 **`32pt`**，文字款水平内边距 **`12pt`** / 纯图标宽 **`32pt`**，`12.5pt semibold`，`Capsule()` | 应用 `ohMyMacGlassBubble`（白纱 + 可选微染 + macOS 26+ `.glassEffect(.regular.interactive)` + `0.7–0.9pt` 顶亮白渐变边），支持 Hover 态提亮与 `isSpinning` 刷新旋转（`reducedMotion` 禁旋转） | `reduceTransparency` 切为不透明 `paper` + `edge` 描边 |
+| **`MacButtonStyle(.link)` / `.quiet`** | `28pt` 高，`12.5pt medium` | `.link` 前景 **`accentBlue`**（`#005BC6` / `#80BEFF`）；`.quiet` 前景 **`detail`** | 禁用 `opacity: 0.45` |
 
-#### 9.2.2 四大复刻级核心控件原语规格
+#### 9.2.4 `GlassSegmentedBar` 胶囊分段选择器（滑动白胶囊滑块）
 
-1. **Apple 彩色圆角方标图标徽章（`SettingsIconBadge`）**
-   - 几何比例严格遵循连续圆角 `cornerRadius = size × 0.25`（`RoundedRectangle(cornerRadius: ..., style: .continuous)`）：
+用于替代生硬系统直角分段控件，核心应用于 **AI 模型分页（本地协议 `Ollama / OpenAI 兼容` 与首选订阅 CLI 切换）** 及 **开发者诊断分页（`总览与审校` / `通信与路由` / `排版决策` 三段筛选）**：
 
-   | 变体 | 尺寸 | 连续圆角 | 内嵌白色 SF Symbol 字号 / 字重 | 使用场景 |
-   | :--- | :---: | :---: | :---: | :--- |
-   | `.sidebar` | `22 × 22pt` | `5.5pt` | `11.5pt / semibold` | 侧边栏导航项 |
-   | `.row` | `26 × 26pt` | `6.5pt` | `13.0pt / semibold` | `SettingsRow` 标准列表行（目录、采集器、权限项、API 密钥等） |
-   | `.header` | `28 × 28pt` | `7.0pt` | `14.0pt / semibold` | 详情区顶部标题栏当前分页标识 |
-   | `.hero` | `44 × 44pt` | `11.0pt` | `22.0pt / semibold` | `通用` 分页顶部 Hero 品牌应用图标 |
+- **外槽容器**：`HStack(spacing: 3)` + `.padding(3)` + `ohMyMacGlassBubble(isSelected: false, isInteractive: false, in: Capsule())`（`reducedTransparency` 时切为不透明 `field` `#EDF0F4` / `#30333A` + `0.8pt` `edge` 描边）；
+- **单选项几何**：高 **`26pt`**，水平内边距 `compact ? 9 : 11pt`，`12pt`（选中 `semibold` `ink`，未选中 `medium` `detail`），可选前置 `11pt semibold` SF Symbol（间距 `4pt`）；
+- **滑动激活胶囊滑块**：选中项渲染 `Capsule()` 填充 **Light `white@0.95` / Dark `white@0.18`**（`reducedTransparency` 切为 `paper` `#FFFFFF` / `#3B3F4A`）+ `0.65pt` 白高光边（`white@0.80` L / `white@0.24` D）+ 轻影 `black@0.08, radius: 3, y: 1`，挂载 **`.matchedGeometryEffect(id: "glass-segment-pill", in: pillNamespace)`**，切换动画采用 `.snappy(duration: 0.24, extraBounce: 0.04)`（`reducedMotion: true` 禁用弹性滑移，切为瞬时或 `120ms linear`）。
 
-   - 渲染配方：顶部微亮至底部饱和纵向 `LinearGradient(startPoint: .top, endPoint: .bottom)` + 纯白 `#FFFFFF` SF Symbol（带极轻光学压影 `shadow(color: .black.opacity(0.18), radius: 0.8, y: 0.5)`）+ 边缘 **`0.5pt` 内高光描边**（顶部 `rgba(255,255,255,0.42)` → 底部 `rgba(255,255,255,0.08)`）+ 柔和彩色微投影 `shadow(color: bottomColor.opacity(0.24), radius: 3, y: 1.5)`（`reducedTransparency == true` 时关闭外投影）。
+#### 9.2.5 行项、物理键帽与五档语义状态胶囊（`OhMyMacTheme` 色阶统一）
 
-2. **标准分组行（`SettingsRow`）与分组区块头（`SettingsSectionHeader`）**
-   - **分组区块头**：位于分组卡片上方 `6pt`、左侧内缩 `4pt`，`12pt semibold` secondary（可选右侧 `11pt` 计数或快捷动作按钮）。
-   - **行几何**：最小高度 **`46pt`**（无副标题单行项 `40pt`），内边距：水平 **`14pt`**、垂直 **`10pt`**。
-   - **三段排布**：
-     - 左侧（可选）：`SettingsIconBadge(.row)`（`26×26pt`），与中部水平间距 `12pt`；
-     - 中部：主标题 **`13pt medium`** primary（可同行紧随轻量微标签如「必需」「可选」「需自动化权限」）+ 可选副标题 **`11pt regular`** secondary（行间距 `2pt`，最多 2 行）；
-     - 右侧：垂直居中右对齐控件（`.toggleStyle(.switch)` + `.controlSize(.small)`、`StatusPillBadge`、胶囊按钮或 `Picker`），与中部最小间距 `12pt`。
-   - **0.5pt 内缩分割线**：行间使用厚度 **`0.5pt`** 分割线（Light `rgba(15,23,42,0.08)` / Dark `rgba(255,255,255,0.08)`；`reducedTransparency: true` 升至 `0.16`），左端严格对齐文字起点（有图标时 `leading = 52pt`［`14 + 26 + 12`］，无图标时 `leading = 14pt`），右端对齐 `trailing = 14pt`。
-
-3. **快捷键物理质感键帽控件（`HotKeyKeycapView`）**
-   - 将 `⌥ Space` 等快捷键拆分为独立键帽横向排列（键帽间距 **`5pt`**，无 `+` 连接符）：
-     - 几何：高度 **`24pt`**，水平内边距 **`8pt`**（单修饰符最小宽 `26pt`，`Space` 最小宽 `54pt`），圆角 **`6pt`**（`.continuous`），字号 `12pt medium`（字符使用 SF Pro / SF Mono）；
-     - Light 质感：纵向渐变 `#FFFFFF → #F2F3F5` + 外描边 `0.5pt rgba(15,23,42,0.16)` + 底部 **`1pt`** 物理键帽立体阴影 `y: 1pt, rgba(15,23,42,0.15)` + 文本 `#1D1D1F`；
-     - Dark 质感：纵向渐变 `rgba(255,255,255,0.14) → rgba(255,255,255,0.07)` + 外描边 `0.5pt rgba(255,255,255,0.20)` + 顶内高光 `0.5pt rgba(255,255,255,0.24)` + 底部 **`1pt`** 立体阴影 `y: 1pt, rgba(0,0,0,0.62)` + 文本 `rgba(255,255,255,0.94)`；
-     - `reducedTransparency == true`：去渐变，实底（Light `#F4F4F6` / Dark `#34343A`）+ `1pt` 边框（Light `#B0B3BA` / Dark `#63636A`）。
-
-4. **五档统一语义状态胶囊（`StatusPillBadge`）**
-   - 几何：高度 **`20pt`**，水平内边距 **`8pt`**，圆角 **`9999pt`**，前置 `6×6pt` 语义圆点（间距 `5pt`），`11pt medium`（数字强制 `SF Mono tabular-nums`），严禁 `backdrop-filter`：
+1. **标准分组行（`SettingsRow`）与分组标题（`MacSectionTitle`）**：
+   - 分组小节头位于 `MacGroup` 上方 `8pt`、左侧内缩 `4pt`，`14pt semibold` `ink`（`.accessibilityAddTraits(.isHeader)`），可选右侧计数或 `MacButtonStyle(.link)` 快捷操作；
+   - 行高最小 **`46pt`**（单行 `40pt`），左侧可选 `26×26pt`（圆角 `7pt`）微染图标瓦片或 Apple 渐变方标，主标题 `13pt medium` `ink`，副标题 `11.5pt regular` `detail`，右侧右对齐控件（`.toggleStyle(.switch).controlSize(.small)`、`StatusPillBadge`、Compact 胶囊钮或 `Picker`）；行间使用 **`MacRule`**（`0.75pt` `line`）。
+2. **快捷键物理质感键帽（`HotKeyKeycapView`）**：
+   - 保持 `24pt` 高、`6pt` 连续圆角、`5pt` 键帽间距；Light 纵向渐变 `#FFFFFF → #EDF0F4` + `0.75pt` `edge` 描边 + `1pt` 物理底影 + `ink` 字符；Dark 纵向渐变 `white@0.13 → white@0.06` + `0.75pt` `white@0.18` 描边 + `1pt` 深影 + `ink` 字符；`reducedTransparency` 去渐变切为实底 `field` + `1pt` 边框。
+3. **五档统一语义状态胶囊（`StatusPillBadge`）**（高 `20pt`、`padding(.horizontal, 8)`、`Capsule()`、`6×6pt` 圆点 + `11pt medium` `SF Mono tabular-nums`，零 `backdrop-filter`）：
 
    | 状态档位 | Light（底 / `0.5pt` 描边 / 圆点 / 文字） | Dark（底 / `0.5pt` 描边 / 圆点 / 文字） | `reducedTransparency: true`（Light 底·字 / Dark 底·字） |
    | :--- | :--- | :--- | :--- |
-   | **`已授权 / 在线`**（绿） | `rgba(52,199,89,0.14)` / `rgba(21,122,52,0.26)` / `#248A3D` / `#0F5C24` | `rgba(48,209,88,0.16)` / `rgba(48,209,88,0.34)` / `#32D74B` / `#7BF09A` | `#DCF4E2`·`#0A4A1D` / `#1C3424`·`#96F7AE` |
-   | **`待授权 / 警告`**（琥珀） | `rgba(255,159,10,0.15)` / `rgba(180,83,9,0.28)` / `#D97706` / `#8A4500` | `rgba(255,159,10,0.18)` / `rgba(255,179,64,0.36)` / `#FF9F0A` / `#FFD580` | `#FBEBD0`·`#7A3C00` / `#3A2D18`·`#FFE09E` |
-   | **`已拒绝 / 异常`**（红） | `rgba(255,59,48,0.13)` / `rgba(201,0,22,0.26)` / `#D92D20` / `#A60D19` | `rgba(255,69,58,0.18)` / `rgba(255,105,97,0.38)` / `#FF453A` / `#FF9B94` | `#FCE0DE`·`#990A15` / `#3D1F21`·`#FFB0AA` |
-   | **`未运行 / 中性`**（灰） | `rgba(100,116,139,0.12)` / `rgba(71,85,105,0.22)` / `#64748B` / `#334155` | `rgba(148,163,184,0.16)` / `rgba(148,163,184,0.30)` / `#94A3B8` / `#CBD5E1` | `#E6E9EE`·`#283548` / `#2C3038`·`#D8E0EA` |
-   | **`未安装 / 淡灰`**（浅灰） | `rgba(148,163,184,0.08)` / `rgba(148,163,184,0.18)` / 无点 / `#475569` | `rgba(148,163,184,0.09)` / `rgba(148,163,184,0.18)` / 无点 / `#94A3B8` | `#EEEFF2`·`#475569` / `#26272C`·`#A5B1C2` |
+   | **`已授权 / 在线`**（`safeEmerald`） | `rgba(8,115,68,0.12)` / `rgba(8,115,68,0.26)` / `#087344` / `#065C36` | `rgba(109,230,172,0.15)` / `rgba(109,230,172,0.34)` / `#6DE6AC` / `#9BF2C7` | `#DCF4E7`·`#065C36` / `#1A3429`·`#9BF2C7` |
+   | **`待授权 / 警告`**（`brewAmber`） | `rgba(147,80,0,0.12)` / `rgba(147,80,0,0.26)` / `#935000` / `#7A4200` | `rgba(255,196,119,0.16)` / `rgba(255,196,119,0.36)` / `#FFC477` / `#FFDAA3` | `#FBEED8`·`#7A4200` / `#382C1B`·`#FFDAA3` |
+   | **`已拒绝 / 异常`**（`dangerCoral`） | `rgba(189,40,41,0.11)` / `rgba(189,40,41,0.26)` / `#BD2829` / `#9E1D1E` | `rgba(255,147,139,0.16)` / `rgba(255,147,139,0.36)` / `#FF938B` / `#FFB8B3` | `#FCE2E2`·`#9E1D1E` / `#3D2123`·`#FFB8B3` |
+   | **`未运行 / 中性`**（`detail`） | `rgba(76,86,103,0.11)` / `rgba(34,47,78,0.20)` / `#4C5667` / `#384152` | `rgba(192,200,214,0.15)` / `rgba(242,247,255,0.26)` / `#C0C8D6` / `#D8E0EC` | `#E8ECF2`·`#2C3544` / `#2E323C`·`#D8E0EC` |
+   | **`未安装 / 淡灰`** | `rgba(76,86,103,0.07)` / `rgba(34,47,78,0.15)` / 无点 / `#4C5667` | `rgba(192,200,214,0.08)` / `rgba(242,247,255,0.16)` / 无点 / `#A5B0C2` | `#EFF2F6`·`#4C5667` / `#262930`·`#B0BAC9` |
 
 ---
 
-### 9.3 六大分页详细视觉与交互布局规范
+### 9.3 七大分页详细视觉与交互布局规范
+
+所有分页内容统一置于 `panel`（`#FCFCFD` / `#1B1D22`）画布之上，分组间距 `16pt`，统一消费 `MacGroup`（`18pt` 双镜面卡片）、`GlassSurfaceCard` Hero 卡片、`MacButtonStyle` 胶囊按钮、`GlassSegmentedBar` 分段栏与 `MacRule`（`0.75pt` `line`）细线：
 
 #### 9.3.1 分页 1：`通用`（General）
-
-1. **顶部 Hero 品牌状态卡**（`SettingsGroupCard`，内边距 `16pt`，叠加 `linear-gradient(135deg, rgba(10,132,255,0.07), rgba(94,92,230,0.04))` 极柔顶光）：
-   - 左侧：`44×44pt` 圆角 `11pt` 品牌渐变玻璃图标（`SettingsIconBadge(.hero)`，`#0A84FF → #5E5CE6`）；
-   - 中部：首行 `15pt semibold` `SmartDesktop` + 紧邻 `StatusPillBadge` 感知运行状态胶囊（如绿点 `感知运行中` / 琥珀点 `待完善权限`）；次行 `11.5pt secondary` 版本与摘要（如 `v0.1 · 已授权 2 个工作区`）；
-   - 右侧：「重新打开引导」次级玻璃胶囊钮（高 `28pt`，水平内边距 `12pt`，`sparkles` 图标 + `12pt medium`）。
-2. **授权工作区目录卡片**（区块头：`授权工作区目录` + 右侧「添加目录…」小胶囊钮 `plus`）：
-   - 目录行（每行 `SettingsRow`）：左侧 `26×26pt` Apple 文件夹蓝渐变方标（`folder.fill`，`#42A5FF → #0A84FF`） + 中部目录名（`13pt medium`）与 `~/` 缩短路径（`11pt SF Mono secondary`，中段省略）+ 右侧悬浮/轻显「移除」按钮（`minus.circle.fill` 或 `trash`，常态 `opacity: 0.45`，行 Hover 提亮至 `1.0` 并切换 danger 红，键盘聚焦始终完整可见）；
-   - **精致空态**：列表为空时居中呈现 `28pt` 蓝色文件夹线性图标 + `13pt medium`「尚未授权工作区目录」+ `11.5pt secondary`「授权本地代码仓库根目录以激活项目舱与 Git 感知」+ 主强调色「选择工作区目录…」胶囊钮（上下内边距 `22pt`）。
-3. **默认编辑器与 HUD 快捷键卡片**（区块头：`效率与快捷唤起`）：
-   - 行 1（默认编辑器）：`26×26pt` 靛蓝方标（`chevron.left.forwardslash.chevron.right`）+ 标题「默认编辑器」与副标题「从活跃项目舱一键打开代码目录」+ 右侧紧凑 `Picker`（宽 `156pt`）；
-   - *`0.5pt` 内缩分割线（leading `52pt`）*
-   - 行 2（HUD 全局快捷键）：`26×26pt` 石墨灰方标（`command`）+ 标题「HUD 快捷唤起」与副标题「在任意应用上方呼出智能指令栏」+ 右侧 **`HotKeyKeycapView`**（物理质感微凸键帽组如 `[⌥] [Space]`）。
-4. **启动与静默隐身控制卡片**（区块头：`启动与隐私控制`，`SettingsGroupCard`，行间 `0.5pt` 内缩分割线 `leading: 52pt`）：
-   - 行 1（登录时自动启动）：`26×26pt` 翡翠渐变方标 + 右侧 `.toggleStyle(.switch)` 开关（异常或需审批时于下方内联展示轻量状态提示行）；
-   - 行 2（一键静默隐身快捷键）：`26×26pt` 隐私方标 + 右侧 **`HotKeyKeycapView`** 键帽组合与自定义弹出配置；
-   - 行 3（屏幕镜像自动静默隐身）：`26×26pt` 方标 + 副标题「投屏或屏幕镜像时自动隐藏桌面画布保护隐私」+ 右侧 `.toggleStyle(.switch)` 开关。
-5. **多显示器布局卡片**（区块头：`多显示器布局`，`SettingsGroupCard`，行间 `0.5pt` 内缩分割线 `leading: 52pt`）：
-   - 行 1（桌面画布显示器）：`26×26pt` 蓝调显示器方标 + 右侧紧凑 `Picker` 选择画布锚定屏幕；
-   - 行 2（HUD 跟随鼠标所在屏幕）：`26×26pt` 方标 + 右侧 `.toggleStyle(.switch)` 开关。
+1. **顶部 Hero 品牌状态卡**（`GlassSurfaceCard`，圆角 `18pt`，微染 `accentBlue`）：左侧 `44×44pt` 微染玻璃气泡品牌图标瓦片 + 中部 `15pt semibold` `SmartDesktop`、`StatusPillBadge` 实时状态胶囊与 `11.5pt` `detail` 版本/工作区摘要 + 右侧 `MacButtonStyle(.secondary)`「重新打开引导」胶囊钮；
+2. **授权工作区目录（`MacGroup`）**：右上「添加目录…」`Compact Primary` 蓝宝石胶囊钮；目录行配文件夹图标、目录名、`~/` 等宽路径与悬浮显式移除按钮；空态提供居中蓝色文件夹图标 + 说明 + `MacButtonStyle(.primary)`「选择工作区目录…」主按钮；
+3. **效率与快捷唤起（`MacGroup`）**：默认编辑器 `Picker` + `MacRule` + HUD 全局快捷键 `HotKeyKeycapView`；
+4. **启动与隐私控制（`MacGroup`）**：登录时自动启动开关 + `MacRule` + 一键静默隐身 `HotKeyKeycapView` + `MacRule` + 屏幕镜像自动静默隐身开关；
+5. **多显示器布局（`MacGroup`）** & **软件更新分区（`MacGroup`）**：桌面画布显示器选择、HUD 跟随鼠标开关与版本更新检查操作（主更新操作采用 `MacButtonStyle(.primary)`，检查按钮采用 `MacButtonStyle(.secondary)`）。
 
 #### 9.3.2 分页 2：`本地感知`（Local Perception）
+1. **感知总状态 Hero 条**（`GlassSurfaceCard`，微染 `safeEmerald`）：`44×44pt` 翡翠绿玻璃气泡图标 + 「本地信号感知已开启（X / 6 项启用）」+ 右侧 `StatusPillBadge`（`N 项在线`）；
+2. **核心本地感知（`MacGroup`）**：`项目与 Git`、`本地端口`、`下载与截图`、`活跃应用` 4 项开关，行间 `MacRule`；
+3. **可选自动化联动（`MacGroup`）**：`iTerm2`、`Chrome` 2 项开关（附「需自动化权限」微标签）；当任一开启且未授权时底部嵌入 `10pt` 圆角柔蓝内衬提示条（`selection` 柔底，零模糊）+ `MacButtonStyle(.link)`「前往系统权限 ›」。
 
-1. **感知总状态条**（紧凑 `SettingsGroupCard`，内边距 `12pt 14pt`）：
-   - 左侧 `8×8pt` 翡翠绿状态点 + `13pt semibold`「本地信号感知已开启（X / 6 项启用）」与 `11pt secondary`「纯本机只读运行，自动跳过 `.env`、密钥与敏感目录」；
-   - 右侧 `StatusPillBadge` 实时显示 `N 项在线`（`SF Mono tabular-nums`）。
-2. **核心本地感知分组卡片**（区块头：`核心本地感知`，4 项开关，行间 `0.5pt` 内缩分割线 `leading: 52pt`）：
-   - `项目与 Git`（`folder.badge.gearshape`，`#0A84FF → #0066DB`）：追踪授权工作区的 Git 分支、脏改文件与活跃热度；右 `.toggleStyle(.switch)`；
-   - `本地端口`（`network`，`#34C759 → #248A3D`）：识别本机开发服务端口与常见框架进程；右 `.toggleStyle(.switch)`；
-   - `下载与截图`（`tray.and.arrow.down.fill`，`#32ADE6 → #0284C7`）：感应 `~/Downloads` 与桌面近期截图文件；右 `.toggleStyle(.switch)`；
-   - `活跃应用`（`macwindow.on.rectangle`，`#8944FF → #5E5CE6`）：识别当前前台应用与工作流上下文切换；右 `.toggleStyle(.switch)`。
-3. **可选自动化联动分组卡片**（区块头：`可选自动化联动`，2 项开关）：
-   - `iTerm2`（`terminal.fill`，`#475569 → #1E293B`）：主标题后紧随微标签 **`需自动化权限`**（高 `17pt` 琥珀/中性胶囊，零模糊），副标题「读取终端工作目录并支持项目一键切入会话」；右 `.toggleStyle(.switch)`；
-   - `Chrome`（`globe`，`#32ADE6 → #007AFF`）：主标题后紧随微标签 **`需自动化权限`**，副标题「聚合本地开发预览标签页与快捷打开端口」；右 `.toggleStyle(.switch)`；
-   - **底部直达「系统权限」页引导提示条**（任一联动开关开启且对应 AppleEvents 未授权时显示于卡片底部内边距 `10pt 14pt 12pt` 处）：圆角 `8pt` 浅蓝/琥珀内衬条（Light `rgba(10,132,255,0.07)` / Dark `rgba(10,132,255,0.12)`，零 `backdrop-filter`），左侧 `hand.raised.fill` + 「自动化联动需授予对应 AppleEvents 权限，避免运行中弹窗中断」+ 右侧可点文字链胶囊「前往系统权限 ›」（点击直跳左侧 `系统权限` 分页）。
+#### 9.3.3 分页 3：`系统权限`（System Permissions）
+> **被动静默检测铁律 & 窗口重激活自动无感刷新机制保持不变**：进入本页或点击「重新检测」严禁弹出任何系统确认框；仅用户主动点击对应授权按钮或「一键引导授权」时单步触发；订阅 `didBecomeActiveNotification` / `didBecomeKeyNotification` 经 `300ms` 防抖自动静默刷新。
 
-#### 9.3.3 分页 3：`系统权限`（System Permissions — 核心新增重点页）
-
-> **被动静默检测铁律（绝不自动轰炸弹窗）**：进入本页或执行「重新检测」时，**仅执行被动只读状态检测**，严禁自动弹出 macOS TCC / AppleEvents / 目录访问确认框；一切可能触发系统确认框的授权动作，必须由用户主动点击对应行按钮或「一键引导授权」后按序单步触发。
-> **窗口重激活自动无感刷新机制**：订阅 `NSApplication.didBecomeActiveNotification` / 设置窗口 `didBecomeKeyNotification`，当用户从 macOS「系统设置」授权完毕切回本窗口时，经 `300ms` 防抖自动执行一次静默权限重检，实时刷新 Hero 进度环、全页状态胶囊与侧边栏未授权数字徽章。
-
-页面按以下 **1 枚 Hero 卡 + 4 大分区** 自上而下排布：
-
-1. **顶部「权限就绪度 Hero 卡」**（`SettingsGroupCard`，内边距 `16pt`，叠加隐私蓝柔光 `rgba(10,132,255,0.06)`）：
-   - 左侧：**`54×54pt` 环形进度指示器**（线宽 `5pt`，圆头 `lineCap: .round`，槽底 Light `rgba(15,23,42,0.08)` / Dark `rgba(255,255,255,0.10)`，进度弧线全部就绪 `#34C759` / 常规 `#0A84FF → #5AC8FA` / 缺核心项 `#FF9F0A`，环心 `13pt SF Mono semibold tabular-nums` 显示 `X/Y` 并启用 SwiftUI **`.contentTransition(.numericText())`** 平滑数字过渡；同步可配底部 `4pt` 横向细进度条或保持单环形焦点避免重复）；
-   - 中部：标题 `15pt semibold` **`已就绪 X / Y 项`**（全满时显示「系统权限已全部就绪」；动态数字采用 `SF Mono tabular-nums` 并同步启用 **`.contentTransition(.numericText())`** 平滑数字过渡，`reducedMotion: true` 禁用滚转改瞬时更新）+ 次行 `11.5pt secondary` 简明说明「提前完成授权可避免自动感知、终端跳转与文件预览过程中频繁弹出 macOS 权限提示框」；
-   - 右侧操作按钮组（横向间距 `8pt`）：
-     - 主按钮 **`一键引导授权`**（实心系统强调色胶囊，高 `28pt`，水平内边距 `14pt`，`12pt semibold`，`#FFFFFF` 字；全部就绪时切为禁用态「已全部就绪」；点击后按「必需 → 推荐 → 已运行联动应用」顺序逐步引导下一项未授权权限，单次仅引导 1 项）；
-     - 次按钮 **`重新检测`**（高 `28pt`，玻璃/次级胶囊，`arrow.clockwise` 图标；检测中平滑旋转，`reducedMotion: true` 切换静态文案「检测中…」）。
-
-2. **分区 1：`核心自动化权限`**（`SettingsGroupCard`）：
-   - **辅助功能（Accessibility）**：`26×26pt` 隐私蓝方标（`accessibility`，`#0A84FF → #0055D4`）+ 标题旁 **`必需`** 微标签 + 副标题「支持全局快捷键、窗口双态切换与快捷自动化操作」+ 右侧 `StatusPillBadge`（`已授权` 绿 / `待授权` 琥珀）+ 未授权时「前往授权」胶囊按钮（请求辅助功能提示并直达 `Privacy_Accessibility`）；
-   - *`0.5pt` 内缩分割线（leading `52pt`）*
-   - **屏幕录制（Screen Recording）**：`26×26pt` 星云紫方标（`rectangle.dashed.badge.record`，`#8944FF → #5E5CE6`）+ 标题旁 **`可选`** 微标签 + 副标题「采样壁纸明暗与色调以优化 Liquid Glass 对比度」+ 右侧 `StatusPillBadge`（`已授权` 绿 / `未开启` 灰）+ 未授权时「打开系统设置」次级胶囊（直达 `Privacy_ScreenCapture`）。
-
-3. **分区 2：`应用自动化联动（AppleEvents）`**（`SettingsGroupCard`）：
-   - 4 行标准项（行间 `0.5pt` 内缩分割线 `leading: 52pt`）：
-     1. **iTerm2**（`terminal.fill`，`#475569 → #1E293B`）：读取终端工作目录与一键打开项目会话；
-     2. **Google Chrome**（`globe`，`#32ADE6 → #007AFF`）：同步开发预览页签与本地端口直达；
-     3. **访达（Finder）**（`folder.fill`，`#38BDF8 → #0284C7`）：一键定位工作区目录与最近下载文件；
-     4. **系统事件（System Events）**（`gearshape.2.fill`，`#64748B → #475569`）：协助获取前台应用与系统状态。
-   - **五态胶囊与智能按钮精确映射**：
-
-   | 权限状态 | 状态胶囊（配色见 §9.2.2） | 右侧智能按钮（高 `24pt`，胶囊圆角） | 用户点击后的行为 |
-   | :--- | :--- | :--- | :--- |
-   | **`已授权`** | 绿胶囊 `已授权` | 隐藏按钮（可显示轻量绿勾） | — |
-   | **`待授权`** | 琥珀胶囊 `待授权` | 强调色描边/主次按钮 **`立即授权`** | 仅在点击时向目标应用发送 AppleEvents 授权请求并刷新状态 |
-   | **`已拒绝`** | 红胶囊 `已拒绝` | 次级按钮 **`前往系统设置`** | 深链打开 macOS「隐私与安全性 → 自动化」供重新勾选 |
-   | **`未运行`** | 灰胶囊 `未运行` | 次级按钮 **`启动并授权`** | 启动目标应用并随后请求 AppleEvents 授权 |
-   | **`未安装`** | 淡灰胶囊 `未安装` | 不显示按钮（或禁用态轻量注记） | — |
-
-4. **分区 3：`文件与目录免弹窗`**（`SettingsGroupCard`）：
-   - **推荐首行：完全磁盘访问权限（Full Disk Access）**
-     - 行主体：`26×26pt` 深靛蓝方标（`internaldrive.fill`，`#5E5CE6 → #3730A3`）+ 主标题「完全磁盘访问权限」+ 高亮微标签 **`推荐 · 一次免除所有目录弹窗`**（蓝/翡翠柔底胶囊）+ 右侧 `StatusPillBadge`（`已授权` 绿 / `未开启` 琥珀）+ 未授权时 **`打开系统设置`** 胶囊钮（直达 `Privacy_AllFiles`）；
-     - **3 步微型操作指引条**（仅未授权时展示于本行下方，缩进 `leading: 52pt, trailing: 14pt, bottom: 10pt`，圆角 `8pt`，内边距 `8pt 10pt`，Light `rgba(10,132,255,0.06)` / Dark `rgba(10,132,255,0.10)`，零 `backdrop-filter`）：
-       - 编号圆标 `1` `2` `3`（`16×16pt` 实心隐私蓝圆 + 白字 `10pt semibold`）：`① 点击「打开系统设置」` → `② 在列表中启用 SmartDesktop（或点左下角 + 添加）` → `③ 切回本窗口自动刷新状态`。
-   - *`0.5pt` 内缩分割线（leading `52pt`）*
-   - **常用受保护目录分项（3 行）**：
-     - **下载**（`~/Downloads`，`arrow.down.circle.fill`，`#0A84FF → #0284C7`）
-     - **桌面**（`~/Desktop`，`menubar.dock.rectangle`，`#06B6D4 → #0284C7`）
-     - **文稿**（`~/Documents`，`doc.text.fill`，`#6366F1 → #4338CA`）
-     - **覆盖与手动触发纪律**：
-       - 当完全磁盘访问已授权：3 项自动展示绿胶囊 **`已覆盖`**（隐藏「请求访问」按钮）；
-       - 当完全磁盘访问未授权：展示各自状态胶囊（`已授权` / `待授权` / `已拒绝`），**仅用户显式点击右侧「请求访问」按钮时才触发系统目录访问确认框**（已拒绝时切为「前往系统设置」直达 `Privacy_FilesAndFolders`）；严禁在打开页面时遍历探测触发 TCC 弹窗轰炸。
-
-5. **分区 4：`隐私承诺与工作区快捷入口底栏`**（`SettingsGroupCard`，内边距 `12pt 14pt`）：
-   - 左侧：`24×24pt` 翡翠绿盾牌图标（`checkmark.shield.fill`）+ 双行文案（首行 `12pt semibold`「本机只读 · 敏感黑名单自动过滤」；次行 `11pt secondary`「仅在本地处理授权目录与系统状态，自动跳过 `.env`、私钥与凭据目录，不上传本地文件内容」）；
-   - 右侧：次级文字链胶囊按钮 **`添加工作区 ›`**（点击切换至 `通用` 分页的授权工作区目录卡片）。
+1. **顶部「权限就绪度 Hero 卡」**（`GlassSurfaceCard`，圆角 `18pt`，微染 `accentBlue`）：左侧 `54×54pt` 环形进度条（槽底 `line`，弧线 `safeEmerald` / `accentBlue` / `brewAmber`，环心 `13pt SF Mono semibold tabular-nums` `X/Y` + **`.contentTransition(.numericText())`**）+ 中部 `15pt semibold`「已就绪 X / Y 项」（同步 `.contentTransition(.numericText())`）+ 副标题 + 右侧 **`MacButtonStyle(.primary)`「一键引导授权」** 与 **`MacButtonStyle(.secondary)`「重新检测」** 胶囊按钮；
+2. **核心自动化权限（`MacGroup`）**：`辅助功能（必需）` 与 `屏幕录制（可选）`，右侧 `StatusPillBadge` + Compact 胶囊授权钮；
+3. **应用自动化联动（`MacGroup`）**：`iTerm2`、`Google Chrome`、`访达`、`系统事件` 4 行，完整支持五态胶囊（`已授权` / `待授权` / `已拒绝` / `未运行` / `未安装`）与对应智能胶囊按钮；
+4. **文件与目录免弹窗（`MacGroup`）**：首行 `完全磁盘访问权限`（未授权时展开 3 步编号指引条，圆角 `10pt`，`selection` 低透柔底，零模糊）+ `MacRule` + `下载 / 桌面 / 文稿` 3 项（FDA 就绪时自动显示「已覆盖」，否则仅用户显式点击「请求访问」触发 TCC）；
+5. **隐私承诺底栏（`MacGroup`）**：翡翠盾牌图标 + 本机只读黑名单过滤承诺 + `MacButtonStyle(.link)`「添加工作区 ›」。
 
 #### 9.3.4 分页 4：`AI 模型`（AI Models）
+1. **2×2 智能路由模式卡片**（2 列 `LazyVGrid`，间距 `10pt`）：每卡圆角 `16pt`（对齐 `GlassSurfaceCard`），选中态呈现 **`1.5pt` `accentBlue` 描边** + `selection` 柔蓝微底 + 右上角 `accentBlue` 实心对勾；
+2. **实时通道健康卡**（`GlassSurfaceCard`，微染 `caskViolet`）：当前活跃通道、模型与延迟（`SF Mono tabular-nums`）+ 右侧 `MacButtonStyle(.secondary)`「测试连接」（检测中内嵌 `ProgressView().controlSize(.small)`）；
+3. **订阅 CLI 配置（`MacGroup`）**：首选 CLI 升级采用 **`GlassSegmentedBar`**（滑动内白胶囊滑块）+ 自动探测路径状态行 + `DisclosureGroup` 折叠自定义路径区；
+4. **本地离线模型（`MacGroup`）**：协议切换（`Ollama` / `OpenAI 兼容`）升级采用 **`GlassSegmentedBar`**（滑动内白胶囊滑块）+ Endpoint/模型输入行 + 可点选流式模型胶囊标签栏（选中态 `accentBlue` 描边 + `selection` 底衬）；
+5. **AI 个人记忆卡片（`MacGroup`）** & **云端 API Keychain 安全卡片（`MacGroup`）**：`SecureField` + 模型选择 + `MacButtonStyle(.primary)`「保存」/ `MacButtonStyle(.secondary)`「清除」胶囊按钮。
 
-1. **2×2 交互式路由模式卡片**（区块头：`智能路由模式`，2 列等宽 `LazyVGrid`，列/行间距 `10pt`）：
-   - 单卡几何：圆角 `12pt`，内边距 `12pt`，统一最小高度 `78pt`；左上 `22×22pt` 彩色图标 + `13pt semibold` 模式名 + `11pt secondary` 两行内策略说明；
-   - **选中态**：外缘 **`1.5pt` 系统强调色描边** + 轻强调色微染底（Light `accent.opacity(0.08)` / Dark `accent.opacity(0.14)`）+ 右上角 **`18×18pt` 强调色实心对勾徽标**（`checkmark.circle.fill`）；未选中态采用标准 `SettingsGroupCard` 表面，Hover 时描边轻提亮。
-2. **实时通道健康状态卡**（紧凑 `SettingsGroupCard`，内边距 `12pt 14pt`）：
-   - 左侧：当前活跃路由通道状态点 + 通道名与模型（`SF Mono`）+ 最近探测延迟（`11pt SF Mono tabular-nums`）；
-   - 右侧：「测试连接」胶囊钮，检测进行中展示内嵌 **`ProgressView().controlSize(.small)`** 与禁用态防重入，完成后实时反馈绿/红健康状态胶囊与简明诊断文案。
-3. **订阅 CLI 配置卡片**（区块头：`订阅 CLI`）：
-   - 首行：首选 CLI 分段选择器（`.pickerStyle(.segmented)`）；
-   - 次行：自动探测状态胶囊（`已探测` 绿 / `未找到` 灰）+ 探测路径/版本（`11pt SF Mono secondary`）+ 「重新探测」微按钮；
-   - 末行：**`DisclosureGroup` 折叠高级区**（默认收起，标题「高级自定义路径与模型」），展开后显示等宽自定义 CLI 路径与模型覆写表单行，避免常规用户被冷门输入框干扰。
-4. **本地离线模型卡片**（区块头：`本地离线模型`）：
-   - 首行：协议分段选择器（`.pickerStyle(.segmented)`，如 `Ollama` / `OpenAI 兼容`）；
-   - 表单行：Endpoint URL 与当前模型名（`SF Mono` 文本输入 + 右侧拉取/刷新本地模型微钮）；
-   - **可点选高亮模型胶囊标签栏**：支持多行自动换行的流式胶囊组（高 `24pt`，圆角 `9999pt`，间距 `6pt`，`11.5pt SF Mono`）；已选中模型呈现强调色描边 + 柔光底衬（Light `accent.opacity(0.14)` / Dark `accent.opacity(0.22)`）+ 前置 `checkmark` 微标，点击即切换模型。
-5. **Google AI Studio Keychain 安全卡片**（区块头：`云端 API（macOS 钥匙串）`）：
-   - 首行：`26×26pt` 暖琥珀钥匙方标（`key.fill`，`#FF9F0A → #D97706`）+ 「Google AI Studio API Key」+ 副标题「加密存储于系统 Keychain，不落明文配置」+ `StatusPillBadge`（`已保存` 绿 / `未配置` 灰）；
-   - 次行：掩码 `SecureField` + 模型选择 + 「保存」/「清除」操作胶囊钮。
+#### 9.3.5 分页 5：`Rust 插件`（Rust Plugins — 新增纳入规范的 7 分页标准页）
+> 顶栏右侧常驻 `GlassBubbleButton`「扫描插件」（`arrow.clockwise`，扫描中支持旋转动画，`reducedMotion` 禁用）。
 
-#### 9.3.5 分页 5：`外观与状态`（Appearance & Status）
+1. **本机 Rust 工具链状态卡（`MacGroup`）**：
+   - 首行：`hammer.fill` 橙铜微染图标 + 标题「Rust 工具链已就绪 / 未检测到 Rust 编译器（rustc）」+ `StatusPillBadge`（`已就绪` 绿 / `未安装` 琥珀）；
+   - 已就绪态：`MacRule` + `rustc` / `cargo` 等宽版本与 `~/` 路径双行（`MacInfoRow` 技术字体对齐）；
+   - 缺失态：`MacRule` + 无侵入安装说明 + `field` 柔底圆角 `10pt` 等宽命令块 + Compact 次级胶囊「复制安装命令」（复制成功切换 `safeEmerald` 对勾「已复制命令」）；
+2. **安全与授权策略（`MacGroup`）**：
+   - 「自动批准并运行 AI 编译的 Rust 插件」+ `brewAmber`「开发者选项」微标签 + 默认关闭安全边界说明 + `.toggleStyle(.switch)`；
+3. **已安装 Rust 插件列表（`MacGroup`）**：
+   - 区块头右侧配备「扫描本地插件」与「打开插件目录」`MacButtonStyle(.link)` / Compact 次级胶囊；
+   - 插件行：插件名称 + 来源/构建方式微胶囊（`AI 编译` / `本地插件`、`rustc` / `cargo`）+ 权限胶囊行（`系统指标` / `只读文件` / `仅回环网络` / `只读诊断子进程`）+ `StatusPillBadge`（`待批准` / `运行中` / `已停用` / `编译失败` / `运行异常`）+ 右侧操作胶囊组（待批准项主按钮采用 Compact **`MacButtonStyle(.primary)`**「批准并运行」，启停采用 Compact 次级胶囊，移除采用 `dangerCoral` 语义胶囊）；
+   - 空态：居中 `hammer.fill` 微染玻璃气泡瓦片 + 说明文案。
 
-1. **实时 Apple Liquid Glass 迷你桌面壁纸预览 Hero 卡**（独立容器，圆角 **`14pt`**，高度 **`168pt`**，外缘 `0.5pt` 镜面描边，裁切 `clipShape`）：
-   - **动态微缩壁纸层**：依据实时 `ThemeState`（`appearance` / `wallpaperTone` / `wallpaperLuminance` / `accentColor`）渲染匹配明暗与色温的多段渐变微缩壁纸（Dark 深海靛、Light 柔雾天青、Vibrant 鲜明霞光渐变，并随 `wallpaperLuminance` 动态叠加亮度调节）；
-   - **顶部微缩菜单栏**（高 `14pt` 半透明横条）+ **中部 4-4-4 微缩 Liquid Glass 小组件群**（左 2 卡 + 右 2 卡，圆角 `8pt`，呈现蓝标项目舱、紫竖条简报、翡翠绿点端口与暖金顶带便签；实时联动 `accentColor` 高亮边及 `reducedTransparency` 透/实切换）；
-   - **左下角实时主题角标胶囊**（高 `22pt`，`11pt SF Mono tabular-nums`）：如 `深色 · dark · L 0.24`，零额外配置即可肉眼校验系统联动效果。
-2. **AI 智能壁纸搭配分组卡片（`AppearanceWallpaperCard`）**（`SettingsGroupCard`，位于 Hero 预览卡与实时系统联动状态卡之间，零嵌套重模糊）：
-   - 行 1（自动生图替换壁纸开关）：`26×26pt` AI 星云渐变方标（`wand.and.stars`）+ 标题与副标题「美化终检发现壁纸与桌面不搭配时自动生图替换」+ 右侧 `.toggleStyle(.switch)` 开关；
-   - 条件行 2（恢复上一张壁纸 / 状态提示）：存在可回滚的上一张壁纸记录时，以 `0.5pt` 内缩分割线衔接展示 `26×26pt` 天青方标（`arrow.uturn.backward.circle.fill`）+ 一键「恢复上一张」次级胶囊钮；无回滚记录但存在近期生图/恢复提示时展示轻量内联提示行。
-3. **实时外观与系统状态分组卡片**（区块头：`实时系统联动状态`）：
-   - 行 1（外观模式）：`浅色` / `深色`（实时跟随 macOS 系统外观）+ 图标胶囊；
-   - 行 2（壁纸色调与亮度）：语义色调标签（`深色` / `浅色` / `鲜艳`）+ **壁纸亮度可视化条**（宽 `110pt` × 高 `6pt`，圆角 `9999pt`，左黑右白渐变槽 + 当前 `wallpaperLuminance` 白色描边指示圆点）+ `SF Mono tabular-nums` 亮度值（如 `0.24`）；
-   - 行 3（系统强调色）：`14×14pt` 圆形实色色块（带 `0.5pt` 对比微描边）+ `SF Mono` Hex 色值；
-   - 行 4（窗口模式）：`StatusPillBadge` 指示当前 `桌面底层态` / `HUD 浮现态` / `编辑态`；
-   - 行 5（无障碍状态）：右侧双微胶囊并排展示 `降低透明度（开/关）` 与 `减弱动态效果（开/关）`。
+#### 9.3.6 分页 6：`外观与状态`（Appearance & Status）
+1. **实时 Apple Liquid Glass 迷你桌面壁纸预览 Hero 卡**（独立圆角 **`18pt`**，高 `168pt`，双镜面描边裁切）：动态微缩壁纸 + 4-4-4 微缩玻璃小组件群 + 左下角 `SF Mono tabular-nums` 实时主题角标；
+2. **AI 智能壁纸搭配（`MacGroup`）**：自动生图替换壁纸开关 + 条件回滚行（`MacButtonStyle(.secondary)`「恢复上一张」）；
+3. **实时系统联动状态（`MacGroup`）**：外观模式、壁纸色调与亮度可视化条（`110×6pt` 胶囊渐变槽 + 指示点 + `SF Mono` 数值）、系统强调色圆形色块 + Hex、窗口模式 `StatusPillBadge`、无障碍双状态微胶囊。
 
-#### 9.3.6 分页 6：`开发者诊断`（Developer Diagnostics）
+#### 9.3.7 分页 7：`开发者诊断`（Developer Diagnostics）
+> 顶栏右侧常驻 `GlassBubbleButton`「复制脱敏摘要」（`doc.on.doc`，复制成功提示「已复制」`1500ms`）。
 
-> 顶栏右侧常驻「复制脱敏摘要」胶囊钮（`doc.on.doc`，复制成功切翡翠绿对勾并提示「已复制」`1500ms`）。
-
-1. **顶部 4 枚 Bento KPI 指标卡**（4 列等宽 `LazyVGrid`，间距 `10pt`，每卡采用 `SettingsGroupCard` 圆角 `12pt`，内边距 `12pt`，高 `74pt`）：
-   - 卡 1：**采集器在线数**（翡翠小图标 + `22pt semibold SF Mono tabular-nums`，如 `5/6`）；
-   - 卡 2：**Bridge 通信数**（蓝色小图标 + `22pt semibold SF Mono tabular-nums`，如 `148`）；
-   - 卡 3：**LLM 调用数**（星云紫小图标 + `22pt semibold SF Mono tabular-nums`，如 `12`）；
-   - 卡 4：**最新审校得分**（暖橙/翡翠小图标 + `22pt semibold SF Mono tabular-nums` 主分 + `12pt secondary` `/100`，`>= 82` 翡翠色、`< 82` 琥珀色、无数据 `--`）。
-2. **分段筛选器**（通栏 `.pickerStyle(.segmented)`，高 `28pt`）：
-   - 固定 3 项：**`总览与审校`** / **`通信与路由`** / **`排版决策`**。
-3. **等宽清晰日志分组卡片**（`SettingsGroupCard`，最小高 `260pt`）：
-   - 每条日志行垂直内边距 `8pt`、水平 `12pt`，行间 `0.5pt` 分割线：
-     - 首行左侧：时间戳（`HH:mm:ss.SSS`，`11pt SF Mono tabular-nums secondary`）+ 分类微标签（高 `17pt` 圆角 `4pt` 等宽大写如 `CRITIC` / `BRIDGE` / `LLM` / `LAYOUT`）+ 摘要（`12pt medium primary`）；
-     - 首行右侧：耗时或得分（`11pt SF Mono tabular-nums`，如 `184 ms` / `91/100`）；
-     - 次行（可选详情）：`11pt SF Mono secondary`（支持选中复制，默认最多 2 行防撑爆）。
-   - 空态：居中 `12pt secondary`「当前分类暂无诊断记录」。
+1. **顶部 4 枚 Bento KPI 指标卡**（4 列等宽 `LazyVGrid`，间距 `10pt`，`GlassSurfaceCard` 圆角 `16pt`，高 `80–86pt` 对齐 `OhMyMacTheme.metricCardHeight`）：采集器在线数（`safeEmerald`）、Bridge 通信数（`accentBlue`）、LLM 调用数（`caskViolet`）、最新审校得分（`>= 82` `safeEmerald` / `< 82` `brewAmber`），大数字采用 `22pt semibold SF Mono tabular-nums`；
+2. **日志分类筛选栏**：升级为通栏/左对齐 **`GlassSegmentedBar`**（滑动内白胶囊滑块），固定 3 项 **`总览与审校`** / **`通信与路由`** / **`排版决策`**；
+3. **等宽诊断日志卡片（`MacGroup`）**：最小高 `260pt`，时间戳 `HH:mm:ss.SSS`（`SF Mono tabular-nums`）+ 分类等宽徽章（`CRITIC` / `BRIDGE` / `LLM` / `LAYOUT`）+ 摘要 + 耗时/得分，行间 `MacRule`。
 
 ---
 
-### 9.4 原生设置窗口暗/亮色与无障碍降级纪律
+### 9.4 首次启动引导窗口（`OnboardingWindow`，`560 × 500pt`，`macSheetSurface` 升级）
+
+将首次启动三步引导向导从基础 `.ultraThinMaterial` 全面升级为与 `OhMyMac` 弹窗表单一脉相承的 **`macSheetSurface` 液态玻璃引导壳**：
+
+| 视觉模块 | 精确几何、材质与配色规格 |
+| :--- | :--- |
+| **窗口与外壳 (`macSheetSurface`)** | 固定内容尺寸 **`560 × 500pt`**，透明融合标题栏；整体外壳采用 `RoundedRectangle(cornerRadius: 26, style: .continuous)`（`26pt` 大圆角，`presentationCornerRadius(26)`）+ 基底 **`panel`**（Light **`#FCFCFD`** / Dark **`#1B1D22`**）+ 全局正文色 **`ink`**（`#171A21` / `#F1F4FA`）+ `13pt` 基准字号，外内边距 **`24pt`** |
+| **顶部胶囊步骤指示与 Hero 徽章** | · **胶囊步骤指示条**：左侧 3 枚步骤指示单元横向排列（间距 `6pt`）——**当前步为拉长蓝宝石胶囊**（宽 `22pt` × 高 `6pt`，`accentBlue`）、已完成步为 `6×6pt` `safeEmerald` 圆点、未到达步为 `6×6pt` `line` 柔点；右侧配 `SF Mono tabular-nums` 步数胶囊（如 `1 / 3`，高 `20pt`，`padding(.horizontal, 8)`，`soft` 底 + `detail` 字）；<br>· **步骤 Hero 头部**：左侧 **`44×44pt` 微染玻璃气泡图标瓦片**（圆角 `12pt`，`ohMyMacGlassBubble`：第 1 步工作区 `folder.fill` 配 `accentBlue`、第 2 步 AI 通道 `sparkles` 配 `caskViolet`、第 3 步隐私感知 `checkmark.shield.fill` 配 `safeEmerald`）+ `12pt` 间距 + 纵向双行（`20pt semibold` `ink` 主标题 + `12.5pt regular` `detail` 一句话副标题） |
+| **步骤内容区（`MacGroup` `18pt` 卡片）** | 中部滚动内容区（macOS 26+ 启用 `.scrollEdgeEffectStyle(.soft, for: .all)`）将三步表单全部收纳于 **`MacGroup`（`18pt` 双镜面圆角卡片，行间 `MacRule` `0.75pt` `line`）**：<br>· Step 1（工作区与编辑器）：工作区目录列表 + Compact 蓝宝石「添加目录…」按钮 + 默认编辑器行；<br>· Step 2（AI 通道探测）：本机 CLI / 本地模型探测结果行 + `StatusPillBadge` + Compact 次级「重新探测」钮；<br>· Step 3（本地感知与隐私）：核心采集开关行 + 本机只读黑名单过滤承诺条 |
+| **底部操作栏（`MacButtonStyle`）** | 顶置 `MacRule` 细线（上方留白 `12pt`），左右分布：<br>· 左侧：「上一步」使用 **`MacButtonStyle(.secondary)`**（`32pt` 磨砂胶囊；第 1 步隐藏或展示「跳过」`MacButtonStyle(.quiet)`）；<br>· 右侧：「下一步」/ 末步「开始使用 SmartDesktop」使用 **`MacButtonStyle(.primary)`**（`34pt` 蓝宝石垂直渐变主胶囊 + `0.75pt` 白内边 + 彩色柔辉影） |
+| **无障碍降级** | `reducedTransparency: true` 时全部 `MacGroup` 切为不透明 `paper` + `0.8pt` `edge` 描边、图标瓦片关闭透明与阴影；`reducedMotion: true` 时步骤切换与胶囊进度条禁用弹簧位移，改为 `120ms linear` 淡入淡出 |
+
+---
+
+### 9.5 原生设置与引导窗口暗/亮色与无障碍降级纪律
 
 1. **排版与等宽数字防抖**：全窗口界面正文采用原生 SF Pro；版本号、工作区路径、权限就绪计数（`X/Y`）、响应延迟、壁纸亮度、Hex 色值、美学得分与诊断时间戳强制启用 `SF Mono` + `tabular-nums`（`.monospacedDigit()`），确保后台实时刷新时零水平跳动。
-2. **对比度硬门禁**：暗色与亮色模式下，正文、副标题、五态权限胶囊、侧边栏未授权数字徽章、物理键帽字符与诊断日志均须满足 **WCAG AA ≥ 4.5:1**（`reducedTransparency == true` 模式下核心正文与卡片边界提升至 **≥ 6:1**）；Light 模式琥珀文案严禁使用高亮度浅黄文字，固定使用 `#8A4500` 及更深色阶。
+2. **对比度硬门禁**：暗色与亮色模式下，正文（`ink`）、副标题（`detail`）、蓝宝石主按钮白字（`>= 5.31:1`）、侧边栏激活项（`sidebarLabel` on 玻璃或混合 `sidebarSelection` `>= 6.00:1`）、五态权限胶囊、物理键帽字符与诊断日志均须满足 **WCAG AA ≥ 4.5:1**（`reducedTransparency == true` 模式下核心正文与卡片边界提升至 **≥ 6:1**）。
 3. **`reducedTransparency == true` 降级行为**：
-   - 侧边栏与悬浮胶囊全面关闭 `.glassEffect` 与 `.ultraThinMaterial`，切为 100% 不透明实面（侧边栏 Light `#EFEFF2` / Dark `#202024`；详情画布 Light `#F2F2F5` / Dark `#18181B`）；
-   - 所有 `SettingsGroupCard` 切为不透明实面（Light `#FFFFFF` / Dark `#242429`），外描边与 `0.5pt` 内缩分割线不透明度统一增强至 `0.16`；
-   - `SettingsIconBadge` 关闭彩色投影，`HotKeyKeycapView` 切为无渐变实心高对比键帽与 `1pt` 边框，`外观与状态` 迷你预览同步切为不透明卡片。
+   - 侧边栏关闭天冰折射层与 `.glassEffect`，切为 100% 不透明 `sidebar`（`#E9F1FB` / `#272C3A`）+ `edge` 描边，选中胶囊切为混合 `sidebarSelection`；
+   - 所有 `MacGroup`、`GlassSurfaceCard` 与次级按钮关闭 `.ultraThinMaterial`，切为不透明 **`paper`**（Light `#FFFFFF` / Dark `#25282E`）+ `0.8pt` `edge` 描边，`GlassSegmentedBar` 外槽切为不透明 `field`（`#EDF0F4` / `#30333A`）；
+   - `HotKeyKeycapView` 切为无渐变实心高对比键帽与 `1pt` 边框，`外观与状态` 迷你预览同步切为不透明卡片。
 4. **`reducedMotion == true` 降级行为**：
-   - 关闭侧边栏切换位移动效、`DisclosureGroup` 弹簧展开过冲、状态点脉冲呼吸与权限「重新检测」图标连续旋转；
-   - 全部状态过渡统一降级为 `120ms linear` 纯透明度渐变或瞬态切换；加载中以静态文本（如「检测中…」）替代旋转动画。
-5. **键盘与 VoiceOver 无障碍**：侧边栏支持方向键 `↑ / ↓` 导航，所有纯图标操作按钮配置清晰 `.accessibilityLabel`，权限行完整朗读「权限名 + 当前状态 + 推荐操作」。
+   - 关闭侧边栏 `.glassEffectID` 变形与 `matchedGeometryEffect` 位移、`GlassSegmentedBar` 滑块弹簧滑移、`DisclosureGroup` 弹簧过冲、权限「重新检测」与「扫描插件」图标连续旋转，以及引导步骤横向位移；
+   - 全部状态过渡统一降级为 `120ms linear` 纯透明度渐变或瞬态切换；加载中以静态文本替代旋转动画。
+5. **键盘与 VoiceOver 无障碍**：侧边栏支持方向键 `↑ / ↓` 在全部 7 分页间循环导航，所有纯图标操作按钮配置清晰 `.accessibilityLabel`，权限行与插件行完整朗读「名称 + 当前状态 + 推荐操作」。
 
 ---
 
-### 9.5 原生设置窗口视觉验收核验要点（衔接第 8 节）
+### 9.6 原生设置与引导窗口视觉验收核验要点（衔接第 8 节）
 
-1. **[窗口尺寸与无标题栏融合]** 默认 `780 × 600pt`、最小 `700 × 520pt` 可缩放；隐藏原生标题文本且透明标题栏全高融入双栏内容区；左侧 `212pt` 顶部预留 `38pt` 不遮挡交通灯；空白处可顺畅拖动窗口。
-2. **[侧边栏与 6 分页色标及平滑滑动]** 左侧展示品牌微头 + 实时状态点 + 主分组 5 项 + `0.5pt` 分割线 + `开发者诊断`；6 枚 `22×22pt` Apple 彩色渐变方标与顶栏 `28×28pt` 方标严格匹配 §9.1.3 色值；「系统权限」未授权数字徽章实时反映缺失数且全部就绪后自动隐藏；侧边栏选中指示使用 SwiftUI `matchedGeometryEffect` 平滑滑动切换（`reducedMotion: true` 退化为 `120ms linear` 纯透明度淡入淡出）。
-3. **[单层材质与控件规范]** Grouped Inset 卡片（圆角 `12pt`、`0.5pt` 描边）内部零嵌套重模糊；`SettingsRow` 内缩分割线精确对齐文字起点（有 `26pt` 图标时 `52pt`）；`HotKeyKeycapView` 呈真实物理微凸键帽（圆角 `6pt`、底部 `1pt` 影）。
-4. **[系统权限页零弹窗轰炸、数字过渡与自动刷新]** 打开 `系统权限` 页绝不自动弹出任何系统确认框；具备 Hero 就绪度进度环（环心 `X/Y` 与 Hero 标题数字启用 `.contentTransition(.numericText())` 平滑数字过渡，`reducedMotion: true` 瞬时切换）+ 四大分区 + AppleEvents 五态胶囊及对应智能按钮 + 完全磁盘访问 3 步指引与目录覆盖联动；从 macOS 系统设置返回窗口时自动无感刷新全部状态。
-5. **[全六页核心视觉要素齐全]** `通用`（Hero 卡 + 蓝标工作区 + 键帽 + 启动静默隐身与多显示器策略）、`本地感知`（状态条 + 4+2 分组 + 权限直达提示）、`AI 模型`（2×2 路由卡 + 健康卡 `ProgressView` + 折叠 CLI + 模型胶囊标签栏 + Keychain 卡）、`外观与状态`（实时迷你壁纸玻璃预览 + AI 智能壁纸搭配卡 + 亮度可视化条）、`开发者诊断`（4 枚 Bento KPI + 3 分段筛选 + 等宽日志 + 复制脱敏摘要）均完整落地。
-6. **[暗/亮色与无障碍达标]** Dark / Light、`reducedTransparency` 与 `reducedMotion` 四态下全文本与五态胶囊对比度 **≥ 4.5:1**（降级实面 **≥ 6:1**），无透明叠加残留与缩放抖动。
+1. **[统一底板与浮空天冰折射侧边栏]** 窗口默认 `780 × 600pt`（最小 `700 × 520pt`），底层统一铺满 `panel`（`#FCFCFD` / `#1B1D22`）；左侧 `212pt` 浮空侧边栏施加 `8pt` 外内缩与 `12pt` 同心圆角，正常透明态呈现天冰径向靛/蓝/青柔和折射光晕，`reducedTransparency` 时净退为不透明 `sidebar`；底部常驻实时健康状态入口行，单击直跳 `开发者诊断`。
+2. **[7 分页导航与胶囊选中变形]** 侧边栏包含主分组 6 项（`通用` / `本地感知` / `系统权限` / `AI 模型` / `Rust 插件` / `外观与状态`）+ `MacRule` 分割线 + `开发者诊断`；选中项采用 `Capsule()` 形态（macOS 26+ `.glassEffect(.regular.interactive)` + `.glassEffectID`，fallback 为混合 `sidebarSelection`），图标 `accentBlue` + 文本 `sidebarLabel`；`reducedMotion` 切为 `120ms linear` 淡变。
+3. **[`MacToolbar`、`MacGroup` 18pt 双镜面与 `GlassSegmentedBar` 达标]** 右侧顶栏呈 `21pt semibold` 主标题 + 右侧 `32pt` `GlassBubbleButton` 胶囊，滚动区在 macOS 26+ 启用 `.scrollEdgeEffectStyle(.soft)`；分组卡片均采用 `18pt` 连续圆角与内外双层 `0.75pt` 镜面描边（`reducedTransparency` 切不透明 `paper`），内部零嵌套 `.ultraThinMaterial`；AI 模型协议/CLI 切换与诊断 3 分类筛选全面升级为带滑动白胶囊的 `GlassSegmentedBar`；主次按钮统一采用 `MacButtonStyle`（`34pt` 蓝宝石渐变主胶囊 / `32pt` 磨砂次级胶囊 / `24pt` 紧凑变体）。
+4. **[系统权限页与 Rust 插件页核心要素完整]** `系统权限` 页严格被动静默零弹窗轰炸，Hero 进度环 `X/Y` 与标题数字启用 `.contentTransition(.numericText())`，含四大分区、五态胶囊与重激活自动刷新；`Rust 插件` 页完整呈现本机 `rustc`/`cargo` 工具链状态或安装指引、开发者自动批准策略与插件列表/批准启停操作。
+5. **[引导窗口 `560×500pt` `macSheetSurface` 升级]** 首次启动三步向导具备 `26pt` 大圆角 `panel` 外壳、`44×44pt` 微染玻璃气泡步骤 Hero 徽章、`MacGroup` `18pt` 内容卡片、拉长胶囊步骤指示条及 `MacButtonStyle` 蓝宝石主/磨砂次级胶囊按钮。
+6. **[暗/亮色与无障碍全态达标]** Dark / Light、`reducedTransparency` 与 `reducedMotion` 四态下全文本、五态胶囊、蓝宝石主按钮与侧边栏选中项对比度均满足 **≥ 4.5:1**（降级实面 **≥ 6:1**），无透明叠加残留与缩放抖动。
