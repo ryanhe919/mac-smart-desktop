@@ -183,6 +183,7 @@ public final class SettingsViewModel {
     let launchAtLoginService: any LaunchAtLoginManaging
     let homeDirectoryPath: String
     var probedFolderStates: [SystemPermissionID: SystemPermissionState] = [:]
+    var backgroundPermissionProbeTask: Task<Void, Never>?
     var copyResetTask: Task<Void, Never>?
     var installHintCopyResetTask: Task<Void, Never>?
 

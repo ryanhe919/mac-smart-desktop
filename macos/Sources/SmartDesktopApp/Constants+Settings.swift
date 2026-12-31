@@ -18,4 +18,6 @@ public extension SettingsMetrics {
     static let sidebarHoverLightOpacity: Double = 0.05 // 亮色模式侧边栏行指针悬停背板透明度
     static let sidebarBadgeOnAccentOpacity: Double = 0.24 // 激活强调底色上未授权数字徽章背板透明度
     static let sidebarBadgeAccessibilityFormat: String = "%@，%d 项待授权" // 侧边栏权限项携带待授权计数的无障碍朗读模板
+    static let backgroundLaunchPollIntervalMs: UInt64 = 50 // 轮询等待无界面系统服务就绪的间隔毫秒数
+    static let backgroundLaunchMaxPollAttempts: Int = 12 // 轮询等待无界面系统服务就绪的最大尝试次数
 }

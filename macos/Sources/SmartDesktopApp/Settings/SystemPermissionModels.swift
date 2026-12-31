@@ -82,6 +82,11 @@ public enum SystemPermissionID: String, CaseIterable, Identifiable, Hashable, Se
         group == .automation
     }
 
+    /// 返回该权限目标是否属于允许后台静默唤醒探测的无界面系统服务。
+    public var supportsSilentBackgroundWakeup: Bool {
+        self == .automationSystemEvents
+    }
+
     /// 封装单项系统权限静态元数据，避免重复分支判断。
     private struct Meta: Sendable {
         let group: SystemPermissionGroup
