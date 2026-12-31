@@ -1,0 +1,48 @@
+// 扩展 LLMTestConstants 收口单组件中央呼吸区审校、网关截止时间钳制与代理轮次预算收口测试常量。
+import Foundation
+import SmartDesktopCore
+
+/// 扩展大模型测试常量以集中管理单组件中央审校直通、网关截止时间与代理轮次总预算守卫夹具。
+extension LLMTestConstants {
+    static let centerFocusWidgetId: String = "w-center-focus" // 位于中央呼吸区的聚焦单组件测试标识
+    static let centerOutOfBoundsWidgetId: String = "w-center-oob" // 越界聚焦单组件测试标识
+    static let centerOverlapWidgetId: String = "w-center-overlap" // 与右轨重叠的聚焦单组件测试标识
+    static let centerFocusGrid = GridRect(x: 4, y: 2, w: 4, h: 2) // 左右轨满载时中央呼吸区四乘二坐标
+    static let centerOutOfBoundsGrid = GridRect(x: 10, y: 2, w: 4, h: 2) // 触发越界硬缺陷封顶的聚焦网格坐标
+    static let centerOverlapGrid = GridRect(x: 6, y: 2, w: 4, h: 2) // 与右轨八列重叠触发硬缺陷封顶的聚焦网格坐标
+    static let centerFocusRequestId: String = "r-center-focus-pass" // 验证中央呼吸区首轮直通使用的生成请求标识
+    static let centerVisionScore92JSON: String = """
+    {"overallScore":92,"passed":true,"summary":"液态玻璃与壁纸对比度清晰且结构紧凑","defects":[]}
+    """ // 多模态视觉评审返回九十二分且零缺陷的通过响应
+    static let centerMediumDraftJSON: String = """
+    {
+      "title": "中央呼吸区焦点卡",
+      "renderMode": "sandbox",
+      "sizeHint": "M",
+      "capabilities": { "subscriptions": ["system.time"], "actions": [], "storage": false },
+      "spec": null,
+      "sandboxHtml": "<div class=\\"sd-widget-root\\"><span id=\\"cf\\" class=\\"sd-hero-value\\">92</span></div>\
+    <script>window.SmartDesktop.subscribe('system.time',function(t){document.getElementById('cf').textContent=t.isoDate;});</script>",
+      "rationale": "Medium sandbox card placed in remaining center slot."
+    }
+    """ // 落在中央四乘二槽位验证首轮视觉直通的合法 M 尺寸沙箱草稿
+
+    static let deadlineInitialSeconds: TimeInterval = 1_798_700_000.0 // 截止时间与预算测试统一初始时钟秒数
+    static let deadlineFallbackBudgetSeconds: TimeInterval = 100.0 // 网关防双 CLI 击穿测试初始总截止窗口秒数
+    static let deadlinePrimaryConsumedSeconds: TimeInterval = 90.0 // 主 CLI 失败前消耗耗时使剩余仅十秒的推进秒数
+    static let deadlineRemainingThirtySeconds: TimeInterval = 30.0 // 网关单次请求超时钳制测试目标剩余秒数
+    static let deadlineOriginalTimeoutSeconds: TimeInterval = 120.0 // 网关单次请求钳制前原始超时秒数
+    static let deadlineDraftBudgetSeconds: TimeInterval = 100.0 // 自修正重试截止守卫测试初始总预算秒数
+    static let deadlineDraftConsumedSeconds: TimeInterval = 90.0 // 首轮校验失败时消耗至剩余十秒的推进秒数
+    static let deadlinePrimaryFailureReason: String = "primary CLI timed out" // 主通道抛出不可用错误时的模拟原因文本
+    static let deadlineBudgetExceededNeedle: String = "Remaining time budget below" // 跳过备选降级时聚合错误预期包含的预算不足片段
+
+    static let refinerAdvanceTwoHundredSeconds: TimeInterval = 200.0 // 单组件首轮结束后剩余四十秒触发最小下轮收口的推进秒数
+    static let refinerOuterTurnBudgetSeconds: TimeInterval = 100.0 // 早于单组件二百四十秒硬预算的外层轮次截止窗口秒数
+    static let refinerOuterAdvanceSixtySeconds: TimeInterval = 60.0 // 外层百秒截止下首轮推进六十秒剩余四十秒的测试推进秒数
+    static let refinerMinRemainingRequestId: String = "r-refiner-min-remain" // 单组件最小下轮剩余时间收口测试请求标识
+    static let refinerOuterDeadlineTurnId: String = "turn-outer-deadline" // 外层 turnDeadlineMs 约束收口测试轮次标识
+
+    static let agentBudgetAdvanceSeconds: TimeInterval = 340.0 // Step 0 耗时三百四十秒使三百六十秒总预算仅余二十秒的推进秒数
+    static let agentBudgetTurnMessage: String = "先整理桌面再继续分析" // 触发轮次总预算收口回归测试的用户指令
+}

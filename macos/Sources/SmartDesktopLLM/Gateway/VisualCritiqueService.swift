@@ -213,7 +213,9 @@ public final class VisualCritiqueService: Sendable {
         capturedPNGData: Data?
     ) -> VisualCritiqueReport {
         let visionDefects = vision?.output.defects ?? []
-        let allDefects = domDefects + visionDefects + geometryDefects
+        let allDefects = isFocused
+            ? (domDefects + visionDefects)
+            : (domDefects + visionDefects + geometryDefects)
         let hasP0 = hasHardVisualBlocker(
             geometry: geometry,
             domDefects: domDefects,
@@ -316,7 +318,7 @@ public final class VisualCritiqueService: Sendable {
             let formatted = domIssues.map { "- [\($0.kind.rawValue)] \($0.widgetId): \($0.detail)" }
             lines.append("Measured DOM defects:\n" + formatted.joined(separator: "\n"))
         }
-        if !geometry.issues.isEmpty {
+        if focusWidgetId == nil, !geometry.issues.isEmpty {
             lines.append("Geometry notes: " + geometry.issues.joined(separator: "; "))
         }
         return lines.joined(separator: "\n")

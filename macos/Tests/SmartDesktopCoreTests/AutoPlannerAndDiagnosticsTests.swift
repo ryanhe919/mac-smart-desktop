@@ -4,7 +4,7 @@ import SmartDesktopCore
 import Testing
 
 /// 提供可推进固定时间戳的领域时钟测试桩以验证版本与落盘时序。
-private final class AutoPlanTestClock: ClockProtocol, @unchecked Sendable {
+final class AutoPlanTestClock: ClockProtocol, @unchecked Sendable {
     private let lock = NSLock()
     private var currentMs: Int64
 

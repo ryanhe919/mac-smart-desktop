@@ -67,6 +67,7 @@ extension AgentToolExecutor {
             existing: nil,
             preferredGrid: preferredGrid,
             allowMovingLocked: false,
+            turnDeadlineMs: context.turnDeadlineMs,
             onProgress: onProgress
         ) {
         case let .failure(output):
@@ -114,6 +115,7 @@ extension AgentToolExecutor {
             existing: existing,
             preferredGrid: targetGrid,
             allowMovingLocked: allowMovingLocked,
+            turnDeadlineMs: context.turnDeadlineMs,
             onProgress: onProgress
         ) {
         case let .failure(output):
@@ -150,7 +152,7 @@ extension AgentToolExecutor {
         )
     }
 
-    /// 执行初稿生成审计、三轮实图自愈与严格准入门禁检查，不达标时返回标准化拒绝结果。
+    /// 执行受预算约束的初稿生成审计、三轮实图自愈与严格准入门禁检查，不达标时返回标准化拒绝结果。
     private func generateAndReviewDesignCandidate(
         call: AgentPlannedToolCall,
         genContext: WidgetPromptContext,
@@ -158,11 +160,19 @@ extension AgentToolExecutor {
         existing: WidgetInstance?,
         preferredGrid: GridRect?,
         allowMovingLocked: Bool,
+        turnDeadlineMs: Int64?,
         onProgress: (@Sendable (String) async -> Void)?
     ) async -> DesignCandidateGateResult {
         let startedAtMs = clock.nowTimestampMs()
         let affectedIds = existing.map { [$0.id] } ?? []
-        guard let verified = await generateVerifiedDraftOrFail(context: genContext) else {
+        let draftDeadlineMs = await resolveDesignDraftDeadlineMs(
+            startedAtMs: startedAtMs,
+            turnDeadlineMs: turnDeadlineMs
+        )
+        guard let verified = await generateVerifiedDraftOrFail(
+            context: genContext,
+            deadlineMs: draftDeadlineMs
+        ) else {
             let summary = existing == nil
                 ? "生成新组件未通过结构校验或沙箱安全审计"
                 : "美化改造组件未通过结构校验或沙箱安全审计"
@@ -187,6 +197,7 @@ extension AgentToolExecutor {
             preferredGrid: preferredGrid,
             allowMovingLocked: allowMovingLocked,
             startedAtMs: startedAtMs,
+            deadlineMs: turnDeadlineMs,
             onProgress: onProgress
         )
         guard checked.accepted else {
@@ -255,14 +266,31 @@ extension AgentToolExecutor {
         }
     }
 
-    /// 调用大模型网关执行带沙箱安全审计与自修正重试的专职生成草稿管线。
-    func generateVerifiedDraftOrFail(context: WidgetPromptContext) async -> VerifiedWidgetDraft? {
+    /// 计算设计初稿在组件预留预算与可选轮次截止时间之间取较早者的网关截止时间戳。
+    private func resolveDesignDraftDeadlineMs(startedAtMs: Int64, turnDeadlineMs: Int64?) async -> Int64? {
+        let reserveSeconds = visualVerifier != nil ? LLMConstants.widgetDraftReserveForCritiqueSeconds : 0
+        let draftBudgetSeconds = max(
+            LLMConstants.minProviderFallbackRemainingSeconds,
+            LLMConstants.widgetVisualRefineBudgetSeconds - reserveSeconds
+        )
+        let widgetDraftDeadlineMs = startedAtMs
+            + Int64((draftBudgetSeconds * CoreConstants.millisecondsPerSecond).rounded())
+        let localDeadlineMs = turnDeadlineMs.map { min(widgetDraftDeadlineMs, $0) } ?? widgetDraftDeadlineMs
+        return await gateway.resolvedDeadlineMs(from: localDeadlineMs, localClock: clock)
+    }
+
+    /// 调用大模型网关执行带沙箱安全审计、可选截止时间约束与自修正重试的专职生成草稿管线。
+    func generateVerifiedDraftOrFail(
+        context: WidgetPromptContext,
+        deadlineMs: Int64? = nil
+    ) async -> VerifiedWidgetDraft? {
         do {
             return try await gateway.generateVerifiedDraft(
                 context: context,
                 promptBuilder: promptBuilder,
                 auditor: auditor,
-                auditedAtProvider: { [clock] in clock.nowTimestampMs() }
+                auditedAtProvider: { [clock] in clock.nowTimestampMs() },
+                deadlineMs: deadlineMs
             )
         } catch {
             logger.warning("Agent design delegation failed: \(error.localizedDescription, privacy: .public)")

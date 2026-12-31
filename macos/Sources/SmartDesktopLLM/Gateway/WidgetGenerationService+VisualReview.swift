@@ -76,6 +76,7 @@ extension WidgetGenerationService {
                 preferredGrid: nil,
                 allowMovingLocked: false,
                 startedAtMs: pipelineStartMs,
+                deadlineMs: nil,
                 firstRoundVerifyingMessage: LLMConstants.widgetStatusVisualVerifying,
                 assembleWidget: { [weak self, clock] verifiedDraft in
                     self?.assembleWidgetInstance(

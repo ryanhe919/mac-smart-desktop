@@ -13,7 +13,8 @@ struct AILayoutArchiveTests {
         let (tempDir, dbURL) = try makeTempSQLiteLocation()
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let service = try DesktopStateService(database: SQLiteDatabase(url: dbURL))
+        let clock = AutoPlanTestClock(initialMs: CoreTestConstants.initialClockMs)
+        let service = try DesktopStateService(database: SQLiteDatabase(url: dbURL), clock: clock)
         _ = try service.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: true)
         let lockedBefore = try #require(service.widget(id: M1SeedConstants.projectPodsId))
         let devPortsBefore = try #require(service.widget(id: M1SeedConstants.devPortsId))
@@ -44,7 +45,7 @@ struct AILayoutArchiveTests {
         #expect(archivedPorts.version == devPortsBefore.version + 1)
         #expect(archivedPorts.updatedAt == CoreTestConstants.archiveUpdatedAtMs)
 
-        let reopened = try DesktopStateService(database: SQLiteDatabase(url: dbURL))
+        let reopened = try DesktopStateService(database: SQLiteDatabase(url: dbURL), clock: clock)
         #expect(reopened.currentSnapshot().widgets.count == CoreTestConstants.archiveExpectedRetainedAfterTwoArchived)
         #expect(reopened.currentSnapshot().archivedWidgets.map(\.id).contains(M1SeedConstants.devPortsId))
         #expect(reopened.currentSnapshot().archivedWidgets.map(\.id).contains(M1SeedConstants.quickNoteId))
@@ -58,7 +59,10 @@ struct AILayoutArchiveTests {
     @Test
     @MainActor
     func applyAILayoutRetainsAtLeastOneActiveWidgetAndUnlocksArchivedLockedItem() throws {
-        let service = try DesktopStateService(database: SQLiteDatabase.inMemory())
+        let service = try DesktopStateService(
+            database: SQLiteDatabase.inMemory(),
+            clock: AutoPlanTestClock(initialMs: CoreTestConstants.initialClockMs)
+        )
         _ = try service.setLocked(widgetId: M1SeedConstants.projectPodsId, locked: true)
         let allIds = service.currentSnapshot().widgets.map(\.id)
 
@@ -84,7 +88,10 @@ struct AILayoutArchiveTests {
     @Test
     @MainActor
     func applyAILayoutRollsBackArchiveOnInvalidPlacementAndMatchesM0Store() throws {
-        let service = try DesktopStateService(database: SQLiteDatabase.inMemory())
+        let service = try DesktopStateService(
+            database: SQLiteDatabase.inMemory(),
+            clock: AutoPlanTestClock(initialMs: CoreTestConstants.initialClockMs)
+        )
         let before = service.currentSnapshot()
 
         #expect {
@@ -107,7 +114,9 @@ struct AILayoutArchiveTests {
         #expect(service.currentSnapshot().widgets == before.widgets)
         #expect(service.currentSnapshot().archivedWidgets == before.archivedWidgets)
 
-        let store = M0SnapshotStore()
+        let store = M0SnapshotStore(
+            nowProvider: { Date(timeIntervalSince1970: CoreTestConstants.initialClockSeconds) }
+        )
         let activeIds = store.currentSnapshot().widgets.map(\.id)
         let afterStore = try store.applyAILayout(
             placements: [:],

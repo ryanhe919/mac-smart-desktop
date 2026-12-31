@@ -6,6 +6,13 @@ import {
   BRIDGE_METHODS,
 } from "./constants";
 import { canvasLogger } from "./logger";
+import {
+  type NativeTimeoutConfig,
+  type RpcTimeoutPolicy,
+  type RpcTimeoutReason,
+  formatTimeoutErrorMessage,
+  resolveRpcTimeoutPolicy,
+} from "./nativeTimeout";
 import type {
   BridgeClient,
   BridgeErrorCode,
@@ -52,9 +59,13 @@ export class BridgeRpcError extends Error {
   }
 }
 
-/** 记录单个挂起中异步 RPC 请求的结果回调与超时句柄。 */
+/** 记录单个挂起中异步 RPC 请求的结果回调、心跳主题与双层超时句柄。 */
 interface PendingRpcEntry {
-  timeoutId: number;
+  method: BridgeMethodName;
+  idleTimeoutMs: number;
+  heartbeatTopic: BridgeEventTopic | null;
+  idleTimeoutId: number;
+  maxTimeoutId: number | null;
   settleSuccess: (rawResult: Record<string, unknown>) => void;
   reject: (reason: BridgeRpcError) => void;
 }
@@ -144,6 +155,47 @@ function dispatchValidatedEvent(listeners: TopicListenersMap, event: KnownBridge
   }
 }
 
+/** 清理单个挂起 RPC 请求关联的空闲与绝对上限定时器。 */
+function clearPendingTimers(entry: PendingRpcEntry): void {
+  window.clearTimeout(entry.idleTimeoutId);
+  if (entry.maxTimeoutId !== null) {
+    window.clearTimeout(entry.maxTimeoutId);
+  }
+}
+
+/** 在固定、空闲或绝对上限超时触发时清理定时器并拒绝对应挂起请求。 */
+function rejectPendingOnTimeout(
+  pending: Map<string, PendingRpcEntry>,
+  requestId: string,
+  reason: RpcTimeoutReason,
+  durationMs: number,
+): void {
+  const entry = pending.get(requestId);
+  if (entry === undefined) {
+    return;
+  }
+  clearPendingTimers(entry);
+  pending.delete(requestId);
+  const message = formatTimeoutErrorMessage(entry.method, reason, durationMs);
+  entry.reject(new BridgeRpcError("INTERNAL_ERROR", message));
+}
+
+/** 在收到匹配的进度心跳事件时重置对应挂起 RPC 的空闲超时定时器。 */
+function renewPendingTimeoutsForEvent(
+  pending: Map<string, PendingRpcEntry>,
+  topic: BridgeEventTopic,
+): void {
+  for (const [requestId, entry] of pending.entries()) {
+    if (entry.heartbeatTopic !== topic) {
+      continue;
+    }
+    window.clearTimeout(entry.idleTimeoutId);
+    entry.idleTimeoutId = window.setTimeout(() => {
+      rejectPendingOnTimeout(pending, requestId, "idle", entry.idleTimeoutMs);
+    }, entry.idleTimeoutMs);
+  }
+}
+
 /** 尝试将原生推入的封包作为 RPC 响应匹配并完成对应挂起请求。 */
 function trySettlePendingResponse(
   pending: Map<string, PendingRpcEntry>,
@@ -156,7 +208,7 @@ function trySettlePendingResponse(
   if (entry === undefined) {
     return true;
   }
-  window.clearTimeout(entry.timeoutId);
+  clearPendingTimers(entry);
   pending.delete(rawEnvelope.id);
   if (!rawEnvelope.ok) {
     entry.reject(new BridgeRpcError(rawEnvelope.error.code, rawEnvelope.error.message));
@@ -186,23 +238,41 @@ function settleValidatedResult<M extends BridgeMethodName>(
   resolve(validated);
 }
 
-/** 按 RPC 方法类型为慢速 AI 生成请求与常规高频请求分级分配超时阈值。 */
-function resolveRpcTimeoutMs(
-  method: BridgeMethodName,
-  defaultTimeoutMs: number,
-  promptTimeoutMs: number,
-): number {
-  return method === BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT ||
-    method === BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE
-    ? promptTimeoutMs
-    : defaultTimeoutMs;
+/** 注册挂起中的 RPC 请求并启动对应的空闲与绝对上限定时器。 */
+function schedulePendingRequest<M extends BridgeMethodName>(
+  pending: Map<string, PendingRpcEntry>,
+  requestId: string,
+  method: M,
+  policy: RpcTimeoutPolicy,
+  resolve: (value: BridgeMethodMap[M]["result"]) => void,
+  reject: (reason: BridgeRpcError) => void,
+): void {
+  const initialReason: RpcTimeoutReason = policy.heartbeatTopic !== null ? "idle" : "fixed";
+  const idleTimeoutId = window.setTimeout(() => {
+    rejectPendingOnTimeout(pending, requestId, initialReason, policy.idleTimeoutMs);
+  }, policy.idleTimeoutMs);
+  const maxTimeoutMs = policy.maxTimeoutMs;
+  const maxTimeoutId =
+    maxTimeoutMs !== null
+      ? window.setTimeout(() => {
+          rejectPendingOnTimeout(pending, requestId, "max", maxTimeoutMs);
+        }, maxTimeoutMs)
+      : null;
+  pending.set(requestId, {
+    method,
+    idleTimeoutMs: policy.idleTimeoutMs,
+    heartbeatTopic: policy.heartbeatTopic,
+    idleTimeoutId,
+    maxTimeoutId,
+    settleSuccess: (rawResult) => settleValidatedResult(method, rawResult, resolve, reject),
+    reject,
+  });
 }
 
-/** 创建带分级超时保护的原生 WKWebView 异步 RPC 发送函数。 */
+/** 创建带分级超时与心跳续期保护的原生 WKWebView 异步 RPC 发送函数。 */
 function createNativeRequestSender(
   pending: Map<string, PendingRpcEntry>,
-  timeoutMs: number,
-  promptTimeoutMs: number,
+  timeoutConfig: NativeTimeoutConfig,
 ): BridgeClient["request"] {
   let sequence = 0;
   return <M extends BridgeMethodName>(
@@ -223,66 +293,73 @@ function createNativeRequestSender(
       method,
       params,
     };
-    const effectiveTimeoutMs = resolveRpcTimeoutMs(method, timeoutMs, promptTimeoutMs);
+    const policy = resolveRpcTimeoutPolicy(method, timeoutConfig);
     return new Promise<BridgeMethodMap[M]["result"]>((resolve, reject) => {
-      const timeoutId = window.setTimeout(() => {
-        pending.delete(id);
-        reject(new BridgeRpcError("INTERNAL_ERROR", BRIDGE_ERROR_MESSAGES.TIMEOUT));
-      }, effectiveTimeoutMs);
-      pending.set(id, {
-        timeoutId,
-        settleSuccess: (rawResult) => settleValidatedResult(method, rawResult, resolve, reject),
-        reject,
-      });
+      schedulePendingRequest(pending, id, method, policy, resolve, reject);
       handler.postMessage(JSON.stringify(payload));
     });
   };
 }
 
-/** 创建连接真实 WKWebView 的原生 Bridge 客户端实例。 */
-export function createNativeBridge(
-  timeoutMs: number = BRIDGE_CONSTANTS.RPC_TIMEOUT_MS,
-  promptTimeoutMs: number = BRIDGE_CONSTANTS.PROMPT_RPC_TIMEOUT_MS,
-): BridgeClient {
-  const pending = new Map<string, PendingRpcEntry>();
-  const listeners = createTopicListenersMap();
-
-  const receive = (envelope: unknown): void => {
+/** 构造处理原生入站 RPC 响应与事件推送的统一封包接收函数。 */
+function createNativeEnvelopeReceiver(
+  pending: Map<string, PendingRpcEntry>,
+  listeners: TopicListenersMap,
+): (envelope: unknown) => void {
+  return (envelope: unknown): void => {
     if (trySettlePendingResponse(pending, envelope)) {
       return;
     }
     const event = parseBridgeEvent(envelope);
     if (event !== null) {
+      renewPendingTimeoutsForEvent(pending, event.topic);
       dispatchValidatedEvent(listeners, event);
       return;
     }
     canvasLogger.warn(BRIDGE_CONSTANTS.LOGGER_SCOPE_NATIVE, BRIDGE_ERROR_MESSAGES.INVALID_RESPONSE);
   };
+}
 
-  if (typeof window !== "undefined") {
-    window[BRIDGE_CONSTANTS.GLOBAL_BRIDGE_RECEIVER_KEY] = { receive };
+/** 清理全部挂起 RPC 定时器并卸载全局原生桥接接收器。 */
+function disposeNativeBridgeState(pending: Map<string, PendingRpcEntry>): void {
+  for (const entry of pending.values()) {
+    clearPendingTimers(entry);
+    entry.reject(new BridgeRpcError("INTERNAL_ERROR", BRIDGE_ERROR_MESSAGES.DISPOSED));
   }
+  pending.clear();
+  if (typeof window !== "undefined") {
+    delete window[BRIDGE_CONSTANTS.GLOBAL_BRIDGE_RECEIVER_KEY];
+  }
+}
 
-  const request = createNativeRequestSender(pending, timeoutMs, promptTimeoutMs);
-
+/** 创建连接真实 WKWebView 的原生 Bridge 客户端实例。 */
+export function createNativeBridge(
+  timeoutMs: number = BRIDGE_CONSTANTS.RPC_TIMEOUT_MS,
+  promptTimeoutMs: number = BRIDGE_CONSTANTS.PROMPT_RPC_IDLE_TIMEOUT_MS,
+  maxPromptTimeoutMs?: number,
+  pluginBuildTimeoutMs: number = BRIDGE_CONSTANTS.PLUGIN_BUILD_RPC_TIMEOUT_MS,
+): BridgeClient {
+  const pending = new Map<string, PendingRpcEntry>();
+  const listeners = createTopicListenersMap();
+  const timeoutConfig: NativeTimeoutConfig = {
+    defaultTimeoutMs: timeoutMs,
+    promptIdleTimeoutMs: promptTimeoutMs,
+    maxPromptTimeoutMs:
+      maxPromptTimeoutMs ?? Math.max(promptTimeoutMs, BRIDGE_CONSTANTS.PROMPT_RPC_MAX_TIMEOUT_MS),
+    pluginBuildTimeoutMs,
+  };
+  if (typeof window !== "undefined") {
+    window[BRIDGE_CONSTANTS.GLOBAL_BRIDGE_RECEIVER_KEY] = {
+      receive: createNativeEnvelopeReceiver(pending, listeners),
+    };
+  }
+  const request = createNativeRequestSender(pending, timeoutConfig);
   const subscribe: BridgeClient["subscribe"] = (topic, listener) => {
     listeners[topic].add(listener);
     return () => {
       listeners[topic].delete(listener);
     };
   };
-
-  const dispose = (): void => {
-    for (const entry of pending.values()) {
-      window.clearTimeout(entry.timeoutId);
-      entry.reject(new BridgeRpcError("INTERNAL_ERROR", BRIDGE_ERROR_MESSAGES.DISPOSED));
-    }
-    pending.clear();
-    if (typeof window !== "undefined") {
-      delete window[BRIDGE_CONSTANTS.GLOBAL_BRIDGE_RECEIVER_KEY];
-    }
-  };
-
   return {
     mode: "native",
     request,
@@ -293,6 +370,6 @@ export function createNativeBridge(
       request(BRIDGE_METHODS.PLUGIN_SET_ENABLED, { pluginId, enabled }),
     removePlugin: (pluginId) => request(BRIDGE_METHODS.PLUGIN_REMOVE, { pluginId }),
     scanLocalPlugins: () => request(BRIDGE_METHODS.PLUGIN_SCAN_LOCAL, {}),
-    dispose,
+    dispose: () => disposeNativeBridgeState(pending),
   };
 }

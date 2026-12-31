@@ -13,7 +13,7 @@ struct AgentDesignSelfCheckOutcome {
 
 /// 为 AgentToolExecutor 扩展创建美化后三轮多模态自愈闭环、拒收门禁与美化落盘缩放辅助方法。
 extension AgentToolExecutor {
-    /// 当注入离屏验证器时执行最多三轮带实渲染截图的审校与自愈精修，未达准入底线时标记拒收。
+    /// 当注入离屏验证器时执行最多三轮带实渲染截图的审校与自愈精修，受组件硬预算与可选轮次截止时间共同约束。
     func verifyAndSelfHealDesignedWidget(
         initialWidget: WidgetInstance,
         genContext: WidgetPromptContext,
@@ -22,6 +22,7 @@ extension AgentToolExecutor {
         preferredGrid: GridRect?,
         allowMovingLocked: Bool = false,
         startedAtMs: Int64,
+        deadlineMs: Int64? = nil,
         onProgress: (@Sendable (String) async -> Void)? = nil
     ) async -> AgentDesignSelfCheckOutcome {
         let promptText = genContext.userPrompt
@@ -35,6 +36,7 @@ extension AgentToolExecutor {
                 preferredGrid: preferredGrid,
                 allowMovingLocked: allowMovingLocked,
                 startedAtMs: startedAtMs,
+                deadlineMs: deadlineMs,
                 firstRoundVerifyingMessage: nil,
                 assembleWidget: { [clock] verifiedDraft in
                     AgentWidgetAssembler.assemble(

@@ -8,6 +8,8 @@ public extension LLMConstants {
     static let agentMaxHistoryTurns: Int = 12 // 单会话内存保留的最近对话轮次上下文上限
     static let agentMaxCheckpoints: Int = 10 // 单会话内存撤销栈保留的最近写操作检查点上限
     static let agentStepTimeoutSeconds: TimeInterval = 55.0 // 单步 Agent 结构化决策推理超时秒数
+    static let agentTurnBudgetSeconds: TimeInterval = 360.0 // 单轮对话 ReAct 编排与工具执行的累计总预算秒数
+    static let agentMinStepRemainingSeconds: TimeInterval = 25.0 // 进入下一推理步前所需的最小剩余轮次预算秒数
     static let agentMaxPromptSummaryChars: Int = 80 // 注入桌面索引的单组件提示词摘要最大字符数
     static let agentMaxDetailHTMLChars: Int = 4000 // 单组件详情返回沙箱源码的最大截断字符数
     static let agentMaxToolResultChars: Int = 3500 // 注入下一推理步的单条工具结果最大字符数
@@ -83,7 +85,9 @@ public extension LLMConstants {
     static let agentProgressConfirmQuick: String = "正在按您的确认执行已锁定组件操作…" // 显式确认快路径进度提示
     static let agentUndoReply: String = "已撤回上一轮桌面改动，恢复至操作前状态。" // 整轮撤销成功返回文案
     static let agentFallbackReplyDone: String = "已完成相关桌面处理。" // 模型未输出正文时的兜底回复文案
-    static let agentMaxStepsReply: String = "已达到单轮最大步数上限，已完成前面已执行的有效操作。" // 触发六步上限的收口回复
+    static let agentMaxStepsReply: String = "已达到单轮最大步数上限，已完成前面已执行的有效操作。" // 触发八步上限的收口回复
+    static let agentTurnBudgetExceededReply: String =
+        "本轮操作耗时已接近总预算上限，已安全保留前面已完成的有效改动。" // 触发单轮总预算上限时的安全收口回复文案
     static let agentCircuitBreakerReplyFormat: String =
         "工具 %@ 连续失败，已中止重试以避免无效循环。" // 触发两次同类失败熔断时的中文回复模板
     static let agentLockedPromptFormat: String =

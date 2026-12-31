@@ -151,6 +151,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             snapshot: snapshot,
             userMemories: memories
         )
+        let draftDeadlineMs = await resolveInitialDraftDeadlineMs(startedAtMs: pipelineStartMs)
         let verified = try await gateway.generateVerifiedDraft(
             context: context,
             promptBuilder: promptBuilder,
@@ -158,7 +159,8 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             auditedAtProvider: { [clock] in clock.nowTimestampMs() },
             onValidating: { [weak self] in
                 await self?.emitGenerating(requestId: requestId, targetId: params.targetWidgetId, onStatus: onStatus)
-            }
+            },
+            deadlineMs: draftDeadlineMs
         )
         let initialWidget = assembleWidgetInstance(
             verified: verified,
@@ -222,6 +224,17 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             message: LLMConstants.statusMessageGenerating
         )
         await emitStatus(payload, onStatus: onStatus)
+    }
+
+    /// 计算初稿生成在组件总预算内为后续视觉审校预留余量后的网关截止时间戳。
+    private func resolveInitialDraftDeadlineMs(startedAtMs: Int64) async -> Int64? {
+        let reserveSeconds = visualVerifier != nil ? LLMConstants.widgetDraftReserveForCritiqueSeconds : 0
+        let draftBudgetSeconds = max(
+            LLMConstants.minProviderFallbackRemainingSeconds,
+            LLMConstants.widgetVisualRefineBudgetSeconds - reserveSeconds
+        )
+        let localDeadlineMs = startedAtMs + Int64((draftBudgetSeconds * CoreConstants.millisecondsPerSecond).rounded())
+        return await gateway.resolvedDeadlineMs(from: localDeadlineMs, localClock: clock)
     }
 
     /// 在主线程读取当前桌面权威快照、用户偏好记忆并校验可选微调目标组件存在性。

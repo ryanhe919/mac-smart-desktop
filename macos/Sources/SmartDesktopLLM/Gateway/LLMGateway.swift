@@ -47,7 +47,7 @@ public actor LLMGateway {
         )
     }
 
-    /// 使用显式注入的四类 LLMProvider 实例与可选诊断记录器初始化网关以支持确定性测试。
+    /// 使用显式注入的四类 LLMProvider 实例、可选诊断记录器与时钟初始化网关以支持确定性测试。
     public init(
         preferences: AIProviderPreferences = .defaultPreferences,
         antigravityProvider: any LLMProvider,
@@ -55,14 +55,15 @@ public actor LLMGateway {
         localProvider: any LLMProvider,
         geminiProvider: any LLMProvider,
         maxSelfCorrectionRetries: Int = LLMConstants.maxSandboxAuditRetryCount,
-        diagnosticsRecorder: DiagnosticsRecorder? = nil
+        diagnosticsRecorder: DiagnosticsRecorder? = nil,
+        clock: any ClockProtocol = SystemClock()
     ) {
         self.preferences = preferences
         credentialStore = KeychainCredentialStore()
         processRunner = LocalProcessRunner()
         httpTransport = URLSessionHTTPTransport()
         binaryLocator = CLIBinaryLocator()
-        clock = SystemClock()
+        self.clock = clock
         self.diagnosticsRecorder = diagnosticsRecorder
         self.maxSelfCorrectionRetries = max(0, maxSelfCorrectionRetries)
         usesCustomProviders = true
@@ -121,19 +122,24 @@ public actor LLMGateway {
         }
     }
 
-    /// 按路由降级链依次尝试可用通道执行单次补全，不可用时自动顺延下一通道并记录路由诊断。
-    public func complete(_ request: LLMRequest) async throws -> LLMResponse {
+    /// 按路由降级链依次尝试可用通道执行单次补全，支持可选截止时间戳约束降级与单次超时。
+    public func complete(_ request: LLMRequest, deadlineMs: Int64? = nil) async throws -> LLMResponse {
         let candidates = orderedProviders(for: request.taskKind)
         var failureReasons: [String] = []
         for (index, provider) in candidates.enumerated() {
+            guard let boundedRequest = clampedRequest(request, deadlineMs: deadlineMs) else {
+                let minSec = Int(LLMConstants.minProviderFallbackRemainingSeconds)
+                failureReasons.append("Remaining time budget below \(minSec)s")
+                break
+            }
             let startMs = clock.nowTimestampMs()
             do {
-                let response = try await provider.complete(request)
-                recordRouteSuccess(request: request, response: response, startMs: startMs, usedFallback: index > 0)
+                let response = try await provider.complete(boundedRequest)
+                recordRouteSuccess(request: boundedRequest, response: response, startMs: startMs, usedFallback: index > 0)
                 return response
             } catch let error as SmartDesktopError {
                 recordRouteFailure(
-                    request: request,
+                    request: boundedRequest,
                     provider: provider,
                     error: error,
                     startMs: startMs,
@@ -155,21 +161,25 @@ public actor LLMGateway {
         throw SmartDesktopError.llmUnavailable(summary)
     }
 
-    /// 执行结构化组件生成、单边界 Schema 校验、沙箱静态审计及最多两轮带错自修正重试。
+    /// 执行结构化组件生成、单边界 Schema 校验、沙箱静态审计及受可选截止时间约束的自修正重试。
     public func generateVerifiedDraft(
         context: WidgetPromptContext,
         promptBuilder: PromptTemplateBuilder = PromptTemplateBuilder(),
         auditor: SandboxCodeAuditor = SandboxCodeAuditor(),
         auditedAtProvider: @Sendable () -> Int64 = { SystemClock().nowTimestampMs() },
-        onValidating: (@Sendable () async -> Void)? = nil
+        onValidating: (@Sendable () async -> Void)? = nil,
+        deadlineMs: Int64? = nil
     ) async throws -> VerifiedWidgetDraft {
         var currentContext = context
         var lastErrorMessage = "Model returned invalid widget output"
         var notifiedValidating = false
 
         for attempt in 0 ... maxSelfCorrectionRetries {
+            if attempt > 0, !hasRemainingBudget(until: deadlineMs) {
+                break
+            }
             let request = promptBuilder.buildWidgetGenerationRequest(context: currentContext)
-            let response = try await complete(request)
+            let response = try await complete(request, deadlineMs: deadlineMs)
             if !notifiedValidating {
                 notifiedValidating = true
                 await onValidating?()
@@ -186,6 +196,52 @@ public actor LLMGateway {
             }
         }
         throw SmartDesktopError.llmInvalidOutput(lastErrorMessage)
+    }
+
+    /// 将调用方本地时钟的截止时间戳按剩余毫秒换算到网关时钟坐标系，避免独立测试时钟偏差。
+    func resolvedDeadlineMs(from localDeadlineMs: Int64?, localClock: any ClockProtocol) -> Int64? {
+        guard let localDeadlineMs else {
+            return nil
+        }
+        let remainingMs = localDeadlineMs - localClock.nowTimestampMs()
+        return clock.nowTimestampMs() + remainingMs
+    }
+
+    /// 按可选截止时间戳钳制单次请求超时秒数，剩余预算低于降级下限时返回空值。
+    private func clampedRequest(_ request: LLMRequest, deadlineMs: Int64?) -> LLMRequest? {
+        guard let deadlineMs else {
+            return request
+        }
+        let remaining = remainingSeconds(until: deadlineMs)
+        guard remaining >= LLMConstants.minProviderFallbackRemainingSeconds else {
+            return nil
+        }
+        let clampedTimeout = min(request.timeoutSeconds, remaining)
+        guard clampedTimeout < request.timeoutSeconds else {
+            return request
+        }
+        return LLMRequest(
+            taskKind: request.taskKind,
+            systemPrompt: request.systemPrompt,
+            userPrompt: request.userPrompt,
+            jsonSchema: request.jsonSchema,
+            timeoutSeconds: clampedTimeout,
+            preferredModel: request.preferredModel,
+            attachments: request.attachments
+        )
+    }
+
+    /// 判断可选截止时间是否仍保留足够的降级或自修正重试预算秒数。
+    private func hasRemainingBudget(until deadlineMs: Int64?) -> Bool {
+        guard let deadlineMs else {
+            return true
+        }
+        return remainingSeconds(until: deadlineMs) >= LLMConstants.minProviderFallbackRemainingSeconds
+    }
+
+    /// 计算网关时钟当前时刻距离目标截止时间戳的剩余秒数。
+    private func remainingSeconds(until deadlineMs: Int64) -> TimeInterval {
+        TimeInterval(deadlineMs - clock.nowTimestampMs()) / CoreConstants.millisecondsPerSecond
     }
 
     /// 并发探测全部四个通道的实时就绪状态与诊断详情。

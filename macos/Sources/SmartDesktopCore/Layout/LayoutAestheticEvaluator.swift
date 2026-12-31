@@ -111,7 +111,7 @@ public struct LayoutAestheticEvaluator: Sendable {
         let proportion = evaluateProportion(active: [focused])
         let balanceScore = CoreConstants.aestheticMaxBalanceScore
         let rawSum = alignment.score + breathing.score + balanceScore + cohesion.score + proportion.score
-        let hasBlocker = integrity.hasHardBlocker || breathing.hasHardBlocker
+        let hasBlocker = integrity.hasHardBlocker
         let overall = hasBlocker
             ? min(rawSum, CoreConstants.aestheticHardBlockerScoreCap)
             : max(0, min(CoreConstants.aestheticMaxTotalScore, rawSum))

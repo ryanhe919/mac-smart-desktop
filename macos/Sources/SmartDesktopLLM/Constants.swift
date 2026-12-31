@@ -12,6 +12,7 @@ public enum LLMConstants {
     public static let defaultRequestTimeoutSeconds: TimeInterval = 75.0 // 单次模型推理默认超时秒数
     public static let sandboxWidgetTimeoutSeconds: TimeInterval = 120.0 // 沙箱小组件新建或微调单次推理超时秒数
     public static let widgetVisualRefineBudgetSeconds: TimeInterval = 240.0 // 单组件三轮严格视觉审校与精修的累计耗时硬上限秒数
+    public static let minProviderFallbackRemainingSeconds: TimeInterval = 15.0 // 网关通道降级与自修正重试所需的最小剩余预算秒数
     public static let maxTargetSandboxHTMLPromptChars: Int = 12_000 // 微调沙箱小组件注入提示词的现有 HTML 最大字符数
     public static let cliProcessGraceSeconds: TimeInterval = 10.0 // CLI 子进程相对打印超时的额外宽限秒数
     public static let healthCheckTimeoutSeconds: TimeInterval = 5.0 // 通道连通性健康检查超时秒数

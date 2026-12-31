@@ -147,12 +147,14 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             return quickResult
         }
         let workContext = await workContextProvider()
+        let turnDeadlineMs = computeTurnDeadlineMs()
         let context = AgentTurnExecutionContext(
             sessionId: params.sessionId,
             turnId: turnId,
             userMessage: params.message,
             lockedGuard: lockedGuard,
-            workContextDescription: workContext
+            workContextDescription: workContext,
+            turnDeadlineMs: turnDeadlineMs
         )
         return try await runBoundedReActSteps(
             params: params,
@@ -163,7 +165,7 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         )
     }
 
-    /// 在六步硬上限内执行结构化 ReAct 迭代并在步数耗尽时安全收口返回。
+    /// 在八步上限与单轮总预算约束内执行结构化 ReAct 迭代，超限或预算不足时安全收口返回。
     private func runBoundedReActSteps(
         params: AssistantSendMessageParams,
         previousPending: PendingLockedAction?,
@@ -172,7 +174,18 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
     ) async throws -> AssistantSendMessageResult {
         var state = initialState
+        let turnDeadlineMs = state.context.turnDeadlineMs ?? computeTurnDeadlineMs()
         for stepIndex in 0 ..< LLMConstants.agentMaxSteps {
+            if stepIndex > 0, isTurnBudgetLow(deadlineMs: turnDeadlineMs) {
+                logTurnBudgetConverged(turnId: state.context.turnId, stepIndex: stepIndex, deadlineMs: turnDeadlineMs)
+                return await finalizeTurn(
+                    params: params,
+                    reply: LLMConstants.agentTurnBudgetExceededReply,
+                    stepIndex: stepIndex,
+                    state: state,
+                    onProgress: onProgress
+                )
+            }
             if let finished = try await runSingleReActStep(
                 stepIndex: stepIndex,
                 params: params,
@@ -190,6 +203,33 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             stepIndex: LLMConstants.agentMaxSteps,
             state: state,
             onProgress: onProgress
+        )
+    }
+
+    /// 按当前时钟与单轮总预算秒数计算本轮对话的硬截止 Unix 毫秒时间戳。
+    private func computeTurnDeadlineMs() -> Int64 {
+        let budgetMs = Int64((LLMConstants.agentTurnBudgetSeconds * CoreConstants.millisecondsPerSecond).rounded())
+        return clock.nowTimestampMs() + budgetMs
+    }
+
+    /// 判断当前剩余轮次时间是否已低于开启下一推理步所需的最小预算门槛。
+    private func isTurnBudgetLow(deadlineMs: Int64) -> Bool {
+        let remainingMs = deadlineMs - clock.nowTimestampMs()
+        let remainingSeconds = TimeInterval(remainingMs) / CoreConstants.millisecondsPerSecond
+        return remainingSeconds < LLMConstants.agentMinStepRemainingSeconds
+    }
+
+    /// 记录因单轮总预算不足而提前安全收口的结构化日志。
+    private func logTurnBudgetConverged(turnId: String, stepIndex: Int, deadlineMs: Int64) {
+        let remainingMs = deadlineMs - clock.nowTimestampMs()
+        let remainingSec = Int(max(0, (TimeInterval(remainingMs) / CoreConstants.millisecondsPerSecond).rounded(.down)))
+        logger.info(
+            """
+            Agent turn stopped by turn budget: \
+            turn=\(turnId, privacy: .public) \
+            nextStep=\(stepIndex, privacy: .public) \
+            remaining=\(remainingSec, privacy: .public)s
+            """
         )
     }
 
@@ -290,7 +330,11 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             workContextDescription: workContext,
             userMemories: userMemories
         )
-        let response = try await gateway.complete(request)
+        let gatewayDeadlineMs = await gateway.resolvedDeadlineMs(
+            from: state.context.turnDeadlineMs,
+            localClock: clock
+        )
+        let response = try await gateway.complete(request, deadlineMs: gatewayDeadlineMs)
         return try stepCodec.decodeDecision(from: response.content)
     }
 }

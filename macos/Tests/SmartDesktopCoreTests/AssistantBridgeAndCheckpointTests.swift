@@ -148,10 +148,11 @@ struct AssistantBridgeAndCheckpointTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let dbURL = dir.appendingPathComponent(CoreTestConstants.checkpointDBFileName)
         let timeZone = try #require(TimeZone(identifier: CoreTestConstants.testTimeZoneIdentifier))
+        let clock = AutoPlanTestClock(initialMs: CoreTestConstants.initialClockMs)
 
-        let checkpoint = try mutateAndRestoreSQLiteCheckpoint(dbURL: dbURL, timeZone: timeZone)
+        let checkpoint = try mutateAndRestoreSQLiteCheckpoint(dbURL: dbURL, clock: clock, timeZone: timeZone)
         let reopenedDB = try SQLiteDatabase(url: dbURL)
-        let reopened = try DesktopStateService(database: reopenedDB, timeZoneProvider: { timeZone })
+        let reopened = try DesktopStateService(database: reopenedDB, clock: clock, timeZoneProvider: { timeZone })
         let persisted = reopened.currentSnapshot()
 
         #expect(Set(persisted.widgets.map(\.id)) == Set(checkpoint.activeWidgets.map(\.id)))
@@ -190,10 +191,11 @@ struct AssistantBridgeAndCheckpointTests {
     /// 在磁盘 SQLite 服务上执行归档、删除、新建再调用检查点恢复并返回原始检查点快照。
     private func mutateAndRestoreSQLiteCheckpoint(
         dbURL: URL,
+        clock: any ClockProtocol,
         timeZone: TimeZone
     ) throws -> DesktopCheckpoint {
         let database = try SQLiteDatabase(url: dbURL)
-        let service = try DesktopStateService(database: database, timeZoneProvider: { timeZone })
+        let service = try DesktopStateService(database: database, clock: clock, timeZoneProvider: { timeZone })
         let initial = service.currentSnapshot()
         let checkpoint = DesktopCheckpoint(
             activeWidgets: initial.widgets,

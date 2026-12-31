@@ -11,7 +11,7 @@ struct SingleWidgetRefinementOutcome: Sendable {
     let executedRounds: Int
 }
 
-/// 封装单轮单组件多模态精修闭环所需的上下文、既有目标、首选网格与组装回调配置。
+/// 封装单轮单组件多模态精修闭环所需的上下文、既有目标、首选网格、外部截止时间与组装回调配置。
 struct SingleWidgetRefinementInput: Sendable {
     let initialWidget: WidgetInstance
     let genContext: WidgetPromptContext
@@ -20,6 +20,7 @@ struct SingleWidgetRefinementInput: Sendable {
     let preferredGrid: GridRect?
     let allowMovingLocked: Bool
     let startedAtMs: Int64
+    let deadlineMs: Int64?
     let firstRoundVerifyingMessage: String?
     let assembleWidget: @Sendable (VerifiedWidgetDraft) -> WidgetInstance
     let onProgress: (@Sendable (String) async -> Void)?
@@ -54,6 +55,7 @@ struct SingleWidgetVisualRefiner: Sendable {
                 executedRounds: 0
             )
         }
+        let hardDeadlineMs = resolveHardDeadlineMs(for: input)
         let round1Message = input.firstRoundVerifyingMessage ?? String(
             format: LLMConstants.widgetVisualRoundVerifyingFormat,
             1,
@@ -61,7 +63,11 @@ struct SingleWidgetVisualRefiner: Sendable {
         )
         await input.onProgress?(round1Message)
         let round1 = await critiqueCandidate(widget: input.initialWidget, input: input, round: 1)
-        let final = await runIterativeRefinement(initialBest: round1, input: input)
+        let final = await runIterativeRefinement(
+            initialBest: round1,
+            input: input,
+            hardDeadlineMs: hardDeadlineMs
+        )
         recordVisualReview(widgetId: final.best.widget.id, report: final.best.report, rounds: final.executedRounds)
         let accepted = VisualCritiqueService.meetsWidgetAcceptanceGate(final.best.report)
         return SingleWidgetRefinementOutcome(
@@ -72,10 +78,11 @@ struct SingleWidgetVisualRefiner: Sendable {
         )
     }
 
-    /// 在首轮未达标且耗时未触及软硬预算时迭代执行第 2 至第 3 轮看图精修并单调择优。
+    /// 在首轮未达标且剩余预算足以完成下一轮时迭代执行第 2 至第 3 轮看图精修并单调择优。
     private func runIterativeRefinement(
         initialBest: ReviewedWidgetCandidate,
-        input: SingleWidgetRefinementInput
+        input: SingleWidgetRefinementInput,
+        hardDeadlineMs: Int64
     ) async -> (best: ReviewedWidgetCandidate, executedRounds: Int) {
         var best = initialBest
         var executedRounds = 1
@@ -85,7 +92,12 @@ struct SingleWidgetVisualRefiner: Sendable {
         }
         for nextRound in 2 ... LLMConstants.widgetVisualMaxRounds {
             if best.report.passed
-                || shouldStopForBudget(since: input.startedAtMs, bestReport: best.report, widgetId: best.widget.id) {
+                || shouldStopForBudget(
+                    since: input.startedAtMs,
+                    hardDeadlineMs: hardDeadlineMs,
+                    bestReport: best.report,
+                    widgetId: best.widget.id
+                ) {
                 break
             }
             guard let candidate = await runRefinementRound(
@@ -93,7 +105,8 @@ struct SingleWidgetVisualRefiner: Sendable {
                 executedRounds: executedRounds,
                 consecutiveOverflows: consecutiveOverflows,
                 best: best,
-                input: input
+                input: input,
+                hardDeadlineMs: hardDeadlineMs
             ) else {
                 break
             }
@@ -108,33 +121,14 @@ struct SingleWidgetVisualRefiner: Sendable {
         return (best, executedRounds)
     }
 
-    /// 构造局部重排无假重叠的候选桌面内存快照供离屏渲染审校使用。
-    func buildCandidateSnapshot(
-        base: StateSnapshot,
-        widget: WidgetInstance,
-        isNew: Bool,
-        preferredGrid: GridRect?,
-        allowMovingLocked: Bool
-    ) -> (snapshot: StateSnapshot, placedRect: GridRect) {
-        let validPreferred = isValidPreferredGrid(preferredGrid, grid: base.grid) ? preferredGrid : nil
-        if !isNew {
-            return buildEditedCandidateSnapshot(
-                base: base,
-                widget: widget,
-                validPreferred: validPreferred,
-                allowMovingLocked: allowMovingLocked
-            )
-        }
-        return buildNewCandidateSnapshot(base: base, widget: widget, validPreferred: validPreferred)
-    }
-
     /// 执行单轮携带实渲染截图的精修生成、安全审计与离屏复检，生成失败时记录日志并中止后续轮次。
     private func runRefinementRound(
         nextRound: Int,
         executedRounds: Int,
         consecutiveOverflows: Int,
         best: ReviewedWidgetCandidate,
-        input: SingleWidgetRefinementInput
+        input: SingleWidgetRefinementInput,
+        hardDeadlineMs: Int64
     ) async -> ReviewedWidgetCandidate? {
         let refiningMessage = String(
             format: LLMConstants.widgetVisualRoundRefiningFormat,
@@ -156,7 +150,11 @@ struct SingleWidgetVisualRefiner: Sendable {
             genContext: input.genContext,
             promotedSize: promotedSize
         )
-        guard let verifiedDraft = await generateRefinedDraft(context: refinedContext, round: nextRound) else {
+        guard let verifiedDraft = await generateRefinedDraft(
+            context: refinedContext,
+            round: nextRound,
+            hardDeadlineMs: hardDeadlineMs
+        ) else {
             return nil
         }
         let refinedWidget = applyPromotedSizeIfNeeded(
@@ -220,14 +218,20 @@ struct SingleWidgetVisualRefiner: Sendable {
         )
     }
 
-    /// 调用网关生成并审计精修草稿，失败时记录脱敏警告并返回空值。
-    private func generateRefinedDraft(context: WidgetPromptContext, round: Int) async -> VerifiedWidgetDraft? {
+    /// 调用网关在剩余硬预算内生成并审计精修草稿，失败时记录脱敏警告并返回空值。
+    private func generateRefinedDraft(
+        context: WidgetPromptContext,
+        round: Int,
+        hardDeadlineMs: Int64
+    ) async -> VerifiedWidgetDraft? {
+        let gatewayDeadlineMs = await gateway.resolvedDeadlineMs(from: hardDeadlineMs, localClock: clock)
         do {
             return try await gateway.generateVerifiedDraft(
                 context: context,
                 promptBuilder: promptBuilder,
                 auditor: auditor,
-                auditedAtProvider: { [clock] in clock.nowTimestampMs() }
+                auditedAtProvider: { [clock] in clock.nowTimestampMs() },
+                deadlineMs: gatewayDeadlineMs
             )
         } catch {
             let reason = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
@@ -236,21 +240,39 @@ struct SingleWidgetVisualRefiner: Sendable {
         }
     }
 
-    /// 按 180 秒硬预算与达 80 分且零 P0 时的 120 秒软预算判断是否应提前收口。
+    /// 取单组件自身硬预算与可选外部轮次截止时间中的较早时刻作为最终硬截止时间戳。
+    private func resolveHardDeadlineMs(for input: SingleWidgetRefinementInput) -> Int64 {
+        let budgetMs = Int64(
+            (LLMConstants.widgetVisualRefineBudgetSeconds * CoreConstants.millisecondsPerSecond).rounded()
+        )
+        let widgetDeadlineMs = input.startedAtMs + budgetMs
+        guard let outerDeadlineMs = input.deadlineMs else {
+            return widgetDeadlineMs
+        }
+        return min(widgetDeadlineMs, outerDeadlineMs)
+    }
+
+    /// 按硬预算、下一轮最小剩余预算与达准入底线软预算判断是否应提前收口。
     private func shouldStopForBudget(
         since startedAtMs: Int64,
+        hardDeadlineMs: Int64,
         bestReport: VisualCritiqueReport,
         widgetId: String
     ) -> Bool {
-        let elapsedMs = Int(max(0, clock.nowTimestampMs() - startedAtMs))
+        let nowMs = clock.nowTimestampMs()
+        let elapsedMs = Int(max(0, nowMs - startedAtMs))
         let elapsedSeconds = TimeInterval(elapsedMs) / CoreConstants.millisecondsPerSecond
-        if elapsedSeconds >= LLMConstants.widgetVisualRefineBudgetSeconds {
+        let remainingSeconds = TimeInterval(hardDeadlineMs - nowMs) / CoreConstants.millisecondsPerSecond
+        if elapsedSeconds >= LLMConstants.widgetVisualRefineBudgetSeconds
+            || remainingSeconds < LLMConstants.widgetVisualMinNextRoundSeconds {
             let hardLimit = Int(LLMConstants.widgetVisualRefineBudgetSeconds)
+            let remainSec = Int(max(0, remainingSeconds.rounded(.down)))
             logger.info(
                 """
                 Widget refinement stopped by hard budget: \
                 widget=\(widgetId, privacy: .public) \
                 elapsedMs=\(elapsedMs, privacy: .public) \
+                remaining=\(remainSec, privacy: .public)s \
                 budget=\(hardLimit, privacy: .public)s \
                 score=\(bestReport.overallScore, privacy: .public)
                 """
@@ -308,125 +330,5 @@ struct SingleWidgetVisualRefiner: Sendable {
         upgraded.sizeHint = promotedSize
         upgraded.grid = GridRect(x: widget.grid.x, y: widget.grid.y, w: dims.w, h: dims.h)
         return upgraded
-    }
-
-    /// 为新建候选组件优先执行锚点安全局部重排仿真，碰撞锁定锚点时回退至默认空位求解器。
-    private func buildNewCandidateSnapshot(
-        base: StateSnapshot,
-        widget: WidgetInstance,
-        validPreferred: GridRect?
-    ) -> (snapshot: StateSnapshot, placedRect: GridRect) {
-        if let validPreferred {
-            var seeded = widget
-            seeded.grid = validPreferred
-            seeded.sizeHint = LayoutSolver.inferredSizeHint(for: validPreferred)
-            if let reflow = try? layoutSolver.resolvePlacementWithLocalReflow(
-                targetPlacements: [seeded.id: validPreferred],
-                activeWidgets: base.widgets + [seeded],
-                grid: base.grid,
-                allowMovingLocked: false,
-                updatedAtMs: base.generatedAt
-            ) {
-                var copy = base
-                copy.widgets = reflow.updated
-                let actualRect = reflow.updated.first { $0.id == seeded.id }?.grid ?? validPreferred
-                return (copy, actualRect)
-            }
-        }
-        let dims = validPreferred.map { (w: $0.w, h: $0.h) } ?? LayoutSolver.dimensions(for: widget.sizeHint)
-        var copy = base
-        var placed = widget
-        if let resolution = try? layoutSolver.findPlacement(
-            w: dims.w,
-            h: dims.h,
-            grid: base.grid,
-            existingActive: base.widgets,
-            preferredRect: validPreferred
-        ) {
-            let evictedIds = Set(resolution.evictedWidgetIds)
-            copy.widgets.removeAll { evictedIds.contains($0.id) }
-            placed.grid = resolution.rect
-            placed.sizeHint = LayoutSolver.inferredSizeHint(for: resolution.rect)
-        }
-        copy.widgets.append(placed)
-        return (copy, placed.grid)
-    }
-
-    /// 为美化改造的既有组件优先执行锚点安全局部重排仿真以避免构造虚假重叠快照。
-    private func buildEditedCandidateSnapshot(
-        base: StateSnapshot,
-        widget: WidgetInstance,
-        validPreferred: GridRect?,
-        allowMovingLocked: Bool
-    ) -> (snapshot: StateSnapshot, placedRect: GridRect) {
-        var copy = base
-        guard let index = copy.widgets.firstIndex(where: { $0.id == widget.id }) else {
-            return (copy, widget.grid)
-        }
-        copy.widgets[index] = widget
-        guard let validPreferred, validPreferred != widget.grid else {
-            return (copy, widget.grid)
-        }
-        if let reflow = try? layoutSolver.resolvePlacementWithLocalReflow(
-            targetPlacements: [widget.id: validPreferred],
-            activeWidgets: copy.widgets,
-            grid: base.grid,
-            allowMovingLocked: allowMovingLocked,
-            updatedAtMs: base.generatedAt
-        ) {
-            copy.widgets = reflow.updated
-            let actualRect = reflow.updated.first { $0.id == widget.id }?.grid ?? validPreferred
-            return (copy, actualRect)
-        }
-        return (copy, widget.grid)
-    }
-
-    /// 校验候选网格矩形是否满足最小尺寸且完整位于当前桌面网格边界内。
-    private func isValidPreferredGrid(_ rect: GridRect?, grid: GridConfig) -> Bool {
-        guard let rect else {
-            return false
-        }
-        return rect.w >= CoreConstants.layoutMinWidgetDimension
-            && rect.h >= CoreConstants.layoutMinWidgetDimension
-            && rect.x >= 0
-            && rect.y >= 0
-            && rect.x + rect.w <= grid.columns
-            && rect.y + rect.h <= grid.rows
-    }
-
-    /// 依据可选晋升尺寸计算回传给精修提示词的目标网格尺寸矩形。
-    private func resolveFeedbackRect(placedRect: GridRect, promotedSize: SizeHint?) -> GridRect {
-        guard let promotedSize else {
-            return placedRect
-        }
-        let dims = LayoutSolver.dimensions(for: promotedSize)
-        return GridRect(x: placedRect.x, y: placedRect.y, w: dims.w, h: dims.h)
-    }
-
-    /// 将三档语义尺寸映射为单调递增序数以便比较尺寸晋升结果。
-    private func sizeRank(_ size: SizeHint) -> Int {
-        switch size {
-        case .small:
-            0
-        case .medium:
-            1
-        case .large:
-            2
-        }
-    }
-
-    /// 将最终单组件可视化审校摘要写入诊断环形缓冲。
-    private func recordVisualReview(widgetId: String, report: VisualCritiqueReport, rounds: Int) {
-        diagnosticsRecorder?.recordVisualReview(
-            target: widgetId,
-            rounds: rounds,
-            overallScore: report.overallScore,
-            geometryScore: report.geometryScore,
-            visionScore: report.visionScore,
-            passed: report.passed,
-            providerUsed: report.providerUsed,
-            summary: report.summary,
-            timestampMs: clock.nowTimestampMs()
-        )
     }
 }

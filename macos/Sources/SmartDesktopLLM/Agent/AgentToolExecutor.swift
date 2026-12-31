@@ -3,29 +3,32 @@ import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 保存单轮对话工具执行期间共享的锁定守卫、工作态、检查点标记与本轮单组件特写截图上下文。
+/// 保存单轮对话工具执行期间共享的锁定守卫、工作态、轮次截止时间、检查点标记与本轮单组件特写截图上下文。
 public struct AgentTurnExecutionContext: Sendable {
     public let sessionId: String
     public let turnId: String
     public let userMessage: String
     public let lockedGuard: LockedWidgetGuard
     public let workContextDescription: String?
+    public let turnDeadlineMs: Int64?
     public var hasSavedCheckpoint: Bool
     public var lastCapturedWidgetImage: (widgetId: String, image: LLMImageAttachment)?
 
-    /// 使用会话轮次标识、用户原文、锁定守卫与可选工作态描述初始化单轮工具执行上下文。
+    /// 使用会话轮次标识、用户原文、锁定守卫、可选工作态描述与轮次截止时间戳初始化单轮工具执行上下文。
     public init(
         sessionId: String,
         turnId: String,
         userMessage: String,
         lockedGuard: LockedWidgetGuard,
-        workContextDescription: String? = nil
+        workContextDescription: String? = nil,
+        turnDeadlineMs: Int64? = nil
     ) {
         self.sessionId = sessionId
         self.turnId = turnId
         self.userMessage = userMessage
         self.lockedGuard = lockedGuard
         self.workContextDescription = workContextDescription
+        self.turnDeadlineMs = turnDeadlineMs
         hasSavedCheckpoint = false
         lastCapturedWidgetImage = nil
     }

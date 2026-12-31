@@ -36,7 +36,11 @@ export const BRIDGE_CONSTANTS = {
   NATIVE_MESSAGE_HANDLER_NAME: "smartDesktop", // WKWebView 原生脚本消息处理器通道名称
   GLOBAL_BRIDGE_RECEIVER_KEY: "__SD_BRIDGE__", // 原生向 Web 推送封包的全局回调对象键名
   RPC_TIMEOUT_MS: 10_000, // 高频 Native RPC 请求默认快速超时毫秒数
-  PROMPT_RPC_TIMEOUT_MS: 300_000, // 对齐 AI 沙箱长生成、双 CLI 故障降级与 3 轮严格视觉审核及实图精修总预算的 RPC 专用长超时毫秒数
+  PLUGIN_BUILD_RPC_TIMEOUT_MS: 150_000, // Rust 插件本地扫描与批准触发编译及启动余量的专用超时毫秒数
+  PROMPT_RPC_IDLE_TIMEOUT_MS: 180_000, // AI 对话与生成长任务在进度心跳之间允许的空闲超时窗口毫秒数
+  PROMPT_RPC_MAX_TIMEOUT_MS: 600_000, // AI 长任务持续收到进度心跳时兜底截止的绝对总时长上限毫秒数
+  PROMPT_RPC_TIMEOUT_MS: 300_000, // 向后兼容保留的 AI 生成与视觉审校总预算超时常量毫秒数
+  MS_PER_SECOND: 1_000, // 毫秒与秒换算及超时提示格式化使用的单位进制常量
   REQUEST_ID_PREFIX: "sd-req-", // RPC 请求关联标识符递增前缀
   LOGGER_MAX_ENTRIES: 200, // 前端结构化日志环形缓冲区最大保留条数
   LOGGER_EVENT_NAME: "smartdesktop:log", // 结构化日志派发至窗口的自定义事件名
@@ -286,7 +290,15 @@ export const ASSISTANT_LOCKED_OPERATIONS = [
 
 /** Bridge 诊断与异常提示文案常量集合。 */
 export const BRIDGE_ERROR_MESSAGES = {
-  TIMEOUT: "原生 Bridge RPC 请求超时", // RPC 超过等待上限未收到响应时的错误说明
+  TIMEOUT: "原生 Bridge RPC 请求超时", // RPC 超过等待上限未收到响应时的统一错误前缀说明
+  TIMEOUT_OPEN_PAREN: "（", // 超时诊断明细左括号分隔符
+  TIMEOUT_CLOSE_PAREN: "）", // 超时诊断明细右括号分隔符
+  TIMEOUT_SEPARATOR: "，", // 超时明细中方法名与时长原因之间的分隔符
+  TIMEOUT_EXCEEDED_PREFIX: "超过 ", // 固定超时类 RPC 达到上限时的时长原因前缀
+  TIMEOUT_IDLE_SUFFIX: " 无进度响应", // 心跳续期类 RPC 达到空闲超时窗口时的说明后缀
+  TIMEOUT_MAX_PREFIX: "已达总时长上限 ", // 心跳续期类 RPC 达到绝对总时长上限时的时长原因前缀
+  TIMEOUT_UNIT_SECONDS: "s", // 超时时长按秒展示的单位后缀
+  TIMEOUT_UNIT_MILLISECONDS: "ms", // 亚秒级超时时长按毫秒展示的单位后缀
   TRANSPORT_UNAVAILABLE: "原生 WKWebView 消息通道不可用", // 缺失原生消息处理器时的错误说明
   INVALID_RESPONSE: "原生 Bridge 响应数据结构未通过契约校验", // 响应结果不合法时的错误说明
   INVALID_ACTION: "安全动作参数未通过白名单契约校验", // 动作载荷不合法时的错误说明

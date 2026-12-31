@@ -28,6 +28,7 @@ export function resetBridgeClient(): void {
 
 export {
   BRIDGE_CONSTANTS,
+  BRIDGE_ERROR_MESSAGES,
   BRIDGE_EVENT_TOPICS,
   BRIDGE_METHODS,
   CANVAS_COMMANDS,
