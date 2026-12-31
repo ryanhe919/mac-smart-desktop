@@ -1,5 +1,5 @@
 // 渲染桌面编辑态小组件左上角锁定切换圆标与右下角同心圆弧缩放手柄控件。
-import { LockIcon, ResizeArcIcon } from "@design-system/Icons";
+import { LockIcon, PaletteIcon, ResizeArcIcon, SlidersIcon } from "@design-system/Icons";
 import { type PointerEventHandler, useEffect, useRef, useState } from "react";
 import { CANVAS_CONSTANTS } from "../../constants";
 import { WIDGET_CORE_CONSTANTS } from "./constants";
@@ -91,7 +91,65 @@ function EditResizeHandle({
   );
 }
 
-/** 渲染编辑态小组件左上角锁定圆标与右下角缩放手柄组合控件。 */
+/** 编辑态右上角 24x24 调色盘样式工坊快捷圆标按钮组件。 */
+function EditStyleBadge({
+  title,
+  disabled,
+  onOpenStyleStudio,
+}: {
+  title: string;
+  disabled: boolean;
+  onOpenStyleStudio: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="sd-edit-style-hit sd-focus-ring"
+      disabled={disabled}
+      aria-label={`${WIDGET_CORE_CONSTANTS.STYLE_BUTTON_ARIA_PREFIX}${title}`}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpenStyleStudio();
+      }}
+    >
+      <span className="sd-edit-style-badge">
+        <PaletteIcon size={12} />
+      </span>
+    </button>
+  );
+}
+
+/** 编辑态右上角插件参数设置快捷圆标按钮组件。 */
+function EditPluginSettingsBadge({
+  title,
+  disabled,
+  onOpenPluginInspector,
+}: {
+  title: string;
+  disabled: boolean;
+  onOpenPluginInspector: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="sd-edit-plugin-hit sd-focus-ring"
+      disabled={disabled}
+      aria-label={`${WIDGET_CORE_CONSTANTS.PLUGIN_SETTINGS_BUTTON_ARIA_PREFIX}${title}`}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpenPluginInspector();
+      }}
+    >
+      <span className="sd-edit-plugin-badge">
+        <SlidersIcon size={12} />
+      </span>
+    </button>
+  );
+}
+
+/** 渲染编辑态小组件左上角锁定圆标、右上角调色盘与插件参数微标及右下角缩放手柄组合控件。 */
 export function WidgetEditControls({
   title,
   locked,
@@ -99,6 +157,8 @@ export function WidgetEditControls({
   isPending,
   isResizing,
   onToggleLock,
+  onOpenStyleStudio,
+  onOpenPluginInspector,
   onResizePointerDown,
 }: {
   title: string;
@@ -107,6 +167,8 @@ export function WidgetEditControls({
   isPending: boolean;
   isResizing: boolean;
   onToggleLock: () => void;
+  onOpenStyleStudio?: () => void;
+  onOpenPluginInspector?: () => void;
   onResizePointerDown: PointerEventHandler<HTMLButtonElement>;
 }) {
   if (!isEditing) {
@@ -115,6 +177,16 @@ export function WidgetEditControls({
   return (
     <>
       <EditLockBadge locked={locked} disabled={isPending} onToggle={onToggleLock} />
+      {onOpenPluginInspector !== undefined ? (
+        <EditPluginSettingsBadge
+          title={title}
+          disabled={isPending}
+          onOpenPluginInspector={onOpenPluginInspector}
+        />
+      ) : null}
+      {onOpenStyleStudio !== undefined ? (
+        <EditStyleBadge title={title} disabled={isPending} onOpenStyleStudio={onOpenStyleStudio} />
+      ) : null}
       {!locked ? (
         <EditResizeHandle
           title={title}

@@ -4,6 +4,10 @@ import Foundation
 /// 扩展采集器测试常量以收口 Rust 工具链、编译器与插件宿主安全边界测试夹具。
 extension CollectorsTestConstants {
     static let pluginTempPrefix: String = "smartdesktop-rust-plugin-test-" // Rust 插件临时根目录前缀
+    static let pluginCLTTempPrefix: String = "smartdesktop-mock-clt-" // 模拟 Xcode 命令行工具临时开发者目录前缀
+    static let pluginMockShellScript: String = "#!/bin/sh\nexit 0\n" // 测试桩可执行脚本最小内容
+    static let pluginExecutableMode: Int = 0o755 // 模拟可执行二进制使用的 POSIX 权限位
+    static let pluginNonExecutableMode: Int = 0o644 // 模拟缺失执行权限文件使用的 POSIX 权限位
     static let pluginFakeHomeDir: String = "/Users/qa-tester" // 工具链探测与错误脱敏使用的固定虚拟主目录
     static let pluginCustomPathDir: String = "/custom/rust/bin" // 模拟 PATH 中高优先级自定义工具链目录
     static let pluginRustcVersionBanner: String = "rustc 1.84.0 (9fc6b4312 2025-01-07)" // 模拟 rustc --version 输出横幅

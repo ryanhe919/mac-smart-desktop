@@ -3,9 +3,9 @@ import Foundation
 
 /// 扩展核心测试常量以收口对话助手协议模型与检查点回滚测试夹具常量。
 extension CoreTestConstants {
-    static let expectedRPCMethodCount: Int = 20 // 跨端契约升级后全部 RPC 方法总数
+    static let expectedRPCMethodCount: Int = 26 // 跨端契约升级后全部 RPC 方法总数
     static let expectedEventTopicCount: Int = 9 // 跨端契约升级后全部事件主题总数
-    static let expectedAssistantToolCount: Int = 15 // 对话助手正交原子工具枚举总数
+    static let expectedAssistantToolCount: Int = 16 // 对话助手正交原子工具枚举总数
     static let expectedAssistantPhaseCount: Int = 7 // 对话助手实时进度阶段枚举总数
     static let expectedAssistantStatusCount: Int = 3 // 对话助手工具调用状态枚举总数
     static let expectedLockedOperationCount: Int = 4 // 锁定二次确认受保护写操作枚举总数

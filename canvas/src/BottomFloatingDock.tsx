@@ -1,39 +1,45 @@
 // 渲染视口底部居中悬浮的自动锁定轻提示、Smart Prompt Bar 退场托管与浏览器 Mock 预览条。
 import type { StateSnapshot, WidgetInstance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
-import { SmartPromptBar } from "@features/prompt-bar/SmartPromptBar";
+import { type PromptPrefillDraft, SmartPromptBar } from "@features/prompt-bar/SmartPromptBar";
 import { deriveContextualSuggestions } from "@features/prompt-bar/contextualSuggestions";
+import { STYLE_STUDIO_CONSTANTS } from "@features/style-studio/constants";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import { useAnimatedPresence, useAnimatedSnapshot } from "@layout/useAnimatedPresence";
 import type { DesktopStateHandle } from "@store/useDesktopState";
 import { useMemo } from "react";
 import { MockPreviewBar } from "./MockPreviewBar";
 import { CANVAS_CONSTANTS } from "./constants";
+import type { FloatingToastPayload } from "./useCanvasLifecycle";
 
 /** 底部悬浮浮层组合容器属性定义。 */
 export interface BottomFloatingDockProps {
   snapshot: StateSnapshot;
   state: DesktopStateHandle;
   hideMockBar: boolean;
-  toastMessage: string | null;
+  toastPayload: FloatingToastPayload | null;
   tweakTargetWidget: WidgetInstance | null;
+  prefillDraft?: PromptPrefillDraft | null;
+  onDismissToast: () => void;
   onToggleDrawer: () => void;
   onDismissHUD: () => void;
   onSyncHitRegions: () => void;
 }
 
-/** 渲染带对称淡出退场动效的底部自动锁定轻提示胶囊。 */
+/** 渲染带对称淡出退场动效与可选内联撤销按钮的底部轻提示胶囊。 */
 function FloatingToastOverlay({
-  toastMessage,
+  toastPayload,
   reducedMotion,
+  onDismissToast,
   onSyncHitRegions,
 }: {
-  toastMessage: string | null;
+  toastPayload: FloatingToastPayload | null;
   reducedMotion: boolean;
+  onDismissToast: () => void;
   onSyncHitRegions: () => void;
 }) {
   const { snapshot, isExiting } = useAnimatedSnapshot(
-    toastMessage,
+    toastPayload,
     LAYOUT_CONSTANTS.OVERLAY_EXIT_TOAST_MS,
     reducedMotion,
     onSyncHitRegions,
@@ -41,19 +47,37 @@ function FloatingToastOverlay({
   if (snapshot === null) {
     return null;
   }
+  const hasAction = snapshot.action !== undefined && !isExiting;
   return (
     <GlassPill
       size="md"
-      hitRegion={false}
+      hitRegion={hasAction}
+      {...(hasAction ? { hitId: STYLE_STUDIO_CONSTANTS.UNDO_TOAST_HIT_ID } : {})}
       ariaHidden={isExiting}
       {...(isExiting ? { overlayExiting: LAYOUT_CONSTANTS.OVERLAY_EXIT_KIND_TOAST } : {})}
       className={
         isExiting
           ? "sd-floating-toast sd-floating-toast--exiting pointer-events-none"
-          : "sd-floating-toast"
+          : hasAction
+            ? "sd-floating-toast pointer-events-auto"
+            : "sd-floating-toast"
       }
     >
-      <span className="text-[12px] leading-[16px] font-medium sd-text-primary">{snapshot}</span>
+      <span className="text-[12px] leading-[16px] font-medium sd-text-primary">
+        {snapshot.message}
+      </span>
+      {hasAction && snapshot.action !== undefined ? (
+        <button
+          type="button"
+          className="sd-undo-toast-btn sd-focus-ring"
+          onClick={() => {
+            snapshot.action?.onAction();
+            onDismissToast();
+          }}
+        >
+          {snapshot.action.label}
+        </button>
+      ) : null}
     </GlassPill>
   );
 }
@@ -76,6 +100,7 @@ function PromptBarDockSlot({
       isExiting={isExiting}
       reducedMotion={snapshot.theme.reducedMotion}
       targetWidget={props.tweakTargetWidget}
+      {...(props.prefillDraft === undefined ? {} : { prefillDraft: props.prefillDraft })}
       plannerStatus={snapshot.plannerStatus}
       isSubmitting={state.isSubmittingPrompt}
       errorMessage={state.promptErrorMessage}
@@ -104,7 +129,7 @@ function PromptBarDockSlot({
 
 /** 渲染视口底部居中悬浮的自动锁定轻提示、Smart Prompt Bar 与浏览器 Mock 预览条。 */
 export function BottomFloatingDock(props: BottomFloatingDockProps) {
-  const { snapshot, state, hideMockBar, toastMessage, tweakTargetWidget, onSyncHitRegions } = props;
+  const { snapshot, state, hideMockBar, toastPayload, tweakTargetWidget, onSyncHitRegions } = props;
   const isHudMode = snapshot.windowMode === "hud";
   const showPromptBar = isHudMode || tweakTargetWidget !== null;
   const reducedMotion = snapshot.theme.reducedMotion;
@@ -124,8 +149,9 @@ export function BottomFloatingDock(props: BottomFloatingDockProps) {
       }}
     >
       <FloatingToastOverlay
-        toastMessage={toastMessage}
+        toastPayload={toastPayload}
         reducedMotion={reducedMotion}
+        onDismissToast={props.onDismissToast}
         onSyncHitRegions={onSyncHitRegions}
       />
       {promptPresence.isMounted ? (

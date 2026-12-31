@@ -3,7 +3,7 @@ import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 协调多轮对话会话、十五个原子工具调度、锁定二次确认守卫、实时进度推送与整轮撤销的核心服务。
+/// 协调多轮对话会话、十六个原子工具调度、锁定二次确认守卫、实时进度推送与整轮撤销的核心服务。
 public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
     let store: any SnapshotStoring
     let gateway: LLMGateway
@@ -18,7 +18,7 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
     let clock: any ClockProtocol
     let logger = AppLogger.logger(for: .llm)
 
-    /// 使用状态存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器、工作态提供器、Rust 插件生成服务与诊断记录器初始化对话 Agent 服务。
+    /// 使用状态存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器、工作态提供器、Rust 插件生成服务、背景图资产库与诊断记录器初始化对话 Agent 服务。
     public init(
         store: any SnapshotStoring,
         gateway: LLMGateway,
@@ -32,7 +32,8 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         wallpaperManager: (any WallpaperManaging)? = nil,
         autoReplaceWallpaperEnabled: @escaping @Sendable () async -> Bool = { true },
         workContextProvider: @escaping @Sendable () async -> String? = { nil },
-        rustPluginGenerationService: RustPluginGenerationService? = nil
+        rustPluginGenerationService: RustPluginGenerationService? = nil,
+        assetStore: (any WidgetAssetStoring)? = nil
     ) {
         self.store = store
         self.gateway = gateway
@@ -49,6 +50,7 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             clock: clock,
             wallpaperManager: wallpaperManager,
             rustPluginGenerationService: rustPluginGenerationService,
+            assetStore: assetStore,
             diagnosticsRecorder: diagnosticsRecorder
         )
         self.promptBuilder = promptBuilder
@@ -125,6 +127,11 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
     public func resetSession(params: AssistantResetSessionParams) async throws -> AssistantResetSessionResult {
         await sessionStore.reset(sessionId: params.sessionId)
         return AssistantResetSessionResult(sessionId: params.sessionId, cleared: true)
+    }
+
+    /// 返回当前全部会话撤销检查点栈中仍引用的组件背景图资产标识集合。
+    public func referencedWidgetAssetRefs() async -> Set<String> {
+        await sessionStore.referencedWidgetAssetRefs()
     }
 
     /// 优先尝试显式二次确认快路径，否则进入最多六步结构化 ReAct 循环。

@@ -1,18 +1,23 @@
 // 封装桌面画布的六级 Escape 快捷键退出、Mock 视觉预设同步与自动消失轻提示生命周期 Hook。
-import type { MockBridgeControls } from "@bridge/types";
+import type { MockBridgeControls, StateSnapshot } from "@bridge/types";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
+import type { DesktopStateHandle } from "@store/useDesktopState";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CANVAS_CONSTANTS, type VisualPresetConfig } from "./constants";
 
-/** Escape 快捷键六级分层退出状态与回调配置。 */
+/** Escape 快捷键七级分层退出状态与回调配置。 */
 export interface CanvasEscapeConfig {
   hasOpenMenu: boolean;
+  isStyleStudioOpen: boolean;
+  isPluginOverlayOpen?: boolean;
   isDrawerOpen: boolean;
   isAssistantThreadOpen: boolean;
   isPromptTweakOpen: boolean;
   isEditMode: boolean;
   isHudMode: boolean;
   closeMenu: () => void;
+  closeStyleStudio: () => void;
+  closePluginOverlays?: () => void;
   closeDrawer: () => void;
   collapseAssistant: () => void;
   closePromptTweak: () => void;
@@ -20,10 +25,26 @@ export interface CanvasEscapeConfig {
   dismissHUD: () => Promise<void>;
 }
 
-/** 按六级优先级分派一次 Escape 快捷键退出动作。 */
+/** 底部轻提示可选内联快捷动作按钮定义。 */
+export interface ToastActionConfig {
+  readonly label: string;
+  readonly onAction: () => void;
+}
+
+/** 底部轻提示文案与可选快捷动作组合结构。 */
+export interface FloatingToastPayload {
+  readonly message: string;
+  readonly action?: ToastActionConfig;
+}
+
+/** 按七级优先级分派一次 Escape 快捷键退出动作。 */
 function dispatchCanvasEscape(current: CanvasEscapeConfig): void {
   if (current.hasOpenMenu) {
     current.closeMenu();
+  } else if (current.isStyleStudioOpen) {
+    current.closeStyleStudio();
+  } else if (current.isPluginOverlayOpen === true && current.closePluginOverlays !== undefined) {
+    current.closePluginOverlays();
   } else if (current.isDrawerOpen) {
     current.closeDrawer();
   } else if (current.isAssistantThreadOpen) {
@@ -37,12 +58,14 @@ function dispatchCanvasEscape(current: CanvasEscapeConfig): void {
   }
 }
 
-/** 统一监听 Escape 键并按右键菜单、历史抽屉、悬浮对话流、微调输入条、编辑模式、HUD 六级顺序依次退出。 */
+/** 统一监听 Escape 键并按右键菜单、样式工坊、历史抽屉、对话流、微调、编辑模式、HUD 顺序依次退出。 */
 export function useCanvasEscapeKey(config: CanvasEscapeConfig): void {
   const latestRef = useRef(config);
   latestRef.current = config;
   const active =
     config.hasOpenMenu ||
+    config.isStyleStudioOpen ||
+    config.isPluginOverlayOpen === true ||
     config.isDrawerOpen ||
     config.isAssistantThreadOpen ||
     config.isPromptTweakOpen ||
@@ -79,12 +102,13 @@ export function useMockVisualPresetSync(
   }, [preset, hasSnapshot, mockControls]);
 }
 
-/** 管理定时自动消失的底部轻提示文案状态的辅助 Hook。 */
+/** 管理定时自动消失的底部轻提示文案与可选内联撤销按钮的辅助 Hook。 */
 export function useAutoDismissToast(): {
-  toastMessage: string | null;
-  showToast: (message: string) => void;
+  toastPayload: FloatingToastPayload | null;
+  showToast: (message: string, action?: ToastActionConfig, durationMs?: number) => void;
+  dismissToast: () => void;
 } {
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastPayload, setToastPayload] = useState<FloatingToastPayload | null>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -95,16 +119,60 @@ export function useAutoDismissToast(): {
     };
   }, []);
 
-  const showToast = useCallback((message: string): void => {
-    setToastMessage(message);
+  const dismissToast = useCallback((): void => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
-    }
-    timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
-      setToastMessage(null);
-    }, LAYOUT_CONSTANTS.DRAG_AUTO_LOCK_TOAST_MS);
+    }
+    setToastPayload(null);
   }, []);
 
-  return { toastMessage, showToast };
+  const showToast = useCallback(
+    (message: string, action?: ToastActionConfig, durationMs?: number): void => {
+      setToastPayload(action === undefined ? { message } : { message, action });
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        setToastPayload(null);
+      }, durationMs ?? LAYOUT_CONSTANTS.DRAG_AUTO_LOCK_TOAST_MS);
+    },
+    [],
+  );
+
+  return { toastPayload, showToast, dismissToast };
+}
+
+/** 根据当前快照、样式工坊、悬浮对话流与交互层状态计算驱动点击穿透热区重采样的结构指纹键。 */
+export function buildCanvasSyncKey(
+  state: DesktopStateHandle,
+  hasOpenMenu: boolean,
+  styleStudioWidgetId: string | null,
+  hasUndoToastAction: boolean,
+  extraOverlayKey = "",
+): string {
+  const snapshot: StateSnapshot | null = state.snapshot;
+  if (snapshot === null) {
+    return "empty";
+  }
+  const widgetKey = snapshot.widgets
+    .map(
+      (item) =>
+        `${item.id}:${item.grid.x},${item.grid.y},${item.grid.w},${item.grid.h}:${item.locked}:${item.appearance?.preset ?? ""}:${item.appearance?.cornerStyle ?? ""}:${item.appearance?.accentOverride ?? ""}:${item.appearance?.backdrop?.kind ?? ""}:${item.appearance?.backdrop?.image?.opacity ?? ""}`,
+    )
+    .join("|");
+  const previewKey = Object.entries(state.previewAppearances)
+    .map(
+      ([id, entry]) =>
+        `${id}:${entry.appearance?.preset ?? ""}:${entry.appearance?.cornerStyle ?? ""}:${entry.appearance?.backdrop?.image?.opacity ?? ""}`,
+    )
+    .join(",");
+  const assistantConfirmKey = state.assistantMessages
+    .map((msg) => `${msg.confirmationResolution ?? ""}:${msg.isUndone === true ? 1 : 0}`)
+    .join(",");
+  const pluginKey = snapshot.plugins
+    .map((plugin) => `${plugin.id}:${plugin.status}:${plugin.enabled}`)
+    .join(",");
+  return `${snapshot.windowMode}|${state.isEditMode}|${state.isDrawerOpen}|${hasOpenMenu}|${styleStudioWidgetId ?? ""}|${hasUndoToastAction}|${extraOverlayKey}|${state.tweakTargetWidgetId ?? ""}|${state.isSubmittingPrompt}|${state.isAssistantExpanded}|${state.isAssistantBusy}|${state.assistantMessages.length}|${state.liveToolProgress.length}|${assistantConfirmKey}|${state.assistantErrorMessage !== null}|${snapshot.plannerStatus.state}|${snapshot.plannerStatus.message ?? ""}|${state.promptErrorMessage !== null}|${snapshot.archivedWidgets.length}|${widgetKey}|${previewKey}|${pluginKey}|${snapshot.theme.reducedTransparency}`;
 }

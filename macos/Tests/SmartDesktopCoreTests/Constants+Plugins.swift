@@ -43,4 +43,32 @@ extension CoreTestConstants {
         "plugin.gpu-thermal.m.extra",
         "plugin.gpu-thermal." + String(repeating: "x", count: 60),
     ] // 应被 PluginSignalTopicValidator 拒绝的非法 PluginSignalTopic 样本列表
+    static let pluginsTableName: String = "plugins" // Migration v4 新建插件持久化表名
+    static let pluginAppearanceColumnName: String = "appearance_json" // Migration v4 为 widgets 表新增的外观配置列名
+    static let pluginExpectedTableColumns: [String] = [
+        "id",
+        "approval_state",
+        "enabled",
+        "config_json",
+        "interval_override",
+        "approved_sha256",
+        "active_snapshot_id",
+        "last_error",
+        "last_signal_at",
+        "created_at",
+        "updated_at",
+    ] // Migration v4 plugins 表的完整期望列清单
+    static let pluginV4MigrationDirPrefix: String = "smartdesktop-v3-v4-migration-" // V3 到 V4 迁移测试临时目录前缀
+    static let pluginV4MigrationDBFile: String = "legacy-v3.db" // V3 到 V4 迁移测试临时数据库文件名
+    static let pluginV3LegacyWidgetId: String = "w-legacy-v3-note" // V3 旧库预置小组件主键标识
+    static let pluginV3LegacyMemoryKey: String = "v3_pref" // V3 旧库预置用户记忆键名
+    static let pluginV3LegacyMemoryVal: String = "compact" // V3 旧库预置用户记忆值
+    static let pluginCustomConfigJSON: String = #"{"threshold":75}"# // 插件持久化自定义配置 JSON 测试夹具
+    static let pluginSnapshotIdSample: String = "1798516950000-01234567" // 插件持久化快照标识测试夹具
+    static let pluginLastErrorSample: String = "transient timeout" // 插件持久化最近错误测试夹具
+    static let pluginIntervalOverrideMs: Int = 5_000 // 插件持久化采样间隔覆盖值测试夹具
+    static let pluginLegacyUpdatedTsMs: Int64 = 1_798_516_959_000 // 历史状态文件更新时间戳测试夹具
+    static let pluginInvalidDirName: String = "InvalidDirName" // 迁移扫描时应跳过的非法插件目录名
+    static let pluginPortableSysrootPath: String = "/Applications/SmartDesktop.app/Contents/Helpers/rust-toolchain" // 测试便携工具链 sysroot 示例路径
+    static let pluginPortableLinkerPath: String = "/Applications/SmartDesktop.app/Contents/Helpers/rust-toolchain/bin/sd-darwin-ld" // 测试便携工具链链接器示例路径
 }

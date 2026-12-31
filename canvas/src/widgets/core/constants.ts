@@ -31,6 +31,20 @@ export const WIDGET_CORE_CONSTANTS = {
   MENU_ITEM_ID_SELECTOR: "[data-menu-item-id]", // 向上查找最近右键命中行项标识的 CSS 属性选择器
   ENTER_STAGGER_STEP_MS: 24, // 桌面小组件按网格坐标错峰入场的单格步进延迟毫秒数
   ENTER_STAGGER_MAX_MS: 240, // 桌面小组件错峰入场延迟的上限毫秒数
+  BACKDROP_CROSSFADE_MS: 320, // 动态背景图或封面切换时的双槽交叉淡入淡出时长毫秒数
+  STYLE_BUTTON_ARIA_PREFIX: "定制小组件外观：", // 编辑态右上角调色盘微标无障碍标签前缀
+  DROP_IMAGE_HINT_TEXT: "松手设为模糊背景图", // 拖入本地图片悬停卡片时的底部轻浮提示文案
+  DROP_IMAGE_INVALID_TOAST: "仅支持拖入 PNG、JPG、WebP 或 HEIC 图片文件", // 拖入非图片文件时的轻提示文案
+  DROP_IMAGE_APPLIED_TOAST: "已设为模糊背景图", // 拖入图片成功应用后的轻提示文案
+  DROP_IMAGE_EXTENSIONS: [".png", ".jpg", ".jpeg", ".webp", ".heic"] as const, // 允许拖入卡片设为背景图的图片后缀白名单
+  PLUGIN_SETTINGS_BUTTON_ARIA_PREFIX: "打开插件参数设置：", // 编辑态插件参数微标无障碍标签前缀
+  ZEN_PILL_CORNER_RADIUS_PX: 21, // 42px 高迷你胶囊折叠态同步原生玻璃底座的圆角像素值
+  ZEN_PILL_EXPAND_ARIA_PREFIX: "展开小组件卡片：", // 单击迷你胶囊还原完整卡片的无障碍标签前缀
+  ZEN_PILL_LOCKED_BADGE: "已锁定", // 迷你胶囊折叠态下已锁定小组件的紧凑状态徽标文案
+  ZEN_PILL_ACTIVE_BADGE: "展开", // 迷你胶囊折叠态默认紧凑状态徽标文案
+  ZEN_PILL_PLUGIN_PENDING_BADGE: "待授权", // 迷你胶囊折叠态下待授权插件的状态徽标文案
+  ZEN_PILL_PLUGIN_RUNNING_BADGE: "运行中", // 迷你胶囊折叠态下运行中插件的状态徽标文案
+  ZEN_PILL_PLUGIN_ERROR_BADGE: "异常", // 迷你胶囊折叠态下异常插件的状态徽标文案
 } as const;
 
 /** 小、中、大三档语义尺寸对应的标准桌面网格宽高映射表。 */
@@ -69,4 +83,7 @@ export const RUST_PLUGIN_GATE_CONSTANTS = {
   STOPPED_NOTICE_TEXT: "该 Rust 插件当前已停用，重新启动后将恢复实时数据采集。", // stopped 态卡片主体说明文案
   COMPILE_ERROR_FALLBACK: "Rust 插件编译未通过，请检查源码或本机工具链配置。", // compile_error 且无 lastError 时的兜底诊断说明
   RUNTIME_ERROR_FALLBACK: "Rust 插件子进程异常退出并已触发熔断保护。", // runtime_error 且无 lastError 时的兜底诊断说明
+  ROOT_CAUSE_COMPILE_PREFIX: "编译检查未通过：", // 编译异常态 1 句人话根因前缀
+  ROOT_CAUSE_RUNTIME_PREFIX: "插件运行中断并触发熔断：", // 运行异常态 1 句人话根因前缀
+  ROOT_CAUSE_MAX_LEN: 72, // 异常态 1 句人话根因摘要截断最大字符数
 } as const;

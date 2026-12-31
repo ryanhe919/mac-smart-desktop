@@ -2,13 +2,20 @@
 import type {
   PLUGIN_APPROVAL_STATES,
   PLUGIN_BUILD_KINDS,
+  PLUGIN_EXECUTION_ENGINES,
+  PLUGIN_FIELD_TYPES,
+  PLUGIN_PROTOCOL_VERSIONS,
   PLUGIN_RUNTIME_STATUSES,
   PLUGIN_SOURCES,
+  RUST_TOOLCHAIN_SOURCES,
 } from "./constants";
 import type { StateSnapshot, TimestampMs } from "./widgetTypes";
 
 /** Rust 插件构建形态联合类型。 */
 export type PluginBuildKind = (typeof PLUGIN_BUILD_KINDS)[number];
+
+/** Rust 插件底层执行引擎联合类型。 */
+export type PluginExecutionEngine = (typeof PLUGIN_EXECUTION_ENGINES)[number];
 
 /** Rust 插件来源分类联合类型。 */
 export type PluginSource = (typeof PLUGIN_SOURCES)[number];
@@ -18,6 +25,38 @@ export type PluginApprovalState = (typeof PLUGIN_APPROVAL_STATES)[number];
 
 /** Rust 插件由宿主管理的运行时生命周期状态联合类型。 */
 export type PluginRuntimeStatus = (typeof PLUGIN_RUNTIME_STATUSES)[number];
+
+/** 本机 Rust 工具链解析来源层级联合类型。 */
+export type RustToolchainSource = (typeof RUST_TOOLCHAIN_SOURCES)[number];
+
+/** 插件命令参数与 Inspector 配置表单共享的轻量原子字段类型联合类型。 */
+export type PluginFieldType = (typeof PLUGIN_FIELD_TYPES)[number];
+
+/** Rust 插件 stdio NDJSON 协议版本号联合类型。 */
+export type PluginProtocolVersion = (typeof PLUGIN_PROTOCOL_VERSIONS)[number];
+
+/** 插件命令参数与配置表单共用的单字段声明式规格。 */
+export interface PluginFieldSpec {
+  key: string;
+  label: string;
+  type: PluginFieldType;
+  required?: boolean;
+  defaultValue?: unknown;
+  min?: number;
+  max?: number;
+  options?: string[];
+  description?: string;
+}
+
+/** v2 Rust 插件在 manifest 中声明的单个受控双向命令规格。 */
+export interface PluginCommandSpec {
+  name: string;
+  label: string;
+  description?: string;
+  mutating?: boolean;
+  paramsSchema?: PluginFieldSpec[];
+  timeoutMs?: number;
+}
 
 /** Rust 插件声明并经静态审计核验的本机能力权限清单。 */
 export interface PluginPermissions {
@@ -36,6 +75,9 @@ export interface RustToolchainStatus {
   cargoVersion: string | null;
   installHint: string;
   checkedAt: TimestampMs;
+  source?: RustToolchainSource;
+  diagnostic?: string | null;
+  wasmTargetAvailable?: boolean;
 }
 
 /** 单个已注册 Rust 插件的权威元数据、权限、源码预览与运行状态摘要。 */
@@ -58,6 +100,13 @@ export interface RustPluginSummary {
   lastSignalAt: TimestampMs | null;
   createdAt: TimestampMs;
   updatedAt: TimestampMs;
+  protocolVersion?: PluginProtocolVersion;
+  commands?: PluginCommandSpec[];
+  configSchema?: PluginFieldSpec[];
+  config?: Record<string, unknown>;
+  snapshotCount?: number;
+  samplePayloads?: Record<string, Record<string, unknown>> | null;
+  executionEngine?: PluginExecutionEngine;
 }
 
 /** 已批准 Rust 插件经 NDJSON 输出并通过宿主信任边界校验的单帧信号数据。 */
@@ -119,5 +168,59 @@ export interface PluginRemoveResult {
 export interface PluginScanLocalResult {
   plugins: RustPluginSummary[];
   rustToolchain: RustToolchainStatus;
+  snapshot: StateSnapshot;
+}
+
+/** plugin.invokeCommand RPC 的请求参数结构。 */
+export interface PluginInvokeCommandParams {
+  widgetId: string;
+  command: string;
+  params?: Record<string, unknown>;
+  timeoutMs?: number;
+}
+
+/** plugin.invokeCommand RPC 返回的插件命令结构化执行结果载荷。 */
+export interface PluginInvokeCommandResult {
+  pluginId: string;
+  command: string;
+  data: Record<string, unknown>;
+  durationMs: number;
+}
+
+/** plugin.updateConfig RPC 的请求参数结构。 */
+export interface PluginUpdateConfigParams {
+  pluginId: string;
+  config: Record<string, unknown>;
+  intervalMs?: number | null;
+}
+
+/** plugin.updateConfig RPC 返回的热更新后插件摘要与最新桌面状态快照。 */
+export interface PluginUpdateConfigResult {
+  plugin: RustPluginSummary;
+  snapshot: StateSnapshot;
+}
+
+/** plugin.getLogs RPC 的请求参数结构。 */
+export interface PluginGetLogsParams {
+  pluginId: string;
+  limit?: number;
+}
+
+/** plugin.getLogs RPC 返回的脱敏轮转日志行与截断标记结果载荷。 */
+export interface PluginGetLogsResult {
+  pluginId: string;
+  lines: string[];
+  truncated: boolean;
+}
+
+/** plugin.rollback RPC 的请求参数结构。 */
+export interface PluginRollbackParams {
+  pluginId: string;
+  snapshotId?: string | null;
+}
+
+/** plugin.rollback RPC 返回的回滚后插件摘要与最新桌面状态快照。 */
+export interface PluginRollbackResult {
+  plugin: RustPluginSummary;
   snapshot: StateSnapshot;
 }

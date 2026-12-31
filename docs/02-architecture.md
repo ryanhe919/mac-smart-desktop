@@ -1,9 +1,9 @@
 # SmartDesktop 技术架构设计文档
 
-> **文档状态**：架构演进对齐版（含 ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004 / ADR-0005 / ADR-0007 / ADR-0008）  
-> **技术栈**：Swift 原生壳（AppKit + SwiftUI + WKWebView）+ Web 画布（TypeScript + React + Tailwind + Vite）+ 通用 Rust 插件子进程扩展（`rustc_single` / `cargo` + NDJSON over stdio）  
-> **AI 引擎（V1）**：四通道统一网关（Antigravity CLI / Codex CLI 零费订阅 + Ollama/OpenAI 兼容本地模型 + Google AI Studio Gemini API，支持分任务推理力度与差异化温度、多模态 Vision 审校、创造型对话式 ReAct Agent 15 工具调用（含一键创意提案 `suggestions` 与本地脱敏偏好记忆 `save_user_preference`）及 AI 自动编写编译 Rust 插件小组件；其中 Antigravity / Codex / Gemini 三通道支持美化终检自动壁纸生图）  
-> **本地存储**：SQLite（Migration v1–v3，含 `user_memories`）+ macOS Keychain + `~/Library/Application Support/SmartDesktop/Plugins/`
+> **文档状态**：已采纳并落地基线版（Implemented：ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004 / ADR-0005 / ADR-0007 / ADR-0008 / ADR-0009 / ADR-0010 Phase 1 & Phase 2 / ADR-0011 全部全量落地，662 文件 0 违规、795/795 终验通过）  
+> **技术栈**：Swift 原生壳（macOS 15.0+ / Swift 6.3+ · AppKit + SwiftUI + WKWebView）+ Web 画布（TypeScript + React + Tailwind + Vite）+ 通用 Rust 插件双模扩展（纯 `std` `sd_plugin_sdk` + Bidirectional NDJSON-RPC v2 + 便携内置/托管双轨 Rust 工具链 + 纯 Swift `WasmKit 0.5.1` `wasm32-wasip1` WASI 安全沙箱）  
+> **AI 引擎（V0.4）**：四通道统一网关（Antigravity CLI / Codex CLI 零费订阅 + Ollama/OpenAI 兼容本地模型 + Google AI Studio Gemini API，支持分任务推理力度与差异化温度、多模态 Vision 审校、创造型对话式 ReAct Agent 16 工具调用（含 `save_user_preference` 与 `style_widget`）及 Contract-First AI 联合生成 Rust 插件小组件；其中 Antigravity / Codex / Gemini 三通道支持壁纸与组件氛围底图生图）  
+> **本地存储**：SQLite（Migration v1–v4，含 `user_memories`、`plugins` 与 `widgets.appearance_json`）+ macOS Keychain + `~/Library/Application Support/SmartDesktop/{Plugins,WidgetAssets,Toolchain}/`
 
 ---
 
@@ -575,3 +575,51 @@ Step 4 [防抖动保位 + 空位填充]
 | **M1：本地采集器与核心 Schema 组件** | SQLite 存储、`ProjectGitCollector`、`DevPortCollector`、`InboxCollector`、`SafeActionExecutor`（iTerm2 / Chrome / 编辑器）及 4 个内置 Schema 组件 | 真实展示本机活跃 Git 项目与运行端口；点击一键跳转到 iTerm2 对应 Tab 或 Chrome 对应端口；支持拖拽、锁定、解锁、收纳与恢复 |
 | **M2：双模型网关 + 一句话造小组件** | Keychain 安全存 Key、`GeminiProvider` + `LocalLLMProvider`、Smart Prompt Bar、沙箱微组件宿主、Anchor-Aware 排版求解器 | 输入一句小需求（如监控端口/便签/自定义卡片），几秒内绕开已锁定组件自动落位桌面；锁定后多次重排/新增绝不被移动、修改或删除 |
 | **M3：全自动上下文调度与打磨** | 活动聚类引擎、上下文简报自动生成、热度衰减与自动归档抽屉、防抖动策略、Chrome 标签关联（可选开关）、暗/亮色毛玻璃视觉精调 | 连续日常使用一天，桌面随工作流静默流动更新、低资源占用、不干扰全屏开发、锁定组件稳如磐石 |
+
+---
+
+## 11. V0.4+ 架构演进落地总览（已全量落地：ADR-0009 / ADR-0010 Phase 1 & Phase 2 / ADR-0011）
+
+> **落地状态声明**：本节登记的 [ADR-0009](./adr/ADR-0009-rust-plugin-sdk-bidirectional-rpc-and-contract-first-ai.md)、[ADR-0010](./adr/ADR-0010-embedded-rust-toolchain-and-dual-track-distribution.md)（**Phase 1 便携原生双轨 + Phase 2 `wasm32-wasip1` & 纯 Swift `WasmKit 0.5.1` 双模安全沙箱引擎**）与 [ADR-0011](./adr/ADR-0011-widget-appearance-system-and-blurred-backdrop-architecture.md) 已按 [04-development-plan.md](./04-development-plan.md) 的 Stage 1–4 里程碑 **100% 全量落地并通过专职 QA 三大门禁终验（662 文件规范 0 违规；533 Swift + 195 Canvas + 20 Python + 47 E2E/Visual = 795/795 全部通过**，含真实 `WasmKit 0.5.1` Fuel / 32MB 内存 / Epoch / WASI `ENOSYS` 攻防与 `rustc --target wasm32-wasip1` 端到端实编实跑）。
+
+### 11.1 增量跨端契约（已同步至 `shared/` 并通过全量契约验收）
+
+| 契约维度 | 历史基线（ADR-0001–0008） | V0.4 已落地增量（ADR-0009–0011，100% 向后兼容） |
+| :--- | :--- | :--- |
+| **Bridge RPC（`methods.schema.json`）** | 20 个 RPC | **+6 个正交 RPC（20 → 26）**：`plugin.invokeCommand`、`plugin.updateConfig`、`plugin.getLogs`、`plugin.rollback`（ADR-0009）；`widget.updateAppearance`、`widget.pickBackdropAsset`（ADR-0011） |
+| **错误码（`bridge-envelope.schema.json`）** | 15 个 `BridgeErrorCode` | **+4 个插件双向/回滚错误码（15 → 19）**：`PLUGIN_NOT_RUNNING`、`PLUGIN_COMMAND_TIMEOUT`、`PLUGIN_COMMAND_FAILED`、`PLUGIN_ROLLBACK_FAILED` |
+| **Agent 原子工具（`events.schema.json`）** | 15 个 `AssistantToolName` | **+1 个第 16 号轻量外观工具（15 → 16）**：`style_widget`（秒级换肤、调模糊/暗角或复用三通道 `LLMGateway.generateImage` 按网格比例生氛围底图，自带 `TurnCheckpoint` 原子撤销） |
+| **组件能力与外观（`widget-schema/`）** | `WidgetCapabilities`（`subscriptions` / `actions` / `storage` / `pluginSubscriptions`）；`WidgetBaseProperties` 含可选 `pluginId` | `WidgetCapabilities` 新增可选 `pluginCommands?: string[]`；`WidgetBaseProperties` 新增可选 `appearance?: WidgetAppearance`（7 套预设：`liquid_glass` / `frosted_photo` / `aurora_mesh` / `tinted_frost` / `editorial_mono` / `warm_paper` / `neon_telemetry`，硬护栏 `scrimOpacityFloor >= 0.20`） |
+| **事件与双模引擎契约（`events.schema.json`）** | `RustPluginSummary`、`RustToolchainStatus` | 增补可选 `PluginExecutionEngine`（`native \| wasm`）、`RustPluginSummary.executionEngine`、`RustToolchainStatus.source` / `diagnostic` / `wasmTargetAvailable`（ADR-0010 Phase 1 & Phase 2） |
+| **沙箱 SDK（`window.SmartDesktop`）** | `subscribe` / `storage` / `action` | 增量扩展 `window.SmartDesktop.plugin.{invoke, getConfig, onConfigChange}`；同步注入 `data-widget-preset`、`data-card-ink`、`data-density` 与 `--sd-card-*` |
+
+### 11.2 SQLite Migration v4 与分层磁盘存储演进
+
+- **SQLite Migration v4（单一原子升级，紧接 v1–v3）**：
+  - 新增 `plugins` 表替代分散的 `Plugins/plugin-state.json`（持久化批准状态、启用态、`config_json`、`interval_override`、`approved_sha256`、`active_snapshot_id`、`last_error` 与 `last_signal_at`）；
+  - `widgets` 表新增可空列 `appearance_json TEXT`，天然接入既有 10 轮 `TurnCheckpoint` 内存撤销栈。
+- **应用数据目录演进（`~/Library/Application Support/SmartDesktop/`）**：
+  - `Plugins/<pluginId>/` 增补宿主代管 `data/kv.json`（≤ 64 KB / 64 键）、轮转 `logs/plugin.log(.1)`（≤ 512 KB）与 3 版本零编译回滚 `snapshots/`；`.sdk-cache/` 按 `rustc` `commit-hash` 缓存预编译 `libsd_plugin_sdk.rlib`；
+  - 新增 `WidgetAssets/<sha16>.webp` 扁平内容寻址资产池（CoreImage 离屏预降采样 `256–320px` 预烘焙模糊 WebP，附孤儿资产 GC）；
+  - 新增 `Toolchain/current/` 托管便携 Rust 工具链目录与配额受控的 `cargo-target/` 共享缓存（绝不污染用户 `~/.rustup`）。
+
+### 11.3 Rust 插件内置微 SDK、双向通信与 Contract-First AI 管线（ADR-0009）
+
+- **统一纯 `std` 微 SDK（`tools/sd-plugin-sdk/src/lib.rs`）**：~450–550 行纯标准库，内置 `Plugin` Trait、`run!`、`json!`、RFC 8259 解析器、单主线程 + 独立 `stdin` 读线程事件循环（`mpsc` + `recv_timeout`）、`catch_unwind`、宿主代管 KV 与 `run_cmd_readonly`，编译直链 `.rlib`（0.4–0.8s）；
+- **Bidirectional NDJSON-RPC v2**：打开子进程 `stdin` 支持 `init`/`command`/`cancel`/`config.updated`/`ping`/`shutdown`，`stdout` 支持 `ready`/`signal`（按主题独立令牌桶）/`response`（旁路限流）/`kv.set`/`kv.delete`/`log`/`pong`，100% 向下兼容 v1；`manifest.json` 用轻量 `PluginFieldSpec` 统一声明 `commands` 与 `configSchema`；
+- **Contract-First AI 管线与 B1–B4 修复**：优先修复 B1–B4 现网缺陷（`assembleTweakedWidget` 保留 `pluginId`、60s 稳定窗口熔断、Runner `generation` 防竞态、词法级 `RustCodeAuditor` + 禁嵌套 `backdrop-filter` + 非法 NDJSON 告警）；联合生成强制 `dataContract`/`samplePayloads`/`commandContract`，接入 6 项 0ms `CrossContractVerifier`、4 套 1-Shot `RustPluginArchetypes`、`rustc --error-format=json` 锁 HTML 仅修 Rust（45–80s → 8–15s）及 `samplePayloads` 驱动的 3 轮离屏视觉门禁。
+
+### 11.4 零安装内置/托管 Rust 工具链（路线 4，ADR-0010）
+
+- **同构便携工具链**：由单架构 `rustc` + 裁剪 `rust-std` + `rust-lld` + 自研 ~80 行驱动垫片 **`sd-darwin-ld`**（内置 `-adhoc_codesign` 消灭 ARM64 `codesign_allocate` 弹窗）+ Clean-room MIT 最小 `.tbd`（`libSystem`/`libiconv`/`libresolv`，< 300 KB）+ 预编译 `libsd_plugin_sdk.rlib` & `abi.json` 组成；
+- **双轨分发与 4 级解析**：
+  - **标准轻装版（~22 MB，默认与日常更新）** 经 HTTPS 白名单 + `CryptoKit.SHA256` 首次按需静默拉取 ~95 MB `.tar.zst`；
+  - **ARM64 全量离线版（~165 MB）** 内嵌同构工具链至 `Contents/Helpers/rust-toolchain/`；
+  - `RustToolchainDetector` 升级 4 级优先级链（`Bundled` → `Managed` → `User Custom` → `System` 真实 `xcode-select -p` 校验，根治 B5）；
+  - `scripts/build-release.sh` 废弃 `codesign --deep` 改为 Inside-Out 逐一 Mach-O 签名，`.github/workflows/build-toolchain.yml` 独立低频构建并在 `env -i PATH=/nonexistent` 下做硬冒烟门禁；
+- **Phase 2 双模沙箱引擎（已全量落地验收）**：基于 macOS 15.0+ / Swift 6.3+ 复用同一便携工具链叠加 ~21 MB `rust-std-wasm32-wasip1` + 纯 Swift 解释型 **`WasmKit 0.5.1`**（零 JIT 权限），实现 80% 安全类插件走 WASI 硬沙箱（Fuel 步数限流、32MB 内存上限、Epoch 中断与 WASI `ENOSYS` 越权拦截）+ 20% 高阶系统类插件走原生 Mach-O 的双模透明调度体系，并通过 `rustc --target wasm32-wasip1` 端到端实编实跑与 795/795 终验。
+
+### 11.5 组件级模糊感背景图与双 Host 资产通道（ADR-0011）
+
+- **双 Host `SmartDesktopSchemeHandler`**：新增 `smartdesktop://assets/<assetId>`（严格单段正则 `^[a-z0-9_-]{8,64}\.(png|jpg|jpeg|webp)$` + `resolvingSymlinksInPath()` 防穿越 + `Cache-Control: immutable`），同时注入生产态 `WKWebViewHost` 与离屏 `OffscreenVisualVerifier`；
+- **五层零嵌套模糊光学合成**：AppKit `NativeGlassBackdropView`（`opacity >= 0.88` 或实面预设自动切 `none` 省 GPU）→ CoreImage 预烘焙模糊 `<img>` → 3.5% Grain + 基于 `p90Luminance` 的确定性主色 WCAG AA 护盾 Scrim → 透明内容层 / 零 CSP 降权沙箱 `<iframe>`（同步 `data-card-ink` 解决亮系统配暗图黑字）→ 1px 主色混融 Specular Rim。

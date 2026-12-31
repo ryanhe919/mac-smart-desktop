@@ -191,6 +191,108 @@ public struct WidgetSubmitPromptResult: Codable, Sendable, Equatable {
     }
 }
 
+/// 封装 widget.updateAppearance 方法的入参模型。
+public struct WidgetUpdateAppearanceParams: Codable, Sendable, Equatable {
+    public let widgetId: String
+    public let appearance: WidgetAppearance?
+    public let applyToAll: Bool?
+    public let setAsDefault: Bool?
+
+    /// 使用目标组件标识、可选外观配置及批量与默认开关初始化外观更新参数。
+    public init(
+        widgetId: String,
+        appearance: WidgetAppearance?,
+        applyToAll: Bool? = nil,
+        setAsDefault: Bool? = nil
+    ) {
+        self.widgetId = widgetId
+        self.appearance = appearance
+        self.applyToAll = applyToAll
+        self.setAsDefault = setAsDefault
+    }
+}
+
+/// 封装 widget.updateAppearance 方法返回的目标组件与最新权威桌面快照。
+public struct WidgetUpdateAppearanceResult: Codable, Sendable, Equatable {
+    public let widget: WidgetInstance
+    public let snapshot: StateSnapshot
+
+    /// 使用更新后的组件实例与最新桌面状态快照初始化外观更新结果。
+    public init(widget: WidgetInstance, snapshot: StateSnapshot) {
+        self.widget = widget
+        self.snapshot = snapshot
+    }
+}
+
+/// 标识原生受控组件背景图资产摄取的两种运行模式。
+public enum WidgetBackdropPickMode: String, Codable, Sendable, Equatable {
+    case filePicker = "file_picker"
+    case aiGenerate = "ai_generate"
+}
+
+/// 封装 widget.pickBackdropAsset 方法的入参模型。
+public struct WidgetPickBackdropAssetParams: Codable, Sendable, Equatable {
+    public let widgetId: String
+    public let mode: WidgetBackdropPickMode
+    public let prompt: String?
+    public let blurRadiusPx: Double?
+
+    /// 使用目标组件标识、摄取模式、可选氛围提示词与预烘焙模糊半径初始化选图参数。
+    public init(
+        widgetId: String,
+        mode: WidgetBackdropPickMode,
+        prompt: String? = nil,
+        blurRadiusPx: Double? = nil
+    ) {
+        self.widgetId = widgetId
+        self.mode = mode
+        self.prompt = prompt
+        self.blurRadiusPx = blurRadiusPx
+    }
+}
+
+/// 封装 widget.pickBackdropAsset 方法返回的资产引用、光学元数据、更新组件与权威快照。
+public struct WidgetPickBackdropAssetResult: Codable, Sendable, Equatable {
+    public let cancelled: Bool
+    public let assetRef: String?
+    public let dominantColor: String?
+    public let avgLuminance: Double?
+    public let p90Luminance: Double?
+    public let widget: WidgetInstance?
+    public let snapshot: StateSnapshot?
+
+    /// 使用取消标记、受控资产引用、一次性光学元数据及可选组件与快照初始化选图结果。
+    public init(
+        cancelled: Bool,
+        assetRef: String? = nil,
+        dominantColor: String? = nil,
+        avgLuminance: Double? = nil,
+        p90Luminance: Double? = nil,
+        widget: WidgetInstance? = nil,
+        snapshot: StateSnapshot? = nil
+    ) {
+        self.cancelled = cancelled
+        self.assetRef = assetRef
+        self.dominantColor = dominantColor
+        self.avgLuminance = avgLuminance
+        self.p90Luminance = p90Luminance
+        self.widget = widget
+        self.snapshot = snapshot
+    }
+
+    /// 显式编码含可空字段的选图结果以对齐跨端契约定义。
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(cancelled, forKey: .cancelled)
+        try container.encode(assetRef, forKey: .assetRef)
+        try container.encode(dominantColor, forKey: .dominantColor)
+        try container.encode(avgLuminance, forKey: .avgLuminance)
+        try container.encode(p90Luminance, forKey: .p90Luminance)
+        try container.encode(widget, forKey: .widget)
+        try container.encode(snapshot, forKey: .snapshot)
+    }
+}
+
 /// 抽象异步处理一句话新建或微调桌面小组件请求并上报规划状态的领域服务协议。
 public protocol WidgetPromptHandling: Sendable {
     /// 异步执行组件生成或微调流程、推送实时进度并返回最新桌面快照。

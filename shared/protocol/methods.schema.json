@@ -11,6 +11,8 @@
     { "$ref": "#/$defs/WidgetUpdatePlacementRequest" },
     { "$ref": "#/$defs/WidgetSetLockedRequest" },
     { "$ref": "#/$defs/WidgetUpdateStateRequest" },
+    { "$ref": "#/$defs/WidgetUpdateAppearanceRequest" },
+    { "$ref": "#/$defs/WidgetPickBackdropAssetRequest" },
     { "$ref": "#/$defs/WidgetArchiveRequest" },
     { "$ref": "#/$defs/WidgetRestoreRequest" },
     { "$ref": "#/$defs/WidgetDeleteRequest" },
@@ -23,9 +25,45 @@
     { "$ref": "#/$defs/PluginApproveRequest" },
     { "$ref": "#/$defs/PluginSetEnabledRequest" },
     { "$ref": "#/$defs/PluginRemoveRequest" },
-    { "$ref": "#/$defs/PluginScanLocalRequest" }
+    { "$ref": "#/$defs/PluginScanLocalRequest" },
+    { "$ref": "#/$defs/PluginInvokeCommandRequest" },
+    { "$ref": "#/$defs/PluginUpdateConfigRequest" },
+    { "$ref": "#/$defs/PluginGetLogsRequest" },
+    { "$ref": "#/$defs/PluginRollbackRequest" }
   ],
   "$defs": {
+    "MethodName": {
+      "type": "string",
+      "enum": [
+        "canvas.ready",
+        "canvas.updateHitRegions",
+        "canvas.dismissHUD",
+        "widget.submitPrompt",
+        "widget.updatePlacement",
+        "widget.setLocked",
+        "widget.updateState",
+        "widget.updateAppearance",
+        "widget.pickBackdropAsset",
+        "widget.archive",
+        "widget.restore",
+        "widget.delete",
+        "signal.refresh",
+        "action.invoke",
+        "assistant.sendMessage",
+        "assistant.undoTurn",
+        "assistant.resetSession",
+        "plugin.list",
+        "plugin.approve",
+        "plugin.setEnabled",
+        "plugin.remove",
+        "plugin.scanLocal",
+        "plugin.invokeCommand",
+        "plugin.updateConfig",
+        "plugin.getLogs",
+        "plugin.rollback"
+      ],
+      "description": "Closed allowlist of all 26 Web -> Native RPC method names."
+    },
     "EmptyObject": {
       "type": "object",
       "additionalProperties": false,
@@ -237,6 +275,132 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128 },
         "method": { "const": "widget.updateState" },
         "params": { "$ref": "#/$defs/WidgetUpdateStateParams" }
+      }
+    },
+    "WidgetUpdateAppearanceParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId", "appearance"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "appearance": {
+          "oneOf": [
+            { "$ref": "../widget-schema/widget-spec.schema.json#/$defs/WidgetAppearance" },
+            { "type": "null" }
+          ],
+          "description": "Per-widget visual appearance configuration (ADR-0011), or null to reset to default liquid_glass."
+        },
+        "applyToAll": {
+          "type": "boolean",
+          "description": "When true, applies this appearance across all active desktop widgets."
+        },
+        "setAsDefault": {
+          "type": "boolean",
+          "description": "When true, saves this appearance as the default for newly created widgets."
+        }
+      }
+    },
+    "WidgetUpdateAppearanceResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widget", "snapshot"],
+      "properties": {
+        "widget": { "$ref": "../widget-schema/widget-spec.schema.json#/$defs/WidgetInstance" },
+        "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
+      }
+    },
+    "WidgetUpdateAppearanceRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "widget.updateAppearance" },
+        "params": { "$ref": "#/$defs/WidgetUpdateAppearanceParams" }
+      }
+    },
+    "WidgetPickBackdropAssetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId", "mode"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "mode": {
+          "type": "string",
+          "enum": ["file_picker", "ai_generate"],
+          "description": "Controlled native asset ingestion path: macOS NSOpenPanel or tri-channel AI backdrop generation."
+        },
+        "prompt": {
+          "type": ["string", "null"],
+          "maxLength": 400,
+          "description": "Optional natural-language mood prompt used when mode is ai_generate."
+        },
+        "blurRadiusPx": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40,
+          "description": "Optional CoreImage pre-bake Gaussian blur radius in px (default 22)."
+        }
+      }
+    },
+    "WidgetPickBackdropAssetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cancelled"],
+      "properties": {
+        "cancelled": {
+          "type": "boolean",
+          "description": "True when the user dismissed NSOpenPanel without selecting an image."
+        },
+        "assetRef": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Pre-baked WidgetAssets <sha16>.webp filename when ingested, otherwise null."
+        },
+        "dominantColor": {
+          "oneOf": [
+            { "$ref": "../widget-schema/theme-tokens.schema.json#/$defs/HexColor" },
+            { "type": "null" }
+          ],
+          "description": "Extracted 6-digit sRGB hex dominant color, or null when cancelled."
+        },
+        "avgLuminance": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Average WCAG relative luminance in [0, 1], or null when cancelled."
+        },
+        "p90Luminance": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "90th-percentile highlight relative luminance in [0, 1], or null when cancelled."
+        },
+        "widget": {
+          "oneOf": [
+            { "$ref": "../widget-schema/widget-spec.schema.json#/$defs/WidgetInstance" },
+            { "type": "null" }
+          ]
+        },
+        "snapshot": {
+          "oneOf": [
+            { "$ref": "./events.schema.json#/$defs/StateSnapshot" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "WidgetPickBackdropAssetRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "widget.pickBackdropAsset" },
+        "params": { "$ref": "#/$defs/WidgetPickBackdropAssetParams" }
       }
     },
     "WidgetArchiveParams": {
@@ -713,6 +877,171 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128 },
         "method": { "const": "plugin.scanLocal" },
         "params": { "$ref": "#/$defs/PluginScanLocalParams" }
+      }
+    },
+    "PluginInvokeCommandParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widgetId", "command"],
+      "properties": {
+        "widgetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "command": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginCommandName" },
+        "params": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Optional command parameters validated against manifest PluginFieldSpec."
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 30000,
+          "description": "Optional per-call timeout in milliseconds (500..30000)."
+        }
+      }
+    },
+    "PluginInvokeCommandResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pluginId", "command", "data", "durationMs"],
+      "properties": {
+        "pluginId": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginId" },
+        "command": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginCommandName" },
+        "data": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "JSON object payload returned by the plugin command handler."
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Command execution latency in milliseconds."
+        }
+      }
+    },
+    "PluginInvokeCommandRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "plugin.invokeCommand" },
+        "params": { "$ref": "#/$defs/PluginInvokeCommandParams" }
+      }
+    },
+    "PluginUpdateConfigParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pluginId", "config"],
+      "properties": {
+        "pluginId": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginId" },
+        "config": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Updated plugin configuration object validated against manifest configSchema."
+        },
+        "intervalMs": {
+          "type": ["integer", "null"],
+          "minimum": 500,
+          "maximum": 3600000,
+          "description": "Optional sampling interval override in milliseconds, or null to use manifest default."
+        }
+      }
+    },
+    "PluginUpdateConfigResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plugin", "snapshot"],
+      "properties": {
+        "plugin": { "$ref": "./events.schema.json#/$defs/RustPluginSummary" },
+        "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
+      }
+    },
+    "PluginUpdateConfigRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "plugin.updateConfig" },
+        "params": { "$ref": "#/$defs/PluginUpdateConfigParams" }
+      }
+    },
+    "PluginGetLogsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pluginId"],
+      "properties": {
+        "pluginId": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginId" },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Optional maximum number of recent log lines to return (1..200)."
+        }
+      }
+    },
+    "PluginGetLogsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pluginId", "lines", "truncated"],
+      "properties": {
+        "pluginId": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginId" },
+        "lines": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Recent sanitized log lines read from the plugin rotating log."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "True when older log lines were omitted due to the requested limit or rotation cap."
+        }
+      }
+    },
+    "PluginGetLogsRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "plugin.getLogs" },
+        "params": { "$ref": "#/$defs/PluginGetLogsParams" }
+      }
+    },
+    "PluginRollbackParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pluginId"],
+      "properties": {
+        "pluginId": { "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginId" },
+        "snapshotId": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional target snapshot identifier; omitting or passing null rolls back to the latest approved snapshot."
+        }
+      }
+    },
+    "PluginRollbackResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plugin", "snapshot"],
+      "properties": {
+        "plugin": { "$ref": "./events.schema.json#/$defs/RustPluginSummary" },
+        "snapshot": { "$ref": "./events.schema.json#/$defs/StateSnapshot" }
+      }
+    },
+    "PluginRollbackRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "plugin.rollback" },
+        "params": { "$ref": "#/$defs/PluginRollbackParams" }
       }
     }
   }

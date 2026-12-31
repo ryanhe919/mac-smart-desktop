@@ -1,11 +1,11 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.3
 // 定义 SmartDesktop macOS 原生工程的 SwiftPM 模块依赖与编译目标配置。
 import PackageDescription
 
 let package = Package(
     name: "SmartDesktop",
     platforms: [
-        .macOS(.v14),
+        .macOS(.v15),
     ],
     products: [
         .executable(
@@ -29,6 +29,9 @@ let package = Package(
             targets: ["SmartDesktopActions"]
         ),
     ],
+    dependencies: [
+        .package(url: "https://github.com/swiftwasm/WasmKit.git", from: "0.5.1"),
+    ],
     targets: [
         .target(
             name: "SmartDesktopCore",
@@ -40,7 +43,11 @@ let package = Package(
         ),
         .target(
             name: "SmartDesktopCollectors",
-            dependencies: ["SmartDesktopCore"]
+            dependencies: [
+                "SmartDesktopCore",
+                .product(name: "WasmKit", package: "WasmKit"),
+                .product(name: "WasmKitWASI", package: "WasmKit"),
+            ]
         ),
         .target(
             name: "SmartDesktopActions",

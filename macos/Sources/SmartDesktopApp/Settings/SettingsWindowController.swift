@@ -27,6 +27,9 @@ public final class SettingsWindowController {
     public var onOpenReleasePage: (() -> Void)?
     public var onVersionSkipped: ((String) -> Void)?
     public var onScanLocalPlugins: (() async -> (plugins: [RustPluginSummary], toolchain: RustToolchainStatus))?
+    public var onRedetectToolchain: (() async -> (toolchain: RustToolchainStatus, diskUsageBytes: Int64))?
+    public var onCleanManagedToolchain: (() async throws -> (toolchain: RustToolchainStatus, diskUsageBytes: Int64))?
+    public var onFetchManagedToolchainDiskUsage: (() async -> Int64)?
     public var onApprovePlugin: ((String) async throws -> RustPluginSummary)?
     public var onSetPluginEnabled: ((String, Bool) async throws -> RustPluginSummary)?
     public var onRemovePlugin: ((String) async throws -> Void)?
@@ -91,6 +94,7 @@ public final class SettingsWindowController {
         viewModel.refreshWallpaperRestoreState()
         viewModel.refreshLaunchAtLoginStatus()
         viewModel.refreshUserMemories()
+        viewModel.refreshManagedToolchainDiskUsage()
         if let displays = onFetchAvailableDisplays?() {
             viewModel.updateAvailableDisplays(displays)
         }
@@ -140,9 +144,17 @@ public final class SettingsWindowController {
         viewModel.canSelfInstallUpdate = canSelfInstall
     }
 
-    /// 同步最新 Rust 插件摘要列表与本机工具链状态到原生设置视图模型。
-    public func updatePluginState(plugins: [RustPluginSummary], toolchain: RustToolchainStatus) {
-        viewModel.updatePluginState(plugins: plugins, toolchain: toolchain)
+    /// 同步最新 Rust 插件摘要列表、本机工具链状态与可选托管缓存占用到原生设置视图模型。
+    public func updatePluginState(
+        plugins: [RustPluginSummary],
+        toolchain: RustToolchainStatus,
+        managedDiskUsageBytes: Int64? = nil
+    ) {
+        viewModel.updatePluginState(
+            plugins: plugins,
+            toolchain: toolchain,
+            managedDiskUsageBytes: managedDiskUsageBytes
+        )
     }
 
     /// 调起系统原生 NSOpenPanel 选择一个或多个工作区项目目录。
@@ -240,8 +252,25 @@ public final class SettingsWindowController {
         viewModel.onVersionSkipped = { [weak self] version in
             self?.onVersionSkipped?(version)
         }
+        bindPluginCallbacks()
+    }
+
+    /// 将 Rust 插件扫描、工具链探测与托管缓存清理及生命周期操作回调转发至外部闭包。
+    private func bindPluginCallbacks() {
         viewModel.onScanLocalPlugins = { [weak self] in
             await self?.onScanLocalPlugins?() ?? ([], .unavailable())
+        }
+        viewModel.onRedetectToolchain = { [weak self] in
+            await self?.onRedetectToolchain?() ?? (.unavailable(), 0)
+        }
+        viewModel.onCleanManagedToolchain = { [weak self] in
+            guard let handler = self?.onCleanManagedToolchain else {
+                throw SmartDesktopError.internalError(AppConstants.bridgePluginHostUnavailableMessage)
+            }
+            return try await handler()
+        }
+        viewModel.onFetchManagedToolchainDiskUsage = { [weak self] in
+            await self?.onFetchManagedToolchainDiskUsage?() ?? 0
         }
         viewModel.onApprovePlugin = { [weak self] id in
             guard let handler = self?.onApprovePlugin else {

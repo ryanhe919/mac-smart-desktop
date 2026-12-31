@@ -8,8 +8,15 @@ import {
   SIGNAL_TOPICS,
 } from "./constants";
 import { canvasLogger } from "./logger";
+import { createMockAppearanceController } from "./mockAppearanceOps";
 import { createMockAssistantController } from "./mockAssistantOps";
 import { updateMockWidgetPlacement } from "./mockLayoutOps";
+import {
+  getMockPluginLogs,
+  invokeMockPluginCommand,
+  rollbackMockPlugin,
+  updateMockPluginConfig,
+} from "./mockPluginCommandOps";
 import {
   approveMockPlugin,
   listMockPlugins,
@@ -181,6 +188,9 @@ function handleMockActionInvoke(
 function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
   const { snapshot, emit, onUpdateHitRegions, onRecordAction } = deps;
   const assistantController = createMockAssistantController(snapshot, emit);
+  const appearanceController = createMockAppearanceController(snapshot, (next) =>
+    emit(BRIDGE_EVENT_TOPICS.STATE_SNAPSHOT, next),
+  );
   let promptSequence = 0;
   return {
     [BRIDGE_METHODS.CANVAS_READY]: () => structuredClone(snapshot),
@@ -203,6 +213,10 @@ function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
       ),
     [BRIDGE_METHODS.WIDGET_UPDATE_STATE]: (params) =>
       updateMockWidgetState(snapshot, params.widgetId, params.state),
+    [BRIDGE_METHODS.WIDGET_UPDATE_APPEARANCE]: (params) =>
+      appearanceController.updateAppearance(params),
+    [BRIDGE_METHODS.WIDGET_PICK_BACKDROP_ASSET]: (params) =>
+      appearanceController.pickBackdropAsset(params),
     [BRIDGE_METHODS.WIDGET_ARCHIVE]: (params) => archiveMockWidget(snapshot, params.widgetId),
     [BRIDGE_METHODS.SIGNAL_REFRESH]: (params) => {
       const targetTopics: SignalTopic[] =
@@ -233,6 +247,12 @@ function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
       setMockPluginEnabled(snapshot, params.pluginId, params.enabled, emit),
     [BRIDGE_METHODS.PLUGIN_REMOVE]: (params) => removeMockPlugin(snapshot, params.pluginId, emit),
     [BRIDGE_METHODS.PLUGIN_SCAN_LOCAL]: () => scanLocalMockPlugins(snapshot, emit),
+    [BRIDGE_METHODS.PLUGIN_INVOKE_COMMAND]: (params) =>
+      invokeMockPluginCommand(snapshot, params, emit),
+    [BRIDGE_METHODS.PLUGIN_UPDATE_CONFIG]: (params) =>
+      updateMockPluginConfig(snapshot, params, emit),
+    [BRIDGE_METHODS.PLUGIN_GET_LOGS]: (params) => getMockPluginLogs(snapshot, params),
+    [BRIDGE_METHODS.PLUGIN_ROLLBACK]: (params) => rollbackMockPlugin(snapshot, params, emit),
   };
 }
 
@@ -354,6 +374,12 @@ export function createMockBridge(initialSnapshot?: StateSnapshot): BridgeClient 
       request(BRIDGE_METHODS.PLUGIN_SET_ENABLED, { pluginId, enabled }),
     removePlugin: (pluginId) => request(BRIDGE_METHODS.PLUGIN_REMOVE, { pluginId }),
     scanLocalPlugins: () => request(BRIDGE_METHODS.PLUGIN_SCAN_LOCAL, {}),
+    invokePluginCommand: (params) => request(BRIDGE_METHODS.PLUGIN_INVOKE_COMMAND, params),
+    updatePluginConfig: (params) => request(BRIDGE_METHODS.PLUGIN_UPDATE_CONFIG, params),
+    getPluginLogs: (params) => request(BRIDGE_METHODS.PLUGIN_GET_LOGS, params),
+    rollbackPlugin: (params) => request(BRIDGE_METHODS.PLUGIN_ROLLBACK, params),
+    updateWidgetAppearance: (params) => request(BRIDGE_METHODS.WIDGET_UPDATE_APPEARANCE, params),
+    pickBackdropAsset: (params) => request(BRIDGE_METHODS.WIDGET_PICK_BACKDROP_ASSET, params),
     dispose,
   };
 }

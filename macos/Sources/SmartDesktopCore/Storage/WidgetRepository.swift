@@ -67,6 +67,7 @@ public struct WidgetRepository: Sendable {
         let stateJSON = try encodeJSONString(widget.state, using: encoder)
         let specJSON = try widget.spec.map { try encodeJSONString($0, using: encoder) }
         let sandboxJSON = try widget.sandbox.map { try encodeJSONString($0, using: encoder) }
+        let appearanceJSON = try widget.appearance.map { try encodeJSONString($0, using: encoder) }
         return [
             .text(widget.id),
             .text(widget.title),
@@ -90,6 +91,7 @@ public struct WidgetRepository: Sendable {
             .integer(widget.updatedAt),
             .integer(widget.lastInteractedAt),
             .optionalText(widget.pluginId),
+            .optionalText(appearanceJSON),
         ]
     }
 
@@ -106,6 +108,9 @@ public struct WidgetRepository: Sendable {
         )
         let state: JSONObject = try decodeJSONString(row.requiredString(at: 14), using: decoder)
         let payload = try decodePayload(mode: renderMode, row: row, decoder: decoder)
+        let appearance: WidgetAppearance? = try row.string(at: 22).map {
+            try decodeJSONString($0, using: decoder)
+        }
         return try WidgetInstance(
             id: row.requiredString(at: 0),
             title: row.requiredString(at: 1),
@@ -124,6 +129,7 @@ public struct WidgetRepository: Sendable {
             pluginId: row.string(at: 21),
             capabilities: capabilities,
             state: state,
+            appearance: appearance,
             version: row.int(at: 17),
             createdAt: row.requiredInt64(at: 18),
             updatedAt: row.requiredInt64(at: 19),
@@ -179,7 +185,7 @@ public struct WidgetRepository: Sendable {
     id, title, render_mode, source, status, locked, size_hint,
     grid_x, grid_y, grid_w, grid_h, priority_score, user_prompt,
     capabilities_json, state_json, spec_json, sandbox_bundle,
-    version, created_at, updated_at, last_interacted_at, plugin_id
+    version, created_at, updated_at, last_interacted_at, plugin_id, appearance_json
     """
 
     private static let selectAllSQL = "SELECT \(selectColumns) FROM widgets ORDER BY created_at ASC, id ASC;"
@@ -189,7 +195,7 @@ public struct WidgetRepository: Sendable {
     private static let upsertSQL = """
     INSERT INTO widgets (
         \(selectColumns)
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
         title = excluded.title,
         render_mode = excluded.render_mode,
@@ -211,6 +217,7 @@ public struct WidgetRepository: Sendable {
         created_at = excluded.created_at,
         updated_at = excluded.updated_at,
         last_interacted_at = excluded.last_interacted_at,
-        plugin_id = excluded.plugin_id;
+        plugin_id = excluded.plugin_id,
+        appearance_json = excluded.appearance_json;
     """
 }

@@ -38,6 +38,7 @@ enum AgentWidgetAssembler {
             pluginId: existing.pluginId,
             capabilities: verified.draft.capabilities,
             state: existing.state,
+            appearance: existing.appearance,
             version: existing.version + 1,
             createdAt: existing.createdAt,
             updatedAt: timestampMs,

@@ -1,4 +1,5 @@
 // 校验安全动作、热区几何、主题状态、网格配置、小组件实例与六大只读信号数据结构。
+import { isWidgetAppearance } from "./appearanceValidators";
 import {
   APPEARANCES,
   BRIDGE_CONSTANTS,
@@ -13,6 +14,7 @@ import {
   isPluginSignalsMap,
   isRustPluginSummary,
   isRustToolchainStatus,
+  isUniquePluginCommandArray,
   isUniquePluginTopicArray,
 } from "./pluginValidators";
 import type {
@@ -186,6 +188,13 @@ export function isWidgetInstance(value: unknown): value is WidgetInstance {
   const hasValidPluginSubs =
     value.capabilities.pluginSubscriptions === undefined ||
     isUniquePluginTopicArray(value.capabilities.pluginSubscriptions, false);
+  const hasValidPluginCommands =
+    value.capabilities.pluginCommands === undefined ||
+    isUniquePluginCommandArray(value.capabilities.pluginCommands);
+  const hasValidAppearance =
+    value.appearance === undefined ||
+    value.appearance === null ||
+    isWidgetAppearance(value.appearance);
   const hasCore =
     isNonEmptyString(value.id) &&
     isNonEmptyString(value.title) &&
@@ -194,7 +203,9 @@ export function isWidgetInstance(value: unknown): value is WidgetInstance {
     isRecord(value.state) &&
     isNonNegativeInt(value.version) &&
     hasValidPluginId &&
-    hasValidPluginSubs;
+    hasValidPluginSubs &&
+    hasValidPluginCommands &&
+    hasValidAppearance;
   if (!hasCore) {
     return false;
   }

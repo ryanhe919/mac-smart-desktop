@@ -9,11 +9,17 @@ import Testing
 struct RustPluginHostTests {
     /// 验证 RustToolchainDetector 按 PATH 优先于 ~/.cargo/bin 与 homebrew 的顺序探测并在缺失时返回 rustup 指引。
     @Test
-    func toolchainDetectorRespectsSearchOrderAndReportsMissingHint() async {
+    func toolchainDetectorRespectsSearchOrderAndReportsMissingHint() async throws {
+        let cltFixture = try makeMockCLTDirectory()
+        defer { try? FileManager.default.removeItem(at: cltFixture.devDir) }
+
         let customRustc = "\(CollectorsTestConstants.pluginCustomPathDir)/rustc"
         let cargoBinRustc = "\(CollectorsTestConstants.pluginFakeHomeDir)/.cargo/bin/rustc"
         let cargoBinCargo = "\(CollectorsTestConstants.pluginFakeHomeDir)/.cargo/bin/cargo"
         let runner = ScriptedPluginProcessRunner { path, _, _ in
+            if path == CollectorsConstants.xcodeSelectExecutablePath {
+                return ProcessOutput(exitCode: 0, stdout: "\(cltFixture.devDir.path)\n", stderr: "")
+            }
             if path.hasSuffix("/rustc") {
                 return ProcessOutput(exitCode: 0, stdout: "\(CollectorsTestConstants.pluginRustcVersionBanner)\n", stderr: "")
             }
@@ -25,10 +31,15 @@ struct RustPluginHostTests {
             clock: FixedPluginClock(seconds: CollectorsTestConstants.pluginClockSeconds),
             homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir,
             environment: ["PATH": CollectorsTestConstants.pluginCustomPathDir],
-            isExecutable: { path in path == customRustc || path == cargoBinRustc || path == cargoBinCargo }
+            isExecutable: { path in
+                path == customRustc || path == cargoBinRustc || path == cargoBinCargo || path == cltFixture.clangPath
+            },
+            bundledToolchainDirectoryURL: nil
         )
         let detected = await orderedDetector.detect()
         #expect(detected.available)
+        #expect(detected.source == .system)
+        #expect(detected.diagnostic == nil)
         #expect(detected.rustcPath == customRustc)
         #expect(detected.rustcVersion == CollectorsTestConstants.pluginRustcVersionBanner)
         #expect(detected.cargoPath == cargoBinCargo)
@@ -40,10 +51,12 @@ struct RustPluginHostTests {
             clock: FixedPluginClock(seconds: CollectorsTestConstants.pluginClockSeconds),
             homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir,
             environment: ["PATH": ""],
-            isExecutable: { _ in false }
+            isExecutable: { _ in false },
+            bundledToolchainDirectoryURL: nil
         )
         let missing = await missingDetector.detect()
         #expect(!missing.available)
+        #expect(missing.source == RustToolchainSource.none)
         #expect(missing.rustcPath == nil)
         #expect(missing.cargoPath == nil)
         #expect(missing.installHint.contains("rustup"))
@@ -53,19 +66,35 @@ struct RustPluginHostTests {
     @Test
     func compilerHandlesSingleFileSuccessAndSanitizedStderrFailure() async throws {
         let rootDir = try makeTempPluginsRoot()
-        defer { try? FileManager.default.removeItem(at: rootDir) }
+        let cltFixture = try makeMockCLTDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: rootDir)
+            try? FileManager.default.removeItem(at: cltFixture.devDir)
+        }
 
         let rustcPath = "\(CollectorsTestConstants.pluginFakeHomeDir)/.cargo/bin/rustc"
-        let okRunner = ScriptedPluginProcessRunner { _, args, _ in
+        let okRunner = ScriptedPluginProcessRunner { path, args, _ in
+            if path == CollectorsConstants.xcodeSelectExecutablePath {
+                return ProcessOutput(exitCode: 0, stdout: "\(cltFixture.devDir.path)\n", stderr: "")
+            }
             if args == ["--version"] {
                 return ProcessOutput(exitCode: 0, stdout: "\(CollectorsTestConstants.pluginRustcVersionBanner)\n", stderr: "")
             }
             if let outIdx = args.firstIndex(of: "-o"), outIdx + 1 < args.count {
-                try "#!/bin/sh\nexit 0\n".write(toFile: args[outIdx + 1], atomically: true, encoding: .utf8)
+                try CollectorsTestConstants.pluginMockShellScript.write(
+                    toFile: args[outIdx + 1],
+                    atomically: true,
+                    encoding: .utf8
+                )
             }
             return ProcessOutput(exitCode: 0, stdout: "", stderr: "")
         }
-        let detector = makeMockToolchainDetector(runner: okRunner, rustcPath: rustcPath, cargoPath: nil)
+        let detector = makeMockToolchainDetector(
+            runner: okRunner,
+            rustcPath: rustcPath,
+            cargoPath: nil,
+            cltDirectoryURL: cltFixture.devDir
+        )
         let compiler = RustPluginCompiler(
             pluginsDirectoryURL: rootDir,
             detector: detector,
@@ -90,7 +119,10 @@ struct RustPluginHostTests {
 
         let hugeStderr = "error in \(CollectorsTestConstants.pluginFakeHomeDir)/src/main.rs: "
             + String(repeating: "x", count: CollectorsTestConstants.pluginLongErrorRepeatCount)
-        let failRunner = ScriptedPluginProcessRunner { _, args, _ in
+        let failRunner = ScriptedPluginProcessRunner { path, args, _ in
+            if path == CollectorsConstants.xcodeSelectExecutablePath {
+                return ProcessOutput(exitCode: 0, stdout: "\(cltFixture.devDir.path)\n", stderr: "")
+            }
             if args == ["--version"] {
                 return ProcessOutput(exitCode: 0, stdout: "\(CollectorsTestConstants.pluginRustcVersionBanner)\n", stderr: "")
             }
@@ -98,7 +130,12 @@ struct RustPluginHostTests {
         }
         let failCompiler = RustPluginCompiler(
             pluginsDirectoryURL: rootDir,
-            detector: makeMockToolchainDetector(runner: failRunner, rustcPath: rustcPath, cargoPath: nil),
+            detector: makeMockToolchainDetector(
+                runner: failRunner,
+                rustcPath: rustcPath,
+                cargoPath: nil,
+                cltDirectoryURL: cltFixture.devDir
+            ),
             processRunner: failRunner,
             homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir
         )

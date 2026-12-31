@@ -1,4 +1,4 @@
-// 负责分发十五个正交原子工具、维护轮次检查点触发状态并强制执行锁定守卫与反绕过复锁。
+// 负责分发十六个正交原子工具、维护轮次检查点触发状态并强制执行锁定守卫与反绕过复锁。
 import Foundation
 import OSLog
 import SmartDesktopCore
@@ -34,7 +34,7 @@ public struct AgentTurnExecutionContext: Sendable {
     }
 }
 
-/// 协调执行十五个正交原子工具并统一封装摘要、模型观测、快照变更与锁定挂起状态。
+/// 协调执行十六个正交原子工具并统一封装摘要、模型观测、快照变更与锁定挂起状态。
 public final class AgentToolExecutor: Sendable {
     let store: any SnapshotStoring
     let gateway: LLMGateway
@@ -48,12 +48,13 @@ public final class AgentToolExecutor: Sendable {
     let layoutDesignService: AILayoutDesignService
     let wallpaperManager: (any WallpaperManaging)?
     let rustPluginGenerationService: RustPluginGenerationService?
+    let assetStore: (any WidgetAssetStoring)?
     let diagnosticsRecorder: DiagnosticsRecorder?
     let redactor: PrivacyRedactor
     let clock: any ClockProtocol
     let logger = AppLogger.logger(for: .llm)
 
-    /// 使用权威存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器、Rust 插件服务与诊断记录器初始化工具执行器。
+    /// 使用权威存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器、Rust 插件服务、背景图资产库与诊断记录器初始化工具执行器。
     public init(
         store: any SnapshotStoring,
         gateway: LLMGateway,
@@ -68,6 +69,7 @@ public final class AgentToolExecutor: Sendable {
         clock: any ClockProtocol = SystemClock(),
         wallpaperManager: (any WallpaperManaging)? = nil,
         rustPluginGenerationService: RustPluginGenerationService? = nil,
+        assetStore: (any WidgetAssetStoring)? = nil,
         diagnosticsRecorder: DiagnosticsRecorder? = nil
     ) {
         self.store = store
@@ -82,6 +84,7 @@ public final class AgentToolExecutor: Sendable {
         self.aestheticEvaluator = aestheticEvaluator
         self.wallpaperManager = wallpaperManager
         self.rustPluginGenerationService = rustPluginGenerationService
+        self.assetStore = assetStore
         self.diagnosticsRecorder = diagnosticsRecorder
         self.layoutDesignService = layoutDesignService ?? AILayoutDesignService(
             store: store,
@@ -114,6 +117,9 @@ public final class AgentToolExecutor: Sendable {
         }
         if let memoryOutput = await executeMemoryToolIfMatched(call: call, context: &context) {
             return memoryOutput
+        }
+        if let styleOutput = await executeStyleToolIfMatched(call: call, context: &context) {
+            return styleOutput
         }
         return await executeDesignTool(call: call, context: &context, onProgress: onProgress)
     }

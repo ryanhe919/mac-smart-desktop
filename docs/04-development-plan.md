@@ -1,6 +1,6 @@
 # SmartDesktop 开发计划与执行 ToDo List
 
-> **文档状态**：执行基线（V0.1 MVP → 正式可用版）  
+> **文档状态**：执行基线（V0.1 MVP & V0.4 全量演进 Stage 1–4 已全部落地验收：ADR-0009 / ADR-0010 Phase 1 & Phase 2 / ADR-0011；662 文件规范 0 违规，795/795 全量验收通过）  
 > **关联文档**：[01-product-design.md](./01-product-design.md) · [02-architecture.md](./02-architecture.md) · [03-code-structure-and-standards.md](./03-code-structure-and-standards.md) · [05-team-and-workflow.md](./05-team-and-workflow.md) · [06-liquid-glass-design-spec.md](./06-liquid-glass-design-spec.md)  
 > **跟踪方式**：每完成一项任务即勾选 `- [x]`；所有开发任务严格遵循 `AGENTS.md` 分角色协作流与 `03-code-structure-and-standards.md` 的四条注释与常量红线，日常开发严禁自动触发压力测试。
 
@@ -15,6 +15,10 @@
 | **M1：本地感知 + 锁定排版 + 4 大内置组件** | 原生 SQLite3 WAL 持久化、Anchor-Aware `LayoutSolver`、5 大实时采集器、安全执行器、历史收纳抽屉与 M1 设置页 | 155 文件规范 0 违规、138/138 全量测试与 3 分辨率 10 张视觉回归零漂移、`state.db` 真机落盘通过 | ✅ 已完成 |
 | **M2：四通道 LLM 网关 + 一句话造沙箱微组件** | Keychain、Antigravity/Codex CLI + 本地 Ollama + Gemini 四通道路由、Smart Prompt Bar、严苛 CSP 隔离沙箱 + Token 注入 | 188 文件规范 0 违规、174/174 全量测试与 13 张视觉回归零漂移、零 API Key 真机可一句话造组件 | ✅ 已完成 |
 | **M3：全自动上下文大脑与发版打磨** | Chrome 关联、自动规划与热度衰减归档、AI 上下文简报、诊断面板、首次引导、交付手册与隔离压测 | 209 文件规范 0 违规、170/170 快速测试 + 27/27 E2E/视觉零漂移、4/4 手动压测全达标、`SmartDesktop.app` 独立打包运行 | ✅ 已完成 |
+| **Stage 1（P0）：Rust 底座加固、内置 SDK 与 AI 契约先行闭环** | 修复 B1–B4 隐患；落地纯 `std` `sd_plugin_sdk` + `.rlib` 缓存；`CrossContractVerifier` + 词法审计 + `rustc JSON` 锁 HTML 修 Rust + 实景离屏视觉门禁；SQLite v4 `plugins` 表 / KV / 日志 / 3 版本快照（`ADR-0009`） | 567 文件规范 0 违规、476 Swift + 172 Canvas + 20 Python 全部通过（B1–B4 回归、`sd_plugin_sdk` & 跨端 6 项校验、SQLite v4 & 3 版本回滚全绿） | ✅ 已完成 |
+| **Stage 2（P0/P1）：免安装内置/托管 Rust 工具链与 Inside-Out 打包** | 修复 B5；落地 `sd-darwin-ld` + Clean-room MIT `.tbd` + `prepare-rust-toolchain.sh`；重写 `build-release.sh` Inside-Out 签名 + `build-toolchain.yml`；4 级探测链 + `ManagedToolchainInstaller` + ARM64 Full 离线 DMG（`ADR-0010`） | 575 文件规范 0 违规、490 Swift + 173 Canvas + 20 Python 通过，且本机 `env -i PATH=/nonexistent` 零 CLT 隔离编译冒烟通过 | ✅ 已完成 |
+| **Stage 3（P1）：组件级多风格预设、模糊背景图与样式工坊** | `WidgetAppearance` 契约与 7 套预设 Token（`docs/06` 第 10–12 节）；`WidgetAssetStore` CoreImage 预烘焙 + `p90Luminance` 主色护盾；双 Host `smartdesktop://assets/`；`WidgetHost` 五层合成 + `data-card-ink` 沙箱适配 + 样式工坊 + 拖图即用 + 第 16 号工具 `style_widget`（`ADR-0011`） | 613 文件规范 0 违规、510 Swift + 181 Canvas + 20 Python 全部通过（`scrimOpacityFloor >= 0.20`、2 新 RPC、16 工具、资产路径穿越/symlink 攻防、7 套预设 × 亮系统暗图 `data-card-ink` & 零嵌套模糊全绿） | ✅ 已完成 |
+| **Stage 4（P1/P2）：双向 Rust 交互闭环、高级微动效与 WASM 双模演进** | 打开 `stdin` 落地 NDJSON-RPC v2（`SmartDesktop.plugin.{invoke,getConfig,onConfigChange}` + 4 新 RPC）；桌面骨架锻造卡、Mock 预览授权门禁、3D Flip Inspector 与 AI 一键诊断修复；M1–M7 微动效与 Haptics 全映射；进阶叠加 `wasm32-wasip1` + 纯 Swift `WasmKit 0.5.1` 双模安全沙箱引擎（`ADR-0009` / `ADR-0010`） | 662 文件规范 0 违规、533 Swift + 195 Canvas + 20 Python + 47 E2E/Visual 共 **795/795** 全量验收通过（含 26 RPC / 19 错误码、NDJSON-RPC v2、Mock 预览授权与 3D Flip Inspector、M1–M7 & Haptics，以及 `wasm32-wasip1` + `WasmKit 0.5.1` Fuel/32MB 内存/Epoch/WASI `ENOSYS` 双模安全沙箱实编实跑） | ✅ 已完成 |
 
 ---
 
@@ -210,3 +214,87 @@
 - [ ] **V2-04｜代码 `TODO/FIXME` 与未推送分支未竟事项雷达**
 - [ ] **V2-05｜重复操作微型自动化提案 & 用户显式授权的快捷命令预设**
 - [ ] **V2-06｜更多插件化数据源（EventKit 日历、Obsidian 笔记、GitHub PR 通知）与组件配方库（Widget Recipes）导入导出**
+
+---
+
+## V0.4+ 演进实施 ToDo 清单（Stage 1 – Stage 4 · 对应 ADR-0009 / ADR-0010 / ADR-0011）
+
+> **执行纪律**：每个 Stage 启动前由主进程按 `AGENTS.md` 角色红线派单，契约文件（`shared/`）由 `smartdesktop-architect`（及主题 Token 由 `smartdesktop-designer`）先行解冻定稿，随后并行推进原生/前端/基建开发，最终统一由专职 `smartdesktop-qa` 执行 `./scripts/check-standards.sh` + `./scripts/test-fast.sh` + `./scripts/test-e2e-visual.sh` 三重验收（不绿不合并；严禁将压测接入日常门禁）。
+
+### Stage 1（P0）：Rust 底座加固、内置微 SDK 与 Contract-First AI 闭环（[ADR-0009](./adr/ADR-0009-rust-plugin-sdk-bidirectional-rpc-and-contract-first-ai.md)）
+
+- [x] **S1-01｜Phase 0 修复现网真实代码隐患 B1–B4** — Owner：`smartdesktop-native-dev` · 模块：`SmartDesktopLLM`、`SmartDesktopCollectors`
+  - 修复 **B1**：`WidgetGenerationService.assembleTweakedWidget` 完整保留 `pluginId: existing.pluginId`，防止 Prompt Bar 微调插件组件后脱钩
+  - 修复 **B2**：`RustPluginHost+Lifecycle` 改为连续稳定运行满 `60s` 后才清零 `restartCountsById`，确保 1 帧后 panic 按 `1s → 2s → 4s` 退避 3 次可靠熔断
+  - 修复 **B3**：`RustPluginProcessRunner` 分配单调递增 `generation`，`handlePluginExit` 校验 `generation` 防止快速重启旧回调误删新 Runner
+  - 修复 **B4**：`RustCodeAuditor` 引入 ~40 行注释/字符串剥离器根除 `"set "`/`offset` 误杀，拦截 `use ... as` 别名与元组 `TcpStream::connect(("ip", port))` 漏杀，`osascript` 写关键词仅扫相邻参数；`SandboxCodeAuditor` 新增拦截非 `none` 的嵌套 `backdrop-filter`；`RustPluginProcessRunner.parseLine` 非法/超长 NDJSON 写入限流告警日志
+- [x] **S1-02｜落地统一纯 `std` 内置微 SDK（`sd_plugin_sdk`）与 `.rlib` 按 Commit Hash 缓存** — Owner：`smartdesktop-native-dev` · 模块：`tools/sd-plugin-sdk/`、`SmartDesktopCollectors`
+  - 编写 `tools/sd-plugin-sdk/src/lib.rs`（~450–550 行纯 `std` 零外部 crate）：`Plugin` Trait、`run!`、`json!`、RFC 8259 解析（`NaN`/`Infinity` → `null`、32 层/64KB 保护）、单主线程 + 独立 `stdin` 线程事件循环、`stdin` EOF 退防孤儿、`catch_unwind`、宿主代管 KV、安全只读命令 `run_cmd_readonly`
+  - 实现 `EmbeddedRustSDKManager`：支持直链工具链预编译 `libsd_plugin_sdk.rlib` + `abi.json` 校验，以及 `commit-hash` 不匹配时自动缓存编译至 `Plugins/.sdk-cache/rlib/<sdkHash8>-<commit8>/`
+- [x] **S1-03｜落地 SQLite Migration v4（`plugins` 表 + `widgets.appearance_json`）与插件分层存储治理** — Owner：`smartdesktop-native-dev` · 模块：`SmartDesktopCore`、`SmartDesktopCollectors`
+  - 在 `SQLiteMigrations` 追加单一原子 `migrationV4Statements`：新建 `plugins` 表（兼容一次性导入历史 `plugin-state.json`）并预置 `widgets.appearance_json` 可空列
+  - 在 `RustPluginHost` 落地宿主代管 `data/kv.json`（≤ 64KB / 64 键，500ms 防抖原子写）、轮转 `logs/plugin.log(.1)`（≤ 512KB）、3 版本零编译原子回滚 `snapshots/`（先 `unlink` 再 `move` 防 ARM64 `vnode` 签名失效）、子进程环境白名单清洗、孤儿插件自动暂停与休眠 `shutdown` 刷盘
+- [x] **S1-04｜重构 Contract-First AI 联合生成管线与实景离屏视觉门禁** — Owner：`smartdesktop-native-dev` · 模块：`SmartDesktopLLM`、`SmartDesktopApp`
+  - 落地 4 套 ≤ 35 行 1-Shot `RustPluginArchetypes`（`system_metrics` / `localhost_http` / `readonly_cli` / `interactive_timer`）
+  - 升级 `RustPluginGenerationDraft` 强制输出 `dataContract`（`camelCase`）、`samplePayloads` 与 `commandContract`
+  - 落地本地 0ms `CrossContractVerifier` 6 项确定性跨端校验（Topic 双向闭合、Rust/HTML 字段对齐、`samplePayloads` 验真、指令双端对齐）
+  - 升级 `RustPluginCompiler` 启用 `--error-format=json` 提取前 6 条诊断，编译自愈锁定 `manifest`/`dataContract`/`html` 仅经 `RustSourceRepairDraft` 增量修 Rust（将自愈耗时从 45–80s 压至 8–15s）
+  - 接入 `SingleWidgetVisualRefiner`：绝不提前运行未授权二进制，以内存仿真快照临时置 `running` + 验真 `samplePayloads` 驱动 3 轮仅改 `html` 的离屏视觉门禁（85+ 早停 / ≥ 80 且零 P0）
+- [x] **S1-05｜Stage 1 专职 QA 验收** — Owner：`smartdesktop-qa` · 模块：`macos/Tests/`、`tests/`
+  - 补齐 B1–B4 回归测试、`sd_plugin_sdk` 协议与 panic 隔离测试、`CrossContractVerifier` 6 项正负例、词法审计攻防测试、SQLite v4 迁移与 3 版本回滚测试；全绿通过 `./scripts/check-standards.sh`、`./scripts/test-fast.sh`、`./scripts/test-e2e-visual.sh`
+
+---
+
+### Stage 2（P0/P1）：免安装内置/托管 Rust 工具链与 Inside-Out 打包分发（[ADR-0010](./adr/ADR-0010-embedded-rust-toolchain-and-dual-track-distribution.md)）
+
+- [x] **S2-01｜契约增量登记与工具链来源枚举同步** — Owner：`smartdesktop-architect` · 模块：`shared/protocol/`
+  - 在 `events.schema.json` 的 `RustToolchainStatus` 增补可选 `source`（`bundled | managed | custom | system`）与结构化诊断字段，保持 100% 向后兼容
+- [x] **S2-02｜落地 `sd-darwin-ld`、Clean-room MIT `.tbd` 与工具链构建打包脚本** — Owner：`smartdesktop-infra-dev` · 模块：`tools/`、`scripts/`、`.github/`、`docs/runbooks/`
+  - 落地 ~80 行 `tools/sd-darwin-ld/`（参数翻译至 `rust-lld -flavor darwin`、内置 `-adhoc_codesign` 消灭 ARM64 `codesign_allocate` 弹窗）与 Clean-room MIT 最小 Darwin `.tbd`（`libSystem` / `libiconv` / `libresolv`，< 300KB）
+  - 编写 `scripts/prepare-rust-toolchain.sh`（锁定官方 `RUST_VERSION` 校验裁剪、预编 `libsd_plugin_sdk.rlib` + `abi.json` + `manifest.json`、输出 ~95MB `tar.zst` 与 `.sha256`）
+  - 重写 `scripts/build-release.sh`：彻底删除 `codesign --deep`，实现 Inside-Out 逐一 Mach-O 签名（工具链置 `Contents/Helpers/rust-toolchain/`），支持 `--variant slim`（~22MB）与 `--variant full-arm64`（~165MB）双轨产出
+  - 新增 `.github/workflows/build-toolchain.yml` 独立低频构建公证流水线，并集成 `env -i PATH=/nonexistent` 隔离编译运行硬冒烟门禁
+- [x] **S2-03｜修复 B5、升级 4 级解析链与实现轻装静默托管安装器** — Owner：`smartdesktop-native-dev` · 模块：`SmartDesktopCollectors`、`SmartDesktopApp`
+  - 修复 **B5**：升级 `RustToolchainDetector` 实现 `Bundled` → `Managed` → `User Custom` → `System`（校验 `xcode-select -p` 与真实 `clang` 存在可执行）4 级解析链
+  - 实现 `ManagedToolchainInstaller`（可信 HTTPS 域名白名单 + `CryptoKit.SHA256` 验签 + 原子解压切换 `Toolchain/current` + 旧版本与 `cargo-target` 磁盘 GC）
+  - 升级 `RustPluginCompiler` 注入便携 `--sysroot` 与 `-C linker=sd-darwin-ld`；在原生设置页「Rust 插件」增加工具链来源徽章、一键安装/清理与磁盘占用管理
+- [x] **S2-04｜Stage 2 专职 QA 验收** — Owner：`smartdesktop-qa` · 模块：`macos/Tests/`、`tests/`
+  - 补齐 B5 假阳性回归单测、4 级探测优先级单测、`ManagedToolchainInstaller` 哈希验签/失败清理单测；执行 `env -i PATH=/nonexistent` 隔离冒烟断言 `otool -L` 仅链接 `/usr/lib/libSystem.B.dylib` 且 ARM64 具备 `adhoc` 签名；核验 Inside-Out `codesign --verify --strict` 与 `check-standards.sh` / `test-fast.sh` 全绿
+
+---
+
+### Stage 3（P1）：组件级多风格预设、模糊背景图资产通道与第 16 号工具 `style_widget`（[ADR-0011](./adr/ADR-0011-widget-appearance-system-and-blurred-backdrop-architecture.md)）
+
+- [x] **S3-01｜定稿多风格视觉规范与跨端外观契约** — Owner：`smartdesktop-designer` + `smartdesktop-architect` · 模块：`docs/06-liquid-glass-design-spec.md`、`shared/`
+  - `smartdesktop-designer`：在 `docs/06-liquid-glass-design-spec.md` 补充第 10–12 节（7 套预设完整数值表、五层模糊底图光学配方、样式工坊 Popover 交互与视觉验收红线）
+  - `smartdesktop-architect`：在 `widget-spec.schema.json` 新增可选 `appearance`（`WidgetAppearance`，含 `scrimOpacityFloor >= 0.20`），在 `methods.schema.json` 新增 `widget.updateAppearance` 与 `widget.pickBackdropAsset`，在 `events.schema.json` 追加第 16 号工具 `style_widget`，并更新契约夹具
+- [x] **S3-02｜实现原生 `WidgetAssetStore`、双 Host 资产通道与第 16 号工具 `style_widget`** — Owner：`smartdesktop-native-dev` · 模块：`SmartDesktopCore`、`SmartDesktopLLM`、`SmartDesktopApp`
+  - 落地 `WidgetAppearance` 强类型领域模型与 `widgets.appearance_json` 持久化（接入 `TurnCheckpoint` 10 轮撤销栈）
+  - 实现 `WidgetAssetStore`（CoreImage `CIAffineClamp` + `CIGaussianBlur` + `256–320px` 降采样预烘焙 `WidgetAssets/<sha16>.webp`、一次性提取 `dominantColor` / `avgLuminance` / `p90Luminance`、孤儿资产 GC）
+  - 扩展 `SmartDesktopSchemeHandler` 支持 `smartdesktop://assets/<assetId>`（单段正则 + `resolvingSymlinksInPath()` 防穿越 + `immutable` 缓存头），并双 Host 注入 `WKWebViewHost` 与 `OffscreenVisualVerifier`
+  - 落地 `widget.updateAppearance`、`widget.pickBackdropAsset`（含原生 `NSOpenPanel` 与 Finder 拖图安全接管）与第 16 号工具 `style_widget`（复用三通道 `LLMGateway.generateImage` 按网格比例匹配画幅、`local_only` 优雅降级 `tinted_frost`）；更新 `NativeGlassBackdropManager` 响应 `cornerRadius` / 主色 `tintColor` / 实底切 `none`
+- [x] **S3-03｜实现五层模糊底图合成、沙箱 `data-card-ink` 适配与「样式工坊 Popover」** — Owner：`smartdesktop-canvas-dev` · 模块：`canvas/src/`
+  - 在外层 `WidgetHost` 落地 7 套风格预设、预模糊底图 `<img>`、主色确定性 WCAG AA 护盾 Scrim、3.5% Grain 与 `320ms` 封面交叉淡入淡出（严守零嵌套 `backdrop-filter` 与零 Sandbox CSP 降权）
+  - 升级 `SandboxWidgetHost` 注入 `data-widget-preset`、`data-card-ink="light | dark"`、`data-density` 与 `--sd-card-*`，彻底解决亮系统配深色图文字发黑问题，并落实 `reducedTransparency` ≥ 7:1 实面降级
+  - 实现右键「外观与风格…」/ 编辑态调色盘触发的「样式工坊 Popover」（`风格` · `背景图` · `微效`、内置 12–16 张精选氛围图、60fps 滑块瞬态 `filter` 预览 + 250ms 防抖落盘、AI 生图入口、批量应用 + 3 秒撤销）与 Finder 拖图即用交互
+- [x] **S3-04｜Stage 3 专职 QA 验收** — Owner：`smartdesktop-qa` · 模块：`macos/Tests/`、`canvas/tests/`、`tests/`
+  - 补齐契约校验（2 新 RPC、16 工具、`WidgetAppearance` 正负例与 `scrimOpacityFloor >= 0.20`）、`WidgetAssetStore` CoreImage 预烘焙与孤儿 GC 测试、`SchemeHandler` 路径穿越/symlink 攻防测试、`style_widget` 撤销与离线降级测试、以及 7 套预设 × 亮系统暗图 `data-card-ink` × `reducedTransparency` 视觉回归基线；全绿通过三大验收脚本（613 文件 0 违规、510 Swift + 181 Canvas + 20 Python 全部通过）
+
+---
+
+### Stage 4（P1/P2）：双向 Rust 交互闭环、高级微动效与 WASM 双模演进（[ADR-0009](./adr/ADR-0009-rust-plugin-sdk-bidirectional-rpc-and-contract-first-ai.md) · [ADR-0010](./adr/ADR-0010-embedded-rust-toolchain-and-dual-track-distribution.md)）
+
+- [x] **S4-01｜契约解冻：双向插件 RPC、错误码与 `capabilities.pluginCommands`** — Owner：`smartdesktop-architect` · 模块：`shared/`
+  - 更新 `bridge-envelope.schema.json`（+4 错误码：`PLUGIN_NOT_RUNNING` / `PLUGIN_COMMAND_TIMEOUT` / `PLUGIN_COMMAND_FAILED` / `PLUGIN_ROLLBACK_FAILED`）、`capabilities.schema.json`（+可选 `pluginCommands`）、`methods.schema.json`（+4 RPC：`plugin.invokeCommand` / `plugin.updateConfig` / `plugin.getLogs` / `plugin.rollback`）与 `events.schema.json`（`RustPluginSummary` 可选 `protocolVersion`/`commands`/`configSchema`/`config`/`snapshotCount`/`samplePayloads`）
+- [x] **S4-02｜打通原生 Bidirectional NDJSON-RPC v2 运行时与 Bridge 路由** — Owner：`smartdesktop-native-dev` · 模块：`SmartDesktopCore`、`SmartDesktopCollectors`、`SmartDesktopApp`
+  - 解除子进程 `/dev/null` 锁定，全面打通 `stdin`/`stdout` v2 帧协议（`init`/`command`/`cancel`/`config.updated`/`ping`/`shutdown` 与 `ready`/`signal` 按主题独立令牌桶/`response` 旁路限流/`kv.set`/`kv.delete`/`log`/`pong`），保持 v1 插件 100% 向下兼容
+  - 落地 `PluginFieldSpec`（< 50 行校验）、`BridgeRouter` 4 个新 RPC 路由与单插件并发 ≤ 8 / `timeoutMs <= 30s` 护栏；补齐 `NativeHapticFeedback` 全链路映射（M5）
+- [x] **S4-03｜实现沙箱双向 SDK、锻造骨架卡、Mock 预览授权、3D Flip Inspector 与 M1–M7 微动效** — Owner：`smartdesktop-canvas-dev` · 模块：`canvas/src/`
+  - 扩展 `sandboxDocument.ts` 与 `SandboxWidgetHost.tsx` 实现 `window.SmartDesktop.plugin.{invoke, getConfig, onConfigChange}`（0ms 乐观态 + 180ms 延迟微光 + `mutating: true` 3 秒原地二次确认 + 失败回滚轻颤）
+  - 实现桌面「Ghost Forge Card 骨架锻造卡」、`pending_approval` 的 `samplePayloads` Mock 预览 + 「允许/严禁」权限对比矩阵 + Diff 视图、M/L 卡片原位 3D Fluid Flip / S 卡片侧边 Inspector 配置表单（300ms 防抖热更新 + 滚动日志）与异常卡片「AI 一键诊断修复」入口
+  - 严格按防穿帮铁律落地 M1–M7 微动效（双层光标追光淡出、内层 ±2.0° 3D 磁吸视差、Odometer 数字滚动、拖拽惯性倾角、3D Flip `data-hit-untransformed` 冻结底座、Desktop ↔ HUD 聚光环）
+- [x] **S4-04｜进阶演进（P2）：同工具链叠加 `wasm32-wasip1` + 纯 Swift `WasmKit 0.5.1` 双模安全引擎** — Owner：`smartdesktop-architect` + `smartdesktop-infra-dev` + `smartdesktop-native-dev` + `smartdesktop-canvas-dev` · 模块：`shared/protocol/`、`scripts/`、`SmartDesktopCollectors`、`canvas/src/`
+  - 在 `events.schema.json` 增补可选 `PluginExecutionEngine`（`native | wasm`）、`RustPluginSummary.executionEngine` 与 `RustToolchainStatus.wasmTargetAvailable`（100% 向后兼容）
+  - 在便携工具链包追加 ~21MB `rust-std-wasm32-wasip1`，接入零 JIT 权限的纯 Swift `WasmKit 0.5.1` 运行时（macOS 15.0+ / Swift 6.3+ 基线，WASI 能力白名单/`ENOSYS` 阻断 + 32MB 内存上限 + Fuel 步数限流 + Epoch 中断），实现 80% 安全类插件自动走 WASM 硬沙箱 + 20% 高阶系统类插件走原生 Mach-O 双模透明调度
+- [x] **S4-05｜Stage 4 专职 QA 全量验收** — Owner：`smartdesktop-qa` · 模块：`macos/Tests/`、`canvas/tests/`、`tests/`
+  - 补齐 26 RPC / 19 错误码契约测试、NDJSON-RPC v2 双向并发/超时/取消/v1 兼容集成测试、沙箱 `pluginCommands` 越权攻防测试、Mock 预览授权与 3D Flip Inspector E2E、M1–M7 `reducedMotion` 无障碍退化与零穿帮视觉回归，以及真实 `WasmKit 0.5.1` Fuel/32MB 内存/Epoch/WASI `ENOSYS` 攻防与 `rustc --target wasm32-wasip1` 端到端实编实跑测试；三大门禁 100% 全绿放行（662 文件 0 违规；`test-fast.sh` 533 Swift + 195 Canvas + 20 Python 全部通过；`test-e2e-visual.sh` 47/47 全绿，共 **795/795 零失败**）

@@ -111,6 +111,54 @@ describe("pluginValidators trust-boundary checks", () => {
     expect(isRustToolchainStatus({ ...makeValidToolchain(), checkedAt: -1 })).toBe(false);
   });
 
+  it("validates RustToolchainStatus optional source and diagnostic boundaries and backward compatibility", () => {
+    const legacyOmitted = makeValidToolchain();
+    expect("source" in legacyOmitted && "diagnostic" in legacyOmitted).toBe(false);
+    expect(isRustToolchainStatus(legacyOmitted)).toBe(true);
+
+    for (const source of C.VALID_TOOLCHAIN_SOURCES) {
+      expect(isRustToolchainStatus(makeValidToolchain({ source }))).toBe(true);
+    }
+    for (const invalidSource of C.INVALID_TOOLCHAIN_SOURCES) {
+      expect(isRustToolchainStatus({ ...makeValidToolchain(), source: invalidSource })).toBe(false);
+    }
+
+    const validDiagnostics = [
+      null,
+      "",
+      C.VALID_TOOLCHAIN_DIAGNOSTIC,
+      "d".repeat(C.MAX_TOOLCHAIN_DIAGNOSTIC_LENGTH),
+    ];
+    for (const diagnostic of validDiagnostics) {
+      expect(isRustToolchainStatus(makeValidToolchain({ diagnostic }))).toBe(true);
+    }
+    const invalidDiagnostics = [
+      "d".repeat(C.OVERLONG_TOOLCHAIN_DIAGNOSTIC_LENGTH),
+      ...C.INVALID_TOOLCHAIN_DIAGNOSTICS,
+    ];
+    for (const diagnostic of invalidDiagnostics) {
+      expect(isRustToolchainStatus({ ...makeValidToolchain(), diagnostic })).toBe(false);
+    }
+
+    const unavailable = makeValidToolchain({
+      available: false,
+      rustcPath: null,
+      rustcVersion: null,
+      cargoPath: null,
+      cargoVersion: null,
+      source: "none",
+      diagnostic: C.VALID_TOOLCHAIN_DIAGNOSTIC,
+    });
+    expect(
+      parseBridgeEvent({
+        kind: "event",
+        topic: BRIDGE_EVENT_TOPICS.PLUGIN_STATE_CHANGED,
+        payload: { plugins: [makeValidPlugin()], rustToolchain: unavailable },
+        ts: C.VALID_TS_MS,
+      }),
+    ).not.toBeNull();
+  });
+
   it("validates RustPluginSummary, PluginSignalData, and PluginSignalsMap boundaries", () => {
     const plugin = makeValidPlugin();
     expect(isRustPluginSummary(plugin)).toBe(true);

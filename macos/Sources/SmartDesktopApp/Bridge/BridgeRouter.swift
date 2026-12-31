@@ -3,6 +3,7 @@ import Foundation
 import OSLog
 import SmartDesktopActions
 import SmartDesktopCore
+import SmartDesktopLLM
 import WebKit
 
 /// 抽象向 Web 画布投递已序列化 Bridge JSON 字符串的传输出口。
@@ -23,6 +24,9 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     public var promptHandler: (any WidgetPromptHandling)?
     public var assistantHandler: (any DesktopAssistantHandling)?
     public var pluginHost: (any RustPluginHosting)?
+    public var assetStore: (any WidgetAssetStoring)?
+    public var llmGateway: LLMGateway?
+    public var extraReferencedAssetRefsProvider: (@Sendable () async -> Set<String>)?
     public var diagnosticsRecorder: DiagnosticsRecorder?
 
     let store: any SnapshotStoring
@@ -33,7 +37,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
-    /// 使用状态存储、安全动作守卫与执行器、提示词与对话助手处理器、插件宿主、时钟与诊断记录器初始化路由器。
+    /// 使用状态存储、安全动作守卫与执行器、提示词与对话助手处理器、插件宿主、资产库、生图网关、时钟与诊断记录器初始化路由器。
     public init(
         store: any SnapshotStoring,
         actionGuard: ActionPathGuard = ActionPathGuard(),
@@ -41,6 +45,9 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         promptHandler: (any WidgetPromptHandling)? = nil,
         assistantHandler: (any DesktopAssistantHandling)? = nil,
         pluginHost: (any RustPluginHosting)? = nil,
+        assetStore: (any WidgetAssetStoring)? = nil,
+        llmGateway: LLMGateway? = nil,
+        extraReferencedAssetRefsProvider: (@Sendable () async -> Set<String>)? = nil,
         nowProvider: @escaping @Sendable () -> Date = Date.init,
         diagnosticsRecorder: DiagnosticsRecorder? = nil
     ) {
@@ -50,6 +57,9 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         self.promptHandler = promptHandler
         self.assistantHandler = assistantHandler
         self.pluginHost = pluginHost
+        self.assetStore = assetStore
+        self.llmGateway = llmGateway
+        self.extraReferencedAssetRefsProvider = extraReferencedAssetRefsProvider
         self.nowProvider = nowProvider
         self.diagnosticsRecorder = diagnosticsRecorder
         super.init()
@@ -122,6 +132,9 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
             return
         }
         if handlePluginMethodAsync(request, startMs: startMs) {
+            return
+        }
+        if handleAppearanceMethodAsync(request, startMs: startMs) {
             return
         }
         let response = route(request)

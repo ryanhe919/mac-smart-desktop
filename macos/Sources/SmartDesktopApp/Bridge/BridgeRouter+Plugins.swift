@@ -1,10 +1,10 @@
-// 扩展 BridgeRouter 在单一信任边界校验并异步路由五条 plugin.* Rust 插件管理 RPC 方法。
+// 扩展 BridgeRouter 在单一信任边界校验并异步路由九条 plugin.* Rust 插件管理与双向交互 RPC 方法。
 import Foundation
 import SmartDesktopCore
 
-/// 为 BridgeRouter 扩展 Rust 插件列表、批准、启停、移除与本地扫描五条异步 RPC 路由能力。
+/// 为 BridgeRouter 扩展 Rust 插件生命周期管理与双向交互 RPC 的异步路由能力。
 extension BridgeRouter {
-    /// 识别并异步分发五条 plugin.* RPC 方法，命中时返回 true 避免阻塞主线程。
+    /// 识别并异步分发全部九条 plugin.* RPC 方法，命中时返回 true 避免阻塞主线程。
     func handlePluginMethodAsync(_ request: BridgeRequest, startMs: Int64) -> Bool {
         switch request.method {
         case BridgeMethod.pluginList.rawValue:
@@ -21,6 +21,18 @@ extension BridgeRouter {
             return true
         case BridgeMethod.pluginScanLocal.rawValue:
             dispatchPluginScanLocalRPC(request, startMs: startMs)
+            return true
+        case BridgeMethod.pluginInvokeCommand.rawValue:
+            dispatchPluginInvokeCommandRPC(request, startMs: startMs)
+            return true
+        case BridgeMethod.pluginUpdateConfig.rawValue:
+            dispatchPluginUpdateConfigRPC(request, startMs: startMs)
+            return true
+        case BridgeMethod.pluginGetLogs.rawValue:
+            dispatchPluginGetLogsRPC(request, startMs: startMs)
+            return true
+        case BridgeMethod.pluginRollback.rawValue:
+            dispatchPluginRollbackRPC(request, startMs: startMs)
             return true
         default:
             return false
@@ -126,7 +138,7 @@ extension BridgeRouter {
     }
 
     /// 在单一信任边界解码插件 RPC 参数、校验宿主可用性并启动异步执行协程。
-    private func dispatchPluginRequest<Params: Sendable, ResultPayload: Encodable & Sendable>(
+    func dispatchPluginRequest<Params: Sendable, ResultPayload: Encodable & Sendable>(
         _ request: BridgeRequest,
         startMs: Int64,
         decode: (JSONObject?) throws -> Params,
@@ -223,7 +235,7 @@ extension BridgeRouter {
     }
 
     /// 校验插件唯一标识是否严格满足小写标识符正则契约。
-    private func validatePluginId(_ pluginId: String) throws {
+    func validatePluginId(_ pluginId: String) throws {
         guard PluginSignalTopicValidator.isValidPluginId(pluginId) else {
             throw SmartDesktopError.invalidParams("Invalid pluginId format")
         }

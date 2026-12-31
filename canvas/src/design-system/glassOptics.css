@@ -19,7 +19,8 @@
 [data-reduced-motion="false"][data-reduced-transparency="false"]
   .sd-glass-card[data-pointer-active="true"]::before {
   background: radial-gradient(
-      220px circle at var(--sd-ptr-x, 50%) var(--sd-ptr-y, 50%),
+      220px circle at var(--sd-ptr-x, var(--sd-ptr-last-x, 50%))
+        var(--sd-ptr-y, var(--sd-ptr-last-y, 50%)),
       rgba(255, 255, 255, 0.48) 0%,
       rgba(255, 255, 255, 0.14) 48%,
       transparent 72%
@@ -29,11 +30,45 @@
 [data-appearance="light"][data-reduced-motion="false"][data-reduced-transparency="false"]
   .sd-glass-card[data-pointer-active="true"]::before {
   background: radial-gradient(
-      220px circle at var(--sd-ptr-x, 50%) var(--sd-ptr-y, 50%),
+      220px circle at var(--sd-ptr-x, var(--sd-ptr-last-x, 50%))
+        var(--sd-ptr-y, var(--sd-ptr-last-y, 50%)),
       rgba(255, 255, 255, 0.9) 0%,
       rgba(255, 255, 255, 0.3) 48%,
       transparent 72%
     ), var(--sd-specular-gradient);
+}
+
+[data-reduced-motion="false"][data-reduced-transparency="false"] .sd-glass-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--sd-ptr-opacity, 0);
+  transition: opacity 240ms ease-out;
+  background: radial-gradient(
+    280px circle at var(--sd-ptr-x, var(--sd-ptr-last-x, 50%))
+      var(--sd-ptr-y, var(--sd-ptr-last-y, 50%)),
+    rgba(255, 255, 255, 0.055) 0%,
+    transparent 68%
+  );
+}
+
+[data-appearance="light"][data-reduced-motion="false"][data-reduced-transparency="false"]
+  .sd-glass-card::after {
+  background: radial-gradient(
+    280px circle at var(--sd-ptr-x, var(--sd-ptr-last-x, 50%))
+      var(--sd-ptr-y, var(--sd-ptr-last-y, 50%)),
+    rgba(255, 255, 255, 0.09) 0%,
+    transparent 68%
+  );
+}
+
+[data-reduced-motion="true"] .sd-glass-card::after,
+[data-reduced-transparency="true"] .sd-glass-card::after,
+.sd-glass-card:is(.sd-widget-editing, .sd-widget-editing--locked, .sd-widget-dragging)::after {
+  display: none;
 }
 
 [data-render-surface="mock"][data-reduced-transparency="false"]

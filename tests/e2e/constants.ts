@@ -172,7 +172,9 @@ export const E2E_CONSTANTS = {
   RUST_PLUGIN_PROMPT: "做一个实时监控本机 CPU、内存与电池温度的 Rust 系统监控小组件", // 触发 Mock 生成待授权 Rust 插件与绑定沙箱组件的自然语言指令
   RUST_PLUGIN_TOOL_CHIP_SELECTOR: 'li[data-tool-name="design_rust_plugin_widget"]', // 对话助手第十四工具 Rust 插件编译胶囊选择器
   RUST_PLUGIN_GATE_PENDING_SELECTOR: '[data-plugin-gate-status="pending_approval"]', // 桌面待授权 Rust 插件液态玻璃门禁卡片选择器
-  RUST_PLUGIN_SOURCE_TOGGLE_SELECTOR: '[data-plugin-source-toggle="true"]', // 待授权卡片展开收起 Rust 源码预览按钮选择器
+  RUST_PLUGIN_REVIEW_BTN_SELECTOR: '[data-plugin-action="review"]', // Mock 预览琥珀浮带呼出 340px 安全审查浮层的按钮选择器
+  RUST_PLUGIN_REVIEW_POPOVER_SELECTOR: "[data-plugin-review-popover]", // 340px 侧边安全审查与授权浮层选择器
+  RUST_PLUGIN_SOURCE_TOGGLE_SELECTOR: '[data-plugin-source-toggle="true"]', // 待授权审查面板展开收起 Rust 源码预览按钮选择器
   RUST_PLUGIN_SOURCE_CODE_SELECTOR: ".sd-plugin-source-code", // 待授权卡片 SF Mono 源码预览代码块选择器
   RUST_PLUGIN_APPROVE_BTN_SELECTOR: '[data-plugin-action="approve"]', // 待授权卡片「批准并运行」主操作按钮选择器
   RUST_PLUGIN_REMOVE_BTN_SELECTOR: '[data-plugin-action="remove"]', // 待授权卡片「移除」清理操作按钮选择器

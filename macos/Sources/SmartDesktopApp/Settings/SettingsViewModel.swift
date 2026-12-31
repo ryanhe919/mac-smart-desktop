@@ -144,6 +144,9 @@ public final class SettingsViewModel {
     public var canSelfInstallUpdate: Bool = true
     public var rustPlugins: [RustPluginSummary] = []
     public var rustToolchain: RustToolchainStatus = .unavailable()
+    public var managedToolchainDiskUsageBytes: Int64 = 0
+    public var isRedetectingToolchain: Bool = false
+    public var isCleaningManagedToolchain: Bool = false
     public var isScanningPlugins: Bool = false
     public var pluginBusyId: String?
     public var pluginNotice: String?
@@ -171,6 +174,9 @@ public final class SettingsViewModel {
     public var onOpenReleasePage: (() -> Void)?
     public var onVersionSkipped: ((String) -> Void)?
     public var onScanLocalPlugins: (() async -> (plugins: [RustPluginSummary], toolchain: RustToolchainStatus))?
+    public var onRedetectToolchain: (() async -> (toolchain: RustToolchainStatus, diskUsageBytes: Int64))?
+    public var onCleanManagedToolchain: (() async throws -> (toolchain: RustToolchainStatus, diskUsageBytes: Int64))?
+    public var onFetchManagedToolchainDiskUsage: (() async -> Int64)?
     public var onApprovePlugin: ((String) async throws -> RustPluginSummary)?
     public var onSetPluginEnabled: ((String, Bool) async throws -> RustPluginSummary)?
     public var onRemovePlugin: ((String) async throws -> Void)?

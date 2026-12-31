@@ -1,15 +1,30 @@
 // 封装 Rust 插件批准运行、启停切换与移除操作的异步 RPC 调用与加载态管理 Hook。
-import { BRIDGE_METHODS, type BridgeClient, type StateSnapshot, canvasLogger } from "@bridge/index";
+import {
+  BRIDGE_METHODS,
+  type BridgeClient,
+  type PluginGetLogsParams,
+  type PluginGetLogsResult,
+  type PluginInvokeCommandParams,
+  type PluginInvokeCommandResult,
+  type PluginRollbackParams,
+  type PluginUpdateConfigParams,
+  type StateSnapshot,
+  canvasLogger,
+} from "@bridge/index";
 import { type Dispatch, type SetStateAction, useCallback, useState } from "react";
 import { STORE_CONSTANTS } from "./constants";
 import { resolveErrorMessage } from "./widgetMutations";
 
-/** Rust 插件生命周期异步操作与待处理标识集合返回契约。 */
+/** Rust 插件生命周期、双向命令、热更新配置、日志查询与回滚异步操作返回契约。 */
 export interface PluginLifecycleActions {
   pendingPluginIds: ReadonlySet<string>;
   approvePlugin(pluginId: string): Promise<void>;
   setPluginEnabled(pluginId: string, enabled: boolean): Promise<void>;
   removePlugin(pluginId: string): Promise<void>;
+  invokePluginCommand(params: PluginInvokeCommandParams): Promise<PluginInvokeCommandResult>;
+  updatePluginConfig(params: PluginUpdateConfigParams): Promise<boolean>;
+  getPluginLogs(params: PluginGetLogsParams): Promise<PluginGetLogsResult | null>;
+  rollbackPlugin(params: PluginRollbackParams): Promise<boolean>;
 }
 
 /** 包装单个插件的加载中标记、错误清理与异常日志上报执行器。 */
@@ -36,7 +51,72 @@ async function runPendingPluginTask(
   }
 }
 
-/** 构造批准插件、启停插件与移除插件三项同步快照的状态突变回调 Hook。 */
+/** 构造双向插件指令调用、热更新配置、日志查询与版本回滚四项 v2 操作回调 Hook。 */
+function usePluginV2Mutations(
+  client: BridgeClient,
+  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
+  setPendingPluginIds: Dispatch<SetStateAction<ReadonlySet<string>>>,
+  setErrorMessage: Dispatch<SetStateAction<string | null>>,
+) {
+  const invokePluginCommand = useCallback(
+    async (params: PluginInvokeCommandParams): Promise<PluginInvokeCommandResult> =>
+      client.request(BRIDGE_METHODS.PLUGIN_INVOKE_COMMAND, params),
+    [client],
+  );
+
+  const updatePluginConfig = useCallback(
+    async (params: PluginUpdateConfigParams): Promise<boolean> => {
+      let updated = false;
+      await runPendingPluginTask(
+        params.pluginId,
+        setPendingPluginIds,
+        setErrorMessage,
+        async () => {
+          const result = await client.request(BRIDGE_METHODS.PLUGIN_UPDATE_CONFIG, params);
+          setSnapshot(result.snapshot);
+          updated = true;
+        },
+      );
+      return updated;
+    },
+    [client, setSnapshot, setPendingPluginIds, setErrorMessage],
+  );
+
+  const getPluginLogs = useCallback(
+    async (params: PluginGetLogsParams): Promise<PluginGetLogsResult | null> => {
+      try {
+        return await client.request(BRIDGE_METHODS.PLUGIN_GET_LOGS, params);
+      } catch (error: unknown) {
+        const message = resolveErrorMessage(error, STORE_CONSTANTS.PLUGIN_LOGS_FAILED_MESSAGE);
+        canvasLogger.warn(STORE_CONSTANTS.PLUGIN_LOG_SCOPE, message, { pluginId: params.pluginId });
+        return null;
+      }
+    },
+    [client],
+  );
+
+  const rollbackPlugin = useCallback(
+    async (params: PluginRollbackParams): Promise<boolean> => {
+      let rolledBack = false;
+      await runPendingPluginTask(
+        params.pluginId,
+        setPendingPluginIds,
+        setErrorMessage,
+        async () => {
+          const result = await client.request(BRIDGE_METHODS.PLUGIN_ROLLBACK, params);
+          setSnapshot(result.snapshot);
+          rolledBack = true;
+        },
+      );
+      return rolledBack;
+    },
+    [client, setSnapshot, setPendingPluginIds, setErrorMessage],
+  );
+
+  return { invokePluginCommand, updatePluginConfig, getPluginLogs, rollbackPlugin };
+}
+
+/** 构造批准、启停、移除及 v2 双向命令与配置回滚全部插件状态突变回调 Hook。 */
 export function usePluginLifecycleMutations(
   client: BridgeClient,
   setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
@@ -77,5 +157,6 @@ export function usePluginLifecycleMutations(
     [client, setSnapshot, setErrorMessage],
   );
 
-  return { pendingPluginIds, approvePlugin, setPluginEnabled, removePlugin };
+  const v2 = usePluginV2Mutations(client, setSnapshot, setPendingPluginIds, setErrorMessage);
+  return { pendingPluginIds, approvePlugin, setPluginEnabled, removePlugin, ...v2 };
 }

@@ -13,6 +13,7 @@ struct AIRuntimeComponents {
     let gateway: LLMGateway
     let visualVerifier: OffscreenVisualVerifier?
     let wallpaperManager: (any WallpaperManaging)?
+    let assetStore: WidgetAssetStore
     let critiqueService: VisualCritiqueService
     let layoutDesignService: AILayoutDesignService
     let rustPluginGenerationService: RustPluginGenerationService?
@@ -30,6 +31,7 @@ extension AppDelegate {
         diagnosticsRecorder: DiagnosticsRecorder?,
         visualVerifierOverride: (any VisualVerifying)? = nil,
         wallpaperManagerOverride: (any WallpaperManaging)? = nil,
+        assetStoreOverride: WidgetAssetStore? = nil,
         pluginCompiler: (any RustPluginCompiling)? = nil,
         pluginHost: (any RustPluginHosting)? = nil
     ) -> AIRuntimeComponents {
@@ -39,20 +41,36 @@ extension AppDelegate {
             credentialStore: keyStore,
             diagnosticsRecorder: diagnosticsRecorder
         )
-        let (ownedVerifier, activeVerifier) = resolveVisualVerifiers(override: visualVerifierOverride)
+        let assetStore = assetStoreOverride ?? WidgetAssetStore()
+        let (ownedVerifier, activeVerifier) = resolveVisualVerifiers(
+            override: visualVerifierOverride,
+            assetsRootDirectory: assetStore.storageDirectory
+        )
         let activeWallpaperManager = resolveWallpaperManager(override: wallpaperManagerOverride)
+        let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: activeVerifier)
+        let rustPluginRefiner = activeVerifier.map { verifier in
+            SingleWidgetVisualRefiner(
+                gateway: gateway,
+                visualVerifier: verifier,
+                critiqueService: critiqueService,
+                diagnosticsRecorder: diagnosticsRecorder
+            )
+        }
         let rustPluginService = buildRustPluginGenerationService(
             service: service,
             gateway: gateway,
             pluginCompiler: pluginCompiler,
-            pluginHost: pluginHost
+            pluginHost: pluginHost,
+            visualRefiner: rustPluginRefiner
         )
         let services = buildGenerationAndAgentServices(
             service: service,
             gateway: gateway,
             activeVerifier: activeVerifier,
+            critiqueService: critiqueService,
             wallpaperManager: activeWallpaperManager,
             rustPluginGenerationService: rustPluginService,
+            assetStore: assetStore,
             diagnosticsRecorder: diagnosticsRecorder
         )
         return AIRuntimeComponents(
@@ -60,7 +78,8 @@ extension AppDelegate {
             gateway: gateway,
             visualVerifier: ownedVerifier,
             wallpaperManager: activeWallpaperManager,
-            critiqueService: services.critique,
+            assetStore: assetStore,
+            critiqueService: critiqueService,
             layoutDesignService: services.layoutDesign,
             rustPluginGenerationService: rustPluginService,
             generationService: services.generation,
@@ -69,12 +88,13 @@ extension AppDelegate {
         )
     }
 
-    /// 按可选插件编译与宿主依赖构建自主 Rust 插件生成服务实例。
+    /// 按可选插件编译、宿主与实景离屏视觉精修器依赖构建自主 Rust 插件生成服务实例。
     private func buildRustPluginGenerationService(
         service: DesktopStateService,
         gateway: LLMGateway,
         pluginCompiler: (any RustPluginCompiling)?,
-        pluginHost: (any RustPluginHosting)?
+        pluginHost: (any RustPluginHosting)?,
+        visualRefiner: SingleWidgetVisualRefiner?
     ) -> RustPluginGenerationService? {
         guard let pluginCompiler, let pluginHost else {
             return nil
@@ -89,20 +109,22 @@ extension AppDelegate {
             gateway: gateway,
             compiler: pluginCompiler,
             host: pluginHost,
-            autoApproveEnabled: autoApprovePluginsEnabled
+            autoApproveEnabled: autoApprovePluginsEnabled,
+            visualRefiner: visualRefiner
         )
     }
 
-    /// 组装视觉审校、布局设计、传统单轮组件生成与对话式桌面 Agent 服务集合。
+    /// 组装布局设计、传统单轮组件生成与对话式桌面 Agent 服务集合。
     private func buildGenerationAndAgentServices(
         service: DesktopStateService,
         gateway: LLMGateway,
         activeVerifier: (any VisualVerifying)?,
+        critiqueService: VisualCritiqueService,
         wallpaperManager: (any WallpaperManaging)?,
         rustPluginGenerationService: RustPluginGenerationService?,
+        assetStore: WidgetAssetStore,
         diagnosticsRecorder: DiagnosticsRecorder?
     ) -> (
-        critique: VisualCritiqueService,
         layoutDesign: AILayoutDesignService,
         generation: WidgetGenerationService,
         agent: DesktopAgentService
@@ -112,7 +134,6 @@ extension AppDelegate {
                 service?.currentPreferences().autoReplaceWallpaperOnBeautify ?? true
             }
         }
-        let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: activeVerifier)
         let layoutDesignService = AILayoutDesignService(
             store: service,
             gateway: gateway,
@@ -143,9 +164,10 @@ extension AppDelegate {
                     service?.currentWorkContextSummary()
                 }
             },
-            rustPluginGenerationService: rustPluginGenerationService
+            rustPluginGenerationService: rustPluginGenerationService,
+            assetStore: assetStore
         )
-        return (critiqueService, layoutDesignService, generation, agent)
+        return (layoutDesignService, generation, agent)
     }
 
     /// 装配 Bridge、WebView、双态窗口及辅助控制器并将全部运行时模块保存至组合根。
@@ -160,16 +182,23 @@ extension AppDelegate {
         diagnostics: DiagnosticsRecorder,
         preferences: UserPreferences
     ) {
+        let agentService = aiRuntime.agentService
         let router = BridgeRouter(
             store: service,
             actionGuard: guardChecker,
             actionExecutor: executor,
             promptHandler: aiRuntime.generationService,
-            assistantHandler: aiRuntime.agentService,
+            assistantHandler: agentService,
             pluginHost: pluginRuntime.host,
+            assetStore: aiRuntime.assetStore,
+            llmGateway: aiRuntime.gateway,
+            extraReferencedAssetRefsProvider: { [weak agentService] in
+                await agentService?.referencedWidgetAssetRefs() ?? []
+            },
             diagnosticsRecorder: diagnostics
         )
-        let host = WKWebViewHost(router: router)
+        let schemeHandler = SmartDesktopSchemeHandler(assetsRootDirectory: aiRuntime.assetStore.storageDirectory)
+        let host = WKWebViewHost(router: router, schemeHandler: schemeHandler)
         router.messageSink = host
         let controller = DesktopWindowController(contentView: host.webView)
         controller.updateThemeState(initialTheme)
@@ -193,12 +222,16 @@ extension AppDelegate {
         )
     }
 
-    /// 按运行环境与可选测试覆盖决议原生离屏视觉验证器实例。
+    /// 按运行环境与可选测试覆盖决议原生离屏视觉验证器实例并同步注入组件资产目录。
     private func resolveVisualVerifiers(
-        override: (any VisualVerifying)?
+        override: (any VisualVerifying)?,
+        assetsRootDirectory: URL
     ) -> (owned: OffscreenVisualVerifier?, active: (any VisualVerifying)?) {
         let owned: OffscreenVisualVerifier? = (override == nil && !Self.isRunningInHeadlessTestEnvironment())
-            ? OffscreenVisualVerifier(backdropCapturer: SystemDesktopBackdropCapturer())
+            ? OffscreenVisualVerifier(
+                schemeHandler: SmartDesktopSchemeHandler(assetsRootDirectory: assetsRootDirectory),
+                backdropCapturer: SystemDesktopBackdropCapturer()
+            )
             : nil
         return (owned, override ?? owned)
     }
@@ -361,7 +394,9 @@ extension AppDelegate {
         llmGateway = aiRuntime.gateway
         visualVerifier = aiRuntime.visualVerifier
         wallpaperManager = aiRuntime.wallpaperManager
+        widgetAssetStore = aiRuntime.assetStore
         rustToolchainDetector = pluginRuntime.detector
+        managedToolchainInstaller = pluginRuntime.managedToolchainInstaller
         rustPluginCompiler = pluginRuntime.compiler
         rustPluginHost = pluginRuntime.host
         rustPluginGenerationService = aiRuntime.rustPluginGenerationService

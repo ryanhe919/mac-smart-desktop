@@ -51,9 +51,17 @@ export function estimateMenuHeight(
   extraCount: number,
   hasTweakItem: boolean,
   hasDrawerItem: boolean,
+  hasAppearanceItem = false,
+  extraFeatureItemsCount = 0,
 ): number {
   const actionGroupCount = extraCount + (hasTweakItem ? 1 : 0);
-  const itemCount = 3 + sizeCount + actionGroupCount + (hasDrawerItem ? 1 : 0);
+  const itemCount =
+    3 +
+    sizeCount +
+    (hasAppearanceItem ? 1 : 0) +
+    extraFeatureItemsCount +
+    actionGroupCount +
+    (hasDrawerItem ? 1 : 0);
   const dividerCount = actionGroupCount > 0 ? 3 : 2;
   return (
     CONTEXT_MENU_CONSTANTS.MENU_PADDING_PX * 2 +

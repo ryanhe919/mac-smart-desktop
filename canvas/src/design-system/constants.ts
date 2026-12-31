@@ -365,12 +365,32 @@ export const RUNTIME_CSS_VARS = {
   OVERLAY_SURFACE_BG: "--sd-rt-overlay-surface-bg", // 历史抽屉与拖拽提升面板磨砂遮蔽底色变量
   OVERLAY_PILL_BG: "--sd-rt-overlay-pill-bg", // 顶层悬浮胶囊磨砂遮蔽底色变量
   ACCENT_INK: "--sd-rt-accent-ink", // 实心强调色前景自适应文字颜色变量
+  SPECULAR_ANGLE: "--sd-specular-angle", // 昼夜光学节律驱动的镜面斜角高光方位角变量
 } as const;
 
-/** 指针跟随镜面高光运行时自定义属性与无障碍禁用检测常量表。 */
+/** 昼夜光学节律镜面高光方位角离散步进计算常量表。 */
+export const CIRCADIAN_OPTICS_CONSTANTS = {
+  MORNING_ANGLE_DEG: 118, // 清晨太阳升起时的起始镜面高光方位角
+  NOON_ANGLE_DEG: 135, // 正午时分的标准 135 度镜面高光方位角
+  EVENING_ANGLE_DEG: 165, // 黄昏与夜间收敛的温和镜面高光方位角
+  MORNING_START_HOUR: 6, // 清晨光学节律起始小时（06:00）
+  NOON_HOUR: 12, // 正午光学节律中点小时（12:00）
+  EVENING_END_HOUR: 20, // 黄昏光学节律终点小时（20:00）
+  BUCKET_MINUTES: 30, // 昼夜光学角度离散更新的时间分桶步长分钟数
+  MINUTES_PER_HOUR: 60, // 小时与分钟换算进制常数
+} as const;
+
+/** 指针跟随镜面高光与 M2 微距倾斜运行时自定义属性与无障碍禁用检测常量表。 */
 export const POINTER_SPECULAR_CONSTANTS = {
   PTR_X_VAR: "--sd-ptr-x", // 指针相对玻璃卡片左上角的水平坐标 CSS 变量名
   PTR_Y_VAR: "--sd-ptr-y", // 指针相对玻璃卡片左上角的垂直坐标 CSS 变量名
+  PTR_LAST_X_VAR: "--sd-ptr-last-x", // 指针离焦淡出阶段驻留的末帧水平坐标变量名
+  PTR_LAST_Y_VAR: "--sd-ptr-last-y", // 指针离焦淡出阶段驻留的末帧垂直坐标变量名
+  PTR_OPACITY_VAR: "--sd-ptr-opacity", // 指针双层追光平滑淡入淡出不透明度变量名
+  FADE_OUT_MS: 240, // M1 指针离焦后追光平滑淡出并延迟清理变量的毫秒时长
+  MAX_TILT_DEG: 2.0, // M2 内部内容层微距 3D 倾斜允许的最大克制角度
+  MAX_PARALLAX_PX: 2.0, // M2 内部内容层微距视差平移允许的最大像素偏移
+  WILL_CHANGE_RELEASE_MS: 300, // 交互结束后延迟释放单卡合成层预算的毫秒时长
   POINTER_ACTIVE_ATTR: "data-pointer-active", // 标识玻璃卡片处于指针高光激活态的属性名
   POINTER_ACTIVE_VALUE: "true", // 指针高光激活态属性值
   DATASET_TRUE: "true", // 根节点无障碍降级状态启用时的字符串值
@@ -379,4 +399,50 @@ export const POINTER_SPECULAR_CONSTANTS = {
   EDITING_CLASS_NAME: "sd-widget-editing", // 编辑态未锁定卡片跳过光标高光追踪的样式类名
   EDITING_LOCKED_CLASS_NAME: "sd-widget-editing--locked", // 编辑态已锁定卡片跳过光标高光追踪的样式类名
   EDIT_MODE_ANCESTOR_SELECTOR: '[data-edit-mode="true"]', // 检测卡片处于桌面编辑模式的祖先容器属性选择器
+} as const;
+
+/** 小组件 7 套风格预设、五层光学合成与 WCAG 主色护盾计算常量表。 */
+export const WIDGET_APPEARANCE_CONSTANTS = {
+  SCRIM_TARGET_LUMINANCE: 0.108, // 暗护盾合成后目标有效背景相对亮度上限
+  SCRIM_BASE_LUMINANCE: 0.015, // 暗主色护盾基底相对亮度常数
+  SCRIM_AUTO_MIN_ALPHA: 0.28, // 暗护盾反解公式最小安全透明度下界
+  SCRIM_AUTO_MAX_ALPHA: 0.72, // 暗护盾反解公式最大安全透明度上界
+  SCRIM_HARD_FLOOR: 0.2, // 契约硬锁定的护盾透明度绝对下限
+  SCRIM_LIGHT_DELTA: -0.08, // 轻护盾相对自动基准的透明度偏移量
+  SCRIM_LIGHT_HIGH_P90_THRESHOLD: 0.75, // 高亮照片触发轻护盾锁底的高光亮度分界值
+  SCRIM_LIGHT_HIGH_P90_FLOOR: 0.62, // 高亮照片在轻护盾档位下的最低安全透明度
+  SCRIM_MEDIUM_DELTA: 0.08, // 中护盾相对自动基准的透明度增量
+  SCRIM_MEDIUM_MAX_ALPHA: 0.8, // 中护盾透明度封顶上限
+  SCRIM_STRONG_DELTA: 0.18, // 浓护盾相对自动基准的透明度增量
+  SCRIM_STRONG_MAX_ALPHA: 0.86, // 浓护盾透明度封顶上限
+  SCRIM_LIGHT_MODE_MIN_ALPHA: 0.58, // 亮雾护盾配深墨水时的最低可读不透明度
+  SCRIM_WARN_P90_THRESHOLD: 0.55, // 触发低对比度安全护盾提示的高光亮度阈值
+  OPAQUE_BACKDROP_THRESHOLD: 0.88, // 背景图不透明度达到该值时关闭原生玻璃底座以节省算力
+  DEFAULT_BLUR_RADIUS_PX: 22, // 模糊背景图默认高斯模糊半径像素值
+  DEFAULT_IMAGE_OPACITY: 0.68, // 模糊背景图默认推荐不透明度
+  DEFAULT_VIGNETTE: 0.65, // 默认方向性暗角渐晕强度
+  DEFAULT_P90_LUMINANCE: 0.45, // 未提供高光亮度元数据时保守兜底的 90 分位亮度
+  DEFAULT_FOCAL_PCT: 50, // 背景图默认居中焦点百分比坐标
+  DEFAULT_MESH_INTENSITY_DARK: 0.28, // 极光柔光网暗色模式默认色彩强度
+  DEFAULT_MESH_INTENSITY_LIGHT: 0.22, // 极光柔光网亮色模式默认色彩强度
+  DEFAULT_MESH_ANGLE_DEG: 135, // 极光柔光网默认径向方位角
+  DEFAULT_MESH_COLORS: ["#4F6EF7", "#38BDF8", "#A855F7"] as const, // 极光柔光网默认三色邻近光谱
+  DEFAULT_SOLID_DARK: "#1D2029", // 实色背景暗色兜底填充色
+  DEFAULT_SOLID_LIGHT: "#F4F6FA", // 实色背景亮色兜底填充色
+  WARM_PAPER_ACCENT_DARK: "#FFB340", // 暖纸手账风暗色默认顶部饰条暖金色
+  WARM_PAPER_ACCENT_LIGHT: "#C97A00", // 暖纸手账风亮色默认顶部饰条琥珀金色
+  CORNER_DEFAULT_PX: 22, // 默认圆角档位外圆角像素值
+  CORNER_COMPACT_PX: 16, // 紧凑圆角档位外圆角像素值
+  CORNER_SHARP_PX: 12, // 利落圆角档位外圆角像素值
+  INNER_RADIUS_INSET_PX: 10, // 同心内圆角相对外圆角的内缩差值像素
+  MIN_INNER_RADIUS_PX: 6, // 同心内圆角最小下限像素值
+  PAD_COMPACT_PX: 10, // 紧凑内容密度内边距像素值
+  PAD_COMFORTABLE_PX: 14, // 舒适内容密度内边距像素值
+  PAD_SPACIOUS_PX: 18, // 舒展内容密度内边距像素值
+  GAP_COMPACT_PX: 6, // 紧凑内容密度子栅格间距像素值
+  GAP_COMFORTABLE_PX: 8, // 舒适内容密度子栅格间距像素值
+  GAP_SPACIOUS_PX: 12, // 舒展内容密度子栅格间距像素值
+  FONT_EDITORIAL_DISPLAY: '"SF Pro Display", "New York", Georgia, serif', // 极简杂志预设展示标题字体栈
+  FONT_WARM_PAPER_DISPLAY: '"New York", "Songti SC", Georgia, serif', // 暖纸手账预设展示标题字体栈
+  BLUR_PREVIEW_SCALE: 1.14, // 滑块拖动实时预览时为防止高斯模糊露边施加的单元素缩放倍率
 } as const;

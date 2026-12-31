@@ -2,10 +2,11 @@
 import type { RustPluginSummary, SandboxWidgetInstance, StateSnapshot } from "@bridge/types";
 import desktopSnapshotFixture from "../../../shared/fixtures/desktop-snapshot.fixture.json";
 
-/** 对话助手第 15 号工具与一键创意提案校验器单元测试常量集合。 */
+/** 对话助手第 15/16 号工具与一键创意提案校验器单元测试常量集合。 */
 export const CREATIVE_VALIDATOR_TEST_CONSTANTS = {
-  EXPECTED_TOOL_COUNT: 15, // 对话助手契约闭合的全部 15 项正交原子工具总数
+  EXPECTED_TOOL_COUNT: 16, // 对话助手契约闭合的全部 16 项正交原子工具总数
   MEMORY_TOOL_NAME: "save_user_preference", // 第 15 项本地偏好记忆原子工具名称
+  STYLE_TOOL_NAME: "style_widget", // 第 16 项轻量组件视觉换肤原子工具名称
   MEMORY_PROGRESS_MSG: "正在更新本地个人偏好记忆…", // 偏好记忆工具合法实时进度提示文案
   MEMORY_TOOL_SUMMARY: "已记住偏好：深色高信息密度布局", // 偏好记忆工具合法摘要文本
   SUGGESTION_LABEL_MAX: 40, // 合法提案短标签最大字符长度
@@ -13,8 +14,14 @@ export const CREATIVE_VALIDATOR_TEST_CONSTANTS = {
   SUGGESTION_LABEL_OVER: 41, // 超出上限的非法提案短标签长度
   SUGGESTION_PROMPT_OVER: 301, // 超出上限的非法提案指令长度
   SAMPLE_SUGGESTIONS: [
-    { label: "添加番茄钟", prompt: "帮我设计一个 Apple Liquid Glass 专注番茄钟小组件" },
-    { label: "补齐端口看板", prompt: "基于本地监听端口创建一个服务健康监控卡片" },
+    {
+      label: "添加番茄钟",
+      prompt: "帮我设计一个 Apple Liquid Glass 专注番茄钟小组件",
+    },
+    {
+      label: "补齐端口看板",
+      prompt: "基于本地监听端口创建一个服务健康监控卡片",
+    },
     { label: "美化桌面布局", prompt: "按 4-4-4 Bento 规则整理并美化桌面布局" },
   ] as const, // 三条合法的一键创意提案测试正例
   FOURTH_SUGGESTION: {
@@ -100,7 +107,11 @@ export function makeCustomSandboxWidget(id: string, title: string): SandboxWidge
     grid: { x: 4, y: 0, w: 2, h: 2 },
     priorityScore: 0.8,
     userPrompt: title,
-    capabilities: { subscriptions: ["system.time"], actions: [], storage: false },
+    capabilities: {
+      subscriptions: ["system.time"],
+      actions: [],
+      storage: false,
+    },
     state: {},
     version: 1,
     createdAt: CONTEXTUAL_SUGGESTIONS_TEST_CONSTANTS.SAMPLE_TS_MS,

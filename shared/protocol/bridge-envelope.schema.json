@@ -32,6 +32,10 @@
         "PLUGIN_COMPILE_FAILED",
         "PLUGIN_AUDIT_FAILED",
         "PLUGIN_NOT_FOUND",
+        "PLUGIN_NOT_RUNNING",
+        "PLUGIN_COMMAND_TIMEOUT",
+        "PLUGIN_COMMAND_FAILED",
+        "PLUGIN_ROLLBACK_FAILED",
         "INTERNAL_ERROR"
       ],
       "description": "Machine-readable domain error code shared across Native and Web."

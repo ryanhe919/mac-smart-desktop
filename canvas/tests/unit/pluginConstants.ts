@@ -31,4 +31,10 @@ export const PLUGIN_VALIDATOR_TEST_CONSTANTS = {
     "plugin.gpu-thermal.Metrics",
     "plugin.gpu-thermal",
   ] as const, // 应被 isPluginSignalTopic 拒绝的负例列表
+  VALID_TOOLCHAIN_SOURCES: ["bundled", "managed", "custom", "system", "none"] as const, // 合法本机 Rust 工具链来源层级全部 5 个枚举值
+  INVALID_TOOLCHAIN_SOURCES: ["unknown", "BUNDLED", "", "local", null, 42] as const, // 应被 isRustToolchainStatus 拒绝的非法 source 值列表
+  VALID_TOOLCHAIN_DIAGNOSTIC: "检测到系统 rustc，但缺少 Xcode 命令行链接器（clang/SDK）", // 合法工具链缺失诊断提示样例
+  MAX_TOOLCHAIN_DIAGNOSTIC_LENGTH: 500, // 工具链诊断说明允许的最大字符边界长度
+  OVERLONG_TOOLCHAIN_DIAGNOSTIC_LENGTH: 501, // 超过 500 字符上限的非法工具链诊断说明长度
+  INVALID_TOOLCHAIN_DIAGNOSTICS: [123, true, {}, []] as const, // 应被 isRustToolchainStatus 拒绝的非字符串非空 diagnostic 类型负例
 } as const;

@@ -153,6 +153,26 @@ function buildSandboxLayoutHelperStyles(): string[] {
   ];
 }
 
+/** 生成基于 data-card-ink 与 data-has-backdrop 的单卡墨水极性覆写规则，解决亮色系统配深底图发黑问题。 */
+function buildSandboxCardInkOverrideStyles(): string[] {
+  return [
+    'html[data-card-ink="light"][data-has-backdrop="true"] { --sd-text-primary: rgba(245, 248, 255, 0.96); --sd-text-secondary: rgba(218, 226, 240, 0.86); }',
+    'html[data-card-ink="light"][data-has-backdrop="true"] :is(.sd-bento-tile, .sd-glass-inset) { background: var(--sd-card-tile-bg, rgba(255, 255, 255, 0.11)); border-color: var(--sd-card-tile-border, rgba(255, 255, 255, 0.18)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14); color: var(--sd-text-primary); }',
+    'html[data-card-ink="light"][data-has-backdrop="true"] :is(.sd-btn, .sd-icon-btn, .sd-glass-pill, .sd-badge) { background: var(--sd-card-tile-bg, rgba(255, 255, 255, 0.12)); border-color: var(--sd-card-tile-border, rgba(255, 255, 255, 0.2)); color: var(--sd-text-primary); box-shadow: none; }',
+    'html[data-card-ink="light"][data-has-backdrop="true"] :is(.sd-btn, .sd-icon-btn):hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); color: #ffffff; }',
+    'html[data-card-ink="light"][data-has-backdrop="true"] .sd-input { background: rgba(10, 14, 22, 0.36); border-color: rgba(255, 255, 255, 0.22); color: var(--sd-text-primary); }',
+    'html[data-card-ink="light"][data-has-backdrop="true"] .sd-segmented { background: rgba(10, 14, 22, 0.32); border-color: rgba(255, 255, 255, 0.18); }',
+    'html[data-card-ink="light"][data-has-backdrop="true"] .sd-segmented-btn { color: var(--sd-text-secondary); }',
+    'html[data-card-ink="light"][data-has-backdrop="true"] .sd-segmented-btn--active { background: rgba(255, 255, 255, 0.22); border-color: rgba(255, 255, 255, 0.28); color: #ffffff; box-shadow: none; }',
+    'html[data-card-ink="light"][data-has-backdrop="true"] .sd-row:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.12); }',
+    'html[data-card-ink="light"][data-has-backdrop="true"] .sd-divider { border-top-color: rgba(255, 255, 255, 0.18); }',
+    'html[data-card-ink="dark"][data-has-backdrop="true"] { --sd-text-primary: rgba(20, 23, 30, 0.95); --sd-text-secondary: rgba(58, 68, 84, 0.88); }',
+    'html[data-card-ink="dark"][data-has-backdrop="true"] :is(.sd-bento-tile, .sd-glass-inset, .sd-btn, .sd-segmented) { background: var(--sd-card-tile-bg, rgba(255, 255, 255, 0.62)); border-color: var(--sd-card-tile-border, rgba(23, 26, 33, 0.12)); color: var(--sd-text-primary); }',
+    'html[data-widget-preset="warm_paper"] :is(.sd-bento-tile, .sd-glass-inset) { background: var(--sd-card-tile-bg); border-color: var(--sd-card-tile-border); }',
+    'html[data-widget-preset="editorial_mono"] .sd-bento-tile { border-color: var(--sd-card-tile-border); }',
+  ];
+}
+
 /** 组装全部 11 项沙箱 Apple Liquid Glass 交互原语与轻量布局辅助 CSS 规则列表。 */
 export function buildSandboxInteractiveStyles(): string[] {
   return [
@@ -161,5 +181,6 @@ export function buildSandboxInteractiveStyles(): string[] {
     ...buildSandboxSegmentedStyles(),
     ...buildSandboxRowAndDisplayStyles(),
     ...buildSandboxLayoutHelperStyles(),
+    ...buildSandboxCardInkOverrideStyles(),
   ];
 }

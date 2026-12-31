@@ -279,4 +279,23 @@ enum SQLiteMigrations {
         """,
         "CREATE INDEX IF NOT EXISTS idx_user_memories_updated ON user_memories(updated_at);",
     ]
+
+    static let migrationV4Statements: [String] = [
+        """
+        CREATE TABLE IF NOT EXISTS plugins (
+            id TEXT PRIMARY KEY,
+            approval_state TEXT NOT NULL DEFAULT 'pending',
+            enabled INTEGER NOT NULL DEFAULT 0,
+            config_json TEXT NOT NULL DEFAULT '{}',
+            interval_override INTEGER,
+            approved_sha256 TEXT,
+            active_snapshot_id TEXT,
+            last_error TEXT,
+            last_signal_at INTEGER,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );
+        """,
+        "ALTER TABLE widgets ADD COLUMN appearance_json TEXT;",
+    ]
 }

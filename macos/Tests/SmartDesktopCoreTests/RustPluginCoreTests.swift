@@ -18,6 +18,8 @@ struct RustPluginCoreTests {
         #expect(unavailableJSON["cargoPath"] == .null)
         #expect(unavailableJSON["cargoVersion"] == .null)
         #expect(unavailableJSON["available"] == .bool(false))
+        #expect(unavailableJSON["source"] == nil)
+        #expect(unavailableJSON["diagnostic"] == nil)
         #expect(try JSONDecoder().decode(RustToolchainStatus.self, from: unavailableData) == unavailable)
 
         let summary = makeSamplePluginSummary(sourcePreview: nil, lastError: nil, lastSignalAt: nil)
@@ -27,6 +29,53 @@ struct RustPluginCoreTests {
         #expect(summaryJSON["lastError"] == .null)
         #expect(summaryJSON["lastSignalAt"] == .null)
         #expect(try JSONDecoder().decode(RustPluginSummary.self, from: summaryData) == summary)
+    }
+
+    /// 验证 RustToolchainStatus 省略可选字段时不输出 source/diagnostic null 且全部来源层级与诊断编解码无损。
+    @Test
+    func toolchainStatusOmitsNilOptionalKeysAndRoundTripsAllSources() throws {
+        let omitted = RustToolchainStatus(
+            available: true,
+            rustcPath: CoreTestConstants.pluginSampleRustcPath,
+            rustcVersion: CoreTestConstants.pluginSampleRustcVersion,
+            cargoPath: CoreTestConstants.pluginSampleCargoPath,
+            cargoVersion: CoreTestConstants.pluginSampleCargoVersion,
+            checkedAt: CoreTestConstants.pluginSampleTsMs
+        )
+        let omittedData = try JSONEncoder().encode(omitted)
+        let omittedText = try #require(String(data: omittedData, encoding: .utf8))
+        #expect(!omittedText.contains("\"source\""))
+        #expect(!omittedText.contains("\"diagnostic\""))
+        let decodedOmitted = try JSONDecoder().decode(RustToolchainStatus.self, from: omittedData)
+        #expect(decodedOmitted == omitted)
+        #expect(decodedOmitted.source == nil)
+        #expect(decodedOmitted.diagnostic == nil)
+
+        for source in [RustToolchainSource.bundled, .managed, .custom, .system, .none] {
+            let isAvailable = source != .none
+            let diagnostic = isAvailable ? nil : CoreConstants.rustToolchainMissingCLTDiagnostic
+            let status = RustToolchainStatus(
+                available: isAvailable,
+                rustcPath: isAvailable ? CoreTestConstants.pluginSampleRustcPath : nil,
+                rustcVersion: isAvailable ? CoreTestConstants.pluginSampleRustcVersion : nil,
+                cargoPath: isAvailable ? CoreTestConstants.pluginSampleCargoPath : nil,
+                cargoVersion: isAvailable ? CoreTestConstants.pluginSampleCargoVersion : nil,
+                checkedAt: CoreTestConstants.pluginSampleTsMs,
+                source: source,
+                diagnostic: diagnostic
+            )
+            let encoded = try JSONEncoder().encode(status)
+            let jsonObj = try JSONDecoder().decode(JSONObject.self, from: encoded)
+            #expect(jsonObj["source"] == .string(source.rawValue))
+            #expect(jsonObj["diagnostic"] == diagnostic.map { JSONValue.string($0) })
+            #expect(try JSONDecoder().decode(RustToolchainStatus.self, from: encoded) == status)
+        }
+
+        let sysroot = URL(fileURLWithPath: CoreTestConstants.pluginPortableSysrootPath, isDirectory: true)
+        let linker = URL(fileURLWithPath: CoreTestConstants.pluginPortableLinkerPath, isDirectory: false)
+        #expect(ResolvedRustToolchain(status: omitted, sysrootURL: sysroot, linkerURL: linker).isPortable)
+        #expect(!ResolvedRustToolchain(status: omitted, sysrootURL: sysroot, linkerURL: nil).isPortable)
+        #expect(!ResolvedRustToolchain(status: .unavailable(), sysrootURL: sysroot, linkerURL: linker).isPortable)
     }
 
     /// 验证 PluginSignalTopicValidator 对合法与非法 PluginId、主题、归属前缀及 SHA-256 的判定。
@@ -95,9 +144,9 @@ struct RustPluginCoreTests {
         #expect(decodedLegacyWidget.pluginId == nil)
     }
 
-    /// 验证 SQLite 旧版 V1 widgets 表在打开时无损迁移至 V3、补齐 plugin_id 列与 user_memories 表且读写无损。
+    /// 验证 SQLite 旧版 V1 widgets 表在打开时无损迁移至 V4、补齐 plugin_id/appearance_json 列与 plugins/user_memories 表。
     @Test
-    func sqliteMigratesLegacyV1TableToV3Losslessly() throws {
+    func sqliteMigratesLegacyV1TableToV4Losslessly() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
             "\(CoreTestConstants.pluginMigrationDirPrefix)\(UUID().uuidString)",
             isDirectory: true
@@ -109,13 +158,15 @@ struct RustPluginCoreTests {
         try seedLegacyV1Database(at: dbURL)
 
         let migratedDB = try SQLiteDatabase(url: dbURL)
-        #expect(try migratedDB.schemaVersion() == CoreConstants.sqliteSchemaVersionV3)
+        #expect(try migratedDB.schemaVersion() == CoreConstants.sqliteSchemaVersionV4)
         let columns = try migratedDB.query("PRAGMA table_info(widgets);") { $0.string(at: 1) ?? "" }
         #expect(columns.contains("plugin_id"))
+        #expect(columns.contains(CoreTestConstants.pluginAppearanceColumnName))
         let tables = try migratedDB.query("SELECT name FROM sqlite_master WHERE type = 'table';") {
             $0.string(at: 0) ?? ""
         }
         #expect(tables.contains(CoreTestConstants.memoryTableName))
+        #expect(tables.contains(CoreTestConstants.pluginsTableName))
 
         let repo = WidgetRepository(database: migratedDB)
         let legacyRow = try #require(try repo.fetch(id: CoreTestConstants.pluginLegacyWidgetId))

@@ -77,4 +77,57 @@ public protocol RustPluginHosting: Sendable {
 
     /// 在应用退出前按 SIGTERM 到 SIGKILL 顺序清理全部运行中的插件子进程。
     func stopAll() async
+
+    /// 向运行中的 v2 Rust 插件发送双向指令并返回结果数据与执行耗时。
+    func invokeCommand(
+        pluginId: String,
+        command: String,
+        params: JSONObject,
+        timeoutMs: Int?
+    ) async throws -> PluginInvokeCommandResult
+
+    /// 校验并持久化插件配置与可选采样间隔覆盖，并在插件运行中且 v2 就绪时热下发。
+    func updatePluginConfig(
+        id: String,
+        config: JSONObject,
+        intervalMs: Int?
+    ) async throws -> RustPluginSummary
+
+    /// 读取指定插件轮转运行日志的最近若干行与截断标记。
+    func getPluginLogs(id: String, limit: Int) async throws -> PluginGetLogsResult
+
+    /// 将指定插件回滚至指定或最新已批准快照并在启用时恢复运行。
+    func rollbackPlugin(id: String, snapshotId: String?) async throws -> RustPluginSummary
+}
+
+/// 为 RustPluginHosting 提供四项 v2 双向运维方法的安全默认扩展以兼容存量轻量测试替身。
+public extension RustPluginHosting {
+    /// 默认抛出插件未运行错误以兼容仅实现 v1 只读生命周期的测试替身。
+    func invokeCommand(
+        pluginId: String,
+        command _: String,
+        params _: JSONObject,
+        timeoutMs _: Int?
+    ) async throws -> PluginInvokeCommandResult {
+        throw SmartDesktopError.pluginNotRunning("Plugin '\(pluginId)' is not running or does not support v2 commands")
+    }
+
+    /// 默认抛出插件不存在错误以兼容未实现配置热更新的测试替身。
+    func updatePluginConfig(
+        id: String,
+        config _: JSONObject,
+        intervalMs _: Int?
+    ) async throws -> RustPluginSummary {
+        throw SmartDesktopError.pluginNotFound("Plugin '\(id)' does not support config updates")
+    }
+
+    /// 默认抛出插件不存在错误以兼容未实现日志读取的测试替身。
+    func getPluginLogs(id: String, limit _: Int) async throws -> PluginGetLogsResult {
+        throw SmartDesktopError.pluginNotFound("Plugin '\(id)' logs are unavailable")
+    }
+
+    /// 默认抛出插件回滚失败错误以兼容未实现版本快照回滚的测试替身。
+    func rollbackPlugin(id: String, snapshotId _: String?) async throws -> RustPluginSummary {
+        throw SmartDesktopError.pluginRollbackFailed("Plugin '\(id)' rollback is unavailable")
+    }
 }

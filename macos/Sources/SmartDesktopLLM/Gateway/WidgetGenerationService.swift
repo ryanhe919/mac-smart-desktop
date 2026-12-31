@@ -306,7 +306,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         )
     }
 
-    /// 原地微调已有组件时保留其原坐标、锁态、创建时间与私有持久化状态。
+    /// 原地微调已有组件时保留其原坐标、锁态、插件绑定、创建时间与私有持久化状态。
     private func assembleTweakedWidget(
         verified: VerifiedWidgetDraft,
         prompt: String,
@@ -323,8 +323,10 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             grid: existing.grid,
             priorityScore: existing.priorityScore,
             userPrompt: prompt,
+            pluginId: existing.pluginId,
             capabilities: verified.draft.capabilities,
             state: existing.state,
+            appearance: existing.appearance,
             version: existing.version + 1,
             createdAt: existing.createdAt,
             updatedAt: timestampMs,

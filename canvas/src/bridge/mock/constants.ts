@@ -294,10 +294,52 @@ export const MOCK_PLUGIN_SAMPLE_CONSTANTS = {
   MOCK_RUSTC_VERSION: "rustc 1.84.0 (mock)", // Mock 模拟 rustc --version 示例版本串
   MOCK_CARGO_PATH: "/Users/developer/.cargo/bin/cargo", // Mock 模拟本机探测到的 cargo 示例绝对路径
   MOCK_CARGO_VERSION: "cargo 1.84.0 (mock)", // Mock 模拟 cargo --version 示例版本串
+  MOCK_TOOLCHAIN_SOURCE: "system" as const, // Mock 模拟本机探测到的工具链默认来源层级
   SAMPLE_CPU_PERCENT: 24.6, // Mock 插件批准运行后推送的示例 CPU 占用率
   SAMPLE_MEMORY_USED_GB: 18.4, // Mock 插件批准运行后推送的示例已用内存 GB
   SAMPLE_MEMORY_TOTAL_GB: 32, // Mock 插件批准运行后推送的示例总内存 GB
   SAMPLE_BATTERY_PERCENT: 86, // Mock 插件批准运行后推送的示例电池电量百分比
   SAMPLE_TEMP_C: 48.2, // Mock 插件批准运行后推送的示例芯片温度摄氏度
   SAMPLE_DISK_FREE_GB: 246, // Mock 插件批准运行后推送的示例磁盘可用空间 GB
+} as const;
+
+/** Mock 选图与 AI 生成氛围背景图使用的确定性模拟资产列表。 */
+export const MOCK_BACKDROP_ASSETS = [
+  {
+    assetRef: "kyoto_rain", // 京都雨夜内置低频氛围图标识
+    dominantColor: "#2E4769", // 提取的冷靛主色
+    avgLuminance: 0.16, // 平均相对亮度
+    p90Luminance: 0.34, // 90 分位高光相对亮度
+  },
+  {
+    assetRef: "sunset_silk", // 落日暮丝内置低频氛围图标识
+    dominantColor: "#8C4A3B", // 提取的暮色暖红主色
+    avgLuminance: 0.25, // 平均相对亮度
+    p90Luminance: 0.56, // 90 分位高光相对亮度
+  },
+  {
+    assetRef: "aurora_fjord", // 极光峡湾内置低频氛围图标识
+    dominantColor: "#225E66", // 提取的极光青主色
+    avgLuminance: 0.18, // 平均相对亮度
+    p90Luminance: 0.42, // 90 分位高光相对亮度
+  },
+  {
+    assetRef: "nordic_mist", // 北欧晨雾内置低频氛围图标识
+    dominantColor: "#4B677B", // 提取的冷雾蓝灰主色
+    avgLuminance: 0.36, // 平均相对亮度
+    p90Luminance: 0.62, // 90 分位高光相对亮度
+  },
+] as const;
+
+/** Mock AI 生成氛围背景图按提示词关键词匹配的色系预设索引常量。 */
+export const MOCK_BACKDROP_PROMPT_KEYWORDS = {
+  WARM: ["暖", "落日", "黄昏", "夕阳", "日落", "琥珀", "warm", "sunset", "amber"], // 命中暖色提示词时优先返回落日暮丝资产
+  AURORA: ["极光", "森林", "青", "绿", "aurora", "forest", "emerald"], // 命中极光森林提示词时优先返回极光峡湾资产
+  BRIGHT: ["雾", "雪", "清晨", "薄雾", "mist", "snow", "dawn"], // 命中薄雾清晨提示词时优先返回北欧晨雾资产
+} as const;
+
+/** Mock 背景图资产默认焦点坐标与渐晕强度参数。 */
+export const MOCK_BACKDROP_DEFAULTS = {
+  FOCAL_CENTER_PCT: 50, // 默认居中焦点百分比坐标
+  VIGNETTE_STRENGTH: 0.65, // 默认方向性暗角渐晕强度
 } as const;

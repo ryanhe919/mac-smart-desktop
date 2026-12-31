@@ -1,4 +1,5 @@
 // 定义与 shared/widget-schema 及信号快照契约对齐的组件、能力、主题与信号类型。
+import type { WidgetAppearance } from "./appearanceTypes";
 import type {
   APPEARANCES,
   BRIDGE_ERROR_CODES,
@@ -9,6 +10,7 @@ import type {
 } from "./constants";
 import type { PluginSignalsMap, RustPluginSummary, RustToolchainStatus } from "./pluginTypes";
 
+export type * from "./appearanceTypes";
 export type * from "./pluginTypes";
 
 /** Unix Epoch 毫秒整型时间戳。 */
@@ -102,10 +104,11 @@ export type ActionType =
   | "quick_look_file"
   | "copy_text";
 
-/** 单个小组件声明的只读订阅、插件订阅、动作与私有存储能力清单。 */
+/** 单个小组件声明的只读订阅、插件订阅、双向命令、动作与私有存储能力清单。 */
 export interface WidgetCapabilities {
   subscriptions: SignalTopic[];
   pluginSubscriptions?: string[];
+  pluginCommands?: string[];
   actions: ActionType[];
   storage: boolean;
 }
@@ -264,6 +267,7 @@ export interface WidgetBaseProperties {
   pluginId?: string | null;
   capabilities: WidgetCapabilities;
   state: Record<string, unknown>;
+  appearance?: WidgetAppearance | null | undefined;
   version: number;
   createdAt: TimestampMs;
   updatedAt: TimestampMs;

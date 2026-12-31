@@ -56,7 +56,19 @@ export const PROMPT_BAR_CONSTANTS = {
   REVIEW_READY_DISPLAY_MS: 2400, // 审校完成评分胶囊停留展示后自动淡出的毫秒数
   REVIEW_SCORE_PATTERN: /(\d{1,3})\s*\/\s*100/, // 从规划器状态文案中提取百分制美学评分的正则
   REVIEW_SCORE_DENOMINATOR: "/100", // 美学评分微胶囊展示的满分后缀
+  FORGE_STOPWATCH_TICK_MS: 100, // 正常动效下锻造实时秒表刷新毫秒间隔
+  FORGE_STOPWATCH_REDUCED_TICK_MS: 1000, // 减弱动效下锻造秒表降频刷新毫秒间隔
+  FORGE_STOPWATCH_UNIT: "s", // 锻造秒表数值后缀单位
 } as const;
+
+/** Rust 插件 5 阶段精细锻造进度匹配关键词与展示文案表。 */
+export const RUST_FORGE_STAGES = [
+  { step: 1, label: "规划协议", keywords: ["规划", "协议", "契约", "contract"] },
+  { step: 2, label: "编写 Rust", keywords: ["编写", "源码", "rust", "生成代码"] },
+  { step: 3, label: "静态审计", keywords: ["审计", "检查", "audit", "安全"] },
+  { step: 4, label: "编译中", keywords: ["编译", "rustc", "cargo", "自动修复", "修复"] },
+  { step: 5, label: "生成液态玻璃界面", keywords: ["界面", "渲染", "审校", "液态玻璃", "组件"] },
+] as const; // 与 06 规范 §11.2.1 对齐的 5 阶段 Ghost Forge 锻造流转步骤
 
 /** Liquid Glass 悬浮对话助手面板的热区标识、按钮文案与交互状态常量集合。 */
 export const ASSISTANT_THREAD_CONSTANTS = {
@@ -86,6 +98,7 @@ export const ASSISTANT_THREAD_CONSTANTS = {
   TOOL_SUMMARY_MAX_LENGTH: 28, // 单个工具胶囊内嵌摘要的最大展示字符数
   WALLPAPER_TOOL_NAME: "generate_and_apply_wallpaper", // 生成并替换壁纸原子工具名称标识
   RUST_PLUGIN_TOOL_NAME: "design_rust_plugin_widget", // 编写并编译 Rust 插件原子工具名称标识
+  STYLE_WIDGET_TOOL_NAME: "style_widget", // 调整单个或全部小组件风格预设与模糊背景图的原子工具名称标识
   TOOL_CHIP_ICON_SIZE_PX: 10, // 工具步骤胶囊内嵌线性语义图标尺寸像素值
   TOOL_COLLAPSE_MIN_COMPLETED: 2, // 已完成工具步骤默认收束为单枚轻胶囊的最小数量阈值
   TOOL_SUMMARY_CHECK_MARK: "✓", // 已完成工具步骤收束轻胶囊前置翡翠对勾符号
@@ -116,7 +129,7 @@ export const ASSISTANT_MARKDOWN_CONSTANTS = {
   NEWLINE_JOINER: "\n", // 拼接围栏代码块多行内容使用的换行符
 } as const;
 
-/** 15 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */
+/** 16 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */
 export const ASSISTANT_TOOL_LABELS: Readonly<Record<AssistantToolName, string>> = {
   list_widgets: "读取桌面组件", // 查询当前活跃与归档小组件清单
   get_widget_detail: "查看组件详情", // 读取单个小组件配置与源码细节
@@ -133,6 +146,7 @@ export const ASSISTANT_TOOL_LABELS: Readonly<Record<AssistantToolName, string>> 
   generate_and_apply_wallpaper: "生成并替换壁纸", // 调用生图模型生成适配壁纸并安全替换桌面背景
   design_rust_plugin_widget: "编写并编译 Rust 插件", // 编写、审计、编译 Rust 采集插件并生成绑定沙箱小组件
   save_user_preference: "记住偏好设置", // 将脱敏后的长期用户偏好持久化至本地记忆表
+  style_widget: "定制外观风格", // 轻量切换小组件视觉风格预设、氛围背景图与细节样式
 } as const;
 
 /** 四阶段可视化审校圆点序号固定列表。 */

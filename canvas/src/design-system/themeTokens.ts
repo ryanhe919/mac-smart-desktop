@@ -1,6 +1,7 @@
 // 根据原生 ThemeState 精确计算 Apple Liquid Glass 19 项契约变量并同步至画布根节点。
 import type { BridgeMode, LiquidGlassTokenMap, ThemeState } from "@bridge/types";
 import {
+  CIRCADIAN_OPTICS_CONSTANTS,
   COMPANION_SURFACE_TOKENS,
   DESIGN_SYSTEM_CONSTANTS,
   FOREGROUND_SEMANTIC_TOKENS,
@@ -172,21 +173,66 @@ export function resolveAccentInkColor(hexColor: string): string {
     : DESIGN_SYSTEM_CONSTANTS.ACCENT_INK_LIGHT;
 }
 
-/** 生成单层玻璃在当前主题下的 135 度镜面高光描边渐变值。 */
+/** 根据本地 Unix 毫秒时间戳以 30 分钟离散步进计算昼夜光学镜面高光角度（118°→165°）。 */
+export function computeCircadianSpecularAngle(nowMs: number): number {
+  const date = new Date(nowMs);
+  const totalMinutes =
+    date.getHours() * CIRCADIAN_OPTICS_CONSTANTS.MINUTES_PER_HOUR + date.getMinutes();
+  const bucketedMinutes =
+    Math.floor(totalMinutes / CIRCADIAN_OPTICS_CONSTANTS.BUCKET_MINUTES) *
+    CIRCADIAN_OPTICS_CONSTANTS.BUCKET_MINUTES;
+  const hour = bucketedMinutes / CIRCADIAN_OPTICS_CONSTANTS.MINUTES_PER_HOUR;
+  if (hour <= CIRCADIAN_OPTICS_CONSTANTS.MORNING_START_HOUR) {
+    return CIRCADIAN_OPTICS_CONSTANTS.EVENING_ANGLE_DEG;
+  }
+  if (hour <= CIRCADIAN_OPTICS_CONSTANTS.NOON_HOUR) {
+    const ratio =
+      (hour - CIRCADIAN_OPTICS_CONSTANTS.MORNING_START_HOUR) /
+      (CIRCADIAN_OPTICS_CONSTANTS.NOON_HOUR - CIRCADIAN_OPTICS_CONSTANTS.MORNING_START_HOUR);
+    return Math.round(
+      CIRCADIAN_OPTICS_CONSTANTS.MORNING_ANGLE_DEG +
+        ratio *
+          (CIRCADIAN_OPTICS_CONSTANTS.NOON_ANGLE_DEG -
+            CIRCADIAN_OPTICS_CONSTANTS.MORNING_ANGLE_DEG),
+    );
+  }
+  if (hour <= CIRCADIAN_OPTICS_CONSTANTS.EVENING_END_HOUR) {
+    const ratio =
+      (hour - CIRCADIAN_OPTICS_CONSTANTS.NOON_HOUR) /
+      (CIRCADIAN_OPTICS_CONSTANTS.EVENING_END_HOUR - CIRCADIAN_OPTICS_CONSTANTS.NOON_HOUR);
+    return Math.round(
+      CIRCADIAN_OPTICS_CONSTANTS.NOON_ANGLE_DEG +
+        ratio *
+          (CIRCADIAN_OPTICS_CONSTANTS.EVENING_ANGLE_DEG -
+            CIRCADIAN_OPTICS_CONSTANTS.NOON_ANGLE_DEG),
+    );
+  }
+  return CIRCADIAN_OPTICS_CONSTANTS.EVENING_ANGLE_DEG;
+}
+
+/** 将计算出的昼夜光学镜面方位角写入根节点 --sd-specular-angle 变量（零动画帧开销）。 */
+export function applyCircadianSpecularAngle(nowMs: number, root: HTMLElement): number {
+  const angle = computeCircadianSpecularAngle(nowMs);
+  root.style.setProperty(RUNTIME_CSS_VARS.SPECULAR_ANGLE, `${angle}deg`);
+  return angle;
+}
+
+/** 生成单层玻璃在当前主题下的昼夜光学镜面高光描边渐变值。 */
 function buildSpecularGradient(theme: ThemeState, tier: "subtle" | "regular" | "pill"): string {
+  const angleVar = `var(${RUNTIME_CSS_VARS.SPECULAR_ANGLE}, ${CIRCADIAN_OPTICS_CONSTANTS.NOON_ANGLE_DEG}deg)`;
   if (theme.reducedTransparency) {
     const border = REDUCED_TRANSPARENCY_SURFACES[theme.appearance][tier].border;
-    return `linear-gradient(135deg, ${border} 0%, ${border} 100%)`;
+    return `linear-gradient(${angleVar}, ${border} 0%, ${border} 100%)`;
   }
   if (theme.appearance === "dark") {
     const [top, mid, bottom] = GLASS_SURFACE_EFFECTS.dark.specularStops[tier];
     const delta = WALLPAPER_ADAPTATION_TABLE.dark[theme.wallpaperTone].specularAlphaDelta;
     const midStop = tier === "pill" ? "45%" : "42%";
-    return `linear-gradient(135deg, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.WHITE_RGB, top + delta)} 0%, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.EDGE_RGB_DARK, mid + delta)} ${midStop}, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.EDGE_RGB_DARK, bottom + delta)} 100%)`;
+    return `linear-gradient(${angleVar}, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.WHITE_RGB, top + delta)} 0%, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.EDGE_RGB_DARK, mid + delta)} ${midStop}, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.EDGE_RGB_DARK, bottom + delta)} 100%)`;
   }
   const [top, mid, bottom] = GLASS_SURFACE_EFFECTS.light.specularStops[tier];
   const topDelta = WALLPAPER_ADAPTATION_TABLE.light[theme.wallpaperTone].specularTopDelta;
-  return `linear-gradient(135deg, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.WHITE_RGB, top + topDelta)} 0%, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.WHITE_RGB, mid)} 45%, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.EDGE_RGB_LIGHT, bottom)} 100%)`;
+  return `linear-gradient(${angleVar}, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.WHITE_RGB, top + topDelta)} 0%, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.WHITE_RGB, mid)} 45%, ${formatRgba(DESIGN_SYSTEM_CONSTANTS.EDGE_RGB_LIGHT, bottom)} 100%)`;
 }
 
 /** 生成指定玻璃层级在当前主题下的实时 backdrop-filter 滤镜表达式。 */

@@ -10,6 +10,9 @@ export const STORE_CONSTANTS = {
   SYNC_FAILED_MESSAGE: "同步桌面状态失败", // 初始化拉取快照失败时的兜底提示文案
   ACTION_FAILED_MESSAGE: "执行桌面操作失败", // 调用原生 RPC 动作失败时的兜底提示文案
   PLUGIN_ACTION_FAILED_MESSAGE: "执行 Rust 插件操作失败", // 调用插件生命周期 RPC 失败时的兜底提示文案
+  PLUGIN_CONFIG_FAILED_MESSAGE: "热更新 Rust 插件参数失败", // 调用 plugin.updateConfig 失败时的兜底提示文案
+  PLUGIN_ROLLBACK_FAILED_MESSAGE: "回滚 Rust 插件版本失败", // 调用 plugin.rollback 失败时的兜底提示文案
+  PLUGIN_LOGS_FAILED_MESSAGE: "获取 Rust 插件运行日志失败", // 调用 plugin.getLogs 失败时的兜底提示文案
   PROMPT_SUBMIT_FAILED_MESSAGE: "生成或微调小组件失败，请稍后重试", // 提交自然语言组件需求失败时的兜底提示文案
   ASSISTANT_SESSION_PREFIX: "sd-session-", // 桌面对话助手默认会话标识前缀
   ASSISTANT_MSG_ID_PREFIX: "msg-", // 桌面对话流气泡唯一编号递增前缀
@@ -21,6 +24,8 @@ export const STORE_CONSTANTS = {
   RUSTUP_KEYWORD: "rustup", // 检测错误说明是否已携带 rustup 安装指引的关键词
   RUST_TOOLCHAIN_MISSING_GUIDE:
     "未检测到本机 Rust 工具链（rustc），请先在终端安装 rustup：curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh", // 缺失 Rust 工具链时的友好安装引导提示文案
+  APPEARANCE_UPDATE_FAILED_MESSAGE: "更新小组件外观失败，请稍后重试", // 提交外观预设或光学参数失败时的兜底提示
+  BACKDROP_PICK_FAILED_MESSAGE: "获取背景图片失败，请稍后重试", // 唤起本地选图或 AI 生成氛围图失败时的兜底提示
 } as const;
 
 /** 快照未就绪时共享的空 Rust 插件只读数组引用。 */

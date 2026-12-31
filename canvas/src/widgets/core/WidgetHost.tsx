@@ -1,16 +1,25 @@
-// 通用小组件宿主容器，结合模板注册表统一承载液态玻璃外壳、FLIP 布局动效、右键菜单与编辑态拖拽缩放。
+// 通用小组件宿主容器，统一承载液态玻璃外壳、M1-M7 微动效、迷你胶囊折叠、插件反转调参与编辑控件。
 import type {
   GridConfig,
   GridRect,
+  PluginGetLogsParams,
+  PluginGetLogsResult,
+  PluginInvokeCommandParams,
+  PluginInvokeCommandResult,
+  PluginRollbackParams,
   PluginSignalsMap,
+  PluginUpdateConfigParams,
   RustPluginSummary,
   SafeAction,
   SignalsMap,
   ThemeState,
   WidgetInstance,
 } from "@bridge/types";
-import { GlassSurface } from "@design-system/GlassSurface";
-import { type WidgetLayoutMotionState, useWidgetLayoutMotion } from "@layout/useWidgetLayoutMotion";
+import { resolveWidgetAppearance } from "@design-system/widgetAppearance";
+import { LAYOUT_CONSTANTS } from "@layout/constants";
+import { useWidgetLayoutMotion } from "@layout/useWidgetLayoutMotion";
+import type { AppearancePreviewEntry } from "@store/appearanceMutations";
+import type { SandboxPointerEvent } from "@widgets/sandbox/SandboxWidgetHost";
 import { DEFAULT_SANDBOX_THEME } from "@widgets/sandbox/constants";
 import { hasEmbeddedSandboxTitle } from "@widgets/sandbox/sandboxDocument";
 import {
@@ -23,23 +32,20 @@ import {
   useRef,
   useState,
 } from "react";
-import type { BaseWidgetTemplate, WidgetActionContext } from "./BaseWidgetTemplate";
-import { WidgetEditControls } from "./WidgetEditControls";
+import type { WidgetActionContext } from "./BaseWidgetTemplate";
 import {
-  type WidgetPresentation,
-  WidgetSurfaceContent,
-  type WidgetSurfaceStyle,
   buildShellClassName,
   buildShellStyle,
-  buildSurfaceClassName,
   buildSurfaceEnterStyle,
-  resolveContextMenuItemId,
   resolveWidgetColors,
   resolveWidgetPresentation,
 } from "./WidgetHostPresentation";
+import { WidgetHostSurface, ZenPillCollapsedSurface } from "./WidgetHostSurface";
 import type { WidgetRegistry } from "./WidgetRegistry";
 import { WIDGET_CORE_CONSTANTS } from "./constants";
-import { type WidgetGestureHandle, useWidgetGestures } from "./useWidgetGestures";
+import { useCardFlipTransition, useInternalMicroTilt } from "./useCardFlipAndTilt";
+import { useWidgetGestures } from "./useWidgetGestures";
+import { useWidgetImageDrop } from "./useWidgetImageDrop";
 
 /** 右键菜单展开锚点视口坐标与可选命中的行级条目标识。 */
 export interface ContextMenuAnchor {
@@ -47,6 +53,9 @@ export interface ContextMenuAnchor {
   y: number;
   targetItemId?: string;
 }
+
+/** M7 聚光环焦点模式枚举类型。 */
+export type WidgetSpotlightMode = "focused" | "dimmed";
 
 /** 通用小组件宿主组件属性契约。 */
 export interface WidgetHostProps {
@@ -59,13 +68,28 @@ export interface WidgetHostProps {
   pluginSignals?: PluginSignalsMap;
   isPluginPending?: boolean;
   theme?: ThemeState;
+  appearancePreview?: AppearancePreviewEntry;
   registry: WidgetRegistry;
   isEditing: boolean;
   isPending: boolean;
+  isFlippedToBack?: boolean;
+  isCollapsed?: boolean;
+  spotlightMode?: WidgetSpotlightMode;
   onToggleLock: (widgetId: string) => void;
+  onToggleCollapse?: (widgetId: string) => void;
+  onOpenStyleStudio?: (widgetId: string) => void;
+  onOpenPluginInspector?: (widgetId: string) => void;
+  onOpenSecurityReview?: (widgetId: string, pluginId: string) => void;
+  onCloseCardBack?: () => void;
+  onDiagnosePluginWithAI?: (widgetId: string, plugin: RustPluginSummary) => void;
+  onDropBackdropImage?: (widgetId: string, file: File) => void;
   onApprovePlugin?: (pluginId: string) => Promise<void>;
   onSetPluginEnabled?: (pluginId: string, enabled: boolean) => Promise<void>;
   onRemovePlugin?: (pluginId: string) => Promise<void>;
+  onInvokePluginCommand?: (params: PluginInvokeCommandParams) => Promise<PluginInvokeCommandResult>;
+  onUpdatePluginConfig?: (params: PluginUpdateConfigParams) => Promise<boolean>;
+  onGetPluginLogs?: (params: PluginGetLogsParams) => Promise<PluginGetLogsResult | null>;
+  onRollbackPlugin?: (params: PluginRollbackParams) => Promise<boolean>;
   onOpenContextMenu: (widgetId: string, anchor: ContextMenuAnchor) => void;
   onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
   onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
@@ -76,23 +100,6 @@ export interface WidgetHostProps {
   onSyncHitRegions: () => void;
   onSetDragging: (isDragging: boolean) => void;
   onNotifyToast: (message: string) => void;
-}
-
-/** 小组件动效内壳与玻璃卡片组合子组件属性契约。 */
-interface WidgetHostSurfaceProps {
-  props: WidgetHostProps;
-  template: BaseWidgetTemplate | undefined;
-  actionContext: WidgetActionContext;
-  presentation: WidgetPresentation;
-  tintHex: string | null;
-  accentHex: string | null;
-  isFullBleed: boolean;
-  surfaceEnterStyle: WidgetSurfaceStyle;
-  gestures: WidgetGestureHandle;
-  layoutMotion: WidgetLayoutMotionState;
-  isDesktopHovered: boolean;
-  motionRef: RefObject<HTMLDivElement | null>;
-  contentRef: RefObject<HTMLDivElement | null>;
 }
 
 /** 管理桌面常态小组件指针悬浮状态并在变更后立即同步原生热区。 */
@@ -134,11 +141,7 @@ function useDesktopHoverState(
       setIsHovered(true);
     }
   }, [isEditing, isInteracting]);
-
-  const handleMouseLeave = useCallback(() => {
-    setIsHovered(false);
-  }, []);
-
+  const handleMouseLeave = useCallback(() => setIsHovered(false), []);
   return { isDesktopHovered, handleMouseEnter, handleMouseLeave };
 }
 
@@ -157,85 +160,7 @@ function useWidgetActionContext(props: WidgetHostProps): WidgetActionContext {
   );
 }
 
-/** 缓存隔离沙箱微组件的内嵌标题检测结果，避免高频交互重渲染重复扫描 HTML。 */
-function useEmbeddedSandboxTitle(widget: WidgetInstance): boolean {
-  const sandboxHtml = widget.renderMode === "sandbox" ? widget.sandbox.html : null;
-  return useMemo(
-    () => (sandboxHtml === null ? false : hasEmbeddedSandboxTitle(sandboxHtml, widget.title)),
-    [sandboxHtml, widget.title],
-  );
-}
-
-/** 构造小组件玻璃卡片右键菜单打开回调并透传命中的行级条目标识。 */
-function buildContextMenuHandler(
-  widgetId: string,
-  onOpenContextMenu: (widgetId: string, anchor: ContextMenuAnchor) => void,
-): MouseEventHandler<HTMLElement> {
-  return (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const targetItemId = resolveContextMenuItemId(event.target);
-    onOpenContextMenu(widgetId, {
-      x: event.clientX,
-      y: event.clientY,
-      ...(targetItemId === undefined ? {} : { targetItemId }),
-    });
-  };
-}
-
-/** 渲染承载 FLIP 动效内壳、液态玻璃卡片主体、内容反缩放框与编辑态控件的内部层。 */
-function WidgetHostSurface(surfaceProps: WidgetHostSurfaceProps) {
-  const { props, template, actionContext, presentation, gestures, layoutMotion } = surfaceProps;
-  const { widget, isEditing, isPending } = props;
-  const surfaceClassName = buildSurfaceClassName({
-    isEditing,
-    locked: widget.locked,
-    isInteracting: gestures.isInteracting,
-    isHovered: surfaceProps.isDesktopHovered,
-    isFullBleed: surfaceProps.isFullBleed,
-    isRelocating: layoutMotion.isRelocating,
-  });
-
-  return (
-    <div
-      ref={surfaceProps.motionRef}
-      className="sd-widget-motion"
-      data-widget-motion={layoutMotion.motionKind}
-    >
-      <GlassSurface
-        tier={gestures.isInteracting ? "regular" : "subtle"}
-        tintColor={surfaceProps.tintHex}
-        accentColor={surfaceProps.accentHex}
-        hitRegion={false}
-        ariaLabel={widget.title}
-        style={surfaceProps.surfaceEnterStyle}
-        className={surfaceClassName}
-        onContextMenu={buildContextMenuHandler(widget.id, props.onOpenContextMenu)}
-        onDoubleClick={() =>
-          !isEditing ? template?.handlePrimaryDoubleClick?.(actionContext) : undefined
-        }
-        onPointerDown={gestures.handleCardPointerDown}
-      >
-        <WidgetSurfaceContent
-          contentRef={surfaceProps.contentRef}
-          presentation={presentation}
-          isEditing={isEditing}
-        />
-      </GlassSurface>
-      <WidgetEditControls
-        title={widget.title}
-        locked={widget.locked}
-        isEditing={isEditing}
-        isPending={isPending}
-        isResizing={gestures.isResizing}
-        onToggleLock={() => props.onToggleLock(widget.id)}
-        onResizePointerDown={gestures.handleResizePointerDown}
-      />
-    </div>
-  );
-}
-
-/** 驱动单个小组件宿主的手势、布局动效与悬浮状态聚合控制器 Hook。 */
+/** 驱动单个小组件宿主的手势、布局动效、悬浮、图片拖放、M2 微倾与 M6 翻转聚合控制器 Hook。 */
 function useWidgetHostInteractions(
   props: WidgetHostProps,
   resolvedTheme: ThemeState,
@@ -278,107 +203,198 @@ function useWidgetHostInteractions(
     props.onHoverChange,
     props.onSyncHitRegions,
   );
-  return { gestures, layoutMotion, hover };
+  const imageDrop = useWidgetImageDrop(widget.id, props.onDropBackdropImage, props.onNotifyToast);
+  const flip = useCardFlipTransition(
+    props.isFlippedToBack === true,
+    resolvedTheme.reducedMotion,
+    props.onSyncHitRegions,
+  );
+  const tiltEnabled =
+    !isEditing &&
+    !gestures.isInteracting &&
+    !flip.isFlipping &&
+    !flip.showBackFace &&
+    props.isCollapsed !== true &&
+    !resolvedTheme.reducedMotion;
+  const tilt = useInternalMicroTilt(contentRef, tiltEnabled);
+  return { gestures, layoutMotion, hover, imageDrop, flip, tilt };
 }
 
-/** 汇总小组件宿主所需的模板、配色、去重标题、错峰入场与交互句柄模型。 */
+/** 构造小组件模板、外观解析与绑定插件的派生视图参数对象。 */
+function useResolvedWidgetCore(
+  props: WidgetHostProps,
+  resolvedTheme: ThemeState,
+  isInteracting: boolean,
+) {
+  const { widget, registry, appearancePreview } = props;
+  const template =
+    widget.renderMode === "schema" ? registry.resolve(widget.spec.template) : undefined;
+  const { tintHex, accentHex } = resolveWidgetColors(widget, template);
+  const effectiveAppearance =
+    appearancePreview !== undefined ? appearancePreview.appearance : (widget.appearance ?? null);
+  const resolvedAppearance = useMemo(
+    () =>
+      resolveWidgetAppearance({
+        appearance: effectiveAppearance,
+        theme: resolvedTheme,
+        templateDefaultTint: tintHex,
+        templateDefaultAccent: accentHex,
+        isDragging: isInteracting,
+      }),
+    [effectiveAppearance, resolvedTheme, tintHex, accentHex, isInteracting],
+  );
+  const sandboxHtml = widget.renderMode === "sandbox" ? widget.sandbox.html : null;
+  const embeddedTitle = useMemo(
+    () => (sandboxHtml === null ? false : hasEmbeddedSandboxTitle(sandboxHtml, widget.title)),
+    [sandboxHtml, widget.title],
+  );
+  const boundPlugin =
+    widget.pluginId !== undefined && widget.pluginId !== null
+      ? props.plugins?.find((item) => item.id === widget.pluginId)
+      : undefined;
+  return { template, resolvedAppearance, embeddedTitle, boundPlugin };
+}
+
+/** 汇总小组件宿主所需的模板、外观解析模型、去重标题、插件绑定与交互句柄。 */
 function useWidgetHostModel(
   props: WidgetHostProps,
   cardRef: RefObject<HTMLDivElement | null>,
   motionRef: RefObject<HTMLDivElement | null>,
   contentRef: RefObject<HTMLDivElement | null>,
 ) {
-  const { widget, registry, isEditing } = props;
+  const [sandboxPointer, setSandboxPointer] = useState<SandboxPointerEvent | null>(null);
   const resolvedTheme = props.theme ?? DEFAULT_SANDBOX_THEME;
   const actionContext = useWidgetActionContext(props);
-  const template =
-    widget.renderMode === "schema" ? registry.resolve(widget.spec.template) : undefined;
-  const { tintHex, accentHex } = resolveWidgetColors(widget, template);
-  const { gestures, layoutMotion, hover } = useWidgetHostInteractions(
+  const interactions = useWidgetHostInteractions(
     props,
     resolvedTheme,
     cardRef,
     motionRef,
     contentRef,
   );
-  const embeddedTitle = useEmbeddedSandboxTitle(widget);
-  const boundPlugin =
-    widget.pluginId !== undefined && widget.pluginId !== null
-      ? props.plugins?.find((item) => item.id === widget.pluginId)
-      : undefined;
+  const core = useResolvedWidgetCore(props, resolvedTheme, interactions.gestures.isInteracting);
   const presentation = resolveWidgetPresentation({
-    widget,
-    template,
+    widget: props.widget,
+    template: core.template,
     actionContext,
     theme: resolvedTheme,
-    embeddedTitle,
-    isEditing,
-    isInteracting: gestures.isInteracting,
-    boundPlugin,
+    appearanceSync: core.resolvedAppearance.sandboxSync,
+    showEyebrow: core.resolvedAppearance.showEyebrow,
+    embeddedTitle: core.embeddedTitle,
+    isEditing: props.isEditing,
+    isInteracting: interactions.gestures.isInteracting,
+    showBackFace: interactions.flip.showBackFace,
+    boundPlugin: core.boundPlugin,
     pluginSignals: props.pluginSignals,
     isPluginPending: props.isPluginPending,
     onApprovePlugin: props.onApprovePlugin,
     onSetPluginEnabled: props.onSetPluginEnabled,
     onRemovePlugin: props.onRemovePlugin,
+    onInvokePluginCommand: props.onInvokePluginCommand,
+    onUpdatePluginConfig: props.onUpdatePluginConfig,
+    onGetPluginLogs: props.onGetPluginLogs,
+    onRollbackPlugin: props.onRollbackPlugin,
+    onOpenSecurityReview:
+      props.onOpenSecurityReview === undefined
+        ? undefined
+        : (pluginId) => props.onOpenSecurityReview?.(props.widget.id, pluginId),
+    onDiagnoseWithAI:
+      props.onDiagnosePluginWithAI === undefined
+        ? undefined
+        : (plugin) => props.onDiagnosePluginWithAI?.(props.widget.id, plugin),
+    onFlipBack: props.onCloseCardBack,
+    onSandboxPointer: setSandboxPointer,
     onInvokeAction: props.onInvokeAction,
     onUpdateState: props.onUpdateState,
   });
   return {
-    template,
+    ...core,
+    ...interactions,
     actionContext,
-    tintHex,
-    accentHex,
-    isFullBleed: template?.isFullBleed() ?? false,
-    surfaceEnterStyle: buildSurfaceEnterStyle(widget.grid, resolvedTheme.reducedMotion),
-    gestures,
-    layoutMotion,
-    hover,
+    resolvedTheme,
+    sandboxPointer,
     presentation,
+    isBlurPreviewing: props.appearancePreview?.isBlurPreviewing === true,
+    isFullBleed: core.template?.isFullBleed() ?? false,
+    surfaceEnterStyle: buildSurfaceEnterStyle(
+      props.widget.grid,
+      resolvedTheme.reducedMotion,
+      core.resolvedAppearance.hasExplicitAppearance
+        ? core.resolvedAppearance.cardCssVars
+        : undefined,
+    ),
   };
 }
 
 /** 渲染无冗余窗口标题栏的 Apple 原生桌面小组件通用宿主外壳。 */
 export function WidgetHost(props: WidgetHostProps) {
   const { widget } = props;
+  const isCollapsed = props.isCollapsed === true;
   const cardRef = useRef<HTMLDivElement | null>(null);
   const motionRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const model = useWidgetHostModel(props, cardRef, motionRef, contentRef);
-  const glassStyle = model.gestures.isInteracting
-    ? WIDGET_CORE_CONSTANTS.GLASS_STYLE_DRAGGING
-    : WIDGET_CORE_CONSTANTS.GLASS_STYLE_IDLE;
+  const cornerRadius = isCollapsed
+    ? WIDGET_CORE_CONSTANTS.ZEN_PILL_CORNER_RADIUS_PX
+    : model.resolvedAppearance.cornerRadiusPx;
 
   return (
     <div
       ref={cardRef}
       data-widget-id={widget.id}
       data-locked={String(widget.locked)}
+      data-collapsed={isCollapsed ? "true" : undefined}
+      data-spotlight={props.spotlightMode}
+      data-flipping={model.flip.isFlipping ? "true" : undefined}
+      data-active-layer={model.tilt.isActiveLayer || model.flip.isFlipping ? "true" : undefined}
       data-hit-region="true"
+      data-hit-untransformed={
+        model.flip.isFlipping ? LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE : undefined
+      }
       data-hit-id={widget.id}
-      data-corner-radius={String(WIDGET_CORE_CONSTANTS.OUTER_CORNER_RADIUS_PX)}
-      data-glass-style={glassStyle}
-      data-tint-color={model.tintHex ?? undefined}
+      data-corner-radius={String(cornerRadius)}
+      data-glass-style={model.resolvedAppearance.hitGlassStyle}
+      data-tint-color={model.resolvedAppearance.hitTintColor ?? undefined}
       data-hovered={String(model.hover.isDesktopHovered)}
-      className={buildShellClassName(model.gestures.isInteracting, model.layoutMotion.isAnimating)}
+      className={buildShellClassName(
+        model.gestures.isInteracting,
+        model.layoutMotion.isAnimating,
+        isCollapsed,
+      )}
       style={buildShellStyle(widget.grid, model.gestures.dragOffset, model.gestures.resizeSize)}
       onMouseEnter={model.hover.handleMouseEnter}
       onMouseLeave={model.hover.handleMouseLeave}
     >
-      <WidgetHostSurface
-        props={props}
-        template={model.template}
-        actionContext={model.actionContext}
-        presentation={model.presentation}
-        tintHex={model.tintHex}
-        accentHex={model.accentHex}
-        isFullBleed={model.isFullBleed}
-        surfaceEnterStyle={model.surfaceEnterStyle}
-        gestures={model.gestures}
-        layoutMotion={model.layoutMotion}
-        isDesktopHovered={model.hover.isDesktopHovered}
-        motionRef={motionRef}
-        contentRef={contentRef}
-      />
+      {isCollapsed ? (
+        <ZenPillCollapsedSurface
+          props={props}
+          template={model.template}
+          boundPlugin={model.boundPlugin}
+          resolvedAppearance={model.resolvedAppearance}
+        />
+      ) : (
+        <WidgetHostSurface
+          props={props}
+          template={model.template}
+          boundPlugin={model.boundPlugin}
+          actionContext={model.actionContext}
+          presentation={model.presentation}
+          resolvedAppearance={model.resolvedAppearance}
+          isBlurPreviewing={model.isBlurPreviewing}
+          resolvedTheme={model.resolvedTheme}
+          isFullBleed={model.isFullBleed}
+          surfaceEnterStyle={model.surfaceEnterStyle}
+          gestures={model.gestures}
+          layoutMotion={model.layoutMotion}
+          imageDrop={model.imageDrop}
+          flip={model.flip}
+          isDesktopHovered={model.hover.isDesktopHovered}
+          sandboxPointer={model.sandboxPointer}
+          onPointerTilt={model.tilt.handlePointerTilt}
+          motionRef={motionRef}
+          contentRef={contentRef}
+        />
+      )}
     </div>
   );
 }

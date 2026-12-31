@@ -1,6 +1,7 @@
 // 实现 BridgeRouter 面向画布控制、组件生命周期、信号刷新与受控安全动作的 RPC 处理器。
 import Foundation
 import SmartDesktopActions
+import SmartDesktopCollectors
 import SmartDesktopCore
 
 /// 为 BridgeRouter 扩展各类跨端 RPC 方法的分发与具体业务处理逻辑。
@@ -154,7 +155,7 @@ extension BridgeRouter {
         try validateWidgetId(params.widgetId)
         let updated = try store.setLocked(widgetId: params.widgetId, locked: params.locked)
         let response = try BridgeResponse.success(id: request.id, payload: WidgetMutationResult(widget: updated))
-        performHapticFeedback(.alignment)
+        performHapticFeedback(.generic)
         return response
     }
 
@@ -194,11 +195,12 @@ extension BridgeRouter {
         return try .success(id: request.id, payload: result)
     }
 
-    /// 处理 widget.archive 请求并将目标组件收纳至历史抽屉。
+    /// 处理 widget.archive 请求并将目标组件收纳至历史抽屉，同时异步清理无引用孤儿插件。
     private func handleArchiveWidget(_ request: BridgeRequest) throws -> BridgeResponse {
         let params: WidgetArchiveParams = try decodeRequiredParams(request.params)
         try validateWidgetId(params.widgetId)
         let snapshot = try store.archiveWidget(widgetId: params.widgetId)
+        scheduleOrphanPluginCleanup(using: snapshot)
         let response = try BridgeResponse.success(id: request.id, payload: WidgetArchiveResult(snapshot: snapshot))
         performHapticFeedback(.generic)
         return response
@@ -217,12 +219,25 @@ extension BridgeRouter {
         return response
     }
 
-    /// 处理 widget.delete 请求并永久删除指定组件。
+    /// 处理 widget.delete 请求并永久删除指定组件，同时异步清理孤儿插件与背景图资产。
     private func handleDeleteWidget(_ request: BridgeRequest) throws -> BridgeResponse {
         let params: WidgetDeleteParams = try decodeRequiredParams(request.params)
         try validateWidgetId(params.widgetId)
         let snapshot = try store.deleteWidget(widgetId: params.widgetId)
+        scheduleOrphanPluginCleanup(using: snapshot)
+        scheduleOrphanAssetCleanup()
         return try .success(id: request.id, payload: WidgetDeleteResult(snapshot: snapshot))
+    }
+
+    /// 汇总剩余活跃与归档组件引用的插件标识集合并异步暂停无引用的 AI 生成孤儿插件。
+    private func scheduleOrphanPluginCleanup(using snapshot: StateSnapshot) {
+        guard let concreteHost = pluginHost as? RustPluginHost else {
+            return
+        }
+        let referencedIds = Set((snapshot.widgets + snapshot.archivedWidgets).compactMap(\.pluginId))
+        Task {
+            _ = await concreteHost.pauseOrphanPluginsIfNeeded(referencedPluginIds: referencedIds)
+        }
     }
 
     /// 在唯一信任边界校验组件动作白名单与路径协议守卫后执行原生安全动作。

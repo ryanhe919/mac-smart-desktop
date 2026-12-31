@@ -11,6 +11,12 @@ struct SingleWidgetRefinementOutcome: Sendable {
     let executedRounds: Int
 }
 
+/// 表示单组件精修候选草稿附加校验的通过结果或需回馈模型的违规说明。
+enum RefinedWidgetValidationResult: Sendable {
+    case valid(WidgetInstance)
+    case invalid(String)
+}
+
 /// 封装单轮单组件多模态精修闭环所需的上下文、既有目标、首选网格、外部截止时间与组装回调配置。
 struct SingleWidgetRefinementInput: Sendable {
     let initialWidget: WidgetInstance
@@ -23,7 +29,37 @@ struct SingleWidgetRefinementInput: Sendable {
     let deadlineMs: Int64?
     let firstRoundVerifyingMessage: String?
     let assembleWidget: @Sendable (VerifiedWidgetDraft) -> WidgetInstance
+    let validateRefinedDraft: (@Sendable (VerifiedWidgetDraft) -> RefinedWidgetValidationResult)?
     let onProgress: (@Sendable (String) async -> Void)?
+
+    /// 使用单组件精修上下文、快照、组装回调及可选候选校验回调初始化精修输入配置。
+    init(
+        initialWidget: WidgetInstance,
+        genContext: WidgetPromptContext,
+        baseSnapshot: StateSnapshot,
+        existing: WidgetInstance?,
+        preferredGrid: GridRect?,
+        allowMovingLocked: Bool,
+        startedAtMs: Int64,
+        deadlineMs: Int64?,
+        firstRoundVerifyingMessage: String?,
+        assembleWidget: @escaping @Sendable (VerifiedWidgetDraft) -> WidgetInstance,
+        validateRefinedDraft: (@Sendable (VerifiedWidgetDraft) -> RefinedWidgetValidationResult)? = nil,
+        onProgress: (@Sendable (String) async -> Void)?
+    ) {
+        self.initialWidget = initialWidget
+        self.genContext = genContext
+        self.baseSnapshot = baseSnapshot
+        self.existing = existing
+        self.preferredGrid = preferredGrid
+        self.allowMovingLocked = allowMovingLocked
+        self.startedAtMs = startedAtMs
+        self.deadlineMs = deadlineMs
+        self.firstRoundVerifyingMessage = firstRoundVerifyingMessage
+        self.assembleWidget = assembleWidget
+        self.validateRefinedDraft = validateRefinedDraft
+        self.onProgress = onProgress
+    }
 }
 
 /// 封装单次审校落位后的候选组件、审校报告与模拟落位网格矩形。
@@ -34,7 +70,7 @@ private struct ReviewedWidgetCandidate {
 }
 
 /// 协调单组件离屏审校、局部重排仿真、多模态看图精修、溢出尺寸晋升与严格准入判定的复用引擎。
-struct SingleWidgetVisualRefiner: Sendable {
+public struct SingleWidgetVisualRefiner: Sendable {
     let gateway: LLMGateway
     let visualVerifier: (any VisualVerifying)?
     let critiqueService: VisualCritiqueService
@@ -44,6 +80,32 @@ struct SingleWidgetVisualRefiner: Sendable {
     let diagnosticsRecorder: DiagnosticsRecorder?
     let clock: any ClockProtocol
     let logger: Logger
+
+    /// 使用网关、可选离屏验证器、视觉审校服务、提示词构建器、审计器、求解器与时钟初始化复用精修引擎。
+    public init(
+        gateway: LLMGateway,
+        visualVerifier: (any VisualVerifying)?,
+        critiqueService: VisualCritiqueService? = nil,
+        promptBuilder: PromptTemplateBuilder = PromptTemplateBuilder(),
+        auditor: SandboxCodeAuditor = SandboxCodeAuditor(),
+        layoutSolver: LayoutSolver = LayoutSolver(),
+        diagnosticsRecorder: DiagnosticsRecorder? = nil,
+        clock: any ClockProtocol = SystemClock(),
+        logger: Logger = AppLogger.logger(for: .llm)
+    ) {
+        self.gateway = gateway
+        self.visualVerifier = visualVerifier
+        self.critiqueService = critiqueService ?? VisualCritiqueService(
+            gateway: gateway,
+            visualVerifier: visualVerifier
+        )
+        self.promptBuilder = promptBuilder
+        self.auditor = auditor
+        self.layoutSolver = layoutSolver
+        self.diagnosticsRecorder = diagnosticsRecorder
+        self.clock = clock
+        self.logger = logger
+    }
 
     /// 当注入离屏验证器时执行最多三轮带实渲染截图的自愈精修，未达准入底线时标记拒收。
     func refine(_ input: SingleWidgetRefinementInput) async -> SingleWidgetRefinementOutcome {
@@ -151,17 +213,21 @@ struct SingleWidgetVisualRefiner: Sendable {
             promotedSize: promotedSize
         )
         guard let verifiedDraft = await generateRefinedDraft(
-            context: refinedContext,
-            round: nextRound,
-            hardDeadlineMs: hardDeadlineMs,
-            onProgress: input.onProgress
-        ) else {
+                  context: refinedContext,
+                  round: nextRound,
+                  hardDeadlineMs: hardDeadlineMs,
+                  onProgress: input.onProgress
+              ),
+              let assembled = await resolveValidatedWidget(
+                  initialDraft: verifiedDraft,
+                  refinedContext: refinedContext,
+                  round: nextRound,
+                  hardDeadlineMs: hardDeadlineMs,
+                  input: input
+              ) else {
             return nil
         }
-        let refinedWidget = applyPromotedSizeIfNeeded(
-            input.assembleWidget(verifiedDraft),
-            promotedSize: promotedSize
-        )
+        let refinedWidget = applyPromotedSizeIfNeeded(assembled, promotedSize: promotedSize)
         let verifyingMessage = String(
             format: LLMConstants.widgetVisualRoundVerifyingFormat,
             nextRound,
@@ -169,6 +235,41 @@ struct SingleWidgetVisualRefiner: Sendable {
         )
         await input.onProgress?(verifyingMessage)
         return await critiqueCandidate(widget: refinedWidget, input: input, round: nextRound)
+    }
+
+    /// 校验候选精修草稿并在可选契约复检失败时携带违规说明自动重修一次，仍失败则放弃本轮。
+    private func resolveValidatedWidget(
+        initialDraft: VerifiedWidgetDraft,
+        refinedContext: WidgetPromptContext,
+        round: Int,
+        hardDeadlineMs: Int64,
+        input: SingleWidgetRefinementInput
+    ) async -> WidgetInstance? {
+        guard let validator = input.validateRefinedDraft else {
+            return input.assembleWidget(initialDraft)
+        }
+        switch validator(initialDraft) {
+        case let .valid(widget):
+            return widget
+        case let .invalid(reason):
+            logger.warning("Refined widget failed extra validation in round \(round): \(reason, privacy: .public)")
+            let mergedFeedback = [refinedContext.retryFeedback, reason]
+                .compactMap(\.self)
+                .filter { !$0.isEmpty }
+                .joined(separator: "\n\n")
+            guard let retriedDraft = await generateRefinedDraft(
+                context: refinedContext.withRetryFeedback(mergedFeedback),
+                round: round,
+                hardDeadlineMs: hardDeadlineMs,
+                onProgress: input.onProgress
+            ) else {
+                return nil
+            }
+            if case let .valid(widget) = validator(retriedDraft) {
+                return widget
+            }
+            return nil
+        }
     }
 
     /// 对指定候选组件构造仿真快照并调用 VisualCritiqueService 执行单组件特写审校。

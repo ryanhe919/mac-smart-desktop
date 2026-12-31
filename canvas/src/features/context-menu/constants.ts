@@ -22,6 +22,10 @@ export const CONTEXT_MENU_CONSTANTS = {
   LOCK_POSITION_LABEL: "锁定位置", // 锁定小组件位置的菜单项文案
   UNLOCK_POSITION_LABEL: "解除锁定", // 解除小组件锁定的菜单项文案
   TWEAK_PROMPT_LABEL: "微调需求…", // 呼出 Smart Prompt Bar 对当前小组件原位微调的菜单项文案
+  APPEARANCE_STUDIO_LABEL: "外观与风格…", // 打开样式工坊 Popover 定制小组件风格与模糊背景图的菜单项文案
+  PLUGIN_INSPECTOR_LABEL: "插件参数设置…", // 打开可视化插件参数面板或翻转至背面调参的菜单项文案
+  COLLAPSE_PILL_LABEL: "折叠为迷你胶囊", // 将当前小组件收折为 42px 迷你胶囊的菜单项文案
+  EXPAND_CARD_LABEL: "展开完整卡片", // 将已折叠迷你胶囊还原为完整小组件卡片的菜单项文案
   ARCHIVE_LABEL: "收纳到历史抽屉", // 收纳小组件至历史抽屉的菜单项文案
   VIEW_DRAWER_LABEL_PREFIX: "查看历史收纳", // 打开历史收纳抽屉的菜单项前缀文案
 } as const;

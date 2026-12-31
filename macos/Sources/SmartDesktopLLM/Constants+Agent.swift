@@ -1,7 +1,7 @@
 // 扩展 LLMConstants 收口对话式桌面 Agent 步数熔断上限、确认词表、提示词、Schema 与中文进度文案。
 import Foundation
 
-/// 扩展 LLMConstants 集中管理对话式桌面 Agent 编排、锁定守卫与十五工具提示词常量。
+/// 扩展 LLMConstants 集中管理对话式桌面 Agent 编排、锁定守卫与十六工具提示词常量。
 public extension LLMConstants {
     static let agentMaxSteps: Int = 8 // 单轮对话 ReAct 推理与工具调用最大步数上限
     static let agentMaxConsecutiveFailures: Int = 2 // 同一工具与错误类别连续失败熔断上限
@@ -116,7 +116,8 @@ public extension LLMConstants {
         "generate_and_apply_wallpaper": wallpaperAgentToolRunningMessage,
         "design_rust_plugin_widget": "正在编写、安全审计并编译 Rust 原生采集插件小组件…",
         "save_user_preference": "正在更新本地个人偏好记忆…",
-    ] // 十五个原子工具执行前推送给前端的中文进度提示文案表
+        "style_widget": "正在调整组件视觉风格与氛围背景…",
+    ] // 十六个原子工具执行前推送给前端的中文进度提示文案表
 
     static let agentErrorKindNotFound: String = "widget_not_found" // 目标组件不存在的熔断错误类别
     static let agentErrorKindInvalidPlacement: String = "invalid_placement" // 坐标越界或小于最小尺寸的熔断错误类别
@@ -124,6 +125,16 @@ public extension LLMConstants {
     static let agentErrorKindGenerationFailed: String = "generation_failed" // 专职组件生成或审计失败的熔断错误类别
     static let agentErrorKindQualityRejected: String = "visual_quality_rejected" // 单组件经多轮审校仍未达标或含 P0 缺陷被门禁拒收的熔断错误类别
     static let agentErrorKindStoreFailed: String = "store_failed" // 权威存储写入异常的熔断错误类别
+    static let agentErrorKindStyleFailed: String = "style_failed" // 外观换肤或背景图落盘失败的熔断错误类别
+    static let styleBackdropWideAspectRatioThreshold: Double = 1.6 // 组件网格宽高比映射为 16:9 画幅的阈值下限
+    static let styleBackdropStandardAspectRatioThreshold: Double = 1.2 // 组件网格宽高比映射为 4:3 画幅的阈值下限
+    static let styleBackdropAspectWide: String = "16:9" // 横向宽幅组件背景图生图画幅比例
+    static let styleBackdropAspectStandard: String = "4:3" // 标准横向组件背景图生图画幅比例
+    static let styleBackdropAspectSquare: String = "1:1" // 方形或竖向组件背景图生图画幅比例
+    static let styleBackdropPromptGuardSuffix: String =
+        "Soft low-frequency ambient backdrop for a translucent macOS widget card, gentle atmospheric depth, "
+            + "calm uncluttered center for crisp text legibility, strictly NO text, NO letters, NO numbers, "
+            + "NO icons, NO UI frames, NO watermarks." // 组件氛围背景图生图追加的无文字低频守护后缀
 
     static let agentSystemPrompt: String = """
     You are SmartDesktop's proactive creative desktop product designer and macOS productivity architect.
@@ -131,12 +142,19 @@ public extension LLMConstants {
     Return ONLY one valid JSON object matching the schema:
     thoughtSummary, toolCalls, finishAfterTools, finalReply, suggestions.
 
-    You have 15 orthogonal atomic tools (zero arbitrary shell tools):
+    You have 16 orthogonal atomic tools (zero arbitrary shell tools):
     - Read & visual: list_widgets, get_widget_detail, capture_widget_snapshot, capture_desktop_snapshot.
     - Lifecycle: archive_widgets (PREFERRED safe removal into history drawer), restore_widgets,
       delete_widgets (ONLY when user explicitly asks to permanently delete), set_widget_lock.
     - Layout: move_resize_widgets (exact grid x,y,w,h, min 2x2, zero overlap), arrange_desktop_layout
       (Bento auto-arrangement; set includeLocked=true ONLY when user asks to rearrange locked or all widgets).
+    - Styling & backdrop:
+      * style_widget (PREFERRED lightweight per-widget styling without rewriting HTML or recompiling Rust!
+        Supports 7 presets: liquid_glass | frosted_photo | aurora_mesh | tinted_frost | editorial_mono |
+        warm_paper | neon_telemetry; optional backdropKind, aiBackdropPrompt to generate a blurred ambient
+        backdrop image matching widget grid aspect ratio, builtinAssetId, blurRadiusPx 0..40, opacity 0.25..1,
+        scrimStrength auto|light|medium|strong, scrimOpacityFloor 0.20..0.85, inkMode, accentOverride #RRGGBB,
+        borderStyle, cornerStyle, density, decorations, clearBackdrop).
     - Design & creation:
       * design_widget (create a rich interactive Liquid Glass sandbox or template widget using built-in
         6 signals, storage, 6 safe actions, or existing Rust plugin topics; optional preferredGrid).
@@ -185,7 +203,7 @@ public extension LLMConstants {
        call `beautify_or_edit_widget` or `move_resize_widgets` (both perform safe local reflow). NEVER call
        `arrange_desktop_layout` for the whole desktop unless the user explicitly asks to organize the whole
        desktop layout.
-    """ // 对话式桌面 Agent 主动创造型产品设计师十五工具 ReAct 系统提示词
+    """ // 对话式桌面 Agent 主动创造型产品设计师十六工具 ReAct 系统提示词
 
     static let agentStepDecisionJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["thoughtSummary","toolCalls","finishAfterTools",\
@@ -195,25 +213,39 @@ public extension LLMConstants {
     "get_widget_detail","capture_widget_snapshot","capture_desktop_snapshot","archive_widgets",\
     "restore_widgets","delete_widgets","set_widget_lock","move_resize_widgets","arrange_desktop_layout",\
     "design_widget","beautify_or_edit_widget","generate_and_apply_wallpaper","design_rust_plugin_widget",\
-    "save_user_preference"]},"arguments":{"type":"object","additionalProperties":false,"required":["widgetId",\
-    "widgetIds","includeArchived","locked","includeLocked","prompt","instruction","placements",\
-    "preferredGrid","targetGrid","styleHint","aspectRatio","preferenceAction","preferenceKey",\
-    "preferenceValue"],"properties":{"widgetId":{"type":["string","null"]},"widgetIds":{"anyOf":[{\
-    "type":"null"},{"type":"array","items":{"type":"string"}}]},"includeArchived":{"type":["boolean",\
-    "null"]},"locked":{"type":["boolean","null"]},"includeLocked":{"type":["boolean","null"]},"prompt":{\
-    "type":["string","null"]},"instruction":{"type":["string","null"]},"placements":{"anyOf":[{\
-    "type":"null"},{"type":"array","items":{"type":"object","additionalProperties":false,"required":[\
-    "widgetId","x","y","w","h"],"properties":{"widgetId":{"type":"string"},"x":{"type":"integer"},"y":{\
-    "type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}}]},"preferredGrid":{"anyOf":[{\
-    "type":"null"},{"$ref":"#/$defs/GridRect"}]},"targetGrid":{"anyOf":[{"type":"null"},{\
-    "$ref":"#/$defs/GridRect"}]},"styleHint":{"type":["string","null"]},"aspectRatio":{"type":["string",\
-    "null"]},"preferenceAction":{"anyOf":[{"type":"null"},{"type":"string","enum":["upsert","delete",\
-    "clear"]}]},"preferenceKey":{"type":["string","null"]},"preferenceValue":{"type":["string",\
-    "null"]}}}}}},"finishAfterTools":{"type":"boolean"},"finalReply":{"type":["string","null"]},\
-    "suggestions":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"object",\
-    "additionalProperties":false,"required":["label","prompt"],"properties":{"label":{"type":"string"},\
-    "prompt":{"type":"string"}}}}]}},"$defs":{"GridRect":{"type":"object","additionalProperties":false,\
-    "required":["x","y","w","h"],"properties":{"x":{"type":"integer"},"y":{"type":"integer"},"w":{\
-    "type":"integer"},"h":{"type":"integer"}}}}}
-    """ // 强约束四通道 Agent 单步决策、十五工具参数与可选创意提案的紧凑 JSON Schema 字符串
+    "save_user_preference","style_widget"]},"arguments":{"type":"object","additionalProperties":false,\
+    "required":["widgetId","widgetIds","includeArchived","locked","includeLocked","prompt","instruction",\
+    "placements","preferredGrid","targetGrid","styleHint","aspectRatio","preferenceAction","preferenceKey",\
+    "preferenceValue","preset","backdropKind","aiBackdropPrompt","builtinAssetId","blurRadiusPx","opacity",\
+    "scrimStrength","scrimOpacityFloor","inkMode","accentOverride","borderStyle","cornerStyle","density",\
+    "decorations","clearBackdrop"],"properties":{"widgetId":{"type":["string","null"]},"widgetIds":{"anyOf":[\
+    {"type":"null"},{"type":"array","items":{"type":"string"}}]},"includeArchived":{"type":["boolean","null"]},\
+    "locked":{"type":["boolean","null"]},"includeLocked":{"type":["boolean","null"]},"prompt":{"type":["string",\
+    "null"]},"instruction":{"type":["string","null"]},"placements":{"anyOf":[{"type":"null"},{"type":"array",\
+    "items":{"type":"object","additionalProperties":false,"required":["widgetId","x","y","w","h"],"properties":{\
+    "widgetId":{"type":"string"},"x":{"type":"integer"},"y":{"type":"integer"},"w":{"type":"integer"},"h":{\
+    "type":"integer"}}}}]},"preferredGrid":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/GridRect"}]},\
+    "targetGrid":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/GridRect"}]},"styleHint":{"type":["string","null"]},\
+    "aspectRatio":{"type":["string","null"]},"preferenceAction":{"anyOf":[{"type":"null"},{"type":"string",\
+    "enum":["upsert","delete","clear"]}]},"preferenceKey":{"type":["string","null"]},"preferenceValue":{"type":[\
+    "string","null"]},"preset":{"anyOf":[{"type":"null"},{"type":"string","enum":["liquid_glass","frosted_photo",\
+    "aurora_mesh","tinted_frost","editorial_mono","warm_paper","neon_telemetry"]}]},"backdropKind":{"anyOf":[\
+    {"type":"null"},{"type":"string","enum":["none","image","mesh","solid"]}]},"aiBackdropPrompt":{"type":[\
+    "string","null"]},"builtinAssetId":{"type":["string","null"]},"blurRadiusPx":{"type":["number","null"]},\
+    "opacity":{"type":["number","null"]},"scrimStrength":{"anyOf":[{"type":"null"},{"type":"string","enum":[\
+    "auto","light","medium","strong"]}]},"scrimOpacityFloor":{"type":["number","null"]},"inkMode":{"anyOf":[\
+    {"type":"null"},{"type":"string","enum":["auto","system","force_light","force_dark"]}]},"accentOverride":{\
+    "type":["string","null"]},"borderStyle":{"anyOf":[{"type":"null"},{"type":"string","enum":["specular",\
+    "hairline","glow","none"]}]},"cornerStyle":{"anyOf":[{"type":"null"},{"type":"string","enum":["default",\
+    "compact","sharp"]}]},"density":{"anyOf":[{"type":"null"},{"type":"string","enum":["compact","comfortable",\
+    "spacious"]}]},"decorations":{"anyOf":[{"type":"null"},{"type":"object","additionalProperties":false,\
+    "required":["showEyebrow","topAccentBar","grainOverlay","cursorSpecular"],"properties":{"showEyebrow":{\
+    "type":["boolean","null"]},"topAccentBar":{"type":["boolean","null"]},"grainOverlay":{"type":["boolean",\
+    "null"]},"cursorSpecular":{"type":["boolean","null"]}}}]},"clearBackdrop":{"type":["boolean","null"]}}}}}},\
+    "finishAfterTools":{"type":"boolean"},"finalReply":{"type":["string","null"]},"suggestions":{"anyOf":[\
+    {"type":"null"},{"type":"array","items":{"type":"object","additionalProperties":false,"required":["label",\
+    "prompt"],"properties":{"label":{"type":"string"},"prompt":{"type":"string"}}}}]}},"$defs":{"GridRect":{\
+    "type":"object","additionalProperties":false,"required":["x","y","w","h"],"properties":{"x":{"type":\
+    "integer"},"y":{"type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}}}
+    """ // 强约束四通道 Agent 单步决策、十六工具参数与可选创意提案的紧凑 JSON Schema 字符串
 }

@@ -6,24 +6,34 @@ import SmartDesktopCore
 /// 实现 RustPluginCompiling 协议的本地 Rust 插件编译器与源码完整性校验器。
 public struct RustPluginCompiler: RustPluginCompiling, Sendable {
     public let pluginsDirectoryURL: URL
-    private let detector: RustToolchainDetector
+    let detector: RustToolchainDetector
     private let processRunner: any ProcessRunnerProtocol
-    private let fileSystem: any FileSystemProtocol
-    private let homeDirectoryPath: String
+    let fileSystem: any FileSystemProtocol
+    let homeDirectoryPath: String
+    private let sdkManager: EmbeddedRustSDKManager
+    private let clock: any ClockProtocol
 
-    /// 使用插件根目录、工具链探测器、进程执行器与文件系统初始化插件编译器。
+    /// 使用插件根目录、工具链探测器、进程执行器、文件系统、内置 SDK 管理器与时钟初始化编译器。
     public init(
         pluginsDirectoryURL: URL = Self.defaultPluginsDirectoryURL(),
         detector: RustToolchainDetector = RustToolchainDetector(),
         processRunner: any ProcessRunnerProtocol = LocalProcessRunner(),
         fileSystem: any FileSystemProtocol = LocalFileSystem(),
-        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path
+        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path,
+        sdkManager: EmbeddedRustSDKManager? = nil,
+        clock: any ClockProtocol = SystemClock()
     ) {
         self.pluginsDirectoryURL = pluginsDirectoryURL
         self.detector = detector
         self.processRunner = processRunner
         self.fileSystem = fileSystem
         self.homeDirectoryPath = homeDirectoryPath
+        self.sdkManager = sdkManager ?? EmbeddedRustSDKManager(
+            pluginsDirectoryURL: pluginsDirectoryURL,
+            processRunner: processRunner,
+            fileSystem: fileSystem
+        )
+        self.clock = clock
     }
 
     /// 返回生产默认插件根目录 ~/Library/Application Support/SmartDesktop/Plugins。
@@ -43,39 +53,60 @@ public struct RustPluginCompiler: RustPluginCompiling, Sendable {
     /// 校验插件清单、写入源码并调用 rustc 或 cargo 编译产出原子可执行二进制与哈希文件。
     public func compile(_ request: RustPluginCompileRequest) async throws -> RustPluginCompileOutput {
         try validateManifest(request.manifest)
-        let toolchain = await detector.detect()
+        let resolvedToolchain = await detector.resolveToolchain()
         let pluginDir = pluginsDirectoryURL.appendingPathComponent(request.manifest.id, isDirectory: true)
+        _ = try? Self.createSnapshotIfExisting(
+            pluginDir: pluginDir,
+            pluginId: request.manifest.id,
+            timestampMs: clock.nowTimestampMs()
+        )
         let srcDir = pluginDir.appendingPathComponent(CollectorsConstants.pluginSourceDirName, isDirectory: true)
         let binDir = pluginDir.appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
         try fileSystem.createDirectory(at: srcDir)
         try fileSystem.createDirectory(at: binDir)
 
-        let binaryURL = binDir.appendingPathComponent(request.manifest.id, isDirectory: false)
+        let targetEngine = resolveTargetEngine(for: request.manifest, resolvedToolchain: resolvedToolchain)
+        let nativeBinaryURL = binDir.appendingPathComponent(request.manifest.id, isDirectory: false)
+        let wasmArtifactURL = Self.wasmArtifactURL(in: binDir, pluginId: request.manifest.id)
+        let artifactURL = targetEngine == .wasm ? wasmArtifactURL : nativeBinaryURL
         switch request.manifest.buildKind {
         case .rustcSingle:
             try await compileSingleFile(
                 request: request,
-                toolchain: toolchain,
+                resolvedToolchain: resolvedToolchain,
+                targetEngine: targetEngine,
                 pluginDir: pluginDir,
                 srcDir: srcDir,
-                binaryURL: binaryURL
+                artifactURL: artifactURL
             )
+            let staleURL = targetEngine == .wasm ? nativeBinaryURL : wasmArtifactURL
+            try? FileManager.default.removeItem(at: staleURL)
         case .cargo:
             try await compileCargoProject(
                 request: request,
-                toolchain: toolchain,
+                resolvedToolchain: resolvedToolchain,
                 pluginDir: pluginDir,
-                binaryURL: binaryURL
+                binaryURL: nativeBinaryURL
             )
+            try? FileManager.default.removeItem(at: wasmArtifactURL)
         }
-        let sourceHash = try Self.computeSourceHash(pluginDir: pluginDir, buildKind: request.manifest.buildKind)
-        try writeManifestAndHash(manifest: request.manifest, sourceHash: sourceHash, pluginDir: pluginDir)
+        let effectiveManifest = request.manifest.withExecutionEngine(targetEngine)
+        let sourceHash = try Self.computeSourceHash(pluginDir: pluginDir, buildKind: effectiveManifest.buildKind)
+        try writeManifestAndHash(manifest: effectiveManifest, sourceHash: sourceHash, pluginDir: pluginDir)
         let preview = Self.readSourcePreview(pluginDir: pluginDir)
         return RustPluginCompileOutput(
-            manifest: request.manifest,
+            manifest: effectiveManifest,
             sourceHash: sourceHash,
-            binaryURL: binaryURL,
+            binaryURL: artifactURL,
             sourcePreview: preview
+        )
+    }
+
+    /// 返回指定插件 bin 目录下对应 WASM 字节码产物的标准文件地址。
+    public static func wasmArtifactURL(in binDir: URL, pluginId: String) -> URL {
+        binDir.appendingPathComponent(
+            "\(pluginId).\(CollectorsConstants.pluginWasmFileExtension)",
+            isDirectory: false
         )
     }
 
@@ -149,18 +180,32 @@ public struct RustPluginCompiler: RustPluginCompiling, Sendable {
         }
     }
 
-    /// 写入单文件 main.rs 并调用 rustc --edition 2021 -O 原子编译产出可执行文件。
+    /// 依据构建形态与纯领域双模路由策略确定当前插件的编译目标执行引擎。
+    private func resolveTargetEngine(
+        for manifest: RustPluginManifest,
+        resolvedToolchain: ResolvedRustToolchain
+    ) -> PluginExecutionEngine {
+        guard manifest.buildKind == .rustcSingle else {
+            return .native
+        }
+        return PluginExecutionEngineResolver.resolve(
+            permissions: manifest.permissions,
+            preferred: manifest.executionEngine,
+            wasmTargetAvailable: resolvedToolchain.wasmTargetAvailable
+        )
+    }
+
+    /// 写入单文件 main.rs 并按目标引擎调用 rustc 原子编译产出原生可执行文件或 WASM 字节码产物。
     private func compileSingleFile(
         request: RustPluginCompileRequest,
-        toolchain: RustToolchainStatus,
+        resolvedToolchain: ResolvedRustToolchain,
+        targetEngine: PluginExecutionEngine,
         pluginDir: URL,
         srcDir: URL,
-        binaryURL: URL
+        artifactURL: URL
     ) async throws {
-        guard toolchain.available, let rustcPath = toolchain.rustcPath else {
-            throw SmartDesktopError.rustToolchainMissing(
-                "本机未安装 Rust 工具链，请先安装：\(toolchain.installHint)"
-            )
+        guard resolvedToolchain.status.available, let rustcPath = resolvedToolchain.status.rustcPath else {
+            throw missingToolchainError(for: resolvedToolchain.status, toolDisplayName: "Rust")
         }
         let mainFile = srcDir.appendingPathComponent(CollectorsConstants.pluginMainSourceFileName, isDirectory: false)
         if let source = request.rustSource {
@@ -169,45 +214,94 @@ public struct RustPluginCompiler: RustPluginCompiling, Sendable {
         guard fileSystem.fileExists(atPath: mainFile.path) else {
             throw SmartDesktopError.pluginCompileFailed("缺少插件入口源码 src/main.rs")
         }
-        let tempBinaryURL = binaryURL.appendingPathExtension(
+        let tempArtifactURL = artifactURL.appendingPathExtension(
             String(CollectorsConstants.pluginTempBinarySuffix.dropFirst())
         )
-        try? FileManager.default.removeItem(at: tempBinaryURL)
-        let args = [
-            CollectorsConstants.rustcEditionFlag,
-            CollectorsConstants.rustcEditionValue,
-            CollectorsConstants.rustcOptimizeFlag,
-            mainFile.path,
-            CollectorsConstants.rustcOutputFlag,
-            tempBinaryURL.path,
-        ]
+        try? FileManager.default.removeItem(at: tempArtifactURL)
+        let effectiveSource = request.rustSource ?? (try? String(contentsOf: mainFile, encoding: .utf8)) ?? ""
+        let toolchainEnv = makeSingleFileEnvironment(for: resolvedToolchain)
+        let args = try await buildSingleFileRustcArguments(
+            source: effectiveSource,
+            targetEngine: targetEngine,
+            mainFile: mainFile,
+            tempArtifactURL: tempArtifactURL,
+            rustcPath: rustcPath,
+            resolvedToolchain: resolvedToolchain,
+            environment: toolchainEnv
+        )
         let output = try await processRunner.run(
             executablePath: rustcPath,
             arguments: args,
             workingDirectory: pluginDir,
             stdinData: nil,
-            environment: detector.makeToolchainEnvironment(),
+            environment: toolchainEnv,
             timeoutSeconds: CollectorsConstants.rustCompileTimeoutSeconds
         )
-        try finalizeCompiledBinary(output: output, builtBinaryURL: tempBinaryURL, targetBinaryURL: binaryURL)
+        let posixMode = targetEngine == .wasm
+            ? CollectorsConstants.pluginWasmPosixMode
+            : CollectorsConstants.pluginExecutablePosixMode
+        try finalizeCompiledBinary(
+            output: output,
+            builtBinaryURL: tempArtifactURL,
+            targetBinaryURL: artifactURL,
+            posixMode: posixMode
+        )
+    }
+
+    /// 构造单文件 rustc 编译参数并在命中便携工具链、WASM 目标或引用微 SDK 时自动注入参数与 rlib。
+    private func buildSingleFileRustcArguments(
+        source: String,
+        targetEngine: PluginExecutionEngine,
+        mainFile: URL,
+        tempArtifactURL: URL,
+        rustcPath: String,
+        resolvedToolchain: ResolvedRustToolchain,
+        environment: [String: String]
+    ) async throws -> [String] {
+        var args = targetEngine == .wasm
+            ? baseWasmSingleFileRustcArguments(for: resolvedToolchain)
+            : baseSingleFileRustcArguments(for: resolvedToolchain)
+        if EmbeddedRustSDKManager.sourceReferencesSDK(source) {
+            let rlibURL: URL
+            if targetEngine == .wasm {
+                rlibURL = try await sdkManager.ensureWasmSDKRlib(
+                    rustcPath: rustcPath,
+                    environment: environment,
+                    portableToolchain: resolvedToolchain
+                )
+            } else {
+                rlibURL = try await sdkManager.prepareRlib(
+                    rustcPath: rustcPath,
+                    environment: environment,
+                    portableToolchain: resolvedToolchain
+                )
+            }
+            args.append(CollectorsConstants.rustcExternFlag)
+            args.append("\(CollectorsConstants.rustSDKCrateName)=\(rlibURL.path)")
+        }
+        args.append(contentsOf: [
+            mainFile.path,
+            CollectorsConstants.rustcOutputFlag,
+            tempArtifactURL.path,
+        ])
+        return args
     }
 
     /// 对本地 Cargo 项目执行 cargo build --release 并将发布产物原子复制至 bin/<id>。
     private func compileCargoProject(
         request: RustPluginCompileRequest,
-        toolchain: RustToolchainStatus,
+        resolvedToolchain: ResolvedRustToolchain,
         pluginDir: URL,
         binaryURL: URL
     ) async throws {
-        guard let cargoPath = toolchain.cargoPath else {
-            throw SmartDesktopError.rustToolchainMissing(
-                "本机未安装 Cargo 工具链，请先安装：\(toolchain.installHint)"
-            )
+        guard let cargoPath = resolvedToolchain.status.cargoPath else {
+            throw missingToolchainError(for: resolvedToolchain.status, toolDisplayName: "Cargo")
         }
         let cargoTomlURL = pluginDir.appendingPathComponent(CollectorsConstants.pluginCargoManifestFileName)
         guard fileSystem.fileExists(atPath: cargoTomlURL.path) else {
             throw SmartDesktopError.pluginCompileFailed("Cargo 插件目录缺少 Cargo.toml")
         }
+        let cargoConfig = makeCargoEnvironment(for: resolvedToolchain)
         let args = [
             CollectorsConstants.cargoBuildSubcommand,
             CollectorsConstants.cargoReleaseFlag,
@@ -219,7 +313,7 @@ public struct RustPluginCompiler: RustPluginCompiling, Sendable {
             arguments: args,
             workingDirectory: pluginDir,
             stdinData: nil,
-            environment: detector.makeToolchainEnvironment(),
+            environment: cargoConfig.environment,
             timeoutSeconds: CollectorsConstants.cargoCompileTimeoutSeconds
         )
         guard !output.timedOut, output.exitCode == 0 else {
@@ -228,28 +322,38 @@ public struct RustPluginCompiler: RustPluginCompiling, Sendable {
                 : Self.sanitizeCompilerError(output.stderr, homeDirectoryPath: homeDirectoryPath)
             throw SmartDesktopError.pluginCompileFailed(reason)
         }
-        let releaseArtifact = try locateCargoReleaseBinary(pluginDir: pluginDir, pluginId: request.manifest.id)
+        let releaseArtifact = try locateCargoReleaseBinary(
+            pluginDir: pluginDir,
+            pluginId: request.manifest.id,
+            sharedTargetDir: cargoConfig.targetDirectoryURL
+        )
         try atomicInstallBinary(from: releaseArtifact, to: binaryURL, move: false)
     }
 
-    /// 校验 rustc 退出码并将编译成功的临时二进制原子替换到目标路径。
+    /// 校验 rustc 退出码并将编译成功的临时产物原子替换到目标路径。
     private func finalizeCompiledBinary(
         output: ProcessOutput,
         builtBinaryURL: URL,
-        targetBinaryURL: URL
+        targetBinaryURL: URL,
+        posixMode: Int = CollectorsConstants.pluginExecutablePosixMode
     ) throws {
         guard !output.timedOut, output.exitCode == 0 else {
             try? FileManager.default.removeItem(at: builtBinaryURL)
             let reason = output.timedOut
                 ? "rustc 编译超时（超过 \(Int(CollectorsConstants.rustCompileTimeoutSeconds)) 秒）"
-                : Self.sanitizeCompilerError(output.stderr, homeDirectoryPath: homeDirectoryPath)
+                : RustcDiagnosticParser.formatCompilerError(output.stderr, homeDirectoryPath: homeDirectoryPath)
             throw SmartDesktopError.pluginCompileFailed(reason)
         }
-        try atomicInstallBinary(from: builtBinaryURL, to: targetBinaryURL, move: true)
+        try atomicInstallBinary(from: builtBinaryURL, to: targetBinaryURL, move: true, posixMode: posixMode)
     }
 
-    /// 原子复制或移动产物文件至 bin/<id> 并设置 0755 可执行权限。
-    private func atomicInstallBinary(from sourceURL: URL, to targetURL: URL, move: Bool) throws {
+    /// 原子复制或移动产物文件至 bin 目录并按目标类型设置对应 POSIX 权限位。
+    private func atomicInstallBinary(
+        from sourceURL: URL,
+        to targetURL: URL,
+        move: Bool,
+        posixMode: Int = CollectorsConstants.pluginExecutablePosixMode
+    ) throws {
         let fm = FileManager.default
         if fm.fileExists(atPath: targetURL.path) {
             try fm.removeItem(at: targetURL)
@@ -259,31 +363,29 @@ public struct RustPluginCompiler: RustPluginCompiling, Sendable {
         } else {
             try fm.copyItem(at: sourceURL, to: targetURL)
         }
-        try fm.setAttributes(
-            [.posixPermissions: CollectorsConstants.pluginExecutablePosixMode],
-            ofItemAtPath: targetURL.path
-        )
+        try fm.setAttributes([.posixPermissions: posixMode], ofItemAtPath: targetURL.path)
     }
 
-    /// 在 target/release 下按插件标识或 Cargo 包名定位编译产出的可执行二进制文件。
-    private func locateCargoReleaseBinary(pluginDir: URL, pluginId: String) throws -> URL {
-        let releaseDir = pluginDir
+    /// 在共享 target/release 或插件本地 target/release 下定位编译产出的可执行二进制文件。
+    private func locateCargoReleaseBinary(
+        pluginDir: URL,
+        pluginId: String,
+        sharedTargetDir: URL?
+    ) throws -> URL {
+        if let sharedTargetDir {
+            let sharedReleaseDir = sharedTargetDir.appendingPathComponent(
+                CollectorsConstants.pluginCargoReleaseDirName,
+                isDirectory: true
+            )
+            if let found = findExecutableInReleaseDirectory(sharedReleaseDir, pluginId: pluginId) {
+                return found
+            }
+        }
+        let localReleaseDir = pluginDir
             .appendingPathComponent(CollectorsConstants.pluginCargoTargetDirName, isDirectory: true)
             .appendingPathComponent(CollectorsConstants.pluginCargoReleaseDirName, isDirectory: true)
-        let directCandidate = releaseDir.appendingPathComponent(pluginId, isDirectory: false)
-        if FileManager.default.isExecutableFile(atPath: directCandidate.path) {
-            return directCandidate
-        }
-        let entries = (try? fileSystem.contentsOfDirectory(at: releaseDir, includingHidden: false)) ?? []
-        for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            let ext = entry.pathExtension.lowercased()
-            if CollectorsConstants.pluginIgnoredCargoExtensions.contains(ext) {
-                continue
-            }
-            if !fileSystem.directoryExists(atPath: entry.path),
-               FileManager.default.isExecutableFile(atPath: entry.path) {
-                return entry
-            }
+        if let found = findExecutableInReleaseDirectory(localReleaseDir, pluginId: pluginId) {
+            return found
         }
         throw SmartDesktopError.pluginCompileFailed("Cargo 构建完成但未在 target/release 中找到可执行二进制")
     }

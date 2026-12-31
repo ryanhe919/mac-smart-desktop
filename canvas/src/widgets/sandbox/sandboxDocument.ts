@@ -1,9 +1,10 @@
 // 组装含严格 CSP、HTML 壳清洗、19 项 Liquid Glass 变量、Bento 与 11 项交互原语及健康探针 SDK 的沙箱文档。
 import type { LiquidGlassTokenMap, ThemeState } from "@bridge/types";
-import { DESIGN_SYSTEM_CONSTANTS } from "@design-system/constants";
 import { resolveLiquidGlassTokens } from "@design-system/themeTokens";
-import { HTML_ENTITY_DECODE_MAP, SANDBOX_CONSTANTS, SANDBOX_MESSAGE_TYPES } from "./constants";
+import type { SandboxAppearanceSyncPayload } from "@design-system/widgetAppearance";
+import { HTML_ENTITY_DECODE_MAP, SANDBOX_CONSTANTS } from "./constants";
 import { buildSandboxInteractiveStyles, resolveSandboxAccentInk } from "./sandboxInteractiveStyles";
+import { buildSandboxSdkScript } from "./sandboxSdkScript";
 
 /** 组装隔离沙箱微组件 HTML 文档所需的输入参数定义。 */
 export interface AssembleSandboxDocumentParams {
@@ -12,6 +13,8 @@ export interface AssembleSandboxDocumentParams {
   theme: ThemeState;
   tokens?: LiquidGlassTokenMap;
   initialState?: Record<string, unknown>;
+  initialPluginConfig?: Record<string, unknown>;
+  appearanceSync?: SandboxAppearanceSyncPayload;
 }
 
 /** 规范化清洗沙箱 HTML 片段后提取的自定义样式与主体内容结构。 */
@@ -20,20 +23,14 @@ interface NormalizedSandboxHtml {
   bodyHtml: string;
 }
 
-/** 将任意可序列化值安全编码为内联脚本字面量并转义 HTML 敏感字符。 */
-function serializeForInlineScript(value: unknown): string {
-  const raw = JSON.stringify(value) ?? "null";
-  return raw
-    .replace(/</g, "\\u003c")
-    .replace(/>/g, "\\u003e")
-    .replace(/&/g, "\\u0026")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
-}
-
-/** 将 19 项 Liquid Glass CSS 变量与局部强调色前景墨色序列化为 :root 声明块文本。 */
-function buildRootTokenDeclarations(tokens: LiquidGlassTokenMap, accentInk: string): string {
-  const tokenLines = Object.entries(tokens).map(([name, value]) => `${name}: ${value};`);
+/** 将 19 项 Liquid Glass CSS 变量、单卡风格覆盖变量与强调色前景墨色序列化为 :root 声明块文本。 */
+function buildRootTokenDeclarations(
+  tokens: LiquidGlassTokenMap,
+  accentInk: string,
+  appearanceVars?: Readonly<Record<string, string>>,
+): string {
+  const merged: Record<string, string> = { ...tokens, ...(appearanceVars ?? {}) };
+  const tokenLines = Object.entries(merged).map(([name, value]) => `${name}: ${value};`);
   tokenLines.push(`${SANDBOX_CONSTANTS.ACCENT_INK_CSS_VAR}: ${accentInk};`);
   return tokenLines.join("\n  ");
 }
@@ -154,14 +151,14 @@ export function hasEmbeddedSandboxTitle(html: string, title: string): boolean {
 /** 生成沙箱内 8 个 Apple WidgetKit Bento 工具类样式（覆盖暗亮与降透明且零嵌套模糊）。 */
 function buildSandboxBentoUtilityStyles(): string[] {
   return [
-    ".sd-bento-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }",
+    ".sd-bento-grid { display: grid; gap: var(--sd-card-gap, 8px); grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }",
     ".sd-bento-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }",
     ".sd-bento-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }",
-    ".sd-bento-tile { border-radius: 12px; padding: 9px 10px; background: rgba(255, 255, 255, 0.055); border: 0.5px solid rgba(255, 255, 255, 0.10); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); backdrop-filter: none; -webkit-backdrop-filter: none; }",
+    ".sd-bento-tile { border-radius: var(--sd-radius-inner, 12px); padding: 9px 10px; background: rgba(255, 255, 255, 0.055); border: 0.5px solid rgba(255, 255, 255, 0.10); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); backdrop-filter: none; -webkit-backdrop-filter: none; }",
     '[data-appearance="light"] .sd-bento-tile { background: rgba(255, 255, 255, 0.46); border-color: rgba(15, 23, 42, 0.08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72); }',
     '[data-reduced-transparency="true"] .sd-bento-tile { background: #26262C; border-color: rgba(255, 255, 255, 0.14); box-shadow: none; }',
     '[data-reduced-transparency="true"][data-appearance="light"] .sd-bento-tile { background: #EAECEF; border-color: rgba(15, 23, 42, 0.12); box-shadow: none; }',
-    ".sd-hero-value { font-family: var(--sd-font-sans); font-size: 26px; line-height: 30px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: var(--sd-text-primary); }",
+    ".sd-hero-value { font-family: var(--sd-card-surface-font-display, var(--sd-font-sans)); font-size: 26px; line-height: 30px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: var(--sd-text-primary); }",
     ".sd-sub-label { font-size: 11px; line-height: 14px; font-weight: 500; color: var(--sd-text-secondary); }",
     ".sd-accent-pill { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; height: 20px; padding: 0 8px; white-space: nowrap; border-radius: var(--sd-radius-pill); font-size: 11px; font-weight: 500; background: color-mix(in srgb, var(--sd-accent) 18%, transparent); border: 0.5px solid color-mix(in srgb, var(--sd-accent) 38%, transparent); color: var(--sd-text-primary); backdrop-filter: none; -webkit-backdrop-filter: none; }",
     '[data-appearance="light"] .sd-accent-pill { background: color-mix(in srgb, var(--sd-accent) 12%, transparent); border-color: color-mix(in srgb, var(--sd-accent) 28%, transparent); }',
@@ -187,9 +184,10 @@ function buildSandboxBaseStyles(
   tokens: LiquidGlassTokenMap,
   accentInk: string,
   extractedCss: string,
+  appearanceVars?: Readonly<Record<string, string>>,
 ): string {
   const baseLines = [
-    `:root {\n  color-scheme: dark light;\n  ${buildRootTokenDeclarations(tokens, accentInk)}\n}`,
+    `:root {\n  color-scheme: dark light;\n  ${buildRootTokenDeclarations(tokens, accentInk, appearanceVars)}\n}`,
     "*, *::before, *::after { box-sizing: border-box; }",
     "html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; color: var(--sd-text-primary); font-family: var(--sd-font-sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; }",
     "h1, h2, h3, h4, p, ul, ol { margin: 0; }",
@@ -219,184 +217,34 @@ function buildSandboxBaseStyles(
   return baseLines.join("\n");
 }
 
-/** 生成沙箱内主题热同步、强调色墨色计算与运行期健康探测脚本片段。 */
-function buildSandboxRuntimeMonitorSnippet(): string {
-  const cfg = serializeForInlineScript({
-    inkVar: SANDBOX_CONSTANTS.ACCENT_INK_CSS_VAR,
-    inkDark: SANDBOX_CONSTANTS.ACCENT_INK_DARK,
-    inkLight: SANDBOX_CONSTANTS.ACCENT_INK_LIGHT,
-    inkThreshold: SANDBOX_CONSTANTS.ACCENT_INK_LUMINANCE_THRESHOLD,
-    maxErr: SANDBOX_CONSTANTS.HEALTH_MAX_ERROR_LENGTH,
-    probeDelay: SANDBOX_CONSTANTS.HEALTH_PROBE_DELAY_MS,
-    overflowTol: SANDBOX_CONSTANTS.HEALTH_OVERFLOW_TOLERANCE_PX,
-    rootSel: SANDBOX_CONSTANTS.WIDGET_ROOT_SELECTOR,
-    rgbMax: DESIGN_SYSTEM_CONSTANTS.RGB_CHANNEL_MAX,
-    linTh: DESIGN_SYSTEM_CONSTANTS.SRGB_LINEAR_THRESHOLD,
-    linDiv: DESIGN_SYSTEM_CONSTANTS.SRGB_LINEAR_DIVISOR,
-    gamOff: DESIGN_SYSTEM_CONSTANTS.SRGB_GAMMA_OFFSET,
-    gamDiv: DESIGN_SYSTEM_CONSTANTS.SRGB_GAMMA_DIVISOR,
-    gamExp: DESIGN_SYSTEM_CONSTANTS.SRGB_GAMMA_EXPONENT,
-    wR: DESIGN_SYSTEM_CONSTANTS.LUMINANCE_RED_WEIGHT,
-    wG: DESIGN_SYSTEM_CONSTANTS.LUMINANCE_GREEN_WEIGHT,
-    wB: DESIGN_SYSTEM_CONSTANTS.LUMINANCE_BLUE_WEIGHT,
-  });
-  return `var CFG=${cfg};
-  var firstError=null;
-  function lin(c){var n=c/CFG.rgbMax;return n<=CFG.linTh?n/CFG.linDiv:Math.pow((n+CFG.gamOff)/CFG.gamDiv,CFG.gamExp);}
-  function calcInk(hex){
-    if(typeof hex!=="string"||!/^#[0-9A-Fa-f]{6}$/.test(hex)){return CFG.inkLight;}
-    var l=CFG.wR*lin(parseInt(hex.slice(1,3),16))+CFG.wG*lin(parseInt(hex.slice(3,5),16))+CFG.wB*lin(parseInt(hex.slice(5,7),16));
-    return l>CFG.inkThreshold?CFG.inkDark:CFG.inkLight;
-  }
-  function isBoxOver(el){return !!el&&(el.scrollHeight>el.clientHeight+CFG.overflowTol||el.scrollWidth>el.clientWidth+CFG.overflowTol);}
-  function reportHealth(){
-    var b=document.body;
-    var r=b&&b.querySelector(CFG.rootSel);
-    var isBlank=!b||(!(b.innerText||"").trim()&&!b.querySelector("svg,canvas,img,input,button"));
-    var isOverflowing=isBoxOver(b)||isBoxOver(document.documentElement)||isBoxOver(r);
-    post({type:TYPES.HEALTH,runtimeError:firstError,isBlank:isBlank,isOverflowing:isOverflowing});
-  }
-  function recordError(err){
-    if(firstError!==null){return;}
-    var raw=typeof err==="string"?err:(err&&typeof err.message==="string"?err.message:String(err||"Runtime error"));
-    var text=raw.trim()||"Runtime error";
-    firstError=text.slice(0,CFG.maxErr);
-    reportHealth();
-  }
-  window.addEventListener("error",function(e){recordError((e&&(e.message||e.error))||"Script error");});
-  window.addEventListener("unhandledrejection",function(e){recordError((e&&e.reason)||"Unhandled rejection");});
-  function scheduleProbe(){setTimeout(reportHealth,CFG.probeDelay);}
-  if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",scheduleProbe,{once:true});}
-  else{scheduleProbe();}`;
-}
-
-/** 生成沙箱内主题变量覆写、信号派发与消息监听脚本片段。 */
-function buildSandboxThemeAndMessagingSnippet(): string {
-  return `function applyTheme(msg){
-    var root=document.documentElement;
-    var accentHex=null;
-    if(msg.tokens&&typeof msg.tokens==="object"){
-      var entries=Object.entries(msg.tokens);
-      for(var i=0;i<entries.length;i+=1){
-        root.style.setProperty(entries[i][0],String(entries[i][1]));
-      }
-      if(typeof msg.tokens["--sd-accent"]==="string"){accentHex=msg.tokens["--sd-accent"];}
-    }
-    if(msg.theme&&typeof msg.theme==="object"){
-      if(typeof msg.theme.appearance==="string"){root.dataset.appearance=msg.theme.appearance;}
-      if(typeof msg.theme.wallpaperTone==="string"){root.dataset.wallpaperTone=msg.theme.wallpaperTone;}
-      if(typeof msg.theme.reducedTransparency==="boolean"){root.dataset.reducedTransparency=String(msg.theme.reducedTransparency);}
-      if(typeof msg.theme.reducedMotion==="boolean"){root.dataset.reducedMotion=String(msg.theme.reducedMotion);}
-      if(typeof msg.theme.accentColor==="string"){accentHex=msg.theme.accentColor;}
-    }
-    if(accentHex!==null){root.style.setProperty(CFG.inkVar,calcInk(accentHex));}
-  }
-  function emitSignal(topic,data){
-    cache[topic]=data;
-    var bucket=listeners[topic];
-    if(!bucket){return;}
-    var copy=bucket.slice();
-    for(var i=0;i<copy.length;i+=1){
-      try{copy[i](data);}catch(err){recordError(err);}
-    }
-  }
-  window.addEventListener("message",function(event){
-    if(event.source!==window.parent){return;}
-    var msg=event.data;
-    if(!msg||typeof msg!=="object"||msg.channelToken!==TOKEN){return;}
-    if(msg.type===TYPES.SIGNAL&&typeof msg.topic==="string"){emitSignal(msg.topic,msg.data);}
-    else if(msg.type===TYPES.THEME){applyTheme(msg);}
-    else if(msg.type===TYPES.STORAGE_SYNC&&msg.state&&typeof msg.state==="object"&&!Array.isArray(msg.state)){
-      state=Object.assign({},msg.state);
-    }
-  });`;
-}
-
-/** 生成沙箱内 window.SmartDesktop 冻结只读订阅、私有存储与安全动作接口脚本片段。 */
-function buildSandboxPublicApiSnippet(): string {
-  return `function subscribe(topic,cb){
-    if(typeof topic!=="string"||typeof cb!=="function"){return function(){};}
-    var bucket=listeners[topic];
-    var isFirst=!bucket;
-    if(!bucket){bucket=[];listeners[topic]=bucket;}
-    bucket.push(cb);
-    if(isFirst||!(topic in cache)){post({type:TYPES.SUBSCRIBE,topic:topic});}
-    else{try{cb(cache[topic]);}catch(err){recordError(err);}}
-    return function(){
-      var cur=listeners[topic];
-      if(!cur){return;}
-      var idx=cur.indexOf(cb);
-      if(idx!==-1){cur.splice(idx,1);}
-      if(cur.length===0){
-        delete listeners[topic];
-        delete cache[topic];
-        post({type:TYPES.UNSUBSCRIBE,topic:topic});
-      }
-    };
-  }
-  var storage=Object.freeze({
-    get:function(){return Object.assign({},state);},
-    set:function(patch){
-      if(patch&&typeof patch==="object"&&!Array.isArray(patch)){
-        state=Object.assign({},state,patch);
-      }
-      post({type:TYPES.STORAGE_SET,patch:patch});
-    }
-  });
-  function action(actionOrType,payload){
-    var resolved=typeof actionOrType==="string"
-      ?Object.assign({type:actionOrType},payload&&typeof payload==="object"&&!Array.isArray(payload)?payload:{})
-      :actionOrType;
-    post({type:TYPES.ACTION,action:resolved});
-  }
-  Object.defineProperty(window,"SmartDesktop",{
-    value:Object.freeze({subscribe:subscribe,storage:storage,action:action}),
-    writable:false,
-    configurable:false
-  });`;
-}
-
-/** 生成沙箱内自包含的 window.SmartDesktop 受控 SDK、主题免重载同步与健康遥测脚手架脚本。 */
-function buildSandboxSdkScript(
-  channelToken: string,
-  initialState: Record<string, unknown>,
-): string {
-  const tokenJson = serializeForInlineScript(channelToken);
-  const stateJson = serializeForInlineScript(initialState);
-  const msgTypesJson = serializeForInlineScript(SANDBOX_MESSAGE_TYPES);
-  const originJson = serializeForInlineScript(SANDBOX_CONSTANTS.POST_MESSAGE_TARGET_ORIGIN);
-
-  return `(function(){
-  var TOKEN=${tokenJson};
-  var TYPES=${msgTypesJson};
-  var ORIGIN=${originJson};
-  var listeners=Object.create(null);
-  var cache=Object.create(null);
-  var state=Object.assign({}, ${stateJson});
-  function post(payload){
-    if(window.parent&&window.parent!==window){
-      window.parent.postMessage(Object.assign({channelToken:TOKEN},payload),ORIGIN);
-    }
-  }
-  ${buildSandboxRuntimeMonitorSnippet()}
-  ${buildSandboxThemeAndMessagingSnippet()}
-  ${buildSandboxPublicApiSnippet()}
-})();`;
-}
-
 /** 组装包含严格 CSP、壳清洗、完整 Liquid Glass 与交互原语样式及健康探测 SDK 的沙箱文档。 */
 export function assembleSandboxDocument(params: AssembleSandboxDocumentParams): string {
   const tokens = params.tokens ?? resolveLiquidGlassTokens(params.theme);
-  const accentInk = resolveSandboxAccentInk(params.theme.accentColor);
+  const effectiveAccent = params.appearanceSync?.cssVars["--sd-accent"] ?? params.theme.accentColor;
+  const accentInk = resolveSandboxAccentInk(effectiveAccent);
   const initialState = params.initialState ?? {};
+  const initialPluginConfig = params.initialPluginConfig ?? {};
   const normalized = normalizeSandboxHtml(params.html);
-  const styleText = buildSandboxBaseStyles(tokens, accentInk, normalized.extractedCss);
-  const sdkScript = buildSandboxSdkScript(params.channelToken, initialState);
+  const styleText = buildSandboxBaseStyles(
+    tokens,
+    accentInk,
+    normalized.extractedCss,
+    params.appearanceSync?.cssVars,
+  );
+  const sdkScript = buildSandboxSdkScript(params.channelToken, initialState, initialPluginConfig);
   const { appearance, wallpaperTone, reducedTransparency, reducedMotion } = params.theme;
+  const sync = params.appearanceSync;
+  const presetAttr = sync === undefined ? "" : ` data-widget-preset="${sync.preset}"`;
+  const inkAttr =
+    sync === undefined
+      ? ` data-card-ink="${appearance === "dark" ? "light" : "dark"}"`
+      : ` data-card-ink="${sync.cardInk}"`;
+  const backdropAttr = sync === undefined ? "" : ` data-has-backdrop="${String(sync.hasBackdrop)}"`;
+  const densityAttr = sync === undefined ? "" : ` data-density="${sync.density}"`;
 
   return [
     "<!doctype html>",
-    `<html lang="zh-CN" data-appearance="${appearance}" data-wallpaper-tone="${wallpaperTone}" data-reduced-transparency="${String(reducedTransparency)}" data-reduced-motion="${String(reducedMotion)}">`,
+    `<html lang="zh-CN" data-appearance="${appearance}" data-wallpaper-tone="${wallpaperTone}" data-reduced-transparency="${String(reducedTransparency)}" data-reduced-motion="${String(reducedMotion)}"${presetAttr}${inkAttr}${backdropAttr}${densityAttr}>`,
     "<head>",
     '<meta charset="utf-8" />',
     `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CONSTANTS.STRICT_CSP}" />`,

@@ -1,6 +1,6 @@
 // 渲染编辑态拖拽与缩放期间通过纯 GPU FLIP 平滑跟随目标网格槽位的吸附预览虚框。
 import type { GridRect } from "@bridge/types";
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LAYOUT_CONSTANTS, MOTION_BEZIER_CURVES } from "./constants";
 import { areGridRectsEqual } from "./gridGeometry";
 import {
@@ -178,23 +178,57 @@ function useSnapPreviewGlide(
   }, [ghostRef, previewX, previewY, previewW, previewH, reducedMotion]);
 }
 
-/** 渲染带初次淡入与跨格平滑滑行 FLIP 动效的网格吸附预览虚框。 */
+/** 追踪吸附预览虚框跨格切换触发的 180ms M4 脉冲微光相位。 */
+function useSnapPulsePhase(preview: GridRect | null, reducedMotion: boolean): number {
+  const prevKeyRef = useRef<string | null>(null);
+  const [pulsePhase, setPulsePhase] = useState<number>(0);
+  const nextKey = preview === null ? null : `${preview.x}:${preview.y}:${preview.w}:${preview.h}`;
+
+  useEffect(() => {
+    if (nextKey === null) {
+      prevKeyRef.current = null;
+      return;
+    }
+    if (prevKeyRef.current !== null && prevKeyRef.current !== nextKey && !reducedMotion) {
+      setPulsePhase((prev) => prev + 1);
+    }
+    prevKeyRef.current = nextKey;
+  }, [nextKey, reducedMotion]);
+
+  return pulsePhase;
+}
+
+/** 渲染带初次淡入、跨格平滑滑行 FLIP 动效、M4 尺码角标与脉冲微光的网格吸附预览虚框。 */
 export function SnapPreviewGhost({ preview, reducedMotion }: SnapPreviewGhostProps) {
   const ghostRef = useRef<HTMLDivElement | null>(null);
   useSnapPreviewGlide(ghostRef, preview, reducedMotion);
+  const pulsePhase = useSnapPulsePhase(preview, reducedMotion);
 
   if (preview === null) {
     return null;
   }
+  const pulseClass =
+    pulsePhase === 0
+      ? ""
+      : pulsePhase % 2 === 1
+        ? "sd-snap-ghost--pulse"
+        : "sd-snap-ghost--pulse-alt";
   return (
     <div
       ref={ghostRef}
       aria-hidden="true"
-      className="sd-snap-ghost z-10"
+      data-snap-size={`${preview.w}${LAYOUT_CONSTANTS.SNAP_SIZE_SEPARATOR}${preview.h}`}
+      className={`sd-snap-ghost z-10 ${pulseClass}`.trim()}
       style={{
         gridColumn: `${preview.x + 1} / span ${preview.w}`,
         gridRow: `${preview.y + 1} / span ${preview.h}`,
       }}
-    />
+    >
+      <span className="sd-snap-size-badge sd-mono-tabular">
+        {preview.w}
+        {LAYOUT_CONSTANTS.SNAP_SIZE_SEPARATOR}
+        {preview.h}
+      </span>
+    </div>
   );
 }

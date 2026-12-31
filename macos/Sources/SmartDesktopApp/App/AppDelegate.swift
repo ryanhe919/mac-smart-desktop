@@ -16,7 +16,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public internal(set) var llmGateway: LLMGateway?
     public internal(set) var visualVerifier: OffscreenVisualVerifier?
     public internal(set) var wallpaperManager: (any WallpaperManaging)?
+    public internal(set) var widgetAssetStore: WidgetAssetStore?
     public internal(set) var rustToolchainDetector: RustToolchainDetector?
+    public internal(set) var managedToolchainInstaller: ManagedToolchainInstaller?
     public internal(set) var rustPluginCompiler: RustPluginCompiler?
     public internal(set) var rustPluginHost: RustPluginHost?
     public internal(set) var rustPluginGenerationService: RustPluginGenerationService?
@@ -101,7 +103,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             reuseITerm2Tabs: preferences.enableITerm2,
             reuseChromeTabs: preferences.enableChrome
         )
-        let pluginRuntime = buildRustPluginRuntime()
+        let pluginRuntime = buildRustPluginRuntime(database: service.database)
         let aiRuntime = buildAIRuntime(
             service: service,
             preferences: preferences.ai,

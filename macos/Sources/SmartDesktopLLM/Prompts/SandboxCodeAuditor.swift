@@ -55,6 +55,7 @@ public struct SandboxCodeAuditor: Sendable {
             )
         }
         violations.append(contentsOf: checkForbiddenPatterns(in: html))
+        violations.append(contentsOf: checkNestedBackdropFilter(in: html))
         violations.append(contentsOf: checkUndeclaredActions(in: html, allowed: Set(capabilities.actions)))
         violations.append(
             contentsOf: checkUndeclaredSubscriptions(
@@ -89,6 +90,41 @@ public struct SandboxCodeAuditor: Sendable {
         for entry in LLMConstants.sandboxForbiddenRules {
             if matches(pattern: entry.pattern, in: html) {
                 found.append(SandboxAuditViolation(rule: entry.rule, message: entry.message))
+            }
+        }
+        return found
+    }
+
+    /// 拦截样式块与内联样式中所有非 none 的 backdrop-filter 声明以守卫 Liquid Glass 单层模糊红线。
+    private func checkNestedBackdropFilter(in html: String) -> [SandboxAuditViolation] {
+        let styleBlocks = extractCaptureGroup(pattern: LLMConstants.sandboxStyleBlockPattern, in: html)
+        let doubleInline = extractCaptureGroup(pattern: LLMConstants.sandboxInlineStyleDoubleQuotePattern, in: html)
+        let singleInline = extractCaptureGroup(pattern: LLMConstants.sandboxInlineStyleSingleQuotePattern, in: html)
+        var found: [SandboxAuditViolation] = []
+        for rawCSS in styleBlocks + doubleInline + singleInline {
+            let uncommented = rawCSS.replacingOccurrences(
+                of: LLMConstants.sandboxCSSCommentPattern,
+                with: " ",
+                options: .regularExpression
+            )
+            let values = extractCaptureGroup(pattern: LLMConstants.sandboxBackdropFilterDeclPattern, in: uncommented)
+            for rawValue in values {
+                let normalized = rawValue
+                    .replacingOccurrences(
+                        of: LLMConstants.sandboxCSSImportantPattern,
+                        with: "",
+                        options: .regularExpression
+                    )
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .lowercased()
+                if normalized != LLMConstants.sandboxBackdropFilterAllowedValue {
+                    found.append(
+                        SandboxAuditViolation(
+                            rule: "nested_backdrop_filter",
+                            message: "Forbidden nested backdrop-filter '\(rawValue.trimmingCharacters(in: .whitespacesAndNewlines))'; omit or use 'none'"
+                        )
+                    )
+                }
             }
         }
         return found

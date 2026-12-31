@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 编译 Web 画布与 macOS Release 应用，支持多架构构建、三模式签名、可选公证与安装包生成。
+# 编译 Web 画布与 macOS Release 应用，支持双轨变体组装、Inside-Out 逐一签名、可选公证与安装包生成。
 set -euo pipefail
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" # 当前工程脚本目录路径
@@ -12,11 +12,14 @@ readonly APP_BUNDLE_ID="com.smartdesktop.app" # 应用固定 Bundle Identifier
 readonly APP_ICON_NAME="AppIcon" # Info.plist 中声明的应用图标文件基名
 readonly OUTPUT_ROOT="${REPO_ROOT}/dist" # 发布构建统一输出根目录路径
 readonly APP_BUNDLE_DIR="${OUTPUT_ROOT}/${APP_NAME}.app" # 组装后的 macOS App Bundle 路径
-readonly APP_MACOS_DIR="${APP_BUNDLE_DIR}/Contents/MacOS" # App Bundle 二进制存放目录路径
-readonly APP_RESOURCES_DIR="${APP_BUNDLE_DIR}/Contents/Resources" # App Bundle 资源根目录路径
+readonly APP_CONTENTS_DIR="${APP_BUNDLE_DIR}/Contents" # App Bundle Contents 根目录路径
+readonly APP_MACOS_DIR="${APP_CONTENTS_DIR}/MacOS" # App Bundle 二进制存放目录路径
+readonly APP_HELPERS_DIR="${APP_CONTENTS_DIR}/Helpers" # App Bundle 嵌套辅助工具存放目录路径
+readonly APP_TOOLCHAIN_DIR="${APP_HELPERS_DIR}/rust-toolchain" # App Bundle 内嵌便携 Rust 工具链路径
+readonly APP_RESOURCES_DIR="${APP_CONTENTS_DIR}/Resources" # App Bundle 资源根目录路径
 readonly APP_CANVAS_RESOURCES_DIR="${APP_RESOURCES_DIR}/canvas" # App Bundle 内嵌画布静态资源目录路径
 readonly APP_INFO_PLIST_SRC="${MACOS_DIR}/Sources/SmartDesktopApp/Resources/Info.plist" # 原生壳 Info.plist 源文件路径
-readonly APP_INFO_PLIST_DEST="${APP_BUNDLE_DIR}/Contents/Info.plist" # 产物内 Info.plist 目标路径
+readonly APP_INFO_PLIST_DEST="${APP_CONTENTS_DIR}/Info.plist" # 产物内 Info.plist 目标路径
 readonly APP_ICON_ICNS_SRC="${MACOS_DIR}/Sources/SmartDesktopApp/Resources/AppIcon.icns" # 源应用 .icns 图标路径
 readonly APP_ICON_PNG_SRC="${MACOS_DIR}/Sources/SmartDesktopApp/Resources/AppIcon.png" # 源应用高清 PNG 图标路径
 readonly APP_ICON_DEST="${APP_RESOURCES_DIR}/AppIcon.icns" # 产物内应用 .icns 图标目标路径
@@ -27,14 +30,20 @@ readonly DEVELOPER_ID_PREFIX="Developer ID Application:" # Apple Developer ID Ap
 readonly SIGNING_MODE_DEVELOPER_ID="developer-id" # Developer ID 正式签名模式标识
 readonly SIGNING_MODE_SELF_SIGNED="self-signed" # 固定自签名证书签名模式标识
 readonly SIGNING_MODE_ADHOC="ad-hoc" # 本地临时 ad-hoc 签名模式标识
+readonly VARIANT_SLIM="slim" # 标准轻装版分发变体（不内置 Rust 工具链）
+readonly VARIANT_FULL_ARM64="full-arm64" # ARM64 全量离线版分发变体（内置便携 Rust 工具链）
 
 BUILD_VERSION="" # 本次构建写入产物的语义化版本号
 BUILD_NUMBER="" # 本次构建写入产物的整数构建号
 BUILD_ARCH="native" # 本次编译目标架构（native/universal/arm64/x86_64）
+ARCH_EXPLICIT="false" # 用户是否显式通过 --arch 指定了目标架构
+BUILD_VARIANT="${VARIANT_SLIM}" # 发布构建变体（slim / full-arm64）
+TOOLCHAIN_DIR="" # full-arm64 变体待嵌入的便携 Rust 工具链源目录
 SHOULD_PACKAGE="false" # 是否生成 zip、dmg 与 SHA256SUMS 发布包
 SKIP_CANVAS="false" # 是否跳过 Canvas 前端编译步骤
 ICON_EXPECTED="false" # 源目录存在可用图标时标记产物必须包含图标文件
 ACTIVE_SIGNING_MODE="" # 本次实际执行的签名模式
+ACTIVE_SELF_SIGNED_SHA1="" # 自签名模式下已校验的叶证书 SHA-1 指纹
 
 # 打印构建脚本用法与可选参数说明。
 print_usage() {
@@ -44,7 +53,9 @@ print_usage() {
 选项:
   --version <semver>                     指定发布版本号（默认读取源 Info.plist）
   --build-number <int>                   指定 CFBundleVersion（默认读取 GITHUB_RUN_NUMBER 或源 Info.plist）
-  --arch <native|universal|arm64|x86_64> 指定编译架构（默认: native）
+  --arch <native|universal|arm64|x86_64> 指定编译架构（默认: native；full-arm64 变体默认 arm64）
+  --variant <slim|full-arm64>            指定发布变体（默认: slim；full-arm64 内嵌便携 Rust 工具链）
+  --toolchain-dir <dir>                  full-arm64 变体必选，指定便携 Rust 工具链目录路径
   --package                              组装后生成 .zip、.dmg 与 SHA256SUMS.txt 发布产物
   --skip-canvas                          跳过 Canvas 编译（复用已有 canvas/dist）
   -h, --help                             显示本帮助信息
@@ -55,19 +66,43 @@ print_usage() {
 EOF
 }
 
-# 解析命令行选项并校验目标架构参数合法性。
+# 解析命令行选项并校验目标架构、变体与便携工具链参数合法性。
 parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --version) BUILD_VERSION="${2:-}"; shift 2 ;;
       --build-number) BUILD_NUMBER="${2:-}"; shift 2 ;;
-      --arch) BUILD_ARCH="${2:-}"; shift 2 ;;
+      --arch) BUILD_ARCH="${2:-}"; ARCH_EXPLICIT="true"; shift 2 ;;
+      --variant) BUILD_VARIANT="${2:-}"; shift 2 ;;
+      --toolchain-dir) TOOLCHAIN_DIR="${2:-}"; shift 2 ;;
       --package) SHOULD_PACKAGE="true"; shift ;;
       --skip-canvas) SKIP_CANVAS="true"; shift ;;
       -h|--help) print_usage; exit 0 ;;
       *) echo "[ERROR] 未知参数：$1" >&2; print_usage >&2; return 1 ;;
     esac
   done
+
+  case "${BUILD_VARIANT}" in
+    "${VARIANT_SLIM}"|"${VARIANT_FULL_ARM64}") ;;
+    *) echo "[ERROR] 不支持的 --variant 参数：${BUILD_VARIANT}（仅支持 slim / full-arm64）" >&2; return 1 ;;
+  esac
+
+  if [[ "${BUILD_VARIANT}" == "${VARIANT_FULL_ARM64}" ]]; then
+    if [[ -z "${TOOLCHAIN_DIR}" || ! -d "${TOOLCHAIN_DIR}" ]]; then
+      echo "[ERROR] --variant full-arm64 必须通过 --toolchain-dir 指定有效便携工具链目录。" >&2
+      return 1
+    fi
+    if [[ "${ARCH_EXPLICIT}" != "true" ]]; then
+      BUILD_ARCH="arm64"
+    elif [[ "${BUILD_ARCH}" != "arm64" ]]; then
+      echo "[ERROR] --variant full-arm64 仅支持 --arch arm64（收到：${BUILD_ARCH}）。" >&2
+      return 1
+    fi
+  elif [[ -n "${TOOLCHAIN_DIR}" ]]; then
+    echo "[ERROR] --toolchain-dir 仅允许与 --variant full-arm64 配合使用。" >&2
+    return 1
+  fi
+
   case "${BUILD_ARCH}" in
     native|universal|arm64|x86_64) ;;
     *) echo "[ERROR] 不支持的 --arch 参数：${BUILD_ARCH}" >&2; return 1 ;;
@@ -87,11 +122,29 @@ set_plist_string() {
   "${PLIST_BUDDY}" -c "Add :$2 string $3" "$1" >/dev/null
 }
 
-# 校验画布工程、原生工程与 Info.plist 均已完成初始化。
+# 校验便携 Rust 工具链目录内五件套核心文件与元数据均完备。
+verify_portable_toolchain_dir() {
+  local dir="$1"
+  local rel=""
+  local -a required_execs=("bin/rustc" "bin/rust-lld" "bin/sd-darwin-ld")
+  local -a required_files=("manifest.json" "sdk-stub/usr/lib/libSystem.tbd" "sd-sdk/libsd_plugin_sdk.rlib" "sd-sdk/abi.json")
+
+  for rel in "${required_execs[@]}"; do
+    [[ -x "${dir}/${rel}" ]] || { echo "[ERROR] 便携工具链缺少可执行文件：${dir}/${rel}" >&2; return 1; }
+  done
+  for rel in "${required_files[@]}"; do
+    [[ -f "${dir}/${rel}" ]] || { echo "[ERROR] 便携工具链缺少关键文件：${dir}/${rel}" >&2; return 1; }
+  done
+}
+
+# 校验画布工程、原生工程、Info.plist 及可选便携工具链均已就绪。
 verify_projects_initialized() {
   [[ -f "${CANVAS_DIR}/package.json" ]] || { echo "[ERROR] 缺少 canvas/package.json。" >&2; return 1; }
   [[ -f "${MACOS_DIR}/Package.swift" ]] || { echo "[ERROR] 缺少 macos/Package.swift。" >&2; return 1; }
   [[ -f "${APP_INFO_PLIST_SRC}" ]] || { echo "[ERROR] 缺少原生壳 Info.plist：${APP_INFO_PLIST_SRC}" >&2; return 1; }
+  if [[ "${BUILD_VARIANT}" == "${VARIANT_FULL_ARM64}" ]]; then
+    verify_portable_toolchain_dir "${TOOLCHAIN_DIR}"
+  fi
 }
 
 # 补齐默认版本号与构建号元数据。
@@ -102,7 +155,7 @@ resolve_version_metadata() {
     echo "[ERROR] 无法解析发布版本号或构建号，请通过 --version 与 --build-number 显式传入。" >&2
     return 1
   fi
-  echo "[INFO] 目标版本：v${BUILD_VERSION} (build ${BUILD_NUMBER})，架构：${BUILD_ARCH}"
+  echo "[INFO] 目标版本：v${BUILD_VERSION} (build ${BUILD_NUMBER})，变体：${BUILD_VARIANT}，架构：${BUILD_ARCH}"
 }
 
 # 按需编译 Web 画布生产静态产物并校验输出目录。
@@ -146,6 +199,16 @@ embed_app_icon() {
   echo "[WARN] 未检测到 AppIcon.icns 或可编译的 AppIcon.png，跳过自定义图标嵌入。"
 }
 
+# 在 full-arm64 变体下将便携 Rust 工具链嵌入 Contents/Helpers/rust-toolchain/。
+embed_rust_toolchain() {
+  if [[ "${BUILD_VARIANT}" != "${VARIANT_FULL_ARM64}" ]]; then
+    return 0
+  fi
+  mkdir -p "${APP_TOOLCHAIN_DIR}"
+  ditto "${TOOLCHAIN_DIR}" "${APP_TOOLCHAIN_DIR}"
+  echo "[INFO] 已将便携 Rust 工具链嵌入至 ${APP_TOOLCHAIN_DIR}"
+}
+
 # 组装标准 macOS App Bundle 并向产物 Info.plist 写入版本与图标元数据。
 assemble_macos_app_bundle() {
   local bin_dir
@@ -170,6 +233,7 @@ assemble_macos_app_bundle() {
   set_plist_string "${APP_INFO_PLIST_DEST}" "CFBundleVersion" "${BUILD_NUMBER}"
   set_plist_string "${APP_INFO_PLIST_DEST}" "CFBundleIconFile" "${APP_ICON_NAME}"
   embed_app_icon
+  embed_rust_toolchain
 }
 
 # 解析并校验当前构建生效的签名模式（developer-id / self-signed / ad-hoc）。
@@ -226,45 +290,142 @@ resolve_self_signed_cert_sha1() {
   echo "${raw_sha1}"
 }
 
-# 按当前签名模式执行 App Bundle 代码签名并随后校验签名与 Designated Requirement。
-sign_app_bundle() {
+# 按路径深度降序扫描目录内指定类别的文件（dylib / helper-exec / helper-data / all-macho）。
+collect_bundle_files() {
+  local search_root="$1"
+  local kind="$2"
+  local file_path=""
+  local file_desc=""
+
+  [[ -d "${search_root}" ]] || return 0
+  while IFS= read -r -d '' file_path; do
+    file_desc="$(file -b "${file_path}")"
+    case "${kind}" in
+      dylib)
+        [[ "${file_desc}" == *"Mach-O"* && ( "${file_path}" == *.dylib || "${file_path}" == *.so ) ]] || continue
+        ;;
+      helper-exec)
+        [[ "${file_desc}" == *"Mach-O"* && "${file_path}" != *.dylib && "${file_path}" != *.so ]] || continue
+        ;;
+      helper-data)
+        [[ "${file_desc}" != *"Mach-O"* ]] || continue
+        ;;
+      all-macho)
+        [[ "${file_desc}" == *"Mach-O"* ]] || continue
+        ;;
+    esac
+    printf '%s\n' "${file_path}"
+  done < <(find "${search_root}" -type f ! -type l -print0) \
+    | awk -F/ '{print NF "\t" $0}' \
+    | sort -rn -k1,1 \
+    | cut -f2-
+}
+
+# 对单个 Mach-O 目标、Helpers 子文件或外层 App Bundle 执行无 --deep 的精确代码签名。
+sign_single_target() {
+  local target_path="$1"
+  local target_role="$2"
   local -a keychain_args=()
-  local cert_sha1=""
   local req_expr=""
 
-  ACTIVE_SIGNING_MODE="$(resolve_signing_mode)"
   if [[ -n "${CODESIGN_KEYCHAIN:-}" ]]; then
     keychain_args=(--keychain "${CODESIGN_KEYCHAIN}")
   fi
 
   case "${ACTIVE_SIGNING_MODE}" in
     "${SIGNING_MODE_DEVELOPER_ID}")
-      echo "[INFO] 签名模式：Apple Developer ID Application（${CODESIGN_IDENTITY}）"
-      codesign --force --deep --options runtime --timestamp \
+      codesign --force --options runtime --timestamp \
         ${keychain_args[@]+"${keychain_args[@]}"} \
-        --sign "${CODESIGN_IDENTITY}" "${APP_BUNDLE_DIR}"
+        --sign "${CODESIGN_IDENTITY}" "${target_path}"
       ;;
     "${SIGNING_MODE_SELF_SIGNED}")
-      cert_sha1="$(resolve_self_signed_cert_sha1)"
-      req_expr="=designated => identifier \"${APP_BUNDLE_ID}\" and certificate leaf = H\"${cert_sha1}\""
-      echo "[INFO] 签名模式：固定自签名证书（${CODESIGN_IDENTITY}，SHA-1=${cert_sha1}）"
-      codesign --force --deep ${keychain_args[@]+"${keychain_args[@]}"} \
-        --requirements "${req_expr}" --sign "${CODESIGN_IDENTITY}" "${APP_BUNDLE_DIR}"
+      if [[ "${target_role}" == "bundle" ]]; then
+        req_expr="=designated => identifier \"${APP_BUNDLE_ID}\" and certificate leaf = H\"${ACTIVE_SELF_SIGNED_SHA1}\""
+        codesign --force ${keychain_args[@]+"${keychain_args[@]}"} \
+          --requirements "${req_expr}" --sign "${CODESIGN_IDENTITY}" "${target_path}"
+      else
+        codesign --force ${keychain_args[@]+"${keychain_args[@]}"} \
+          --sign "${CODESIGN_IDENTITY}" "${target_path}"
+      fi
       ;;
     "${SIGNING_MODE_ADHOC}")
-      echo "[WARN] 未配置固定签名证书，回退至本地 ad-hoc 签名；配置固定证书可消除每次更新后重新索要 TCC 与钥匙串授权。"
-      codesign --force --deep --sign - "${APP_BUNDLE_DIR}"
+      codesign --force --sign - "${target_path}"
+      ;;
+  esac
+}
+
+# 严格按 Inside-Out 顺序逐一签名全部动态库、Helpers 子文件与可执行 Mach-O、主程序与外层 .app（禁用 --deep）。
+sign_app_bundle() {
+  local target=""
+  local dylib_count=0
+  local helper_data_count=0
+  local helper_exec_count=0
+
+  ACTIVE_SIGNING_MODE="$(resolve_signing_mode)"
+  case "${ACTIVE_SIGNING_MODE}" in
+    "${SIGNING_MODE_DEVELOPER_ID}")
+      echo "[INFO] Inside-Out 签名模式：Apple Developer ID Application（${CODESIGN_IDENTITY}）"
+      ;;
+    "${SIGNING_MODE_SELF_SIGNED}")
+      ACTIVE_SELF_SIGNED_SHA1="$(resolve_self_signed_cert_sha1)"
+      echo "[INFO] Inside-Out 签名模式：固定自签名证书（${CODESIGN_IDENTITY}，SHA-1=${ACTIVE_SELF_SIGNED_SHA1}）"
+      ;;
+    "${SIGNING_MODE_ADHOC}")
+      echo "[WARN] 未配置固定签名证书，回退至本地 Inside-Out ad-hoc 签名；配置固定证书可消除更新后重新索要 TCC 授权。"
       ;;
   esac
 
+  while IFS= read -r target; do
+    [[ -n "${target}" ]] || continue
+    sign_single_target "${target}" "nested"
+    dylib_count=$((dylib_count + 1))
+  done < <(collect_bundle_files "${APP_CONTENTS_DIR}" "dylib")
+
+  while IFS= read -r target; do
+    [[ -n "${target}" ]] || continue
+    sign_single_target "${target}" "nested"
+    helper_data_count=$((helper_data_count + 1))
+  done < <(collect_bundle_files "${APP_HELPERS_DIR}" "helper-data")
+
+  while IFS= read -r target; do
+    [[ -n "${target}" ]] || continue
+    sign_single_target "${target}" "nested"
+    helper_exec_count=$((helper_exec_count + 1))
+  done < <(collect_bundle_files "${APP_HELPERS_DIR}" "helper-exec")
+
+  sign_single_target "${APP_MACOS_DIR}/${APP_NAME}" "nested"
+  sign_single_target "${APP_BUNDLE_DIR}" "bundle"
+
+  echo "[INFO] Inside-Out 签名完成：${dylib_count} 个动态库 + ${helper_exec_count} 个 Helpers Mach-O + ${helper_data_count} 个 Helpers 附属文件 + 主程序 + 外层 .app。"
   verify_app_signature
 }
 
-# 严格校验 App Bundle 签名有效性并输出 Designated Requirement 以防止退化为 cdhash。
+# 严格校验 Bundle 内零未签名 Mach-O、外层签名完整性与 Designated Requirement。
 verify_app_signature() {
+  local macho_path=""
+  local total_macho=0
+  local unsigned_count=0
   local req_output=""
 
-  codesign --verify --deep --strict "${APP_BUNDLE_DIR}"
+  while IFS= read -r macho_path; do
+    [[ -n "${macho_path}" ]] || continue
+    total_macho=$((total_macho + 1))
+    if ! codesign --verify --strict "${macho_path}" >/dev/null 2>&1; then
+      echo "[ERROR] 检测到未签名或签名损坏的 Mach-O：${macho_path}" >&2
+      unsigned_count=$((unsigned_count + 1))
+    fi
+  done < <(collect_bundle_files "${APP_BUNDLE_DIR}" "all-macho")
+
+  if [[ "${total_macho}" -eq 0 ]]; then
+    echo "[ERROR] App Bundle 内未扫描到任何 Mach-O 文件。" >&2
+    return 1
+  fi
+  if [[ "${unsigned_count}" -gt 0 ]]; then
+    echo "[ERROR] 存在 ${unsigned_count} 个未通过签名校验的 Mach-O（共扫描 ${total_macho} 个）。" >&2
+    return 1
+  fi
+
+  codesign --verify --strict --verbose=4 "${APP_BUNDLE_DIR}"
   req_output="$(codesign -d -r - "${APP_BUNDLE_DIR}" 2>&1)"
   echo "[INFO] 签名 Designated Requirement 校验输出："
   printf '%s\n' "${req_output}"
@@ -281,10 +442,10 @@ verify_app_signature() {
       return 1
     fi
   fi
-  echo "[INFO] 代码签名与 Designated Requirement 校验通过（mode=${ACTIVE_SIGNING_MODE}）。"
+  echo "[INFO] 代码签名校验通过（mode=${ACTIVE_SIGNING_MODE}，已逐一校验 ${total_macho} 个 Mach-O，0 个未签名）。"
 }
 
-# 校验产物可执行文件、Info.plist 版本号、内嵌画布与图标文件完整性。
+# 校验产物可执行文件、Info.plist 版本号、内嵌画布、图标与可选工具链完整性。
 verify_app_bundle() {
   [[ -x "${APP_MACOS_DIR}/${APP_NAME}" ]] || { echo "[ERROR] 缺少可执行文件 ${APP_MACOS_DIR}/${APP_NAME}" >&2; return 1; }
   [[ -f "${APP_CANVAS_RESOURCES_DIR}/index.html" ]] || { echo "[ERROR] 缺少内嵌画布入口 index.html" >&2; return 1; }
@@ -303,6 +464,11 @@ verify_app_bundle() {
   elif [[ "${ICON_EXPECTED}" == "true" ]]; then
     echo "[ERROR] 校验失败：缺少预期应用图标文件 ${APP_ICON_DEST}" >&2
     return 1
+  fi
+
+  if [[ "${BUILD_VARIANT}" == "${VARIANT_FULL_ARM64}" ]]; then
+    verify_portable_toolchain_dir "${APP_TOOLCHAIN_DIR}"
+    echo "[INFO] 内嵌便携 Rust 工具链完整性校验通过：${APP_TOOLCHAIN_DIR}"
   fi
   echo "[INFO] App Bundle 完整性校验通过。"
 }
@@ -379,9 +545,14 @@ package_release_artifacts() {
     return 0
   fi
 
+  local artifact_suffix="${BUILD_ARCH}"
+  if [[ "${BUILD_VARIANT}" == "${VARIANT_FULL_ARM64}" ]]; then
+    artifact_suffix="arm64-full"
+  fi
+
   local zip_name dmg_name zip_path dmg_path sums_path
-  zip_name="${APP_NAME}-${BUILD_VERSION}-macos-${BUILD_ARCH}.zip"
-  dmg_name="${APP_NAME}-${BUILD_VERSION}-macos-${BUILD_ARCH}.dmg"
+  zip_name="${APP_NAME}-${BUILD_VERSION}-macos-${artifact_suffix}.zip"
+  dmg_name="${APP_NAME}-${BUILD_VERSION}-macos-${artifact_suffix}.dmg"
   zip_path="${OUTPUT_ROOT}/${zip_name}"
   dmg_path="${OUTPUT_ROOT}/${dmg_name}"
   sums_path="${OUTPUT_ROOT}/${SHA256_SUMS_NAME}"
@@ -397,7 +568,7 @@ package_release_artifacts() {
   echo "  - ${sums_path}"
 }
 
-# 执行端到端发布编译、签名、校验与可选安装包生成流程。
+# 执行端到端发布编译、Inside-Out 签名、校验与可选安装包生成流程。
 main() {
   parse_args "$@"
   verify_projects_initialized

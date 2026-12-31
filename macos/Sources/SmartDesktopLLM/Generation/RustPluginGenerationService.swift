@@ -1,41 +1,49 @@
-// 统一承载 Smart Prompt Bar 与对话 Agent 的 AI 自动编写、双审计、编译与落位 Rust 插件小组件服务。
+// 统一承载 Smart Prompt Bar 与对话 Agent 的契约先行 Rust 插件 AI 编写、三层守卫、编译修复与实景视觉门禁服务。
 import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 封装通过双层静态审计的草稿、沙箱元数据与规范清单。
-private struct AuditedPluginDraft {
+/// 封装通过跨端契约校验与双层静态安全审计的草稿、沙箱元数据与规范清单。
+struct AuditedPluginDraft: Sendable {
     let draft: RustPluginGenerationDraft
     let manifest: RustPluginManifest
     let capabilities: WidgetCapabilities
     let sandboxMetadata: SandboxMetadata
 }
 
-/// 封装单次 Rust 插件生成闭环共享的请求标识、预算截止时间与双通道进度回调。
-private struct PluginGenerationRunContext: Sendable {
+/// 封装单次 Rust 插件生成闭环共享的请求标识、起始时刻、预算截止时间与双通道进度回调。
+struct PluginGenerationRunContext: Sendable {
     let requestId: String?
+    let startedAtMs: Int64
     let localDeadlineMs: Int64
     let gatewayDeadlineMs: Int64?
     let onStatus: (@MainActor @Sendable (PlannerStatusPayload) -> Void)?
     let onProgress: (@Sendable (String) async -> Void)?
 }
 
-/// 统一执行工具链探测、AI 双端代码生成、双静态审计自修正、rustc 编译自修正与桌面落位的专职服务。
-public final class RustPluginGenerationService: Sendable {
-    private let store: any SnapshotStoring
-    private let gateway: LLMGateway
-    private let compiler: any RustPluginCompiling
-    private let host: any RustPluginHosting
-    private let rustAuditor: RustCodeAuditor
-    private let sandboxAuditor: SandboxCodeAuditor
-    private let redactor: PrivacyRedactor
-    private let autoApproveEnabled: @Sendable () async -> Bool
-    private let clock: any ClockProtocol
-    private let maxAuditRetries: Int
-    private let maxCompileRetries: Int
-    private let logger = AppLogger.logger(for: .llm)
+/// 封装跨端契约或静态安全审计失败原因的内部轻量错误载体。
+struct AuditFailure: Error {
+    let message: String
+}
 
-    /// 使用权威存储、大模型网关、可注入编译器与插件宿主、双审计器及自动批准策略初始化服务。
+/// 统一执行工具链探测、蓝图注入、契约先行生成、三层静态守卫、锁 HTML 仅修 Rust 编译修复与可选实景视觉门禁的服务。
+public final class RustPluginGenerationService: Sendable {
+    let store: any SnapshotStoring
+    let gateway: LLMGateway
+    let compiler: any RustPluginCompiling
+    let host: any RustPluginHosting
+    let rustAuditor: RustCodeAuditor
+    let sandboxAuditor: SandboxCodeAuditor
+    let crossContractVerifier: CrossContractVerifier
+    let redactor: PrivacyRedactor
+    let autoApproveEnabled: @Sendable () async -> Bool
+    let clock: any ClockProtocol
+    let maxAuditRetries: Int
+    let maxCompileRetries: Int
+    let visualRefiner: SingleWidgetVisualRefiner?
+    let logger = AppLogger.logger(for: .llm)
+
+    /// 使用权威存储、大模型网关、可注入编译器与宿主、三层守卫及可选实景视觉精修引擎初始化服务。
     public init(
         store: any SnapshotStoring,
         gateway: LLMGateway,
@@ -47,7 +55,9 @@ public final class RustPluginGenerationService: Sendable {
         autoApproveEnabled: @escaping @Sendable () async -> Bool = { false },
         clock: any ClockProtocol = SystemClock(),
         maxAuditRetries: Int = LLMConstants.rustPluginMaxAuditRetryCount,
-        maxCompileRetries: Int = LLMConstants.rustPluginMaxCompileRetryCount
+        maxCompileRetries: Int = LLMConstants.rustPluginMaxCompileRetryCount,
+        crossContractVerifier: CrossContractVerifier = CrossContractVerifier(),
+        visualRefiner: SingleWidgetVisualRefiner? = nil
     ) {
         self.store = store
         self.gateway = gateway
@@ -60,9 +70,11 @@ public final class RustPluginGenerationService: Sendable {
         self.clock = clock
         self.maxAuditRetries = max(0, maxAuditRetries)
         self.maxCompileRetries = max(0, maxCompileRetries)
+        self.crossContractVerifier = crossContractVerifier
+        self.visualRefiner = visualRefiner
     }
 
-    /// 执行完整 AI 编写、双层审计自修正、本机编译自修正、按配置注册与避锁桌面落位闭环。
+    /// 执行工具链探测、契约先行生成、静态三层守卫、增量编译修复、可选实景视觉门禁、注册与落位闭环。
     public func generateAndInstall(
         prompt: String,
         requestId: String? = nil,
@@ -80,21 +92,43 @@ public final class RustPluginGenerationService: Sendable {
         let deadlines = await resolveEffectiveDeadlines(externalDeadlineMs: deadlineMs)
         let runContext = PluginGenerationRunContext(
             requestId: requestId,
+            startedAtMs: clock.nowTimestampMs(),
             localDeadlineMs: deadlines.localMs,
             gatewayDeadlineMs: deadlines.gatewayMs,
             onStatus: onStatus,
             onProgress: onProgress
         )
-        await emitProgress(
-            state: .thinking,
-            message: LLMConstants.rustPluginStatusThinking,
+        await emitProgress(state: .thinking, message: LLMConstants.rustPluginStatusThinking, runContext: runContext)
+        let (audited, compileOutput) = try await generateAuditAndCompile(prompt: prompt, runContext: runContext)
+        let initialWidget = buildSandboxWidget(audited: audited, prompt: prompt, timestampMs: clock.nowTimestampMs())
+        let verifiedWidget = try await runVisualGateIfEnabled(
+            initialWidget: initialWidget,
+            audited: audited,
+            compileOutput: compileOutput,
+            prompt: prompt,
+            preferredGrid: preferredGrid,
             runContext: runContext
         )
-        let (audited, compileOutput) = try await generateAuditAndCompile(prompt: prompt, runContext: runContext)
+        return try await registerAndPersistResult(
+            widget: verifiedWidget,
+            compileOutput: compileOutput,
+            preferredGrid: preferredGrid,
+            toolchain: toolchain,
+            runContext: runContext
+        )
+    }
+
+    /// 在通过编译与视觉门禁后注册插件、写入桌面权威状态并推送就绪进度事件。
+    private func registerAndPersistResult(
+        widget: WidgetInstance,
+        compileOutput: RustPluginCompileOutput,
+        preferredGrid: GridRect?,
+        toolchain: RustToolchainStatus,
+        runContext: PluginGenerationRunContext
+    ) async throws -> RustPluginGenerationResult {
         let autoApprove = await autoApproveEnabled()
         let pluginSummary = try await host.registerCompiledPlugin(compileOutput, autoApprove: autoApprove)
         let allPlugins = await host.listPlugins()
-        let widget = buildSandboxWidget(audited: audited, prompt: prompt, timestampMs: clock.nowTimestampMs())
         let snapshot = try await persistPluginAndWidget(
             widget: widget,
             preferredGrid: preferredGrid,
@@ -104,12 +138,7 @@ public final class RustPluginGenerationService: Sendable {
         let readyMessage = autoApprove
             ? LLMConstants.rustPluginStatusAutoApprovedReady
             : LLMConstants.rustPluginStatusPendingReady
-        await emitProgress(
-            state: .ready,
-            targetWidgetId: widget.id,
-            message: readyMessage,
-            runContext: runContext
-        )
+        await emitProgress(state: .ready, targetWidgetId: widget.id, message: readyMessage, runContext: runContext)
         let finalWidget = snapshot.widgets.first { $0.id == widget.id } ?? widget
         return RustPluginGenerationResult(
             plugin: pluginSummary,
@@ -119,55 +148,8 @@ public final class RustPluginGenerationService: Sendable {
         )
     }
 
-    /// 执行「双静态审计自修正 + 编译 stderr 反馈自修正」闭环并在预算不足时提前收敛。
-    private func generateAuditAndCompile(
-        prompt: String,
-        runContext: PluginGenerationRunContext
-    ) async throws -> (AuditedPluginDraft, RustPluginCompileOutput) {
-        var feedback: String?
-        var lastCompileError = "Rust 插件编译失败"
-
-        for compileAttempt in 0 ... maxCompileRetries {
-            if compileAttempt > 0 {
-                try await prepareCompileRetry(
-                    attempt: compileAttempt,
-                    lastCompileError: lastCompileError,
-                    runContext: runContext
-                )
-            }
-            let audited = try await generateAndAuditDraft(
-                prompt: prompt,
-                initialFeedback: feedback,
-                runContext: runContext
-            )
-            guard await hasRemainingBudget(runContext: runContext) else {
-                throw SmartDesktopError.llmUnavailable(LLMConstants.rustPluginStatusBudgetExceeded)
-            }
-            await emitProgress(
-                state: .generating,
-                message: LLMConstants.rustPluginStatusCompiling,
-                runContext: runContext
-            )
-            let compileRequest = RustPluginCompileRequest(
-                manifest: audited.manifest,
-                rustSource: audited.draft.rustSource
-            )
-            do {
-                let output = try await compiler.compile(compileRequest)
-                return (audited, output)
-            } catch let error as SmartDesktopError where error.code == .pluginCompileFailed {
-                lastCompileError = error.userMessage
-                logger.warning("Rust plugin compile failed (attempt \(compileAttempt + 1)): \(lastCompileError, privacy: .public)")
-                if compileAttempt < maxCompileRetries {
-                    feedback = "Previous rustc compilation failed. Fix ALL compiler errors in rustSource while keeping the code std-only and safe:\n\(lastCompileError)"
-                }
-            }
-        }
-        throw SmartDesktopError.pluginCompileFailed(lastCompileError)
-    }
-
-    /// 最多执行两轮带违规反馈自修正的 Rust + 沙箱双层静态安全审计并在预算不足时提前收敛。
-    private func generateAndAuditDraft(
+    /// 最多执行两轮带精准反馈自修正的跨端契约、词法 Rust 与升级沙箱三层静态守卫。
+    func generateAndAuditDraft(
         prompt: String,
         initialFeedback: String?,
         runContext: PluginGenerationRunContext
@@ -197,7 +179,7 @@ public final class RustPluginGenerationService: Sendable {
                 lastAuditReason = failure.message
                 logger.warning("Rust plugin audit failed (attempt \(auditAttempt + 1)): \(failure.message, privacy: .public)")
                 if auditAttempt < maxAuditRetries {
-                    currentFeedback = "Previous output failed JSON validation or static security audit. Fix ALL issues below:\n\(failure.message)"
+                    currentFeedback = "Previous output failed contract validation or static security audit. Fix ALL issues below:\n\(failure.message)"
                 }
             }
         }
@@ -205,7 +187,7 @@ public final class RustPluginGenerationService: Sendable {
     }
 
     /// 在进入审计自修正重试前核查剩余预算并推送重试进度心跳。
-    private func prepareAuditRetry(
+    func prepareAuditRetry(
         attempt: Int,
         lastAuditReason: String,
         runContext: PluginGenerationRunContext
@@ -220,7 +202,7 @@ public final class RustPluginGenerationService: Sendable {
     }
 
     /// 在进入编译失败自修正重试前核查剩余预算并推送修复进度心跳。
-    private func prepareCompileRetry(
+    func prepareCompileRetry(
         attempt: Int,
         lastCompileError: String,
         runContext: PluginGenerationRunContext
@@ -246,7 +228,7 @@ public final class RustPluginGenerationService: Sendable {
     }
 
     /// 核查服务本地时钟与网关时钟是否均保留足够的继续执行预算秒数。
-    private func hasRemainingBudget(runContext: PluginGenerationRunContext) async -> Bool {
+    func hasRemainingBudget(runContext: PluginGenerationRunContext) async -> Bool {
         let remainingMs = runContext.localDeadlineMs - clock.nowTimestampMs()
         let remainingSeconds = TimeInterval(remainingMs) / CoreConstants.millisecondsPerSecond
         guard remainingSeconds >= LLMConstants.minProviderFallbackRemainingSeconds else {
@@ -255,7 +237,7 @@ public final class RustPluginGenerationService: Sendable {
         return await gateway.hasRemainingBudget(until: runContext.gatewayDeadlineMs)
     }
 
-    /// 在单一边界解码模型草稿并同步执行 RustCodeAuditor 与 SandboxCodeAuditor 双审计。
+    /// 在单一边界解码模型草稿并同步执行 CrossContractVerifier、RustCodeAuditor 与 SandboxCodeAuditor 三层守卫。
     private func verifyAndAuditDraft(rawOutput: String) -> Result<AuditedPluginDraft, AuditFailure> {
         let draft: RustPluginGenerationDraft
         do {
@@ -266,14 +248,22 @@ public final class RustPluginGenerationService: Sendable {
             return .failure(AuditFailure(message: error.localizedDescription))
         }
         let manifest = draft.makeManifest()
-        let rustAudit = rustAuditor.audit(source: draft.rustSource, permissions: manifest.permissions)
         let capabilities = buildWidgetCapabilities(from: draft, manifest: manifest)
+        let contractResult = crossContractVerifier.verify(
+            draft: draft,
+            manifest: manifest,
+            capabilities: capabilities
+        )
+        let rustAudit = rustAuditor.audit(source: draft.rustSource, permissions: manifest.permissions)
         let sandboxAudit = sandboxAuditor.audit(
             html: draft.html,
             capabilities: capabilities,
             auditedAtMs: clock.nowTimestampMs()
         )
         var feedbackParts: [String] = []
+        if !contractResult.passed {
+            feedbackParts.append("CrossContractVerifier violations:\n\(contractResult.feedbackSummary)")
+        }
         if !rustAudit.passed {
             feedbackParts.append("RustCodeAuditor violations:\n\(rustAudit.feedbackSummary)")
         }
@@ -291,10 +281,14 @@ public final class RustPluginGenerationService: Sendable {
         ))
     }
 
-    /// 构造发往 LLMGateway(.rustPluginCodeGen) 的脱敏结构化生成请求。
+    /// 构造注入单一命中 1-Shot 黄金蓝图的脱敏结构化生成请求。
     private func buildGenerationRequest(prompt: String, retryFeedback: String?) -> LLMRequest {
         let sanitizedPrompt = redactor.redactText(prompt)
-        var sections = ["User request for a custom Rust telemetry plugin + Liquid Glass widget:\n\(sanitizedPrompt)"]
+        let archetype = RustPluginArchetypes.select(for: sanitizedPrompt)
+        var sections = [
+            "User request for a custom Rust telemetry plugin + Liquid Glass widget:\n\(sanitizedPrompt)",
+            RustPluginArchetypes.formatPromptSection(for: archetype),
+        ]
         if let retryFeedback, !retryFeedback.isEmpty {
             sections.append(retryFeedback)
         }
@@ -345,7 +339,7 @@ public final class RustPluginGenerationService: Sendable {
         )
     }
 
-    /// 按序去重构建允许组合内置信号、安全动作与组件私有存储的复合能力声明。
+    /// 按序去重构建允许组合内置信号、插件主题、双向指令白名单、安全动作与组件私有存储的复合能力声明。
     private func buildWidgetCapabilities(
         from draft: RustPluginGenerationDraft,
         manifest: RustPluginManifest
@@ -354,9 +348,14 @@ public final class RustPluginGenerationService: Sendable {
         let uniqueSubs = (draft.subscriptions ?? []).filter { seenTopics.insert($0).inserted }
         var seenActions: Set<ActionType> = []
         let uniqueActions = (draft.actions ?? []).filter { seenActions.insert($0).inserted }
+        var seenCommands: Set<String> = []
+        let uniqueCommands = (manifest.commands ?? [])
+            .map(\.name)
+            .filter { seenCommands.insert($0).inserted }
         return WidgetCapabilities(
             subscriptions: uniqueSubs,
             pluginSubscriptions: manifest.topics,
+            pluginCommands: uniqueCommands,
             actions: uniqueActions,
             storage: draft.storage ?? false
         )
@@ -391,7 +390,7 @@ public final class RustPluginGenerationService: Sendable {
     }
 
     /// 统一向规划器状态回调与助手文本进度回调同步发送当前阶段进度心跳。
-    private func emitProgress(
+    func emitProgress(
         state: PlannerState,
         targetWidgetId: String? = nil,
         message: String,
@@ -428,9 +427,4 @@ public final class RustPluginGenerationService: Sendable {
         _ = store.updatePlannerStatus(payload)
         onStatus(payload)
     }
-}
-
-/// 封装双层静态审计失败原因的内部轻量错误载体。
-private struct AuditFailure: Error {
-    let message: String
 }

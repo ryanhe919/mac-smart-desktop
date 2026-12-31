@@ -53,6 +53,7 @@ EXPECTED_ASSISTANT_TOOL_REF: str = "./events.schema.json#/$defs/AssistantToolNam
 EXPECTED_STATE_SNAPSHOT_REF: str = "./events.schema.json#/$defs/StateSnapshot"  # 方法契约跨文件引用桌面权威状态快照的相对指针
 EXPECTED_PLUGIN_ID_REF: str = "../widget-schema/capabilities.schema.json#/$defs/PluginId"  # 跨文件引用插件标识定义的相对指针
 EXPECTED_PLUGIN_TOPIC_REF: str = "../widget-schema/capabilities.schema.json#/$defs/PluginSignalTopic"  # 跨文件引用插件信号主题定义的相对指针
+EXPECTED_PLUGIN_COMMAND_REF: str = "../widget-schema/capabilities.schema.json#/$defs/PluginCommandName"  # 跨文件引用插件双向指令名定义的相对指针
 EXPECTED_PLUGIN_PERMISSIONS_REF: str = "../widget-schema/capabilities.schema.json#/$defs/PluginPermissions"  # 跨文件引用插件权限清单定义的相对指针
 EXPECTED_PLUGIN_SUMMARY_REF: str = "./events.schema.json#/$defs/RustPluginSummary"  # 方法契约跨文件引用插件摘要定义的相对指针
 EXPECTED_RUST_TOOLCHAIN_REF: str = "./events.schema.json#/$defs/RustToolchainStatus"  # 方法契约跨文件引用工具链状态定义的相对指针
@@ -70,6 +71,8 @@ EXPECTED_RPC_METHODS: frozenset[str] = frozenset({
     "widget.updatePlacement",
     "widget.setLocked",
     "widget.updateState",
+    "widget.updateAppearance",
+    "widget.pickBackdropAsset",
     "widget.archive",
     "widget.restore",
     "widget.delete",
@@ -83,7 +86,11 @@ EXPECTED_RPC_METHODS: frozenset[str] = frozenset({
     "plugin.setEnabled",
     "plugin.remove",
     "plugin.scanLocal",
-})  # Web 到 Native 契约必须闭合的全部 20 个 RPC 方法名称集合
+    "plugin.invokeCommand",
+    "plugin.updateConfig",
+    "plugin.getLogs",
+    "plugin.rollback",
+})  # Web 到 Native 契约必须闭合的全部 26 个 RPC 方法名称集合
 
 EXPECTED_EVENT_TOPICS: frozenset[str] = frozenset({
     "state.snapshot",
@@ -118,7 +125,8 @@ EXPECTED_ASSISTANT_TOOLS: frozenset[str] = frozenset({
     "generate_and_apply_wallpaper",
     "design_rust_plugin_widget",
     "save_user_preference",
-})  # 对话式桌面 Agent 必须闭合的全部 15 个正交原子工具枚举集合
+    "style_widget",
+})  # 对话式桌面 Agent 必须闭合的全部 16 个正交原子工具枚举集合
 
 EXPECTED_BRIDGE_ERROR_CODES: frozenset[str] = frozenset({
     "INVALID_PARAMS",
@@ -135,8 +143,12 @@ EXPECTED_BRIDGE_ERROR_CODES: frozenset[str] = frozenset({
     "PLUGIN_COMPILE_FAILED",
     "PLUGIN_AUDIT_FAILED",
     "PLUGIN_NOT_FOUND",
+    "PLUGIN_NOT_RUNNING",
+    "PLUGIN_COMMAND_TIMEOUT",
+    "PLUGIN_COMMAND_FAILED",
+    "PLUGIN_ROLLBACK_FAILED",
     "INTERNAL_ERROR",
-})  # 跨端桥接协议必须闭合的全部 15 个机器可读错误码集合
+})  # 跨端桥接协议必须闭合的全部 19 个机器可读错误码集合
 
 TEMPLATE_ACTION_SPEC_DEFS: tuple[str, ...] = (
     "ProjectPodsSpec",
@@ -293,9 +305,42 @@ DEF_PLUGIN_SET_ENABLED_RESULT: str = "PluginSetEnabledResult"  # plugin.setEnabl
 DEF_PLUGIN_REMOVE_PARAMS: str = "PluginRemoveParams"  # plugin.remove 请求参数定义名称
 DEF_PLUGIN_REMOVE_RESULT: str = "PluginRemoveResult"  # plugin.remove 响应结果定义名称
 DEF_PLUGIN_SCAN_LOCAL_RESULT: str = "PluginScanLocalResult"  # plugin.scanLocal 响应结果定义名称
+DEF_PLUGIN_COMMAND_NAME: str = "PluginCommandName"  # Rust 插件双向指令名定义名称
+DEF_PLUGIN_INVOKE_COMMAND_PARAMS: str = "PluginInvokeCommandParams"  # plugin.invokeCommand 请求参数定义名称
+DEF_PLUGIN_INVOKE_COMMAND_RESULT: str = "PluginInvokeCommandResult"  # plugin.invokeCommand 响应结果定义名称
+DEF_PLUGIN_UPDATE_CONFIG_PARAMS: str = "PluginUpdateConfigParams"  # plugin.updateConfig 请求参数定义名称
+DEF_PLUGIN_UPDATE_CONFIG_RESULT: str = "PluginUpdateConfigResult"  # plugin.updateConfig 响应结果定义名称
+DEF_PLUGIN_GET_LOGS_PARAMS: str = "PluginGetLogsParams"  # plugin.getLogs 请求参数定义名称
+DEF_PLUGIN_GET_LOGS_RESULT: str = "PluginGetLogsResult"  # plugin.getLogs 响应结果定义名称
+DEF_PLUGIN_ROLLBACK_PARAMS: str = "PluginRollbackParams"  # plugin.rollback 请求参数定义名称
+DEF_PLUGIN_ROLLBACK_RESULT: str = "PluginRollbackResult"  # plugin.rollback 响应结果定义名称
+DEF_PLUGIN_EXECUTION_ENGINE: str = "PluginExecutionEngine"  # 插件双模执行引擎枚举定义名称
+LOCAL_PLUGIN_EXECUTION_ENGINE_REF: str = "#/$defs/PluginExecutionEngine"  # RustPluginSummary.executionEngine 引用执行引擎枚举的本地指针
+PLUGIN_EXECUTION_ENGINES: tuple[str, ...] = ("native", "wasm")  # ADR-0010 Phase 2 声明的合法插件执行引擎枚举值
+NEGATIVE_PLUGIN_EXECUTION_ENGINE: str = "docker"  # 未声明的非法插件执行引擎枚举负例
+NEGATIVE_WASM_TARGET_STRING: str = "true"  # 非布尔类型的非法 wasmTargetAvailable 负例
 
 PLUGIN_SAMPLE_ID: str = "gpu-thermal"  # Rust 插件契约正例使用的合法插件标识
 PLUGIN_SAMPLE_TOPIC: str = "plugin.gpu-thermal.metrics"  # Rust 插件契约正例使用的合法信号主题
+PLUGIN_SAMPLE_COMMAND: str = "refresh_now"  # Stage 4 双向插件指令正例名称
+PLUGIN_SAMPLE_COMMAND_SECOND: str = "set_threshold"  # Stage 4 第二条双向插件指令正例名称
+PLUGIN_SAMPLE_SNAPSHOT_ID: str = "1798516905000-abcdef01"  # Stage 4 回滚快照标识正例
+PLUGIN_SAMPLE_TIMEOUT_MS: int = 5_000  # Stage 4 双向指令超时毫秒正例
+PLUGIN_SAMPLE_LOGS_LIMIT: int = 50  # Stage 4 日志拉取行数上限正例
+PLUGIN_SAMPLE_DURATION_MS: int = 18  # Stage 4 双向指令响应耗时毫秒正例
+PLUGIN_STAGE4_ERROR_CODES: tuple[str, ...] = (
+    "PLUGIN_NOT_RUNNING",
+    "PLUGIN_COMMAND_TIMEOUT",
+    "PLUGIN_COMMAND_FAILED",
+    "PLUGIN_ROLLBACK_FAILED",
+)  # Stage 4 增量引入的 4 个双向插件运行与回滚错误码
+NEGATIVE_PLUGIN_COMMAND_UPPERCASE: str = "RefreshNow"  # 含大写字母应被 PluginCommandName 拒绝的负例
+NEGATIVE_PLUGIN_COMMAND_TOO_LONG: str = "a" + "b" * 32  # 超过 32 字符上限应被 PluginCommandName 拒绝的负例
+NEGATIVE_PLUGIN_TIMEOUT_TOO_SMALL: int = 499  # 低于 500ms 下限的非法指令超时负例
+NEGATIVE_PLUGIN_TIMEOUT_TOO_LARGE: int = 30_001  # 高于 30000ms 上限的非法指令超时负例
+NEGATIVE_PLUGIN_LOGS_LIMIT_OVER_MAX: int = 201  # 超过 200 行上限的非法日志拉取条数负例
+NEGATIVE_PLUGIN_PROTOCOL_VERSION: int = 3  # 未声明的非法协议版本号负例
+NEGATIVE_PLUGIN_SNAPSHOT_COUNT_OVER_MAX: int = 11  # 超过 10 份上限的非法快照数量负例
 PLUGIN_SAMPLE_SHA256: str = "a" * 64  # Rust 插件契约正例使用的 64 位小写 SHA-256 哈希
 PLUGIN_SAMPLE_TS_MS: int = 1_798_516_905_000  # Rust 插件契约正负例使用的固定毫秒时间戳
 PLUGIN_SAMPLE_INTERVAL_MS: int = 2_000  # Rust 插件契约正例使用的合法采样间隔毫秒数
@@ -311,6 +356,46 @@ NEGATIVE_PLUGIN_ID_TRAVERSAL: str = "../escape"  # 含路径穿越应被 PluginI
 NEGATIVE_PLUGIN_TOPIC_BAD_PREFIX: str = "system.gpu-thermal.metrics"  # 非 plugin 前缀应被 PluginSignalTopic 拒绝的负例
 NEGATIVE_PLUGIN_TOPIC_UPPERCASE: str = "plugin.gpu-thermal.Metrics"  # 含大写字母应被 PluginSignalTopic 拒绝的负例
 NEGATIVE_BRIDGE_ERROR_CODE: str = "PLUGIN_RUN_SHELL"  # 未声明错误码应被 BridgeErrorCode 拒绝的负例
+RUST_TOOLCHAIN_VALID_SOURCES: tuple[str, ...] = (
+    "bundled",
+    "managed",
+    "custom",
+    "system",
+    "none",
+)  # ADR-0010 定义的本机 Rust 工具链全部 5 个合法来源层级
+RUST_TOOLCHAIN_SAMPLE_DIAGNOSTIC: str = "检测到系统 rustc，但缺少 Xcode 命令行链接器（clang/SDK）。"  # 工具链不可用时合法诊断提示样例
+NEGATIVE_TOOLCHAIN_SOURCE: str = "local"  # 非法工具链来源层级枚举负例
+NEGATIVE_TOOLCHAIN_DIAGNOSTIC_OVERLONG: str = "d" * 501  # 超过 500 字符上限的工具链诊断文本负例
+
+DEF_WIDGET_APPEARANCE: str = "WidgetAppearance"  # 单卡组件外观契约定义名称
+DEF_WIDGET_STYLE_PRESET: str = "WidgetStylePreset"  # 七套组件视觉预设枚举定义名称
+DEF_WIDGET_UPDATE_APPEARANCE_RESULT: str = "WidgetUpdateAppearanceResult"  # 更新组件外观响应定义名称
+DEF_WIDGET_PICK_BACKDROP_RESULT: str = "WidgetPickBackdropAssetResult"  # 背景图资产采选响应定义名称
+EXPECTED_WIDGET_STYLE_PRESETS: tuple[str, ...] = (
+    "liquid_glass",
+    "frosted_photo",
+    "aurora_mesh",
+    "tinted_frost",
+    "editorial_mono",
+    "warm_paper",
+    "neon_telemetry",
+)  # ADR-0011 声明的 7 套合法小组件视觉风格预设枚举
+APPEARANCE_SAMPLE_ASSET_REF: str = "a1b2c3d4e5f60708_b22.webp"  # 合法预模糊背景图受控资产文件名样例
+APPEARANCE_SAMPLE_DOMINANT_HEX: str = "#1C2E4A"  # 合法 6 位主色十六进制色值样例
+APPEARANCE_SAMPLE_ACCENT_HEX: str = "#0A84FF"  # 合法 6 位强调色覆盖十六进制色值样例
+APPEARANCE_SAMPLE_BLUR_PX: float = 22.0  # 合法默认背景高斯模糊半径像素
+APPEARANCE_SAMPLE_OPACITY: float = 0.68  # 合法默认背景图片不透明度
+APPEARANCE_SAMPLE_SCRIM_FLOOR: float = 0.25  # 合法护盾最小不透明度下限样例
+APPEARANCE_SAMPLE_VIGNETTE: float = 0.65  # 合法默认背景方向渐晕强度
+APPEARANCE_SAMPLE_AVG_LUMINANCE: float = 0.24  # 合法平均相对亮度光学元数据样例
+APPEARANCE_SAMPLE_P90_LUMINANCE: float = 0.42  # 合法九十分位高光相对亮度光学元数据样例
+APPEARANCE_SAMPLE_MESH_COLORS: list[str] = ["#1D4ED8", "#7C3AED", "#06B6D4"]  # 合法三色极光网格色团样例
+APPEARANCE_SAMPLE_PROMPT: str = "Calm indigo northern lights bokeh"  # 合法 AI 氛围背景图提示词样例
+NEGATIVE_SCRIM_OPACITY_FLOOR_TOO_LOW: float = 0.19  # 低于 0.20 硬下限的非法护盾不透明度负例
+NEGATIVE_BLUR_RADIUS_OVER_MAX: float = 41.0  # 超过 40px 上限的非法模糊半径负例
+NEGATIVE_OPACITY_TOO_LOW: float = 0.24  # 低于 0.25 下限的非法背景图不透明度负例
+NEGATIVE_MESH_TOO_FEW_COLORS: list[str] = ["#1D4ED8"]  # 少于 2 色的非法极光网格色团负例
+NEGATIVE_MESH_TOO_MANY_COLORS: list[str] = ["#1D4ED8", "#7C3AED", "#06B6D4", "#F59E0B"]  # 超过 3 色的非法极光网格色团负例
 
 EXIT_OK: int = 0  # 契约校验全部通过时的退出码
 EXIT_FAILURE: int = 1  # 契约校验发现缺陷时的退出码
