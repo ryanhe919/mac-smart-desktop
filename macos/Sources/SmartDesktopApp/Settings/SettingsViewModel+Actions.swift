@@ -8,14 +8,20 @@ public extension SettingsViewModel {
     /// 执行零弹窗的被动静默权限检测并刷新全页权限快照与徽章计数。
     func refreshPermissions() {
         isRefreshingPermissions = true
-        permissions = permissionService.refreshSnapshot(probedFolderStates: probedFolderStates)
+        let snapshot = permissionService.refreshSnapshot(probedFolderStates: probedFolderStates)
+        permissions = snapshot
         isRefreshingPermissions = false
+        scheduleSilentBackgroundAutomationProbes(for: snapshot)
     }
 
     /// 仅在用户显式点击时执行单项权限的主动单步授权请求并在结束后静默刷新状态。
     func requestPermission(_ id: SystemPermissionID) {
         guard requestingPermissionId == nil else {
             return
+        }
+        if id.supportsSilentBackgroundWakeup {
+            backgroundPermissionProbeTask?.cancel()
+            backgroundPermissionProbeTask = nil
         }
         let currentState = permissions.state(for: id)
         requestingPermissionId = id
@@ -363,6 +369,46 @@ public extension SettingsViewModel {
             }
             self?.isDiagnosticsCopied = false
         }
+    }
+
+    /// 为未运行的无界面系统服务安排静默后台唤醒探测并在完成后合并刷新权限快照。
+    private func scheduleSilentBackgroundAutomationProbes(for snapshot: SystemPermissionSnapshot) {
+        let pendingIds = SystemPermissionID.allCases.filter {
+            $0.supportsSilentBackgroundWakeup && snapshot.state(for: $0) == .targetNotRunning
+        }
+        backgroundPermissionProbeTask?.cancel()
+        backgroundPermissionProbeTask = nil
+        guard !pendingIds.isEmpty else {
+            return
+        }
+        let service = permissionService
+        backgroundPermissionProbeTask = Task { @MainActor [weak self] in
+            for id in pendingIds {
+                let resolved = await service.probeBackgroundAutomationPassively(for: id)
+                guard !Task.isCancelled, let self else {
+                    return
+                }
+                if let resolved {
+                    self.applyBackgroundPermissionProbeResult(resolved, for: id)
+                }
+            }
+            if !Task.isCancelled {
+                self?.backgroundPermissionProbeTask = nil
+            }
+        }
+    }
+
+    /// 将单个无界面系统服务的后台静默探测结果合并写入当前最新权限快照。
+    private func applyBackgroundPermissionProbeResult(
+        _ state: SystemPermissionState,
+        for id: SystemPermissionID
+    ) {
+        var mergedStates = permissions.states
+        mergedStates[id] = state
+        permissions = SystemPermissionSnapshot(
+            states: mergedStates,
+            refreshedAtMs: SystemClock().nowTimestampMs()
+        )
     }
 
     /// 应用最新偏好配置到观察状态并通知外部持久化与网关热更新回调。
