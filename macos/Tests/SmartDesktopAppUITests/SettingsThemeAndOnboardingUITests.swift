@@ -161,6 +161,57 @@ struct SettingsThemeAndOnboardingUITests {
         }
     }
 
+    /// 验证原生设置窗口统一工具栏样式与交通灯按钮严格落在浮空侧边栏内且位于品牌头部上方。
+    @Test
+    func settingsWindowPlacesUnifiedToolbarTrafficLightsInsideFloatingSidebarAboveBrandHeader() throws {
+        _ = NSApplication.shared
+        NSWindow.removeFrame(usingName: AppConstants.settingsWindowAutosaveName)
+        let mock = MockSystemPermissionService(baseStates: MockSystemPermissionService.allGrantedStates())
+        let controller = SettingsWindowController(
+            theme: .defaultDark,
+            windowMode: .desktop,
+            preferences: UserPreferences(workspaceRoots: [AppUITestConstants.settingsWorkspaceOne]),
+            hasGeminiAPIKey: true,
+            permissionService: mock
+        )
+        let existingWindows = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
+        controller.showWindow(tab: .general)
+        let window = try #require(
+            NSApplication.shared.windows.first {
+                !existingWindows.contains(ObjectIdentifier($0))
+                    && $0.title == AppConstants.settingsWindowTitle
+            }
+        )
+        defer {
+            controller.teardown()
+            window.orderOut(nil)
+            window.close()
+        }
+
+        window.layoutIfNeeded()
+        #expect(window.toolbar != nil)
+        #expect(window.toolbar?.showsBaselineSeparator == false)
+        #expect(window.toolbarStyle == .unified)
+        #expect(window.titleVisibility == .hidden)
+        #expect(window.titlebarAppearsTransparent == true)
+
+        let closeButton = try #require(window.standardWindowButton(.closeButton))
+        let zoomButton = try #require(window.standardWindowButton(.zoomButton))
+        let closeRectInWindow = closeButton.convert(closeButton.bounds, to: nil)
+        let zoomRectInWindow = zoomButton.convert(zoomButton.bounds, to: nil)
+        let topGapFromWindowTop = window.frame.height - closeRectInWindow.maxY
+        let leftGapFromWindowLeft = closeRectInWindow.minX
+        let zoomTopGapFromWindowTop = window.frame.height - zoomRectInWindow.maxY
+        let brandHeaderTopOffset = SettingsMetrics.sidebarOuterInset + SettingsMetrics.sidebar.topInset
+
+        #expect(leftGapFromWindowLeft > SettingsMetrics.sidebarOuterInset)
+        #expect(topGapFromWindowTop > SettingsMetrics.sidebarOuterInset)
+        #expect(zoomTopGapFromWindowTop > SettingsMetrics.sidebarOuterInset)
+        #expect(zoomRectInWindow.maxX < SettingsMetrics.sidebarOuterInset + SettingsMetrics.sidebar.width)
+        #expect(topGapFromWindowTop + closeRectInWindow.height < brandHeaderTopOffset)
+        #expect(zoomTopGapFromWindowTop + zoomRectInWindow.height < brandHeaderTopOffset)
+    }
+
     /// 核验浅深色侧边栏回退选中胶囊叠于侧边栏基底后与激活文字色的对比度均满足 AA 门禁。
     private func assertSidebarSelectionContrast() {
         let lightBlended = compositeRGB(

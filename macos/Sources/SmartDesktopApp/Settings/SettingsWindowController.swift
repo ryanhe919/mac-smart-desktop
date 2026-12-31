@@ -297,15 +297,25 @@ public final class SettingsWindowController {
         newWindow.title = AppConstants.settingsWindowTitle
         newWindow.titleVisibility = .hidden
         newWindow.titlebarAppearsTransparent = true
+        let toolbar = NSToolbar(identifier: NSToolbar.Identifier(AppConstants.settingsWindowToolbarIdentifier))
+        toolbar.showsBaselineSeparator = false
+        newWindow.toolbar = toolbar
+        newWindow.toolbarStyle = .unified
         newWindow.isMovableByWindowBackground = true
         newWindow.backgroundColor = NSColor(SettingsTheme.panel)
         newWindow.isReleasedWhenClosed = false
-        newWindow.minSize = NSSize(
+        newWindow.contentMinSize = NSSize(
             width: SettingsMetrics.windowMinSize.width,
             height: SettingsMetrics.windowMinSize.height
         )
         newWindow.setFrameAutosaveName(AppConstants.settingsWindowAutosaveName)
-        newWindow.contentView = NSHostingView(rootView: SettingsRootView(viewModel: viewModel))
+        let containerView = NSView(frame: rect)
+        let hostingView = NSHostingView(rootView: SettingsRootView(viewModel: viewModel))
+        hostingView.sizingOptions = []
+        hostingView.frame = containerView.bounds
+        hostingView.autoresizingMask = [.width, .height]
+        containerView.addSubview(hostingView)
+        newWindow.contentView = containerView
         window = newWindow
         installReactivationObservers(for: newWindow)
         return newWindow

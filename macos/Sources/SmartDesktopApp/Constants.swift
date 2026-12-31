@@ -108,6 +108,7 @@ public enum AppConstants {
     public static let settingsWindowWidth: CGFloat = 780 // 原生设置窗口默认宽度
     public static let settingsWindowHeight: CGFloat = 600 // 原生设置窗口默认高度
     public static let settingsWindowAutosaveName: String = "SmartDesktopSettingsWindowFrame" // 设置窗口尺寸记忆键名
+    public static let settingsWindowToolbarIdentifier: String = "com.smartdesktop.settings.toolbar" // 设置窗口统一透明工具栏标识符以使交通灯内嵌浮空侧边栏
     public static let settingsContentPadding: CGFloat = 20 // 向导与通用外层容器内边距
     public static let settingsSectionSpacing: CGFloat = 14 // 向导区块间纵向间距
     public static let settingsRowSpacing: CGFloat = 8 // 卡片内部紧凑行间距
@@ -220,7 +221,7 @@ public enum AppConstants {
 /// 定义原生 OhMyMac × Apple Liquid Glass 双栏窗口、分组卡片、键帽与胶囊尺寸及动效常量。
 public enum SettingsMetrics {
     public static let windowMinSize = (width: 700.0, height: 520.0) // 设置窗口最小缩放宽高
-    public static let sidebar = (width: 212.0, topInset: 30.0, headerH: 10.0, headerBot: 12.0) // 侧边栏尺寸与避让留白
+    public static let sidebar = (width: 212.0, topInset: 38.0, headerH: 10.0, headerBot: 12.0) // 侧边栏尺寸与避让留白
     public static let sidebarRow = (height: 34.0, radius: 9999.0, hPad: 9.0, listPad: 8.0, gap: 3.0) // 导航行几何尺寸
     public static let sidebarBadge = (minW: 18.0, height: 18.0, hPad: 6.0, dot: 7.0, brand: 24.0) // 徽章与状态点尺寸
     public static let detail = (headerH: 66.0, hPad: 24.0, topPad: 8.0, botPad: 20.0, maxW: 700.0) // 右侧标题与滚动留白
