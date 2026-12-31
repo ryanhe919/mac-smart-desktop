@@ -153,7 +153,8 @@ struct SingleWidgetVisualRefiner: Sendable {
         guard let verifiedDraft = await generateRefinedDraft(
             context: refinedContext,
             round: nextRound,
-            hardDeadlineMs: hardDeadlineMs
+            hardDeadlineMs: hardDeadlineMs,
+            onProgress: input.onProgress
         ) else {
             return nil
         }
@@ -218,11 +219,12 @@ struct SingleWidgetVisualRefiner: Sendable {
         )
     }
 
-    /// 调用网关在剩余硬预算内生成并审计精修草稿，失败时记录脱敏警告并返回空值。
+    /// 调用网关在剩余硬预算内生成并审计精修草稿，透传重试进度并在失败时记录脱敏警告。
     private func generateRefinedDraft(
         context: WidgetPromptContext,
         round: Int,
-        hardDeadlineMs: Int64
+        hardDeadlineMs: Int64,
+        onProgress: (@Sendable (String) async -> Void)?
     ) async -> VerifiedWidgetDraft? {
         let gatewayDeadlineMs = await gateway.resolvedDeadlineMs(from: hardDeadlineMs, localClock: clock)
         do {
@@ -231,7 +233,8 @@ struct SingleWidgetVisualRefiner: Sendable {
                 promptBuilder: promptBuilder,
                 auditor: auditor,
                 auditedAtProvider: { [clock] in clock.nowTimestampMs() },
-                deadlineMs: gatewayDeadlineMs
+                deadlineMs: gatewayDeadlineMs,
+                onProgress: onProgress
             )
         } catch {
             let reason = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription

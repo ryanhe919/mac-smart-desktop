@@ -298,7 +298,7 @@ struct BriefFreshnessAndAgentReflowTests {
     private func makeLocalGateway(provider: FreshnessBriefMockProvider) -> LLMGateway {
         let offline = TaskScriptedProvider(id: LLMTestConstants.unusedProviderId, queues: [:])
         return LLMGateway(
-            preferences: AIProviderPreferences(routeMode: .localOnly),
+            preferences: AIProviderPreferences(selectedProvider: .local),
             antigravityProvider: offline,
             codexProvider: offline,
             localProvider: provider,

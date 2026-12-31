@@ -1,14 +1,14 @@
-// 验证生图网关坏图与意外异常故障切换、Codex 多候选跳坏图及 Gemini 宽高比、模型名与 Base64 校验。
+// 验证生图网关固定单通道报错与诊断记录、Codex 多候选跳坏图及 Gemini 宽高比、模型名与 Base64 校验。
 import Foundation
 import SmartDesktopCore
 import SmartDesktopLLM
 import Testing
 
-/// 覆盖网关异常故障切换诊断、Codex 损坏候选跳过及 Gemini 请求与响应边界校验的测试套件。
+/// 覆盖网关固定单通道异常诊断、Codex 损坏候选跳过及 Gemini 请求与响应边界校验的测试套件。
 struct WallpaperImageGenFailoverAndGeminiTests {
-    /// 验证 LLMGateway.generateImage 在首通道抛 llmInvalidOutput 或意外异常时记录诊断并自动切换下一通道成功。
+    /// 验证 LLMGateway.generateImage 在选中通道抛 llmInvalidOutput 或意外异常时直抛且不降级并记录诊断。
     @Test
-    func gatewayFailsOverOnInvalidOutputAndUnexpectedErrorsWithDiagnostics() async throws {
+    func gatewayReportsErrorsWithoutFallbackAcrossFixedImageProviders() async throws {
         let invalidAgy = ScriptedImageAndLLMProvider(
             id: LLMConstants.providerIdAntigravity,
             imageQueue: [.failure(.llmInvalidOutput(LLMTestConstants.wallpaperInvalidOutputErrorMessage))]
@@ -24,13 +24,26 @@ struct WallpaperImageGenFailoverAndGeminiTests {
         )
         let recorder = DiagnosticsRecorder()
         let gateway = makeWallpaperGateway(
-            routeMode: .hybrid, agy: invalidAgy, codex: unexpectedCodex, gemini: geminiOK, recorder: recorder
+            selectedProvider: .antigravity, agy: invalidAgy, codex: unexpectedCodex, gemini: geminiOK, recorder: recorder
         )
 
+        await assertThrowsWallpaperError(.llmInvalidOutput) {
+            _ = try await gateway.generateImage(makeSampleWallpaperImageRequest())
+        }
+        #expect(geminiOK.imageRequests().isEmpty)
+
+        await gateway.updatePreferences(AIProviderPreferences(selectedProvider: .codex))
+        await assertThrowsWallpaperError(.llmUnavailable) {
+            _ = try await gateway.generateImage(makeSampleWallpaperImageRequest())
+        }
+        #expect(geminiOK.imageRequests().isEmpty)
+
+        await gateway.updatePreferences(AIProviderPreferences(selectedProvider: .gemini))
         let response = try await gateway.generateImage(makeSampleWallpaperImageRequest())
         #expect(response.providerId == LLMConstants.providerIdGemini)
         let routes = recorder.snapshot().llmRoutes
         #expect(routes.count == 3)
+        #expect(routes.allSatisfy { !$0.usedFallback })
         #expect(routes.contains {
             $0.providerId == LLMConstants.providerIdAntigravity && !$0.succeeded
                 && $0.errorCode == BridgeErrorCode.llmInvalidOutput.rawValue
@@ -40,7 +53,7 @@ struct WallpaperImageGenFailoverAndGeminiTests {
                 && $0.errorCode == BridgeErrorCode.llmUnavailable.rawValue
         })
         #expect(routes.contains {
-            $0.providerId == LLMConstants.providerIdGemini && $0.succeeded && $0.usedFallback
+            $0.providerId == LLMConstants.providerIdGemini && $0.succeeded && !$0.usedFallback
         })
     }
 

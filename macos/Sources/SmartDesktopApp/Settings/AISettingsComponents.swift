@@ -1,11 +1,11 @@
-// 提供 AI 设置页与首次启动向导复用的路由模式卡、CLI 状态行、模型胶囊栏与健康状态行。
+// 提供 AI 设置页与首次启动向导复用的固定通道卡、CLI 状态行、模型胶囊栏与健康状态行。
 import SmartDesktopCore
 import SmartDesktopLLM
 import SwiftUI
 
-/// 渲染 2x2 智能路由模式网格中的单枚交互式模式选择卡片。
-struct AIRouteModeCard: View {
-    let mode: LLMRouteMode
+/// 渲染 2x2 固定 AI 通道单选网格中的单枚交互式通道选择卡片。
+struct AIProviderChoiceCard: View {
+    let choice: AIProviderChoice
     let title: String
     let description: String
     let symbol: String
@@ -17,7 +17,7 @@ struct AIRouteModeCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
-    /// 排布 22pt 方标、模式名、右上角选中对勾徽标与两行策略说明。
+    /// 排布 22pt 方标、通道名称、右上角选中对勾徽标与两行通道说明。
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: SettingsMetrics.section.cardRadius, style: .continuous)
         Button(action: action) {
@@ -48,7 +48,7 @@ struct AIRouteModeCard: View {
         .accessibilityLabel("\(title)，\(isSelected ? "已选中" : "未选中")，\(description)")
     }
 
-    /// 渲染路由卡片顶部 22pt 彩色方标、模式名称与选中对勾徽标行。
+    /// 渲染通道卡片顶部 22pt 彩色方标、通道名称与选中对勾徽标行。
     private var cardHeader: some View {
         HStack(spacing: 8) {
             SettingsIconBadge(symbol: symbol, gradient: gradient, size: .sidebar)
@@ -65,7 +65,7 @@ struct AIRouteModeCard: View {
         }
     }
 
-    /// 计算选中态、降透态与常态下路由卡片的填充底色。
+    /// 计算选中态、降透态与常态下通道卡片的填充底色。
     private var backgroundFill: Color {
         if isSelected {
             let opacity = reducedTransparency ? 0.20 : (colorScheme == .dark ? 0.14 : 0.08)

@@ -123,7 +123,7 @@ func makeAgentGateway(
     let provider = TaskScriptedProvider(id: LLMConstants.providerIdAntigravity, queues: queues)
     let unused = TaskScriptedProvider(id: LLMTestConstants.unusedProviderId, queues: [:])
     let gateway = LLMGateway(
-        preferences: AIProviderPreferences(routeMode: .cliOnly, primaryCLI: .antigravity),
+        preferences: AIProviderPreferences(selectedProvider: .antigravity),
         antigravityProvider: provider,
         codexProvider: unused,
         localProvider: unused,

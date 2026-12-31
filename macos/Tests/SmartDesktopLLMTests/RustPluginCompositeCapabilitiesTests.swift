@@ -225,7 +225,7 @@ struct RustPluginCompositeCapabilitiesTests {
         )
         let unused = TaskScriptedProvider(id: LLMTestConstants.unusedProviderId, queues: [:])
         let gateway = LLMGateway(
-            preferences: AIProviderPreferences(routeMode: .cliOnly, primaryCLI: .antigravity),
+            preferences: AIProviderPreferences(selectedProvider: .antigravity),
             antigravityProvider: provider,
             codexProvider: unused,
             localProvider: unused,

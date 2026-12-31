@@ -44,9 +44,13 @@ extension AgentToolExecutor {
             aspectRatio: aspectRatio,
             theme: currentSnapshot.theme
         )
+        let gatewayDeadlineMs = await gateway.resolvedDeadlineMs(
+            from: context.turnDeadlineMs,
+            localClock: clock
+        )
         let generated: LLMImageGenerationResponse
         do {
-            generated = try await gateway.generateImage(request)
+            generated = try await gateway.generateImage(request, deadlineMs: gatewayDeadlineMs)
         } catch {
             let reason = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
             return makeFailedOutput(

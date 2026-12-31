@@ -250,7 +250,7 @@ func makeTwoRoundAsyncBeautifyFixture() throws -> TwoRoundAsyncBeautifyFixture {
         entered: r1Entered, release: r1Release, exited: r1Exited, round2Image: round2Image
     )
     let unused = ScriptedImageAndLLMProvider(id: LLMTestConstants.unusedProviderId)
-    let gateway = makeWallpaperGateway(routeMode: .cliOnly, agy: provider, codex: unused, gemini: unused)
+    let gateway = makeWallpaperGateway(selectedProvider: .antigravity, agy: provider, codex: unused, gemini: unused)
     let wallpaperManager = MockWallpaperManager()
     let service = AILayoutDesignService(
         store: store, gateway: gateway,

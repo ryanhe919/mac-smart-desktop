@@ -24,6 +24,8 @@ public extension LLMConstants {
     static let agentBeautifyCompletedWithScoreFormat: String =
         "已美化升级组件「%@」（质量评分 %d/100）" // 美化组件通过质量审校并落盘的带评分摘要模板
     static let visualCritiqueFallbackSummary: String = "视觉质量未达标" // 审校报告缺失摘要时的默认兜底拒收原因文本
+    static let gatewayDraftAuditRetryProgressFormat: String =
+        "初稿未通过安全审计，正在自动修正重试（第 %d/%d 次）…" // 草稿校验或安全审计失败后进入自修正重试的中文进度提示模板
 
     static let visualCritiqueSingleWidgetSystemPrompt: String = """
     You are SmartDesktop's strict Apple WidgetKit & Liquid Glass single-widget visual quality critic.

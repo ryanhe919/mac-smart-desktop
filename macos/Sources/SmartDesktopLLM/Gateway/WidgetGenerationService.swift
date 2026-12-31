@@ -160,7 +160,15 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             onValidating: { [weak self] in
                 await self?.emitGenerating(requestId: requestId, targetId: params.targetWidgetId, onStatus: onStatus)
             },
-            deadlineMs: draftDeadlineMs
+            deadlineMs: draftDeadlineMs,
+            onProgress: { [weak self] message in
+                await self?.emitGenerating(
+                    requestId: requestId,
+                    targetId: params.targetWidgetId,
+                    message: message,
+                    onStatus: onStatus
+                )
+            }
         )
         let initialWidget = assembleWidgetInstance(
             verified: verified,
@@ -211,17 +219,18 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         return await WidgetSubmitPromptResult(widgetId: outcome.widget.id, snapshot: currentAuthoritativeSnapshot())
     }
 
-    /// 发射进入生成与静态安全审计阶段的规划器状态事件。
+    /// 发射进入生成、安全审计或重试阶段的规划器状态事件。
     private func emitGenerating(
         requestId: String,
         targetId: String?,
+        message: String = LLMConstants.statusMessageGenerating,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async {
         let payload = PlannerStatusPayload(
             state: .generating,
             requestId: requestId,
             targetWidgetId: targetId,
-            message: LLMConstants.statusMessageGenerating
+            message: message
         )
         await emitStatus(payload, onStatus: onStatus)
     }

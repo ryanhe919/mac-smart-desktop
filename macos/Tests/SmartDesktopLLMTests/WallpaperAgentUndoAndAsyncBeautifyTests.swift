@@ -59,7 +59,7 @@ struct WallpaperAgentUndoAndAsyncBeautifyTests {
         )
         let unused = ScriptedImageAndLLMProvider(id: LLMTestConstants.unusedProviderId)
         let gateway = makeWallpaperGateway(
-            routeMode: .localOnly,
+            selectedProvider: .local,
             agy: unused,
             codex: unused,
             local: localProvider,
@@ -185,7 +185,7 @@ struct WallpaperAgentUndoAndAsyncBeautifyTests {
         wallpaperManager: MockWallpaperManager
     ) -> DesktopAgentService {
         let unused = ScriptedImageAndLLMProvider(id: LLMTestConstants.unusedProviderId)
-        let gateway = makeWallpaperGateway(routeMode: .cliOnly, agy: provider, codex: unused, gemini: unused)
+        let gateway = makeWallpaperGateway(selectedProvider: .antigravity, agy: provider, codex: unused, gemini: unused)
         return DesktopAgentService(
             store: store,
             gateway: gateway,

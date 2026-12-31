@@ -1,23 +1,12 @@
-// 定义 AI 模型路由模式、订阅 CLI 种类、本地模型协议及可持久化 AI 偏好模型。
+// 定义固定单选 AI 通道枚举、本地模型协议及兼容历史迁移的可持久化 AI 偏好模型。
 import Foundation
 
-/// 标识 LLM 网关路由四类提供者时采用的调度与降级模式。
-public enum LLMRouteMode: String, Codable, Sendable, CaseIterable, Equatable, Identifiable {
-    case hybrid
-    case cliOnly = "cli_only"
-    case localOnly = "local_only"
-    case cloudOnly = "cloud_only"
-
-    /// 返回用于选择器与列表绑定的稳定唯一标识。
-    public var id: String {
-        rawValue
-    }
-}
-
-/// 标识本机零 API 费订阅代理 CLI 的优先提供者种类。
-public enum CLIProviderKind: String, Codable, Sendable, CaseIterable, Equatable, Identifiable {
+/// 标识网关固定单选生效的四类 AI 模型与订阅代理通道。
+public enum AIProviderChoice: String, Codable, Sendable, CaseIterable, Equatable, Identifiable {
     case antigravity
     case codex
+    case local
+    case gemini
 
     /// 返回用于选择器与列表绑定的稳定唯一标识。
     public var id: String {
@@ -36,10 +25,9 @@ public enum LocalLLMProtocol: String, Codable, Sendable, CaseIterable, Equatable
     }
 }
 
-/// 封装持久化在用户偏好中的 AI 路由与各模型通道非敏感配置，绝不存储任何 API Key。
+/// 封装持久化在用户偏好中的固定 AI 通道与各通道非敏感配置，绝不存储任何 API Key。
 public struct AIProviderPreferences: Codable, Sendable, Equatable {
-    public var routeMode: LLMRouteMode
-    public var primaryCLI: CLIProviderKind
+    public var selectedProvider: AIProviderChoice
     public var antigravityPath: String?
     public var antigravityModel: String?
     public var codexPath: String?
@@ -51,10 +39,30 @@ public struct AIProviderPreferences: Codable, Sendable, Equatable {
     public var geminiProModel: String
     public var geminiImageModel: String
 
-    /// 使用全量非敏感通道参数初始化 AI 模型偏好配置模型。
+    /// 声明当前版本持久化编码与解码使用的规范字段键表。
+    private enum CodingKeys: String, CodingKey {
+        case selectedProvider
+        case antigravityPath
+        case antigravityModel
+        case codexPath
+        case codexModel
+        case localProtocol
+        case localBaseURL
+        case localModel
+        case geminiFastModel
+        case geminiProModel
+        case geminiImageModel
+    }
+
+    /// 声明历史版本状态库 JSON 迁移所需的已废弃路由字段键表。
+    private enum LegacyCodingKeys: String, CodingKey {
+        case routeMode
+        case primaryCLI
+    }
+
+    /// 使用固定单选通道及全量非敏感通道参数初始化 AI 模型偏好配置模型。
     public init(
-        routeMode: LLMRouteMode = .hybrid,
-        primaryCLI: CLIProviderKind = .antigravity,
+        selectedProvider: AIProviderChoice = .antigravity,
         antigravityPath: String? = nil,
         antigravityModel: String? = nil,
         codexPath: String? = nil,
@@ -66,8 +74,7 @@ public struct AIProviderPreferences: Codable, Sendable, Equatable {
         geminiProModel: String = CoreConstants.aiDefaultGeminiProModel,
         geminiImageModel: String = CoreConstants.aiDefaultGeminiImageModel
     ) {
-        self.routeMode = routeMode
-        self.primaryCLI = primaryCLI
+        self.selectedProvider = selectedProvider
         self.antigravityPath = antigravityPath
         self.antigravityModel = antigravityModel
         self.codexPath = codexPath
@@ -80,12 +87,15 @@ public struct AIProviderPreferences: Codable, Sendable, Equatable {
         self.geminiImageModel = geminiImageModel
     }
 
-    /// 兼容缺失新字段的历史 JSON 并为缺省项回填默认 AI 偏好配置。
+    /// 兼容历史状态库中的旧路由字段并在解码时迁移为固定单选通道。
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = Self.defaultPreferences
-        routeMode = try container.decodeIfPresent(LLMRouteMode.self, forKey: .routeMode) ?? defaults.routeMode
-        primaryCLI = try container.decodeIfPresent(CLIProviderKind.self, forKey: .primaryCLI) ?? defaults.primaryCLI
+        if let decodedProvider = try container.decodeIfPresent(AIProviderChoice.self, forKey: .selectedProvider) {
+            selectedProvider = decodedProvider
+        } else {
+            selectedProvider = Self.migrateLegacyProvider(from: decoder)
+        }
         antigravityPath = try container.decodeIfPresent(String.self, forKey: .antigravityPath)
         antigravityModel = try container.decodeIfPresent(String.self, forKey: .antigravityModel)
         codexPath = try container.decodeIfPresent(String.self, forKey: .codexPath)
@@ -102,8 +112,24 @@ public struct AIProviderPreferences: Codable, Sendable, Equatable {
             ?? defaults.geminiImageModel
     }
 
-    /// 返回默认混合路由且优先使用 Antigravity CLI 的初始 AI 偏好配置。
+    /// 返回默认固定选用 Antigravity CLI 的初始 AI 偏好配置。
     public static var defaultPreferences: AIProviderPreferences {
         AIProviderPreferences()
+    }
+
+    /// 从历史 JSON 的 routeMode 与 primaryCLI 字段推断迁移后的固定单选通道。
+    private static func migrateLegacyProvider(from decoder: Decoder) -> AIProviderChoice {
+        guard let legacy = try? decoder.container(keyedBy: LegacyCodingKeys.self) else {
+            return .antigravity
+        }
+        let legacyRoute = try? legacy.decodeIfPresent(String.self, forKey: .routeMode)
+        let legacyPrimary = try? legacy.decodeIfPresent(String.self, forKey: .primaryCLI)
+        if legacyRoute == CoreConstants.aiLegacyRouteLocalOnly {
+            return .local
+        }
+        if legacyRoute == CoreConstants.aiLegacyRouteCloudOnly {
+            return .gemini
+        }
+        return legacyPrimary == CoreConstants.aiLegacyPrimaryCodex ? .codex : .antigravity
     }
 }

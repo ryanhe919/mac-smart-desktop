@@ -169,6 +169,9 @@ public enum CoreConstants {
     public static let aiDefaultLocalModel: String = "qwen2.5-coder:7b" // 本地模型默认代码与组件生成模型名
     public static let aiDefaultGeminiFastModel: String = "gemini-2.5-flash" // 云端 API 默认轻量规划与 Schema 模型名
     public static let aiDefaultGeminiProModel: String = "gemini-2.5-pro" // 云端 API 默认高质量沙箱代码生成模型名
+    public static let aiLegacyRouteLocalOnly: String = "local_only" // 历史路由偏好中仅本地模式的迁移标识
+    public static let aiLegacyRouteCloudOnly: String = "cloud_only" // 历史路由偏好中仅云端模式的迁移标识
+    public static let aiLegacyPrimaryCodex: String = "codex" // 历史路由偏好中首选 Codex CLI 的迁移标识
     public static let generatedWidgetIdPrefix: String = "w-gen-" // 一句话生成桌面小组件实例标识前缀
     public static let generatedWidgetDefaultPriority: Double = 0.92 // 用户提示词生成小组件的默认初始优先级
     public static let generatedWidgetInitialVersion: Int = 1 // 新生成桌面小组件的初始版本号

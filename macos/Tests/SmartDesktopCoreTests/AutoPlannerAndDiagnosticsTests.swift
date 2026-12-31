@@ -240,8 +240,7 @@ struct AutoPlannerAndDiagnosticsTests {
         #expect(m1.hasCompletedOnboarding == false)
 
         let m2 = try JSONDecoder().decode(UserPreferences.self, from: Data(CoreTestConstants.legacyM2PrefsJSON.utf8))
-        #expect(m2.ai.routeMode == .localOnly)
-        #expect(m2.ai.primaryCLI == .codex)
+        #expect(m2.ai.selectedProvider == .local)
         #expect(m2.enableChrome == false)
         #expect(m2.hasCompletedOnboarding == false)
         #expect(m2.enableITerm2 == true)

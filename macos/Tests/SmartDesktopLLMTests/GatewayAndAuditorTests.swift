@@ -1,4 +1,4 @@
-// 验证沙箱静态安全审计攻防、四模式网关路由降级重试、生成服务绕锁落位与 M1 偏好向后兼容。
+// 验证沙箱静态安全审计攻防、固定单通道网关路由隔离与自修正重试、生成服务绕锁落位与 M1 偏好向后兼容。
 import Foundation
 import SmartDesktopCore
 import SmartDesktopLLM
@@ -123,14 +123,14 @@ struct GatewayAndAuditorTests {
         #expect(metadata.contentHash == SandboxCodeAuditor.sha256Hex(of: LLMTestConstants.validSandboxHTML))
     }
 
-    /// 验证 local_only 与 cloud_only 模式的严格通道隔离，绝不越权触发未启用通道。
+    /// 验证 local 与 gemini 固定单选通道的严格隔离，失败直接报错且绝不触发其他通道。
     @Test
     func llmGatewayEnforcesStrictRouteIsolationForLocalAndCloudModes() async throws {
-        let (gateway, agy, codex, local, gemini) = makeFourProviderGateway(routeMode: .localOnly)
+        let (gateway, agy, codex, local, gemini) = makeFourProviderGateway(selectedProvider: .local)
         #expect(await gateway.orderedProviders(for: .widgetSchemaGen).map(\.id) == [LLMConstants.providerIdLocal])
         do {
             _ = try await gateway.complete(makeSimpleRequest())
-            Issue.record("Expected local_only mode to fail without calling CLI or cloud providers")
+            Issue.record("Expected local provider to fail without calling CLI or cloud providers")
         } catch let error as SmartDesktopError {
             #expect(error.code == .llmUnavailable)
         }
@@ -139,38 +139,42 @@ struct GatewayAndAuditorTests {
         #expect(gemini.requests().isEmpty)
         #expect(local.requests().count == 1)
 
-        await gateway.updatePreferences(AIProviderPreferences(routeMode: .cloudOnly))
+        await gateway.updatePreferences(AIProviderPreferences(selectedProvider: .gemini))
         #expect(await gateway.orderedProviders(for: .widgetSandboxCodeGen).map(\.id) == [LLMConstants.providerIdGemini])
         let cloudResp = try await gateway.complete(makeSimpleRequest())
         #expect(cloudResp.providerId == LLMConstants.providerIdGemini)
         #expect(agy.requests().isEmpty)
     }
 
-    /// 验证 cli_only 主备降级与 hybrid 模式按任务类型排序候选提供者链。
+    /// 验证 antigravity 与 codex 固定单选通道绝不跨通道降级且跨任务类型始终保持唯一选中通道。
     @Test
-    func llmGatewayHandlesCliFallbackAndHybridTaskOrdering() async throws {
-        let (gateway, _, _, _, gemini) = makeFourProviderGateway(routeMode: .cliOnly)
+    func llmGatewayEnforcesFixedSingleProviderWithoutFallbackAcrossCLIProviders() async throws {
+        let (gateway, agy, codex, local, gemini) = makeFourProviderGateway(selectedProvider: .antigravity)
         #expect(await gateway.orderedProviders(for: .widgetSchemaGen).map(\.id) == [
             LLMConstants.providerIdAntigravity,
-            LLMConstants.providerIdCodex,
         ])
-        let fallbackResp = try await gateway.complete(makeSimpleRequest())
-        #expect(fallbackResp.providerId == LLMConstants.providerIdCodex)
+        do {
+            _ = try await gateway.complete(makeSimpleRequest())
+            Issue.record("Expected antigravity provider to fail directly without switching to codex")
+        } catch let error as SmartDesktopError {
+            #expect(error.code == .llmUnavailable)
+        }
+        #expect(agy.requests().count == 1)
+        #expect(codex.requests().isEmpty)
+        #expect(local.requests().isEmpty)
         #expect(gemini.requests().isEmpty)
 
-        await gateway.updatePreferences(AIProviderPreferences(routeMode: .hybrid, primaryCLI: .codex))
+        await gateway.updatePreferences(AIProviderPreferences(selectedProvider: .codex))
         #expect(await gateway.orderedProviders(for: .contextSummarize).map(\.id) == [
-            LLMConstants.providerIdLocal,
             LLMConstants.providerIdCodex,
-            LLMConstants.providerIdAntigravity,
-            LLMConstants.providerIdGemini,
         ])
         #expect(await gateway.orderedProviders(for: .widgetSandboxCodeGen).map(\.id) == [
             LLMConstants.providerIdCodex,
-            LLMConstants.providerIdAntigravity,
-            LLMConstants.providerIdGemini,
-            LLMConstants.providerIdLocal,
         ])
+        let codexResp = try await gateway.complete(makeSimpleRequest())
+        #expect(codexResp.providerId == LLMConstants.providerIdCodex)
+        #expect(codex.requests().count == 1)
+        #expect(gemini.requests().isEmpty)
     }
 
     /// 验证结构化解析或沙箱审计失败时最多执行两轮带错自修正重试，耗尽抛出 llmInvalidOutput。
@@ -340,16 +344,16 @@ struct GatewayAndAuditorTests {
         #expect(decoded.ai == .defaultPreferences)
     }
 
-    /// 构造挂载四类脚本化提供者的网关夹具供路由与降级用例复用。
+    /// 构造挂载四类脚本化提供者的网关夹具供固定单通道隔离用例复用。
     private func makeFourProviderGateway(
-        routeMode: LLMRouteMode
+        selectedProvider: AIProviderChoice
     ) -> (LLMGateway, ScriptedLLMProvider, ScriptedLLMProvider, ScriptedLLMProvider, ScriptedLLMProvider) {
         let agy = makeScripted(LLMConstants.providerIdAntigravity, [.failure(.llmUnavailable(LLMTestConstants.offlineAgyReason))])
         let codex = makeScripted(LLMConstants.providerIdCodex, [.success(LLMTestConstants.validSchemaDraftJSON)])
         let local = makeScripted(LLMConstants.providerIdLocal, [.failure(.llmUnavailable(LLMTestConstants.offlineLocalReason))])
         let gemini = makeScripted(LLMConstants.providerIdGemini, [.success(LLMTestConstants.validSchemaDraftJSON)])
         let gateway = LLMGateway(
-            preferences: AIProviderPreferences(routeMode: routeMode),
+            preferences: AIProviderPreferences(selectedProvider: selectedProvider),
             antigravityProvider: agy,
             codexProvider: codex,
             localProvider: local,
@@ -395,7 +399,7 @@ struct GatewayAndAuditorTests {
         return try DesktopStateService(database: db, timeZoneProvider: { tz })
     }
 
-    /// 构造以单个预设提供者为主通道的 cli_only 模式网关测试实例。
+    /// 构造以单个预设提供者为固定单选通道的网关测试实例。
     private func makeCLIOnlyGateway(primary: ScriptedLLMProvider) -> LLMGateway {
         let unused = ScriptedLLMProvider(
             id: LLMTestConstants.unusedProviderId,
@@ -403,7 +407,7 @@ struct GatewayAndAuditorTests {
             outcomes: []
         )
         return LLMGateway(
-            preferences: AIProviderPreferences(routeMode: .cliOnly, primaryCLI: .antigravity),
+            preferences: AIProviderPreferences(selectedProvider: .antigravity),
             antigravityProvider: primary,
             codexProvider: unused,
             localProvider: unused,

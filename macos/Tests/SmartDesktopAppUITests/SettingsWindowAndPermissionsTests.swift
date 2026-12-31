@@ -342,10 +342,10 @@ struct SettingsWindowAndPermissionsTests {
         #expect(viewModel.enabledCollectorCount == AppUITestConstants.settingsAllCollectorsCount - 1)
 
         viewModel.updateAIPreferences { ai in
-            ai.routeMode = .localOnly
+            ai.selectedProvider = .local
             ai.localModel = AppUITestConstants.settingsLocalModelSelected
         }
-        #expect(viewModel.preferences.ai.routeMode == .localOnly)
+        #expect(viewModel.preferences.ai.selectedProvider == .local)
         #expect(viewModel.preferences.ai.localModel == AppUITestConstants.settingsLocalModelSelected)
     }
 

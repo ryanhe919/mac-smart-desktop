@@ -57,7 +57,7 @@ struct ContextBriefServiceTests {
             id: LLMConstants.providerIdLocal,
             outcome: .success(LLMTestConstants.briefValidJSON)
         )
-        let gateway = makeGateway(routeMode: .localOnly, local: localProvider)
+        let gateway = makeGateway(selectedProvider: .local, local: localProvider)
         let redactor = PrivacyRedactor(homeDirectoryPath: LLMTestConstants.fakeHomeDir)
         let service = ContextBriefService(
             gateway: gateway,
@@ -115,7 +115,7 @@ struct ContextBriefServiceTests {
             outcome: .success(LLMTestConstants.briefValidJSON)
         )
         let localService = ContextBriefService(
-            gateway: makeGateway(routeMode: .localOnly, local: localProvider),
+            gateway: makeGateway(selectedProvider: .local, local: localProvider),
             clock: makeFreshBriefClock()
         )
         let localBrief = await localService.generateBrief(
@@ -137,7 +137,7 @@ struct ContextBriefServiceTests {
             outcome: .success(LLMTestConstants.briefValidJSON)
         )
         let cloudService = ContextBriefService(
-            gateway: makeGateway(routeMode: .cloudOnly, gemini: cloudProvider),
+            gateway: makeGateway(selectedProvider: .gemini, gemini: cloudProvider),
             clock: makeFreshBriefClock()
         )
         let cloudBrief = await cloudService.generateBrief(
@@ -156,7 +156,7 @@ struct ContextBriefServiceTests {
             outcome: .failure(.llmUnavailable(LLMTestConstants.offlineLocalReason))
         )
         let offlineService = ContextBriefService(
-            gateway: makeGateway(routeMode: .localOnly, local: offlineProvider),
+            gateway: makeGateway(selectedProvider: .local, local: offlineProvider),
             clock: makeFreshBriefClock()
         )
         let offlineBrief = await offlineService.generateBrief(
@@ -173,7 +173,7 @@ struct ContextBriefServiceTests {
             outcome: .success(LLMTestConstants.malformedDraftJSON)
         )
         let badJSONService = ContextBriefService(
-            gateway: makeGateway(routeMode: .localOnly, local: badJSONProvider),
+            gateway: makeGateway(selectedProvider: .local, local: badJSONProvider),
             clock: makeFreshBriefClock()
         )
         let badJSONBrief = await badJSONService.generateBrief(
@@ -189,7 +189,7 @@ struct ContextBriefServiceTests {
             outcome: .success(LLMTestConstants.briefBlankSummaryJSON)
         )
         let blankService = ContextBriefService(
-            gateway: makeGateway(routeMode: .localOnly, local: blankProvider),
+            gateway: makeGateway(selectedProvider: .local, local: blankProvider),
             clock: makeFreshBriefClock()
         )
         let blankBrief = await blankService.generateBrief(
@@ -204,9 +204,9 @@ struct ContextBriefServiceTests {
         #expect(offlineProvider.prompts().count == 1)
     }
 
-    /// 构造带指定路由模式和可控桩提供者的 LLMGateway 实例。
+    /// 构造带指定固定单选通道和可控桩提供者的 LLMGateway 实例。
     private func makeGateway(
-        routeMode: LLMRouteMode,
+        selectedProvider: AIProviderChoice,
         local: BriefMockProvider? = nil,
         gemini: BriefMockProvider? = nil
     ) -> LLMGateway {
@@ -214,7 +214,7 @@ struct ContextBriefServiceTests {
             .llmUnavailable(LLMTestConstants.offlineAgyReason)
         )
         return LLMGateway(
-            preferences: AIProviderPreferences(routeMode: routeMode),
+            preferences: AIProviderPreferences(selectedProvider: selectedProvider),
             antigravityProvider: BriefMockProvider(id: LLMConstants.providerIdAntigravity, outcome: fallbackFailure),
             codexProvider: BriefMockProvider(id: LLMConstants.providerIdCodex, outcome: fallbackFailure),
             localProvider: local ?? BriefMockProvider(id: LLMConstants.providerIdLocal, outcome: fallbackFailure),
