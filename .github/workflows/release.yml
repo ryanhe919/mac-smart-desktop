@@ -76,7 +76,7 @@ jobs:
       - macOS
       - ARM64
       - YF-MacbookPro
-    timeout-minutes: 45
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository with full tag history
@@ -88,6 +88,16 @@ jobs:
         run: |
           if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" && -d /opt/homebrew/bin ]]; then
             echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+            export PATH="/opt/homebrew/bin:$PATH"
+          fi
+          if [[ -d "${HOME}/.cargo/bin" ]]; then
+            echo "${HOME}/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="${HOME}/.cargo/bin:$PATH"
+          fi
+          if command -v rustup >/dev/null 2>&1; then
+            if ! rustup target list --installed 2>/dev/null | grep -Fx "wasm32-wasip1" >/dev/null; then
+              rustup target add wasm32-wasip1 || true
+            fi
           fi
           swift --version
 
@@ -331,7 +341,7 @@ jobs:
           SUMS_PATH="dist/SHA256SUMS.txt"
 
           RELEASE_NOTES="$(printf '%s\n' \
-            "### 安装方式（macOS 14.0+ Universal：Apple Silicon & Intel）" \
+            "### 安装方式（macOS 15.0+ Universal：Apple Silicon & Intel）" \
             "" \
             "- **拖拽安装（推荐）**：下载 \`SmartDesktop-${VERSION}-macos-universal.dmg\`，双击挂载后将 \`SmartDesktop.app\` 拖入 **Applications** 目录。" \
             "- **压缩包直装 / 自动更新资产**：下载 \`SmartDesktop-${VERSION}-macos-universal.zip\`，解压后移入 \`/Applications\`。" \
