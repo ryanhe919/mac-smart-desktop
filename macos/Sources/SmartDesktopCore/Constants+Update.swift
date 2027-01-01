@@ -1,7 +1,7 @@
-// 扩展 SmartDesktopCore 核心常量集合以收口版本发布识别、下载校验与自动更新常量。
+// 扩展 SmartDesktopCore 核心常量集合以收口自动更新、签名校验与发布说明 Markdown 解析常量。
 import Foundation
 
-/// 扩展 CoreConstants 统一管理 GitHub Releases 检查、下载白名单、SemVer 解析与安装包校验常量。
+/// 扩展 CoreConstants 统一管理 GitHub Releases 检查、安装包签名校验与发布说明 Markdown 解析常量。
 public extension CoreConstants {
     static let updateGitHubOwner: String = "ryanhe919" // GitHub 发布仓库所属组织或用户标识
     static let updateGitHubRepo: String = "mac-smart-desktop" // GitHub 发布仓库名称
@@ -59,4 +59,102 @@ public extension CoreConstants {
     static let codeSignTeamIdentityKeyPrefix: String = "team:" // 绑定开发团队标识的签名身份持久化键前缀
     static let codeSignLeafIdentityKeyPrefix: String = "leaf:" // 绑定固定叶证书指纹的签名身份持久化键前缀
     static let diagnosticsSigningHealthPrefix: String = "Signing Health: " // 诊断脱敏摘要中标识代码签名健康状态的行前缀
+    static let markdownCRLF: String = "\r\n" // Windows 风格回车换行符序列
+    static let markdownCR: String = "\r" // 旧式单回车换行符序列
+    static let markdownLF: String = "\n" // 统一归一化后的标准换行符序列
+    static let markdownLFChar: Character = "\n" // 按行切分归一化文本使用的换行字符
+    static let markdownSpace: Character = " " // Markdown 语法识别使用的标准空格字符
+    static let markdownTab: Character = "\t" // Markdown 语法识别使用的制表符字符
+    static let markdownHeadingMarker: Character = "#" // ATX 标题前缀与可选尾缀的井号标记
+    static let markdownMinHeadingLevel: Int = 1 // ATX 标题允许的最小层级
+    static let markdownMaxHeadingLevel: Int = 6 // ATX 标题允许的最大层级
+    static let markdownDividerMinCount: Int = 3 // 水平分隔线要求的同符号最少重复次数
+    static let markdownDividerMarkers: Set<Character> = ["-", "*", "_"] // 水平分隔线支持的三种标点符号集合
+    static let markdownFenceMinCount: Int = 3 // 围栏代码块起止标记的最少连续字符数
+    static let markdownBacktickChar: Character = "`" // 反引号代码块与行内代码标记字符
+    static let markdownTildeChar: Character = "~" // 波浪号围栏代码块与删除线标记字符
+    static let markdownBlockquoteMarker: Character = ">" // 引用块行首引导标记字符
+    static let markdownUnorderedListMarkers: Set<Character> = ["-", "*", "+"] // 无序列表支持的行首符号集合
+    static let markdownOrderedListDot: Character = "." // 有序列表数字编号后的英文句点分隔符
+    static let markdownOrderedListMaxDigits: Int = 9 // CommonMark 规范允许的有序列表编号最大十进制位数上限
+    static let markdownDefaultOrderedListStart: Int = 1 // 有序列表编号异常或嵌套子列表默认起始序号
+    static let markdownTabSpaceEquivalent: Int = 2 // 列表缩进计算中单个制表符等效的空格宽度
+    static let markdownListSpacesPerLevel: Int = 2 // 列表嵌套每增加一级对应的前导空格步长
+    static let markdownMaxListIndentLevel: Int = 4 // 列表嵌套缩进层级允许的最大钳制上限
+    static let markdownEscapeChar: Character = "\\" // 行内反斜杠转义引导字符
+    static let markdownEscapeSequenceLength: Int = 2 // 反斜杠与紧随被转义字符共同消耗的字符步长
+    static let markdownEscapableChars: Set<Character> = ["*", "`", "[", "]", "_", "~", "\\"] // 支持反斜杠转义的 Markdown 语法字符集合
+    static let markdownLinkOpenBracket: Character = "[" // Markdown 链接文本起始左方括号
+    static let markdownLinkCloseBracket: Character = "]" // Markdown 链接文本结束右方括号
+    static let markdownLinkOpenParen: Character = "(" // Markdown 链接目标起始左圆括号
+    static let markdownLinkCloseParen: Character = ")" // Markdown 链接目标结束右圆括号
+    static let markdownDoubleQuoteChar: Character = "\"" // Markdown 链接可选标题的双引号起止字符
+    static let markdownSingleQuoteChar: Character = "'" // Markdown 链接可选标题的单引号起止字符
+    static let markdownBackslashScalar: UnicodeScalar = "\\" // 链接单一信任边界严格禁止的反斜杠标量
+    static let markdownTabScalar: UnicodeScalar = "\t" // 链接目标与可选标题间允许使用的制表符水平空白标量
+    static let markdownLFScalar: UnicodeScalar = "\n" // 链接目标外层空白允许裁剪的换行标量
+    static let markdownCRScalar: UnicodeScalar = "\r" // 链接目标外层空白允许裁剪的回车标量
+    static let markdownItalicStarChar: Character = "*" // 星号粗体与斜体行内起止标记字符
+    static let markdownItalicUnderscoreChar: Character = "_" // 下划线粗体与斜体行内起止标记字符
+    static let markdownSingleDelimiterWidth: Int = 1 // 单字符斜体行内样式起止标记宽度
+    static let markdownDoubleDelimiterWidth: Int = 2 // 双字符粗体与删除线行内样式起止标记宽度
+    static let markdownTripleDelimiterWidth: Int = 3 // 三连字符粗斜体合并收尾标记宽度
+    static let markdownBinarySearchDivisor: Int = 2 // 反引号索引二分查找计算中点使用的除数
+    static let markdownSchemeFirstLower: Character = "h" // 裸链接协议前缀快速初筛的小写首字母
+    static let markdownSchemeFirstUpper: Character = "H" // 裸链接协议前缀快速初筛的大写首字母
+    static let markdownHTTPPrefix: String = "http://" // 裸链接自动识别的 HTTP 协议前缀
+    static let markdownHTTPSPrefix: String = "https://" // 裸链接自动识别的 HTTPS 协议前缀
+    static let markdownHTTPPrefixChars: [Character] = Array(markdownHTTPPrefix) // 预展开的 HTTP 裸链接协议前缀字符数组
+    static let markdownHTTPSPrefixChars: [Character] = Array(markdownHTTPSPrefix) // 预展开的 HTTPS 裸链接协议前缀字符数组
+    static let markdownASCIIUpperA: UInt8 = 65 // ASCII 大写字母 A 编码下界
+    static let markdownASCIIUpperZ: UInt8 = 90 // ASCII 大写字母 Z 编码上界
+    static let markdownASCIICaseOffset: UInt8 = 32 // ASCII 大写字母转小写字母的编码偏移量
+    static let markdownASCIIPrintableMin: UInt32 = 0x20 // ASCII 可见字符标量编码下界（空格）
+    static let markdownASCIIPrintableMax: UInt32 = 0x7E // ASCII 可见字符标量编码上界（波浪号）
+    static let markdownControlCharacterSet: CharacterSet = .controlCharacters // 预缓存的控制与格式字符集以校验链接安全边界
+    static let markdownNewlineCharacterSet: CharacterSet = .newlines // 预缓存的换行字符集以拒绝多行链接目标
+    static let markdownWhitespaceAndNewlineSet: CharacterSet = .whitespacesAndNewlines // 预缓存的空白与换行字符集以校验 URL 标量
+    static let markdownAllowedURLSchemes: Set<String> = ["https", "http"] // 发布说明链接单一信任边界严格允许的协议白名单
+    static let markdownAutolinkStopChars: Set<Character> = [
+        " ",
+        "\t",
+        "\n",
+        "<",
+        ">",
+        "\"",
+        "'",
+        "。",
+        "，",
+        "；",
+        "：",
+        "（",
+        "）",
+        "【",
+        "】",
+        "《",
+        "》",
+        "、",
+        "！",
+        "？",
+    ] // 裸链接扫描终止边界字符集合
+    static let markdownAutolinkTrailingPunctuation: Set<Character> = [
+        ".",
+        ",",
+        ";",
+        ":",
+        "!",
+        "?",
+        ")",
+        "]",
+        "}",
+        "。",
+        "，",
+        "；",
+        "：",
+        "）",
+        "】",
+        "》",
+        "、",
+    ] // 裸链接尾部需剥离并还原为正文的常见中英文标点集合
+    static let markdownMaxInlineDepth: Int = 4 // 行内样式递归解析允许的最大嵌套深度上限
 }

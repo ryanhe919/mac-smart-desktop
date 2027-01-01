@@ -141,4 +141,46 @@ extension AppUITestConstants {
     static let sigVerifierStderrDiagnosticLimit: Int = 512 // 子进程失败时附加标准错误诊断文本的最大字符长度
     static let sigVerifierDiagnosticEllipsis: String = "..." // 诊断错误文本截断时追加的省略号后缀
     static let sigVerifierTamperAppendText: String = "\n# tampered\n" // 签名后篡改可执行文件用于触发深度校验拦截的字节
+
+    static let updateMarkdownRichNotes: String = """
+    ### 安装方式（macOS 15.0+）
+
+    - **拖拽安装**：下载 `SmartDesktop-0.2.0.dmg` 并移入 **Applications**。
+      - 嵌套项：支持 *斜体*、~~删除线~~ 与 [发布页](https://github.com/ryanhe919/mac-smart-desktop)。
+
+    1. 校验 `SHA256SUMS.txt`
+    2. 重启完成更新
+
+    > 本地 `state.db` 与钥匙串配置均完整保留。
+
+    ---
+
+    ```bash
+    shasum -a 256 -c SHA256SUMS.txt
+    ```
+
+    ```
+    plain code block
+    ```
+    """ // 覆盖全部块级与行内 Markdown 语法的原生视图渲染夹具
+    static let updateMarkdownEmptyNotes: String = "" // 空发布说明渲染夹具
+    static let updateMarkdownWhitespaceNotes: String = "   \t\r\n  " // 纯空白发布说明渲染夹具
+    static let updateMarkdownRenderWidth: CGFloat = 560 // 独立发布说明视图离屏托管布局宽度
+    static let updateMarkdownRenderHeight: CGFloat = 420 // 独立发布说明视图离屏托管布局高度
+    static let updateSectionRenderWidth: CGFloat = 640 // 软件更新设置分组离屏托管布局宽度
+    static let updateSectionRenderHeight: CGFloat = 480 // 软件更新设置分组离屏托管布局高度
+    static let updateMarkdownMinRichBlockCount: Int = 7 // 丰富 Markdown 渲染夹具解析后的最低预期块数量
+    static let updateMarkdownNestedAndLargeOrderedNotes: String = """
+    1. First top item
+      1. Nested first
+      2. Nested second
+    2. Second top item
+
+    999999999. Nine digit boundary
+
+    1000000000. Ten digit paragraph fallback
+    """ // 覆盖多级嵌套、九位合法大编号与十位段落降级的有序列表渲染夹具
+    static let updateMarkdownAlternateNotes: String = "### Hotfix\n\n- Fixed `cache` invalidation" // 用于校验 SettingsViewModel 发布说明缓存切换刷新的替代输入
+    static let updateMarkdownNestedOrderedExpectedBlockCount: Int = 3 // 嵌套与大编号有序列表渲染夹具解析后的预期块数
+    static let updateMarkdownSaturatedItemLabels: [String] = ["saturated-first", "saturated-second"] // 验证 Int.max 饱和有序列表安全插值渲染的两项测试文案
 }

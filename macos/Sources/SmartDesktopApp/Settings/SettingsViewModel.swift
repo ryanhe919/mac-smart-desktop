@@ -202,6 +202,7 @@ public final class SettingsViewModel {
     var backgroundPermissionProbeTask: Task<Void, Never>?
     var copyResetTask: Task<Void, Never>?
     var installHintCopyResetTask: Task<Void, Never>?
+    @ObservationIgnored private var releaseNotesCache: (source: String, blocks: [ReleaseNotesMarkdownBlock])?
 
     /// 使用初始主题、窗口模式、感知状态、偏好、密钥状态及可注入权限、签名与登录项服务创建设置视图模型。
     public init(
@@ -329,6 +330,16 @@ public final class SettingsViewModel {
         }
         let targetIndex = max(0, min(all.count - 1, currentIndex + offset))
         selectedTab = all[targetIndex]
+    }
+
+    /// 返回当前更新说明解析后的块级 AST 并在原文未变时复用既有结果。
+    func releaseNotesBlocks(for rawNotes: String) -> [ReleaseNotesMarkdownBlock] {
+        if let cache = releaseNotesCache, cache.source == rawNotes {
+            return cache.blocks
+        }
+        let blocks = ReleaseNotesMarkdownParser.parse(rawNotes)
+        releaseNotesCache = (rawNotes, blocks)
+        return blocks
     }
 
     /// 根据系统登录项真实状态同步开关值、待批准标记与审批引导提示文案。
