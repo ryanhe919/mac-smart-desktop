@@ -10,6 +10,20 @@ public extension AppConstants {
     static let infoPlistShortVersionKey: String = "CFBundleShortVersionString" // 应用包 Info.plist 的短版本号键名
     static let infoPlistRelativePath: String = "Contents/Info.plist" // 应用包内 Info.plist 的相对路径
     static let bundleMacOSRelativePath: String = "Contents/MacOS" // 应用包内可执行文件目录的相对路径
+    static let bundleFrameworksRelativePath: String = "Contents/Frameworks" // 应用包内嵌套框架与动态库目录的相对路径
+    static let bundleHelpersRelativePath: String = "Contents/Helpers" // 应用包内嵌套辅助可执行程序目录的相对路径
+    static let nestedLibraryExtensions: Set<String> = ["dylib", "so"] // Inside-Out 签名核验识别的嵌套动态库扩展名集合
+    static let machOMagicHeaderByteCount: Int = 4 // 判断 Mach-O 或 FAT 二进制魔数所需读取的头部字节数
+    static let machOMagicHeaders: Set<Data> = [
+        Data([0xFE, 0xED, 0xFA, 0xCE]),
+        Data([0xCE, 0xFA, 0xED, 0xFE]),
+        Data([0xFE, 0xED, 0xFA, 0xCF]),
+        Data([0xCF, 0xFA, 0xED, 0xFE]),
+        Data([0xCA, 0xFE, 0xBA, 0xBE]),
+        Data([0xBE, 0xBA, 0xFE, 0xCA]),
+        Data([0xCA, 0xFE, 0xBA, 0xBF]),
+        Data([0xBF, 0xBA, 0xFE, 0xCA]),
+    ] // Mach-O 32/64 位及 FAT 通用二进制 4 字节文件头魔数集合
     static let updateStagingDirectoryPrefix: String = "SmartDesktopUpdate-" // 更新下载与解压使用的临时目录名前缀
     static let updateDownloadFileSuffix: String = ".zip" // 流式下载更新压缩包的临时文件后缀
     static let updateExtractedSubdirectory: String = "extracted" // 临时目录中存放解压后应用包的子目录名
@@ -54,14 +68,20 @@ public extension AppConstants {
     if ! mv "$TARGET" "$BACKUP"; then
       exit 1
     fi
+    /usr/bin/xattr -dr com.apple.quarantine "$STAGED" 2>/dev/null || true
     if ! mv "$STAGED" "$TARGET"; then
-      mv "$BACKUP" "$TARGET"
-      exit 1
+      rm -rf "$TARGET"
+      if ! (/usr/bin/ditto "$STAGED" "$TARGET" && rm -rf "$STAGED"); then
+        rm -rf "$TARGET"
+        mv "$BACKUP" "$TARGET"
+        exit 1
+      fi
     fi
     rm -rf "$BACKUP"
     rmdir "$(dirname "$STAGED")" 2>/dev/null || true
-    /usr/bin/open -n "$TARGET"
-    """ // 通过位置参数等待旧进程退出、原子替换应用包、失败自动回滚并重启新版本的替换脚本
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET" 2>/dev/null || true
+    /usr/bin/open "$TARGET"
+    """ // 通过位置参数等待旧进程退出、清除隔离属性、跨卷回退原子替换应用包、刷新注册并重启新版本的替换脚本
 }
 
 /// 定义原生设置通用分页「软件更新」卡片与更新服务的中文文案、图标与几何常量。

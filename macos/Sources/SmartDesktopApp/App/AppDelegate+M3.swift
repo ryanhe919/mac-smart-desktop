@@ -60,9 +60,11 @@ extension AppDelegate {
             )
         }
         settingsWindowController?.onExportDiagnosticsSummary = { [weak self] in
-            self?.diagnosticsRecorder?.exportRedactedSummary(
+            let signingSummary = self?.settingsWindowController?.viewModel.signingStatusSummary
+            return self?.diagnosticsRecorder?.exportRedactedSummary(
                 runtimeLogs: AppLogStore.shared.recentEntries(),
-                logFilePath: CoreConstants.appLogHomeTildePath
+                logFilePath: CoreConstants.appLogHomeTildePath,
+                signingStatusSummary: signingSummary
             ) ?? ""
         }
         settingsWindowController?.onOpenLogsDirectory = {

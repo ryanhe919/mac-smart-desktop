@@ -1,5 +1,12 @@
-// 定义 macOS 应用包代码签名身份模型、codesign 输出纯解析及升级证书一致性校验规则。
+// 定义 macOS 应用包代码签名身份模型、运行态签名健康分级、codesign 纯解析及防降级校验规则。
 import Foundation
+
+/// 标识当前运行态应用包的代码签名健康度及 macOS TCC 权限跨更新保留能力等级。
+public enum AppSigningHealth: String, Sendable, Equatable {
+    case fixedCertificate
+    case adHocOrUnstable
+    case notAppBundle
+}
 
 /// 封装 macOS 应用包的代码签名身份信息，用于在原地自动更新中强制保护证书升级链一致性。
 public struct BundleCodeSignature: Sendable, Equatable {
@@ -26,12 +33,44 @@ public struct BundleCodeSignature: Sendable, Equatable {
         !isAdHoc && (teamIdentifier != nil || leafCertificateSHA1 != nil)
     }
 
-    /// 判断候选新版本签名是否允许安全替换当前运行包，防止固定证书应用降级为 ad-hoc 或异源证书包。
+    /// 指示指定代码需求是否退化包含临时 cdhash 约束，导致更新后系统撤销授权。
+    public var hasCDHashDesignatedRequirement: Bool {
+        guard let designatedRequirement else {
+            return false
+        }
+        return designatedRequirement.lowercased().contains(CoreConstants.codeSignCDHashKeyword)
+    }
+
+    /// 指示当前应用签名是否同时绑定固定证书且不含临时 cdhash 需求以跨更新保留 TCC 权限。
+    public var isTCCPersistent: Bool {
+        hasFixedCertificate && !hasCDHashDesignatedRequirement
+    }
+
+    /// 返回用于绑定本地授权缓存的稳定签名身份键，非持久签名返回 nil。
+    public var persistenceIdentityKey: String? {
+        guard isTCCPersistent else {
+            return nil
+        }
+        if let teamIdentifier {
+            return "\(CoreConstants.codeSignTeamIdentityKeyPrefix)\(teamIdentifier)"
+        }
+        if let leafCertificateSHA1 {
+            return "\(CoreConstants.codeSignLeafIdentityKeyPrefix)\(leafCertificateSHA1)"
+        }
+        return nil
+    }
+
+    /// 判断候选新版本签名是否允许安全替换当前运行包，防止固定证书应用降级为 ad-hoc、异源证书或 cdhash 退化包。
     public func allowsReplacement(by candidate: BundleCodeSignature) -> Bool {
         guard hasFixedCertificate else {
             return true
         }
-        guard !candidate.isAdHoc, candidate.hasFixedCertificate else {
+        guard !candidate.isAdHoc,
+              candidate.hasFixedCertificate,
+              !candidate.hasCDHashDesignatedRequirement else {
+            return false
+        }
+        if designatedRequirement != nil, candidate.designatedRequirement == nil {
             return false
         }
         if let currentTeam = teamIdentifier, let candidateTeam = candidate.teamIdentifier {

@@ -337,7 +337,7 @@ struct EphemeralSigningSandbox {
 
     /// 同步执行系统外部命令行工具、并行排空标准输出与错误并在非零退出时抛出附带诊断信息的错误。
     @discardableResult
-    private static func runTool(executablePath: String, arguments: [String]) throws -> String {
+    static func runTool(executablePath: String, arguments: [String]) throws -> String {
         let process = Process()
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()

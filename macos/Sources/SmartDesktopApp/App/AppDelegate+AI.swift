@@ -355,12 +355,14 @@ extension AppDelegate {
         collectorCoordinator = coordinator
         hotKeyController = GlobalHotKeyController()
         statusBarController = statusBar
+        let folderDefaults: UserDefaults? = Self.isRunningInHeadlessTestEnvironment() ? nil : .standard
         settingsWindowController = SettingsWindowController(
             theme: initialTheme,
             windowMode: .desktop,
             preferences: preferences,
             hasGeminiAPIKey: hasGeminiAPIKey,
-            availableDisplays: windowController?.availableDisplayItems() ?? []
+            availableDisplays: windowController?.availableDisplayItems() ?? [],
+            persistedFolderDefaults: folderDefaults
         )
         onboardingWindowController = OnboardingWindowController(preferences: preferences)
     }

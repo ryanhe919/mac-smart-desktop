@@ -1,59 +1,10 @@
-// 扩展设置视图模型，封装权限检测与引导、偏好提交、AI 通道探测与诊断复制动作。
+// 扩展设置视图模型，封装偏好提交、AI 通道探测、软件更新与诊断复制动作。
 import Foundation
 import SmartDesktopCore
 import SmartDesktopLLM
 
 /// 为 SettingsViewModel 扩展全部业务交互命令与外部回调调度方法。
 public extension SettingsViewModel {
-    /// 执行零弹窗的被动静默权限检测并刷新全页权限快照与徽章计数。
-    func refreshPermissions() {
-        isRefreshingPermissions = true
-        let snapshot = permissionService.refreshSnapshot(probedFolderStates: probedFolderStates)
-        permissions = snapshot
-        isRefreshingPermissions = false
-        scheduleSilentBackgroundAutomationProbes(for: snapshot)
-    }
-
-    /// 仅在用户显式点击时执行单项权限的主动单步授权请求并在结束后静默刷新状态。
-    func requestPermission(_ id: SystemPermissionID) {
-        guard requestingPermissionId == nil else {
-            return
-        }
-        if id.supportsSilentBackgroundWakeup {
-            backgroundPermissionProbeTask?.cancel()
-            backgroundPermissionProbeTask = nil
-        }
-        let currentState = permissions.state(for: id)
-        requestingPermissionId = id
-        let service = permissionService
-        Task { @MainActor [weak self] in
-            let updatedState = await service.requestPermission(id, currentState: currentState)
-            guard let self else {
-                return
-            }
-            if id.isProtectedFolder {
-                probedFolderStates[id] = updatedState
-            }
-            requestingPermissionId = nil
-            refreshPermissions()
-        }
-    }
-
-    /// 直接打开指定权限对应的 macOS 系统设置隐私子页面。
-    func openPermissionSettings(for id: SystemPermissionID) {
-        permissionService.openSystemSettings(for: id)
-    }
-
-    /// 按必需至推荐至联动应用顺位执行下一步单步引导授权并更新轻量反馈提示。
-    func runGuidedPermissionStep() {
-        guard let nextId = permissions.nextGuidedPermissionId else {
-            permissionGuideNotice = PermissionConstants.hero.doneMsg
-            return
-        }
-        permissionGuideNotice = String(format: PermissionConstants.hero.nextFmt, nextId.title)
-        requestPermission(nextId)
-    }
-
     /// 触发本地信号采集器立即刷新并同步更新最新诊断快照。
     func refreshSignalsNow() {
         onRefreshSignals?()
@@ -374,46 +325,6 @@ public extension SettingsViewModel {
             }
             self?.isDiagnosticsCopied = false
         }
-    }
-
-    /// 为未运行的无界面系统服务安排静默后台唤醒探测并在完成后合并刷新权限快照。
-    private func scheduleSilentBackgroundAutomationProbes(for snapshot: SystemPermissionSnapshot) {
-        let pendingIds = SystemPermissionID.allCases.filter {
-            $0.supportsSilentBackgroundWakeup && snapshot.state(for: $0) == .targetNotRunning
-        }
-        backgroundPermissionProbeTask?.cancel()
-        backgroundPermissionProbeTask = nil
-        guard !pendingIds.isEmpty else {
-            return
-        }
-        let service = permissionService
-        backgroundPermissionProbeTask = Task { @MainActor [weak self] in
-            for id in pendingIds {
-                let resolved = await service.probeBackgroundAutomationPassively(for: id)
-                guard !Task.isCancelled, let self else {
-                    return
-                }
-                if let resolved {
-                    self.applyBackgroundPermissionProbeResult(resolved, for: id)
-                }
-            }
-            if !Task.isCancelled {
-                self?.backgroundPermissionProbeTask = nil
-            }
-        }
-    }
-
-    /// 将单个无界面系统服务的后台静默探测结果合并写入当前最新权限快照。
-    private func applyBackgroundPermissionProbeResult(
-        _ state: SystemPermissionState,
-        for id: SystemPermissionID
-    ) {
-        var mergedStates = permissions.states
-        mergedStates[id] = state
-        permissions = SystemPermissionSnapshot(
-            states: mergedStates,
-            refreshedAtMs: SystemClock().nowTimestampMs()
-        )
     }
 
     /// 应用最新偏好配置到观察状态并通知外部持久化与网关热更新回调。

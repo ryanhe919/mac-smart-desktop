@@ -147,13 +147,17 @@ public final class DiagnosticsRecorder: @unchecked Sendable {
         }
     }
 
-    /// 将当前诊断快照与可选运行日志格式化为不含密钥与敏感正文的可复制排查摘要文本。
+    /// 将当前诊断快照、可选签名健康状态与运行日志格式化为不含密钥与敏感正文的可复制排查摘要文本。
     public func exportRedactedSummary(
         runtimeLogs: [AppLogEntry] = [],
-        logFilePath: String? = nil
+        logFilePath: String? = nil,
+        signingStatusSummary: String? = nil
     ) -> String {
         let snap = snapshot()
         var lines = ["SmartDesktop Diagnostics Summary"]
+        if let signingStatusSummary, !signingStatusSummary.isEmpty {
+            lines.append("\(CoreConstants.diagnosticsSigningHealthPrefix)\(signingStatusSummary)")
+        }
         if let logFilePath, !logFilePath.isEmpty {
             lines.append("Log File: \(logFilePath)")
         }

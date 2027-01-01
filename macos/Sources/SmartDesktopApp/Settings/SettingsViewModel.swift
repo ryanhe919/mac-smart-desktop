@@ -133,6 +133,8 @@ public final class SettingsViewModel {
     public var diagnosticsErrorsOnly: Bool = false
     public var isDiagnosticsCopied: Bool = false
     public var permissions: SystemPermissionSnapshot = .empty
+    public var signingHealth: AppSigningHealth = .notAppBundle
+    public var bundleSignature: BundleCodeSignature?
     public var isRefreshingPermissions: Bool = false
     public var requestingPermissionId: SystemPermissionID?
     public var permissionGuideNotice: String?
@@ -191,13 +193,17 @@ public final class SettingsViewModel {
 
     let permissionService: any SystemPermissionProviding
     let launchAtLoginService: any LaunchAtLoginManaging
+    let signingInspector: @Sendable () -> (AppSigningHealth, BundleCodeSignature?)
+    let folderPermissionStore: FolderPermissionStore
     let homeDirectoryPath: String
     var probedFolderStates: [SystemPermissionID: SystemPermissionState] = [:]
+    var lastSigningIdentityKey: String?
+    var hasEvaluatedSigningIdentity: Bool = false
     var backgroundPermissionProbeTask: Task<Void, Never>?
     var copyResetTask: Task<Void, Never>?
     var installHintCopyResetTask: Task<Void, Never>?
 
-    /// 使用初始主题、窗口模式、感知状态、偏好、密钥状态及可注入权限与登录项服务创建设置视图模型。
+    /// 使用初始主题、窗口模式、感知状态、偏好、密钥状态及可注入权限、签名与登录项服务创建设置视图模型。
     public init(
         theme: ThemeState,
         windowMode: WindowMode,
@@ -207,7 +213,11 @@ public final class SettingsViewModel {
         permissionService: any SystemPermissionProviding = SystemPermissionService(),
         homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path,
         launchAtLoginService: any LaunchAtLoginManaging = SystemLaunchAtLoginService(),
-        availableDisplays: [(id: UInt32, name: String)] = []
+        availableDisplays: [(id: UInt32, name: String)] = [],
+        signingInspector: @escaping @Sendable () -> (AppSigningHealth, BundleCodeSignature?) = {
+            BundleSignatureVerifier().evaluateSigningHealth(at: Bundle.main.bundleURL)
+        },
+        persistedFolderDefaults: UserDefaults? = nil
     ) {
         self.theme = theme
         self.windowMode = windowMode
@@ -216,6 +226,8 @@ public final class SettingsViewModel {
         self.hasGeminiAPIKey = hasGeminiAPIKey
         self.permissionService = permissionService
         self.launchAtLoginService = launchAtLoginService
+        self.signingInspector = signingInspector
+        folderPermissionStore = FolderPermissionStore(defaults: persistedFolderDefaults)
         self.homeDirectoryPath = homeDirectoryPath
         self.availableDisplays = availableDisplays
         applyLaunchAtLoginStatus(launchAtLoginService.status)
@@ -241,6 +253,40 @@ public final class SettingsViewModel {
             return isSensingPaused ? 0 : enabledCollectorCount
         }
         return diagnostics.collectors.filter { $0.status == .running }.count
+    }
+
+    /// 返回面向诊断摘要与设置页展示的中文运行态代码签名状态简述。
+    public var signingStatusSummary: String {
+        switch signingHealth {
+        case .fixedCertificate:
+            if let teamId = bundleSignature?.teamIdentifier {
+                return String(format: PermissionConstants.signing.developerIDFormat, teamId)
+            }
+            if let sha1 = bundleSignature?.leafCertificateSHA1 {
+                let shortHash = String(sha1.prefix(PermissionConstants.signingFingerprintPrefixLength)).uppercased()
+                return String(format: PermissionConstants.signing.fixedCertFormat, shortHash)
+            }
+            return PermissionConstants.signing.fixedCertFallback
+        case .adHocOrUnstable:
+            return PermissionConstants.signing.adHocSummary
+        case .notAppBundle:
+            return PermissionConstants.signing.devRuntimeSummary
+        }
+    }
+
+    /// 当处于固定证书持久签名态时返回展示于权限页的等宽签名身份说明文案，否则返回 nil。
+    public var fixedSigningIdentityCaption: String? {
+        guard signingHealth == .fixedCertificate else {
+            return nil
+        }
+        if let teamId = bundleSignature?.teamIdentifier {
+            return String(format: PermissionConstants.signing.fixedDeveloperIDCaptionFormat, teamId)
+        }
+        if let sha1 = bundleSignature?.leafCertificateSHA1 {
+            let shortHash = String(sha1.prefix(PermissionConstants.signingFingerprintPrefixLength)).uppercased()
+            return String(format: PermissionConstants.signing.fixedCertCaptionFormat, shortHash)
+        }
+        return PermissionConstants.signing.fixedFallbackCaption
     }
 
     /// 返回从主包读取的应用短版本号，读取失败时回退至默认常量。

@@ -27,6 +27,9 @@ readonly ICON_GENERATOR_SCRIPT="${SCRIPT_DIR}/generate-app-icon.sh" # 图标生�
 readonly PLIST_BUDDY="/usr/libexec/PlistBuddy" # macOS 系统 PlistBuddy 工具路径
 readonly SHA256_SUMS_NAME="SHA256SUMS.txt" # 发布产物校验和清单文件名
 readonly DEVELOPER_ID_PREFIX="Developer ID Application:" # Apple Developer ID Application 证书前缀
+readonly DEFAULT_RELEASE_CERT_NAME="SmartDesktop Release Signing" # 默认自动探测的固定自签名发布证书名称
+readonly APP_ENTITLEMENTS_PATH="${SCRIPT_DIR}/SmartDesktop.entitlements" # Developer ID Hardened Runtime 权限声明文件路径
+readonly APPLE_EVENTS_ENTITLEMENT="com.apple.security.automation.apple-events" # Hardened Runtime 自动化 Apple Events 权限键名
 readonly SIGNING_MODE_DEVELOPER_ID="developer-id" # Developer ID 正式签名模式标识
 readonly SIGNING_MODE_SELF_SIGNED="self-signed" # 固定自签名证书签名模式标识
 readonly SIGNING_MODE_ADHOC="ad-hoc" # 本地临时 ad-hoc 签名模式标识
@@ -41,6 +44,7 @@ BUILD_VARIANT="${VARIANT_SLIM}" # 发布构建变体（slim / full-arm64）
 TOOLCHAIN_DIR="" # full-arm64 变体待嵌入的便携 Rust 工具链源目录
 SHOULD_PACKAGE="false" # 是否生成 zip、dmg 与 SHA256SUMS 发布包
 SKIP_CANVAS="false" # 是否跳过 Canvas 前端编译步骤
+ALLOW_ADHOC="false" # 是否显式允许在缺少固定证书时回退为临时 ad-hoc 签名
 ICON_EXPECTED="false" # 源目录存在可用图标时标记产物必须包含图标文件
 ACTIVE_SIGNING_MODE="" # 本次实际执行的签名模式
 ACTIVE_SELF_SIGNED_SHA1="" # 自签名模式下已校验的叶证书 SHA-1 指纹
@@ -52,12 +56,13 @@ print_usage() {
 
 选项:
   --version <semver>                     指定发布版本号（默认读取源 Info.plist）
-  --build-number <int>                   指定 CFBundleVersion（默认读取 GITHUB_RUN_NUMBER 或源 Info.plist）
+  --build-number <int>                   指定 CFBundleVersion（默认优先 GITHUB_RUN_NUMBER，其次 Git 提交计数，最后回退源 Info.plist）
   --arch <native|universal|arm64|x86_64> 指定编译架构（默认: native；full-arm64 变体默认 arm64）
   --variant <slim|full-arm64>            指定发布变体（默认: slim；full-arm64 内嵌便携 Rust 工具链）
   --toolchain-dir <dir>                  full-arm64 变体必选，指定便携 Rust 工具链目录路径
   --package                              组装后生成 .zip、.dmg 与 SHA256SUMS.txt 发布产物
   --skip-canvas                          跳过 Canvas 编译（复用已有 canvas/dist）
+  --allow-adhoc                          仅限一次性临时调试（不安装到 /Applications），允许在无固定证书时回退 ad-hoc 签名
   -h, --help                             显示本帮助信息
 
 签名与公证环境变量:
@@ -77,6 +82,7 @@ parse_args() {
       --toolchain-dir) TOOLCHAIN_DIR="${2:-}"; shift 2 ;;
       --package) SHOULD_PACKAGE="true"; shift ;;
       --skip-canvas) SKIP_CANVAS="true"; shift ;;
+      --allow-adhoc) ALLOW_ADHOC="true"; shift ;;
       -h|--help) print_usage; exit 0 ;;
       *) echo "[ERROR] 未知参数：$1" >&2; print_usage >&2; return 1 ;;
     esac
@@ -147,10 +153,23 @@ verify_projects_initialized() {
   fi
 }
 
-# 补齐默认版本号与构建号元数据。
+# 补齐默认版本号与单调递增构建号元数据。
 resolve_version_metadata() {
+  local git_build_number=""
+
   BUILD_VERSION="${BUILD_VERSION:-$(read_plist_value "${APP_INFO_PLIST_SRC}" "CFBundleShortVersionString")}"
-  BUILD_NUMBER="${BUILD_NUMBER:-${GITHUB_RUN_NUMBER:-$(read_plist_value "${APP_INFO_PLIST_SRC}" "CFBundleVersion")}}"
+  if [[ -z "${BUILD_NUMBER}" ]]; then
+    if [[ -n "${GITHUB_RUN_NUMBER:-}" ]]; then
+      BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
+    else
+      git_build_number="$(git -C "${REPO_ROOT}" rev-list --count HEAD 2>/dev/null || true)"
+      if [[ "${git_build_number}" =~ ^[0-9]+$ ]]; then
+        BUILD_NUMBER="${git_build_number}"
+      else
+        BUILD_NUMBER="$(read_plist_value "${APP_INFO_PLIST_SRC}" "CFBundleVersion")"
+      fi
+    fi
+  fi
   if [[ -z "${BUILD_VERSION}" || -z "${BUILD_NUMBER}" ]]; then
     echo "[ERROR] 无法解析发布版本号或构建号，请通过 --version 与 --build-number 显式传入。" >&2
     return 1
@@ -236,6 +255,54 @@ assemble_macos_app_bundle() {
   embed_rust_toolchain
 }
 
+# 在未显式指定签名身份且未启用 ad-hoc 时自动探测本机固定发布证书。
+autodetect_fixed_signing_identity() {
+  if [[ -n "${CODESIGN_IDENTITY:-}" || "${CODESIGN_MODE:-}" == "${SIGNING_MODE_ADHOC}" || "${ALLOW_ADHOC}" == "true" ]]; then
+    return 0
+  fi
+
+  local find_output=""
+  local line=""
+  local identity_name=""
+  local dev_id_match=""
+  local release_cert_match=""
+
+  if [[ -n "${CODESIGN_KEYCHAIN:-}" ]]; then
+    find_output="$(security find-identity -v -p codesigning "${CODESIGN_KEYCHAIN}" 2>/dev/null || true)"
+  else
+    find_output="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+  fi
+
+  while IFS= read -r line; do
+    identity_name="$(printf '%s\n' "${line}" | sed -n 's/^[[:space:]]*[0-9][0-9]*)[[:space:]]*[0-9A-Fa-f]\{40\}[[:space:]]*"\([^"]*\)".*/\1/p')"
+    [[ -n "${identity_name}" ]] || continue
+    if [[ -z "${dev_id_match}" && "${identity_name}" == "${DEVELOPER_ID_PREFIX}"* ]]; then
+      dev_id_match="${identity_name}"
+    elif [[ -z "${release_cert_match}" && "${identity_name}" == "${DEFAULT_RELEASE_CERT_NAME}" ]]; then
+      release_cert_match="${identity_name}"
+    fi
+  done <<< "${find_output}"
+
+  if [[ -n "${dev_id_match}" ]]; then
+    CODESIGN_IDENTITY="${dev_id_match}"
+    echo "[INFO] 已自动探测到本机固定发布证书（Developer ID）：${CODESIGN_IDENTITY}"
+  elif [[ -n "${release_cert_match}" ]]; then
+    CODESIGN_IDENTITY="${release_cert_match}"
+    echo "[INFO] 已自动探测到本机固定发布证书：${CODESIGN_IDENTITY}"
+  fi
+}
+
+# 输出缺少固定签名证书时的防呆阻断错误与操作指引。
+print_missing_fixed_signing_error() {
+  cat <<EOF
+[ERROR] 未检测到固定发布签名证书（Developer ID Application 或 "${DEFAULT_RELEASE_CERT_NAME}"），已中止构建以禁止静默降级为 ad-hoc 签名。
+[ERROR] 静默 ad-hoc 签名会产生临时 cdhash，导致每次更新后 macOS TCC 隐私授权（文件/自动化）与钥匙串权限全部丢失。
+[HINT]  请按以下任一方式处理：
+  1) 将与 Release CD 同一份 SmartDesktop-Signing.p12 导入本机登录钥匙串，或通过环境变量 CODESIGN_IDENTITY 指定固定发布证书；
+  2) 仅在一次性不安装到 /Applications 的临时调试场景下，显式传入 --allow-adhoc 允许临时 ad-hoc 签名。
+EOF
+}
+
 # 解析并校验当前构建生效的签名模式（developer-id / self-signed / ad-hoc）。
 resolve_signing_mode() {
   local identity="${CODESIGN_IDENTITY:-}"
@@ -251,6 +318,10 @@ resolve_signing_mode() {
         ;;
       "${SIGNING_MODE_ADHOC}")
         [[ "${require_fixed}" != "true" ]] || { echo "[ERROR] REQUIRE_FIXED_SIGNING=true 禁止 ad-hoc 签名。" >&2; return 1; }
+        if [[ "${ALLOW_ADHOC}" != "true" ]]; then
+          echo "[ERROR] CODESIGN_MODE=ad-hoc 必须显式传入 --allow-adhoc 确认临时调试模式。" >&2
+          return 1
+        fi
         echo "${SIGNING_MODE_ADHOC}"
         return 0
         ;;
@@ -259,12 +330,30 @@ resolve_signing_mode() {
   fi
 
   if [[ -z "${identity}" ]]; then
-    [[ "${require_fixed}" != "true" ]] || { echo "[ERROR] REQUIRE_FIXED_SIGNING=true 但未提供 CODESIGN_IDENTITY。" >&2; return 1; }
+    if [[ "${require_fixed}" == "true" ]]; then
+      echo "[ERROR] REQUIRE_FIXED_SIGNING=true 但未提供或探测到固定签名证书（CODESIGN_IDENTITY）。" >&2
+      return 1
+    fi
+    if [[ "${ALLOW_ADHOC}" != "true" ]]; then
+      print_missing_fixed_signing_error >&2
+      return 1
+    fi
     echo "${SIGNING_MODE_ADHOC}"
   elif [[ "${identity}" == "${DEVELOPER_ID_PREFIX}"* ]]; then
     echo "${SIGNING_MODE_DEVELOPER_ID}"
   else
     echo "${SIGNING_MODE_SELF_SIGNED}"
+  fi
+}
+
+# 在编译前预先完成固定证书探测、签名模式解析与必需文件及指纹校验。
+prepare_signing_context() {
+  autodetect_fixed_signing_identity
+  ACTIVE_SIGNING_MODE="$(resolve_signing_mode)"
+  if [[ "${ACTIVE_SIGNING_MODE}" == "${SIGNING_MODE_DEVELOPER_ID}" ]]; then
+    [[ -f "${APP_ENTITLEMENTS_PATH}" ]] || { echo "[ERROR] 缺少 Developer ID 签名所需的 Entitlements 文件：${APP_ENTITLEMENTS_PATH}" >&2; return 1; }
+  elif [[ "${ACTIVE_SIGNING_MODE}" == "${SIGNING_MODE_SELF_SIGNED}" ]]; then
+    ACTIVE_SELF_SIGNED_SHA1="$(resolve_self_signed_cert_sha1)"
   fi
 }
 
@@ -326,6 +415,7 @@ sign_single_target() {
   local target_path="$1"
   local target_role="$2"
   local -a keychain_args=()
+  local -a entitlement_args=()
   local req_expr=""
 
   if [[ -n "${CODESIGN_KEYCHAIN:-}" ]]; then
@@ -334,8 +424,13 @@ sign_single_target() {
 
   case "${ACTIVE_SIGNING_MODE}" in
     "${SIGNING_MODE_DEVELOPER_ID}")
+      if [[ "${target_role}" == "bundle" || "${target_path}" == "${APP_MACOS_DIR}/${APP_NAME}" ]]; then
+        [[ -f "${APP_ENTITLEMENTS_PATH}" ]] || { echo "[ERROR] 缺少 Developer ID 签名所需的 Entitlements 文件：${APP_ENTITLEMENTS_PATH}" >&2; return 1; }
+        entitlement_args=(--entitlements "${APP_ENTITLEMENTS_PATH}")
+      fi
       codesign --force --options runtime --timestamp \
         ${keychain_args[@]+"${keychain_args[@]}"} \
+        ${entitlement_args[@]+"${entitlement_args[@]}"} \
         --sign "${CODESIGN_IDENTITY}" "${target_path}"
       ;;
     "${SIGNING_MODE_SELF_SIGNED}")
@@ -361,17 +456,21 @@ sign_app_bundle() {
   local helper_data_count=0
   local helper_exec_count=0
 
-  ACTIVE_SIGNING_MODE="$(resolve_signing_mode)"
+  if [[ -z "${ACTIVE_SIGNING_MODE}" ]]; then
+    prepare_signing_context
+  fi
   case "${ACTIVE_SIGNING_MODE}" in
     "${SIGNING_MODE_DEVELOPER_ID}")
-      echo "[INFO] Inside-Out 签名模式：Apple Developer ID Application（${CODESIGN_IDENTITY}）"
+      echo "[INFO] Inside-Out 签名模式：Apple Developer ID Application（${CODESIGN_IDENTITY}，Entitlements=${APP_ENTITLEMENTS_PATH}）"
       ;;
     "${SIGNING_MODE_SELF_SIGNED}")
-      ACTIVE_SELF_SIGNED_SHA1="$(resolve_self_signed_cert_sha1)"
+      if [[ -z "${ACTIVE_SELF_SIGNED_SHA1}" ]]; then
+        ACTIVE_SELF_SIGNED_SHA1="$(resolve_self_signed_cert_sha1)"
+      fi
       echo "[INFO] Inside-Out 签名模式：固定自签名证书（${CODESIGN_IDENTITY}，SHA-1=${ACTIVE_SELF_SIGNED_SHA1}）"
       ;;
     "${SIGNING_MODE_ADHOC}")
-      echo "[WARN] 未配置固定签名证书，回退至本地 Inside-Out ad-hoc 签名；配置固定证书可消除更新后重新索要 TCC 授权。"
+      echo "[WARN] 已显式启用 --allow-adhoc，执行本地临时 Inside-Out ad-hoc 签名（请勿安装覆盖 /Applications，以免丢失 TCC 与钥匙串授权）。"
       ;;
   esac
 
@@ -406,6 +505,7 @@ verify_app_signature() {
   local total_macho=0
   local unsigned_count=0
   local req_output=""
+  local entitlements_output=""
 
   while IFS= read -r macho_path; do
     [[ -n "${macho_path}" ]] || continue
@@ -439,6 +539,13 @@ verify_app_signature() {
   if [[ "${ACTIVE_SIGNING_MODE}" == "${SIGNING_MODE_SELF_SIGNED}" ]]; then
     if ! printf '%s\n' "${req_output}" | grep -q 'certificate leaf = H"'; then
       echo "[ERROR] 自签名模式 Designated Requirement 缺少固定叶证书指纹（certificate leaf = H\"...\"）。" >&2
+      return 1
+    fi
+  fi
+  if [[ "${ACTIVE_SIGNING_MODE}" == "${SIGNING_MODE_DEVELOPER_ID}" ]]; then
+    entitlements_output="$(codesign -d --entitlements - "${APP_BUNDLE_DIR}" 2>&1 || true)"
+    if ! printf '%s\n' "${entitlements_output}" | grep -q "${APPLE_EVENTS_ENTITLEMENT}"; then
+      echo "[ERROR] Developer ID 签名产物缺少必需权限声明：${APPLE_EVENTS_ENTITLEMENT}" >&2
       return 1
     fi
   fi
@@ -573,6 +680,7 @@ main() {
   parse_args "$@"
   verify_projects_initialized
   resolve_version_metadata
+  prepare_signing_context
   build_canvas_assets
   assemble_macos_app_bundle
   sign_app_bundle

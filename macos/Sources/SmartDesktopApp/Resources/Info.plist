@@ -38,5 +38,7 @@
 	<true/>
 	<key>NSRequiresAquaSystemAppearance</key>
 	<false/>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>SmartDesktop 可选使用屏幕录制权限捕获桌面与壁纸合成效果，以提升 Liquid Glass 对比度与 AI 视觉判断准确度。</string>
 </dict>
 </plist>

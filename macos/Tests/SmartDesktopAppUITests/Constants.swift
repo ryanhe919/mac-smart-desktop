@@ -190,6 +190,7 @@ enum AppUITestConstants {
     static let downloadsFolderUsageKey: String = "NSDownloadsFolderUsageDescription" // 下载目录权限描述 Info.plist 键名
     static let desktopFolderUsageKey: String = "NSDesktopFolderUsageDescription" // 桌面目录权限描述 Info.plist 键名
     static let documentsFolderUsageKey: String = "NSDocumentsFolderUsageDescription" // 文稿目录权限描述 Info.plist 键名
+    static let screenCaptureUsageKey: String = "NSScreenCaptureUsageDescription" // 屏幕录制权限描述 Info.plist 键名
     static let permSnapshotTimestampMs: Int64 = 1_798_516_800_123 // 权限快照测试使用的固定毫秒时间戳
     static let permFDASentinelTempPrefix: String = "smartdesktop-fda-sentinel-" // 完全磁盘访问哨兵临时主目录前缀
     static let permFDASentinelBody: String = "fda-ok" // 模拟可读哨兵文件的测试占位内容

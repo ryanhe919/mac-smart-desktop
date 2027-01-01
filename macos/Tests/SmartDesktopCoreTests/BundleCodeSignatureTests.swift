@@ -167,4 +167,182 @@ struct BundleCodeSignatureTests {
         #expect(currentSelfSigned.allowsReplacement(by: adHocCandidate) == false)
         #expect(currentSelfSigned.allowsReplacement(by: unsignedCandidate) == false)
     }
+
+    /// 验证 hasCDHashDesignatedRequirement 大小写不敏感识别 cdhash 并在固定证书需求或空值时返回假。
+    @Test
+    func hasCDHashDesignatedRequirementDetectsCaseInsensitiveCDHashOnly() {
+        let lowerCDHash = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: CoreTestConstants.codeSignTeamIdPrimary,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Lower,
+            designatedRequirement: CoreTestConstants.codeSignCDHashLowerReq
+        )
+        let mixedCDHash = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: nil,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Lower,
+            designatedRequirement: CoreTestConstants.codeSignCDHashMixedReq
+        )
+        let fixedCertReq = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: nil,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Lower,
+            designatedRequirement: CoreTestConstants.codeSignExpectedDesignatedReq
+        )
+        let nilReq = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: CoreTestConstants.codeSignTeamIdPrimary,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Lower,
+            designatedRequirement: nil
+        )
+        let blankReq = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: nil,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Lower,
+            designatedRequirement: CoreTestConstants.codeSignBlankReq
+        )
+
+        #expect(lowerCDHash.hasCDHashDesignatedRequirement == true)
+        #expect(mixedCDHash.hasCDHashDesignatedRequirement == true)
+        #expect(fixedCertReq.hasCDHashDesignatedRequirement == false)
+        #expect(nilReq.hasCDHashDesignatedRequirement == false)
+        #expect(blankReq.hasCDHashDesignatedRequirement == false)
+    }
+
+    /// 验证 isTCCPersistent 与 persistenceIdentityKey 优先使用 team 键、回退 leaf 键并在 ad-hoc 或 cdhash 态返回空。
+    @Test
+    func tccPersistenceAndIdentityKeyFollowPriorityAndDowngradeRules() {
+        let teamAndLeaf = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: CoreTestConstants.codeSignTeamIdPrimary,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Upper,
+            designatedRequirement: CoreTestConstants.codeSignExpectedDesignatedReq
+        )
+        let selfSignedLeafOnly = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: nil,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Upper,
+            designatedRequirement: CoreTestConstants.codeSignExpectedDesignatedReq
+        )
+        let adHocSig = BundleCodeSignature(
+            isAdHoc: true,
+            teamIdentifier: CoreTestConstants.codeSignTeamIdPrimary,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Lower
+        )
+        let cdHashDegraded = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: CoreTestConstants.codeSignTeamIdPrimary,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Lower,
+            designatedRequirement: CoreTestConstants.codeSignCDHashMixedReq
+        )
+        let unsignedSig = BundleCodeSignature(isAdHoc: false, teamIdentifier: nil, leafCertificateSHA1: nil)
+
+        #expect(teamAndLeaf.isTCCPersistent == true)
+        #expect(teamAndLeaf.persistenceIdentityKey == CoreTestConstants.codeSignExpectedTeamIdentityKey)
+        #expect(selfSignedLeafOnly.isTCCPersistent == true)
+        #expect(selfSignedLeafOnly.persistenceIdentityKey == CoreTestConstants.codeSignExpectedLeafIdentityKey)
+        #expect(adHocSig.isTCCPersistent == false)
+        #expect(adHocSig.persistenceIdentityKey == nil)
+        #expect(cdHashDegraded.hasFixedCertificate == true)
+        #expect(cdHashDegraded.isTCCPersistent == false)
+        #expect(cdHashDegraded.persistenceIdentityKey == nil)
+        #expect(unsignedSig.isTCCPersistent == false)
+        #expect(unsignedSig.persistenceIdentityKey == nil)
+    }
+
+    /// 验证固定证书且具备指定代码需求的当前包严格拦截无需求与含 cdhash 退化的同证书候选包。
+    @Test
+    func allowsReplacementBlocksNilOrCDHashDesignatedRequirementDowngrade() {
+        let currentSelfSigned = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: nil,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Lower,
+            designatedRequirement: CoreTestConstants.codeSignExpectedDesignatedReq
+        )
+        let candidateNilReq = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: nil,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Lower,
+            designatedRequirement: nil
+        )
+        let candidateLowerCDHash = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: nil,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Lower,
+            designatedRequirement: CoreTestConstants.codeSignCDHashLowerReq
+        )
+        let candidateMixedCDHash = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: nil,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Lower,
+            designatedRequirement: CoreTestConstants.codeSignCDHashMixedReq
+        )
+        let candidateValidReq = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: nil,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Upper,
+            designatedRequirement: CoreTestConstants.codeSignExpectedDesignatedReq
+        )
+
+        #expect(currentSelfSigned.allowsReplacement(by: candidateNilReq) == false)
+        #expect(currentSelfSigned.allowsReplacement(by: candidateLowerCDHash) == false)
+        #expect(currentSelfSigned.allowsReplacement(by: candidateMixedCDHash) == false)
+        #expect(currentSelfSigned.allowsReplacement(by: candidateValidReq) == true)
+
+        verifyDeveloperIDDesignatedRequirementDowngradeGuard()
+    }
+
+    /// 验证 DiagnosticsRecorder 脱敏摘要在传入签名状态时输出 Signing Health 行且缺省时维持原有格式。
+    @Test
+    func diagnosticsExportRedactedSummaryIncludesOptionalSigningHealthLine() {
+        let recorder = DiagnosticsRecorder()
+        let withSigning = recorder.exportRedactedSummary(
+            signingStatusSummary: CoreTestConstants.diagnosticsSigningSummarySample
+        )
+        let withSigningLines = withSigning.components(separatedBy: .newlines)
+        #expect(withSigningLines.first == CoreTestConstants.diagnosticsExpectedHeaderLine)
+        #expect(withSigningLines.count > 1)
+        #expect(withSigningLines[1] == CoreTestConstants.diagnosticsExpectedSigningLine)
+        #expect(withSigning.contains(CoreTestConstants.diagnosticsEmptyCollectorsHeader))
+
+        let withoutSigning = recorder.exportRedactedSummary()
+        let emptySigning = recorder.exportRedactedSummary(
+            signingStatusSummary: CoreTestConstants.diagnosticsEmptyString
+        )
+        #expect(withoutSigning.contains(CoreConstants.diagnosticsSigningHealthPrefix) == false)
+        #expect(emptySigning == withoutSigning)
+        #expect(withoutSigning.hasPrefix("\(CoreTestConstants.diagnosticsExpectedHeaderLine)\n\n"))
+    }
+
+    /// 验证 Developer ID 且具备指定代码需求的当前包同样拦截缺需求及含 cdhash 退化的同团队候选包。
+    private func verifyDeveloperIDDesignatedRequirementDowngradeGuard() {
+        let currentDevID = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: CoreTestConstants.codeSignTeamIdPrimary,
+            leafCertificateSHA1: CoreTestConstants.codeSignValidSHA1Lower,
+            designatedRequirement: CoreTestConstants.codeSignExpectedDesignatedReq
+        )
+        let devIDMissingReq = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: CoreTestConstants.codeSignTeamIdPrimary,
+            leafCertificateSHA1: CoreTestConstants.codeSignAltSHA1Lower,
+            designatedRequirement: nil
+        )
+        let devIDCDHashReq = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: CoreTestConstants.codeSignTeamIdPrimary,
+            leafCertificateSHA1: CoreTestConstants.codeSignAltSHA1Lower,
+            designatedRequirement: CoreTestConstants.codeSignCDHashLowerReq
+        )
+        let devIDValidReq = BundleCodeSignature(
+            isAdHoc: false,
+            teamIdentifier: CoreTestConstants.codeSignTeamIdPrimary,
+            leafCertificateSHA1: CoreTestConstants.codeSignAltSHA1Lower,
+            designatedRequirement: CoreTestConstants.codeSignExpectedDesignatedReq
+        )
+
+        #expect(currentDevID.allowsReplacement(by: devIDMissingReq) == false)
+        #expect(currentDevID.allowsReplacement(by: devIDCDHashReq) == false)
+        #expect(currentDevID.allowsReplacement(by: devIDValidReq) == true)
+    }
 }

@@ -55,4 +55,8 @@ public extension CoreConstants {
     static let codeSignTeamIdentifierKeyPrefix: String = "TeamIdentifier=" // codesign 详细输出中开发团队标识字段前缀
     static let codeSignNotSetValue: String = "not set" // codesign 输出标识未设置开发团队的占位文本
     static let codeSignDesignatedRequirementPrefix: String = "designated =>" // codesign 需求输出中指定代码需求行前缀
+    static let codeSignCDHashKeyword: String = "cdhash" // codesign 指定代码需求退化为临时哈希时的关键字
+    static let codeSignTeamIdentityKeyPrefix: String = "team:" // 绑定开发团队标识的签名身份持久化键前缀
+    static let codeSignLeafIdentityKeyPrefix: String = "leaf:" // 绑定固定叶证书指纹的签名身份持久化键前缀
+    static let diagnosticsSigningHealthPrefix: String = "Signing Health: " // 诊断脱敏摘要中标识代码签名健康状态的行前缀
 }
