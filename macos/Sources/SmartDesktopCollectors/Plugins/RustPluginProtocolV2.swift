@@ -288,9 +288,9 @@ public enum PluginNDJSONBoundaryParser {
     }
 }
 
-/// 清洗插件子进程环境变量，仅保留安全白名单键并注入插件标识与 v2 协议版本。
+/// 清洗插件子进程环境变量，仅保留安全白名单键、补全常用 PATH 目录并注入插件标识与 v2 协议版本。
 public enum PluginEnvironmentSanitizer {
-    /// 基于宿主环境变量构造剥离一切敏感密钥后的白名单子进程环境字典。
+    /// 基于宿主环境变量构造剥离一切敏感密钥并补全常用工具 PATH 的白名单子进程环境字典。
     public static func sanitizedEnvironment(
         from base: [String: String] = ProcessInfo.processInfo.environment,
         pluginId: String
@@ -301,9 +301,33 @@ public enum PluginEnvironmentSanitizer {
                 result[key] = value
             }
         }
+        result[CollectorsConstants.pluginEnvPATHKey] = augmentPATH(base[CollectorsConstants.pluginEnvPATHKey])
         result[CollectorsConstants.pluginEnvPluginIdKey] = pluginId
         result[CollectorsConstants.pluginEnvProtocolVersionKey] = CollectorsConstants.pluginProtocolVersionV2String
         return result
+    }
+
+    /// 保留原有非空 PATH 条目顺序并按去重规则追加缺失的兜底工具目录。
+    private static func augmentPATH(_ existing: String?) -> String {
+        let separator = CollectorsConstants.pluginEnvPATHSeparator
+        var entries: [String] = []
+        var seen: Set<String> = []
+        if let existing, !existing.isEmpty {
+            for raw in existing.components(separatedBy: separator) where !raw.isEmpty {
+                if seen.insert(raw).inserted {
+                    entries.append(raw)
+                }
+            }
+        }
+        if entries.isEmpty {
+            for dir in CollectorsConstants.pluginEnvDefaultSystemPATHDirectories where seen.insert(dir).inserted {
+                entries.append(dir)
+            }
+        }
+        for dir in CollectorsConstants.pluginEnvFallbackPATHDirectories where seen.insert(dir).inserted {
+            entries.append(dir)
+        }
+        return entries.joined(separator: separator)
     }
 }
 

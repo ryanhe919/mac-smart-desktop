@@ -39,6 +39,19 @@ public extension CollectorsConstants {
     static let nanosecondsPerMillisecond: UInt64 = 1_000_000 // 毫秒转换为纳秒的固定换算系数
     static let pluginEnvPluginIdKey: String = "SD_PLUGIN_ID" // 注入插件子进程环境的插件标识变量名
     static let pluginEnvProtocolVersionKey: String = "SD_PROTOCOL_VERSION" // 注入插件子进程环境的协议版本变量名
+    static let pluginEnvPATHKey: String = "PATH" // 注入与补全插件子进程可执行搜索路径的环境变量键名
+    static let pluginEnvPATHSeparator: String = ":" // POSIX PATH 环境变量条目拼接分隔符
+    static let pluginEnvDefaultSystemPATHDirectories: [String] = [
+        "/usr/bin",
+        "/bin",
+        "/usr/sbin",
+        "/sbin",
+    ] // 宿主环境缺失 PATH 时默认注入的 macOS 基础系统目录列表
+    static let pluginEnvFallbackPATHDirectories: [String] = [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/Applications/Orca.app/Contents/Resources/bin",
+    ] // 面向 GUI 启动态追加补全的常见本机命令行工具目录列表
     static let pluginEnvWhitelistKeys: [String] = [
         "PATH",
         "HOME",

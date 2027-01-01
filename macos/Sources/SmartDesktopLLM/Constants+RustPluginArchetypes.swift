@@ -100,6 +100,13 @@ public extension LLMConstants {
         "tmux",
         "cli",
         "命令行",
+        "agent",
+        "subagent",
+        "session",
+        "会话",
+        "orca",
+        "claude",
+        "codex",
     ] // 匹配 readonly_cli 只读命令行工具采集黄金蓝图的关键词表
 
     static let rustArchetypeSystemMetricsKeywords: [String] = [

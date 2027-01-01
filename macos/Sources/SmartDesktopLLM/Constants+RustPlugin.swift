@@ -57,6 +57,21 @@ public extension LLMConstants {
         "disk space",
         "battery health",
         "docker containers",
+        "ai agent",
+        "subagent",
+        "子代理",
+        "agent 监控",
+        "agent监控",
+        "session 监控",
+        "session监控",
+        "会话监控",
+        "本地进程",
+        "进程监控",
+        "工作小镇",
+        "工位",
+        "claude code",
+        "codex",
+        "orca",
     ] // 识别需要生成 Rust 原生采集插件以突破内置六主题边界的意图关键词表
 
     static let rustLexStringTokenPrefix: String = "__SD_STR_" // 词法预处理器替换字符串字面量的占位符前缀
@@ -222,6 +237,9 @@ public extension LLMConstants {
     - Use `ctx.emit("plugin.<pluginId>.<metric>", json!({ "camelField": val }))` for safe NDJSON.
     - Use `ctx.run_cmd_readonly("bin", &["arg"])` for read-only CLI tools (set `spawnSubprocess: true`).
     - Use `ctx.kv_get`/`ctx.kv_set` for small persistent state (NEVER write files directly to disk).
+    - Local read-only state/log directories (e.g. `~/.claude`, `~/.codex`, `~/Library/Application Support/orca`)
+      can be read via `std::env::var("HOME")` with tail-reads (`SeekFrom::End`) for large JSONL files while
+      keeping each emitted NDJSON frame well under 64KB.
     - Keep `rustSource` <= 180 lines. NEVER use `unsafe`, `extern "C"`, `#[link]`, direct filesystem
       writes/deletes, sensitive paths (`~/.ssh`, `~/.aws`, Keychains, `.env`), dynamic `Command::new(var)`,
       non-loopback network endpoints, or dangerous commands (`sh`, `zsh`, `bash`, `curl`, `wget`, `rm`, `sudo`).

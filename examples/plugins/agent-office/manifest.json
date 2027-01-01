@@ -1,0 +1,86 @@
+{
+  "id": "agent-office",
+  "name": "AI Agent Office",
+  "description": "Monitors local AI Agent sessions (Orca, Antigravity, Claude Code, Codex) and renders each task as an animated office room with subagent workstations.",
+  "version": "1.0.0",
+  "buildKind": "rustc_single",
+  "source": "local",
+  "topics": [
+    "plugin.agent-office.rooms"
+  ],
+  "permissions": {
+    "readSystemMetrics": true,
+    "readFilesystemPaths": [
+      "~/.claude",
+      "~/.codex",
+      "~/Library/Application Support/orca"
+    ],
+    "networkLocalhost": false,
+    "spawnSubprocess": true
+  },
+  "intervalMs": 2500,
+  "executionEngine": "native",
+  "commands": [
+    {
+      "name": "refresh_now",
+      "label": "刷新房间",
+      "mutating": false
+    },
+    {
+      "name": "inspect_room",
+      "label": "查看房间详情",
+      "mutating": false
+    }
+  ],
+  "samplePayloads": {
+    "plugin.agent-office.rooms": {
+      "rooms": [
+        {
+          "id": "orca:smartdesktop-sprint",
+          "title": "SmartDesktop Agent Office Sprint",
+          "repo": "SmartDesktop",
+          "source": "orca",
+          "status": "working",
+          "workspace": "~/Documents/Projects/SmartDesktop",
+          "updatedAgoSec": 3,
+          "agents": [
+            {
+              "id": "orca:smartdesktop-sprint:main",
+              "name": "Lead Coordinator",
+              "role": "lead",
+              "status": "working",
+              "activity": "Coordinating native & canvas builds",
+              "isSubagent": false
+            },
+            {
+              "id": "sub:native-dev",
+              "name": "Native Dev",
+              "role": "native-dev",
+              "status": "working",
+              "activity": "Compiling Rust agent-office collector",
+              "isSubagent": true
+            },
+            {
+              "id": "sub:canvas-dev",
+              "name": "Canvas Dev",
+              "role": "canvas-dev",
+              "status": "thinking",
+              "activity": "Styling Liquid Glass office rooms",
+              "isSubagent": true
+            }
+          ]
+        }
+      ],
+      "totalRooms": 1,
+      "activeRooms": 1,
+      "totalAgents": 3,
+      "workingAgents": 2,
+      "sources": {
+        "orca": 1,
+        "claude": 0,
+        "codex": 0
+      },
+      "scannedAtMs": 1735689600000
+    }
+  }
+}

@@ -29,8 +29,9 @@ const DEFAULT_INTERVAL_MS: u64 = 3_000;
 const MIN_INTERVAL_MS: u64 = 500;
 const MAX_JSON_DEPTH: usize = 32;
 const MAX_LINE_BYTES: usize = 65_536;
+const MAX_JSON_PARSE_BYTES: usize = 524_288;
 #[cfg(not(target_arch = "wasm32"))]
-const MAX_CMD_OUTPUT_BYTES: usize = 65_536;
+const MAX_CMD_OUTPUT_BYTES: usize = 524_288;
 #[cfg(not(target_arch = "wasm32"))]
 const INIT_WAIT_MS: u64 = 500;
 
@@ -74,10 +75,10 @@ impl JsonValue {
     /// Looks up a string slice field by key on a JSON object.
     pub fn get_str(&self, key: &str) -> Option<&str> { self.get(key).and_then(Self::as_str) }
 
-    /// Parses an RFC 8259 JSON string with 32-level depth and 64KB byte guards.
+    /// Parses an RFC 8259 JSON string with 32-level depth and 512KB byte guards.
     pub fn parse(input: &str) -> Result<Self, String> {
-        if input.len() > MAX_LINE_BYTES {
-            return Err("JSON input exceeds 64KB limit".to_string());
+        if input.len() > MAX_JSON_PARSE_BYTES {
+            return Err("JSON input exceeds 512KB limit".to_string());
         }
         let mut parser = JsonParser { bytes: input.as_bytes(), pos: 0 };
         let value = parser.parse_value(0)?;
@@ -506,7 +507,7 @@ impl Context {
         self.cancelled.lock().map(|set| set.contains(req_id)).unwrap_or(false)
     }
 
-    /// Executes a read-only external command without a shell, returning lossy UTF-8 capped at 64KB.
+    /// Executes a read-only external command without a shell, returning lossy UTF-8 capped at 512KB.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn run_cmd_readonly(&self, bin: &str, args: &[&str]) -> Result<String, PluginError> {
         let output = Command::new(bin).args(args).output()?;
