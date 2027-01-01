@@ -7,6 +7,7 @@ import {
   EditLayoutIcon,
   LockIcon,
   PaletteIcon,
+  ShareExportIcon,
   SlidersIcon,
   SparklesIcon,
 } from "@design-system/Icons";
@@ -16,7 +17,7 @@ import type { ContextMenuAnchor } from "@widgets/core/WidgetHost";
 import { type ReactNode, useEffect, useRef } from "react";
 import { CONTEXT_MENU_CONSTANTS, CONTEXT_MENU_SIZE_LABELS } from "./constants";
 import {
-  type ClampedMenuPosition,
+  buildContextMenuContainerProps,
   estimateMenuHeight,
   renderMenuIcon,
   useClampedMenuPosition,
@@ -40,6 +41,7 @@ export interface WidgetContextMenuProps {
   onOpenStyleStudio?: () => void;
   onOpenPluginInspector?: () => void;
   onTweakPrompt?: () => void;
+  onExportWidget?: () => void;
   onArchive: () => void;
   onOpenDrawer?: () => void;
   onSyncHitRegions?: () => void;
@@ -212,23 +214,31 @@ function ContextMenuExtraGroup({
   );
 }
 
-/** 渲染菜单底部的收纳组件与打开历史收纳抽屉分组项。 */
+/** 渲染菜单底部的导出方案、收纳组件与打开历史收纳抽屉分组项。 */
 function ContextMenuFooterGroup({
   isExiting,
   archivedCount,
   hasDrawerItem,
+  onExportWidget,
   onArchive,
   onOpenDrawer,
 }: {
   isExiting: boolean;
   archivedCount: number;
   hasDrawerItem: boolean;
+  onExportWidget?: () => void;
   onArchive: () => void;
   onOpenDrawer?: () => void;
 }) {
   return (
     <>
       <hr className="sd-context-menu-divider" />
+      {onExportWidget !== undefined ? (
+        <ContextMenuItemRow isExiting={isExiting} role="menuitem" onClick={onExportWidget}>
+          <ShareExportIcon size={14} className="shrink-0" />
+          <span className="sd-truncate">{CONTEXT_MENU_CONSTANTS.EXPORT_WIDGET_LABEL}</span>
+        </ContextMenuItemRow>
+      ) : null}
       <ContextMenuItemRow isExiting={isExiting} role="menuitem" onClick={onArchive}>
         <ArchiveIcon size={14} className="shrink-0" />
         <span className="sd-truncate">{CONTEXT_MENU_CONSTANTS.ARCHIVE_LABEL}</span>
@@ -265,32 +275,7 @@ function ContextMenuScrim({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** 组装右键菜单容器在激活态与退场态下的无障碍及逆变换热区属性对象。 */
-function buildContextMenuContainerProps(isExiting: boolean, position: ClampedMenuPosition) {
-  return {
-    role: isExiting ? undefined : "menu",
-    "aria-label": isExiting ? undefined : CONTEXT_MENU_CONSTANTS.MENU_ARIA_LABEL,
-    "aria-hidden": isExiting ? true : undefined,
-    "data-overlay-exiting": isExiting ? LAYOUT_CONSTANTS.OVERLAY_EXIT_KIND_CONTEXT_MENU : undefined,
-    "data-hit-region": isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
-    "data-hit-untransformed": isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
-    "data-hit-id": isExiting ? undefined : CONTEXT_MENU_CONSTANTS.HIT_REGION_ID,
-    "data-corner-radius": isExiting
-      ? undefined
-      : String(CONTEXT_MENU_CONSTANTS.MENU_CORNER_RADIUS_PX),
-    "data-glass-style": isExiting ? undefined : CONTEXT_MENU_CONSTANTS.GLASS_STYLE,
-    className: isExiting
-      ? "sd-glass-card sd-glass-regular sd-context-menu sd-context-menu--exiting pointer-events-none fixed z-50"
-      : "sd-glass-card sd-glass-regular sd-context-menu pointer-events-auto fixed z-50",
-    style: {
-      left: `${position.left}px`,
-      top: `${position.top}px`,
-      transformOrigin: position.transformOrigin,
-    },
-  };
-}
-
-/** 渲染菜单主体内部的全部编辑、尺寸、专属动作与收纳分组列表。 */
+/** 渲染菜单主体内部的全部编辑、尺寸、专属动作、导出与收纳分组列表。 */
 function ContextMenuBodySections({
   props,
   isExiting,
@@ -308,6 +293,7 @@ function ContextMenuBodySections({
     activeSize,
     supportedSizes,
     extraItems,
+    onExportWidget,
     onOpenDrawer,
     onOpenStyleStudio,
     onOpenPluginInspector,
@@ -377,6 +363,9 @@ function ContextMenuBodySections({
         isExiting={isExiting}
         archivedCount={archivedCount}
         hasDrawerItem={hasDrawerItem}
+        {...(onExportWidget === undefined
+          ? {}
+          : { onExportWidget: () => runAndClose(onExportWidget) })}
         onArchive={() => runAndClose(props.onArchive)}
         {...(onOpenDrawer === undefined ? {} : { onOpenDrawer: () => runAndClose(onOpenDrawer) })}
       />
@@ -392,7 +381,8 @@ export function WidgetContextMenu(props: WidgetContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const extraFeatureCount =
     (props.onOpenPluginInspector !== undefined ? 1 : 0) +
-    (props.onToggleCollapse !== undefined ? 1 : 0);
+    (props.onToggleCollapse !== undefined ? 1 : 0) +
+    (props.onExportWidget !== undefined ? 1 : 0);
   const estimatedHeight = estimateMenuHeight(
     props.supportedSizes.length,
     props.extraItems.length,

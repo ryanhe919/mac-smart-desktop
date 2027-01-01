@@ -168,6 +168,8 @@ struct BridgeModelsTests {
             (.pluginCommandTimeout(message), .pluginCommandTimeout),
             (.pluginCommandFailed(message), .pluginCommandFailed),
             (.pluginRollbackFailed(message), .pluginRollbackFailed),
+            (.presetInvalidArchive(message), .presetInvalidArchive),
+            (.presetAuditFailed(message), .presetAuditFailed),
             (.internalError(message), .internalError),
         ]
 

@@ -201,4 +201,38 @@ extension RustPluginHost {
         }
         return try? JSONDecoder().decode(PersistedPluginState.self, from: data)
     }
+
+    /// 构造未批准态（待审核或编译失败）插件摘要对象。
+    func makeUnapprovedSummary(
+        manifest: RustPluginManifest,
+        status: PluginRuntimeStatus,
+        sourceHash: String,
+        sourcePreview: String?,
+        lastError: String?,
+        createdAt: Int64,
+        updatedAt: Int64
+    ) -> RustPluginSummary {
+        var summary = RustPluginSummary(
+            id: manifest.id,
+            name: manifest.name,
+            description: manifest.description,
+            version: manifest.version,
+            buildKind: manifest.buildKind,
+            source: manifest.source,
+            topics: manifest.topics,
+            permissions: manifest.permissions,
+            intervalMs: manifest.intervalMs,
+            approvalState: .pending,
+            enabled: false,
+            status: status,
+            sourceHash: sourceHash,
+            sourcePreview: sourcePreview,
+            lastError: lastError,
+            lastSignalAt: nil,
+            createdAt: createdAt,
+            updatedAt: updatedAt
+        )
+        enrichSummary(&summary, manifest: manifest)
+        return summary
+    }
 }

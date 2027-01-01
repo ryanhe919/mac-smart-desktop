@@ -41,6 +41,8 @@ extension BridgeRouter {
             try handleDeleteWidget(request)
         case BridgeMethod.actionInvoke.rawValue:
             try handleActionInvoke(request)
+        case BridgeMethod.presetExportWidgets.rawValue:
+            try handlePresetExportWidgets(request)
         default:
             nil
         }
@@ -292,6 +294,39 @@ extension BridgeRouter {
         let response = try BridgeResponse.success(id: request.id, payload: ActionInvokeResult())
         performHapticFeedback(.generic)
         return response
+    }
+
+    /// 在单一信任边界校验可选导出组件标识集合后回调打开原生方案导出弹窗。
+    private func handlePresetExportWidgets(_ request: BridgeRequest) throws -> BridgeResponse {
+        if let rawParams = request.params {
+            for (key, value) in rawParams {
+                guard key == AppConstants.presetBridgeExportWidgetIdsKey else {
+                    throw SmartDesktopError.invalidParams("Unknown parameter '\(key)' for preset.exportWidgets")
+                }
+                if case .null = value {
+                    throw SmartDesktopError.invalidParams("widgetIds must be an array of strings, not null")
+                }
+            }
+        }
+        let params = try decodeOptionalParams(request.params) ?? PresetExportWidgetsParams()
+        if let widgetIds = params.widgetIds {
+            guard widgetIds.count >= CoreConstants.presetMinWidgetsCount,
+                  widgetIds.count <= CoreConstants.presetMaxWidgetsCount else {
+                throw SmartDesktopError.invalidParams("widgetIds must contain between 1 and 64 items")
+            }
+            var seen: Set<String> = []
+            for widgetId in widgetIds {
+                try validateWidgetId(widgetId)
+                guard seen.insert(widgetId).inserted else {
+                    throw SmartDesktopError.invalidParams("widgetIds must not contain duplicates")
+                }
+            }
+        }
+        guard let handler = onExportPresetWidgets else {
+            throw SmartDesktopError.internalError(AppConstants.presetBridgeExportUnavailableMessage)
+        }
+        handler(params.widgetIds)
+        return try .success(id: request.id, payload: PresetExportWidgetsResult(opened: true))
     }
 
     /// 读取当前主题减弱动效开关并按档位触发原生触控板微震反馈。

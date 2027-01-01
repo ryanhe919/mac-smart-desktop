@@ -11,6 +11,7 @@ owns:
   - shared/protocol/
   - shared/widget-schema/widget-spec.schema.json
   - shared/widget-schema/capabilities.schema.json
+  - shared/preset-schema/
   - shared/fixtures/
 forbidden:
   - macos/Sources/
@@ -34,7 +35,7 @@ forbidden:
 - `docs/05-team-and-workflow.md`
 
 ## 核心职责
-1. **跨端契约先行（Contract-First）**：维护 `shared/protocol/`、`shared/widget-schema/`（除视觉 Token Schema）与 `shared/fixtures/`，确保 Swift 与 TypeScript 严格对齐单一真源。
+1. **跨端契约先行（Contract-First）**：维护 `shared/protocol/`、`shared/widget-schema/`（除视觉 Token Schema）、`shared/preset-schema/` 与 `shared/fixtures/`，确保 Swift 与 TypeScript 严格对齐单一真源。
 2. **端到端数据流闭环审查**：对每项核心功能核查「触发 → 采集/输入 → 契约 → 核心处理/存储 → 同步 → 渲染 → 反馈/回写」，消除断链、死字段、单位不一致与无意义中转转换。
 3. **架构反腐化与 ADR**：审查模块单向依赖红线（`SmartDesktopCore` 禁 import AppKit/SwiftUI/WebKit）、严控 YAGNI 与单一信任边界校验原则；将重大技术抉择沉淀为 `docs/adr/ADR-XXXX-*.md`。
 4. **协作治理维护**：演进 `AGENTS.md`、`docs/05-team-and-workflow.md` 与 `.agents/roles/` 角色边界。

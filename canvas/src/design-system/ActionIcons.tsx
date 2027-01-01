@@ -254,3 +254,24 @@ export function ShieldIcon({ size = 13, className }: IconProps) {
     </svg>
   );
 }
+
+/** 渲染右键菜单导出小组件方案使用的向上分享导出线性图标。 */
+export function ShareExportIcon({ size = 14, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M8 2.2v7.2M5.5 4.7 8 2.2l2.5 2.5" />
+      <path d="M5.5 6.8H4.2A1.4 1.4 0 0 0 2.8 8.2v4.1a1.4 1.4 0 0 0 1.4 1.4h7.6a1.4 1.4 0 0 0 1.4-1.4V8.2a1.4 1.4 0 0 0-1.4-1.4h-1.3" />
+    </svg>
+  );
+}

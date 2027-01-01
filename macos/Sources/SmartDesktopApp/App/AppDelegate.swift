@@ -36,6 +36,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public internal(set) var settingsWindowController: SettingsWindowController?
     public internal(set) var onboardingWindowController: OnboardingWindowController?
     public internal(set) var updateService: AppUpdateService?
+    public internal(set) var presetWindowController: PresetWindowController?
 
     private var signalConsumerTask: Task<Void, Never>?
     var workspaceSleepObservers: [any NSObjectProtocol] = []
@@ -50,6 +51,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     var lastAIBriefRefreshAtMs: Int64 = 0
     var isSensingPaused: Bool = false
     var isCanvasVisible: Bool = true
+    var pendingOpenedPresetURLs: [URL] = []
     let logger = AppLogger.logger(for: .core)
 
     /// 初始化应用生命周期代理。
@@ -83,6 +85,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeyController?.unregister()
         windowController?.stopMonitoring()
         appearanceMonitor?.stopMonitoring()
+        presetWindowController?.closeActiveWindow()
         settingsWindowController?.teardown()
         visualVerifier?.teardown()
         webViewHost?.teardown()
@@ -127,6 +130,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences: preferences
         )
         assembleUpdateService()
+        assemblePresetRuntime()
     }
 
     /// 连接窗口双态、热键、外观主题、菜单栏、设置面板、采集器与 Bridge 双向数据流。
@@ -154,6 +158,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         bindM3Callbacks()
         bindStatusBarActions()
         bindUpdateCallbacks()
+        bindPresetCallbacks()
     }
 
     /// 绑定桌面窗口状态、屏幕拓扑、外观监听、双全局热键与设置页偏好回调。
@@ -194,10 +199,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.windowController?.toggleVisibility()
         }
         statusBarController?.onOpenDrawer = { [weak self] in
-            self?.handleOpenDrawerCommand()
+            self?.windowController?.enterHUDMode()
+            self?.bridgeRouter?.pushCanvasCommand(.openDrawer)
         }
         statusBarController?.onEnterEditMode = { [weak self] in
-            self?.handleEnterEditModeCommand()
+            self?.windowController?.prepareForDesktopEditMode()
+            self?.bridgeRouter?.pushCanvasCommand(.enterEditMode)
         }
         statusBarController?.onToggleSensingPaused = { [weak self] paused in
             self?.isSensingPaused = paused
@@ -215,24 +222,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 直接呼出 HUD 浮层后向前端推送打开历史收纳抽屉指令，避免隐身态先在桌面屏闪烁。
-    private func handleOpenDrawerCommand() {
-        guard let controller = windowController else {
-            return
-        }
-        controller.enterHUDMode()
-        bridgeRouter?.pushCanvasCommand(.openDrawer)
-    }
-
-    /// 准备可见且具备键盘焦点的桌面画布窗口后向前端推送进入桌面布局编辑模式指令。
-    private func handleEnterEditModeCommand() {
-        guard let controller = windowController else {
-            return
-        }
-        controller.prepareForDesktopEditMode()
-        bridgeRouter?.pushCanvasCommand(.enterEditMode)
-    }
-
     /// 启动系统监听、按持久化偏好注册双全局热键、拉起实时采集流并加载画布。
     private func startRuntimeServices() {
         let preferences = stateService?.currentPreferences() ?? .defaultPreferences()
@@ -246,6 +235,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         startPluginRuntime()
         startM3Runtime(preferences: preferences)
         startUpdateRuntime()
+        drainPendingOpenedPresetURLs()
         Task { [weak self] in
             await self?.collectorCoordinator?.applyPreferences(preferences)
         }
@@ -439,6 +429,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         stateService?.updateTheme(theme)
         windowController?.updateThemeState(theme)
         settingsWindowController?.updateTheme(theme)
+        presetWindowController?.updateTheme(theme)
         bridgeRouter?.pushThemeUpdated(theme)
     }
 }

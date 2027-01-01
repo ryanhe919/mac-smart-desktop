@@ -27,6 +27,7 @@ import {
 import {
   archiveMockWidget,
   deleteMockWidget,
+  exportMockWidgetsPreset,
   mutateMockWidget,
   requireActiveWidget,
   restoreMockWidget,
@@ -254,6 +255,7 @@ function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
       updateMockPluginConfig(snapshot, params, emit),
     [BRIDGE_METHODS.PLUGIN_GET_LOGS]: (params) => getMockPluginLogs(snapshot, params),
     [BRIDGE_METHODS.PLUGIN_ROLLBACK]: (params) => rollbackMockPlugin(snapshot, params, emit),
+    [BRIDGE_METHODS.PRESET_EXPORT_WIDGETS]: (params) => exportMockWidgetsPreset(snapshot, params),
   };
 }
 
@@ -382,6 +384,7 @@ export function createMockBridge(initialSnapshot?: StateSnapshot): BridgeClient 
     rollbackPlugin: (params) => request(BRIDGE_METHODS.PLUGIN_ROLLBACK, params),
     updateWidgetAppearance: (params) => request(BRIDGE_METHODS.WIDGET_UPDATE_APPEARANCE, params),
     pickBackdropAsset: (params) => request(BRIDGE_METHODS.WIDGET_PICK_BACKDROP_ASSET, params),
+    exportWidgetsPreset: (params = {}) => request(BRIDGE_METHODS.PRESET_EXPORT_WIDGETS, params),
     dispose,
   };
 }

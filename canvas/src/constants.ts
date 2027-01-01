@@ -51,6 +51,7 @@ export const CANVAS_CONSTANTS = {
   PREVIEW_BOTTOM_OFFSET_PX: 24, // 底部悬浮胶囊距离视口底边的安全像素距离
   PREVIEW_STACK_GAP_PX: 10, // 底部悬浮控制条之间的垂直间距像素值
   VISUAL_PRESET_QUERY_PARAM: "visualPreset", // 仅在 Mock 模式生效的视觉验收壁纸预设 URL 参数名
+  PRESET_EXPORT_OPENED_TOAST: "已打开导出面板", // Mock 预览态成功唤起单卡方案导出后的底部轻提示文案
 } as const;
 
 /** 窗口双态展示文案映射表。 */

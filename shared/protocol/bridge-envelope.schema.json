@@ -36,6 +36,8 @@
         "PLUGIN_COMMAND_TIMEOUT",
         "PLUGIN_COMMAND_FAILED",
         "PLUGIN_ROLLBACK_FAILED",
+        "PRESET_INVALID_ARCHIVE",
+        "PRESET_AUDIT_FAILED",
         "INTERNAL_ERROR"
       ],
       "description": "Machine-readable domain error code shared across Native and Web."

@@ -260,9 +260,9 @@ struct SettingsWindowAndPermissionsTests {
         #expect(mock.recordedRequests().count == requestCountBeforeDone)
     }
 
-    /// 核验七大分页主高级分组标记与键盘上下方向键越界钳制行为。
+    /// 核验八大分页主高级分组标记与键盘上下方向键越界钳制行为。
     private func verifyTabMetadataAndKeyboardBounds(viewModel: SettingsViewModel) {
-        #expect(SettingsTab.allCases == [.general, .sensing, .permissions, .ai, .plugins, .appearance, .diagnostics])
+        #expect(SettingsTab.allCases == [.general, .sensing, .permissions, .ai, .plugins, .appearance, .presets, .diagnostics])
         #expect(SettingsTab.allCases.count == AppUITestConstants.settingsTabCount)
         #expect(SettingsTab.primaryTabs.count == AppUITestConstants.settingsPrimaryTabCount)
         #expect(SettingsTab.advancedTabs == [.diagnostics])
@@ -284,7 +284,7 @@ struct SettingsWindowAndPermissionsTests {
         viewModel.selectAdjacentTab(offset: 1)
         #expect(viewModel.selectedTab == .diagnostics)
         viewModel.selectAdjacentTab(offset: -1)
-        #expect(viewModel.selectedTab == .appearance)
+        #expect(viewModel.selectedTab == .presets)
     }
 
     /// 核验工作区去重增删、主目录缩写及编辑器热键采集器与 AI 路由偏好提交回调。

@@ -1,4 +1,4 @@
-// 验证 Stage 4 19 个错误码、pluginCommands、RustPluginSummary 六项 v2 字段与四条新增 RPC 边界校验。
+// 验证 Stage 4 21 个错误码、pluginCommands、RustPluginSummary 六项 v2 字段与四条新增 RPC 边界校验。
 import {
   BRIDGE_METHODS,
   isBridgeResponse,
@@ -82,7 +82,7 @@ function cloneFixtureSnapshot(): StateSnapshot {
 }
 
 describe("Stage 4 plugin contract validators", () => {
-  it("accepts all 19 BridgeErrorCode values and rejects undeclared codes", () => {
+  it("accepts all 21 BridgeErrorCode values and rejects undeclared codes", () => {
     expect(C.ALL_BRIDGE_ERROR_CODES).toHaveLength(C.EXPECTED_ERROR_CODE_COUNT);
     expect(Object.values(BRIDGE_METHODS)).toHaveLength(C.EXPECTED_RPC_METHOD_COUNT);
     for (const code of C.ALL_BRIDGE_ERROR_CODES) {

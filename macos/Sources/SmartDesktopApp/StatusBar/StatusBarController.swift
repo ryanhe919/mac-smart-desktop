@@ -11,6 +11,8 @@ public final class StatusBarController: NSObject {
     public var onToggleVisibility: (() -> Void)?
     public var onOpenDrawer: (() -> Void)?
     public var onEnterEditMode: (() -> Void)?
+    public var onExportPreset: (() -> Void)?
+    public var onImportPreset: (() -> Void)?
     public var onToggleSensingPaused: ((Bool) -> Void)?
     public var onCheckForUpdates: (() -> Void)?
     public var onOpenSettings: (() -> Void)?
@@ -21,6 +23,8 @@ public final class StatusBarController: NSObject {
     private let visibilityMenuItem: NSMenuItem
     private let drawerMenuItem: NSMenuItem
     private let editModeMenuItem: NSMenuItem
+    private let exportPresetMenuItem: NSMenuItem
+    private let importPresetMenuItem: NSMenuItem
     private let sensingMenuItem: NSMenuItem
     private let checkForUpdatesMenuItem: NSMenuItem
     private var currentWindowMode: WindowMode = .desktop
@@ -48,6 +52,16 @@ public final class StatusBarController: NSObject {
         editModeMenuItem = NSMenuItem(
             title: AppConstants.menuTitleEnterEditMode,
             action: #selector(handleEnterEditMode),
+            keyEquivalent: ""
+        )
+        exportPresetMenuItem = NSMenuItem(
+            title: AppConstants.menuTitleExportPreset,
+            action: #selector(handleExportPreset),
+            keyEquivalent: ""
+        )
+        importPresetMenuItem = NSMenuItem(
+            title: AppConstants.menuTitleImportPreset,
+            action: #selector(handleImportPreset),
             keyEquivalent: ""
         )
         sensingMenuItem = NSMenuItem(
@@ -160,6 +174,8 @@ public final class StatusBarController: NSObject {
         visibilityMenuItem.target = self
         drawerMenuItem.target = self
         editModeMenuItem.target = self
+        exportPresetMenuItem.target = self
+        importPresetMenuItem.target = self
         sensingMenuItem.target = self
         checkForUpdatesMenuItem.target = self
 
@@ -182,6 +198,9 @@ public final class StatusBarController: NSObject {
         menu.addItem(.separator())
         menu.addItem(drawerMenuItem)
         menu.addItem(editModeMenuItem)
+        menu.addItem(.separator())
+        menu.addItem(exportPresetMenuItem)
+        menu.addItem(importPresetMenuItem)
         menu.addItem(.separator())
         menu.addItem(sensingMenuItem)
         menu.addItem(checkForUpdatesMenuItem)
@@ -209,6 +228,16 @@ public final class StatusBarController: NSObject {
     /// 响应菜单栏进入桌面布局编辑模式点击事件。
     @objc private func handleEnterEditMode() {
         onEnterEditMode?()
+    }
+
+    /// 响应菜单栏打开桌面方案导出弹窗点击事件。
+    @objc private func handleExportPreset() {
+        onExportPreset?()
+    }
+
+    /// 响应菜单栏打开方案包文件选择与零信任导入预览点击事件。
+    @objc private func handleImportPreset() {
+        onImportPreset?()
     }
 
     /// 响应菜单栏暂停或恢复本地感知点击事件。

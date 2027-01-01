@@ -26,6 +26,7 @@ export const CONTEXT_MENU_CONSTANTS = {
   PLUGIN_INSPECTOR_LABEL: "插件参数设置…", // 打开可视化插件参数面板或翻转至背面调参的菜单项文案
   COLLAPSE_PILL_LABEL: "折叠为迷你胶囊", // 将当前小组件收折为 42px 迷你胶囊的菜单项文案
   EXPAND_CARD_LABEL: "展开完整卡片", // 将已折叠迷你胶囊还原为完整小组件卡片的菜单项文案
+  EXPORT_WIDGET_LABEL: "导出此小组件…", // 唤起原生 .sdpreset 导出面板导出当前小组件的菜单项文案
   ARCHIVE_LABEL: "收纳到历史抽屉", // 收纳小组件至历史抽屉的菜单项文案
   VIEW_DRAWER_LABEL_PREFIX: "查看历史收纳", // 打开历史收纳抽屉的菜单项前缀文案
 } as const;

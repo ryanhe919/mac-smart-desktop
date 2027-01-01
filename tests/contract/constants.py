@@ -17,17 +17,13 @@ EVENTS_SCHEMA: str = "shared/protocol/events.schema.json"  # Native 到 Web 事�
 WIDGET_SPEC_SCHEMA: str = "shared/widget-schema/widget-spec.schema.json"  # 小组件实例与规格 Schema 相对路径
 CAPABILITIES_SCHEMA: str = "shared/widget-schema/capabilities.schema.json"  # 能力订阅与安全动作白名单 Schema 相对路径
 THEME_TOKENS_SCHEMA: str = "shared/widget-schema/theme-tokens.schema.json"  # 主题状态与液态玻璃 Token Schema 相对路径
+PRESET_BUNDLE_SCHEMA: str = "shared/preset-schema/preset-bundle.schema.json"  # 桌面方案包 preset.json 契约 Schema 相对路径
 SNAPSHOT_FIXTURE: str = "shared/fixtures/desktop-snapshot.fixture.json"  # 桌面权威状态快照确定性夹具路径
-
+PRESET_BUNDLE_FIXTURE: str = "shared/fixtures/preset-bundle.fixture.json"  # 桌面方案包确定性夹具路径
 ALL_SCHEMA_PATHS: tuple[str, ...] = (
-    BRIDGE_ENVELOPE_SCHEMA,
-    METHODS_SCHEMA,
-    EVENTS_SCHEMA,
-    WIDGET_SPEC_SCHEMA,
-    CAPABILITIES_SCHEMA,
-    THEME_TOKENS_SCHEMA,
-)  # 纳入全量合法性与引用解析校验的 6 个共享 Schema 路径列表
-
+    BRIDGE_ENVELOPE_SCHEMA, METHODS_SCHEMA, EVENTS_SCHEMA,
+    WIDGET_SPEC_SCHEMA, CAPABILITIES_SCHEMA, THEME_TOKENS_SCHEMA, PRESET_BUNDLE_SCHEMA,
+)  # 纳入全量合法性与引用解析校验的 7 个共享 Schema 路径列表
 EXPECTED_SCHEMA_IDS: dict[str, str] = {
     BRIDGE_ENVELOPE_SCHEMA: "https://smartdesktop.local/schemas/protocol/bridge-envelope.schema.json",
     METHODS_SCHEMA: "https://smartdesktop.local/schemas/protocol/methods.schema.json",
@@ -35,6 +31,7 @@ EXPECTED_SCHEMA_IDS: dict[str, str] = {
     WIDGET_SPEC_SCHEMA: "https://smartdesktop.local/schemas/widget-schema/widget-spec.schema.json",
     CAPABILITIES_SCHEMA: "https://smartdesktop.local/schemas/widget-schema/capabilities.schema.json",
     THEME_TOKENS_SCHEMA: "https://smartdesktop.local/schemas/widget-schema/theme-tokens.schema.json",
+    PRESET_BUNDLE_SCHEMA: "https://smartdesktop.local/schemas/preset-schema/preset-bundle.schema.json",
 }  # 每个共享 Schema 文件期望声明的唯一 $id 映射
 
 EXPECTED_GRID_COLUMNS: int = 12  # 标准测试夹具桌面横向网格列数
@@ -91,7 +88,8 @@ EXPECTED_RPC_METHODS: frozenset[str] = frozenset({
     "plugin.updateConfig",
     "plugin.getLogs",
     "plugin.rollback",
-})  # Web 到 Native 契约必须闭合的全部 27 个 RPC 方法名称集合
+    "preset.exportWidgets",
+})  # Web 到 Native 契约必须闭合的全部 28 个 RPC 方法名称集合
 
 EXPECTED_EVENT_TOPICS: frozenset[str] = frozenset({
     "state.snapshot",
@@ -160,8 +158,10 @@ EXPECTED_BRIDGE_ERROR_CODES: frozenset[str] = frozenset({
     "PLUGIN_COMMAND_TIMEOUT",
     "PLUGIN_COMMAND_FAILED",
     "PLUGIN_ROLLBACK_FAILED",
+    "PRESET_INVALID_ARCHIVE",
+    "PRESET_AUDIT_FAILED",
     "INTERNAL_ERROR",
-})  # 跨端桥接协议必须闭合的全部 19 个机器可读错误码集合
+})  # 跨端桥接协议必须闭合的全部 21 个机器可读错误码集合
 
 TEMPLATE_ACTION_SPEC_DEFS: tuple[str, ...] = (
     "ProjectPodsSpec",

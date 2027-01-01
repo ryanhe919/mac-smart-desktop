@@ -21,6 +21,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     public var onDismissHUD: (() -> Void)?
     public var onRefreshSignals: (([SignalTopic]?) -> [SignalTopic])?
     public var onActionExecuted: ((String, SafeAction) -> Void)?
+    public var onExportPresetWidgets: (([String]?) -> Void)?
     public var promptHandler: (any WidgetPromptHandling)?
     public var assistantHandler: (any DesktopAssistantHandling)?
     public var pluginHost: (any RustPluginHosting)?

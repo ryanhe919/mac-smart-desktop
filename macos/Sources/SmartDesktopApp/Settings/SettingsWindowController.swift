@@ -102,6 +102,7 @@ public final class SettingsWindowController {
         viewModel.refreshLaunchAtLoginStatus()
         viewModel.refreshUserMemories()
         viewModel.refreshManagedToolchainDiskUsage()
+        viewModel.refreshLocalPresets()
         if let displays = onFetchAvailableDisplays?() {
             viewModel.updateAvailableDisplays(displays)
         }

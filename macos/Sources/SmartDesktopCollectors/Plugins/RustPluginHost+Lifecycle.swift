@@ -77,7 +77,7 @@ extension RustPluginHost {
         return true
     }
 
-    /// 处理源码被篡改或尚未编译的本地插件：停止旧进程、按需编译并强制重置为待批准状态。
+    /// 处理源码被篡改或尚未编译的本地插件：停止旧进程，Cargo 插件延迟至批准时编译，单文件按需编译并重置待批准。
     private func handleModifiedOrUnbuiltLocalPlugin(
         manifest: RustPluginManifest,
         savedState: PersistedPluginState,
@@ -88,10 +88,43 @@ extension RustPluginHost {
         let nowMs = clock.nowTimestampMs()
         manifestsById[manifest.id] = manifest
         let preview = RustPluginCompiler.readSourcePreview(pluginDir: dir)
+        let fallbackHash = currentHash ?? String(repeating: "0", count: CoreConstants.pluginSHA256HexLength)
+        if manifest.buildKind == .cargo {
+            let pending = makeUnapprovedSummary(
+                manifest: manifest,
+                status: .pendingApproval,
+                sourceHash: fallbackHash,
+                sourcePreview: preview,
+                lastError: nil,
+                createdAt: savedState.createdAt,
+                updatedAt: nowMs
+            )
+            summariesById[manifest.id] = pending
+            try? persistSummaryState(pending)
+            return
+        }
+        await compileAndRecordPendingSingleFile(
+            manifest: manifest,
+            savedState: savedState,
+            fallbackHash: fallbackHash,
+            preview: preview,
+            nowMs: nowMs
+        )
+    }
+
+    /// 编译单文件 rustc 插件并按编译结果落盘待批准或编译错误状态。
+    private func compileAndRecordPendingSingleFile(
+        manifest: RustPluginManifest,
+        savedState: PersistedPluginState,
+        fallbackHash: String,
+        preview: String?,
+        nowMs: Int64
+    ) async {
+        let updated: RustPluginSummary
         do {
             let output = try await compiler.compile(RustPluginCompileRequest(manifest: manifest, rustSource: nil))
             manifestsById[manifest.id] = output.manifest
-            let updated = makeUnapprovedSummary(
+            updated = makeUnapprovedSummary(
                 manifest: output.manifest,
                 status: .pendingApproval,
                 sourceHash: output.sourceHash,
@@ -100,13 +133,10 @@ extension RustPluginHost {
                 createdAt: savedState.createdAt,
                 updatedAt: nowMs
             )
-            summariesById[manifest.id] = updated
-            try? persistSummaryState(updated)
         } catch {
             let message = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
             AppLogger.error(category: .plugin, "Plugin '\(manifest.id)' compile failed", detail: message)
-            let fallbackHash = currentHash ?? String(repeating: "0", count: CoreConstants.pluginSHA256HexLength)
-            let failed = makeUnapprovedSummary(
+            updated = makeUnapprovedSummary(
                 manifest: manifest,
                 status: .compileError,
                 sourceHash: fallbackHash,
@@ -115,43 +145,9 @@ extension RustPluginHost {
                 createdAt: savedState.createdAt,
                 updatedAt: nowMs
             )
-            summariesById[manifest.id] = failed
-            try? persistSummaryState(failed)
         }
-    }
-
-    /// 构造未批准态（待审核或编译失败）插件摘要对象。
-    private func makeUnapprovedSummary(
-        manifest: RustPluginManifest,
-        status: PluginRuntimeStatus,
-        sourceHash: String,
-        sourcePreview: String?,
-        lastError: String?,
-        createdAt: Int64,
-        updatedAt: Int64
-    ) -> RustPluginSummary {
-        var summary = RustPluginSummary(
-            id: manifest.id,
-            name: manifest.name,
-            description: manifest.description,
-            version: manifest.version,
-            buildKind: manifest.buildKind,
-            source: manifest.source,
-            topics: manifest.topics,
-            permissions: manifest.permissions,
-            intervalMs: manifest.intervalMs,
-            approvalState: .pending,
-            enabled: false,
-            status: status,
-            sourceHash: sourceHash,
-            sourcePreview: sourcePreview,
-            lastError: lastError,
-            lastSignalAt: nil,
-            createdAt: createdAt,
-            updatedAt: updatedAt
-        )
-        enrichSummary(&summary, manifest: manifest)
-        return summary
+        summariesById[manifest.id] = updated
+        try? persistSummaryState(updated)
     }
 
     /// 清理磁盘目录已被外部手工删除的残留内存插件、进程与数据库记录。

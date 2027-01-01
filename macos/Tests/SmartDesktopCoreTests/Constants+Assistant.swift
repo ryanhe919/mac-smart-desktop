@@ -3,7 +3,7 @@ import Foundation
 
 /// 扩展核心测试常量以收口对话助手协议模型、进程流式硬化与检查点回滚测试夹具常量。
 extension CoreTestConstants {
-    static let expectedRPCMethodCount: Int = 27 // 跨端契约升级后全部 RPC 方法总数
+    static let expectedRPCMethodCount: Int = 28 // 跨端契约升级后全部 RPC 方法总数
     static let expectedEventTopicCount: Int = 9 // 跨端契约升级后全部事件主题总数
     static let expectedAssistantToolCount: Int = 17 // 对话助手正交原子工具枚举总数
     static let assistantEditRustPluginToolRawValue: String = "edit_rust_plugin_widget" // 第十七号原地增量修改并重编 Rust 插件工具原始值

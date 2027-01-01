@@ -30,6 +30,7 @@ import {
   CANVAS_COMMAND_NAMES,
   CANVAS_COMMAND_PAYLOAD_KEYS,
   CANVAS_REPORT_LOG_RESULT_KEYS,
+  PRESET_EXPORT_WIDGETS_RESULT_KEYS,
 } from "./constants";
 import {
   isPluginApproveResult,
@@ -89,6 +90,7 @@ import type {
   PluginScanLocalResult,
   PluginSetEnabledResult,
   PluginUpdateConfigResult,
+  PresetExportWidgetsResult,
   SignalTopic,
   StateSnapshot,
   WidgetInstance,
@@ -272,6 +274,15 @@ export function validateCanvasReportLogResult(value: unknown): value is CanvasRe
   );
 }
 
+/** 校验 preset.exportWidgets RPC 返回结果是否严格满足仅含 opened: true 的契约约束。 */
+export function isPresetExportWidgetsResult(value: unknown): value is PresetExportWidgetsResult {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, PRESET_EXPORT_WIDGETS_RESULT_KEYS) &&
+    value.opened === true
+  );
+}
+
 /** 校验携带单个更新后小组件实例的 RPC 结果。 */
 function isWidgetResult(value: unknown): value is { widget: WidgetInstance } {
   return isRecord(value) && isWidgetInstance(value.widget);
@@ -396,6 +407,7 @@ const METHOD_RESULT_VALIDATORS: MethodResultValidatorMap = {
   [BRIDGE_METHODS.PLUGIN_UPDATE_CONFIG]: isUpdatePluginConfigResult,
   [BRIDGE_METHODS.PLUGIN_GET_LOGS]: isPluginGetLogsResult,
   [BRIDGE_METHODS.PLUGIN_ROLLBACK]: isRollbackPluginResult,
+  [BRIDGE_METHODS.PRESET_EXPORT_WIDGETS]: isPresetExportWidgetsResult,
 };
 
 /** 依据目标 RPC 方法名在边界校验并返回强类型结果对象。 */

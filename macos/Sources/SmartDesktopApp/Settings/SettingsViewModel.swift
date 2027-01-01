@@ -4,7 +4,7 @@ import Observation
 import SmartDesktopCore
 import SmartDesktopLLM
 
-/// 标识原生设置窗口左侧边栏支持切换的七大功能分页。
+/// 标识原生设置窗口左侧边栏支持切换的八大功能分页。
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case general
     case sensing
@@ -12,6 +12,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case ai
     case plugins
     case appearance
+    case presets
     case diagnostics
 
     /// 返回用于列表与视图切换绑定的稳定唯一标识。
@@ -43,6 +44,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .ai: AppConstants.settingsTabAI
         case .plugins: RustPluginSettingsText.tabTitle
         case .appearance: SettingsText.tabTitles.appearance
+        case .presets: PresetSettingsText.tabTitle
         case .diagnostics: AppConstants.settingsTabDiagnostics
         }
     }
@@ -56,6 +58,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .ai: SettingsText.tabSubtitles.ai
         case .plugins: RustPluginSettingsText.tabSubtitle
         case .appearance: SettingsText.tabSubtitles.appearance
+        case .presets: PresetSettingsText.tabSubtitle
         case .diagnostics: SettingsText.tabSubtitles.diagnostics
         }
     }
@@ -69,6 +72,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .ai: SettingsText.tabSymbols.ai
         case .plugins: RustPluginSettingsText.tabSymbol
         case .appearance: SettingsText.tabSymbols.appearance
+        case .presets: PresetSettingsText.tabSymbol
         case .diagnostics: SettingsText.tabSymbols.diagnostics
         }
     }
@@ -82,6 +86,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .ai: SettingsBadgeGradient(SettingsColors.grads.ai)
         case .plugins: SettingsBadgeGradient(RustPluginSettingsText.tabGradient)
         case .appearance: SettingsBadgeGradient(SettingsColors.grads.appear)
+        case .presets: SettingsBadgeGradient(PresetSettingsText.tabGradient)
         case .diagnostics: SettingsBadgeGradient(SettingsColors.grads.diag)
         }
     }
@@ -158,6 +163,11 @@ public final class SettingsViewModel {
     public var isInstallHintCopied: Bool = false
     public var userMemories: [UserMemoryItem] = []
     public var userMemoryNotice: String?
+    public var localPresets: [LocalPresetSummary] = []
+    public var canUndoLastPresetImport: Bool = false
+    public var lastImportedPresetName: String?
+    public var isUndoingPresetImport: Bool = false
+    public var presetNotice: String?
 
     public var onCommitPreferences: ((UserPreferences) -> Void)?
     public var onPickWorkspaceDirectories: (() -> Void)?
@@ -190,6 +200,15 @@ public final class SettingsViewModel {
     public var onFetchUserMemories: (() -> [UserMemoryItem])?
     public var onDeleteUserMemory: ((String) throws -> [UserMemoryItem])?
     public var onClearUserMemories: (() throws -> [UserMemoryItem])?
+    public var onFetchPresetsState: (() -> (presets: [LocalPresetSummary], canUndo: Bool, lastImportedName: String?))?
+    public var onOpenExportPresetSheet: ((String?) -> Void)?
+    public var onOpenImportPresetPanel: (() -> Void)?
+    public var onApplyLocalPreset: ((LocalPresetSummary) -> Void)?
+    public var onRenameLocalPreset: ((String, String) throws -> Void)?
+    public var onExportLocalPreset: ((LocalPresetSummary) throws -> URL?)?
+    public var onShareLocalPreset: ((LocalPresetSummary) -> Void)?
+    public var onDeleteLocalPreset: ((String) throws -> Void)?
+    public var onUndoLastPresetImport: (() async throws -> Void)?
 
     let permissionService: any SystemPermissionProviding
     let launchAtLoginService: any LaunchAtLoginManaging

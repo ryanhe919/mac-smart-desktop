@@ -26,6 +26,7 @@ export const STORE_CONSTANTS = {
     "未检测到本机 Rust 工具链（rustc），请先在终端安装 rustup：curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh", // 缺失 Rust 工具链时的友好安装引导提示文案
   APPEARANCE_UPDATE_FAILED_MESSAGE: "更新小组件外观失败，请稍后重试", // 提交外观预设或光学参数失败时的兜底提示
   BACKDROP_PICK_FAILED_MESSAGE: "获取背景图片失败，请稍后重试", // 唤起本地选图或 AI 生成氛围图失败时的兜底提示
+  PRESET_EXPORT_FAILED_MESSAGE: "打开小组件方案导出面板失败，请稍后重试", // 唤起原生 .sdpreset 导出面板失败时的兜底提示
 } as const;
 
 /** 快照未就绪时共享的空 Rust 插件只读数组引用。 */

@@ -16,6 +16,7 @@ export {
   GlobeIcon,
   PaletteIcon,
   RestoreIcon,
+  ShareExportIcon,
   ShieldIcon,
   SlidersIcon,
   TrashIcon,
