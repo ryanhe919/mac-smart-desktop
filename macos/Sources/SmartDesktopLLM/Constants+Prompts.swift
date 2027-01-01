@@ -4,9 +4,6 @@ import Foundation
 /// 扩展 LLMConstants 集中管理组件生成器、单组件视觉质量闭环与跨源上下文简报提示词及常量。
 public extension LLMConstants {
     static let widgetVisualMaxRounds: Int = 3 // 单组件可视化质量审核与多模态精修最大轮次
-    static let widgetVisualSoftBudgetSeconds: TimeInterval = 120.0 // 单组件视觉精修软预算秒数，仅达准入底线且零 P0 时允许提前收口
-    static let widgetVisualMinNextRoundSeconds: TimeInterval = 45.0 // 单组件启动下一轮精修与审校所需的最小剩余预算秒数
-    static let widgetDraftReserveForCritiqueSeconds: TimeInterval = 60.0 // 单组件初稿生成为后续视觉审校预留的预算余量秒数
     static let visualCritiqueSingleWidgetGeometryWeight: Double = 0.20 // 单组件融合评分中确定性几何得分权重
     static let visualCritiqueSingleWidgetVisionWeight: Double = 0.80 // 单组件融合评分中多模态视觉评审权重
     static let widgetVisualPromotionMinRound: Int = 3 // 允许触发溢出智能晋升一档尺寸的最早精修轮次

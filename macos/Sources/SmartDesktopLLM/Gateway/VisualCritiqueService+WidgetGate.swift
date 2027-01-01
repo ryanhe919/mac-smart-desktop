@@ -27,16 +27,6 @@ public extension VisualCritiqueService {
         }
     }
 
-    /// 判断是否应因总耗时超出整桌精修预算且无 P0 DOM 硬缺陷而熔断跳过次轮精修。
-    static func shouldSkipRefinementForElapsedBudget(
-        elapsedMs: Int,
-        report: VisualCritiqueReport
-    ) -> Bool {
-        let elapsedSeconds = TimeInterval(elapsedMs) / CoreConstants.millisecondsPerSecond
-        return elapsedSeconds > LLMConstants.maxRefineElapsedBudgetSeconds
-            && !hasDOMHardDefect(in: report)
-    }
-
     /// 按达标通过、满足准入底线、零 P0 缺陷及更高总分的严格优先级比较两份单组件审校报告。
     static func isBetterWidgetReport(
         _ candidate: VisualCritiqueReport,

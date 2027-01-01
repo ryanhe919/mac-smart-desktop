@@ -134,14 +134,14 @@ public struct AntigravityCLIProvider: LLMProvider {
         if let schema = request.jsonSchema, !schema.isEmpty {
             args.append(contentsOf: [LLMConstants.agyFlagJSONSchema, schema])
         }
-        let timeoutSec = max(LLMConstants.minPrintTimeoutSeconds, Int(request.timeoutSeconds.rounded()))
+        let printTimeoutArg = LLMConstants.resolvedAntigravityPrintTimeoutArgument(for: request.timeoutSeconds)
         args.append(contentsOf: [
             LLMConstants.agyFlagDisableSlashCommands,
             LLMConstants.agyFlagSandbox,
             LLMConstants.agyFlagEffort,
             effortLevel(for: request.taskKind),
             LLMConstants.agyFlagPrintTimeout,
-            "\(timeoutSec)s",
+            printTimeoutArg,
         ])
         if !imageURLs.isEmpty {
             args.append(contentsOf: [LLMConstants.agyFlagAddDir, tempDir.path])
@@ -181,11 +181,15 @@ public struct AntigravityCLIProvider: LLMProvider {
                 environment: binaryLocator.makeChildEnvironment(),
                 timeoutSeconds: timeoutSeconds
             )
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
+            try Task.checkCancellation()
             AppLogger.error(category: .llm, "Failed launching agy CLI", detail: error.localizedDescription)
             throw SmartDesktopError.llmUnavailable("Failed launching Antigravity CLI")
         }
         guard !output.timedOut else {
+            try Task.checkCancellation()
             AppLogger.warning(
                 category: .llm,
                 "Antigravity CLI timed out",
@@ -194,6 +198,7 @@ public struct AntigravityCLIProvider: LLMProvider {
             throw SmartDesktopError.llmUnavailable("Antigravity CLI timed out")
         }
         guard output.exitCode == 0 else {
+            try Task.checkCancellation()
             throw makeProcessFailureError(for: output)
         }
         return output

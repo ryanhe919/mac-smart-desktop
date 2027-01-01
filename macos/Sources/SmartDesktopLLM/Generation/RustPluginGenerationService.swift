@@ -11,11 +11,10 @@ struct AuditedPluginDraft: Sendable {
     let sandboxMetadata: SandboxMetadata
 }
 
-/// 封装单次 Rust 插件生成闭环共享的请求标识、起始时刻、预算截止时间与双通道进度回调。
+/// 封装单次 Rust 插件生成闭环共享的请求标识、可选外部截止时间与双通道进度回调。
 struct PluginGenerationRunContext: Sendable {
     let requestId: String?
-    let startedAtMs: Int64
-    let localDeadlineMs: Int64
+    let localDeadlineMs: Int64?
     let gatewayDeadlineMs: Int64?
     let onStatus: (@MainActor @Sendable (PlannerStatusPayload) -> Void)?
     let onProgress: (@Sendable (String) async -> Void)?
@@ -92,7 +91,6 @@ public final class RustPluginGenerationService: Sendable {
         let deadlines = await resolveEffectiveDeadlines(externalDeadlineMs: deadlineMs)
         let runContext = PluginGenerationRunContext(
             requestId: requestId,
-            startedAtMs: clock.nowTimestampMs(),
             localDeadlineMs: deadlines.localMs,
             gatewayDeadlineMs: deadlines.gatewayMs,
             onStatus: onStatus,
@@ -225,20 +223,21 @@ public final class RustPluginGenerationService: Sendable {
         await emitProgress(state: .generating, message: message, runContext: runContext)
     }
 
-    /// 取服务自身总预算与可选外部截止时间的较早者并换算至网关时钟坐标系。
-    func resolveEffectiveDeadlines(externalDeadlineMs: Int64?) async -> (localMs: Int64, gatewayMs: Int64?) {
-        let budgetMs = Int64(
-            (LLMConstants.rustPluginGenerationBudgetSeconds * CoreConstants.millisecondsPerSecond).rounded()
-        )
-        let serviceDeadlineMs = clock.nowTimestampMs() + budgetMs
-        let localDeadlineMs = externalDeadlineMs.map { min(serviceDeadlineMs, $0) } ?? serviceDeadlineMs
-        let gatewayDeadlineMs = await gateway.resolvedDeadlineMs(from: localDeadlineMs, localClock: clock)
-        return (localDeadlineMs, gatewayDeadlineMs)
+    /// 仅当调用方显式传入外部截止时间时将其换算至网关时钟坐标系，默认不施加硬截止。
+    func resolveEffectiveDeadlines(externalDeadlineMs: Int64?) async -> (localMs: Int64?, gatewayMs: Int64?) {
+        guard let externalDeadlineMs else {
+            return (nil, nil)
+        }
+        let gatewayDeadlineMs = await gateway.resolvedDeadlineMs(from: externalDeadlineMs, localClock: clock)
+        return (externalDeadlineMs, gatewayDeadlineMs)
     }
 
-    /// 核查服务本地时钟与网关时钟是否均保留足够的继续执行预算秒数。
+    /// 当存在显式外部截止时间时核查服务本地时钟与网关时钟是否保留足够的继续执行预算秒数。
     func hasRemainingBudget(runContext: PluginGenerationRunContext) async -> Bool {
-        let remainingMs = runContext.localDeadlineMs - clock.nowTimestampMs()
+        guard let localDeadlineMs = runContext.localDeadlineMs else {
+            return true
+        }
+        let remainingMs = localDeadlineMs - clock.nowTimestampMs()
         let remainingSeconds = TimeInterval(remainingMs) / CoreConstants.millisecondsPerSecond
         guard remainingSeconds >= LLMConstants.minProviderFallbackRemainingSeconds else {
             return false
@@ -246,9 +245,12 @@ public final class RustPluginGenerationService: Sendable {
         return await gateway.hasRemainingBudget(until: runContext.gatewayDeadlineMs)
     }
 
-    /// 核查服务本地时钟是否仍保留足够执行单次本机 rustc 编译的最小剩余预算秒数。
+    /// 当存在显式外部截止时间时核查服务本地时钟是否保留足够执行单次本机 rustc 编译的最小剩余预算秒数。
     func hasRemainingLocalCompileBudget(runContext: PluginGenerationRunContext) -> Bool {
-        let remainingMs = runContext.localDeadlineMs - clock.nowTimestampMs()
+        guard let localDeadlineMs = runContext.localDeadlineMs else {
+            return true
+        }
+        let remainingMs = localDeadlineMs - clock.nowTimestampMs()
         let remainingSeconds = TimeInterval(remainingMs) / CoreConstants.millisecondsPerSecond
         return remainingSeconds >= LLMConstants.rustPluginMinLocalCompileRemainingSeconds
     }

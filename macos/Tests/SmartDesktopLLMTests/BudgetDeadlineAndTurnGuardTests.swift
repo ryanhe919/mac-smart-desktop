@@ -1,4 +1,4 @@
-// 验证网关截止时间钳制与单通道零降级、单组件精修最小剩余时间与外层截止收口及代理轮次总预算保护。
+// 验证网关截止时间钳制与单通道零降级、显式外部截止收口及无轮次预算截断的多步代理回归。
 import Foundation
 import SmartDesktopCore
 import SmartDesktopLLM
@@ -51,7 +51,7 @@ private final class ClockSteppingProvider: LLMProvider, @unchecked Sendable {
     }
 }
 
-/// 覆盖 LLMGateway 截止时间钳制、SingleWidgetVisualRefiner 下轮剩余门槛与 DesktopAgentService 轮次总预算的套件。
+/// 覆盖 LLMGateway 截止时间钳制、SingleWidgetVisualRefiner 显式截止与 DesktopAgentService 无预算截断的套件。
 @Suite
 @MainActor
 struct BudgetDeadlineAndTurnGuardTests {
@@ -94,7 +94,7 @@ struct BudgetDeadlineAndTurnGuardTests {
         #expect(budgetError?.userMessage.contains(LLMTestConstants.deadlineBudgetExceededNeedle) == true)
     }
 
-    /// 验证截止时间剩余三十秒而原始超时一百二十秒时发往提供者的请求超时被精确钳制为三十秒。
+    /// 验证无截止时 0s 请求保持 0s，显式截止剩余三十秒时 120s 与 0s 请求均精确钳制为三十秒。
     @Test
     func llmGatewayClampsProviderTimeoutSecondsToRemainingDeadline() async throws {
         let clock = MutableTestClock(initialSeconds: LLMTestConstants.deadlineInitialSeconds)
@@ -106,11 +106,18 @@ struct BudgetDeadlineAndTurnGuardTests {
             throw SmartDesktopError.llmUnavailable(LLMTestConstants.deadlinePrimaryFailureReason)
         }
         let gateway = makeCLIOnlyGateway(primary: primary, fallback: unused, clock: clock)
-        let request = makeTimeoutTestRequest(timeoutSeconds: LLMTestConstants.deadlineOriginalTimeoutSeconds)
+        let positiveRequest = makeTimeoutTestRequest(timeoutSeconds: LLMTestConstants.deadlineOriginalTimeoutSeconds)
+        let unlimitedRequest = makeTimeoutTestRequest(timeoutSeconds: LLMConstants.noTimeoutSeconds)
 
-        _ = try await gateway.complete(request, deadlineMs: deadlineMs)
-        let sent = try #require(primary.requests().first)
-        #expect(sent.timeoutSeconds == LLMTestConstants.deadlineRemainingThirtySeconds)
+        _ = try await gateway.complete(unlimitedRequest, deadlineMs: nil)
+        _ = try await gateway.complete(positiveRequest, deadlineMs: deadlineMs)
+        _ = try await gateway.complete(unlimitedRequest, deadlineMs: deadlineMs)
+
+        let requests = primary.requests()
+        #expect(requests.count == 3)
+        #expect(requests[0].timeoutSeconds == LLMConstants.noTimeoutSeconds)
+        #expect(requests[1].timeoutSeconds == LLMTestConstants.deadlineRemainingThirtySeconds)
+        #expect(requests[2].timeoutSeconds == LLMTestConstants.deadlineRemainingThirtySeconds)
     }
 
     /// 验证 generateVerifiedDraft 首轮校验审计失败且剩余不足十五秒时不发起次轮自修正并直抛首轮错误。
@@ -144,13 +151,15 @@ struct BudgetDeadlineAndTurnGuardTests {
         #expect(capturedError?.userMessage.contains(LLMTestConstants.ruleNetworkFetch) == true)
     }
 
-    /// 验证单组件首轮结束已耗两百秒剩余四十秒低于四十五秒门槛时不启动次轮精修。
+    /// 验证无外部截止时间时单组件首轮耗时两百秒仍继续执行次轮精修并达标落盘。
     @Test
-    func singleWidgetRefinerStopsBeforeRoundTwoWhenRemainingBelowFortyFiveSeconds() async throws {
+    func singleWidgetRefinerContinuesRoundTwoWithoutExplicitDeadlineEvenAfterLongElapsed() async throws {
         let store = try makeAgentDesktopService(includeExistingClock: false)
         let clock = MutableTestClock(initialSeconds: LLMTestConstants.deadlineInitialSeconds)
-        let verifier = InspectingVisualVerifier { _, _, _ in
-            clock.advance(by: LLMTestConstants.refinerAdvanceTwoHundredSeconds)
+        let verifier = InspectingVisualVerifier { _, _, index in
+            if index == 0 {
+                clock.advance(by: LLMTestConstants.refinerLongElapsedNoDeadlineSeconds)
+            }
             return VisualCaptureResult(
                 pngData: Data(LLMTestConstants.round1CapturedPNGBytes),
                 domIssues: [],
@@ -166,30 +175,25 @@ struct BudgetDeadlineAndTurnGuardTests {
             visualVerifier: verifier
         )
 
-        var capturedError: SmartDesktopError?
-        do {
-            _ = try await service.handlePrompt(
-                requestId: LLMTestConstants.refinerMinRemainingRequestId,
-                params: WidgetSubmitPromptParams(prompt: LLMTestConstants.qualityLoopPromptText),
-                onStatus: { _ in }
-            )
-        } catch let error as SmartDesktopError {
-            capturedError = error
-        }
+        let result = try await service.handlePrompt(
+            requestId: LLMTestConstants.refinerMinRemainingRequestId,
+            params: WidgetSubmitPromptParams(prompt: LLMTestConstants.qualityLoopPromptText),
+            onStatus: { _ in }
+        )
 
-        #expect(capturedError?.code == .llmInvalidOutput)
-        #expect(verifier.callCount() == 1)
-        #expect(provider.requests().filter { $0.taskKind == .widgetSandboxCodeGen }.count == 1)
+        #expect(result.snapshot.widgets.contains { $0.id == result.widgetId })
+        #expect(verifier.callCount() == 2)
+        #expect(provider.requests().filter { $0.taskKind == .widgetSandboxCodeGen }.count == 2)
     }
 
-    /// 验证外层 turnDeadlineMs 早于单组件二百四十秒硬预算时严格按较早的外层截止时间收口。
+    /// 验证调用方显式传入的外部 turnDeadlineMs 过期后单组件精修不再启动次轮并按准入门禁拒收。
     @Test
-    func singleWidgetRefinerHonorsEarlierOuterTurnDeadlineOverWidgetHardBudget() async throws {
+    func singleWidgetRefinerHonorsExpiredExplicitOuterTurnDeadline() async throws {
         let store = try makeAgentDesktopService(includeExistingClock: false)
         let clock = MutableTestClock(initialSeconds: LLMTestConstants.deadlineInitialSeconds)
         let outerDeadlineMs = makeDeadlineMs(clock: clock, budgetSeconds: LLMTestConstants.refinerOuterTurnBudgetSeconds)
         let verifier = InspectingVisualVerifier { _, _, _ in
-            clock.advance(by: LLMTestConstants.refinerOuterAdvanceSixtySeconds)
+            clock.advance(by: LLMTestConstants.refinerOuterExpiredAdvanceSeconds)
             return VisualCaptureResult(
                 pngData: Data(LLMTestConstants.round1CapturedPNGBytes),
                 domIssues: [],
@@ -240,9 +244,9 @@ struct BudgetDeadlineAndTurnGuardTests {
         )
     }
 
-    /// 验证 Step 0 消耗至剩余不足二十五秒且未走快路径时不再发 Step 1 并完整保留改动、检查点与快照。
+    /// 验证 Step 0 耗时超过原 360s 预算且未走快路径时不再截断，继续执行 Step 1 自主收敛并保留状态。
     @Test
-    func desktopAgentConvergesWithTurnBudgetReplyBeforeStepOneAndPreservesStepZeroState() async throws {
+    func desktopAgentContinuesToStepOneWithoutTurnBudgetTruncationAndPreservesStepZeroState() async throws {
         let store = try makeAgentDesktopService(includeExistingClock: false)
         let sessionStore = AgentSessionStore()
         let clock = MutableTestClock(initialSeconds: LLMTestConstants.deadlineInitialSeconds)
@@ -255,7 +259,7 @@ struct BudgetDeadlineAndTurnGuardTests {
             toolCalls: [archiveCall],
             finishAfterTools: false
         )
-        let step1JSON = try encodeAgentStepJSON(finalReply: "should-not-run-step-1")
+        let step1JSON = try encodeAgentStepJSON(finalReply: LLMTestConstants.agentStepOneConvergedReply)
         let provider = ClockSteppingProvider(id: LLMConstants.providerIdAntigravity) { _, index in
             if index == 0 {
                 clock.advance(by: LLMTestConstants.agentBudgetAdvanceSeconds)
@@ -275,8 +279,8 @@ struct BudgetDeadlineAndTurnGuardTests {
         )
 
         let turn = try await sendAgentTurn(service: agent, message: LLMTestConstants.agentBudgetTurnMessage)
-        #expect(provider.requests().count == 1)
-        #expect(turn.result.reply == LLMConstants.agentTurnBudgetExceededReply)
+        #expect(provider.requests().count == 2)
+        #expect(turn.result.reply == LLMTestConstants.agentStepOneConvergedReply)
         #expect(turn.result.toolCalls.count == 1)
         #expect(turn.result.toolCalls.first?.tool == .archiveWidgets)
         #expect(turn.result.toolCalls.first?.status == .completed)

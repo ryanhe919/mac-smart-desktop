@@ -29,7 +29,7 @@ extension AntigravityCLIProvider {
         let imageURLs = try LLMProviderSupport.writeAttachments(request.attachments, in: tempDir)
         let startMs = clock.nowTimestampMs()
         let selectedModel = resolvedModel(for: request)
-        let timeoutSeconds = request.timeoutSeconds + LLMConstants.cliProcessGraceSeconds
+        let timeoutSeconds = LLMConstants.resolvedCLIProcessTimeout(for: request.timeoutSeconds)
         let parsed = try await runCompletionMode(
             binaryPath: binaryPath,
             request: request,
@@ -133,6 +133,7 @@ extension AntigravityCLIProvider {
         if streamOutput.exitCode == 0 {
             return try parser.finalize(fullStdout: streamOutput.stdout)
         }
+        try Task.checkCancellation()
         guard isStreamFormatUnsupported(streamOutput) else {
             throw makeProcessFailureError(for: streamOutput)
         }
@@ -170,11 +171,15 @@ extension AntigravityCLIProvider {
                 timeoutSeconds: timeoutSeconds,
                 onStdoutLine: onStdoutLine
             )
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
+            try Task.checkCancellation()
             AppLogger.error(category: .llm, "Failed launching agy CLI", detail: error.localizedDescription)
             throw SmartDesktopError.llmUnavailable("Failed launching Antigravity CLI")
         }
         guard !output.timedOut else {
+            try Task.checkCancellation()
             AppLogger.warning(
                 category: .llm,
                 "Antigravity CLI timed out",

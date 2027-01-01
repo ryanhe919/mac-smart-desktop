@@ -42,6 +42,8 @@ extension LLMGateway {
             let response = try await provider.generateImage(boundedRequest)
             recordImageRouteSuccess(response: response, startMs: startMs, usedFallback: false)
             return response
+        } catch is CancellationError {
+            throw CancellationError()
         } catch let error as SmartDesktopError {
             recordImageRouteFailure(
                 provider: provider,
@@ -75,8 +77,10 @@ extension LLMGateway {
         guard remaining >= LLMConstants.minProviderFallbackRemainingSeconds else {
             return nil
         }
-        let clampedTimeout = min(request.timeoutSeconds, remaining)
-        guard clampedTimeout < request.timeoutSeconds else {
+        let clampedTimeout = (request.timeoutSeconds.isFinite && request.timeoutSeconds > 0)
+            ? min(request.timeoutSeconds, remaining)
+            : remaining
+        guard clampedTimeout != request.timeoutSeconds else {
             return request
         }
         return LLMImageGenerationRequest(

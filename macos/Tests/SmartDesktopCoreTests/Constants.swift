@@ -293,5 +293,8 @@ enum CoreTestConstants {
     static let processArmedStdoutMarker: String = "armed" // 确认子进程已注册 SIGTERM 忽略处理器后输出的标准输出标记
     static let processShortTimeoutSeconds: TimeInterval = 0.8 // 验证子进程超时强杀使用的宽裕短超时秒数
     static let processForceKillMaxElapsedSeconds: TimeInterval = 8.0 // 忽略 SIGTERM 子进程被 SIGKILL 强杀回收的总耗时上限秒数
+    static let processZeroTimeoutSeconds: TimeInterval = 0.0 // 验证 LocalProcessRunner 零超时禁用强杀定时器的超时入参
+    static let shellShortWaitFinishScript: String = "/bin/sleep 0.25; printf 'completed-without-kill\\n'" // 短暂休眠后正常输出的测试子进程命令
+    static let processZeroTimeoutStdoutMarker: String = "completed-without-kill" // 验证零超时子进程正常完成输出的预期标记文本
     static let briefFreshInboxAgeMs: Int64 = 3_600_000 // 验证规则简报纳入当日收件使用的一小时前相对时间差
 }

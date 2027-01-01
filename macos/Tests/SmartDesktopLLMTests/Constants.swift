@@ -336,19 +336,17 @@ enum LLMTestConstants {
       {"widgetId":"w-quick-note","x":10,"y":2,"w":2,"h":2}
     ],"archiveWidgetIds":["w-dup-quick-note"],"rationale":"archive duplicate quick note"}
     """ // 归档重复便签并保留五张黄金 Bento 坐标的布局提案 JSON 样本
-    static let budgetAtBoundaryMs: Int = 70_000 // 恰好等于七十秒精修耗时阈值不应熔断的毫秒边界值
-    static let budgetOverThresholdMs: Int = 71_500 // 超过七十秒精修耗时阈值的熔断触发测试毫秒值
-    static let budgetClockStepSeconds: TimeInterval = 30.0 // 驱动单轮审校后跨越七十秒软预算且低于百二十秒硬上限的步进时钟步长秒数
-    static let budgetSkipRequestId: String = "r-budget-skip" // 无 P0 DOM 缺陷超时跳过次轮测试请求标识
-    static let budgetP0KeepRequestId: String = "r-budget-p0-keep" // 存在 P0 DOM 裁切缺陷超时仍精修测试请求标识
-    static let widgetBudgetSkipRequestId: String = "r-widget-budget-skip" // 单组件超时无硬缺陷熔断跳过次轮测试请求标识
-    static let widgetBudgetP0RequestId: String = "r-widget-budget-p0" // 单组件超时但命中裁切硬缺陷坚持次轮测试请求标识
+    static let budgetClockStepSeconds: TimeInterval = 30.0 // 驱动单轮审校后模拟耗时大幅增长验证无耗时截断的步进时钟步长秒数
+    static let budgetSkipRequestId: String = "r-budget-skip" // 无 P0 DOM 缺陷且耗时长仍继续二轮精修测试请求标识
+    static let budgetP0KeepRequestId: String = "r-budget-p0-keep" // 存在 P0 DOM 裁切缺陷坚持次轮精修测试请求标识
+    static let widgetBudgetSkipRequestId: String = "r-widget-budget-skip" // 单组件耗时长无外部截止仍继续精修测试请求标识
+    static let widgetBudgetP0RequestId: String = "r-widget-budget-p0" // 单组件命中裁切硬缺陷坚持次轮精修测试请求标识
     static let expectedPrunedActiveCount: Int = 5 // 清理重复便签后预期保留的五张核心活跃组件总数
     static let expectedPromptTemplateSnippet: String = "template=quick_note" // 布局提示词应携带声明式模板标识的预期片段
     static let expectedPromptModeSnippet: String = "renderMode=schema" // 布局提示词应携带渲染模式字段的预期片段
 
-    static let explicitOverrideTimeoutSeconds: TimeInterval = 66.0 // 验证显式超时参数优先覆盖默认档位的测试秒数
-    static let expectedSandboxPrintTimeoutArg: String = "120s" // 沙箱 120 秒请求传给 Antigravity --print-timeout 的预期值
+    static let explicitOverrideTimeoutSeconds: TimeInterval = 66.0 // 验证显式超时参数优先覆盖默认无超时档位的测试秒数
+    static let expectedExplicitPrintTimeoutArg: String = "66s" // 显式 66 秒超时传给 Antigravity --print-timeout 的预期值
     static let legacySandboxPaddingCount: Int = 70_000 // 构造超出 65536 字符上限的旧版沙箱 HTML 填充长度
     static let legacySandboxPadChar: String = "x" // 构造超长旧版沙箱 HTML 填充正文的重复字符
     static let legacySandboxTailSentinel: String = "LEGACY_HTML_TAIL_SENTINEL" // 断言被限长截断丢弃的旧版 HTML 尾部哨兵标记

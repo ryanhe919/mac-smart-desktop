@@ -58,7 +58,7 @@ public struct CodexCLIProvider: LLMProvider {
             model: selectedModel,
             taskKind: request.taskKind,
             prompt: request.combinedCLIPrompt(),
-            timeoutSeconds: request.timeoutSeconds + LLMConstants.cliProcessGraceSeconds
+            timeoutSeconds: LLMConstants.resolvedCLIProcessTimeout(for: request.timeoutSeconds)
         )
         let rawContent = try readOutputFile(at: outFile)
         let split = StreamingThinkTagSplitter.split(rawContent)
@@ -229,6 +229,7 @@ public struct CodexCLIProvider: LLMProvider {
         if first.exitCode == 0 {
             return
         }
+        try Task.checkCancellation()
         guard shouldRetryWithoutIsolation(first) else {
             throw makeProcessFailureError(for: first)
         }
@@ -261,11 +262,15 @@ public struct CodexCLIProvider: LLMProvider {
                 environment: binaryLocator.makeChildEnvironment(),
                 timeoutSeconds: timeoutSeconds
             )
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
+            try Task.checkCancellation()
             AppLogger.error(category: .llm, "Failed launching codex CLI", detail: error.localizedDescription)
             throw SmartDesktopError.llmUnavailable("Failed launching Codex CLI")
         }
         guard !output.timedOut else {
+            try Task.checkCancellation()
             AppLogger.warning(
                 category: .llm,
                 "Codex CLI timed out",

@@ -21,7 +21,7 @@ extension AgentToolExecutor {
         targetGrid: GridRect?,
         context: inout AgentTurnExecutionContext,
         onProgress: (@Sendable (String) async -> Void)?
-    ) async -> AgentToolExecutionOutput {
+    ) async throws -> AgentToolExecutionOutput {
         guard let rustService = rustPluginGenerationService else {
             return makeFailedOutput(
                 call: call,
@@ -52,7 +52,7 @@ extension AgentToolExecutor {
             context: context
         )
         await ensureCheckpointSaved(context: &context)
-        return await runEditRustPluginAndBuildOutput(
+        return try await runEditRustPluginAndBuildOutput(
             call: call,
             service: rustService,
             existing: existing,
@@ -119,7 +119,7 @@ extension AgentToolExecutor {
         gridPlan: PluginEditGridPlan,
         context: AgentTurnExecutionContext,
         onProgress: (@Sendable (String) async -> Void)?
-    ) async -> AgentToolExecutionOutput {
+    ) async throws -> AgentToolExecutionOutput {
         do {
             let result = try await service.editExisting(
                 widgetId: existing.id,
@@ -132,6 +132,8 @@ extension AgentToolExecutor {
                 onProgress: onProgress
             )
             return makeRustPluginEditOutput(call: call, existing: existing, result: result, gridPlan: gridPlan)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch let error as SmartDesktopError {
             return makeFailedOutput(
                 call: call,

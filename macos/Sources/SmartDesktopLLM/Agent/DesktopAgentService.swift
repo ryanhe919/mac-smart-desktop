@@ -1,4 +1,4 @@
-// 实现四通道统一结构化 ReAct 对话式桌面 Agent 服务、八步上限、两次熔断与十轮撤销闭环。
+// 实现四通道统一结构化 ReAct 对话式桌面 Agent 服务、自由步进编排与十轮撤销闭环。
 import Foundation
 import OSLog
 import SmartDesktopCore
@@ -84,6 +84,8 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
                 onProgress: onProgress,
                 onSnapshotChanged: onSnapshotChanged
             )
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             throw await reportTurnError(
                 error,
@@ -134,7 +136,7 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         await sessionStore.referencedWidgetAssetRefs()
     }
 
-    /// 优先尝试显式二次确认快路径，否则进入最多六步结构化 ReAct 循环。
+    /// 优先尝试显式二次确认快路径，否则进入由模型自主决策收敛的结构化 ReAct 循环。
     private func runTurnPipeline(
         turnId: String,
         params: AssistantSendMessageParams,
@@ -154,16 +156,15 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             return quickResult
         }
         let workContext = await workContextProvider()
-        let turnDeadlineMs = computeTurnDeadlineMs()
         let context = AgentTurnExecutionContext(
             sessionId: params.sessionId,
             turnId: turnId,
             userMessage: params.message,
             lockedGuard: lockedGuard,
             workContextDescription: workContext,
-            turnDeadlineMs: turnDeadlineMs
+            turnDeadlineMs: nil
         )
-        return try await runBoundedReActSteps(
+        return try await runReActSteps(
             params: params,
             previousPending: previousPending,
             initialState: AgentLoopState(context: context),
@@ -172,8 +173,8 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         )
     }
 
-    /// 在八步上限与单轮总预算约束内执行结构化 ReAct 迭代，超限或预算不足时安全收口返回。
-    private func runBoundedReActSteps(
+    /// 按模型单步自主决策自由迭代执行结构化 ReAct 循环，直至模型收敛或外部任务取消。
+    private func runReActSteps(
         params: AssistantSendMessageParams,
         previousPending: PendingLockedAction?,
         initialState: AgentLoopState,
@@ -181,18 +182,8 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
     ) async throws -> AssistantSendMessageResult {
         var state = initialState
-        let turnDeadlineMs = state.context.turnDeadlineMs ?? computeTurnDeadlineMs()
-        for stepIndex in 0 ..< LLMConstants.agentMaxSteps {
-            if stepIndex > 0, isTurnBudgetLow(deadlineMs: turnDeadlineMs) {
-                logTurnBudgetConverged(turnId: state.context.turnId, stepIndex: stepIndex, deadlineMs: turnDeadlineMs)
-                return await finalizeTurn(
-                    params: params,
-                    reply: LLMConstants.agentTurnBudgetExceededReply,
-                    stepIndex: stepIndex,
-                    state: state,
-                    onProgress: onProgress
-                )
-            }
+        var stepIndex = 0
+        while !Task.isCancelled {
             if let finished = try await runSingleReActStep(
                 stepIndex: stepIndex,
                 params: params,
@@ -203,41 +194,12 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             ) {
                 return finished
             }
+            stepIndex += 1
         }
-        return await finalizeTurn(
-            params: params,
-            reply: LLMConstants.agentMaxStepsReply,
-            stepIndex: LLMConstants.agentMaxSteps,
-            state: state,
-            onProgress: onProgress
-        )
+        throw CancellationError()
     }
 
-    /// 按当前时钟与单轮总预算秒数计算本轮对话的硬截止 Unix 毫秒时间戳。
-    private func computeTurnDeadlineMs() -> Int64 {
-        let budgetMs = Int64((LLMConstants.agentTurnBudgetSeconds * CoreConstants.millisecondsPerSecond).rounded())
-        return clock.nowTimestampMs() + budgetMs
-    }
-
-    /// 判断当前剩余轮次时间是否已低于开启下一推理步所需的最小预算门槛。
-    private func isTurnBudgetLow(deadlineMs: Int64) -> Bool {
-        let remainingMs = deadlineMs - clock.nowTimestampMs()
-        let remainingSeconds = TimeInterval(remainingMs) / CoreConstants.millisecondsPerSecond
-        return remainingSeconds < LLMConstants.agentMinStepRemainingSeconds
-    }
-
-    /// 记录因单轮总预算不足而提前安全收口的结构化日志。
-    private func logTurnBudgetConverged(turnId: String, stepIndex: Int, deadlineMs: Int64) {
-        let remainingMs = deadlineMs - clock.nowTimestampMs()
-        let remainingSec = Int(max(0, (TimeInterval(remainingMs) / CoreConstants.millisecondsPerSecond).rounded(.down)))
-        AppLogger.warning(
-            category: .llm,
-            "Agent turn stopped by turn budget",
-            detail: "turn=\(turnId) nextStep=\(stepIndex) remaining=\(remainingSec)s"
-        )
-    }
-
-    /// 执行单步模型决策、记录步进轨迹、批量工具调用与熔断及快路径判定，收敛时返回最终对话结果。
+    /// 执行单步模型决策、记录步进轨迹、批量工具调用与快路径判定，收敛时返回最终对话结果。
     private func runSingleReActStep(
         stepIndex: Int,
         params: AssistantSendMessageParams,
@@ -248,17 +210,15 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
     ) async throws -> AssistantSendMessageResult? {
         let stepStartMs = clock.nowTimestampMs()
         let stepResult = try await requestStepDecision(
-            stepIndex: stepIndex,
-            params: params,
-            previousPending: previousPending,
-            state: &state,
-            onProgress: onProgress
+            stepIndex: stepIndex, params: params, previousPending: previousPending,
+            state: &state, onProgress: onProgress
         )
         let decision = stepResult.decision
         if !decision.suggestions.isEmpty {
             state.latestSuggestions = decision.suggestions
         }
         if decision.toolCalls.isEmpty {
+            try Task.checkCancellation()
             appendExecutionStep(
                 stepIndex: stepIndex, title: stepResult.title, thinking: stepResult.thinking,
                 toolCalls: [], logs: [], stepStartMs: stepStartMs, into: &state
@@ -268,14 +228,11 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
                 params: params, reply: reply, stepIndex: stepIndex, state: state, onProgress: onProgress
             )
         }
-        let outcome = await executeStepToolCalls(
-            decision.toolCalls,
-            stepIndex: stepIndex,
-            params: params,
-            state: &state,
-            onProgress: onProgress,
-            onSnapshotChanged: onSnapshotChanged
+        let outcome = try await executeStepToolCalls(
+            decision.toolCalls, stepIndex: stepIndex, params: params,
+            state: &state, onProgress: onProgress, onSnapshotChanged: onSnapshotChanged
         )
+        try Task.checkCancellation()
         appendExecutionStep(
             stepIndex: stepIndex, title: stepResult.title, thinking: stepResult.thinking,
             toolCalls: outcome.stepToolCalls, logs: outcome.stepLogs, stepStartMs: stepStartMs, into: &state
@@ -288,15 +245,12 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         )
     }
 
-    /// 按熔断结果或快路径条件解析本步收敛回复，需继续下一步推理时返回 nil。
+    /// 按快路径条件解析本步收敛回复，存在失败、锁定跳过或待观察截图需继续下一步推理时返回 nil。
     private func resolveStepCompletionReply(
         decision: AgentStepDecision,
         outcome: AgentStepBatchOutcome,
         state: AgentLoopState
     ) -> String? {
-        if let breakerReply = outcome.circuitBreakerReply {
-            return breakerReply
-        }
         guard shouldFinishViaFastPath(decision: decision, outcome: outcome) else {
             return nil
         }

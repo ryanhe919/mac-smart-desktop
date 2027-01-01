@@ -1,15 +1,11 @@
-// 扩展 LLMConstants 收口对话式桌面 Agent 步数熔断上限、确认词表、提示词、Schema 与中文进度文案。
+// 扩展 LLMConstants 收口对话式桌面 Agent 会话上限、确认词表、提示词、Schema 与中文进度文案。
 import Foundation
 
 /// 扩展 LLMConstants 集中管理对话式桌面 Agent 编排、锁定守卫与十七工具提示词常量。
 public extension LLMConstants {
-    static let agentMaxSteps: Int = 8 // 单轮对话 ReAct 推理与工具调用最大步数上限
-    static let agentMaxConsecutiveFailures: Int = 2 // 同一工具与错误类别连续失败熔断上限
     static let agentMaxHistoryTurns: Int = 12 // 单会话内存保留的最近对话轮次上下文上限
     static let agentMaxCheckpoints: Int = 10 // 单会话内存撤销栈保留的最近写操作检查点上限
-    static let agentStepTimeoutSeconds: TimeInterval = 55.0 // 单步 Agent 结构化决策推理超时秒数
-    static let agentTurnBudgetSeconds: TimeInterval = 360.0 // 单轮对话 ReAct 编排与工具执行的累计总预算秒数
-    static let agentMinStepRemainingSeconds: TimeInterval = 25.0 // 进入下一推理步前所需的最小剩余轮次预算秒数
+    static let agentStepTimeoutSeconds: TimeInterval = noTimeoutSeconds // 单步 Agent 结构化决策推理默认无硬性超时
     static let agentMaxPromptSummaryChars: Int = 80 // 注入桌面索引的单组件提示词摘要最大字符数
     static let agentMaxDetailHTMLChars: Int = 4000 // 单组件详情返回沙箱源码的最大截断字符数
     static let agentMaxDetailRustSourceChars: Int = 6000 // 单组件详情返回绑定 Rust 插件源码的最大截断字符数
@@ -86,11 +82,6 @@ public extension LLMConstants {
     static let agentProgressConfirmQuick: String = "正在按您的确认执行已锁定组件操作…" // 显式确认快路径进度提示
     static let agentUndoReply: String = "已撤回上一轮桌面改动，恢复至操作前状态。" // 整轮撤销成功返回文案
     static let agentFallbackReplyDone: String = "已完成相关桌面处理。" // 模型未输出正文时的兜底回复文案
-    static let agentMaxStepsReply: String = "已达到单轮最大步数上限，已完成前面已执行的有效操作。" // 触发八步上限的收口回复
-    static let agentTurnBudgetExceededReply: String =
-        "本轮操作耗时已接近总预算上限，已安全保留前面已完成的有效改动。" // 触发单轮总预算上限时的安全收口回复文案
-    static let agentCircuitBreakerReplyFormat: String =
-        "工具 %@ 连续失败，已中止重试以避免无效循环。" // 触发两次同类失败熔断时的中文回复模板
     static let agentLockedPromptFormat: String =
         "已跳过 %d 个已锁定组件（%@），如需一并%@，请点击确认或回复「确认」。" // 锁定守卫拦截后的中文确认提示模板
 
@@ -121,13 +112,24 @@ public extension LLMConstants {
         "style_widget": "正在调整组件视觉风格与氛围背景…",
     ] // 十七个原子工具执行前推送给前端的中文进度提示文案表
 
-    static let agentErrorKindNotFound: String = "widget_not_found" // 目标组件不存在的熔断错误类别
-    static let agentErrorKindInvalidPlacement: String = "invalid_placement" // 坐标越界或小于最小尺寸的熔断错误类别
-    static let agentErrorKindPlacementConflict: String = "placement_conflict" // 坐标重叠或无法落位的熔断错误类别
-    static let agentErrorKindGenerationFailed: String = "generation_failed" // 专职组件生成或审计失败的熔断错误类别
-    static let agentErrorKindQualityRejected: String = "visual_quality_rejected" // 单组件经多轮审校仍未达标或含 P0 缺陷被门禁拒收的熔断错误类别
-    static let agentErrorKindStoreFailed: String = "store_failed" // 权威存储写入异常的熔断错误类别
-    static let agentErrorKindStyleFailed: String = "style_failed" // 外观换肤或背景图落盘失败的熔断错误类别
+    static let agentErrorKindNotFound: String = "widget_not_found" // 目标组件不存在的工具错误类别
+    static let agentErrorKindInvalidPlacement: String = "invalid_placement" // 坐标越界或小于最小尺寸的工具错误类别
+    static let agentErrorKindPlacementConflict: String = "placement_conflict" // 坐标重叠或无法落位的工具错误类别
+    static let agentErrorKindGenerationFailed: String = "generation_failed" // 专职组件生成或安全审计未通过的工具错误类别
+    static let agentErrorKindProviderFailed: String = "provider_failed" // AI 模型通道调用或运行异常的工具错误类别
+    static let agentErrorKindQualityRejected: String = "visual_quality_rejected" // 单组件经多轮审校仍未达标或含 P0 缺陷被门禁拒收的工具错误类别
+    static let agentErrorKindStoreFailed: String = "store_failed" // 权威存储写入异常的工具错误类别
+    static let agentErrorKindStyleFailed: String = "style_failed" // 外观换肤或背景图落盘失败的工具错误类别
+    static let agentErrorKindCancelled: String = "cancelled" // 任务协作取消时中止工具执行的错误类别
+    static let agentToolCancelledSummary: String = "任务已取消" // 工具执行因外部任务取消而中止的简短摘要
+    static let agentDesignCreateAuditFailedPrefix: String =
+        "生成新组件未通过结构校验或沙箱安全审计" // 新建组件草稿未通过结构校验或沙箱审计的失败摘要前缀
+    static let agentDesignEditAuditFailedPrefix: String =
+        "美化改造组件未通过结构校验或沙箱安全审计" // 美化组件草稿未通过结构校验或沙箱审计的失败摘要前缀
+    static let agentDesignCreateProviderFailedPrefix: String =
+        "组件生成失败（AI 通道异常）" // 新建组件因模型通道异常失败的摘要前缀
+    static let agentDesignEditProviderFailedPrefix: String =
+        "组件美化失败（AI 通道异常）" // 美化组件因模型通道异常失败的摘要前缀
     static let styleBackdropWideAspectRatioThreshold: Double = 1.6 // 组件网格宽高比映射为 16:9 画幅的阈值下限
     static let styleBackdropStandardAspectRatioThreshold: Double = 1.2 // 组件网格宽高比映射为 4:3 画幅的阈值下限
     static let styleBackdropAspectWide: String = "16:9" // 横向宽幅组件背景图生图画幅比例
@@ -221,6 +223,11 @@ public extension LLMConstants {
        `grid.columns x grid.rows`). When the user asks for a large widget, wide panel, full-screen board, or
        comprehensive dashboard, freely use `preferredGrid` / `targetGrid` / `placements` to create or enlarge
        it to the needed scale (e.g. 6x4, 8x5, 8x6, 10x6, 12x4, 12x8).
+    10) Autonomous error handling & convergence: The system imposes NO hard step limit, wall-clock timeout,
+        or automatic circuit breaker on tool failures. When a tool fails, carefully inspect the real error
+        reason in the tool observation and decide autonomously whether to adjust your approach/arguments and
+        retry, switch to an alternative path, or stop immediately and honestly explain the root cause and
+        actionable suggestions to the user—NEVER repeat the exact same failing call blindly.
     """ // 对话式桌面 Agent 主动创造型产品设计师十七工具 ReAct 系统提示词
 
     static let agentStepDecisionJSONSchema: String = """

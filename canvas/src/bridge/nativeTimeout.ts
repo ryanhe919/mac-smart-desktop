@@ -9,7 +9,7 @@ import type { BridgeEventTopic, BridgeMethodName } from "./types";
 
 /** 描述单个 RPC 请求的分级超时策略与可选心跳续期主题。 */
 export interface RpcTimeoutPolicy {
-  idleTimeoutMs: number;
+  idleTimeoutMs: number | null;
   maxTimeoutMs: number | null;
   heartbeatTopic: BridgeEventTopic | null;
 }
@@ -17,8 +17,8 @@ export interface RpcTimeoutPolicy {
 /** 汇总原生 Bridge 各分级超时预算配置参数。 */
 export interface NativeTimeoutConfig {
   defaultTimeoutMs: number;
-  promptIdleTimeoutMs: number;
-  maxPromptTimeoutMs: number;
+  promptIdleTimeoutMs: number | null;
+  maxPromptTimeoutMs: number | null;
   pluginBuildTimeoutMs: number;
 }
 

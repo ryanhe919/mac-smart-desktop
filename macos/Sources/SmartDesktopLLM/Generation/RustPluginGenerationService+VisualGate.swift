@@ -67,7 +67,6 @@ extension RustPluginGenerationService {
             existing: existing,
             preferredGrid: preferredGrid,
             allowMovingLocked: allowMovingLocked,
-            startedAtMs: runContext.startedAtMs,
             deadlineMs: runContext.localDeadlineMs,
             firstRoundVerifyingMessage: LLMConstants.rustPluginVisualGateVerifying,
             assembleWidget: { [clock] verifiedDraft in

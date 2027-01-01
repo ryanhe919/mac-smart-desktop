@@ -106,22 +106,40 @@ public final class AgentToolExecutor: Sendable {
         context: inout AgentTurnExecutionContext,
         onProgress: (@Sendable (String) async -> Void)? = nil
     ) async -> AgentToolExecutionOutput {
+        do {
+            return try await executeCancellable(call: call, context: &context, onProgress: onProgress)
+        } catch {
+            return makeFailedOutput(
+                call: call,
+                errorKind: LLMConstants.agentErrorKindCancelled,
+                summary: LLMConstants.agentToolCancelledSummary
+            )
+        }
+    }
+
+    /// 按强类型工具参数分发执行单个原子工具，在协作任务取消时直接传播 CancellationError。
+    func executeCancellable(
+        call: AgentPlannedToolCall,
+        context: inout AgentTurnExecutionContext,
+        onProgress: (@Sendable (String) async -> Void)? = nil
+    ) async throws -> AgentToolExecutionOutput {
+        try Task.checkCancellation()
         if let readOutput = await executeReadToolIfMatched(call: call, context: &context) {
             return readOutput
         }
         if let lifecycleOutput = await executeLifecycleOrLayoutToolIfMatched(call: call, context: &context) {
             return lifecycleOutput
         }
-        if let wallpaperOutput = await executeWallpaperToolIfMatched(call: call, context: &context) {
+        if let wallpaperOutput = try await executeWallpaperToolIfMatched(call: call, context: &context) {
             return wallpaperOutput
         }
         if let memoryOutput = await executeMemoryToolIfMatched(call: call, context: &context) {
             return memoryOutput
         }
-        if let styleOutput = await executeStyleToolIfMatched(call: call, context: &context) {
+        if let styleOutput = try await executeStyleToolIfMatched(call: call, context: &context) {
             return styleOutput
         }
-        return await executeDesignTool(call: call, context: &context, onProgress: onProgress)
+        return try await executeDesignTool(call: call, context: &context, onProgress: onProgress)
     }
 
     /// 在本轮首次产生纯小组件写变更前保存活跃组件与历史抽屉检查点且绝不记录壁纸路径。

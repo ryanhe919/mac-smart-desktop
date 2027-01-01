@@ -174,6 +174,7 @@ public actor LLMGateway {
         var notifiedValidating = false
 
         for attempt in 0 ... maxSelfCorrectionRetries {
+            try Task.checkCancellation()
             if attempt > 0 {
                 guard hasRemainingBudget(until: deadlineMs) else {
                     break
@@ -215,7 +216,7 @@ public actor LLMGateway {
         return clock.nowTimestampMs() + remainingMs
     }
 
-    /// 按可选截止时间戳钳制单次请求超时秒数，剩余预算低于降级下限时返回空值。
+    /// 按可选截止时间戳钳制单次请求超时秒数，剩余预算低于下限时返回空值。
     private func clampedRequest(_ request: LLMRequest, deadlineMs: Int64?) -> LLMRequest? {
         guard let deadlineMs else {
             return request
@@ -224,8 +225,10 @@ public actor LLMGateway {
         guard remaining >= LLMConstants.minProviderFallbackRemainingSeconds else {
             return nil
         }
-        let clampedTimeout = min(request.timeoutSeconds, remaining)
-        guard clampedTimeout < request.timeoutSeconds else {
+        let clampedTimeout = (request.timeoutSeconds.isFinite && request.timeoutSeconds > 0)
+            ? min(request.timeoutSeconds, remaining)
+            : remaining
+        guard clampedTimeout != request.timeoutSeconds else {
             return request
         }
         return LLMRequest(

@@ -62,9 +62,9 @@ export class BridgeRpcError extends Error {
 /** 记录单个挂起中异步 RPC 请求的结果回调、心跳主题与双层超时句柄。 */
 interface PendingRpcEntry {
   method: BridgeMethodName;
-  idleTimeoutMs: number;
+  idleTimeoutMs: number | null;
   heartbeatTopic: BridgeEventTopic | null;
-  idleTimeoutId: number;
+  idleTimeoutId: number | null;
   maxTimeoutId: number | null;
   settleSuccess: (rawResult: Record<string, unknown>) => void;
   reject: (reason: BridgeRpcError) => void;
@@ -157,7 +157,9 @@ function dispatchValidatedEvent(listeners: TopicListenersMap, event: KnownBridge
 
 /** 清理单个挂起 RPC 请求关联的空闲与绝对上限定时器。 */
 function clearPendingTimers(entry: PendingRpcEntry): void {
-  window.clearTimeout(entry.idleTimeoutId);
+  if (entry.idleTimeoutId !== null) {
+    window.clearTimeout(entry.idleTimeoutId);
+  }
   if (entry.maxTimeoutId !== null) {
     window.clearTimeout(entry.maxTimeoutId);
   }
@@ -186,13 +188,16 @@ function renewPendingTimeoutsForEvent(
   topic: BridgeEventTopic,
 ): void {
   for (const [requestId, entry] of pending.entries()) {
-    if (entry.heartbeatTopic !== topic) {
+    if (entry.heartbeatTopic !== topic || entry.idleTimeoutMs === null) {
       continue;
     }
-    window.clearTimeout(entry.idleTimeoutId);
+    if (entry.idleTimeoutId !== null) {
+      window.clearTimeout(entry.idleTimeoutId);
+    }
+    const idleTimeoutMs = entry.idleTimeoutMs;
     entry.idleTimeoutId = window.setTimeout(() => {
-      rejectPendingOnTimeout(pending, requestId, "idle", entry.idleTimeoutMs);
-    }, entry.idleTimeoutMs);
+      rejectPendingOnTimeout(pending, requestId, "idle", idleTimeoutMs);
+    }, idleTimeoutMs);
   }
 }
 
@@ -248,10 +253,22 @@ function schedulePendingRequest<M extends BridgeMethodName>(
   reject: (reason: BridgeRpcError) => void,
 ): void {
   const initialReason: RpcTimeoutReason = policy.heartbeatTopic !== null ? "idle" : "fixed";
-  const idleTimeoutId = window.setTimeout(() => {
-    rejectPendingOnTimeout(pending, requestId, initialReason, policy.idleTimeoutMs);
-  }, policy.idleTimeoutMs);
-  const maxTimeoutMs = policy.maxTimeoutMs;
+  const idleTimeoutMs =
+    policy.idleTimeoutMs !== null &&
+    Number.isFinite(policy.idleTimeoutMs) &&
+    policy.idleTimeoutMs > 0
+      ? policy.idleTimeoutMs
+      : null;
+  const idleTimeoutId =
+    idleTimeoutMs !== null
+      ? window.setTimeout(() => {
+          rejectPendingOnTimeout(pending, requestId, initialReason, idleTimeoutMs);
+        }, idleTimeoutMs)
+      : null;
+  const maxTimeoutMs =
+    policy.maxTimeoutMs !== null && Number.isFinite(policy.maxTimeoutMs) && policy.maxTimeoutMs > 0
+      ? policy.maxTimeoutMs
+      : null;
   const maxTimeoutId =
     maxTimeoutMs !== null
       ? window.setTimeout(() => {
@@ -260,7 +277,7 @@ function schedulePendingRequest<M extends BridgeMethodName>(
       : null;
   pending.set(requestId, {
     method,
-    idleTimeoutMs: policy.idleTimeoutMs,
+    idleTimeoutMs,
     heartbeatTopic: policy.heartbeatTopic,
     idleTimeoutId,
     maxTimeoutId,
@@ -335,8 +352,8 @@ function disposeNativeBridgeState(pending: Map<string, PendingRpcEntry>): void {
 /** 创建连接真实 WKWebView 的原生 Bridge 客户端实例。 */
 export function createNativeBridge(
   timeoutMs: number = BRIDGE_CONSTANTS.RPC_TIMEOUT_MS,
-  promptTimeoutMs: number = BRIDGE_CONSTANTS.PROMPT_RPC_IDLE_TIMEOUT_MS,
-  maxPromptTimeoutMs?: number,
+  promptTimeoutMs: number | null = BRIDGE_CONSTANTS.PROMPT_RPC_IDLE_TIMEOUT_MS,
+  maxPromptTimeoutMs: number | null = BRIDGE_CONSTANTS.PROMPT_RPC_MAX_TIMEOUT_MS,
   pluginBuildTimeoutMs: number = BRIDGE_CONSTANTS.PLUGIN_BUILD_RPC_TIMEOUT_MS,
 ): BridgeClient {
   const pending = new Map<string, PendingRpcEntry>();
@@ -344,8 +361,7 @@ export function createNativeBridge(
   const timeoutConfig: NativeTimeoutConfig = {
     defaultTimeoutMs: timeoutMs,
     promptIdleTimeoutMs: promptTimeoutMs,
-    maxPromptTimeoutMs:
-      maxPromptTimeoutMs ?? Math.max(promptTimeoutMs, BRIDGE_CONSTANTS.PROMPT_RPC_MAX_TIMEOUT_MS),
+    maxPromptTimeoutMs,
     pluginBuildTimeoutMs,
   };
   if (typeof window !== "undefined") {

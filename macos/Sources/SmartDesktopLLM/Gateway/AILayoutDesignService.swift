@@ -87,7 +87,6 @@ public final class AILayoutDesignService: Sendable {
             snapshot: snapshot,
             originalArea: originalArea,
             allowMovingLocked: allowMovingLocked,
-            startMs: startMs,
             onStatus: onStatus
         )
         return try await commitAndReport(
@@ -108,7 +107,6 @@ public final class AILayoutDesignService: Sendable {
         snapshot: StateSnapshot,
         originalArea: Int,
         allowMovingLocked: Bool,
-        startMs: Int64,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async -> LayoutLoopOutcome {
         let round1 = await resolveRound1Proposal(
@@ -127,11 +125,6 @@ public final class AILayoutDesignService: Sendable {
         let report = await critiqueService.critique(snapshot: simulated, round: 1, maxAllowedAreaOverride: originalArea)
         let initial = LayoutLoopOutcome(proposal: round1.proposal, report: report, rounds: 1)
         guard !report.passed, round1.usedModel, LLMConstants.layoutDesignMaxRounds >= 2 else {
-            return initial
-        }
-        let elapsed = elapsedMs(since: startMs)
-        if VisualCritiqueService.shouldSkipRefinementForElapsedBudget(elapsedMs: elapsed, report: report) {
-            logRound2SkippedByBudget(elapsedMs: elapsed, score: report.overallScore)
             return initial
         }
         return await runRefinementRound(
@@ -323,17 +316,6 @@ public final class AILayoutDesignService: Sendable {
             r1=\(r1Score, privacy: .public) \
             r2=\(r2Score, privacy: .public) \
             durationMs=\(durationMs, privacy: .public)
-            """
-        )
-    }
-
-    /// 输出首轮布局后因总耗时超出预算且无 P0 DOM 硬缺陷而熔断跳过次轮精修的日志。
-    private func logRound2SkippedByBudget(elapsedMs: Int, score: Int) {
-        logger.info(
-            """
-            AI layout round 2 skipped by elapsed budget: \
-            elapsedMs=\(elapsedMs, privacy: .public) \
-            score=\(score, privacy: .public)
             """
         )
     }

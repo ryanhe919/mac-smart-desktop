@@ -1,15 +1,17 @@
-// 验证原生 Bridge 分级超时策略、主题隔离心跳续期、绝对硬上限兜底与定时器彻底清理。
-import { BRIDGE_ENVELOPE_KINDS } from "@bridge/constants";
+// 验证原生 Bridge 默认 AI 长任务无超时、常规短 RPC 超时、自定义正数心跳续期与定时器彻底清理。
+import { BRIDGE_CONSTANTS, BRIDGE_ENVELOPE_KINDS } from "@bridge/constants";
 import {
   BRIDGE_ERROR_MESSAGES,
   BRIDGE_METHODS,
   createNativeBridge,
   parseBridgeEvent,
 } from "@bridge/index";
+import { resolveRpcTimeoutPolicy } from "@bridge/nativeTimeout";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NATIVE_BRIDGE_TIMEOUT_TEST_CONSTANTS as C } from "./nativeBridgeConstants";
 import {
   cleanupNativeGlobals,
+  cloneSnapshot,
   createShortTimeoutBridge,
   expectBridgeErrorContaining,
   installMockWebKit,
@@ -29,6 +31,134 @@ describe("createNativeBridge tiered timeout and heartbeat renewal", () => {
   afterEach(() => {
     vi.useRealTimers();
     cleanupNativeGlobals();
+  });
+
+  it("disables idle and max timeouts by default for assistant.sendMessage and widget.submitPrompt", async () => {
+    expect(BRIDGE_CONSTANTS.PROMPT_RPC_IDLE_TIMEOUT_MS).toBeNull();
+    expect(BRIDGE_CONSTANTS.PROMPT_RPC_MAX_TIMEOUT_MS).toBeNull();
+    const defaultConfig = {
+      defaultTimeoutMs: BRIDGE_CONSTANTS.RPC_TIMEOUT_MS,
+      promptIdleTimeoutMs: BRIDGE_CONSTANTS.PROMPT_RPC_IDLE_TIMEOUT_MS,
+      maxPromptTimeoutMs: BRIDGE_CONSTANTS.PROMPT_RPC_MAX_TIMEOUT_MS,
+      pluginBuildTimeoutMs: BRIDGE_CONSTANTS.PLUGIN_BUILD_RPC_TIMEOUT_MS,
+    };
+    const assistantPolicy = resolveRpcTimeoutPolicy(
+      BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE,
+      defaultConfig,
+    );
+    const submitPolicy = resolveRpcTimeoutPolicy(
+      BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT,
+      defaultConfig,
+    );
+    expect(assistantPolicy.idleTimeoutMs).toBeNull();
+    expect(assistantPolicy.maxTimeoutMs).toBeNull();
+    expect(submitPolicy.idleTimeoutMs).toBeNull();
+    expect(submitPolicy.maxTimeoutMs).toBeNull();
+
+    vi.useFakeTimers();
+    installMockWebKit();
+    const bridge = createNativeBridge();
+
+    const assistantPending = bridge.request(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, {
+      sessionId: C.SESSION_ID,
+      message: C.PROMPT_TEXT,
+    });
+    const submitPending = bridge.request(BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT, {
+      prompt: C.PROMPT_TEXT,
+    });
+    expect(vi.getTimerCount()).toBe(C.ZERO_TIMERS);
+    vi.advanceTimersByTime(C.LONG_PENDING_WAIT_MS);
+    await Promise.resolve();
+
+    const expectedAssistant = makeAssistantSuccessResult();
+    const expectedSubmit = makeSubmitPromptSuccessResult();
+    pushFromNative({
+      kind: BRIDGE_ENVELOPE_KINDS.RESPONSE,
+      id: C.FIRST_REQUEST_ID,
+      ok: true,
+      result: expectedAssistant,
+    });
+    pushFromNative({
+      kind: BRIDGE_ENVELOPE_KINDS.RESPONSE,
+      id: C.SECOND_REQUEST_ID,
+      ok: true,
+      result: expectedSubmit,
+    });
+    await expect(assistantPending).resolves.toEqual(expectedAssistant);
+    await expect(submitPending).resolves.toEqual(expectedSubmit);
+    expect(vi.getTimerCount()).toBe(C.ZERO_TIMERS);
+    bridge.dispose();
+  });
+
+  it("treats Infinity timeout config as unlimited instead of firing timers immediately", async () => {
+    vi.useFakeTimers();
+    installMockWebKit();
+    const bridge = createNativeBridge(
+      Number.POSITIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+    );
+
+    const assistantPending = bridge.request(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, {
+      sessionId: C.SESSION_ID,
+      message: C.PROMPT_TEXT,
+    });
+    const readyPending = bridge.request(BRIDGE_METHODS.CANVAS_READY, {});
+    expect(vi.getTimerCount()).toBe(C.ZERO_TIMERS);
+    vi.advanceTimersByTime(C.LONG_PENDING_WAIT_MS);
+    await Promise.resolve();
+
+    const expectedAssistant = makeAssistantSuccessResult();
+    const expectedSnapshot = cloneSnapshot();
+    pushFromNative({
+      kind: BRIDGE_ENVELOPE_KINDS.RESPONSE,
+      id: C.FIRST_REQUEST_ID,
+      ok: true,
+      result: expectedAssistant,
+    });
+    pushFromNative({
+      kind: BRIDGE_ENVELOPE_KINDS.RESPONSE,
+      id: C.SECOND_REQUEST_ID,
+      ok: true,
+      result: expectedSnapshot,
+    });
+    await expect(assistantPending).resolves.toEqual(expectedAssistant);
+    await expect(readyPending).resolves.toEqual(expectedSnapshot);
+    expect(vi.getTimerCount()).toBe(C.ZERO_TIMERS);
+    bridge.dispose();
+  });
+
+  it("still times out canvas.ready and plugin.invokeCommand under default native bridge config", async () => {
+    vi.useFakeTimers();
+    installMockWebKit();
+    const bridge = createNativeBridge();
+
+    const readyTracker = trackRejection(bridge.request(BRIDGE_METHODS.CANVAS_READY, {}));
+    vi.advanceTimersByTime(C.CANVAS_READY_BEFORE_TIMEOUT_MS);
+    await Promise.resolve();
+    expect(readyTracker.settled()).toBe(false);
+    vi.advanceTimersByTime(C.ONE_MILLISECOND);
+    expectBridgeErrorContaining(await readyTracker.errorPromise, "INTERNAL_ERROR", [
+      BRIDGE_METHODS.CANVAS_READY,
+      C.EXPECTED_CANVAS_READY_TIMEOUT_DURATION,
+    ]);
+
+    const commandTracker = trackRejection(
+      bridge.request(BRIDGE_METHODS.PLUGIN_INVOKE_COMMAND, {
+        widgetId: C.PLUGIN_WIDGET_ID,
+        command: C.PLUGIN_COMMAND_NAME,
+      }),
+    );
+    vi.advanceTimersByTime(C.PLUGIN_COMMAND_BEFORE_TIMEOUT_MS);
+    await Promise.resolve();
+    expect(commandTracker.settled()).toBe(false);
+    vi.advanceTimersByTime(C.ONE_MILLISECOND);
+    expectBridgeErrorContaining(await commandTracker.errorPromise, "INTERNAL_ERROR", [
+      BRIDGE_METHODS.PLUGIN_INVOKE_COMMAND,
+      C.EXPECTED_PLUGIN_COMMAND_TIMEOUT_DURATION,
+    ]);
+    expect(vi.getTimerCount()).toBe(C.ZERO_TIMERS);
+    bridge.dispose();
   });
 
   it("renews assistant.sendMessage idle window on valid assistant.progress heartbeats and resolves", async () => {

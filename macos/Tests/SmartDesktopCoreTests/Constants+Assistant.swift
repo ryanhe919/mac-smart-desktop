@@ -50,4 +50,16 @@ extension CoreTestConstants {
     static let suggestionFirstPrompt: String = "帮我做一个极简番茄钟交互组件" // 创意提案往返测试第一项完整指令
     static let suggestionSecondLabel: String = "补齐端口监视" // 创意提案往返测试第二项胶囊短标题
     static let suggestionSecondPrompt: String = "创建一个本地开发端口与健康状态卡片" // 创意提案往返测试第二项完整指令
+    static let assistantProgressStepIndexKey: String = "stepIndex" // AssistantProgressPayload 序列化 JSON 步骤索引字段键名
+    static let assistantProgressOverMaxStepIndex: Int = 25 // 验证 AssistantProgressPayload 上界钳制的超限步骤索引样本
+    static let assistantProgressNegativeStepIndex: Int = -1 // 验证 AssistantProgressPayload 下界钳制的负数步骤索引样本
+    static let assistantProgressMinStepIndex: Int = 0 // 验证 AssistantProgressPayload 步骤索引下界零值
+    static let assistantProgressRawStep25JSON: String = """
+    {"sessionId":"sess-core-01","turnId":"turn-core-01","phase":"thinking","stepIndex":25,\
+    "tool":null,"callId":null,"message":"正在处理","errorCode":null}
+    """ // 含超上限 stepIndex=25 的原始进度 JSON 解码再编码测试样本
+    static let assistantProgressRawStepNeg1JSON: String = """
+    {"sessionId":"sess-core-01","turnId":"turn-core-01","phase":"thinking","stepIndex":-1,\
+    "tool":null,"callId":null,"message":"正在处理","errorCode":null}
+    """ // 含负数 stepIndex=-1 的原始进度 JSON 解码再编码测试样本
 }

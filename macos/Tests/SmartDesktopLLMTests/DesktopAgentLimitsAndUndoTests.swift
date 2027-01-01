@@ -1,10 +1,10 @@
-// 验证对话式桌面 Agent 单步快路径、六步上限、两次同类熔断、十轮 FIFO 撤销栈与会话重置闭环。
+// 验证对话式桌面 Agent 单步快路径、无步数与熔断硬限自主决策、取消中止、十轮 FIFO 撤销栈与会话重置闭环。
 import Foundation
 import SmartDesktopCore
 import SmartDesktopLLM
 import Testing
 
-/// 覆盖 ReAct 迭代边界、快路径条件判定、熔断机制、十轮撤销栈与会话重置的测试套件。
+/// 覆盖 ReAct 自由迭代、取消安全中止、连续失败自主决策、快路径条件判定、十轮撤销栈与会话重置的测试套件。
 @Suite
 @MainActor
 struct DesktopAgentLimitsAndUndoTests {
@@ -60,28 +60,33 @@ struct DesktopAgentLimitsAndUndoTests {
         )
     }
 
-    /// 验证连续八步均返回非终结工具调用时在第八步硬上限安全收口并返回约定提示文案。
+    /// 验证超过八步（连续十步工具调用）不强制中断直至 AI 自主收口，且外部任务取消时安全中止。
     @Test
-    func capsReActLoopAtEightStepsAndReturnsMaxStepsReply() async throws {
+    func runsBeyondEightStepsUntilAutonomousCompletionAndStopsCleanlyOnTaskCancellation() async throws {
         let store = try makeAgentDesktopService(includeExistingClock: false)
         let listStep = try encodeAgentStepJSON(
             toolCalls: [makeAgentToolCallDict(callId: "c1", tool: .listWidgets, arguments: ["includeArchived": false])],
             finishAfterTools: false
         )
-        let outputs = Array(repeating: Result<String, SmartDesktopError>.success(listStep), count: 10)
+        let finalStep = try encodeAgentStepJSON(finalReply: LLMTestConstants.agentUnboundedConvergedReply)
+        let outputs = Array(
+            repeating: Result<String, SmartDesktopError>.success(listStep),
+            count: LLMTestConstants.agentTenToolStepsCount
+        ) + [.success(finalStep)]
         let (gateway, provider) = makeAgentGateway(stepOutputs: outputs)
         let agent = DesktopAgentService(store: store, gateway: gateway)
 
         let turn = try await sendAgentTurn(service: agent, message: "持续检查桌面")
-        #expect(provider.requests().count == LLMTestConstants.agentExpectedEightStepLimit)
-        #expect(turn.result.toolCalls.count == LLMTestConstants.agentExpectedEightStepLimit)
-        #expect(turn.result.reply == LLMConstants.agentMaxStepsReply)
+        #expect(provider.requests().count == LLMTestConstants.agentElevenTotalCallsCount)
+        #expect(turn.result.toolCalls.count == LLMTestConstants.agentTenToolStepsCount)
+        #expect(turn.result.reply == LLMTestConstants.agentUnboundedConvergedReply)
+
+        try await assertLoopAbortsCleanlyWhenTaskCancelled(listStep: listStep)
     }
 
-    /// 验证同一工具与错误类别连续失败两次后立刻触发熔断终止后续重试。
+    /// 验证同一工具连续失败三次不触发熔断，真实报错持续回传模型并支持自主修复成功或自主收口。
     @Test
-    func circuitBreakerStopsAfterTwoConsecutiveIdenticalToolFailures() async throws {
-        let store = try makeAgentDesktopService(includeExistingClock: false)
+    func consecutiveFailuresNeverTripCircuitBreakerAndAllowAutonomousRecoveryOrStop() async throws {
         let failingStep = try encodeAgentStepJSON(
             toolCalls: [makeAgentToolCallDict(
                 callId: "c1",
@@ -90,18 +95,8 @@ struct DesktopAgentLimitsAndUndoTests {
             )],
             finishAfterTools: false
         )
-        let outputs = Array(repeating: Result<String, SmartDesktopError>.success(failingStep), count: 5)
-        let (gateway, provider) = makeAgentGateway(stepOutputs: outputs)
-        let agent = DesktopAgentService(store: store, gateway: gateway)
-
-        let turn = try await sendAgentTurn(service: agent, message: "读取缺失组件详情")
-        #expect(provider.requests().count == LLMTestConstants.agentExpectedBreakerCallCount)
-        #expect(turn.result.toolCalls.count == LLMTestConstants.agentExpectedBreakerCallCount)
-        let expectedReply = String(
-            format: LLMConstants.agentCircuitBreakerReplyFormat,
-            AssistantToolName.getWidgetDetail.rawValue
-        )
-        #expect(turn.result.reply == expectedReply)
+        try await assertRecoveryAfterThreeConsecutiveFailures(failingStep: failingStep)
+        try await assertAutonomousStopAfterThreeConsecutiveFailures(failingStep: failingStep)
     }
 
     /// 验证十一轮写操作触发十轮 FIFO 撤销栈淘汰最早项，并覆盖最新与指定 turnId 撤回行为。
@@ -172,6 +167,44 @@ struct DesktopAgentLimitsAndUndoTests {
         }
     }
 
+    /// 在无上限 ReAct 循环执行期间触发外部任务取消并验证安全抛出 CancellationError。
+    private func assertLoopAbortsCleanlyWhenTaskCancelled(listStep: String) async throws {
+        let store = try makeAgentDesktopService(includeExistingClock: false)
+        let outputs = Array(
+            repeating: Result<String, SmartDesktopError>.success(listStep),
+            count: LLMTestConstants.agentTenToolStepsCount
+        )
+        let (gateway, provider) = makeAgentGateway(stepOutputs: outputs)
+        let agent = DesktopAgentService(store: store, gateway: gateway)
+        let taskHolder = CancellableTaskBox()
+        let task = Task<AssistantSendMessageResult, Error> { @MainActor in
+            let params = AssistantSendMessageParams(
+                sessionId: LLMTestConstants.agentSessionSecondary,
+                message: "无限轮询直到外部取消"
+            )
+            return try await agent.handleMessage(
+                requestId: LLMTestConstants.agentRequestId,
+                params: params,
+                onProgress: { payload in
+                    if payload.stepIndex >= LLMTestConstants.agentCancelStepTriggerIndex {
+                        taskHolder.cancel()
+                    }
+                },
+                onSnapshotChanged: { _ in }
+            )
+        }
+        taskHolder.set(task)
+
+        var caughtCancellation = false
+        do {
+            _ = try await task.value
+        } catch is CancellationError {
+            caughtCancellation = true
+        }
+        #expect(caughtCancellation)
+        #expect(provider.requests().count < LLMTestConstants.agentTenToolStepsCount)
+    }
+
     /// 构造用于连续十一轮写操作撤销栈测试的脚本化 Agent 实例。
     private func makeElevenMutationAgent(
         store: DesktopStateService,
@@ -215,5 +248,66 @@ struct DesktopAgentLimitsAndUndoTests {
         let turn = try await sendAgentTurn(service: agent, message: "测试快路径跳过条件")
         #expect(provider.requests().count == LLMTestConstants.agentExpectedTwoStepCallCount)
         #expect(turn.result.reply.contains("second-step-converged"))
+    }
+
+    /// 核验连续三次工具失败后模型收到真实错误并在第四步调整合法参数成功收口。
+    private func assertRecoveryAfterThreeConsecutiveFailures(failingStep: String) async throws {
+        let recoverStep = try encodeAgentStepJSON(
+            toolCalls: [makeAgentToolCallDict(
+                callId: "c4",
+                tool: .getWidgetDetail,
+                arguments: ["widgetId": M1SeedConstants.devPortsId]
+            )],
+            finishAfterTools: true,
+            finalReply: LLMTestConstants.agentAutonomousRecoveredReply
+        )
+        let outputs = Array(
+            repeating: Result<String, SmartDesktopError>.success(failingStep),
+            count: LLMTestConstants.agentThreeConsecutiveFailureCount
+        ) + [.success(recoverStep)]
+        let store = try makeAgentDesktopService(includeExistingClock: false)
+        let (gateway, provider) = makeAgentGateway(stepOutputs: outputs)
+        let agent = DesktopAgentService(store: store, gateway: gateway)
+
+        let turn = try await sendAgentTurn(service: agent, message: "读取组件详情并重试")
+        #expect(provider.requests().count == LLMTestConstants.agentExpectedFourStepRecoveryCount)
+        #expect(turn.result.toolCalls.count == LLMTestConstants.agentExpectedFourStepRecoveryCount)
+        #expect(turn.result.toolCalls.last?.status == .completed)
+        #expect(turn.result.reply == LLMTestConstants.agentAutonomousRecoveredReply)
+        let fourthPrompt = try #require(provider.requests().last?.userPrompt)
+        #expect(fourthPrompt.contains(LLMConstants.agentErrorKindNotFound))
+    }
+
+    /// 核验连续三次工具失败后模型收到真实错误并可在第四步以空 toolCalls 自主汇报收口。
+    private func assertAutonomousStopAfterThreeConsecutiveFailures(failingStep: String) async throws {
+        let giveUpStep = try encodeAgentStepJSON(finalReply: LLMTestConstants.agentAutonomousGiveUpReply)
+        let outputs = Array(
+            repeating: Result<String, SmartDesktopError>.success(failingStep),
+            count: LLMTestConstants.agentThreeConsecutiveFailureCount
+        ) + [.success(giveUpStep)]
+        let store = try makeAgentDesktopService(includeExistingClock: false)
+        let (gateway, provider) = makeAgentGateway(stepOutputs: outputs)
+        let agent = DesktopAgentService(store: store, gateway: gateway)
+
+        let turn = try await sendAgentTurn(service: agent, message: "读取缺失组件详情")
+        #expect(provider.requests().count == LLMTestConstants.agentExpectedFourStepRecoveryCount)
+        #expect(turn.result.toolCalls.count == LLMTestConstants.agentThreeConsecutiveFailureCount)
+        #expect(turn.result.reply == LLMTestConstants.agentAutonomousGiveUpReply)
+    }
+}
+
+/// 在异步进度回调中安全持有并触发外部取消信号的任务句柄容器。
+@MainActor
+private final class CancellableTaskBox {
+    private var task: Task<AssistantSendMessageResult, Error>?
+
+    /// 绑定当前正在执行的对话轮次任务句柄。
+    func set(_ task: Task<AssistantSendMessageResult, Error>) {
+        self.task = task
+    }
+
+    /// 取消已绑定的对话轮次任务。
+    func cancel() {
+        task?.cancel()
     }
 }

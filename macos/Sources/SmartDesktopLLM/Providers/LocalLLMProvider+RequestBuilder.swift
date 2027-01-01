@@ -13,7 +13,7 @@ extension LocalLLMProvider {
         let endpoint = try makeEndpointURL(forModels: false)
         var urlRequest = URLRequest(url: endpoint)
         urlRequest.httpMethod = LLMConstants.httpMethodPOST
-        urlRequest.timeoutInterval = request.timeoutSeconds
+        urlRequest.timeoutInterval = LLMConstants.resolvedHTTPTimeout(for: request.timeoutSeconds)
         urlRequest.setValue(LLMConstants.contentTypeJSON, forHTTPHeaderField: LLMConstants.headerContentType)
         if protocolKind == .anthropicCompatible {
             urlRequest.setValue(

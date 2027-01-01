@@ -42,6 +42,21 @@ struct ErrorAndProcessRunnerTests {
         #expect(elapsed < CoreTestConstants.processForceKillMaxElapsedSeconds)
     }
 
+    /// 验证 timeoutSeconds 为零时 LocalProcessRunner 不强杀仍在运行的子进程并等待其正常退出。
+    @Test
+    func localProcessRunnerWithZeroTimeoutWaitsForNaturalCompletion() async throws {
+        let runner = LocalProcessRunner()
+        let output = try await runner.run(
+            executablePath: CoreTestConstants.shellExecutablePath,
+            arguments: [CoreTestConstants.shellCommandFlag, CoreTestConstants.shellShortWaitFinishScript],
+            timeoutSeconds: CoreTestConstants.processZeroTimeoutSeconds
+        )
+
+        #expect(!output.timedOut)
+        #expect(output.exitCode == 0)
+        #expect(output.stdout.contains(CoreTestConstants.processZeroTimeoutStdoutMarker))
+    }
+
     /// 验证 LocalProcessRunner.runStreaming 逐行实时回调多行标准输出并在 EOF 时冲刷无换行尾行。
     @Test
     func localProcessRunnerStreamsLinesAndFlushesTrailingEOFLine() async throws {

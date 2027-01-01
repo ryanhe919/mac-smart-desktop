@@ -9,10 +9,10 @@ extension AgentToolExecutor {
         call: AgentPlannedToolCall,
         context: inout AgentTurnExecutionContext,
         onProgress: (@Sendable (String) async -> Void)? = nil
-    ) async -> AgentToolExecutionOutput {
+    ) async throws -> AgentToolExecutionOutput {
         switch call.arguments {
         case let .designWidget(prompt, preferredGrid):
-            await executeDesignWidget(
+            try await executeDesignWidget(
                 call: call,
                 prompt: prompt,
                 preferredGrid: preferredGrid,
@@ -20,7 +20,7 @@ extension AgentToolExecutor {
                 onProgress: onProgress
             )
         case let .beautifyOrEditWidget(widgetId, prompt, targetGrid):
-            await executeBeautifyOrEditWidget(
+            try await executeBeautifyOrEditWidget(
                 call: call,
                 widgetId: widgetId,
                 prompt: prompt,
@@ -29,7 +29,7 @@ extension AgentToolExecutor {
                 onProgress: onProgress
             )
         case let .designRustPluginWidget(prompt, preferredGrid):
-            await executeDesignRustPluginWidget(
+            try await executeDesignRustPluginWidget(
                 call: call,
                 prompt: prompt,
                 preferredGrid: preferredGrid,
@@ -37,7 +37,7 @@ extension AgentToolExecutor {
                 onProgress: onProgress
             )
         case let .editRustPluginWidget(widgetId, prompt, targetGrid):
-            await executeEditRustPluginWidget(
+            try await executeEditRustPluginWidget(
                 call: call,
                 widgetId: widgetId,
                 prompt: prompt,
@@ -61,7 +61,7 @@ extension AgentToolExecutor {
         preferredGrid: GridRect?,
         context: inout AgentTurnExecutionContext,
         onProgress: (@Sendable (String) async -> Void)?
-    ) async -> AgentToolExecutionOutput {
+    ) async throws -> AgentToolExecutionOutput {
         let snapshot = await loadSnapshot()
         let genContext = await makeDesignPromptContext(
             prompt: prompt,
@@ -70,7 +70,7 @@ extension AgentToolExecutor {
             attachments: [],
             workContextDescription: context.workContextDescription
         )
-        switch await generateAndReviewDesignCandidate(
+        switch try await generateAndReviewDesignCandidate(
             call: call,
             genContext: genContext,
             baseSnapshot: snapshot,
@@ -101,7 +101,7 @@ extension AgentToolExecutor {
         targetGrid: GridRect?,
         context: inout AgentTurnExecutionContext,
         onProgress: (@Sendable (String) async -> Void)?
-    ) async -> AgentToolExecutionOutput {
+    ) async throws -> AgentToolExecutionOutput {
         let snapshot = await loadSnapshot()
         guard let existing = snapshot.widgets.first(where: { $0.id == widgetId }) else {
             return makeFailedOutput(
@@ -118,7 +118,7 @@ extension AgentToolExecutor {
             workContextDescription: context.workContextDescription
         )
         let allowMovingLocked = context.lockedGuard.isConfirmed(widgetId: existing.id, for: .moveResize)
-        switch await generateAndReviewDesignCandidate(
+        switch try await generateAndReviewDesignCandidate(
             call: call,
             genContext: genContext,
             baseSnapshot: snapshot,
@@ -162,7 +162,7 @@ extension AgentToolExecutor {
         )
     }
 
-    /// 执行受预算约束的初稿生成审计、三轮实图自愈与严格准入门禁检查，不达标时返回标准化拒绝结果。
+    /// 执行初稿生成审计、三轮实图自愈与严格准入门禁检查，区分通道故障与审计不通过透传真实报错。
     private func generateAndReviewDesignCandidate(
         call: AgentPlannedToolCall,
         genContext: WidgetPromptContext,
@@ -172,25 +172,22 @@ extension AgentToolExecutor {
         allowMovingLocked: Bool,
         turnDeadlineMs: Int64?,
         onProgress: (@Sendable (String) async -> Void)?
-    ) async -> DesignCandidateGateResult {
-        let startedAtMs = clock.nowTimestampMs()
+    ) async throws -> DesignCandidateGateResult {
         let affectedIds = existing.map { [$0.id] } ?? []
-        let draftDeadlineMs = await resolveDesignDraftDeadlineMs(
-            startedAtMs: startedAtMs,
-            turnDeadlineMs: turnDeadlineMs
-        )
-        guard let verified = await generateVerifiedDraftOrFail(
+        let draftDeadlineMs = await gateway.resolvedDeadlineMs(from: turnDeadlineMs, localClock: clock)
+        let verified: VerifiedWidgetDraft
+        switch try await generateVerifiedDraftOrFail(
             context: genContext,
             deadlineMs: draftDeadlineMs,
             onProgress: onProgress
-        ) else {
-            let summary = existing == nil
-                ? "生成新组件未通过结构校验或沙箱安全审计"
-                : "美化改造组件未通过结构校验或沙箱安全审计"
-            return .failure(makeFailedOutput(
+        ) {
+        case let .success(draft):
+            verified = draft
+        case let .failure(error):
+            return .failure(makeDraftFailureOutput(
                 call: call,
-                errorKind: LLMConstants.agentErrorKindGenerationFailed,
-                summary: summary,
+                error: error,
+                isEdit: existing != nil,
                 affectedWidgetIds: affectedIds
             ))
         }
@@ -208,10 +205,10 @@ extension AgentToolExecutor {
             existing: existing,
             preferredGrid: preferredGrid,
             allowMovingLocked: allowMovingLocked,
-            startedAtMs: startedAtMs,
             deadlineMs: turnDeadlineMs,
             onProgress: onProgress
         )
+        try Task.checkCancellation()
         guard checked.accepted else {
             return .failure(makeQualityRejectedOutput(
                 call: call,
@@ -229,7 +226,7 @@ extension AgentToolExecutor {
         preferredGrid: GridRect?,
         context: inout AgentTurnExecutionContext,
         onProgress: (@Sendable (String) async -> Void)?
-    ) async -> AgentToolExecutionOutput {
+    ) async throws -> AgentToolExecutionOutput {
         guard let rustService = rustPluginGenerationService else {
             return makeFailedOutput(
                 call: call,
@@ -248,6 +245,8 @@ extension AgentToolExecutor {
                 onProgress: onProgress
             )
             return makeRustPluginCompletedOutput(call: call, result: result)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch let error as SmartDesktopError {
             return makeFailedOutput(
                 call: call,
@@ -289,27 +288,44 @@ extension AgentToolExecutor {
         )
     }
 
-    /// 计算设计初稿在组件预留预算与可选轮次截止时间之间取较早者的网关截止时间戳。
-    private func resolveDesignDraftDeadlineMs(startedAtMs: Int64, turnDeadlineMs: Int64?) async -> Int64? {
-        let reserveSeconds = visualVerifier != nil ? LLMConstants.widgetDraftReserveForCritiqueSeconds : 0
-        let draftBudgetSeconds = max(
-            LLMConstants.minProviderFallbackRemainingSeconds,
-            LLMConstants.widgetVisualRefineBudgetSeconds - reserveSeconds
+    /// 按实际错误码区分结构审计未通过与模型通道异常并向 UI 与模型观测透传脱敏后的真实原因。
+    private func makeDraftFailureOutput(
+        call: AgentPlannedToolCall,
+        error: SmartDesktopError,
+        isEdit: Bool,
+        affectedWidgetIds: [String]
+    ) -> AgentToolExecutionOutput {
+        let detail = redactor.redactText(error.userMessage)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let auditPrefix = isEdit
+            ? LLMConstants.agentDesignEditAuditFailedPrefix
+            : LLMConstants.agentDesignCreateAuditFailedPrefix
+        let providerPrefix = isEdit
+            ? LLMConstants.agentDesignEditProviderFailedPrefix
+            : LLMConstants.agentDesignCreateProviderFailedPrefix
+        let isAuditFailure = error.code == .llmInvalidOutput
+        let prefix = isAuditFailure ? auditPrefix : providerPrefix
+        let errorKind = isAuditFailure
+            ? LLMConstants.agentErrorKindGenerationFailed
+            : LLMConstants.agentErrorKindProviderFailed
+        let summary = detail.isEmpty ? prefix : "\(prefix)：\(detail)"
+        return makeFailedOutput(
+            call: call,
+            errorKind: errorKind,
+            summary: summary,
+            affectedWidgetIds: affectedWidgetIds,
+            observationDetail: nil
         )
-        let widgetDraftDeadlineMs = startedAtMs
-            + Int64((draftBudgetSeconds * CoreConstants.millisecondsPerSecond).rounded())
-        let localDeadlineMs = turnDeadlineMs.map { min(widgetDraftDeadlineMs, $0) } ?? widgetDraftDeadlineMs
-        return await gateway.resolvedDeadlineMs(from: localDeadlineMs, localClock: clock)
     }
 
-    /// 调用大模型网关执行带沙箱安全审计、可选截止时间约束与进度回调的自修正生成草稿管线。
+    /// 调用大模型网关执行带沙箱安全审计、可选截止时间约束与进度回调的自修正生成草稿管线并返回强类型结果。
     func generateVerifiedDraftOrFail(
         context: WidgetPromptContext,
         deadlineMs: Int64? = nil,
         onProgress: (@Sendable (String) async -> Void)? = nil
-    ) async -> VerifiedWidgetDraft? {
+    ) async throws -> Result<VerifiedWidgetDraft, SmartDesktopError> {
         do {
-            return try await gateway.generateVerifiedDraft(
+            let verified = try await gateway.generateVerifiedDraft(
                 context: context,
                 promptBuilder: promptBuilder,
                 auditor: auditor,
@@ -317,9 +333,15 @@ extension AgentToolExecutor {
                 deadlineMs: deadlineMs,
                 onProgress: onProgress
             )
+            return .success(verified)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as SmartDesktopError {
+            logger.warning("Agent design delegation failed: \(error.userMessage, privacy: .public)")
+            return .failure(error)
         } catch {
             logger.warning("Agent design delegation failed: \(error.localizedDescription, privacy: .public)")
-            return nil
+            return .failure(.llmUnavailable(error.localizedDescription))
         }
     }
 

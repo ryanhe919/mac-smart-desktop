@@ -37,12 +37,13 @@ extension LLMTestConstants {
     static let deadlinePrimaryFailureReason: String = "primary CLI timed out" // 主通道抛出不可用错误时的模拟原因文本
     static let deadlineBudgetExceededNeedle: String = "Remaining time budget below" // 跳过备选降级时聚合错误预期包含的预算不足片段
 
-    static let refinerAdvanceTwoHundredSeconds: TimeInterval = 200.0 // 单组件首轮结束后剩余四十秒触发最小下轮收口的推进秒数
-    static let refinerOuterTurnBudgetSeconds: TimeInterval = 100.0 // 早于单组件二百四十秒硬预算的外层轮次截止窗口秒数
-    static let refinerOuterAdvanceSixtySeconds: TimeInterval = 60.0 // 外层百秒截止下首轮推进六十秒剩余四十秒的测试推进秒数
-    static let refinerMinRemainingRequestId: String = "r-refiner-min-remain" // 单组件最小下轮剩余时间收口测试请求标识
+    static let refinerLongElapsedNoDeadlineSeconds: TimeInterval = 200.0 // 无外部截止时模拟首轮耗时两百秒仍继续次轮精修的推进秒数
+    static let refinerOuterTurnBudgetSeconds: TimeInterval = 100.0 // 显式传入的外层轮次截止窗口秒数
+    static let refinerOuterExpiredAdvanceSeconds: TimeInterval = 105.0 // 超过显式百秒外层截止以触发次轮收口的测试推进秒数
+    static let refinerMinRemainingRequestId: String = "r-refiner-min-remain" // 单组件无外部截止持续精修测试请求标识
     static let refinerOuterDeadlineTurnId: String = "turn-outer-deadline" // 外层 turnDeadlineMs 约束收口测试轮次标识
 
-    static let agentBudgetAdvanceSeconds: TimeInterval = 340.0 // Step 0 耗时三百四十秒使三百六十秒总预算仅余二十秒的推进秒数
-    static let agentBudgetTurnMessage: String = "先整理桌面再继续分析" // 触发轮次总预算收口回归测试的用户指令
+    static let agentBudgetAdvanceSeconds: TimeInterval = 400.0 // Step 0 耗时四百秒（超过原 360s 预算）验证不再截断 Step 1 的推进秒数
+    static let agentBudgetTurnMessage: String = "先整理桌面再继续分析" // 验证长耗时多步对话不被轮次预算截断的用户指令
+    static let agentStepOneConvergedReply: String = "已完成首步收起并在第二步自主收敛。" // Step 1 正常执行后模型自主收敛的预期回复
 }

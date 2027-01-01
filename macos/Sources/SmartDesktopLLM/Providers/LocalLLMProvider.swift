@@ -162,6 +162,10 @@ public struct LocalLLMProvider: LLMProvider {
     private func sendRawRequest(_ request: URLRequest) async throws -> HTTPResponsePayload {
         do {
             return try await transport.send(request)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled && Task.isCancelled {
+            throw CancellationError()
         } catch let error as SmartDesktopError {
             throw error
         } catch {
@@ -176,6 +180,10 @@ public struct LocalLLMProvider: LLMProvider {
     ) async throws -> HTTPResponsePayload {
         do {
             return try await transport.sendStreaming(request, onLine: onLine)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled && Task.isCancelled {
+            throw CancellationError()
         } catch let error as SmartDesktopError {
             throw error
         } catch {
