@@ -1,10 +1,10 @@
-// 验证单组件三轮看图自愈、单调择优与 120s 软预算及 240s 硬预算守卫精确边界。
+// 验证单组件三轮看图自愈、单调择优、无隐式耗时截断以及显式外部截止时间下的严格门禁边界。
 import Foundation
 import SmartDesktopCore
 import SmartDesktopLLM
 import Testing
 
-/// 覆盖单组件三轮多模态看图自愈、单调择优与软硬耗时预算守卫边界的测试套件。
+/// 覆盖单组件三轮多模态看图自愈、单调择优与显式外部截止门禁边界的测试套件。
 @Suite
 @MainActor
 struct WidgetQualitySelfHealTests {
@@ -98,59 +98,69 @@ struct WidgetQualitySelfHealTests {
         #expect(!review.passed)
     }
 
-    /// 验证软预算 125s 在 82 零 P0 时收口、185s 低于 240s 硬上限遇 P0 继续精修，240s 硬上限仍未达标则拒收。
+    /// 验证无外部截止时间时，长耗时（185s/240s）仍持续执行次轮精修直至达标落盘。
     @Test
-    func softAndHardBudgetGuardsConvergeContinueAndRejectAtExactBoundaries() async throws {
-        let converge = try await runExecutorBudgetCase(
-            advanceSeconds: LLMTestConstants.softBudgetAdvanceSeconds,
-            visionJSONs: [LLMTestConstants.visionScore78JSON]
-        )
-        #expect(converge.verifierCalls == 1)
-        #expect(converge.output.summary.status == .completed)
-        #expect(converge.output.visualScore == LLMTestConstants.expectedScore82)
-        #expect(converge.storeCountDelta == 1)
-
-        let below80Continues = try await runExecutorBudgetCase(
-            advanceSeconds: LLMTestConstants.softBudgetAdvanceSeconds,
+    func refinementContinuesWithoutTruncationWhenNoExternalDeadline() async throws {
+        let noDeadlineContinue = try await runExecutorBudgetCase(
+            advanceSeconds: LLMTestConstants.hardBudgetAdvanceSeconds,
+            explicitDeadlineBudgetSeconds: nil,
             visionJSONs: [LLMTestConstants.visionScore72JSON, LLMTestConstants.visionScore86JSON]
         )
-        #expect(below80Continues.verifierCalls == LLMTestConstants.expectedTwoRoundsCount)
-        #expect(below80Continues.output.summary.status == .completed)
-        #expect(below80Continues.output.visualScore == LLMTestConstants.expectedScore89)
-        #expect(below80Continues.storeCountDelta == 1)
+        #expect(noDeadlineContinue.verifierCalls == LLMTestConstants.expectedTwoRoundsCount)
+        #expect(noDeadlineContinue.output.summary.status == .completed)
+        #expect(noDeadlineContinue.output.visualScore == LLMTestConstants.expectedScore89)
+        #expect(noDeadlineContinue.storeCountDelta == 1)
 
-        let p0Continues = try await runExecutorBudgetCase(
+        let p0NoDeadlineContinue = try await runExecutorBudgetCase(
             advanceSeconds: LLMTestConstants.belowHardBudgetAdvanceSeconds,
+            explicitDeadlineBudgetSeconds: nil,
             visionJSONs: [LLMTestConstants.visionScore85WithP0JSON, LLMTestConstants.visionScore86JSON]
         )
-        #expect(p0Continues.verifierCalls == LLMTestConstants.expectedTwoRoundsCount)
-        #expect(p0Continues.output.summary.status == .completed)
-        #expect(p0Continues.output.visualScore == LLMTestConstants.expectedScore89)
-        #expect(p0Continues.storeCountDelta == 1)
-
-        let hard79Reject = try await runExecutorBudgetCase(
-            advanceSeconds: LLMTestConstants.hardBudgetAdvanceSeconds,
-            visionJSONs: [LLMTestConstants.visionScore74JSON]
-        )
-        #expect(hard79Reject.verifierCalls == 1)
-        #expect(hard79Reject.output.summary.status == .failed)
-        #expect(hard79Reject.output.errorKind == LLMConstants.agentErrorKindQualityRejected)
-        #expect(hard79Reject.output.visualScore == LLMTestConstants.expectedScore79)
-        #expect(hard79Reject.storeCountDelta == 0)
-
-        let hardP0Reject = try await runExecutorBudgetCase(
-            advanceSeconds: LLMTestConstants.hardBudgetOverAdvanceSeconds,
-            visionJSONs: [LLMTestConstants.visionScore85WithP0JSON]
-        )
-        #expect(hardP0Reject.verifierCalls == 1)
-        #expect(hardP0Reject.output.summary.status == .failed)
-        #expect(hardP0Reject.output.errorKind == LLMConstants.agentErrorKindQualityRejected)
-        #expect(hardP0Reject.storeCountDelta == 0)
+        #expect(p0NoDeadlineContinue.verifierCalls == LLMTestConstants.expectedTwoRoundsCount)
+        #expect(p0NoDeadlineContinue.output.summary.status == .completed)
+        #expect(p0NoDeadlineContinue.output.visualScore == LLMTestConstants.expectedScore89)
+        #expect(p0NoDeadlineContinue.storeCountDelta == 1)
     }
 
-    /// 在首轮审校进度点精准推进可控时钟以测试 AgentToolExecutor 软硬预算守卫分支。
+    /// 验证显式外部截止时间过期时提前结束精修，并按 80 分与零 P0 严格准入门禁收口或拒收。
+    @Test
+    func expiredExplicitDeadlineEnforcesStrictAcceptanceGate() async throws {
+        let deadlineAccept82 = try await runExecutorBudgetCase(
+            advanceSeconds: LLMTestConstants.hardBudgetOverAdvanceSeconds,
+            explicitDeadlineBudgetSeconds: LLMTestConstants.explicitTightDeadlineBudgetSeconds,
+            visionJSONs: [LLMTestConstants.visionScore78JSON]
+        )
+        #expect(deadlineAccept82.verifierCalls == 1)
+        #expect(deadlineAccept82.output.summary.status == .completed)
+        #expect(deadlineAccept82.output.visualScore == LLMTestConstants.expectedScore82)
+        #expect(deadlineAccept82.storeCountDelta == 1)
+
+        let deadlineReject79 = try await runExecutorBudgetCase(
+            advanceSeconds: LLMTestConstants.hardBudgetOverAdvanceSeconds,
+            explicitDeadlineBudgetSeconds: LLMTestConstants.explicitTightDeadlineBudgetSeconds,
+            visionJSONs: [LLMTestConstants.visionScore74JSON]
+        )
+        #expect(deadlineReject79.verifierCalls == 1)
+        #expect(deadlineReject79.output.summary.status == .failed)
+        #expect(deadlineReject79.output.errorKind == LLMConstants.agentErrorKindQualityRejected)
+        #expect(deadlineReject79.output.visualScore == LLMTestConstants.expectedScore79)
+        #expect(deadlineReject79.storeCountDelta == 0)
+
+        let deadlineRejectP0 = try await runExecutorBudgetCase(
+            advanceSeconds: LLMTestConstants.hardBudgetOverAdvanceSeconds,
+            explicitDeadlineBudgetSeconds: LLMTestConstants.explicitTightDeadlineBudgetSeconds,
+            visionJSONs: [LLMTestConstants.visionScore85WithP0JSON]
+        )
+        #expect(deadlineRejectP0.verifierCalls == 1)
+        #expect(deadlineRejectP0.output.summary.status == .failed)
+        #expect(deadlineRejectP0.output.errorKind == LLMConstants.agentErrorKindQualityRejected)
+        #expect(deadlineRejectP0.storeCountDelta == 0)
+    }
+
+    /// 在首轮审校进度点精准推进可控时钟以测试无外部截止持续精修与显式截止门禁分支。
     private func runExecutorBudgetCase(
         advanceSeconds: TimeInterval,
+        explicitDeadlineBudgetSeconds: TimeInterval?,
         visionJSONs: [String]
     ) async throws -> (output: AgentToolExecutionOutput, verifierCalls: Int, storeCountDelta: Int) {
         let store = try makeAgentDesktopService(includeExistingClock: false)
@@ -179,7 +189,14 @@ struct WidgetQualitySelfHealTests {
             visualVerifier: verifier,
             clock: clock
         )
-        var context = makeQualityLoopTurnContext(store: store, turnId: "turn-quality-self-heal")
+        let explicitDeadlineMs = explicitDeadlineBudgetSeconds.map {
+            clock.nowTimestampMs() + Int64(($0 * CoreConstants.millisecondsPerSecond).rounded())
+        }
+        var context = makeQualityLoopTurnContext(
+            store: store,
+            turnId: "turn-quality-self-heal",
+            turnDeadlineMs: explicitDeadlineMs
+        )
         let call = AgentPlannedToolCall(
             callId: "d-budget",
             tool: .designWidget,

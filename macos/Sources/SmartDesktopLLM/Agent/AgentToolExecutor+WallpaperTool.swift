@@ -9,11 +9,11 @@ extension AgentToolExecutor {
     func executeWallpaperToolIfMatched(
         call: AgentPlannedToolCall,
         context: inout AgentTurnExecutionContext
-    ) async -> AgentToolExecutionOutput? {
+    ) async throws -> AgentToolExecutionOutput? {
         guard case let .generateAndApplyWallpaper(prompt, styleHint, aspectRatio) = call.arguments else {
             return nil
         }
-        return await executeGenerateAndApplyWallpaper(
+        return try await executeGenerateAndApplyWallpaper(
             call: call,
             prompt: prompt,
             styleHint: styleHint,
@@ -29,7 +29,7 @@ extension AgentToolExecutor {
         styleHint: String?,
         aspectRatio: String?,
         context: inout AgentTurnExecutionContext
-    ) async -> AgentToolExecutionOutput {
+    ) async throws -> AgentToolExecutionOutput {
         guard let wallpaperManager else {
             return makeFailedOutput(
                 call: call,
@@ -51,6 +51,8 @@ extension AgentToolExecutor {
         let generated: LLMImageGenerationResponse
         do {
             generated = try await gateway.generateImage(request, deadlineMs: gatewayDeadlineMs)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             let reason = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
             return makeFailedOutput(

@@ -1,10 +1,10 @@
-// 验证 AI 清理归档冗余组件意图路由、70s 耗时熔断守卫与 Antigravity CLI 统一低延迟推理力度参数。
+// 验证 AI 清理归档冗余组件意图路由、无耗时截断多轮视觉精修与 Antigravity CLI 推理力度参数。
 import Foundation
 import SmartDesktopCore
 import SmartDesktopLLM
 import Testing
 
-/// 覆盖冗余组件收纳、70s 精修熔断与 Antigravity CLI 统一低延迟推理力度的回归测试套件。
+/// 覆盖冗余组件收纳、DOM 硬缺陷判定、无耗时预算截断精修与 Antigravity CLI 推理力度的回归测试套件。
 @Suite
 struct AILayoutArchiveAndBudgetTests {
     /// 验证清理多余小组件意图准确命中布局路由并归档重复组件进历史抽屉而非新建组件。
@@ -54,9 +54,9 @@ struct AILayoutArchiveAndBudgetTests {
         #expect(layoutPrompt.contains(LLMTestConstants.duplicateNoteUserPrompt))
     }
 
-    /// 验证 VisualCritiqueService 70s 耗时熔断守卫对边界值、普通缺陷与 P0 DOM 硬缺陷的判定。
+    /// 验证 VisualCritiqueService 准确区分普通缺陷、几何 P0 与 DOM 硬缺陷。
     @Test
-    func visualCritiqueElapsedBudgetGuardRespectsBoundaryAndP0DOMHardDefects() {
+    func visualCritiqueDistinguishesDOMHardDefectsFromGeometryAndP1Defects() {
         let p1Report = makeCritiqueReport(
             passed: false,
             defects: [makeDefect(widgetId: M1SeedConstants.devPortsId, severity: CoreConstants.visualDefectSeverityP1, category: "alignment")]
@@ -73,91 +73,72 @@ struct AILayoutArchiveAndBudgetTests {
         #expect(!VisualCritiqueService.hasDOMHardDefect(in: p1Report))
         #expect(!VisualCritiqueService.hasDOMHardDefect(in: p0GeometryReport))
         #expect(VisualCritiqueService.hasDOMHardDefect(in: p0ClippingReport))
-        #expect(!VisualCritiqueService.shouldSkipRefinementForElapsedBudget(
-            elapsedMs: LLMTestConstants.budgetAtBoundaryMs,
-            report: p1Report
-        ))
-        #expect(VisualCritiqueService.shouldSkipRefinementForElapsedBudget(
-            elapsedMs: LLMTestConstants.budgetOverThresholdMs,
-            report: p1Report
-        ))
-        #expect(VisualCritiqueService.shouldSkipRefinementForElapsedBudget(
-            elapsedMs: LLMTestConstants.budgetOverThresholdMs,
-            report: p0GeometryReport
-        ))
-        #expect(!VisualCritiqueService.shouldSkipRefinementForElapsedBudget(
-            elapsedMs: LLMTestConstants.budgetOverThresholdMs,
-            report: p0ClippingReport
-        ))
     }
 
-    /// 验证 AILayoutDesignService 超过 70s 无 P0 DOM 缺陷时跳过次轮，存在 P0 裁切缺陷时坚持执行次轮精修。
+    /// 验证 AILayoutDesignService 不再因耗时超过 70s 截断次轮，无论有无 P0 DOM 缺陷均执行次轮精修。
     @Test
     @MainActor
-    func aiLayoutDesignServiceSkipsRoundTwoWhenOverBudgetWithoutP0DOMAndRefinesWithP0DOM() async throws {
+    func aiLayoutDesignServiceContinuesRoundTwoRegardlessOfElapsedDuration() async throws {
         let png = Data(LLMTestConstants.samplePNGBytes)
 
-        let skipOutcome = try await runTimedLayoutLoop(
+        let noP0Outcome = try await runTimedLayoutLoop(
             requestId: LLMTestConstants.budgetSkipRequestId,
-            verifierResults: [VisualCaptureResult(pngData: png, domIssues: [], captureLatencyMs: 12)]
+            verifierResults: [
+                VisualCaptureResult(pngData: png, domIssues: [], captureLatencyMs: 12),
+                VisualCaptureResult(pngData: png, domIssues: [], captureLatencyMs: 12),
+            ]
         )
-        #expect(skipOutcome.layoutCalls == 1)
-        #expect(skipOutcome.rounds == 1)
+        #expect(noP0Outcome.layoutCalls == 2)
+        #expect(noP0Outcome.rounds == 2)
 
         let p0Issue = DOMVisualIssue(
             widgetId: M1SeedConstants.inboxDockId,
             kind: .overflowClipping,
             detail: "Widget content overflows clipped area"
         )
-        let keepOutcome = try await runTimedLayoutLoop(
+        let p0Outcome = try await runTimedLayoutLoop(
             requestId: LLMTestConstants.budgetP0KeepRequestId,
             verifierResults: [
                 VisualCaptureResult(pngData: png, domIssues: [p0Issue], captureLatencyMs: 12),
                 VisualCaptureResult(pngData: png, domIssues: [], captureLatencyMs: 12),
             ]
         )
-        #expect(keepOutcome.layoutCalls == 2)
-        #expect(keepOutcome.rounds == 2)
+        #expect(p0Outcome.layoutCalls == 2)
+        #expect(p0Outcome.rounds == 2)
     }
 
-    /// 验证单组件视觉审校遵守 120s 条件软预算收口、遇 P0 裁切继续精修与 240s 硬上限拒收契约。
+    /// 验证无外部截止时间时单组件视觉审校不再受 120s/240s 耗时截断，持续完成二轮精修并达标落盘。
     @Test
     @MainActor
-    func singleWidgetVisualReviewEnforcesElapsedBudgetAndRefinesOnP0DOMClipping() async throws {
+    func singleWidgetVisualReviewContinuesRefinementWithoutElapsedBudgetTruncation() async throws {
         let png = Data(LLMTestConstants.samplePNGBytes)
 
-        let softConvergeRun = try await runClockedWidgetGeneration(
+        let longElapsedRun = try await runClockedWidgetGeneration(
             requestId: LLMTestConstants.widgetBudgetSkipRequestId,
             advanceSeconds: LLMTestConstants.softBudgetAdvanceSeconds,
-            visionOutputs: [.success(LLMTestConstants.visionScore78JSON)],
+            visionOutputs: [
+                .success(LLMTestConstants.visionScore78JSON),
+                .success(LLMTestConstants.visionHighJSON),
+            ],
             verifier: ScriptedVisualVerifier(results: [
+                VisualCaptureResult(pngData: png, domIssues: [], captureLatencyMs: 10),
                 VisualCaptureResult(pngData: png, domIssues: [], captureLatencyMs: 10),
             ])
         )
-        #expect(softConvergeRun.verifierCalls == 1)
-        #expect(softConvergeRun.rounds == 1)
+        #expect(longElapsedRun.verifierCalls == 2)
+        #expect(longElapsedRun.rounds == 2)
 
-        let p0ContinueRun = try await runClockedWidgetGeneration(
+        let p0LongElapsedRun = try await runClockedWidgetGeneration(
             requestId: LLMTestConstants.widgetBudgetP0RequestId,
-            advanceSeconds: LLMTestConstants.softBudgetAdvanceSeconds,
+            advanceSeconds: LLMTestConstants.hardBudgetAdvanceSeconds,
             visionOutputs: [
                 .success(LLMTestConstants.visionLowJSON),
                 .success(LLMTestConstants.visionHighJSON),
             ],
             verifier: makeOverflowFirstRoundVerifier(png: png)
         )
-        #expect(p0ContinueRun.verifierCalls == 2)
-        #expect(p0ContinueRun.rounds == 2)
-
-        let hardBudgetRun = try await runClockedWidgetGenerationExpectingReject(
-            requestId: LLMTestConstants.budgetP0KeepRequestId,
-            advanceSeconds: LLMTestConstants.hardBudgetAdvanceSeconds,
-            verifier: makeOverflowFirstRoundVerifier(png: png)
-        )
-        #expect(hardBudgetRun.verifierCalls == 1)
-        #expect(hardBudgetRun.rounds == 1)
-        #expect(hardBudgetRun.errorCode == .llmInvalidOutput)
-        #expect(hardBudgetRun.activeCountUnchanged)
+        #expect(p0LongElapsedRun.verifierCalls == 2)
+        #expect(p0LongElapsedRun.rounds == 2)
     }
 
     /// 验证 AntigravityCLIProvider 对高创意任务传 medium、对轻量确定性任务传 low 推理力度档位。
@@ -284,60 +265,6 @@ struct AILayoutArchiveAndBudgetTests {
         )
         let rounds = try #require(diagnostics.snapshot().visualReviews.last?.rounds)
         return (verifier.callCount(), rounds)
-    }
-
-    /// 在触及 240s 硬上限且首轮命中 P0 裁切时验证单组件严禁落盘并抛出 llmInvalidOutput。
-    @MainActor
-    private func runClockedWidgetGenerationExpectingReject(
-        requestId: String,
-        advanceSeconds: TimeInterval,
-        verifier: ScriptedVisualVerifier
-    ) async throws -> (verifierCalls: Int, rounds: Int, errorCode: BridgeErrorCode?, activeCountUnchanged: Bool) {
-        let stateService = try makeStateService()
-        let initialCount = stateService.currentSnapshot().widgets.count
-        let diagnostics = DiagnosticsRecorder()
-        let provider = TaskScriptedProvider(
-            id: LLMConstants.providerIdAntigravity,
-            queues: [
-                .widgetSandboxCodeGen: [
-                    .success(LLMTestConstants.validSandboxDraftJSON),
-                    .success(LLMTestConstants.refinedSafeSandboxDraftJSON),
-                ],
-                .visualReview: [
-                    .success(LLMTestConstants.visionLowJSON),
-                    .success(LLMTestConstants.visionHighJSON),
-                ],
-            ]
-        )
-        let clock = MutableTestClock(initialSeconds: LLMTestConstants.fixedStartEpochSeconds)
-        let generation = WidgetGenerationService(
-            store: stateService,
-            gateway: makeCLIOnlyGateway(primary: provider),
-            clock: clock,
-            visualVerifier: verifier,
-            diagnosticsRecorder: diagnostics
-        )
-        var errorCode: BridgeErrorCode?
-        do {
-            _ = try await generation.handlePrompt(
-                requestId: requestId,
-                params: WidgetSubmitPromptParams(prompt: LLMTestConstants.countdownCreatePrompt),
-                onStatus: { status in
-                    if status.message == LLMConstants.widgetStatusVisualVerifying {
-                        clock.advance(by: advanceSeconds)
-                    }
-                }
-            )
-        } catch let error as SmartDesktopError {
-            errorCode = error.code
-        }
-        let rounds = try #require(diagnostics.snapshot().visualReviews.last?.rounds)
-        return (
-            verifier.callCount(),
-            rounds,
-            errorCode,
-            stateService.currentSnapshot().widgets.count == initialCount
-        )
     }
 
     /// 构造首轮注入单组件内容裁切 P0 缺陷、次轮清零通过的离屏验证器桩。

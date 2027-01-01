@@ -10,6 +10,7 @@ extension GeminiAPIProvider: ImageGeneratingProvider {
         let model = try resolvedImageModel(for: request)
         let urlRequest = try makeImageGenerateRequest(request, model: model, apiKey: apiKey)
         let startMs = clock.nowTimestampMs()
+        try Task.checkCancellation()
         let response = try await sendRequest(urlRequest)
         let extracted = try extractInlineImage(from: response.data)
         let validated = try WallpaperImageValidator.validate(extracted.data)
@@ -34,7 +35,7 @@ extension GeminiAPIProvider: ImageGeneratingProvider {
         }
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = LLMConstants.httpMethodPOST
-        urlRequest.timeoutInterval = request.timeoutSeconds
+        urlRequest.timeoutInterval = LLMConstants.resolvedHTTPTimeout(for: request.timeoutSeconds)
         urlRequest.setValue(LLMConstants.contentTypeJSON, forHTTPHeaderField: LLMConstants.headerContentType)
         urlRequest.setValue(apiKey, forHTTPHeaderField: LLMConstants.headerGeminiAPIKey)
         let prompt = WallpaperImageGenSupport.buildVisualPrompt(for: request)

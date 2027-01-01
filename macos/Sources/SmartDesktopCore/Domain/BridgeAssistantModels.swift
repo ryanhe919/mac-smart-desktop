@@ -61,7 +61,7 @@ public struct AssistantProgressPayload: Codable, Sendable, Equatable {
         self.sessionId = sessionId
         self.turnId = turnId
         self.phase = phase
-        self.stepIndex = stepIndex
+        self.stepIndex = min(max(0, stepIndex), CoreConstants.assistantMaxStepIndex)
         self.tool = tool
         self.callId = callId
         self.message = message
@@ -72,10 +72,11 @@ public struct AssistantProgressPayload: Codable, Sendable, Equatable {
     /// 将进度负载编码为显式保留必填可空键并按需省略空思考字段的严格契约 JSON 对象。
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        let boundedStep = min(max(0, stepIndex), CoreConstants.assistantMaxStepIndex)
         try container.encode(sessionId, forKey: .sessionId)
         try container.encode(turnId, forKey: .turnId)
         try container.encode(phase, forKey: .phase)
-        try container.encode(stepIndex, forKey: .stepIndex)
+        try container.encode(boundedStep, forKey: .stepIndex)
         try container.encode(tool, forKey: .tool)
         try container.encode(callId, forKey: .callId)
         try container.encode(message, forKey: .message)

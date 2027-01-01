@@ -26,13 +26,12 @@ extension DesktopAgentService {
         let canUndo = await sessionStore.hasCheckpoint(for: params.sessionId)
         let snapshot = await loadSnapshot()
         recordTurnDiagnostics(state: state, snapshot: snapshot)
-        let boundedStep = min(stepIndex, CoreConstants.assistantMaxStepIndex)
         await emitProgress(
             AssistantProgressPayload(
                 sessionId: params.sessionId,
                 turnId: state.context.turnId,
                 phase: .ready,
-                stepIndex: boundedStep,
+                stepIndex: stepIndex,
                 message: LLMConstants.agentProgressReady
             ),
             onProgress: onProgress

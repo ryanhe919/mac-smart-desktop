@@ -267,7 +267,7 @@ struct AgentStepDecisionResult {
     let title: String?
 }
 
-/// 保存单轮 ReAct 编排迭代期间的累计工具摘要、步进轨迹、观测、瞬时截图、视觉分与熔断状态。
+/// 保存单轮 ReAct 编排迭代期间的累计工具摘要、步进轨迹、观测、瞬时截图与视觉分状态。
 struct AgentLoopState {
     var context: AgentTurnExecutionContext
     var toolSummaries: [AssistantToolCallSummary] = []
@@ -277,16 +277,13 @@ struct AgentLoopState {
     var latestVisualScore: Int?
     var latestPendingAction: PendingLockedAction?
     var latestSuggestions: [AssistantSuggestedAction] = []
-    var consecutiveFailureKey: String?
-    var consecutiveFailureCount: Int = 0
 }
 
-/// 汇总单步内所有工具执行后用于步进轨迹记录、快路径收敛与熔断决策的结果。
+/// 汇总单步内所有工具执行后用于步进轨迹记录与快路径收敛决策的结果。
 struct AgentStepBatchOutcome {
     var hadFailure: Bool = false
     var hadSkippedLocked: Bool = false
     var hasCapturedImage: Bool = false
-    var circuitBreakerReply: String?
     var stepToolCalls: [AssistantToolCallSummary] = []
     var stepLogs: [String] = []
 }

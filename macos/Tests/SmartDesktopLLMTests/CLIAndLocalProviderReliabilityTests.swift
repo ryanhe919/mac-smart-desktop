@@ -7,9 +7,9 @@ import Testing
 /// 覆盖三类通道在微调超时治理、CLI 隔离降级重试与本地错误和模型探测上的测试套件。
 @Suite
 struct CLIAndLocalProviderReliabilityTests {
-    /// 验证 AntigravityCLIProvider 对沙箱生成传递 medium 档位、对视觉审校传递 low 档位且均传 120s 超时。
+    /// 验证 AntigravityCLIProvider 默认 0s 传 --print-timeout 0s 与零子进程超时，显式正数超时仍正确钳制。
     @Test
-    func antigravityCLIProviderPassesTieredEffortAndOneTwentySecPrintTimeout() async throws {
+    func antigravityCLIProviderPassesTieredEffortAndResolvedPrintTimeout() async throws {
         let runner = MultimodalProcessRunner { _, _ in
             ProcessOutput(exitCode: 0, stdout: LLMTestConstants.agyStructuredEnvelopeStdout, stderr: "")
         }
@@ -21,15 +21,29 @@ struct CLIAndLocalProviderReliabilityTests {
         _ = try await provider.complete(
             makeRequest(taskKind: .visualReview, timeoutSeconds: LLMConstants.sandboxWidgetTimeoutSeconds)
         )
+        _ = try await provider.complete(
+            makeRequest(taskKind: .visualReview, timeoutSeconds: LLMTestConstants.explicitOverrideTimeoutSeconds)
+        )
 
         let calls = runner.calls()
-        #expect(calls.count == 2)
-        let expectedEfforts = [LLMConstants.agyEffortMedium, LLMConstants.agyEffortLow]
+        #expect(calls.count == 3)
+        let expectedEfforts = [LLMConstants.agyEffortMedium, LLMConstants.agyEffortLow, LLMConstants.agyEffortLow]
+        let expectedPrintArgs = [
+            LLMConstants.agyNoPrintTimeoutValue,
+            LLMConstants.agyNoPrintTimeoutValue,
+            LLMTestConstants.expectedExplicitPrintTimeoutArg,
+        ]
+        let expectedProcessTimeouts = [
+            LLMConstants.noTimeoutSeconds,
+            LLMConstants.noTimeoutSeconds,
+            LLMTestConstants.explicitOverrideTimeoutSeconds + LLMConstants.cliProcessGraceSeconds,
+        ]
         for (index, call) in calls.enumerated() {
             let effortIdx = try #require(call.arguments.firstIndex(of: LLMConstants.agyFlagEffort))
             let timeoutIdx = try #require(call.arguments.firstIndex(of: LLMConstants.agyFlagPrintTimeout))
             #expect(call.arguments[effortIdx + 1] == expectedEfforts[index])
-            #expect(call.arguments[timeoutIdx + 1] == LLMTestConstants.expectedSandboxPrintTimeoutArg)
+            #expect(call.arguments[timeoutIdx + 1] == expectedPrintArgs[index])
+            #expect(call.timeoutSeconds == expectedProcessTimeouts[index])
         }
     }
 
@@ -64,8 +78,9 @@ struct CLIAndLocalProviderReliabilityTests {
         _ = try await defaultProvider.complete(
             makeRequest(taskKind: .widgetSandboxCodeGen, timeoutSeconds: LLMConstants.sandboxWidgetTimeoutSeconds)
         )
-        let defaultArgs = try #require(defaultRunner.calls().first?.arguments)
-        try assertIsolationFlags(in: defaultArgs, present: true)
+        let defaultCall = try #require(defaultRunner.calls().first)
+        try assertIsolationFlags(in: defaultCall.arguments, present: true)
+        #expect(defaultCall.timeoutSeconds == LLMConstants.noTimeoutSeconds)
 
         let counter = InvocationCounter()
         let fallbackRunner = MultimodalProcessRunner { args, _ in

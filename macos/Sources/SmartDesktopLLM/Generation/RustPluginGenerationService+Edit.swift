@@ -32,7 +32,6 @@ extension RustPluginGenerationService {
         let deadlines = await resolveEffectiveDeadlines(externalDeadlineMs: deadlineMs)
         let runContext = PluginGenerationRunContext(
             requestId: requestId,
-            startedAtMs: clock.nowTimestampMs(),
             localDeadlineMs: deadlines.localMs,
             gatewayDeadlineMs: deadlines.gatewayMs,
             onStatus: onStatus,

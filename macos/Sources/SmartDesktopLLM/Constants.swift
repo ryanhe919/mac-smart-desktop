@@ -9,14 +9,16 @@ public enum LLMConstants {
     public static let defaultOllamaBaseURL: String = "http://127.0.0.1:11434" // 默认本机 Ollama 服务根地址
     public static let keychainServiceName: String = "com.smartdesktop.app.llm" // 存储模型凭据的 Keychain 服务名
     public static let geminiAPIKeyAccount: String = "google_ai_studio_api_key" // Google AI Studio API Key 的 Keychain 账户名
-    public static let defaultRequestTimeoutSeconds: TimeInterval = 75.0 // 单次模型推理默认超时秒数
-    public static let sandboxWidgetTimeoutSeconds: TimeInterval = 120.0 // 沙箱小组件新建或微调单次推理超时秒数
-    public static let widgetVisualRefineBudgetSeconds: TimeInterval = 240.0 // 单组件三轮严格视觉审校与精修的累计耗时硬上限秒数
-    public static let minProviderFallbackRemainingSeconds: TimeInterval = 15.0 // 网关通道降级与自修正重试所需的最小剩余预算秒数
+    public static let noTimeoutSeconds: TimeInterval = 0 // 禁用硬性超时限制时使用的哨兵秒数
+    public static let unlimitedHTTPTimeoutSeconds: TimeInterval = 86_400.0 // HTTP 层表示无硬性超时限制时采用的 24 小时超时秒数
+    public static let defaultRequestTimeoutSeconds: TimeInterval = noTimeoutSeconds // 单次模型推理默认无硬性超时
+    public static let sandboxWidgetTimeoutSeconds: TimeInterval = noTimeoutSeconds // 沙箱小组件新建或微调默认无硬性超时
+    public static let minProviderFallbackRemainingSeconds: TimeInterval = 15.0 // 显式截止时间模式下继续调用或重试所需的最小剩余预算秒数
     public static let maxTargetSandboxHTMLPromptChars: Int = 65_536 // 微调沙箱小组件注入提示词的现有 HTML 最大字符数
-    public static let cliProcessGraceSeconds: TimeInterval = 10.0 // CLI 子进程相对打印超时的额外宽限秒数
+    public static let cliProcessGraceSeconds: TimeInterval = 10.0 // 显式正数超时模式下 CLI 子进程相对打印超时的额外宽限秒数
     public static let healthCheckTimeoutSeconds: TimeInterval = 5.0 // 通道连通性健康检查超时秒数
-    public static let minPrintTimeoutSeconds: Int = 5 // Antigravity CLI 打印超时允许的最小整数秒数
+    public static let minPrintTimeoutSeconds: Int = 5 // Antigravity CLI 显式正数打印超时允许的最小整数秒数
+    public static let agyNoPrintTimeoutValue: String = "0s" // Antigravity CLI 禁用打印超时、等待自然完成的参数值
     public static let maxSchemaRetryCount: Int = 1 // Schema 结构化解析失败后的最大自修正次数
     public static let maxSandboxAuditRetryCount: Int = 2 // 沙箱静态安全审计未通过时的最大自修正轮次
     public static let maxWidgetTitleLength: Int = 80 // 生成小组件标题最大允许字符长度
@@ -116,6 +118,24 @@ public enum LLMConstants {
     public static let defaultLLMTemperature: Double = 0.2 // 确定性排版、Schema 与视觉审校使用的低随机性采样温度
     public static let agentLLMTemperature: Double = 0.35 // 对话编排与跨源洞察简报使用的中等采样温度
     public static let creativeLLMTemperature: Double = 0.55 // 沙箱与 Rust 高创意代码合成任务使用的采样温度
+
+    /// 将请求超时秒数换算为合法 HTTP 超时值，非正或非有限值映射为 24 小时无硬限超时。
+    public static func resolvedHTTPTimeout(for timeoutSeconds: TimeInterval) -> TimeInterval {
+        (timeoutSeconds.isFinite && timeoutSeconds > 0) ? timeoutSeconds : unlimitedHTTPTimeoutSeconds
+    }
+
+    /// 将请求超时秒数换算为 CLI 子进程超时秒数，非正或非有限值返回零秒以禁用强杀定时器。
+    public static func resolvedCLIProcessTimeout(for timeoutSeconds: TimeInterval) -> TimeInterval {
+        (timeoutSeconds.isFinite && timeoutSeconds > 0) ? (timeoutSeconds + cliProcessGraceSeconds) : noTimeoutSeconds
+    }
+
+    /// 将请求超时秒数格式化为 Antigravity CLI 打印超时参数，非正或非有限值返回 0s 持续等待完成。
+    public static func resolvedAntigravityPrintTimeoutArgument(for timeoutSeconds: TimeInterval) -> String {
+        guard timeoutSeconds.isFinite, timeoutSeconds > 0 else {
+            return agyNoPrintTimeoutValue
+        }
+        return "\(max(minPrintTimeoutSeconds, Int(timeoutSeconds.rounded())))s"
+    }
 
     /// 按任务类型返回差异化采样温度以兼顾高创意代码合成与确定性结构审校。
     public static func temperature(for taskKind: LLMTaskKind) -> Double {
@@ -248,10 +268,9 @@ public enum LLMConstants {
     public static let wallpaperLuminanceFormat: String = "%.2f" // 视觉审校与代理提示词中壁纸相对亮度两位小数格式模板
     public static let layoutPromptWidgetPromptMaxLength: Int = 60 // 注入布局提示词的组件来源提示词最大截断字符数
     public static let visualDefectCategoryGeometry: String = "geometry" // 确定性几何美学问题使用的缺陷分类标识
-    public static let visualCritiqueTimeoutSeconds: TimeInterval = 40.0 // 单次多模态视觉审校推理超时秒数
+    public static let visualCritiqueTimeoutSeconds: TimeInterval = noTimeoutSeconds // 单次多模态视觉审校默认无硬性超时
     public static let layoutDesignMaxRounds: Int = 2 // AI 桌面布局可视化闭环最多执行迭代轮次
-    public static let layoutDesignTimeoutSeconds: TimeInterval = 45.0 // 单次 AI 桌面布局方案推理超时秒数
-    public static let maxRefineElapsedBudgetSeconds: TimeInterval = 70.0 // 首轮结束后触发熔断跳过次轮精修的总耗时上限秒数
+    public static let layoutDesignTimeoutSeconds: TimeInterval = noTimeoutSeconds // 单次 AI 桌面布局方案推理默认无硬性超时
     public static let visualProviderDeterministic: String = "deterministic" // 无多模态通道时使用的确定性审校标识
     public static let visualProviderDeterministicDOM: String = "deterministic+dom" // 启用离屏 DOM 体检但无多模态视觉时的标识
     public static let layoutDecisionTriggerAI: String = "ai_layout_design" // AI 布局设计写入诊断日志的触发标识
@@ -411,7 +430,7 @@ public enum LLMConstants {
     "#/$defs/SafeAction"}}}}}},{"type":"object","additionalProperties":false,"required":["type","content"],\
     "properties":{"type":{"type":"string","enum":["markdown"]},"content":{"type":"string"}}}]}}}
     """ // 供 agy 与 codex 强约束结构化输出的紧凑 JSON Schema 字符串
-    public static let contextBriefTimeoutSeconds: TimeInterval = 40.0 // 自动上下文简报生成的宽松超时秒数
+    public static let contextBriefTimeoutSeconds: TimeInterval = noTimeoutSeconds // 自动上下文简报生成默认无硬性超时
     public static let maxContextChromeTabsInPrompt: Int = 6 // 注入上下文简报提示词的近期浏览器标签上限
     public static let contextBriefJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["summary","workstreams"],"properties":{\

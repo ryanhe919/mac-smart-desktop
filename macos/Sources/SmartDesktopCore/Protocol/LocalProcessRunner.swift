@@ -129,7 +129,7 @@ public struct LocalProcessRunner: ProcessRunnerProtocol {
         return process
     }
 
-    /// 启动子进程并并发回收双管道数据、写入标准输入与超时定时器，确保预取消与启动竞态安全收口。
+    /// 启动子进程并并发回收双管道数据、写入标准输入与可选超时定时器，确保预取消与启动竞态安全收口。
     private func startProcess(
         _ process: Process,
         stdoutPipe: Pipe,
@@ -149,7 +149,6 @@ public struct LocalProcessRunner: ProcessRunnerProtocol {
         }
         let queue = DispatchQueue.global(qos: .utility)
         let group = DispatchGroup()
-        let timeoutWork = DispatchWorkItem { state.markTimedOutAndTerminate(process, queue: queue) }
         group.enter()
         process.terminationHandler = { _ in group.leave() }
         do {
@@ -166,19 +165,32 @@ public struct LocalProcessRunner: ProcessRunnerProtocol {
         }
         scheduleStdinWrite(stdinPipe: stdinPipe, stdinData: stdinData, queue: queue)
         schedulePipeReads(
-            stdoutPipe: stdoutPipe,
-            stderrPipe: stderrPipe,
-            group: group,
-            queue: queue,
-            state: state,
-            onStdoutLine: onStdoutLine
+            stdoutPipe: stdoutPipe, stderrPipe: stderrPipe, group: group,
+            queue: queue, state: state, onStdoutLine: onStdoutLine
         )
-        queue.asyncAfter(deadline: .now() + max(0, timeoutSeconds), execute: timeoutWork)
+        let timeoutWork = scheduleTimeoutIfNeeded(
+            for: process, timeoutSeconds: timeoutSeconds, state: state, queue: queue
+        )
         group.notify(queue: queue) {
-            timeoutWork.cancel()
+            timeoutWork?.cancel()
             state.cancelForceKill()
             continuation.resume(returning: state.buildOutput(exitCode: process.terminationStatus))
         }
+    }
+
+    /// 当超时秒数为有限正数时安排强杀定时器，非正或非有限值时跳过定时等待自然退出。
+    private func scheduleTimeoutIfNeeded(
+        for process: Process,
+        timeoutSeconds: TimeInterval,
+        state: ProcessExecutionState,
+        queue: DispatchQueue
+    ) -> DispatchWorkItem? {
+        guard timeoutSeconds.isFinite, timeoutSeconds > 0 else {
+            return nil
+        }
+        let work = DispatchWorkItem { state.markTimedOutAndTerminate(process, queue: queue) }
+        queue.asyncAfter(deadline: .now() + timeoutSeconds, execute: work)
+        return work
     }
 
     /// 在后台安全写入可选标准输入载荷并及时关闭写端防止子进程挂起。

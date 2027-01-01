@@ -49,8 +49,8 @@ export const BRIDGE_CONSTANTS = {
   GLOBAL_BRIDGE_RECEIVER_KEY: "__SD_BRIDGE__", // 原生向 Web 推送封包的全局回调对象键名
   RPC_TIMEOUT_MS: 10_000, // 高频 Native RPC 请求默认快速超时毫秒数
   PLUGIN_BUILD_RPC_TIMEOUT_MS: 150_000, // Rust 插件本地扫描与批准触发编译及启动余量的专用超时毫秒数
-  PROMPT_RPC_IDLE_TIMEOUT_MS: 180_000, // AI 对话与生成长任务在进度心跳之间允许的空闲超时窗口毫秒数
-  PROMPT_RPC_MAX_TIMEOUT_MS: 600_000, // AI 长任务持续收到进度心跳时兜底截止的绝对总时长上限毫秒数
+  PROMPT_RPC_IDLE_TIMEOUT_MS: null, // AI 对话与生成长任务默认不设空闲超时截断，交由原生 AI 自主收敛
+  PROMPT_RPC_MAX_TIMEOUT_MS: null, // AI 长任务默认不设绝对总时长上限截断，交由原生 AI 自主收敛
   PROMPT_RPC_TIMEOUT_MS: 300_000, // 向后兼容保留的 AI 生成与视觉审校总预算超时常量毫秒数
   MS_PER_SECOND: 1_000, // 毫秒与秒换算及超时提示格式化使用的单位进制常量
   REQUEST_ID_PREFIX: "sd-req-", // RPC 请求关联标识符递增前缀

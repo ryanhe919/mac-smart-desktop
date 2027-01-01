@@ -222,10 +222,12 @@ public extension HTTPTransportProtocol {
 
 /// 基于 Foundation URLSession 实现的默认生产级异步 HTTP 传输器。
 public struct URLSessionHTTPTransport: HTTPTransportProtocol {
+    public static let defaultSession: URLSession = makeDefaultSession()
+
     private let session: URLSession
 
-    /// 使用指定 URLSession 实例初始化生产 HTTP 传输器。
-    public init(session: URLSession = .shared) {
+    /// 使用指定 URLSession 实例初始化生产 HTTP 传输器，默认复用支持长耗时请求的共享会话。
+    public init(session: URLSession = URLSessionHTTPTransport.defaultSession) {
         self.session = session
     }
 
@@ -291,6 +293,13 @@ public struct URLSessionHTTPTransport: HTTPTransportProtocol {
     private func emitDecodedHTTPLine(_ raw: Data, onLine: @Sendable (String) -> Void) {
         let trimmed = raw.last == LLMConstants.httpCarriageReturnByte ? raw.dropLast() : raw
         onLine(String(decoding: trimmed, as: UTF8.self))
+    }
+
+    /// 创建支持长耗时无硬限 HTTP 请求的默认生产级 URLSession 实例。
+    private static func makeDefaultSession() -> URLSession {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = LLMConstants.unlimitedHTTPTimeoutSeconds
+        return URLSession(configuration: config)
     }
 }
 

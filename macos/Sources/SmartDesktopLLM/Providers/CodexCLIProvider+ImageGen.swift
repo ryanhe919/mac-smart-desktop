@@ -27,7 +27,7 @@ extension CodexCLIProvider: ImageGeneratingProvider {
             outputFile: outFile,
             model: selectedModel,
             prompt: buildImagePrompt(for: request),
-            timeoutSeconds: request.timeoutSeconds + LLMConstants.cliProcessGraceSeconds
+            timeoutSeconds: LLMConstants.resolvedCLIProcessTimeout(for: request.timeoutSeconds)
         )
         let payload = decodeOptionalOutputPayload(at: outFile)
         let validated = try readValidatedLocatedImage(stdout: output.stdout, payload: payload, tempDir: tempDir)
@@ -70,6 +70,7 @@ extension CodexCLIProvider: ImageGeneratingProvider {
         if first.exitCode == 0 {
             return first
         }
+        try Task.checkCancellation()
         guard shouldRetryWithoutIsolation(first) else {
             throw makeProcessFailureError(for: first)
         }

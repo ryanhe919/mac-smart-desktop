@@ -3,11 +3,12 @@ import Foundation
 import SmartDesktopCore
 import SmartDesktopLLM
 
-/// 记录单次多模态 CLI 子进程调用参数与运行期临时目录状态的快照。
+/// 记录单次多模态 CLI 子进程调用参数、超时入参与运行期临时目录状态的快照。
 struct CapturedMultimodalCall: Sendable {
     let arguments: [String]
     let workingDirectory: URL?
     let imageFilesDuringRun: [String]
+    let timeoutSeconds: TimeInterval
 }
 
 /// 替代系统子进程并观测临时目录附件生成及输出文件写入的测试桩。
@@ -54,7 +55,8 @@ final class MultimodalProcessRunner: ProcessRunnerProtocol, @unchecked Sendable 
                 CapturedMultimodalCall(
                     arguments: arguments,
                     workingDirectory: workingDirectory,
-                    imageFilesDuringRun: pngs
+                    imageFilesDuringRun: pngs,
+                    timeoutSeconds: timeoutSeconds
                 )
             )
         }
@@ -323,7 +325,8 @@ func makeSingleCLIProviderGateway(_ provider: TaskScriptedProvider) -> LLMGatewa
 @MainActor
 func makeQualityLoopTurnContext(
     store: DesktopStateService,
-    turnId: String
+    turnId: String,
+    turnDeadlineMs: Int64? = nil
 ) -> AgentTurnExecutionContext {
     let snapshot = store.currentSnapshot()
     let params = AssistantSendMessageParams(
@@ -334,7 +337,8 @@ func makeQualityLoopTurnContext(
         sessionId: LLMTestConstants.agentSessionPrimary,
         turnId: turnId,
         userMessage: LLMTestConstants.qualityLoopPromptText,
-        lockedGuard: LockedWidgetGuard(initialSnapshot: snapshot, previousPending: nil, params: params)
+        lockedGuard: LockedWidgetGuard(initialSnapshot: snapshot, previousPending: nil, params: params),
+        turnDeadlineMs: turnDeadlineMs
     )
 }
 

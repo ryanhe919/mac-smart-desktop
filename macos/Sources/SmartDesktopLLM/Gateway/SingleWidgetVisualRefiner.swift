@@ -25,7 +25,6 @@ struct SingleWidgetRefinementInput: Sendable {
     let existing: WidgetInstance?
     let preferredGrid: GridRect?
     let allowMovingLocked: Bool
-    let startedAtMs: Int64
     let deadlineMs: Int64?
     let firstRoundVerifyingMessage: String?
     let assembleWidget: @Sendable (VerifiedWidgetDraft) -> WidgetInstance
@@ -40,7 +39,6 @@ struct SingleWidgetRefinementInput: Sendable {
         existing: WidgetInstance?,
         preferredGrid: GridRect?,
         allowMovingLocked: Bool,
-        startedAtMs: Int64,
         deadlineMs: Int64?,
         firstRoundVerifyingMessage: String?,
         assembleWidget: @escaping @Sendable (VerifiedWidgetDraft) -> WidgetInstance,
@@ -53,7 +51,6 @@ struct SingleWidgetRefinementInput: Sendable {
         self.existing = existing
         self.preferredGrid = preferredGrid
         self.allowMovingLocked = allowMovingLocked
-        self.startedAtMs = startedAtMs
         self.deadlineMs = deadlineMs
         self.firstRoundVerifyingMessage = firstRoundVerifyingMessage
         self.assembleWidget = assembleWidget
@@ -117,7 +114,6 @@ public struct SingleWidgetVisualRefiner: Sendable {
                 executedRounds: 0
             )
         }
-        let hardDeadlineMs = resolveHardDeadlineMs(for: input)
         let round1Message = input.firstRoundVerifyingMessage ?? String(
             format: LLMConstants.widgetVisualRoundVerifyingFormat,
             1,
@@ -128,7 +124,7 @@ public struct SingleWidgetVisualRefiner: Sendable {
         let final = await runIterativeRefinement(
             initialBest: round1,
             input: input,
-            hardDeadlineMs: hardDeadlineMs
+            hardDeadlineMs: input.deadlineMs
         )
         recordVisualReview(widgetId: final.best.widget.id, report: final.best.report, rounds: final.executedRounds)
         let accepted = VisualCritiqueService.meetsWidgetAcceptanceGate(final.best.report)
@@ -140,11 +136,11 @@ public struct SingleWidgetVisualRefiner: Sendable {
         )
     }
 
-    /// 在首轮未达标且剩余预算足以完成下一轮时迭代执行第 2 至第 3 轮看图精修并单调择优。
+    /// 在首轮未达标且未触发显式外部截止时间时迭代执行第 2 至第 3 轮看图精修并单调择优。
     private func runIterativeRefinement(
         initialBest: ReviewedWidgetCandidate,
         input: SingleWidgetRefinementInput,
-        hardDeadlineMs: Int64
+        hardDeadlineMs: Int64?
     ) async -> (best: ReviewedWidgetCandidate, executedRounds: Int) {
         var best = initialBest
         var executedRounds = 1
@@ -154,8 +150,8 @@ public struct SingleWidgetVisualRefiner: Sendable {
         }
         for nextRound in 2 ... LLMConstants.widgetVisualMaxRounds {
             if best.report.passed
-                || shouldStopForBudget(
-                    since: input.startedAtMs,
+                || Task.isCancelled
+                || isExternalDeadlineExpired(
                     hardDeadlineMs: hardDeadlineMs,
                     bestReport: best.report,
                     widgetId: best.widget.id
@@ -190,7 +186,7 @@ public struct SingleWidgetVisualRefiner: Sendable {
         consecutiveOverflows: Int,
         best: ReviewedWidgetCandidate,
         input: SingleWidgetRefinementInput,
-        hardDeadlineMs: Int64
+        hardDeadlineMs: Int64?
     ) async -> ReviewedWidgetCandidate? {
         let refiningMessage = String(
             format: LLMConstants.widgetVisualRoundRefiningFormat,
@@ -242,7 +238,7 @@ public struct SingleWidgetVisualRefiner: Sendable {
         initialDraft: VerifiedWidgetDraft,
         refinedContext: WidgetPromptContext,
         round: Int,
-        hardDeadlineMs: Int64,
+        hardDeadlineMs: Int64?,
         input: SingleWidgetRefinementInput
     ) async -> WidgetInstance? {
         guard let validator = input.validateRefinedDraft else {
@@ -320,11 +316,11 @@ public struct SingleWidgetVisualRefiner: Sendable {
         )
     }
 
-    /// 调用网关在剩余硬预算内生成并审计精修草稿，透传重试进度并在失败时记录脱敏警告。
+    /// 调用网关在可选外部截止时间内生成并审计精修草稿，透传重试进度并在失败时记录脱敏警告。
     private func generateRefinedDraft(
         context: WidgetPromptContext,
         round: Int,
-        hardDeadlineMs: Int64,
+        hardDeadlineMs: Int64?,
         onProgress: (@Sendable (String) async -> Void)?
     ) async -> VerifiedWidgetDraft? {
         let gatewayDeadlineMs = await gateway.resolvedDeadlineMs(from: hardDeadlineMs, localClock: clock)
@@ -344,60 +340,23 @@ public struct SingleWidgetVisualRefiner: Sendable {
         }
     }
 
-    /// 取单组件自身硬预算与可选外部轮次截止时间中的较早时刻作为最终硬截止时间戳。
-    private func resolveHardDeadlineMs(for input: SingleWidgetRefinementInput) -> Int64 {
-        let budgetMs = Int64(
-            (LLMConstants.widgetVisualRefineBudgetSeconds * CoreConstants.millisecondsPerSecond).rounded()
-        )
-        let widgetDeadlineMs = input.startedAtMs + budgetMs
-        guard let outerDeadlineMs = input.deadlineMs else {
-            return widgetDeadlineMs
-        }
-        return min(widgetDeadlineMs, outerDeadlineMs)
-    }
-
-    /// 按硬预算、下一轮最小剩余预算与达准入底线软预算判断是否应提前收口。
-    private func shouldStopForBudget(
-        since startedAtMs: Int64,
-        hardDeadlineMs: Int64,
+    /// 仅在调用方显式传入外部截止时间且已超时时返回真以提前终止后续精修轮次。
+    private func isExternalDeadlineExpired(
+        hardDeadlineMs: Int64?,
         bestReport: VisualCritiqueReport,
         widgetId: String
     ) -> Bool {
-        let nowMs = clock.nowTimestampMs()
-        let elapsedMs = Int(max(0, nowMs - startedAtMs))
-        let elapsedSeconds = TimeInterval(elapsedMs) / CoreConstants.millisecondsPerSecond
-        let remainingSeconds = TimeInterval(hardDeadlineMs - nowMs) / CoreConstants.millisecondsPerSecond
-        if elapsedSeconds >= LLMConstants.widgetVisualRefineBudgetSeconds
-            || remainingSeconds < LLMConstants.widgetVisualMinNextRoundSeconds {
-            let hardLimit = Int(LLMConstants.widgetVisualRefineBudgetSeconds)
-            let remainSec = Int(max(0, remainingSeconds.rounded(.down)))
-            logger.info(
-                """
-                Widget refinement stopped by hard budget: \
-                widget=\(widgetId, privacy: .public) \
-                elapsedMs=\(elapsedMs, privacy: .public) \
-                remaining=\(remainSec, privacy: .public)s \
-                budget=\(hardLimit, privacy: .public)s \
-                score=\(bestReport.overallScore, privacy: .public)
-                """
-            )
-            return true
+        guard let hardDeadlineMs, clock.nowTimestampMs() >= hardDeadlineMs else {
+            return false
         }
-        if elapsedSeconds >= LLMConstants.widgetVisualSoftBudgetSeconds,
-           VisualCritiqueService.meetsWidgetAcceptanceGate(bestReport) {
-            let softLimit = Int(LLMConstants.widgetVisualSoftBudgetSeconds)
-            logger.info(
-                """
-                Widget refinement converged early by soft budget: \
-                widget=\(widgetId, privacy: .public) \
-                elapsedMs=\(elapsedMs, privacy: .public) \
-                budget=\(softLimit, privacy: .public)s \
-                score=\(bestReport.overallScore, privacy: .public)
-                """
-            )
-            return true
-        }
-        return false
+        logger.info(
+            """
+            Widget refinement stopped by explicit deadline: \
+            widget=\(widgetId, privacy: .public) \
+            score=\(bestReport.overallScore, privacy: .public)
+            """
+        )
+        return true
     }
 
     /// 仅在第 3 轮对无首选坐标的新建组件因前两轮持续溢出裁切时计算晋升一档后的语义尺寸。

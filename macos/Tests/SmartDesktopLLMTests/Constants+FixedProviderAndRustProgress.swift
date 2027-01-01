@@ -3,9 +3,9 @@ import Foundation
 
 /// 扩展大模型测试常量以集中管理固定单通道断言、生图预算钳制与 Rust 插件进度收敛夹具。
 extension LLMTestConstants {
-    static let expectedRustCodeGenTimeoutSeconds: TimeInterval = 135.0 // Rust 插件单次双端代码生成预期超时契约秒数
-    static let expectedRustGenerationBudgetSeconds: TimeInterval = 240.0 // Rust 插件全流程累计预算预期硬上限秒数
-    static let expectedRustMinLocalCompileRemainingSeconds: TimeInterval = 2.0 // Rust 插件执行单次本机 rustc 编译所需的预期最小剩余预算秒数
+    static let expectedRustCodeGenTimeoutSeconds: TimeInterval = 0.0 // Rust 插件单次双端代码生成默认无硬超时预期秒数
+    static let rustExplicitDeadlineWindowSeconds: TimeInterval = 240.0 // Rust 插件显式外部截止时间测试窗口秒数
+    static let expectedRustMinLocalCompileRemainingSeconds: TimeInterval = 2.0 // Rust 插件显式截止下执行单次本机 rustc 编译所需的预期最小剩余预算秒数
     static let fixedProviderFailureMessage: String = "fixed provider endpoint failed" // 固定单通道失败直抛断言错误文案
     static let imageClampRemainingSeconds: TimeInterval = 28.0 // 生图请求截止时间钳制测试目标剩余秒数
     static let imageClampOriginalTimeoutSeconds: TimeInterval = 120.0 // 生图请求钳制前原始超时秒数

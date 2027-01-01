@@ -77,7 +77,7 @@ extension CodexCLIProvider {
         onStreamEvent: @escaping @Sendable (LLMStreamEvent) -> Void
     ) async throws -> CodexStreamParser {
         let profiles = CodexStreamingFlagProfile.fallbackProfiles
-        let timeoutSeconds = request.timeoutSeconds + LLMConstants.cliProcessGraceSeconds
+        let timeoutSeconds = LLMConstants.resolvedCLIProcessTimeout(for: request.timeoutSeconds)
         var lastOutput = ProcessOutput(exitCode: 1, stdout: "", stderr: "")
         for (index, profile) in profiles.enumerated() {
             let parser = CodexStreamParser(onEvent: onStreamEvent)
@@ -94,6 +94,7 @@ extension CodexCLIProvider {
             if output.exitCode == 0 {
                 return parser
             }
+            try Task.checkCancellation()
             lastOutput = output
             let isLastProfile = index == profiles.count - 1
             guard !isLastProfile, isUnsupportedStreamingFlag(output) else {
@@ -123,11 +124,15 @@ extension CodexCLIProvider {
                 timeoutSeconds: timeoutSeconds,
                 onStdoutLine: onStdoutLine
             )
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
+            try Task.checkCancellation()
             AppLogger.error(category: .llm, "Failed launching codex CLI", detail: error.localizedDescription)
             throw SmartDesktopError.llmUnavailable("Failed launching Codex CLI")
         }
         guard !output.timedOut else {
+            try Task.checkCancellation()
             AppLogger.warning(
                 category: .llm,
                 "Codex CLI timed out",

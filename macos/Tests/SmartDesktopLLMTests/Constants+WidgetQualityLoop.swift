@@ -33,13 +33,12 @@ extension LLMTestConstants {
     static let expectedThreeRoundsCount: Int = 3 // 三轮看图自愈完整执行后的预期轮次数
     static let expectedTwoRoundsCount: Int = 2 // 两轮精修后提前达标或收敛的预期轮次数
 
-    static let expectedSandboxTimeoutSeconds: TimeInterval = 120.0 // 沙箱微组件新建或微调单次推理调优后的预期超时秒数
-    static let expectedVisualSoftBudgetSeconds: TimeInterval = 120.0 // 单组件三轮视觉精修条件软预算预期秒数
-    static let expectedVisualHardBudgetSeconds: TimeInterval = 240.0 // 单组件三轮视觉精修调优后的预期累计硬上限秒数
-    static let softBudgetAdvanceSeconds: TimeInterval = 125.0 // 超过 120s 软预算且低于 240s 硬上限的测试推进秒数
-    static let belowHardBudgetAdvanceSeconds: TimeInterval = 185.0 // 超过旧 180s 阈值但低于新 240s 硬上限的测试推进秒数
-    static let hardBudgetAdvanceSeconds: TimeInterval = 240.0 // 恰好触及 240s 硬上限的测试推进秒数
-    static let hardBudgetOverAdvanceSeconds: TimeInterval = 245.0 // 超过 240s 硬上限的测试推进秒数
+    static let expectedNoTimeoutSeconds: TimeInterval = 0.0 // 默认无硬性超时限制的预期哨兵秒数
+    static let explicitTightDeadlineBudgetSeconds: TimeInterval = 100.0 // 单组件显式外部截止时间测试窗口秒数
+    static let softBudgetAdvanceSeconds: TimeInterval = 125.0 // 超过原 120s 软预算用于验证无耗时截断的推进秒数
+    static let belowHardBudgetAdvanceSeconds: TimeInterval = 185.0 // 超过原 180s 阈值用于验证无耗时截断的推进秒数
+    static let hardBudgetAdvanceSeconds: TimeInterval = 240.0 // 超过原 240s 硬上限用于验证无外部截止时仍继续精修的推进秒数
+    static let hardBudgetOverAdvanceSeconds: TimeInterval = 245.0 // 超过显式外部截止时间以触发门禁判定的推进秒数
 
     static let qualityRound1Title: String = "质量闭环初稿 R1" // 第 1 轮沙箱草稿预期组件标题
     static let qualityRound2Title: String = "质量闭环精修 R2" // 第 2 轮沙箱草稿预期组件标题

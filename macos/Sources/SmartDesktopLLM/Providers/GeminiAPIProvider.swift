@@ -158,6 +158,7 @@ public struct GeminiAPIProvider: LLMProvider {
         )
         let primary = try await performTransport(primaryReq, onStreamEvent: onStreamEvent)
         if includeThoughts, primary.response.statusCode == LLMConstants.httpStatusBadRequest {
+            try Task.checkCancellation()
             let fallbackReq = try makeGenerateRequest(
                 request,
                 model: model,
@@ -186,6 +187,10 @@ public struct GeminiAPIProvider: LLMProvider {
             }
             let response = try await transport.send(urlRequest)
             return (response, nil)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled && Task.isCancelled {
+            throw CancellationError()
         } catch let error as SmartDesktopError {
             throw error
         } catch {
@@ -224,7 +229,7 @@ public struct GeminiAPIProvider: LLMProvider {
         }
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = LLMConstants.httpMethodPOST
-        urlRequest.timeoutInterval = request.timeoutSeconds
+        urlRequest.timeoutInterval = LLMConstants.resolvedHTTPTimeout(for: request.timeoutSeconds)
         urlRequest.setValue(LLMConstants.contentTypeJSON, forHTTPHeaderField: LLMConstants.headerContentType)
         urlRequest.setValue(apiKey, forHTTPHeaderField: LLMConstants.headerGeminiAPIKey)
         if streaming {
@@ -257,6 +262,10 @@ public struct GeminiAPIProvider: LLMProvider {
         let response: HTTPResponsePayload
         do {
             response = try await transport.send(urlRequest)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled && Task.isCancelled {
+            throw CancellationError()
         } catch let error as SmartDesktopError {
             throw error
         } catch {

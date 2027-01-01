@@ -9,11 +9,11 @@ extension AgentToolExecutor {
     func executeStyleToolIfMatched(
         call: AgentPlannedToolCall,
         context: inout AgentTurnExecutionContext
-    ) async -> AgentToolExecutionOutput? {
+    ) async throws -> AgentToolExecutionOutput? {
         guard case let .styleWidget(args) = call.arguments else {
             return nil
         }
-        return await executeStyleWidget(call: call, args: args, context: &context)
+        return try await executeStyleWidget(call: call, args: args, context: &context)
     }
 
     /// 根据组件网格宽高比映射氛围背景图生图画幅比例。
@@ -33,7 +33,7 @@ extension AgentToolExecutor {
         call: AgentPlannedToolCall,
         args: AgentStyleWidgetArguments,
         context: inout AgentTurnExecutionContext
-    ) async -> AgentToolExecutionOutput {
+    ) async throws -> AgentToolExecutionOutput {
         let snapshot = await loadSnapshot()
         guard let existing = snapshot.widgets.first(where: { $0.id == args.widgetId }) else {
             return makeFailedOutput(
@@ -43,7 +43,7 @@ extension AgentToolExecutor {
             )
         }
         var appearance = mergeScalarAppearance(base: existing.appearance ?? WidgetAppearance(), args: args)
-        let backdropResolution = await resolveStyleBackdrop(
+        let backdropResolution = try await resolveStyleBackdrop(
             appearance: &appearance,
             args: args,
             existing: existing,
@@ -109,13 +109,13 @@ extension AgentToolExecutor {
         existing: WidgetInstance,
         theme: ThemeState,
         turnDeadlineMs: Int64?
-    ) async -> StyleBackdropResolution {
+    ) async throws -> StyleBackdropResolution {
         if args.clearBackdrop == true {
             appearance.backdrop = WidgetBackdropConfig(kind: .none)
             return StyleBackdropResolution()
         }
         if let aiPrompt = args.aiBackdropPrompt {
-            return await applyAIGeneratedBackdrop(
+            return try await applyAIGeneratedBackdrop(
                 appearance: &appearance,
                 args: args,
                 aiPrompt: aiPrompt,
@@ -139,7 +139,7 @@ extension AgentToolExecutor {
         existing: WidgetInstance,
         theme: ThemeState,
         turnDeadlineMs: Int64?
-    ) async -> StyleBackdropResolution {
+    ) async throws -> StyleBackdropResolution {
         let blur = args.blurRadiusPx
             ?? appearance.backdrop?.image?.blurRadiusPx
             ?? CoreConstants.widgetBackdropDefaultBlurRadiusPx
@@ -176,6 +176,8 @@ extension AgentToolExecutor {
                 appearance.preset = .frostedPhoto
             }
             return StyleBackdropResolution(generatedAssetRef: stored.assetRef, aspectRatio: aspectRatio)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch let error as SmartDesktopError where error.code == .llmUnavailable {
             return degradeToTintedFrost(
                 appearance: &appearance,

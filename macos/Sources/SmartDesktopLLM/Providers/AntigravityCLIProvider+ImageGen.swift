@@ -23,7 +23,7 @@ extension AntigravityCLIProvider: ImageGeneratingProvider {
             binaryPath: binaryPath,
             arguments: arguments,
             workingDirectory: tempDir,
-            timeoutSeconds: request.timeoutSeconds + LLMConstants.cliProcessGraceSeconds
+            timeoutSeconds: LLMConstants.resolvedCLIProcessTimeout(for: request.timeoutSeconds)
         )
         let payload = try decodeImagePayload(from: output.stdout)
         let validated = try readValidatedGeneratedImage(payload: payload, tempDir: tempDir)
@@ -42,7 +42,7 @@ extension AntigravityCLIProvider: ImageGeneratingProvider {
         for request: LLMImageGenerationRequest,
         model: String?
     ) -> [String] {
-        let timeoutSec = max(LLMConstants.minPrintTimeoutSeconds, Int(request.timeoutSeconds.rounded()))
+        let printTimeoutArg = LLMConstants.resolvedAntigravityPrintTimeoutArgument(for: request.timeoutSeconds)
         var args = [
             LLMConstants.agyFlagOutputFormat,
             LLMConstants.agyFormatJSON,
@@ -53,7 +53,7 @@ extension AntigravityCLIProvider: ImageGeneratingProvider {
             LLMConstants.agyFlagEffort,
             LLMConstants.agyEffortLow,
             LLMConstants.agyFlagPrintTimeout,
-            "\(timeoutSec)s",
+            printTimeoutArg,
         ]
         if let model, !model.isEmpty {
             args.append(contentsOf: [LLMConstants.agyFlagModel, model])

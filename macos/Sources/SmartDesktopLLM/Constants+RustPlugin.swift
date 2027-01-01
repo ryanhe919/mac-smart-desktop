@@ -3,9 +3,8 @@ import Foundation
 
 /// 扩展 LLMConstants 统一管理 Rust 插件代码生成、词法审计规则、自修正上限与意图词表。
 public extension LLMConstants {
-    static let rustPluginCodeGenTimeoutSeconds: TimeInterval = 135.0 // 单次 Rust 插件与沙箱双端代码生成超时秒数
-    static let rustPluginGenerationBudgetSeconds: TimeInterval = 240.0 // 单次 Rust 插件代码生成、双审计与编译自修正的累计耗时硬上限秒数
-    static let rustPluginMinLocalCompileRemainingSeconds: TimeInterval = 2.0 // 首次或自愈后执行本机 rustc 编译所需的最小剩余预算秒数
+    static let rustPluginCodeGenTimeoutSeconds: TimeInterval = noTimeoutSeconds // 单次 Rust 插件与沙箱双端代码生成默认无硬性超时
+    static let rustPluginMinLocalCompileRemainingSeconds: TimeInterval = 2.0 // 显式截止时间模式下执行本机 rustc 编译所需的最小剩余预算秒数
     static let rustPluginMaxAuditRetryCount: Int = 2 // Rust 与沙箱静态安全审计未通过时的最大自修正轮次
     static let rustPluginMaxCompileRetryCount: Int = 2 // rustc 编译失败带诊断反馈的最大自修正轮次
     static let rustPluginMaxSourceBytes: Int = 65_536 // AI 生成单文件 Rust 源码最大允许字节数

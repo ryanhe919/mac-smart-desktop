@@ -1,4 +1,4 @@
-// 扩展 DesktopAgentService 实现显式锁定二次确认快路径、单步批量工具调度与连续失败熔断。
+// 扩展 DesktopAgentService 实现显式锁定二次确认快路径与单步批量工具调度。
 import Foundation
 import SmartDesktopCore
 
@@ -25,7 +25,7 @@ extension DesktopAgentService {
               ) else {
             return nil
         }
-        return await executeQuickConfirmCall(
+        return try await executeQuickConfirmCall(
             call: call,
             turnId: turnId,
             params: params,
@@ -35,7 +35,7 @@ extension DesktopAgentService {
         )
     }
 
-    /// 顺序执行单步规划的全部原子工具、实时推送进度与快照并检查连续两次同类失败熔断。
+    /// 顺序执行单步规划的全部原子工具、实时推送进度与快照并将真实观测结果回传下一推理步。
     func executeStepToolCalls(
         _ calls: [AgentPlannedToolCall],
         stepIndex: Int,
@@ -43,11 +43,12 @@ extension DesktopAgentService {
         state: inout AgentLoopState,
         onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void,
         onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
-    ) async -> AgentStepBatchOutcome {
+    ) async throws -> AgentStepBatchOutcome {
         var outcome = AgentStepBatchOutcome()
         let logCollector = AgentStepLogCollector()
         for call in calls {
-            let output = await runSingleToolWithProgress(
+            try Task.checkCancellation()
+            let output = try await runSingleToolWithProgress(
                 call: call,
                 stepIndex: stepIndex,
                 params: params,
@@ -57,11 +58,6 @@ extension DesktopAgentService {
                 onSnapshotChanged: onSnapshotChanged
             )
             recordToolOutput(output, into: &state, stepOutcome: &outcome)
-            if let breakerReply = updateCircuitBreaker(output: output, call: call, state: &state) {
-                outcome.circuitBreakerReply = breakerReply
-                outcome.stepLogs = logCollector.snapshot()
-                return outcome
-            }
         }
         outcome.stepLogs = logCollector.snapshot()
         return outcome
@@ -76,7 +72,7 @@ extension DesktopAgentService {
         logCollector: AgentStepLogCollector? = nil,
         onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void,
         onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
-    ) async -> AgentToolExecutionOutput {
+    ) async throws -> AgentToolExecutionOutput {
         let sessionId = params.sessionId
         let turnId = context.turnId
         let runningMsg = LLMConstants.agentToolRunningMessageMap[call.tool.rawValue] ?? call.tool.rawValue
@@ -84,7 +80,7 @@ extension DesktopAgentService {
             sessionId: sessionId, turnId: turnId, phase: .toolRunning,
             stepIndex: stepIndex, call: call, message: runningMsg, onProgress: onProgress
         )
-        let output = await toolExecutor.execute(call: call, context: &context) { message in
+        let output = try await toolExecutor.executeCancellable(call: call, context: &context) { message in
             let recorded = logCollector?.record(message)
                 ?? String(message.prefix(CoreConstants.assistantMaxProgressMessageLength))
             guard !recorded.isEmpty else {
@@ -145,7 +141,7 @@ extension DesktopAgentService {
         lockedGuard: LockedWidgetGuard,
         onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void,
         onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
-    ) async -> AssistantSendMessageResult {
+    ) async throws -> AssistantSendMessageResult {
         let stepStartMs = clock.nowTimestampMs()
         await emitProgress(
             AssistantProgressPayload(
@@ -159,10 +155,11 @@ extension DesktopAgentService {
         )
         var state = AgentLoopState(context: context)
         let logCollector = AgentStepLogCollector()
-        let output = await runSingleToolWithProgress(
+        let output = try await runSingleToolWithProgress(
             call: call, stepIndex: 0, params: params, context: &state.context,
             logCollector: logCollector, onProgress: onProgress, onSnapshotChanged: onSnapshotChanged
         )
+        try Task.checkCancellation()
         state.toolSummaries.append(output.summary)
         state.latestVisualScore = output.visualScore
         state.latestPendingAction = output.pendingLockedAction
@@ -199,31 +196,6 @@ extension DesktopAgentService {
         } else if output.summary.status == .skippedLocked {
             stepOutcome.hadSkippedLocked = true
         }
-    }
-
-    /// 更新同类工具错误连续失败计数器并在达到两次上限时立即返回熔断文案。
-    private func updateCircuitBreaker(
-        output: AgentToolExecutionOutput,
-        call: AgentPlannedToolCall,
-        state: inout AgentLoopState
-    ) -> String? {
-        guard output.summary.status == .failed else {
-            state.consecutiveFailureKey = nil
-            state.consecutiveFailureCount = 0
-            return nil
-        }
-        let key = "\(call.tool.rawValue):\(output.errorKind ?? "error")"
-        state.consecutiveFailureCount = (key == state.consecutiveFailureKey) ? state.consecutiveFailureCount + 1 : 1
-        state.consecutiveFailureKey = key
-        guard state.consecutiveFailureCount >= LLMConstants.agentMaxConsecutiveFailures else {
-            return nil
-        }
-        AppLogger.warning(
-            category: .llm,
-            "Agent circuit breaker tripped",
-            detail: "key=\(key) count=\(state.consecutiveFailureCount)"
-        )
-        return String(format: LLMConstants.agentCircuitBreakerReplyFormat, call.tool.rawValue)
     }
 
     /// 根据上一轮挂起的锁定操作与交集确认标识构造直接续作的强类型原子工具调用。

@@ -40,7 +40,9 @@ describe("Prompt RPC timeout budget and SmartPromptBar error banner tooltip", ()
     cleanup();
   });
 
-  it("sets BRIDGE_CONSTANTS.PROMPT_RPC_TIMEOUT_MS to 300_000ms", () => {
+  it("sets AI prompt RPC idle/max timeouts to null while preserving legacy PROMPT_RPC_TIMEOUT_MS", () => {
+    expect(BRIDGE_CONSTANTS.PROMPT_RPC_IDLE_TIMEOUT_MS).toBeNull();
+    expect(BRIDGE_CONSTANTS.PROMPT_RPC_MAX_TIMEOUT_MS).toBeNull();
     expect(BRIDGE_CONSTANTS.PROMPT_RPC_TIMEOUT_MS).toBe(
       PROMPT_RELIABILITY_TEST_CONSTANTS.EXPECTED_PROMPT_RPC_TIMEOUT_MS,
     );

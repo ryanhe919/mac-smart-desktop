@@ -1,18 +1,17 @@
-// 验证 RustPluginGenerationService 超时常量契约、双通道全阶段心跳转发、编译预算分层收敛与 Agent 进度透传。
+// 验证 RustPluginGenerationService 无默认超时契约、双通道全阶段心跳转发、显式截止分级收敛与 Agent 进度透传。
 import Foundation
 import SmartDesktopCore
 import SmartDesktopLLM
 import Testing
 
-/// 覆盖 Rust 插件 135s/240s/2s 常量契约、双通道进度心跳、分级预算收敛与 Agent 透传的测试套件。
+/// 覆盖 Rust 插件无硬超时常量契约、双通道进度心跳、显式截止分级收敛与 Agent 透传的测试套件。
 @Suite
 @MainActor
 struct RustPluginProgressAndBudgetTests {
-    /// 验证 Rust 插件单次生成 135s、总预算 240s 与本机编译最小剩余 2s 常量契约及网关超时配置。
+    /// 验证 Rust 插件单次生成默认无硬超时（0s）与显式截止下 2s 编译最小剩余契约。
     @Test
     func rustPluginConstantsAndRequestTimeoutMatchContract() async throws {
         #expect(LLMConstants.rustPluginCodeGenTimeoutSeconds == LLMTestConstants.expectedRustCodeGenTimeoutSeconds)
-        #expect(LLMConstants.rustPluginGenerationBudgetSeconds == LLMTestConstants.expectedRustGenerationBudgetSeconds)
         #expect(
             LLMConstants.rustPluginMinLocalCompileRemainingSeconds
                 == LLMTestConstants.expectedRustMinLocalCompileRemainingSeconds
@@ -27,7 +26,7 @@ struct RustPluginProgressAndBudgetTests {
         _ = try await service.generateAndInstall(prompt: LLMTestConstants.rustPluginPrompt)
         let sent = try #require(provider.requests().first)
         #expect(sent.taskKind == .rustPluginCodeGen)
-        #expect(sent.timeoutSeconds == LLMConstants.rustPluginCodeGenTimeoutSeconds)
+        #expect(sent.timeoutSeconds == LLMConstants.noTimeoutSeconds)
     }
 
     /// 验证 generateAndInstall 在审计自修正与编译自修正全阶段同步驱动 planner.status 与 assistant.progress 心跳。
@@ -106,7 +105,7 @@ struct RustPluginProgressAndBudgetTests {
         #expect(compiler.compileCount() == 0)
     }
 
-    /// 验证首轮本机编译前剩余 10s（介于 2s 与 15s 之间）时仍放行 rustc 编译并顺利完成落位。
+    /// 验证显式 240s 外部截止下剩余 10s（介于 2s 与 15s 之间）仍放行本机 rustc 编译并顺利完成落位。
     @Test
     func generateAndInstallProceedsLocalCompileWithTenSecondsRemaining() async throws {
         let store = try makeAgentDesktopService(includeExistingClock: false)
@@ -118,14 +117,19 @@ struct RustPluginProgressAndBudgetTests {
         }
         let compiler = ProgressMockCompiler(toolchain: makeRustProgressToolchain())
         let service = makeRustProgressService(store: store, provider: provider, compiler: compiler, clock: clock)
+        let deadlineMs = clock.nowTimestampMs()
+            + Int64((LLMTestConstants.rustExplicitDeadlineWindowSeconds * CoreConstants.millisecondsPerSecond).rounded())
 
-        let result = try await service.generateAndInstall(prompt: LLMTestConstants.rustPluginPrompt)
+        let result = try await service.generateAndInstall(
+            prompt: LLMTestConstants.rustPluginPrompt,
+            deadlineMs: deadlineMs
+        )
         #expect(result.widget.pluginId == LLMTestConstants.rustPluginId)
         #expect(provider.requests().count == 1)
         #expect(compiler.compileCount() == 1)
     }
 
-    /// 验证仅剩 10s 且首次编译失败时在触发 LLM 编译修复前按 15s 门槛停止重试并抛出 pluginCompileFailed。
+    /// 验证显式外部截止仅剩 10s 且首次编译失败时按 15s 门槛停止重试并抛出 pluginCompileFailed。
     @Test
     func generateAndInstallStopsCompileRepairRetryWhenTenSecondsRemain() async throws {
         let store = try makeAgentDesktopService(includeExistingClock: false)
@@ -140,9 +144,14 @@ struct RustPluginProgressAndBudgetTests {
             outcomes: [.failure(.pluginCompileFailed(LLMTestConstants.rustProgressCompileError))]
         )
         let service = makeRustProgressService(store: store, provider: provider, compiler: compiler, clock: clock)
+        let deadlineMs = clock.nowTimestampMs()
+            + Int64((LLMTestConstants.rustExplicitDeadlineWindowSeconds * CoreConstants.millisecondsPerSecond).rounded())
 
         do {
-            _ = try await service.generateAndInstall(prompt: LLMTestConstants.rustPluginPrompt)
+            _ = try await service.generateAndInstall(
+                prompt: LLMTestConstants.rustPluginPrompt,
+                deadlineMs: deadlineMs
+            )
             Issue.record("Expected pluginCompileFailed when compile retry budget is below 15s")
         } catch let error as SmartDesktopError {
             #expect(error.code == .pluginCompileFailed)
@@ -152,7 +161,7 @@ struct RustPluginProgressAndBudgetTests {
         #expect(compiler.compileCount() == 1)
     }
 
-    /// 验证本机编译前剩余不足 2s 时跳过编译并抛出 pluginCompileFailed（而非 llmUnavailable）。
+    /// 验证显式外部截止本机编译前剩余不足 2s 时跳过编译，而无外部截止时长耗时仍正常编译修复并落位。
     @Test
     func generateAndInstallSkipsLocalCompileWhenBelowTwoSecondsRemaining() async throws {
         let store = try makeAgentDesktopService(includeExistingClock: false)
@@ -164,9 +173,14 @@ struct RustPluginProgressAndBudgetTests {
         }
         let compiler = ProgressMockCompiler(toolchain: makeRustProgressToolchain())
         let service = makeRustProgressService(store: store, provider: provider, compiler: compiler, clock: clock)
+        let deadlineMs = clock.nowTimestampMs()
+            + Int64((LLMTestConstants.rustExplicitDeadlineWindowSeconds * CoreConstants.millisecondsPerSecond).rounded())
 
         do {
-            _ = try await service.generateAndInstall(prompt: LLMTestConstants.rustPluginPrompt)
+            _ = try await service.generateAndInstall(
+                prompt: LLMTestConstants.rustPluginPrompt,
+                deadlineMs: deadlineMs
+            )
             Issue.record("Expected pluginCompileFailed when remaining local compile budget drops below 2s")
         } catch let error as SmartDesktopError {
             #expect(error.code == .pluginCompileFailed)
@@ -175,6 +189,10 @@ struct RustPluginProgressAndBudgetTests {
         }
         #expect(provider.requests().count == 1)
         #expect(compiler.compileCount() == 0)
+
+        let noDeadlineResult = try await service.generateAndInstall(prompt: LLMTestConstants.rustPluginPrompt)
+        #expect(noDeadlineResult.widget.pluginId == LLMTestConstants.rustPluginId)
+        #expect(compiler.compileCount() == 1)
     }
 
     /// 验证 DesktopAgentService 执行 design_rust_plugin_widget 时将插件各阶段心跳实时透传至 assistant.progress。

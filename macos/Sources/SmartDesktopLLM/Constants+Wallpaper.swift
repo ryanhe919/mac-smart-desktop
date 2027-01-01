@@ -3,7 +3,7 @@ import Foundation
 
 /// 扩展 LLMConstants 集中管理壁纸生图超时、CLI 参数、提示词与可视化壁纸搭配评审常量。
 public extension LLMConstants {
-    static let wallpaperImageGenTimeoutSeconds: TimeInterval = 95.0 // 单次桌面壁纸生图默认超时秒数
+    static let wallpaperImageGenTimeoutSeconds: TimeInterval = noTimeoutSeconds // 单次桌面壁纸生图默认无硬性超时
     static let codexFlagEnable: String = "--enable" // Codex CLI 启用实验特性参数名
     static let codexFeatureImageGeneration: String = "image_generation" // Codex CLI 内置生图特性名
     static let codexFlagJSON: String = "--json" // Codex CLI 输出 JSONL 事件流参数名

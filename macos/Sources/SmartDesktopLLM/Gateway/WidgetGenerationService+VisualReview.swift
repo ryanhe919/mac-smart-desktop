@@ -62,7 +62,6 @@ extension WidgetGenerationService {
         context: WidgetPromptContext,
         snapshot: StateSnapshot,
         targetWidget: WidgetInstance?,
-        pipelineStartMs: Int64,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async -> WidgetVisualCheckOutcome {
         let promptText = context.userPrompt
@@ -75,7 +74,6 @@ extension WidgetGenerationService {
                 existing: targetWidget,
                 preferredGrid: nil,
                 allowMovingLocked: false,
-                startedAtMs: pipelineStartMs,
                 deadlineMs: nil,
                 firstRoundVerifyingMessage: LLMConstants.widgetStatusVisualVerifying,
                 assembleWidget: { [weak self, clock] verifiedDraft in
