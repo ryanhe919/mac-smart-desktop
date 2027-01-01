@@ -160,6 +160,12 @@ test.describe("Apple Liquid Glass visual regression baselines", () => {
       minAlpha: VISUAL_CONSTANTS.MENU_OVERLAY_MIN_ALPHA,
       exactAlpha: VISUAL_CONSTANTS.MENU_OVERLAY_EXACT_ALPHA,
     });
+    await expect(
+      menu.getByRole("menuitemradio", { name: VISUAL_CONSTANTS.MENU_XL_SIZE_LABEL }),
+    ).toBeVisible();
+    await expect(
+      menu.getByRole("menuitem", { name: VISUAL_CONSTANTS.MENU_EXPORT_WIDGET_LABEL }),
+    ).toBeVisible();
 
     await expect(page).toHaveScreenshot(VISUAL_CONSTANTS.BASELINES.CONTEXT_MENU, {
       maxDiffPixelRatio: VISUAL_CONSTANTS.MAX_DIFF_PIXEL_RATIO,

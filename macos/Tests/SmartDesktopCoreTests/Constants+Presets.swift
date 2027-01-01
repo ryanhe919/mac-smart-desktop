@@ -154,4 +154,13 @@ extension CoreTestConstants {
     static let presetRegressionWidgetKey: String = "pw-regression-note" // 核心回归测试最小声明式组件键
     static let presetRegressionWidgetTitle: String = "Note" // 核心回归测试最小声明式组件标题
     static let presetRegressionNotePlaceholder: String = "Notes" // 核心回归测试速记便签占位文本
+    static let presetWidgetsJSONKey: String = "widgets" // 方案清单顶层小组件数组 JSON 键名
+    static let presetSizeHintJSONKey: String = "sizeHint" // 方案小组件条目尺寸档位 JSON 键名
+    static let presetXLWidgetKey: String = "pw-xl-dashboard" // 超大尺寸跨分支集成测试组件稳定键
+    static let presetXLWidgetId: String = "w-preset-xl-imported" // 超大尺寸方案导入落位测试组件标识
+    static let presetXLAnchorId: String = "w-preset-xl-corner-anchor" // 超大尺寸合并模式角落锁定锚点组件标识
+    static let presetXLAnchorCol: Int = 10 // 合并模式角落锚点在 12 列网格中的起始列索引
+    static let presetXLAnchorRow: Int = 6 // 合并模式角落锚点在 8 行网格中的起始行索引
+    static let presetXLWideTargetCols: Int = 16 // 超大尺寸跨网格放大适配测试目标宽屏列数
+    static let presetXLWideTargetRows: Int = 10 // 超大尺寸跨网格放大适配测试目标宽屏行数
 }

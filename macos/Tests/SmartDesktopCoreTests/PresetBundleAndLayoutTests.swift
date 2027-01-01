@@ -239,6 +239,100 @@ struct PresetBundleAndLayoutTests {
         #expect(reloadedService.currentPreferences().defaultWidgetAppearance == initialAppearance)
     }
 
+    /// 验证含 XL 超大组件（6×4 与 8×6）的 .sdpreset 经归档、校验与布局适配后无损保留 XL 档位与尺寸。
+    @Test
+    func roundTripsExtraLargeWidgetsThroughZipValidatorAndLayoutAdapter() throws {
+        let xlRects: [GridRect] = [
+            GridRect(x: 0, y: 0, w: CoreTestConstants.xlExpectedWidth, h: CoreTestConstants.xlExpectedHeight),
+            GridRect(x: 0, y: 0, w: CoreTestConstants.largeCustomW, h: CoreTestConstants.largeCustomH),
+        ]
+        for rect in xlRects {
+            try assertExtraLargePresetRoundTrip(rect: rect)
+        }
+    }
+
+    /// 执行单个超大尺寸组件在 PresetZipArchive、PresetBundleValidator 与 PresetLayoutAdapter 间的回环断言。
+    private func assertExtraLargePresetRoundTrip(rect: GridRect) throws {
+        let bundle = PresetCoreTestSupport.makeExtraLargePresetBundle(rect: rect)
+        let manifestData = try JSONEncoder().encode(bundle)
+        let rawRoot = try #require(try JSONSerialization.jsonObject(with: manifestData) as? [String: Any])
+        let rawWidgets = try #require(rawRoot[CoreTestConstants.presetWidgetsJSONKey] as? [[String: Any]])
+        #expect(rawWidgets.first?[CoreTestConstants.presetSizeHintJSONKey] as? String == CoreTestConstants.xlRawValue)
+
+        let archiveData = try PresetZipArchive.write(entries: [
+            PresetZipEntry(path: CoreConstants.presetManifestEntryPath, data: manifestData),
+        ])
+        let extracted = try PresetZipArchive.read(data: archiveData)
+        let validated = try PresetBundleValidator.validate(entries: extracted)
+        let entry = try #require(validated.bundle.widgets.first)
+        #expect(entry.sizeHint == .extraLarge)
+        #expect(entry.grid == rect)
+        try assertExtraLargeReplacementAndMerge(entry: entry, expectedRect: rect)
+        assertExtraLargeWideGridScaling(rect: rect)
+    }
+
+    /// 验证经校验的 XL 组件在替换与合并排布中无损保留 .extraLarge 与尺寸并守护锁定锚点。
+    private func assertExtraLargeReplacementAndMerge(entry: PresetWidgetEntry, expectedRect: GridRect) throws {
+        let imported = PresetCoreTestSupport.makeWidgetInstance(
+            id: CoreTestConstants.presetXLWidgetId,
+            grid: entry.grid,
+            locked: entry.locked,
+            priority: entry.priorityScore,
+            sizeHint: entry.sizeHint,
+            source: entry.source
+        )
+        let cornerAnchor = PresetCoreTestSupport.makeWidgetInstance(
+            id: CoreTestConstants.presetXLAnchorId,
+            grid: GridRect(
+                x: CoreTestConstants.presetXLAnchorCol,
+                y: CoreTestConstants.presetXLAnchorRow,
+                w: CoreTestConstants.areaBoundarySmallMaxW,
+                h: CoreTestConstants.areaBoundarySmallMaxH
+            ),
+            locked: true,
+            priority: CoreTestConstants.largeWidgetPriority
+        )
+        let grid = GridConfig.defaultConfig
+        let replacePlan = PresetLayoutAdapter.buildReplacementPlan(
+            importedWidgets: [imported],
+            existingActive: [cornerAnchor],
+            existingArchived: [],
+            sourceGrid: grid,
+            targetGrid: grid,
+            timestampMs: CoreTestConstants.presetNewerTimestampMs
+        )
+        let placedReplace = try #require(replacePlan.activeWidgets.first { $0.id == imported.id })
+        #expect(replacePlan.overflowArchivedCount == 0 && placedReplace.sizeHint == .extraLarge && placedReplace.grid == expectedRect)
+
+        let mergePlan = PresetLayoutAdapter.buildMergePlan(
+            importedWidgets: [imported],
+            existingActive: [cornerAnchor],
+            existingArchived: [],
+            sourceGrid: grid,
+            targetGrid: grid,
+            timestampMs: CoreTestConstants.presetNewerTimestampMs
+        )
+        let placedMerge = try #require(mergePlan.activeWidgets.first { $0.id == imported.id })
+        let preservedAnchor = try #require(mergePlan.activeWidgets.first { $0.id == cornerAnchor.id })
+        #expect(mergePlan.overflowArchivedCount == 0 && placedMerge.sizeHint == .extraLarge && placedMerge.grid == expectedRect)
+        #expect(preservedAnchor.grid == cornerAnchor.grid && preservedAnchor.locked)
+    }
+
+    /// 验证 XL 超大矩形跨网格等比放大后保持不缩水并仍推断为 .extraLarge 档位。
+    private func assertExtraLargeWideGridScaling(rect: GridRect) {
+        let baseGrid = GridConfig.defaultConfig
+        let wideGrid = GridConfig(
+            columns: CoreTestConstants.presetXLWideTargetCols,
+            rows: CoreTestConstants.presetXLWideTargetRows,
+            cellGapPx: baseGrid.cellGapPx,
+            safePaddingPx: baseGrid.safePaddingPx,
+            maxCoverageRatio: baseGrid.maxCoverageRatio
+        )
+        let scaled = PresetLayoutAdapter.adaptRect(rect, from: baseGrid, to: wideGrid)
+        #expect(scaled.w >= rect.w && scaled.h >= rect.h)
+        #expect(LayoutSolver.inferredSizeHint(for: scaled) == .extraLarge)
+    }
+
     /// 验证合并导入模式完全保留既有活跃组件与锁定锚点，并将放不下的溢出卡片归档至历史抽屉。
     private func assertMergePlanPreservesLocksAndArchivesOverflow() {
         let tinyGrid = GridConfig(columns: 4, rows: 4, cellGapPx: 14, safePaddingPx: 24, maxCoverageRatio: 1.0)

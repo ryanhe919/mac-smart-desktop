@@ -106,20 +106,63 @@ enum PresetCoreTestSupport {
         )
     }
 
+    /// 构造仅包含单个 XL 超大尺寸声明式组件的 PresetBundle 供归档与布局跨分支回归测试使用。
+    static func makeExtraLargePresetBundle(rect: GridRect) -> PresetBundle {
+        PresetBundle(
+            scope: .widgetSubset,
+            metadata: PresetMetadata(
+                presetId: CoreTestConstants.presetSampleId,
+                name: CoreTestConstants.presetSampleName,
+                createdAt: CoreTestConstants.presetOlderTimestampMs,
+                updatedAt: CoreTestConstants.presetNewerTimestampMs,
+                sourceAppVersion: CoreTestConstants.presetSampleAppVersion,
+                includesWidgetState: false,
+                includesWallpaper: false
+            ),
+            layout: PresetLayout(grid: .defaultConfig),
+            widgets: [
+                PresetWidgetEntry(
+                    presetWidgetKey: CoreTestConstants.presetXLWidgetKey,
+                    title: CoreTestConstants.largeWidgetTitle,
+                    source: .userPrompt,
+                    status: .active,
+                    locked: false,
+                    sizeHint: .extraLarge,
+                    grid: rect,
+                    priorityScore: CoreTestConstants.largeWidgetPriority,
+                    userPrompt: nil,
+                    capabilities: WidgetCapabilities(subscriptions: [], actions: [], storage: false),
+                    state: [:],
+                    payload: .schema(
+                        .quickNote(
+                            QuickNoteConfig(
+                                placeholder: CoreTestConstants.presetRegressionNotePlaceholder,
+                                monospace: false,
+                                copyable: true
+                            )
+                        )
+                    )
+                ),
+            ]
+        )
+    }
+
     /// 构造用于布局适配与事务回滚断言的最小合法 WidgetInstance 实例。
     static func makeWidgetInstance(
         id: String,
         grid: GridRect,
         locked: Bool,
-        priority: Double
+        priority: Double,
+        sizeHint: SizeHint = .medium,
+        source: WidgetSource = .auto
     ) -> WidgetInstance {
         WidgetInstance(
             id: id,
             title: "Card \(id)",
-            source: .auto,
+            source: source,
             status: .active,
             locked: locked,
-            sizeHint: .medium,
+            sizeHint: sizeHint,
             grid: grid,
             priorityScore: priority,
             userPrompt: nil,

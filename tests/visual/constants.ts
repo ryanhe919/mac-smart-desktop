@@ -38,6 +38,8 @@ export const VISUAL_CONSTANTS = {
   PROJECT_WIDGET_ID: "w-project-pods", // 悬停、右键菜单与编辑模式视觉用例目标项目舱标识
   PROJECT_WIDGET_ARIA: "活跃项目", // 右键菜单与编辑模式视觉用例触发的目标项目舱卡片
   EDIT_DESKTOP_MENU_LABEL: "编辑桌面…", // 右键菜单进入桌面编辑模式项文案
+  MENU_XL_SIZE_LABEL: "超大", // 右键菜单超大尺寸档位单选项文案
+  MENU_EXPORT_WIDGET_LABEL: "导出此小组件…", // 右键菜单导出单张小组件方案包项文案
   EDIT_DONE_ARIA: "完成桌面编辑", // 编辑模式顶部完成胶囊无障碍标签
   PROMPT_BAR_ARIA: "Smart Prompt Bar 智能需求输入条", // Smart Prompt Bar 外层容器无障碍标签
   PROMPT_INPUT_ARIA: "输入你想新建或微调的小组件需求", // Smart Prompt Bar 输入框无障碍标签
