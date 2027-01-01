@@ -35,6 +35,7 @@ import { EMPTY_PLUGINS, EMPTY_PLUGIN_SIGNALS, STORE_CONSTANTS } from "./constant
 import { type PluginLifecycleActions, usePluginLifecycleMutations } from "./pluginMutations";
 import {
   resolveErrorMessage,
+  usePresetExportAction,
   usePromptSubmissionAction,
   useWidgetInteractionActions,
   useWidgetLayoutMutations,
@@ -86,6 +87,7 @@ export interface DesktopStateHandle
   archiveWidget(widgetId: string): Promise<void>;
   restoreWidget(widgetId: string, locked: boolean): Promise<void>;
   deleteWidget(widgetId: string): Promise<void>;
+  exportWidgetPreset(widgetId: string, onOpened?: () => void): Promise<void>;
   invokeAction(widgetId: string, action: SafeAction): Promise<void>;
   dismissHUD(): Promise<void>;
   refreshSignals(topics?: SignalTopic[]): Promise<void>;
@@ -367,6 +369,7 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     setIsSubmittingPrompt,
     setPromptErrorMessage,
   );
+  const exportWidgetPreset = usePresetExportAction(client, setErrorMessage, setPromptErrorMessage);
   const { dismissHUD, refreshSignals, reportHitRegions } = useCanvasRpcActions(
     client,
     setSnapshot,
@@ -404,6 +407,7 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     ...appearanceActions,
     ...layoutMutations,
     ...interactionActions,
+    exportWidgetPreset,
     dismissHUD,
     refreshSignals,
     reportHitRegions,

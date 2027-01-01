@@ -70,6 +70,7 @@ interface DesktopCanvasContentProps {
   onSyncHitRegions: () => void;
   onSetDragging: (isDragging: boolean) => void;
   onNotifyToast: (message: string) => void;
+  onExportWidget: (widgetId: string) => void;
 }
 
 /** 渲染桌面顶层 HUD 背板、编辑模式顶部胶囊与桌面常态审校浮标组。 */
@@ -144,6 +145,7 @@ function DesktopSecondaryOverlays(props: DesktopCanvasContentProps) {
         onOpenStyleStudio={(id) => props.onOpenStyleStudio(id, "style")}
         onOpenPluginInspector={props.stage4.openPluginInspector}
         onTweakPrompt={state.openPromptForWidget}
+        onExportWidget={props.onExportWidget}
         onArchiveWidget={(id) => void state.archiveWidget(id)}
         onOpenDrawer={() => props.onSetDrawerOpen(true)}
         onInvokeAction={state.invokeAction}
@@ -321,6 +323,17 @@ export function App({ bridgeClient }: AppProps) {
     [showToast, state.restoreBatchAppearances],
   );
 
+  const handleExportWidget = useCallback(
+    (widgetId: string): void => {
+      const notifyOpened =
+        state.bridgeMode === "mock"
+          ? () => showToast(CANVAS_CONSTANTS.PRESET_EXPORT_OPENED_TOAST)
+          : undefined;
+      void state.exportWidgetPreset(widgetId, notifyOpened);
+    },
+    [state.exportWidgetPreset, state.bridgeMode, showToast],
+  );
+
   return (
     <div
       ref={canvasRef}
@@ -357,6 +370,7 @@ export function App({ bridgeClient }: AppProps) {
           onSyncHitRegions={hitRegionSync.syncNow}
           onSetDragging={hitRegionSync.setDragging}
           onNotifyToast={showToast}
+          onExportWidget={handleExportWidget}
         />
       )}
     </div>

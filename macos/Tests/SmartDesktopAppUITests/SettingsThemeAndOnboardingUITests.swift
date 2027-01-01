@@ -106,12 +106,12 @@ struct SettingsThemeAndOnboardingUITests {
         assertSidebarSelectionContrast()
     }
 
-    /// 验证 SettingsRootView 在浅深外观及常态与降透明降动效全组合下无崩溃渲染全部七个分页。
+    /// 验证 SettingsRootView 在浅深外观及常态与降透明降动效全组合下无崩溃渲染全部八个分页。
     @Test
     func settingsRootViewRendersAllSevenTabsAcrossNormalAndReducedAccessibilityModes() {
         _ = NSApplication.shared
         let expectedTabs: [SettingsTab] = [
-            .general, .sensing, .permissions, .ai, .plugins, .appearance, .diagnostics,
+            .general, .sensing, .permissions, .ai, .plugins, .appearance, .presets, .diagnostics,
         ]
         #expect(SettingsTab.allCases == expectedTabs)
 

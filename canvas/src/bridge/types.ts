@@ -208,6 +208,16 @@ export interface ActionInvokeParams {
   action: SafeAction;
 }
 
+/** 唤起原生 .sdpreset 桌面或单卡方案导出弹窗的 RPC 请求参数。 */
+export interface PresetExportWidgetsParams {
+  readonly widgetIds?: readonly string[];
+}
+
+/** 唤起原生 .sdpreset 方案导出弹窗后的 RPC 返回结果。 */
+export interface PresetExportWidgetsResult {
+  readonly opened: true;
+}
+
 /** 全部 Web -> Native RPC 方法参数与返回值的强类型映射表。 */
 export interface BridgeMethodMap {
   "canvas.ready": { params: EmptyObject; result: StateSnapshot };
@@ -312,6 +322,10 @@ export interface BridgeMethodMap {
     params: PluginRollbackParams;
     result: PluginRollbackResult;
   };
+  "preset.exportWidgets": {
+    params: PresetExportWidgetsParams;
+    result: PresetExportWidgetsResult;
+  };
 }
 
 /** 全部标准 RPC 方法名称联合类型。 */
@@ -375,5 +389,6 @@ export interface BridgeClient {
     params: WidgetUpdateAppearanceParams,
   ): Promise<WidgetUpdateAppearanceResult>;
   pickBackdropAsset?(params: WidgetPickBackdropAssetParams): Promise<WidgetPickBackdropAssetResult>;
+  exportWidgetsPreset?(params?: PresetExportWidgetsParams): Promise<PresetExportWidgetsResult>;
   dispose(): void;
 }

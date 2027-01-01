@@ -132,11 +132,12 @@ public actor RustPluginHost: RustPluginHosting {
         return finalSummary
     }
 
-    /// 启动前强校验源码哈希与二进制存在性，批准插件并立即拉起子进程采集。
+    /// 启动前强校验源码哈希（未编译的 Cargo 插件在用户批准后首次编译），批准插件并立即拉起子进程采集。
     public func approvePlugin(id: String) async throws -> RustPluginSummary {
-        guard let manifest = manifestsById[id], var summary = summariesById[id] else {
+        guard var manifest = manifestsById[id], var summary = summariesById[id] else {
             throw SmartDesktopError.pluginNotFound("未找到插件 '\(id)'")
         }
+        try await compileDeferredCargoPluginIfNeeded(id: id, manifest: &manifest, summary: &summary)
         try verifySourceIntegrityAndBinary(pluginId: id, manifest: manifest, summary: &summary)
         let nowMs = clock.nowTimestampMs()
         if let snapshotId = try? RustPluginCompiler.createSnapshotIfExisting(
@@ -255,6 +256,63 @@ public actor RustPluginHost: RustPluginHosting {
         protocolVersionById.removeValue(forKey: id)
         kvStoreById.removeValue(forKey: id)
         logRateById.removeValue(forKey: id)
+    }
+
+    /// 为延迟至人工批准后才编译的 Cargo 插件执行防篡改校验并在批准瞬间触发首次构建。
+    private func compileDeferredCargoPluginIfNeeded(
+        id: String,
+        manifest: inout RustPluginManifest,
+        summary: inout RustPluginSummary
+    ) async throws {
+        guard manifest.buildKind == .cargo else {
+            return
+        }
+        let dir = pluginDirectoryURL(for: id)
+        let recorded = readRecordedSourceHash(in: dir)
+        let computed = try? RustPluginCompiler.computeSourceHash(pluginDir: dir, buildKind: .cargo)
+        if let recorded, let computed, recorded == computed, hasCompiledArtifact(for: id, manifest: manifest) {
+            return
+        }
+        guard let computed, computed == summary.sourceHash else {
+            resetTamperedDeferredCargoSummary(id: id, dir: dir, computedHash: computed, summary: &summary)
+            throw SmartDesktopError.pluginAuditFailed("插件 '\(id)' 源码在审核后已变更，请重新核对源码后再批准")
+        }
+        do {
+            let output = try await compiler.compile(RustPluginCompileRequest(manifest: manifest, rustSource: nil))
+            manifest = output.manifest
+            manifestsById[id] = output.manifest
+            summary.sourceHash = output.sourceHash
+            summary.sourcePreview = output.sourcePreview ?? summary.sourcePreview
+        } catch {
+            let message = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
+            summary.status = .compileError
+            summary.lastError = String(message.prefix(CoreConstants.pluginMaxLastErrorLength))
+            summary.updatedAt = clock.nowTimestampMs()
+            summariesById[id] = summary
+            try? persistSummaryState(summary)
+            broadcastStateChanged()
+            throw error
+        }
+    }
+
+    /// 当延迟编译的 Cargo 插件源码在批准前被篡改时刷新哈希与源码预览并维持待批准状态。
+    private func resetTamperedDeferredCargoSummary(
+        id: String,
+        dir: URL,
+        computedHash: String?,
+        summary: inout RustPluginSummary
+    ) {
+        summary.approvalState = .pending
+        summary.enabled = false
+        summary.status = .pendingApproval
+        if let computedHash {
+            summary.sourceHash = computedHash
+        }
+        summary.sourcePreview = RustPluginCompiler.readSourcePreview(pluginDir: dir)
+        summary.updatedAt = clock.nowTimestampMs()
+        summariesById[id] = summary
+        try? persistSummaryState(summary)
+        broadcastStateChanged()
     }
 
     /// 校验完整性并拉起已批准插件子进程。

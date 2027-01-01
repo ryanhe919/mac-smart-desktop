@@ -293,6 +293,32 @@ public struct WidgetPickBackdropAssetResult: Codable, Sendable, Equatable {
     }
 }
 
+/// 封装 preset.exportWidgets 方法的可选导出目标小组件标识列表入参模型。
+public struct PresetExportWidgetsParams: Codable, Sendable, Equatable {
+    public let widgetIds: [String]?
+
+    /// 使用可选的目标导出组件标识数组初始化方案导出弹窗参数。
+    public init(widgetIds: [String]? = nil) {
+        self.widgetIds = widgetIds
+    }
+}
+
+/// 封装 preset.exportWidgets 方法成功唤起原生导出窗口后的确认结果模型。
+public struct PresetExportWidgetsResult: Codable, Sendable, Equatable {
+    public let opened: Bool
+
+    /// 使用导出弹窗打开确认状态初始化方案导出弹窗确认结果。
+    public init(opened: Bool = true) {
+        self.opened = opened
+    }
+
+    /// 将方案导出确认结果编码为包含实际 opened 字段值的 JSON 对象。
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(opened, forKey: .opened)
+    }
+}
+
 /// 抽象异步处理一句话新建或微调桌面小组件请求并上报规划状态的领域服务协议。
 public protocol WidgetPromptHandling: Sendable {
     /// 异步执行组件生成或微调流程、推送实时进度并返回最新桌面快照。

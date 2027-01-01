@@ -172,6 +172,7 @@ export const BRIDGE_CONSTANTS = {
   MAX_MESH_COLORS: 3, // 极光柔光网颜色数组最大色标数量
   MIN_MESH_ANGLE_DEG: 0, // 极光柔光网渐变角度最小值
   MAX_MESH_ANGLE_DEG: 360, // 极光柔光网渐变角度最大值
+  PRESET_MAX_EXPORT_WIDGET_IDS: 64, // preset.exportWidgets 单次导出允许指定的最大活跃小组件数量上限
 } as const;
 
 /** Bridge 通信封包类型常量表。 */
@@ -210,6 +211,7 @@ export const BRIDGE_METHODS = {
   PLUGIN_UPDATE_CONFIG: "plugin.updateConfig", // 热更新 Rust 插件持久化参数配置与可选采样周期
   PLUGIN_GET_LOGS: "plugin.getLogs", // 拉取指定 Rust 插件最近轮转诊断日志行
   PLUGIN_ROLLBACK: "plugin.rollback", // 将指定 Rust 插件回滚至已批准历史快照版本
+  PRESET_EXPORT_WIDGETS: "preset.exportWidgets", // 唤起原生 .sdpreset 桌面或单卡方案导出弹窗
 } as const;
 
 /** Native 推送至 Web 的全部标准事件主题名常量表。 */
@@ -245,8 +247,10 @@ export const BRIDGE_ERROR_CODES = [
   "PLUGIN_COMMAND_TIMEOUT",
   "PLUGIN_COMMAND_FAILED",
   "PLUGIN_ROLLBACK_FAILED",
+  "PRESET_INVALID_ARCHIVE",
+  "PRESET_AUDIT_FAILED",
   "INTERNAL_ERROR",
-] as const; // 与 bridge-envelope.schema.json 对齐的全部 19 项错误码集合
+] as const; // 与 bridge-envelope.schema.json 对齐的全部 21 项错误码集合
 
 /** 只读本地信号主题白名单列表。 */
 export const SIGNAL_TOPICS = [
@@ -278,6 +282,9 @@ export const CANVAS_COMMAND_PAYLOAD_KEYS = ["command"] as const; // 与 CanvasCo
 
 /** canvas.reportLog RPC 返回结果允许的唯一字段键名白名单。 */
 export const CANVAS_REPORT_LOG_RESULT_KEYS = ["recorded"] as const; // 与 CanvasReportLogResult 契约 additionalProperties: false 对齐的键列表
+
+/** preset.exportWidgets RPC 返回结果允许的唯一字段键名白名单。 */
+export const PRESET_EXPORT_WIDGETS_RESULT_KEYS = ["opened"] as const; // 与 PresetExportWidgetsResult 契约 additionalProperties: false 对齐的键列表
 
 /** 标准原生推送事件封包允许的顶层字段键名白名单。 */
 export const BRIDGE_EVENT_ENVELOPE_KEYS = ["kind", "topic", "payload", "ts"] as const; // 与 events.schema.json 顶层 additionalProperties: false 对齐的键列表
@@ -400,4 +407,5 @@ export const BRIDGE_ERROR_MESSAGES = {
   PLUGIN_COMMAND_FAILED: "Rust 插件指令执行失败", // 插件命令返回业务错误时的兜底说明
   PLUGIN_ROLLBACK_FAILED: "当前插件没有可供回滚的历史快照版本", // 插件快照不足导致回滚失败时的领域错误说明
   INVALID_APPEARANCE: "小组件外观配置未通过契约边界校验", // 提交非法外观预设或越界光学参数时的错误说明
+  INVALID_PRESET_WIDGET_IDS: "导出方案指定的组件编号列表不能为空、重复或超出合法长度上限", // Mock 模式校验 preset.exportWidgets 参数不合法时的错误说明
 } as const;

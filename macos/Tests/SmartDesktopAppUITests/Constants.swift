@@ -197,8 +197,8 @@ enum AppUITestConstants {
     static let permTotalAllInstalled: Int = 10 // 十项系统权限全部安装时的总计数量
     static let permTotalWithOneMissing: Int = 9 // 存在一项未安装应用时纳入统计的权限总数
     static let permTotalWithTwoMissing: Int = 8 // 存在两项未安装应用时纳入统计的权限总数
-    static let settingsTabCount: Int = 7 // 设置窗口侧边栏七大分页总数
-    static let settingsPrimaryTabCount: Int = 6 // 设置窗口侧边栏主分组分页数量
+    static let settingsTabCount: Int = 8 // 设置窗口侧边栏八大分页总数
+    static let settingsPrimaryTabCount: Int = 7 // 设置窗口侧边栏主分组分页数量
     static let settingsAdvancedTabCount: Int = 1 // 设置窗口侧边栏高级分组分页数量
     static let settingsAllCollectorsCount: Int = 6 // 本地感知模块全部启用的采集器数量
     static let settingsFakeHomePath: String = "/Users/developer" // 工作区路径缩写测试使用的固定虚拟主目录
@@ -255,7 +255,7 @@ enum AppUITestConstants {
     static let settingsPreviewFullAILightFile: String = "04b-ai-full-light.png" // AI 页完整高度亮色截图文件名
     static let settingsPreviewFullHeight: CGFloat = 1080.0 // 展示长分页折叠下方完整内容的加高预览窗口高度
     static let settingsPreviewPNGExt: String = "png" // 导出截图文件扩展名
-    static let settingsPreviewExpectedCount: Int = 17 // 12 张默认双外观加 1 张降透加 4 张长页全景的预期总数
+    static let settingsPreviewExpectedCount: Int = 21 // 16 张默认双外观加 1 张降透加 4 张长页全景的预期总数
     static let settingsWindowZeroWaitNanos: UInt64 = 10_000_000 // 等待单步异步权限回调完成的轮询间隔纳秒数
     static let settingsAsyncPollLimit: Int = 100 // 等待异步权限状态更新的最大轮询次数
     static let settingsLocalModelAlternative: String = "llama3.2:latest" // 切换本地模型测试选用的次选已安装模型名

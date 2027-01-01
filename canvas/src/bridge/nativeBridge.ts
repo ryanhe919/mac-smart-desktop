@@ -377,6 +377,7 @@ export function createNativeBridge(
     rollbackPlugin: (params) => request(BRIDGE_METHODS.PLUGIN_ROLLBACK, params),
     updateWidgetAppearance: (params) => request(BRIDGE_METHODS.WIDGET_UPDATE_APPEARANCE, params),
     pickBackdropAsset: (params) => request(BRIDGE_METHODS.WIDGET_PICK_BACKDROP_ASSET, params),
+    exportWidgetsPreset: (params = {}) => request(BRIDGE_METHODS.PRESET_EXPORT_WIDGETS, params),
     dispose: () => disposeNativeBridgeState(pending),
   };
 }

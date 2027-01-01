@@ -48,6 +48,7 @@ export interface ActiveWidgetContextMenuProps {
   onOpenStyleStudio: (widgetId: string) => void;
   onOpenPluginInspector?: (widgetId: string) => void;
   onTweakPrompt: (widgetId: string) => void;
+  onExportWidget?: (widgetId: string) => void;
   onArchiveWidget: (widgetId: string) => void;
   onOpenDrawer: () => void;
   onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
@@ -309,6 +310,9 @@ export function ActiveWidgetContextMenu(props: ActiveWidgetContextMenuProps) {
         ? { onOpenPluginInspector: () => props.onOpenPluginInspector?.(widget.id) }
         : {})}
       onTweakPrompt={() => props.onTweakPrompt(widget.id)}
+      {...(props.onExportWidget === undefined
+        ? {}
+        : { onExportWidget: () => props.onExportWidget?.(widget.id) })}
       onArchive={() => props.onArchiveWidget(widget.id)}
       onOpenDrawer={props.onOpenDrawer}
       onSyncHitRegions={props.onSyncHitRegions}

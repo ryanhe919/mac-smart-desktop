@@ -9,6 +9,7 @@ import {
   RefreshIcon,
   TerminalIcon,
 } from "@design-system/Icons";
+import { LAYOUT_CONSTANTS } from "@layout/constants";
 import type { WidgetMenuIconName } from "@widgets/core/BaseWidgetTemplate";
 import type { ContextMenuAnchor } from "@widgets/core/WidgetHost";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
@@ -125,4 +126,29 @@ export function useClampedMenuPosition(
   }, [position.left, position.top, isExiting]);
 
   return position;
+}
+
+/** 组装右键菜单容器在激活态与退场态下的无障碍及逆变换热区属性对象。 */
+export function buildContextMenuContainerProps(isExiting: boolean, position: ClampedMenuPosition) {
+  return {
+    role: isExiting ? undefined : "menu",
+    "aria-label": isExiting ? undefined : CONTEXT_MENU_CONSTANTS.MENU_ARIA_LABEL,
+    "aria-hidden": isExiting ? true : undefined,
+    "data-overlay-exiting": isExiting ? LAYOUT_CONSTANTS.OVERLAY_EXIT_KIND_CONTEXT_MENU : undefined,
+    "data-hit-region": isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    "data-hit-untransformed": isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    "data-hit-id": isExiting ? undefined : CONTEXT_MENU_CONSTANTS.HIT_REGION_ID,
+    "data-corner-radius": isExiting
+      ? undefined
+      : String(CONTEXT_MENU_CONSTANTS.MENU_CORNER_RADIUS_PX),
+    "data-glass-style": isExiting ? undefined : CONTEXT_MENU_CONSTANTS.GLASS_STYLE,
+    className: isExiting
+      ? "sd-glass-card sd-glass-regular sd-context-menu sd-context-menu--exiting pointer-events-none fixed z-50"
+      : "sd-glass-card sd-glass-regular sd-context-menu pointer-events-auto fixed z-50",
+    style: {
+      left: `${position.left}px`,
+      top: `${position.top}px`,
+      transformOrigin: position.transformOrigin,
+    },
+  };
 }

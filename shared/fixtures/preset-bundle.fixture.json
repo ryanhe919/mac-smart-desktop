@@ -1,0 +1,247 @@
+{
+  "schemaVersion": 1,
+  "scope": "desktop_preset",
+  "metadata": {
+    "presetId": "dev-focus-glass-v1",
+    "name": "开发者专注液态玻璃方案",
+    "description": "4-4-4 Bento 桌面工作台，包含项目舱、极光柔光端口雷达与 GPU 温控 Rust 插件沙箱卡片。",
+    "author": "SmartDesktop",
+    "tags": ["dev", "liquid-glass", "telemetry"],
+    "createdAt": 1798516800000,
+    "updatedAt": 1798516900000,
+    "sourceAppVersion": "0.4.4",
+    "includesWidgetState": false,
+    "includesWallpaper": true
+  },
+  "layout": {
+    "grid": {
+      "columns": 12,
+      "rows": 8,
+      "cellGapPx": 14,
+      "safePaddingPx": 24,
+      "maxCoverageRatio": 0.38
+    },
+    "defaultWidgetAppearance": {
+      "preset": "liquid_glass",
+      "inkMode": "auto",
+      "borderStyle": "specular",
+      "cornerStyle": "default",
+      "density": "comfortable"
+    }
+  },
+  "widgets": [
+    {
+      "presetWidgetKey": "pw-project-pods",
+      "title": "活跃项目",
+      "renderMode": "schema",
+      "source": "auto",
+      "status": "active",
+      "locked": true,
+      "sizeHint": "L",
+      "grid": { "x": 0, "y": 0, "w": 4, "h": 3 },
+      "priorityScore": 0.96,
+      "userPrompt": null,
+      "pluginId": null,
+      "capabilities": {
+        "subscriptions": ["projects.recent", "ports.listening"],
+        "actions": [
+          "open_project_editor",
+          "open_in_iterm2",
+          "open_in_chrome",
+          "reveal_in_finder",
+          "copy_text"
+        ],
+        "storage": false
+      },
+      "state": {},
+      "appearance": {
+        "preset": "tinted_frost",
+        "inkMode": "auto",
+        "accentOverride": "#0A84FF",
+        "borderStyle": "specular",
+        "cornerStyle": "default",
+        "density": "comfortable",
+        "decorations": {
+          "showEyebrow": true,
+          "topAccentBar": true,
+          "grainOverlay": false,
+          "cursorSpecular": true
+        }
+      },
+      "spec": {
+        "schemaVersion": 1,
+        "template": "project_pods",
+        "config": {
+          "maxItems": 4,
+          "showGitDiff": true,
+          "showPorts": true,
+          "showITermBadge": true,
+          "actions": ["open_project_editor", "open_in_iterm2", "open_in_chrome"]
+        }
+      }
+    },
+    {
+      "presetWidgetKey": "pw-dev-ports",
+      "title": "本地服务雷达",
+      "renderMode": "schema",
+      "source": "auto",
+      "status": "active",
+      "locked": false,
+      "sizeHint": "M",
+      "grid": { "x": 8, "y": 0, "w": 4, "h": 2 },
+      "priorityScore": 0.88,
+      "userPrompt": null,
+      "pluginId": null,
+      "capabilities": {
+        "subscriptions": ["ports.listening"],
+        "actions": ["open_in_chrome", "copy_text", "open_in_iterm2"],
+        "storage": false
+      },
+      "state": {},
+      "appearance": {
+        "preset": "aurora_mesh",
+        "backdrop": {
+          "kind": "mesh",
+          "mesh": {
+            "colors": ["#1D4ED8", "#7C3AED", "#06B6D4"],
+            "angleDeg": 135,
+            "intensity": 0.65
+          }
+        },
+        "inkMode": "auto",
+        "borderStyle": "specular",
+        "cornerStyle": "default",
+        "density": "comfortable"
+      },
+      "spec": {
+        "schemaVersion": 1,
+        "template": "dev_ports",
+        "config": {
+          "maxItems": 5,
+          "showFramework": true,
+          "showProjectLink": true,
+          "actions": ["open_in_chrome", "copy_text", "open_in_iterm2"]
+        }
+      }
+    },
+    {
+      "presetWidgetKey": "pw-gpu-thermal",
+      "title": "芯片温控仪表",
+      "renderMode": "sandbox",
+      "source": "user_prompt",
+      "status": "active",
+      "locked": false,
+      "sizeHint": "M",
+      "grid": { "x": 8, "y": 2, "w": 4, "h": 2 },
+      "priorityScore": 0.86,
+      "userPrompt": "做一个带朦胧极光背景图的 Apple Silicon 温控与负载卡片",
+      "pluginId": "gpu-thermal",
+      "capabilities": {
+        "subscriptions": [],
+        "pluginSubscriptions": ["plugin.gpu-thermal.metrics"],
+        "pluginCommands": ["refresh_now"],
+        "actions": ["copy_text"],
+        "storage": false
+      },
+      "state": {},
+      "appearance": {
+        "preset": "frosted_photo",
+        "backdrop": {
+          "kind": "image",
+          "image": {
+            "source": "ai_generated",
+            "assetRef": "a1b2c3d4e5f60708_b22.webp",
+            "focalPoint": { "x": 50, "y": 50 },
+            "blurRadiusPx": 22,
+            "opacity": 0.68,
+            "scrimStrength": "auto",
+            "scrimOpacityFloor": 0.25,
+            "vignette": 0.65,
+            "dominantColor": "#1C2E4A",
+            "avgLuminance": 0.24,
+            "p90Luminance": 0.42,
+            "prompt": "Calm indigo northern lights soft bokeh backdrop"
+          }
+        },
+        "inkMode": "auto",
+        "borderStyle": "specular",
+        "cornerStyle": "default",
+        "density": "comfortable"
+      },
+      "sandboxHtml": "<div class=\"sd-widget-root\" style=\"display:flex;flex-direction:column;justify-content:space-between;gap:10px;\"><div style=\"display:flex;justify-content:space-between;align-items:center;\"><span style=\"font-size:12px;color:var(--sd-card-text-secondary,var(--sd-text-secondary));\">GPU Thermal</span><button id=\"copyBtn\" class=\"sd-btn\" type=\"button\">复制读数</button></div><div style=\"display:flex;align-items:baseline;gap:12px;\"><span id=\"tempVal\" style=\"font-family:var(--sd-font-mono);font-variant-numeric:tabular-nums;font-size:28px;font-weight:600;color:var(--sd-card-accent,var(--sd-accent));\">54°C</span><span id=\"loadVal\" style=\"font-family:var(--sd-font-mono);font-variant-numeric:tabular-nums;font-size:13px;color:var(--sd-card-text-secondary,var(--sd-text-secondary));\">Load 28%</span></div></div><script>var latest=\"54C / 28%\";window.SmartDesktop.subscribe(\"plugin.gpu-thermal.metrics\",function(d){var t=Math.round(Number(d.tempC||0));var l=Math.round(Number(d.loadPct||0));latest=t+\"C / \"+l+\"%\";document.getElementById(\"tempVal\").textContent=t+\"°C\";document.getElementById(\"loadVal\").textContent=\"Load \"+l+\"%\";});document.getElementById(\"copyBtn\").addEventListener(\"click\",function(){window.SmartDesktop.action(\"copy_text\",{text:latest});});</script>"
+    }
+  ],
+  "plugins": [
+    {
+      "id": "gpu-thermal",
+      "name": "GPU 温控遥测",
+      "description": "采集本机芯片温度与负载状态并通过 NDJSON 推送实时指标。",
+      "version": "1.0.0",
+      "buildKind": "rustc_single",
+      "topics": ["plugin.gpu-thermal.metrics"],
+      "permissions": {
+        "readSystemMetrics": true,
+        "readFilesystemPaths": [],
+        "networkLocalhost": false,
+        "spawnSubprocess": false
+      },
+      "intervalMs": 2000,
+      "commands": [
+        {
+          "name": "refresh_now",
+          "label": "立即采样",
+          "description": "立即触发一次芯片温度与负载采样",
+          "mutating": false,
+          "timeoutMs": 5000
+        }
+      ],
+      "configSchema": [
+        {
+          "key": "warnTempC",
+          "label": "高温告警阈值 (°C)",
+          "type": "integer",
+          "required": false,
+          "defaultValue": 80,
+          "min": 50,
+          "max": 105,
+          "description": "超过该温度时在指标中标记偏高状态。"
+        }
+      ],
+      "sanitizedConfig": {
+        "warnTempC": 80
+      },
+      "samplePayloads": {
+        "plugin.gpu-thermal.metrics": {
+          "tempC": 54,
+          "loadPct": 28,
+          "status": "cool"
+        }
+      },
+      "executionEngine": "wasm",
+      "sourceSha256": "1b96f2d8e4a30c57b0e4f7a2d1c8903e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d",
+      "archiveDir": "plugins/gpu-thermal",
+      "sourceFiles": ["src/main.rs"]
+    }
+  ],
+  "assets": [
+    {
+      "assetRef": "a1b2c3d4e5f60708_b22.webp",
+      "archivePath": "assets/a1b2c3d4e5f60708_b22.webp",
+      "sha256": "2c87e3f1a9b40d68c1f5e8b3a2d9014f6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e",
+      "mimeType": "image/webp",
+      "sizeBytes": 18432,
+      "rawArchivePath": "assets/.raw-a1b2c3d4e5f60708.png",
+      "rawSha256": "3d98f4a2b0c51e79d2a6f9c4b3e0125a7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f",
+      "rawSizeBytes": 46210
+    }
+  ],
+  "wallpaper": {
+    "archivePath": "wallpaper/desktop.webp",
+    "sha256": "4ea905b3c1d62f8ae3b70ad5c4f1236b8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f30",
+    "mimeType": "image/webp",
+    "sizeBytes": 1248576,
+    "wallpaperTone": "dark",
+    "wallpaperLuminance": 0.21,
+    "dominantColor": "#162238"
+  }
+}

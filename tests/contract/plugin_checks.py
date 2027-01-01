@@ -235,7 +235,7 @@ def check_plugin_contract_refs(
     errors: list[str] = []
     declared_codes = set(envelope_defs[constants.DEF_BRIDGE_ERROR_CODE]["enum"])
     if declared_codes != constants.EXPECTED_BRIDGE_ERROR_CODES:
-        errors.append(f"BridgeErrorCode 集合与预期 19 项不一致: {declared_codes ^ constants.EXPECTED_BRIDGE_ERROR_CODES}")
+        errors.append(f"BridgeErrorCode 集合与预期 21 项不一致: {declared_codes ^ constants.EXPECTED_BRIDGE_ERROR_CODES}")
     checks = [
         (methods_defs[constants.DEF_PLUGIN_APPROVE_PARAMS]["properties"]["pluginId"].get(constants.REF_KEY), constants.EXPECTED_PLUGIN_ID_REF, "PluginApproveParams.pluginId"),
         (methods_defs[constants.DEF_PLUGIN_SET_ENABLED_PARAMS]["properties"]["pluginId"].get(constants.REF_KEY), constants.EXPECTED_PLUGIN_ID_REF, "PluginSetEnabledParams.pluginId"),

@@ -217,6 +217,8 @@ struct SettingsRootView: View {
     private func selectTab(_ tab: SettingsTab, reducedMotion: Bool) {
         if tab == .diagnostics {
             viewModel.refreshDiagnostics()
+        } else if tab == .presets {
+            viewModel.refreshLocalPresets()
         }
         if reducedMotion {
             viewModel.selectedTab = tab
@@ -321,6 +323,15 @@ struct SettingsRootView: View {
             refreshToolbarButton(title: SettingsText.toolbar.refreshApp) {
                 viewModel.refreshAppearanceNow()
             }
+        case .presets:
+            SettingsGlassBubbleButton(
+                title: PresetSettingsText.toolbarImport,
+                systemImage: "square.and.arrow.down",
+                tooltip: PresetSettingsText.toolbarImport,
+                tint: SettingsTheme.accentBlue
+            ) {
+                viewModel.openImportPresetPanel()
+            }
         case .diagnostics:
             diagnosticsCopyToolbarButton
         }
@@ -396,6 +407,8 @@ struct SettingsRootView: View {
             RustPluginsSettingsView(viewModel: viewModel)
         case .appearance:
             AppearanceSettingsView(viewModel: viewModel)
+        case .presets:
+            PresetsSettingsView(viewModel: viewModel)
         case .diagnostics:
             DiagnosticsView(viewModel: viewModel)
         }

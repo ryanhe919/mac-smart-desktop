@@ -21,6 +21,8 @@ public enum BridgeErrorCode: String, Codable, Sendable, CaseIterable, Equatable 
     case pluginCommandTimeout = "PLUGIN_COMMAND_TIMEOUT"
     case pluginCommandFailed = "PLUGIN_COMMAND_FAILED"
     case pluginRollbackFailed = "PLUGIN_ROLLBACK_FAILED"
+    case presetInvalidArchive = "PRESET_INVALID_ARCHIVE"
+    case presetAuditFailed = "PRESET_AUDIT_FAILED"
     case internalError = "INTERNAL_ERROR"
 }
 
@@ -56,16 +58,18 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
     case pluginCommandTimeout(String)
     case pluginCommandFailed(String)
     case pluginRollbackFailed(String)
+    case presetInvalidArchive(String)
+    case presetAuditFailed(String)
     case internalError(String)
 
     /// 返回当前领域错误对应的跨端标准错误码。
     public var code: BridgeErrorCode {
-        widgetAndProtocolCode ?? runtimeAndActionCode
+        widgetAndProtocolCode ?? runtimeAndActionCode ?? pluginAndPresetCode
     }
 
     /// 返回面向调用方或诊断日志的安全错误提示文案。
     public var userMessage: String {
-        widgetAndProtocolMessage ?? runtimeAndActionMessage
+        widgetAndProtocolMessage ?? runtimeAndActionMessage ?? pluginAndPresetMessage
     }
 
     /// 返回遵循 LocalizedError 协议的标准本地化错误描述文案。
@@ -96,8 +100,8 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
         }
     }
 
-    /// 解析权限、动作、插件与模型运行时错误对应的错误码。
-    private var runtimeAndActionCode: BridgeErrorCode {
+    /// 解析权限、动作与大模型运行时错误对应的错误码。
+    private var runtimeAndActionCode: BridgeErrorCode? {
         switch self {
         case .capabilityDenied:
             .capabilityDenied
@@ -109,6 +113,14 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
             .llmUnavailable
         case .llmInvalidOutput:
             .llmInvalidOutput
+        default:
+            nil
+        }
+    }
+
+    /// 解析插件、桌面方案包与内部运行时错误对应的错误码。
+    private var pluginAndPresetCode: BridgeErrorCode {
+        switch self {
         case .rustToolchainMissing:
             .rustToolchainMissing
         case .pluginCompileFailed:
@@ -125,6 +137,10 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
             .pluginCommandFailed
         case .pluginRollbackFailed:
             .pluginRollbackFailed
+        case .presetInvalidArchive:
+            .presetInvalidArchive
+        case .presetAuditFailed:
+            .presetAuditFailed
         default:
             .internalError
         }
@@ -148,8 +164,8 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
         }
     }
 
-    /// 提取权限、动作、插件与模型运行时错误携带的提示消息。
-    private var runtimeAndActionMessage: String {
+    /// 提取权限、动作与大模型运行时错误携带的提示消息。
+    private var runtimeAndActionMessage: String? {
         switch self {
         case let .capabilityDenied(message):
             message
@@ -161,6 +177,14 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
             message
         case let .llmInvalidOutput(message):
             message
+        default:
+            nil
+        }
+    }
+
+    /// 提取插件、桌面方案包与内部运行时错误携带的提示消息。
+    private var pluginAndPresetMessage: String {
+        switch self {
         case let .rustToolchainMissing(message):
             message
         case let .pluginCompileFailed(message):
@@ -176,6 +200,10 @@ public enum SmartDesktopError: Error, LocalizedError, Sendable, Equatable {
         case let .pluginCommandFailed(message):
             message
         case let .pluginRollbackFailed(message):
+            message
+        case let .presetInvalidArchive(message):
+            message
+        case let .presetAuditFailed(message):
             message
         case let .internalError(message):
             message

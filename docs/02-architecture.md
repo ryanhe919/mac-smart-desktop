@@ -1,9 +1,9 @@
 # SmartDesktop 技术架构设计文档
 
-> **文档状态**：已采纳并落地基线版（Implemented：ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004 / ADR-0005 / ADR-0007 / ADR-0008 / ADR-0009 / ADR-0010 Phase 1 & Phase 2 / ADR-0011 全部全量落地，662 文件 0 违规、795/795 终验通过；架构演进对齐：ADR-0012 实时思考流、步进执行轨迹与 7 类 LLM/CLI 协议扩展）  
+> **文档状态**：已采纳并落地基线版（Implemented：ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004 / ADR-0005 / ADR-0007 / ADR-0008 / ADR-0009 / ADR-0010 Phase 1 & Phase 2 / ADR-0011 全部全量落地，662 文件 0 违规、795/795 终验通过；架构演进对齐：ADR-0012 实时思考流与 7 类 LLM/CLI 协议扩展、ADR-0013 `.sdpreset` 跨设备小组件方案导出/导入与统一本地方案库）  
 > **技术栈**：Swift 原生壳（macOS 15.0+ / Swift 6.3+ · AppKit + SwiftUI + WKWebView）+ Web 画布（TypeScript + React + Tailwind + Vite）+ 通用 Rust 插件双模扩展（纯 `std` `sd_plugin_sdk` + Bidirectional NDJSON-RPC v2 + 便携内置/托管双轨 Rust 工具链 + 纯 Swift `WasmKit 0.5.1` `wasm32-wasip1` WASI 安全沙箱）  
-> **AI 引擎（V0.4+）**：四通道统一网关（`AIProviderChoice` 固定 4 通道：Antigravity CLI / Codex CLI 零费订阅 + 本地/兼容模型 4 协议 `ollama`/`openai_compatible`/`openai_responses`/`anthropic_compatible` + Google AI Studio Gemini API，覆盖全部 7 类接口/CLI 流式思考提取与降级、分任务推理力度与差异化温度、多模态 Vision 审校、创造型对话式 ReAct Agent 16 工具调用（含 `save_user_preference` 与 `style_widget`）、实时脱敏思考流与步进执行轨迹 `steps`、一键创意提案 `suggestions` 及 Contract-First AI 联合生成 Rust 插件小组件；其中 Antigravity / Codex / Gemini 三通道支持壁纸与组件氛围底图生图）  
-> **本地存储**：SQLite（Migration v1–v4，含 `user_memories`、`plugins` 与 `widgets.appearance_json`）+ macOS Keychain + `~/Library/Application Support/SmartDesktop/{Plugins,WidgetAssets,Toolchain}/`
+> **AI 引擎（V0.4+）**：四通道统一网关（`AIProviderChoice` 固定 4 通道：Antigravity CLI / Codex CLI 零费订阅 + 本地/兼容模型 4 协议 `ollama`/`openai_compatible`/`openai_responses`/`anthropic_compatible` + Google AI Studio Gemini API，覆盖全部 7 类接口/CLI 流式思考提取与降级、分任务推理力度与差异化温度、多模态 Vision 审校、创造型对话式 ReAct Agent 17 工具调用（含 `save_user_preference`、`style_widget` 与 `edit_rust_plugin_widget`）、实时脱敏思考流与步进执行轨迹 `steps`、一键创意提案 `suggestions` 及 Contract-First AI 联合生成 Rust 插件小组件；其中 Antigravity / Codex / Gemini 三通道支持壁纸与组件氛围底图生图）  
+> **本地存储**：SQLite（Migration v1–v4，含 `user_memories`、`plugins` 与 `widgets.appearance_json`）+ macOS Keychain + `~/Library/Application Support/SmartDesktop/{Plugins,WidgetAssets,Toolchain,Presets}/`
 
 ---
 
@@ -124,8 +124,8 @@ flowchart LR
 3. 结果：极低 CPU 占用，鼠标移到任意小组件上即可悬浮、滚动、点击、拖拽，移出组件边缘即刻还原为原生桌面穿透手感。
 
 ### 2.3 菜单栏与原生设置面板
-- `StatusBarController`（`NSStatusItem`）：提供一键呼出 HUD、一键隐身/恢复桌面（菜单项展示当前隐身热键，隐身态下菜单栏图标切换为 `eye.slash`）、直达历史收纳抽屉与进入桌面布局编辑模式（经 Bridge 推送 `canvas.command` 事件驱动画布响应）、暂停/恢复自动感知以及打开设置窗口。
-- `SettingsWindow`（SwiftUI）：采用 macOS 原生 Liquid Glass 材质样式，管理开机自启（基于 `SMAppService.mainApp`）、多显示器目标屏与 HUD 跟随策略、全局快捷键（HUD 呼出与一键隐身）、工作区目录授权、AI Provider 与路由模式（含 Keychain 凭据隔离及本地模型连通性测试）、**「AI 记忆与偏好」**（直连本地 SQLite `user_memories` 查看/单条删除/一键清空，零多余 Web RPC）、Rust 工具链与插件管理、隐私开关（Chrome/iTerm2/Downloads）与默认代码编辑器。
+- `StatusBarController`（`NSStatusItem`）：提供一键呼出 HUD、一键隐身/恢复桌面（菜单项展示当前隐身热键，隐身态下菜单栏图标切换为 `eye.slash`）、直达历史收纳抽屉与进入桌面布局编辑模式（经 Bridge 推送 `canvas.command` 事件驱动画布响应）、**导出桌面方案… / 导入方案…**（`.sdpreset`，详见 ADR-0013）、暂停/恢复自动感知以及打开设置窗口。
+- `SettingsWindow`（SwiftUI）：采用 macOS 原生 Liquid Glass 材质样式，管理开机自启（基于 `SMAppService.mainApp`）、多显示器目标屏与 HUD 跟随策略、全局快捷键（HUD 呼出与一键隐身）、工作区目录授权、AI Provider 与路由模式（含 Keychain 凭据隔离及本地模型连通性测试）、**「AI 记忆与偏好」**（直连本地 SQLite `user_memories` 查看/单条删除/一键清空，零多余 Web RPC）、Rust 工具链与插件管理、**「方案管理」**（统一基于 `Presets/<id>.sdpreset` 的本地方案保存/切换应用/重命名/导出分享/导入入库/删除与撤销最近导入，详见 ADR-0013）、隐私开关（Chrome/iTerm2/Downloads）与默认代码编辑器。
 
 ### 2.4 Apple Liquid Glass 原生与 Web 融合渲染机制
 为使透明 `WKWebView` 画布与 macOS 桌面壁纸及原生系统风格无缝融合，采用 **「原生感知 + 原生 `NSGlassEffectView` 同步底座 + Web 镜面高光与交互层」** 方案：
@@ -206,6 +206,7 @@ type BridgeEvent = {
 | Web → Native | `plugin.updateConfig` | 更新插件运行配置与可选采样周期覆盖并即时热推送至插件进程，返回 `{ plugin, snapshot }`（ADR-0009） |
 | Web → Native | `plugin.getLogs` | 读取指定插件轮转日志 `logs/plugin.log(.1)` 的最新脱敏日志行（ADR-0009） |
 | Web → Native | `plugin.rollback` | 零编译回滚指定插件至历史已批准快照版本并刷新状态快照（ADR-0009） |
+| Web → Native | `preset.exportWidgets` | 唤起原生 `.sdpreset` 导出面板（省略 `widgetIds` 导出整套活跃桌面方案；传入 `widgetIds` 导出选定/右键单卡小组件，返回 `{ opened: true }`，ADR-0013） |
 | Native → Web | `state.snapshot` | 推送完整桌面态（网格配置、窗口模式、主题、规划器状态、活跃组件列表、抽屉列表、内置信号快照、Rust 插件列表、`pluginSignals` 与 `rustToolchain`） |
 | Native → Web | `signal.updated` | 增量推送某个内置数据源更新（`signal` + 强类型 `data`，键名统一沿用 6 个内置 `SignalTopic`） |
 | Native → Web | `planner.status` | 推送后台 `AutoPlanner` 与传统 `widget.submitPrompt` 的规划/生成进度（`idle` / `thinking` / `generating` / `ready` / `error`） |
@@ -637,3 +638,9 @@ Step 4 [防抖动保位 + 空位填充]
 
 - **双 Host `SmartDesktopSchemeHandler`**：新增 `smartdesktop://assets/<assetId>`（严格单段正则 `^[a-z0-9_-]{8,64}\.(png|jpg|jpeg|webp)$` + `resolvingSymlinksInPath()` 防穿越 + `Cache-Control: immutable`），同时注入生产态 `WKWebViewHost` 与离屏 `OffscreenVisualVerifier`；
 - **五层零嵌套模糊光学合成**：AppKit `NativeGlassBackdropView`（`opacity >= 0.88` 或实面预设自动切 `none` 省 GPU）→ CoreImage 预烘焙模糊 `<img>` → 3.5% Grain + 基于 `p90Luminance` 的确定性主色 WCAG AA 护盾 Scrim → 透明内容层 / 零 CSP 降权沙箱 `<iframe>`（同步 `data-card-ink` 解决亮系统配暗图黑字）→ 1px 主色混融 Specular Rim。
+
+### 11.6 跨设备小组件方案导出/导入（`.sdpreset`）与统一本地方案库（ADR-0013）
+
+- **统一 `.sdpreset` 归档与零依赖安全 ZIP**：采用标准 ZIP 单文件归档（macOS 注册 UTI `com.smartdesktop.preset`，conforms to `public.zip-archive`，支持 Finder 双击直接导入），唯一契约定义于 [`shared/preset-schema/preset-bundle.schema.json`](../shared/preset-schema/preset-bundle.schema.json)（Schema v1，`PresetWidgetEntry` 字段名与 `WidgetInstance` 100% 对齐，沙箱仅存原始 `sandboxHtml` 且与 `spec` 严格 `oneOf` 互斥）；`SmartDesktopCore` 内置基于系统 `zlib` + `Foundation` 的零第三方依赖安全 ZIP 引擎，纯内存拦截绝对路径、`..`、反斜杠、NUL、symlink、二进制伪装及体积/解压炸弹上限（压缩 ≤ 32 MB、解压 ≤ 64 MB、条目 ≤ 128、单文件 ≤ 16 MB、壁纸 ≤ 8 MB）。
+- **隐私边界与零信任 5 步导入管线**：默认仅导出活跃小组件配置（`state` 置空 `{}`）、网格基线、`defaultWidgetAppearance`、引用的 `WidgetAssets` 背景图（含 `.raw-<sha16>.png` 便于接收端重调模糊）及绑定 Rust 插件纯文本源码 + `manifest.json`（绝不导出 Keychain/AI 配置/`workspaceRoots`/`projects`/`activity_events`/`user_memories`/采集器权限/显示器 ID/热键或任何编译产物）；`state`（经 `PrivacyRedactor` 风险提示）与当前桌面壁纸（经 `DesktopWallpaperManager` 保留一键恢复）均默认关闭、显式勾选。导入端强制重跑 `SandboxCodeAuditor` 重算 `contentHash`/`auditedAt`、核对 `sourceSha256` 并经 `RustCodeAuditor` 审计及按需本地重编译，外部导入插件强制 `approvalState = "pending"`、`enabled = false`（忽略 `autoApproveAIPlugins`），同名异源码支持「保留本地 / 覆盖（先自动建 snapshot）」。
+- **两种清晰导入模式、安全撤销与零迁移本地方案库**：支持 `replace_archive_existing`（原活跃组件安全收纳至历史抽屉，不删除）与 `merge_keep_existing`（保留现有组件与锁定锚点，经 `LayoutSolver` 排布与溢出归档）及部分勾选；导入前自动拍取内存 `PresetUndoSnapshot`（旧组件 + 旧 `defaultWidgetAppearance` + 旧壁纸路径）支持一键撤销。本地方案库直接以 `~/Library/Application Support/SmartDesktop/Presets/<id>.sdpreset` 统一存储（零 SQLite 迁移），由原生设置左侧 **「方案管理」** 分页（第 8 分页）、菜单栏快捷项与 Finder 双击共同收口，跨端协议仅增 **+1 RPC（`preset.exportWidgets`，27 → 28）与 +2 错误码（`PRESET_INVALID_ARCHIVE`、`PRESET_AUDIT_FAILED`，19 → 21）**。

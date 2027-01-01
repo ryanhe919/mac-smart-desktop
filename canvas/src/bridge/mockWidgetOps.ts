@@ -2,7 +2,15 @@
 import { findNearestFreeRect } from "@layout/gridGeometry";
 import { BRIDGE_CONSTANTS, BRIDGE_ERROR_MESSAGES } from "./constants";
 import { BridgeRpcError } from "./nativeBridge";
-import type { GridRect, SizeHint, StateSnapshot, TimestampMs, WidgetInstance } from "./types";
+import type {
+  GridRect,
+  PresetExportWidgetsParams,
+  PresetExportWidgetsResult,
+  SizeHint,
+  StateSnapshot,
+  TimestampMs,
+  WidgetInstance,
+} from "./types";
 
 /** 在当前快照活跃组件列表中定位目标组件并在缺失时抛出领域错误。 */
 export function requireActiveWidget(snapshot: StateSnapshot, widgetId: string): WidgetInstance {
@@ -140,6 +148,43 @@ export function deleteMockWidget(
     return { snapshot: structuredClone(snapshot) };
   }
   throw new BridgeRpcError("WIDGET_NOT_FOUND", BRIDGE_ERROR_MESSAGES.WIDGET_NOT_FOUND);
+}
+
+/** 校验导出方案请求中可选小组件编号数组的非空、去重、数量与长度边界。 */
+function validateMockPresetWidgetIds(widgetIds: readonly string[]): void {
+  if (
+    !Array.isArray(widgetIds) ||
+    widgetIds.length === 0 ||
+    widgetIds.length > BRIDGE_CONSTANTS.PRESET_MAX_EXPORT_WIDGET_IDS
+  ) {
+    throw new BridgeRpcError("INVALID_PARAMS", BRIDGE_ERROR_MESSAGES.INVALID_PRESET_WIDGET_IDS);
+  }
+  const seen = new Set<string>();
+  for (const id of widgetIds) {
+    if (
+      typeof id !== "string" ||
+      id.length === 0 ||
+      id.length > BRIDGE_CONSTANTS.MAX_ID_LENGTH ||
+      seen.has(id)
+    ) {
+      throw new BridgeRpcError("INVALID_PARAMS", BRIDGE_ERROR_MESSAGES.INVALID_PRESET_WIDGET_IDS);
+    }
+    seen.add(id);
+  }
+}
+
+/** 校验 Mock 模式下请求导出的活跃小组件标识并返回已打开导出面板结果。 */
+export function exportMockWidgetsPreset(
+  snapshot: StateSnapshot,
+  params: PresetExportWidgetsParams,
+): PresetExportWidgetsResult {
+  if (params.widgetIds !== undefined) {
+    validateMockPresetWidgetIds(params.widgetIds);
+    for (const widgetId of params.widgetIds) {
+      requireActiveWidget(snapshot, widgetId);
+    }
+  }
+  return { opened: true };
 }
 
 export { type MockPlannerEmitter, submitMockPrompt } from "./mockPromptOps";

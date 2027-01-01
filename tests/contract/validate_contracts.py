@@ -15,10 +15,11 @@ from dataflow_checks import (
     validate_dataflow_closure,
     validate_negative_contracts,
 )
+from preset_checks import validate_preset_contracts
 from schema_validator import SchemaRegistry, validate_instance
 
 
-# 校验全部 6 个共享 Schema 的元数据、引用解析与内置示例。
+# 校验全部 7 个共享 Schema 的元数据、引用解析与内置示例。
 def validate_schema_files(registry: SchemaRegistry, repo_root: Path) -> list[str]:
     errors: list[str] = []
     for rel_path in constants.ALL_SCHEMA_PATHS:
@@ -181,12 +182,13 @@ def main() -> int:
     errors.extend(validate_canvas_command_positive_cases(registry, repo_root))
     errors.extend(validate_negative_contracts(registry, repo_root))
     errors.extend(validate_dataflow_closure(registry, repo_root))
+    errors.extend(validate_preset_contracts(registry, repo_root))
     if errors:
         for message in errors:
             print(f"[CONTRACT_ERROR] {message}")
         print(f"跨端契约校验失败：共发现 {len(errors)} 处问题。")
         return constants.EXIT_FAILURE
-    print("[PASS] 跨端契约校验通过：6 个 Schema、1 份权威夹具、67 组正例、67 组安全负例（含助手轨迹、edit_rust_plugin_widget、appearance_checks 与 plugin_stage4_checks）与全链路数据流闭环 0 违规。")
+    print("[PASS] 跨端契约校验通过：7 个 Schema、2 份权威夹具、76 组正例、88 组安全负例（含 preset_checks、appearance_checks 与 plugin_stage4_checks）与全链路数据流闭环 0 违规。")
     return constants.EXIT_OK
 
 

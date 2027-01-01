@@ -1,9 +1,9 @@
-// 定义 Stage 4 前端跨端校验器单元测试使用的 19 错误码、v2 摘要与四条新 RPC 常量。
+// 定义 Stage 4 前端跨端校验器单元测试使用的 21 错误码、v2 摘要与四条新 RPC 常量。
 
 /** Stage 4 跨端入站校验单元测试统一夹具与断言常量集合。 */
 export const PLUGIN_STAGE4_VALIDATOR_CONSTANTS = {
-  EXPECTED_ERROR_CODE_COUNT: 19, // Stage 4 升级后跨端共享机器可读错误码总数
-  EXPECTED_RPC_METHOD_COUNT: 27, // 含 canvas.reportLog 在内的 Web 到 Native RPC 方法总数
+  EXPECTED_ERROR_CODE_COUNT: 21, // 含 ADR-0013 方案包错误码在内的跨端共享机器可读错误码总数
+  EXPECTED_RPC_METHOD_COUNT: 28, // 含 preset.exportWidgets 在内的 Web 到 Native RPC 方法总数
   ALL_BRIDGE_ERROR_CODES: [
     "INVALID_PARAMS",
     "UNKNOWN_METHOD",
@@ -23,8 +23,10 @@ export const PLUGIN_STAGE4_VALIDATOR_CONSTANTS = {
     "PLUGIN_COMMAND_TIMEOUT",
     "PLUGIN_COMMAND_FAILED",
     "PLUGIN_ROLLBACK_FAILED",
+    "PRESET_INVALID_ARCHIVE",
+    "PRESET_AUDIT_FAILED",
     "INTERNAL_ERROR",
-  ] as const, // 跨端契约闭合的全部 19 个机器可读错误码枚举集合
+  ] as const, // 跨端契约闭合的全部 21 个机器可读错误码枚举集合
   UNKNOWN_ERROR_CODE: "PLUGIN_SHELL_EXEC", // 未在契约声明应被 isBridgeResponse 拒绝的非法错误码
   VALID_PLUGIN_ID: "gpu-thermal", // 合法 Rust 插件标识样本
   VALID_TOPIC: "plugin.gpu-thermal.metrics", // 合法插件信号主题样本

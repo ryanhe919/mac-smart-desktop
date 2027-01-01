@@ -30,6 +30,7 @@ public enum BridgeMethod: String, Codable, Sendable, CaseIterable, Equatable {
     case pluginUpdateConfig = "plugin.updateConfig"
     case pluginGetLogs = "plugin.getLogs"
     case pluginRollback = "plugin.rollback"
+    case presetExportWidgets = "preset.exportWidgets"
 }
 
 /// 枚举跨端 Bridge 协议定义的全部 Native 到 Web 事件主题名。

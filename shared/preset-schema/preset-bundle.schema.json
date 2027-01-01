@@ -1,0 +1,503 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartdesktop.local/schemas/preset-schema/preset-bundle.schema.json",
+  "title": "SmartDesktop Preset Bundle Schema",
+  "description": "Authoritative contract for preset.json inside a portable .sdpreset ZIP archive (ADR-0013). Covers desktop presets, single/subset widget exports, referenced WidgetAssets, source-only Rust plugins, and optional desktop wallpaper metadata.",
+  "$ref": "#/$defs/PresetBundle",
+  "$defs": {
+    "Sha256Hex": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Lowercase 64-character SHA-256 hexadecimal integrity digest."
+    },
+    "PresetScope": {
+      "type": "string",
+      "enum": ["desktop_preset", "widget_subset"],
+      "description": "Export granularity: full desktop layout preset or selected widget subset (including single-widget right-click export)."
+    },
+    "PresetMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "presetId",
+        "name",
+        "createdAt",
+        "updatedAt",
+        "sourceAppVersion",
+        "includesWidgetState",
+        "includesWallpaper"
+      ],
+      "properties": {
+        "presetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$",
+          "description": "Portable preset identifier used as the canonical filename stem (<presetId>.sdpreset) in the local preset library."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable preset display name shown in the local library and import preview."
+        },
+        "description": {
+          "type": ["string", "null"],
+          "maxLength": 400,
+          "description": "Optional concise preset notes authored by the user."
+        },
+        "author": {
+          "type": ["string", "null"],
+          "maxLength": 64,
+          "description": "Optional display label for the preset author; never auto-filled with OS usernames or hostnames."
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24
+          },
+          "description": "Optional categorization tags for local library filtering and preview badges."
+        },
+        "createdAt": {
+          "$ref": "../protocol/bridge-envelope.schema.json#/$defs/TimestampMs"
+        },
+        "updatedAt": {
+          "$ref": "../protocol/bridge-envelope.schema.json#/$defs/TimestampMs"
+        },
+        "sourceAppVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "SmartDesktop marketing version that exported this archive."
+        },
+        "includesWidgetState": {
+          "type": "boolean",
+          "description": "Explicit privacy disclosure flag indicating whether per-widget private state was included at export time (default false)."
+        },
+        "includesWallpaper": {
+          "type": "boolean",
+          "description": "Explicit disclosure flag indicating whether desktop wallpaper image bytes were packaged in this archive (default false)."
+        }
+      },
+      "description": "Portable descriptive metadata and explicit privacy disclosure flags for a .sdpreset archive."
+    },
+    "PresetLayout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grid"],
+      "properties": {
+        "grid": {
+          "$ref": "../protocol/events.schema.json#/$defs/GridConfig",
+          "description": "Source desktop grid baseline used to adapt widget GridRect coordinates cleanly on devices with different grid dimensions."
+        },
+        "defaultWidgetAppearance": {
+          "oneOf": [
+            { "$ref": "../widget-schema/widget-spec.schema.json#/$defs/WidgetAppearance" },
+            { "type": "null" }
+          ],
+          "description": "Optional default visual appearance applied to newly created widgets (UserPreferences.defaultWidgetAppearance)."
+        }
+      },
+      "description": "Display-agnostic desktop grid baseline and optional default widget appearance."
+    },
+    "PresetWidgetBaseProperties": {
+      "type": "object",
+      "required": [
+        "presetWidgetKey",
+        "title",
+        "renderMode",
+        "source",
+        "status",
+        "locked",
+        "sizeHint",
+        "grid",
+        "priorityScore",
+        "userPrompt",
+        "capabilities",
+        "state"
+      ],
+      "properties": {
+        "presetWidgetKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$",
+          "description": "Stable key identifying this widget within the preset bundle; receiver mints fresh local WidgetInstance.id values on import."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "renderMode": {
+          "type": "string",
+          "enum": ["schema", "sandbox"]
+        },
+        "source": {
+          "$ref": "../widget-schema/widget-spec.schema.json#/$defs/WidgetSource"
+        },
+        "status": {
+          "$ref": "../widget-schema/widget-spec.schema.json#/$defs/WidgetStatus"
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "Anchor lock state preserved across preset export/import."
+        },
+        "sizeHint": {
+          "$ref": "../widget-schema/widget-spec.schema.json#/$defs/SizeHint"
+        },
+        "grid": {
+          "$ref": "../widget-schema/widget-spec.schema.json#/$defs/GridRect"
+        },
+        "priorityScore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "userPrompt": {
+          "type": ["string", "null"],
+          "maxLength": 1000,
+          "description": "Original natural-language prompt retained for iterative tweaking on the receiving device."
+        },
+        "pluginId": {
+          "oneOf": [
+            { "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginId" },
+            { "type": "null" }
+          ],
+          "description": "Optional Rust plugin identifier binding this widget to a source-only entry in PresetBundle.plugins."
+        },
+        "capabilities": {
+          "$ref": "../widget-schema/capabilities.schema.json#/$defs/WidgetCapabilities"
+        },
+        "state": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Scoped per-widget private JSON state; defaults to {} unless includesWidgetState was explicitly enabled at export time."
+        },
+        "appearance": {
+          "oneOf": [
+            { "$ref": "../widget-schema/widget-spec.schema.json#/$defs/WidgetAppearance" },
+            { "type": "null" }
+          ],
+          "description": "Optional per-widget visual appearance configuration (ADR-0011). Omitting or null falls back to liquid_glass."
+        }
+      },
+      "description": "Shared portable widget fields 100% aligned with WidgetInstance naming to eliminate intermediate field remapping."
+    },
+    "PresetSchemaWidgetEntry": {
+      "allOf": [
+        { "$ref": "#/$defs/PresetWidgetBaseProperties" },
+        {
+          "type": "object",
+          "required": ["renderMode", "spec"],
+          "properties": {
+            "renderMode": { "const": "schema" },
+            "spec": { "$ref": "../widget-schema/widget-spec.schema.json#/$defs/SchemaSpec" }
+          },
+          "not": { "required": ["sandboxHtml"] }
+        }
+      ],
+      "unevaluatedProperties": false,
+      "description": "Declarative Schema widget entry inside a preset bundle."
+    },
+    "PresetSandboxWidgetEntry": {
+      "allOf": [
+        { "$ref": "#/$defs/PresetWidgetBaseProperties" },
+        {
+          "type": "object",
+          "required": ["renderMode", "sandboxHtml"],
+          "properties": {
+            "renderMode": { "const": "sandbox" },
+            "sandboxHtml": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 65536,
+              "description": "Raw self-contained HTML/CSS/JS fragment; auditedAt and contentHash are intentionally omitted and must be recomputed locally after SandboxCodeAuditor passes."
+            }
+          },
+          "not": { "required": ["spec"] }
+        }
+      ],
+      "unevaluatedProperties": false,
+      "description": "Sandbox micro-widget entry storing raw HTML for zero-trust local re-auditing on import."
+    },
+    "PresetWidgetEntry": {
+      "oneOf": [
+        { "$ref": "#/$defs/PresetSchemaWidgetEntry" },
+        { "$ref": "#/$defs/PresetSandboxWidgetEntry" }
+      ],
+      "description": "Mutually exclusive union of Schema and Sandbox widget entries in a preset bundle."
+    },
+    "PresetPluginEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "description",
+        "version",
+        "buildKind",
+        "topics",
+        "permissions",
+        "intervalMs",
+        "sourceSha256",
+        "archiveDir",
+        "sourceFiles"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "buildKind": {
+          "$ref": "../protocol/events.schema.json#/$defs/PluginBuildKind"
+        },
+        "topics": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginSignalTopic"
+          }
+        },
+        "permissions": {
+          "$ref": "../widget-schema/capabilities.schema.json#/$defs/PluginPermissions"
+        },
+        "intervalMs": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 3600000
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "../protocol/events.schema.json#/$defs/PluginCommandSpec"
+          },
+          "description": "Optional bidirectional NDJSON-RPC v2 commands declared in manifest.json."
+        },
+        "configSchema": {
+          "type": "array",
+          "items": {
+            "$ref": "../protocol/events.schema.json#/$defs/PluginFieldSpec"
+          },
+          "description": "Optional declarative configuration form schema declared in manifest.json."
+        },
+        "sanitizedConfig": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Optional PrivacyRedactor-sanitized non-secret plugin configuration; excludes runtime data/kv.json."
+        },
+        "samplePayloads": {
+          "type": ["object", "null"],
+          "additionalProperties": { "type": "object" },
+          "description": "Optional verified sample payloads keyed by PluginSignalTopic for mock preview before user approval or when the Rust toolchain is unavailable."
+        },
+        "executionEngine": {
+          "$ref": "../protocol/events.schema.json#/$defs/PluginExecutionEngine",
+          "description": "Optional preferred execution engine hint; receiver resolves final engine locally."
+        },
+        "sourceSha256": {
+          "$ref": "#/$defs/Sha256Hex",
+          "description": "Deterministic SHA-256 digest of archived sourceFiles verified against RustPluginCompiler.computeSourceHash before auditing and compilation."
+        },
+        "archiveDir": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40,
+          "pattern": "^plugins/[a-z][a-z0-9_-]{1,31}$",
+          "description": "Relative directory inside the .sdpreset ZIP containing manifest.json and plain-text sourceFiles."
+        },
+        "sourceFiles": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 128,
+            "pattern": "^(Cargo\\.(toml|lock)|src/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\\.rs)$"
+          },
+          "description": "Allowlisted plain-text Rust source and Cargo manifest paths relative to archiveDir; binaries, target/, data/, logs/, and snapshots/ are strictly forbidden."
+        }
+      },
+      "description": "Source-only Rust plugin metadata; approvalState and enabled are intentionally omitted because imported plugins are always forced to pending and disabled."
+    },
+    "PresetAssetEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["assetRef", "archivePath", "sha256", "mimeType", "sizeBytes"],
+      "properties": {
+        "assetRef": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 69,
+          "pattern": "^[a-z0-9_-]{8,64}\\.(png|jpg|jpeg|webp)$",
+          "description": "Controlled WidgetAssets filename referenced by WidgetAppearance.backdrop.image.assetRef."
+        },
+        "archivePath": {
+          "type": "string",
+          "minLength": 19,
+          "maxLength": 76,
+          "pattern": "^assets/[a-z0-9_-]{8,64}\\.(png|jpg|jpeg|webp)$",
+          "description": "Relative ZIP path of the pre-baked blurred backdrop asset."
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256Hex",
+          "description": "SHA-256 hex digest of the bytes stored at archivePath."
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/webp", "image/png", "image/jpeg"]
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 64,
+          "maximum": 16777216,
+          "description": "Uncompressed byte length of archivePath (64 B..16 MB)."
+        },
+        "rawArchivePath": {
+          "type": ["string", "null"],
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^assets/\\.raw-[a-f0-9]{16}\\.png$",
+          "description": "Optional relative ZIP path of the unblurred low-res thumbnail (.raw-<sha16>.png) enabling lossless blur re-baking on the receiving device."
+        },
+        "rawSha256": {
+          "oneOf": [
+            { "$ref": "#/$defs/Sha256Hex" },
+            { "type": "null" }
+          ],
+          "description": "Optional SHA-256 hex digest of rawArchivePath when packaged."
+        },
+        "rawSizeBytes": {
+          "type": ["integer", "null"],
+          "minimum": 64,
+          "maximum": 16777216,
+          "description": "Optional uncompressed byte length of rawArchivePath (64 B..16 MB)."
+        }
+      },
+      "description": "Integrity descriptor for a packaged WidgetAssets custom backdrop image and its optional unblurred raw cache."
+    },
+    "PresetWallpaperEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["archivePath", "sha256", "mimeType", "sizeBytes"],
+      "properties": {
+        "archivePath": {
+          "type": "string",
+          "minLength": 21,
+          "maxLength": 22,
+          "pattern": "^wallpaper/desktop\\.(png|jpg|jpeg|webp)$",
+          "description": "Canonical relative ZIP path of the optional packaged desktop wallpaper."
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256Hex",
+          "description": "SHA-256 hex digest of the wallpaper image bytes."
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/png", "image/jpeg", "image/webp"]
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 8388608,
+          "description": "Uncompressed wallpaper byte size bounded to [1 KB, 8 MB]."
+        },
+        "wallpaperTone": {
+          "type": "string",
+          "enum": ["dark", "light", "vibrant"],
+          "description": "Optional perceptual tone classification for import preview styling."
+        },
+        "wallpaperLuminance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Optional normalized WCAG relative luminance in [0, 1]."
+        },
+        "dominantColor": {
+          "$ref": "../widget-schema/theme-tokens.schema.json#/$defs/HexColor",
+          "description": "Optional 6-digit sRGB hex dominant color for import preview swatches."
+        }
+      },
+      "description": "Integrity and preview metadata for an optionally packaged desktop wallpaper."
+    },
+    "PresetBundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "scope",
+        "metadata",
+        "layout",
+        "widgets",
+        "plugins",
+        "assets",
+        "wallpaper"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": 1,
+          "description": "Preset bundle contract version (currently 1)."
+        },
+        "scope": {
+          "$ref": "#/$defs/PresetScope"
+        },
+        "metadata": {
+          "$ref": "#/$defs/PresetMetadata"
+        },
+        "layout": {
+          "$ref": "#/$defs/PresetLayout"
+        },
+        "widgets": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/PresetWidgetEntry" },
+          "description": "Exported Schema and Sandbox widgets (1..64)."
+        },
+        "plugins": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/PresetPluginEntry" },
+          "description": "Source-only Rust plugins bound to exported widgets (0..32)."
+        },
+        "assets": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/PresetAssetEntry" },
+          "description": "Packaged WidgetAssets custom backdrop images referenced by widgets or defaultWidgetAppearance (0..64)."
+        },
+        "wallpaper": {
+          "oneOf": [
+            { "$ref": "#/$defs/PresetWallpaperEntry" },
+            { "type": "null" }
+          ],
+          "description": "Optional packaged desktop wallpaper metadata when metadata.includesWallpaper is true, otherwise null."
+        }
+      },
+      "description": "Single source of truth root document (preset.json) inside every .sdpreset archive."
+    }
+  }
+}

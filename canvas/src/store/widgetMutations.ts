@@ -351,3 +351,27 @@ export function usePromptSubmissionAction(
     [client, setSnapshot, setTweakTargetWidgetId, setIsSubmittingPrompt, setPromptErrorMessage],
   );
 }
+
+/** 构造唤起原生 .sdpreset 单卡导出面板并向错误提示通路反馈结果的异步 RPC 回调。 */
+export function usePresetExportAction(
+  client: BridgeClient,
+  setErrorMessage: Dispatch<SetStateAction<string | null>>,
+  setPromptErrorMessage: Dispatch<SetStateAction<string | null>>,
+) {
+  return useCallback(
+    async (widgetId: string, onOpened?: () => void): Promise<void> => {
+      try {
+        await client.request(BRIDGE_METHODS.PRESET_EXPORT_WIDGETS, { widgetIds: [widgetId] });
+        setErrorMessage(null);
+        setPromptErrorMessage(null);
+        onOpened?.();
+      } catch (error: unknown) {
+        const message = resolveErrorMessage(error, STORE_CONSTANTS.PRESET_EXPORT_FAILED_MESSAGE);
+        canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, { widgetId });
+        setErrorMessage(message);
+        setPromptErrorMessage(message);
+      }
+    },
+    [client, setErrorMessage, setPromptErrorMessage],
+  );
+}
