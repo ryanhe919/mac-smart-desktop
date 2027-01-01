@@ -3,11 +3,11 @@ import {
   BRIDGE_EVENT_TOPICS,
   BRIDGE_METHODS,
   type BridgeClient,
-  type BridgeEventHandler,
   type BridgeEventMap,
   type BridgeEventTopic,
   type BridgeMethodMap,
   type BridgeMethodName,
+  type TimestampMs,
   createMockBridge,
 } from "@bridge/index";
 import { AssistantExecutionTrace } from "@features/prompt-bar/AssistantExecutionTrace";
@@ -94,6 +94,12 @@ function makeEditPluginProgressPayload(
   };
 }
 
+/** 订阅单类 Bridge 事件回调的函数签名类型。 */
+type TraceEventListener<T extends BridgeEventTopic> = (
+  payload: BridgeEventMap[T],
+  ts: TimestampMs,
+) => void;
+
 /** 构造捕获助手会话标识并允许在请求挂起期推送 edit_rust_plugin_widget 进度的测试 Bridge。 */
 function createProgressEmittingBridge(): {
   client: BridgeClient;
@@ -101,11 +107,11 @@ function createProgressEmittingBridge(): {
   finishPendingSend: () => void;
 } {
   const inner = createMockBridge();
-  const listeners = new Set<BridgeEventHandler<"assistant.progress">>();
+  const listeners = new Set<TraceEventListener<"assistant.progress">>();
   let releaseSend: (() => void) | null = null;
   const emitProgress = (payload: BridgeEventMap["assistant.progress"]) => {
     for (const listener of listeners) {
-      listener(payload);
+      listener(payload, Date.now());
     }
   };
   const client: BridgeClient = {
@@ -128,14 +134,14 @@ function createProgressEmittingBridge(): {
       }
       return inner.request(method, params);
     },
-    subscribe: <T extends BridgeEventTopic>(topic: T, handler: BridgeEventHandler<T>) => {
+    subscribe: <T extends BridgeEventTopic>(topic: T, handler: TraceEventListener<T>) => {
       if (topic === BRIDGE_EVENT_TOPICS.ASSISTANT_PROGRESS) {
-        listeners.add(handler as BridgeEventHandler<"assistant.progress">);
+        listeners.add(handler as TraceEventListener<"assistant.progress">);
       }
       const unsubscribe = inner.subscribe(topic, handler);
       return () => {
         if (topic === BRIDGE_EVENT_TOPICS.ASSISTANT_PROGRESS) {
-          listeners.delete(handler as BridgeEventHandler<"assistant.progress">);
+          listeners.delete(handler as TraceEventListener<"assistant.progress">);
         }
         unsubscribe();
       };
