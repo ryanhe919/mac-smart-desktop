@@ -251,7 +251,7 @@ extension DesktopAgentService {
     ) async -> SmartDesktopError {
         let domainError = (error as? SmartDesktopError) ?? .internalError(error.localizedDescription)
         let reason = domainError.userMessage
-        logger.error("Agent turn failed req=\(requestId, privacy: .public): \(reason, privacy: .public)")
+        AppLogger.error(category: .llm, "Agent turn failed (req=\(requestId))", detail: reason)
         await emitProgress(
             AssistantProgressPayload(
                 sessionId: sessionId,

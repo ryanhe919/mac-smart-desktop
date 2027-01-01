@@ -124,6 +124,11 @@ public actor LLMGateway {
         let provider = selectedProvider()
         guard let boundedRequest = clampedRequest(request, deadlineMs: deadlineMs) else {
             let minSec = Int(LLMConstants.minProviderFallbackRemainingSeconds)
+            AppLogger.warning(
+                category: .llm,
+                "LLM request skipped due to low time budget",
+                detail: "task=\(request.taskKind.rawValue) provider=\(provider.id) min=\(minSec)s"
+            )
             throw SmartDesktopError.llmUnavailable("Remaining time budget below \(minSec)s")
         }
         let startMs = clock.nowTimestampMs()
@@ -144,10 +149,11 @@ public actor LLMGateway {
                 startMs: startMs,
                 usedFallback: false
             )
+            let detail = "task=\(boundedRequest.taskKind.rawValue) code=\(error.code.rawValue) \(error.userMessage)"
             if error.code == .llmUnavailable {
-                let pid = provider.id
-                let reason = error.userMessage
-                logger.warning("Provider '\(pid, privacy: .public)' unavailable: \(reason, privacy: .public)")
+                AppLogger.warning(category: .llm, "Provider '\(provider.id)' unavailable", detail: detail)
+            } else {
+                AppLogger.error(category: .llm, "Provider '\(provider.id)' failed", detail: detail)
             }
             throw error
         }
@@ -190,12 +196,13 @@ public actor LLMGateway {
                 return verified
             case let .failure(feedback):
                 lastErrorMessage = feedback
-                logger.warning("Draft validation failed (attempt \(attempt + 1)): \(feedback, privacy: .public)")
+                AppLogger.warning(category: .llm, "Draft validation failed (attempt \(attempt + 1))", detail: feedback)
                 if attempt < maxSelfCorrectionRetries {
                     currentContext = context.withRetryFeedback(feedback)
                 }
             }
         }
+        AppLogger.error(category: .llm, "Draft validation exhausted all attempts", detail: lastErrorMessage)
         throw SmartDesktopError.llmInvalidOutput(lastErrorMessage)
     }
 

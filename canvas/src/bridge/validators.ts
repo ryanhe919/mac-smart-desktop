@@ -29,6 +29,7 @@ import {
   BRIDGE_METHODS,
   CANVAS_COMMAND_NAMES,
   CANVAS_COMMAND_PAYLOAD_KEYS,
+  CANVAS_REPORT_LOG_RESULT_KEYS,
 } from "./constants";
 import {
   isPluginApproveResult,
@@ -79,6 +80,7 @@ import type {
   BridgeResponse,
   CanvasCommandName,
   CanvasCommandPayload,
+  CanvasReportLogResult,
   EmptyObject,
   KnownBridgeEvent,
   PlannerStatusPayload,
@@ -261,6 +263,15 @@ function isEmptyObject(value: unknown): value is EmptyObject {
   return isRecord(value);
 }
 
+/** 校验 canvas.reportLog RPC 返回结果是否仅含布尔型 recorded 字段。 */
+export function validateCanvasReportLogResult(value: unknown): value is CanvasReportLogResult {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, CANVAS_REPORT_LOG_RESULT_KEYS) &&
+    typeof value.recorded === "boolean"
+  );
+}
+
 /** 校验携带单个更新后小组件实例的 RPC 结果。 */
 function isWidgetResult(value: unknown): value is { widget: WidgetInstance } {
   return isRecord(value) && isWidgetInstance(value.widget);
@@ -361,6 +372,7 @@ const METHOD_RESULT_VALIDATORS: MethodResultValidatorMap = {
   [BRIDGE_METHODS.CANVAS_READY]: isStateSnapshot,
   [BRIDGE_METHODS.CANVAS_UPDATE_HIT_REGIONS]: isEmptyObject,
   [BRIDGE_METHODS.CANVAS_DISMISS_HUD]: isEmptyObject,
+  [BRIDGE_METHODS.CANVAS_REPORT_LOG]: validateCanvasReportLogResult,
   [BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT]: isWidgetIdSnapshotResult,
   [BRIDGE_METHODS.WIDGET_UPDATE_PLACEMENT]: isWidgetResult,
   [BRIDGE_METHODS.WIDGET_SET_LOCKED]: isWidgetResult,

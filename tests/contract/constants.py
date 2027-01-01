@@ -67,6 +67,7 @@ EXPECTED_RPC_METHODS: frozenset[str] = frozenset({
     "canvas.ready",
     "canvas.updateHitRegions",
     "canvas.dismissHUD",
+    "canvas.reportLog",
     "widget.submitPrompt",
     "widget.updatePlacement",
     "widget.setLocked",
@@ -90,7 +91,7 @@ EXPECTED_RPC_METHODS: frozenset[str] = frozenset({
     "plugin.updateConfig",
     "plugin.getLogs",
     "plugin.rollback",
-})  # Web 到 Native 契约必须闭合的全部 26 个 RPC 方法名称集合
+})  # Web 到 Native 契约必须闭合的全部 27 个 RPC 方法名称集合
 
 EXPECTED_EVENT_TOPICS: frozenset[str] = frozenset({
     "state.snapshot",
@@ -428,6 +429,17 @@ NEGATIVE_BLUR_RADIUS_OVER_MAX: float = 41.0  # 超过 40px 上限的非法模糊
 NEGATIVE_OPACITY_TOO_LOW: float = 0.24  # 低于 0.25 下限的非法背景图不透明度负例
 NEGATIVE_MESH_TOO_FEW_COLORS: list[str] = ["#1D4ED8"]  # 少于 2 色的非法极光网格色团负例
 NEGATIVE_MESH_TOO_MANY_COLORS: list[str] = ["#1D4ED8", "#7C3AED", "#06B6D4", "#F59E0B"]  # 超过 3 色的非法极光网格色团负例
+
+DEF_CANVAS_REPORT_LOG_REQUEST: str = "CanvasReportLogRequest"  # 画布运行日志上报请求契约定义名称
+DEF_CANVAS_REPORT_LOG_RESULT: str = "CanvasReportLogResult"  # 画布运行日志上报响应契约定义名称
+CANVAS_LOG_VALID_LEVELS: tuple[str, ...] = ("debug", "info", "warn", "error")  # 画布上报日志合法严重级别枚举集合
+CANVAS_LOG_SAMPLE_SCOPE: str = "bridge.native"  # 画布上报日志正例作用域标识样本
+CANVAS_LOG_SAMPLE_MESSAGE: str = "Failed parsing native response payload"  # 画布上报日志正例主消息样本
+CANVAS_LOG_SAMPLE_DETAIL: str = '{"method":"canvas.ready"}'  # 画布上报日志正例附加明细样本
+NEGATIVE_CANVAS_LOG_LEVEL: str = "fatal"  # 不在四档日志级别内的非法级别负例
+NEGATIVE_CANVAS_LOG_OVERLONG_SCOPE: str = "s" * 65  # 超过 64 字符上限的非法作用域负例
+NEGATIVE_CANVAS_LOG_OVERLONG_MESSAGE: str = "m" * 1025  # 超过 1024 字符上限的非法日志消息负例
+NEGATIVE_CANVAS_LOG_OVERLONG_DETAIL: str = "d" * 2049  # 超过 2048 字符上限的非法日志明细负例
 
 EXIT_OK: int = 0  # 契约校验全部通过时的退出码
 EXIT_FAILURE: int = 1  # 契约校验发现缺陷时的退出码

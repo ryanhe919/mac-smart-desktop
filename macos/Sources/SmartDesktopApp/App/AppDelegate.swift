@@ -63,7 +63,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         assembleModules()
         bindInteractions()
         startRuntimeServices()
-        logger.info("SmartDesktop native runtime launched")
+        let version = Bundle.main.object(forInfoDictionaryKey: SettingsText.bundleShortVersionKey) as? String
+            ?? SettingsText.defaultAppVersion
+        let pid = ProcessInfo.processInfo.processIdentifier
+        AppLogger.info(category: .core, "SmartDesktop native runtime launched", detail: "v\(version) pid=\(pid)")
     }
 
     /// 在应用退出前安全停止采集流、自动规划任务、系统监听、热键与 WebView 脚本通道。
@@ -83,7 +86,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindowController?.teardown()
         visualVerifier?.teardown()
         webViewHost?.teardown()
-        logger.info("SmartDesktop native runtime terminated cleanly")
+        AppLogger.info(category: .core, "SmartDesktop native runtime terminated cleanly")
+        AppLogStore.shared.flush()
     }
 
     /// 将状态服务、诊断记录器、规划器、双态窗口、AI 网关与设置向导一次性装配完成。

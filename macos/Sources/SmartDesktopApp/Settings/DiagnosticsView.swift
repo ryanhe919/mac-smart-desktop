@@ -31,7 +31,7 @@ struct DiagnosticsView: View {
         return formatter
     }()
 
-    /// 纵向排布四枚 Bento KPI 卡片、胶囊液态玻璃三段筛选器与等宽脱敏日志流卡片。
+    /// 纵向排布四枚 Bento KPI 卡片、胶囊液态玻璃四段筛选器、运行日志筛选条与等宽脱敏日志流卡片。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             kpiGrid
@@ -42,6 +42,9 @@ struct DiagnosticsView: View {
                 title: { $0.displayName },
                 icon: { categorySymbol(for: $0) }
             )
+            if viewModel.diagnosticsCategory == .runtimeLogs {
+                runtimeLogsToolbar
+            }
             logStreamCard
         }
         .onAppear {
@@ -55,7 +58,35 @@ struct DiagnosticsView: View {
         case .overviewAndReview: SettingsText.diagCategorySymbols.overview
         case .bridgeAndLLM: SettingsText.diagCategorySymbols.comm
         case .layout: SettingsText.diagCategorySymbols.layout
+        case .runtimeLogs: SettingsText.diagCategorySymbols.runtimeLogs
         }
+    }
+
+    /// 渲染运行日志分类顶部的统计摘要、仅看告警与错误切换及打开日志目录紧凑胶囊按钮。
+    private var runtimeLogsToolbar: some View {
+        HStack(spacing: 10) {
+            Text(String(format: SettingsText.diagRuntimeLogsCountFormat, viewModel.diagnostics.runtimeLogs.count))
+                .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(SettingsTheme.detail)
+            Spacer(minLength: 8)
+            Toggle(SettingsText.diagErrorsOnlyLabel, isOn: errorsOnlyBinding)
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .font(.system(size: SettingsMetrics.font.mono, weight: .medium))
+                .foregroundStyle(SettingsTheme.ink)
+            Button {
+                viewModel.openLogsDirectory()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "folder")
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Text(SettingsText.diagOpenLogsDirButton)
+                }
+            }
+            .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
+        }
+        .padding(.horizontal, 4)
     }
 
     /// 渲染顶部四列等宽采集器在线、Bridge 通信、LLM 调用与最新审校得分 Bento 指标卡。
@@ -137,10 +168,13 @@ struct DiagnosticsView: View {
     /// 渲染按当前分段筛选器组装的等宽清晰诊断日志分组卡片。
     private var logStreamCard: some View {
         let rows = currentLogRows
+        let emptyMessage = viewModel.diagnosticsCategory == .runtimeLogs
+            ? SettingsText.diagRuntimeLogsEmpty
+            : SettingsText.diag.empty
         return SettingsGroupCard {
             if rows.isEmpty {
                 VStack {
-                    Text(SettingsText.diag.empty)
+                    Text(emptyMessage)
                         .font(.system(size: SettingsMetrics.font.sub))
                         .foregroundStyle(SettingsTheme.detail)
                 }
@@ -210,7 +244,7 @@ struct DiagnosticsView: View {
             .background(bg, in: RoundedRectangle(cornerRadius: SettingsMetrics.diag.tagR, style: .continuous))
     }
 
-    /// 根据当前三段筛选分类聚合对应诊断记录并按时间倒序排列。
+    /// 根据当前四段筛选分类聚合对应诊断记录并按时间倒序排列。
     private var currentLogRows: [DiagnosticsLogRowItem] {
         switch viewModel.diagnosticsCategory {
         case .overviewAndReview:
@@ -219,6 +253,8 @@ struct DiagnosticsView: View {
             return buildBridgeAndLLMRows()
         case .layout:
             return buildLayoutRows()
+        case .runtimeLogs:
+            return buildRuntimeLogRows()
         }
     }
 
@@ -293,6 +329,34 @@ struct DiagnosticsView: View {
         }
     }
 
+    /// 组装按时间倒序排列的统一持久化运行日志列表并按需筛选仅保留警告与错误。
+    private func buildRuntimeLogRows() -> [DiagnosticsLogRowItem] {
+        let filtered = viewModel.diagnostics.runtimeLogs.reversed().filter { entry in
+            !viewModel.diagnosticsErrorsOnly || entry.level.priority >= AppLogLevel.warn.priority
+        }
+        return filtered.map { entry in
+            DiagnosticsLogRowItem(
+                id: "log-\(entry.id.uuidString)",
+                timestampMs: entry.timestampMs,
+                tag: entry.level.uppercaseTag,
+                tagTone: logLevelTone(entry.level),
+                summary: "[\(entry.category.rawValue)] \(entry.message)",
+                trailingMetric: entry.category.rawValue,
+                detail: entry.detail
+            )
+        }
+    }
+
+    /// 将运行日志严重级别映射为对应的状态胶囊语义色档。
+    private func logLevelTone(_ level: AppLogLevel) -> StatusPillTone {
+        switch level {
+        case .error: .danger
+        case .warn: .warning
+        case .info: .granted
+        case .debug: .neutral
+        }
+    }
+
     /// 将采集器健康状态映射为对应的语义微标签色档。
     private func collectorTone(_ status: CollectorHealthStatus) -> StatusPillTone {
         switch status {
@@ -312,11 +376,19 @@ struct DiagnosticsView: View {
         return Self.timeFormatter.string(from: date)
     }
 
-    /// 创建绑定至开发者诊断三段筛选分类的双向绑定。
+    /// 创建绑定至开发者诊断四段筛选分类的双向绑定。
     private var categoryBinding: Binding<DiagnosticsCategory> {
         Binding(
             get: { viewModel.diagnosticsCategory },
             set: { viewModel.diagnosticsCategory = $0 }
+        )
+    }
+
+    /// 创建绑定至运行日志仅看警告与错误筛选开关的双向绑定。
+    private var errorsOnlyBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.diagnosticsErrorsOnly },
+            set: { viewModel.diagnosticsErrorsOnly = $0 }
         )
     }
 }

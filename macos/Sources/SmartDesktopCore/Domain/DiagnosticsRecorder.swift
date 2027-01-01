@@ -147,15 +147,24 @@ public final class DiagnosticsRecorder: @unchecked Sendable {
         }
     }
 
-    /// 将当前诊断快照格式化为不含密钥与敏感正文的可复制排查摘要文本。
-    public func exportRedactedSummary() -> String {
+    /// 将当前诊断快照与可选运行日志格式化为不含密钥与敏感正文的可复制排查摘要文本。
+    public func exportRedactedSummary(
+        runtimeLogs: [AppLogEntry] = [],
+        logFilePath: String? = nil
+    ) -> String {
         let snap = snapshot()
         var lines = ["SmartDesktop Diagnostics Summary"]
+        if let logFilePath, !logFilePath.isEmpty {
+            lines.append("Log File: \(logFilePath)")
+        }
         lines.append(contentsOf: formatCollectorLines(snap.collectors))
         lines.append(contentsOf: formatBridgeLines(snap.bridgeMessages))
         lines.append(contentsOf: formatLLMLines(snap.llmRoutes))
         lines.append(contentsOf: formatLayoutLines(snap.layoutDecisions))
         lines.append(contentsOf: formatVisualReviewLines(snap.visualReviews))
+        if !runtimeLogs.isEmpty {
+            lines.append(contentsOf: formatRuntimeLogLines(runtimeLogs))
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -219,6 +228,16 @@ public final class DiagnosticsRecorder: @unchecked Sendable {
             let meta = "score=\(item.overallScore)/100 geo=\(item.geometryScore) vis=\(vision)"
             let status = "pass=\(item.passed) rounds=\(item.rounds) provider=\(item.providerUsed)"
             lines.append("- \(item.target): \(meta) \(status) | \(item.summary) ts=\(item.timestampMs)")
+        }
+        return lines
+    }
+
+    /// 格式化近期脱敏运行日志分段文本行列表。
+    private func formatRuntimeLogLines(_ logs: [AppLogEntry]) -> [String] {
+        let bounded = logs.suffix(CoreConstants.appLogDefaultExportLimit)
+        var lines = ["\n[Runtime Logs (\(bounded.count))]"]
+        for entry in bounded {
+            lines.append("- \(AppLogStore.formatLine(for: entry))")
         }
         return lines
     }

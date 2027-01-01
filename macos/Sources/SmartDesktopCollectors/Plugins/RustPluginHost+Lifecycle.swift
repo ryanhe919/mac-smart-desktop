@@ -104,6 +104,7 @@ extension RustPluginHost {
             try? persistSummaryState(updated)
         } catch {
             let message = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
+            AppLogger.error(category: .plugin, "Plugin '\(manifest.id)' compile failed", detail: message)
             let fallbackHash = currentHash ?? String(repeating: "0", count: CoreConstants.pluginSHA256HexLength)
             let failed = makeUnapprovedSummary(
                 manifest: manifest,
@@ -228,6 +229,7 @@ extension RustPluginHost {
             summariesById[id]?.updatedAt = startedAtMs
         } catch {
             eventContinuation.finish()
+            AppLogger.error(category: .plugin, "Plugin '\(id)' failed to start", detail: error.localizedDescription)
             summariesById[id]?.status = .runtimeError
             summariesById[id]?.lastError = String(error.localizedDescription.prefix(CoreConstants.pluginMaxLastErrorLength))
             summariesById[id]?.updatedAt = clock.nowTimestampMs()
@@ -342,9 +344,10 @@ extension RustPluginHost {
         }
     }
 
-    /// 将 runner 限流后的非法或超长丢帧告警同步记录至插件轮转运行日志文件。
+    /// 将 runner 限流后的非法或超长丢帧告警同步记录至插件轮转运行日志文件与全局运行日志。
     func handleDropWarning(pluginId: String, message: String) {
         appendPluginLog(pluginId: pluginId, level: "warn", message: message, ts: clock.nowTimestampMs())
+        AppLogger.warning(category: .plugin, "Plugin '\(pluginId)' dropped frame", detail: message)
     }
 
     /// 校验代际号防旧进程竞态，结合 60s 稳定窗口按指数退避最多重启三次后熔断至 runtime_error。
@@ -371,12 +374,14 @@ extension RustPluginHost {
         summary.lastError = String(message.prefix(CoreConstants.pluginMaxLastErrorLength))
         summary.updatedAt = clock.nowTimestampMs()
         if attempt > CollectorsConstants.pluginMaxRestartAttempts {
+            AppLogger.error(category: .plugin, "Plugin '\(id)' crashed and tripped circuit breaker", detail: message)
             summary.status = .runtimeError
             summariesById[id] = summary
             try? persistSummaryState(summary)
             broadcastStateChanged()
             return
         }
+        AppLogger.warning(category: .plugin, "Plugin '\(id)' exited unexpectedly (attempt \(attempt))", detail: message)
         summary.status = .stopped
         summariesById[id] = summary
         try? persistSummaryState(summary)

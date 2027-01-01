@@ -232,7 +232,7 @@ public struct CodexCLIProvider: LLMProvider {
         guard shouldRetryWithoutIsolation(first) else {
             throw makeProcessFailureError(for: first)
         }
-        logger.warning("Codex CLI rejected isolation flags; retrying without isolation flags")
+        AppLogger.warning(category: .llm, "Codex CLI rejected isolation flags; retrying without isolation flags")
         let retry = try await executeCodexProcess(
             binaryPath: binaryPath,
             arguments: makeArgs(false),
@@ -262,10 +262,15 @@ public struct CodexCLIProvider: LLMProvider {
                 timeoutSeconds: timeoutSeconds
             )
         } catch {
-            logger.error("Failed launching codex CLI: \(error.localizedDescription, privacy: .public)")
+            AppLogger.error(category: .llm, "Failed launching codex CLI", detail: error.localizedDescription)
             throw SmartDesktopError.llmUnavailable("Failed launching Codex CLI")
         }
         guard !output.timedOut else {
+            AppLogger.warning(
+                category: .llm,
+                "Codex CLI timed out",
+                detail: "timeout=\(Int(timeoutSeconds.rounded()))s"
+            )
             throw SmartDesktopError.llmUnavailable("Codex CLI timed out")
         }
         return output
@@ -278,9 +283,10 @@ public struct CodexCLIProvider: LLMProvider {
             && output.stderr.lowercased().contains(LLMConstants.codexUnsupportedFlagNeedle)
     }
 
-    /// 基于非零退出码与标准错误首行构造通道不可用错误。
+    /// 基于非零退出码与标准错误首行构造通道不可用错误并记录告警日志。
     func makeProcessFailureError(for output: ProcessOutput) -> SmartDesktopError {
         let reason = firstNonEmptyLine(in: output.stderr) ?? "exit code \(output.exitCode)"
+        AppLogger.warning(category: .llm, "Codex CLI failed", detail: "exit=\(output.exitCode) \(reason)")
         return .llmUnavailable("Codex CLI failed: \(reason)")
     }
 

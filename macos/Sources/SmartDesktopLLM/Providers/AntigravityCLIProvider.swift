@@ -182,10 +182,15 @@ public struct AntigravityCLIProvider: LLMProvider {
                 timeoutSeconds: timeoutSeconds
             )
         } catch {
-            logger.error("Failed launching agy CLI: \(error.localizedDescription, privacy: .public)")
+            AppLogger.error(category: .llm, "Failed launching agy CLI", detail: error.localizedDescription)
             throw SmartDesktopError.llmUnavailable("Failed launching Antigravity CLI")
         }
         guard !output.timedOut else {
+            AppLogger.warning(
+                category: .llm,
+                "Antigravity CLI timed out",
+                detail: "timeout=\(Int(timeoutSeconds.rounded()))s"
+            )
             throw SmartDesktopError.llmUnavailable("Antigravity CLI timed out")
         }
         guard output.exitCode == 0 else {
@@ -194,11 +199,12 @@ public struct AntigravityCLIProvider: LLMProvider {
         return output
     }
 
-    /// 基于标准错误或封包 error 字段构造 Antigravity 通道失败错误。
+    /// 基于标准错误或封包 error 字段构造 Antigravity 通道失败错误并记录告警日志。
     func makeProcessFailureError(for output: ProcessOutput) -> SmartDesktopError {
         let reason = firstNonEmptyLine(in: output.stderr)
             ?? extractEnvelopeError(from: output.stdout)
             ?? "exit code \(output.exitCode)"
+        AppLogger.warning(category: .llm, "Antigravity CLI failed", detail: "exit=\(output.exitCode) \(reason)")
         return .llmUnavailable("Antigravity CLI failed: \(reason)")
     }
 
@@ -257,11 +263,14 @@ public struct AntigravityCLIProvider: LLMProvider {
             .first { !$0.isEmpty }
     }
 
-    /// 将标准输出解码为 Antigravity JSON 封包，必要时跳过前置诊断文本。
+    /// 将标准输出解码为 Antigravity JSON 封包，优先逆序扫描单行及 stream-json result 封包后再截断兜底。
     private static func decodeEnvelope(from stdout: String) throws -> AntigravityEnvelope {
         let decoder = JSONDecoder()
         if let direct = try? decoder.decode(AntigravityEnvelope.self, from: Data(stdout.utf8)) {
             return direct
+        }
+        if let lineDecoded = decodeEnvelopeFromLines(in: stdout, using: decoder) {
+            return lineDecoded
         }
         if let start = stdout.firstIndex(of: "{"),
            let end = stdout.lastIndex(of: "}"),
@@ -272,6 +281,27 @@ public struct AntigravityCLIProvider: LLMProvider {
             }
         }
         throw SmartDesktopError.llmInvalidOutput("Failed decoding Antigravity CLI JSON envelope")
+    }
+
+    /// 按逆序逐行尝试解码 Antigravity 单行封包或 stream-json 终态 result 内嵌封包。
+    private static func decodeEnvelopeFromLines(
+        in stdout: String,
+        using decoder: JSONDecoder
+    ) -> AntigravityEnvelope? {
+        for rawLine in stdout.components(separatedBy: .newlines).reversed() {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed.hasPrefix("{") else {
+                continue
+            }
+            let data = Data(trimmed.utf8)
+            if let nested = try? decoder.decode(AntigravityStreamResultEnvelope.self, from: data) {
+                return nested.result
+            }
+            if let direct = try? decoder.decode(AntigravityEnvelope.self, from: data) {
+                return direct
+            }
+        }
+        return nil
     }
 
     /// 将 structured_output 字段序列化为可供上游解码的标准 JSON 文本。
@@ -311,6 +341,12 @@ private struct AntigravityEnvelope: Decodable {
         case reasoning
         case error
     }
+}
+
+/// 映射 Antigravity CLI stream-json 终态 result 行内嵌的封包结构。
+private struct AntigravityStreamResultEnvelope: Decodable {
+    let event: String?
+    let result: AntigravityEnvelope
 }
 
 /// 映射 Antigravity CLI 失败输出封包中用于错误回退提取的 error 字段。

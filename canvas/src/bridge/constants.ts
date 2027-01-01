@@ -61,6 +61,14 @@ export const BRIDGE_CONSTANTS = {
   LOGGER_SCOPE_NATIVE: "bridge.native", // 原生桥接通道日志作用域标识
   LOGGER_SCOPE_MOCK: "bridge.mock", // 浏览器调试桩桥接日志作用域标识
   LOGGER_SCOPE_VALIDATOR: "bridge.validator", // 入站协议边界校验日志作用域标识
+  LOGGER_SCOPE_WINDOW: "window", // 浏览器全局未捕获异常与未处理 Promise 拒绝日志作用域
+  CANVAS_LOG_MAX_SCOPE_LENGTH: 64, // canvas.reportLog 作用域标识最大字符长度上限
+  CANVAS_LOG_MAX_MESSAGE_LENGTH: 1024, // canvas.reportLog 日志主文案最大字符长度上限
+  CANVAS_LOG_MAX_DETAIL_LENGTH: 2048, // canvas.reportLog 序列化附加明细最大字符长度上限
+  WINDOW_ERROR_EVENT: "error", // 浏览器窗口同步运行时异常事件名
+  WINDOW_UNHANDLED_REJECTION_EVENT: "unhandledrejection", // 浏览器窗口未处理 Promise 拒绝事件名
+  FALLBACK_LOG_SCOPE: "canvas", // 空作用域兜底日志作用域标识
+  FALLBACK_LOG_MESSAGE: "Unknown canvas error", // 空异常文案时的默认诊断兜底消息
   HEX_COLOR_PATTERN: /^#[0-9A-Fa-f]{6}$/, // 6 位十六进制 sRGB 颜色校验正则
   HTTP_URL_PATTERN: /^https?:\/\/.+/, // 允许在浏览器打开的 HTTP 或 HTTPS 地址校验正则
   SHA256_HEX_PATTERN: /^[a-f0-9]{64}$/, // 沙箱与插件源码 SHA-256 64 位小写十六进制哈希校验正则
@@ -178,6 +186,7 @@ export const BRIDGE_METHODS = {
   CANVAS_READY: "canvas.ready", // 画布初始化完成并拉取全量状态快照
   CANVAS_UPDATE_HIT_REGIONS: "canvas.updateHitRegions", // 同步画布交互热区与拖拽状态
   CANVAS_DISMISS_HUD: "canvas.dismissHUD", // 请求退出 HUD 态回归桌面层
+  CANVAS_REPORT_LOG: "canvas.reportLog", // 将画布警告、未捕获异常与沙箱崩溃诊断日志上报至原生日志文件
   WIDGET_SUBMIT_PROMPT: "widget.submitPrompt", // 提交用户自然语言新建或微调组件请求
   WIDGET_UPDATE_PLACEMENT: "widget.updatePlacement", // 提交组件网格坐标与锁定状态变更
   WIDGET_SET_LOCKED: "widget.setLocked", // 切换指定小组件的锁定状态
@@ -266,6 +275,9 @@ export const CANVAS_COMMAND_NAMES = [
 
 /** canvas.command 事件载荷允许的唯一字段键名白名单。 */
 export const CANVAS_COMMAND_PAYLOAD_KEYS = ["command"] as const; // 与 CanvasCommandPayload 契约 additionalProperties: false 对齐的键列表
+
+/** canvas.reportLog RPC 返回结果允许的唯一字段键名白名单。 */
+export const CANVAS_REPORT_LOG_RESULT_KEYS = ["recorded"] as const; // 与 CanvasReportLogResult 契约 additionalProperties: false 对齐的键列表
 
 /** 标准原生推送事件封包允许的顶层字段键名白名单。 */
 export const BRIDGE_EVENT_ENVELOPE_KEYS = ["kind", "topic", "payload", "ts"] as const; // 与 events.schema.json 顶层 additionalProperties: false 对齐的键列表

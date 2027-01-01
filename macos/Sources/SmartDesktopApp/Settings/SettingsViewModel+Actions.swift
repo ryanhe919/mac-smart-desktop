@@ -354,6 +354,11 @@ public extension SettingsViewModel {
         diagnosticsNotice = nil
     }
 
+    /// 在 Finder 中打开本地持久化运行日志目录。
+    func openLogsDirectory() {
+        onOpenLogsDirectory?()
+    }
+
     /// 导出脱敏诊断排查摘要并复制到剪贴板，同时触发持续 1500ms 的已复制反馈。
     func copyRedactedDiagnosticsSummary() {
         let summary = onExportDiagnosticsSummary?() ?? ""

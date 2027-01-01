@@ -410,7 +410,7 @@ public enum LLMConstants {
     "#/$defs/SafeAction"}}}}}},{"type":"object","additionalProperties":false,"required":["type","content"],\
     "properties":{"type":{"type":"string","enum":["markdown"]},"content":{"type":"string"}}}]}}}
     """ // 供 agy 与 codex 强约束结构化输出的紧凑 JSON Schema 字符串
-    public static let contextBriefTimeoutSeconds: TimeInterval = 20.0 // 自动上下文简报生成的宽松超时秒数
+    public static let contextBriefTimeoutSeconds: TimeInterval = 40.0 // 自动上下文简报生成的宽松超时秒数
     public static let maxContextChromeTabsInPrompt: Int = 6 // 注入上下文简报提示词的近期浏览器标签上限
     public static let contextBriefJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["summary","workstreams"],"properties":{\

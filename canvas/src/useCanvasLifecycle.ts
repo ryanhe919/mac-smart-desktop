@@ -1,4 +1,5 @@
-// 封装桌面画布的六级 Escape 快捷键退出、Mock 视觉预设同步与自动消失轻提示生命周期 Hook。
+// 封装桌面画布的错误上报挂载、Escape 快捷键退出、Mock 视觉预设同步与自动消失轻提示生命周期 Hook。
+import { type CanvasLogReporter, installCanvasErrorReporting } from "@bridge/errorReporting";
 import type { MockBridgeControls, StateSnapshot } from "@bridge/types";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import type { DesktopStateHandle } from "@store/useDesktopState";
@@ -56,6 +57,11 @@ function dispatchCanvasEscape(current: CanvasEscapeConfig): void {
   } else if (current.isHudMode) {
     void current.dismissHUD();
   }
+}
+
+/** 在画布挂载生命周期内安装全局错误与日志桥接上报并在卸载时自动清理。 */
+export function useCanvasErrorReporting(bridge: CanvasLogReporter): void {
+  useEffect(() => installCanvasErrorReporting(bridge), [bridge]);
 }
 
 /** 统一监听 Escape 键并按右键菜单、样式工坊、历史抽屉、对话流、微调、编辑模式、HUD 顺序依次退出。 */

@@ -56,6 +56,9 @@ export type * from "./widgetTypes";
 /** Bridge 通道运行模式标识。 */
 export type BridgeMode = "native" | "mock";
 
+/** 画布结构化日志级别联合类型。 */
+export type CanvasLogLevel = "debug" | "info" | "warn" | "error";
+
 /** Bridge 结构化错误载荷。 */
 export interface BridgeError {
   code: BridgeErrorCode;
@@ -156,6 +159,19 @@ export interface CanvasUpdateHitRegionsParams {
   isDragging: boolean;
 }
 
+/** 向原生日志文件上报画布警告与未捕获异常的 RPC 请求参数。 */
+export interface CanvasReportLogParams {
+  level: CanvasLogLevel;
+  scope: string;
+  message: string;
+  detail?: string | null;
+}
+
+/** 原生日志文件记录画布诊断日志后的 RPC 返回结果。 */
+export interface CanvasReportLogResult {
+  recorded: boolean;
+}
+
 /** 提交用户自然语言需求的 RPC 请求参数。 */
 export interface WidgetSubmitPromptParams {
   prompt: string;
@@ -200,6 +216,10 @@ export interface BridgeMethodMap {
     result: EmptyObject;
   };
   "canvas.dismissHUD": { params: EmptyObject; result: EmptyObject };
+  "canvas.reportLog": {
+    params: CanvasReportLogParams;
+    result: CanvasReportLogResult;
+  };
   "widget.submitPrompt": {
     params: WidgetSubmitPromptParams;
     result: { widgetId: string; snapshot: StateSnapshot };
@@ -341,6 +361,7 @@ export interface BridgeClient {
     topic: T,
     listener: (payload: BridgeEventMap[T], ts: TimestampMs) => void,
   ): () => void;
+  reportLog?(params: CanvasReportLogParams): Promise<CanvasReportLogResult>;
   listPlugins?(): Promise<PluginListResult>;
   approvePlugin?(pluginId: string): Promise<PluginApproveResult>;
   setPluginEnabled?(pluginId: string, enabled: boolean): Promise<PluginSetEnabledResult>;

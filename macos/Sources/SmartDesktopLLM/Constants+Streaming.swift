@@ -54,6 +54,15 @@ public extension LLMConstants {
     static let thinkTagOpenChar: Character = "<" // 内联思考标签起始尖括号字符
 
     static let streamKeyType: String = "type" // 流式 JSON 事件或内容块的类型键名
+    static let streamKeyEvent: String = "event" // Antigravity stream-json 顶层事件名键名
+    static let agyPayloadKeyStepUpdate: String = "step_update" // Antigravity step_update 事件内嵌载荷对象键名
+    static let agyPayloadKeyResult: String = "result" // Antigravity result 事件内嵌终态封包键名
+    static let agyIgnoredActivityStepTypes: Set<String> = [
+        "user_input",
+        "finish",
+        "init",
+        "agent_response",
+    ] // Antigravity step_update 中不作为工具活动推送的非工具步骤类型集合
     static let streamKeyMessage: String = "message" // Ollama 与 OpenAI 非流式响应消息体键名
     static let streamKeyThinking: String = "thinking" // Ollama、Anthropic 与自定义方言思考字段键名
     static let streamKeyThought: String = "thought" // Gemini 与 CLI 思考标志或思考文本键名

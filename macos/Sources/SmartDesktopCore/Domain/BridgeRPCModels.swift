@@ -6,6 +6,7 @@ public enum BridgeMethod: String, Codable, Sendable, CaseIterable, Equatable {
     case canvasReady = "canvas.ready"
     case canvasUpdateHitRegions = "canvas.updateHitRegions"
     case canvasDismissHUD = "canvas.dismissHUD"
+    case canvasReportLog = "canvas.reportLog"
     case widgetSubmitPrompt = "widget.submitPrompt"
     case widgetUpdatePlacement = "widget.updatePlacement"
     case widgetSetLocked = "widget.setLocked"
@@ -188,5 +189,36 @@ public struct CanvasCommandPayload: Codable, Sendable, Equatable {
     /// 使用目标画布指令枚举值初始化事件负载。
     public init(command: CanvasCommandName) {
         self.command = command
+    }
+}
+
+/// 封装 canvas.reportLog 方法的前端画布运行日志上报参数模型。
+public struct CanvasReportLogParams: Codable, Sendable, Equatable {
+    public let level: AppLogLevel
+    public let scope: String
+    public let message: String
+    public let detail: String?
+
+    /// 使用严重级别、前端作用域、主消息与可选详情初始化画布日志上报参数。
+    public init(
+        level: AppLogLevel,
+        scope: String,
+        message: String,
+        detail: String? = nil
+    ) {
+        self.level = level
+        self.scope = scope
+        self.message = message
+        self.detail = detail
+    }
+}
+
+/// 封装 canvas.reportLog 方法的日志落盘确认结果模型。
+public struct CanvasReportLogResult: Codable, Sendable, Equatable {
+    public let recorded: Bool
+
+    /// 使用记录成功标志初始化画布日志上报结果。
+    public init(recorded: Bool = true) {
+        self.recorded = recorded
     }
 }

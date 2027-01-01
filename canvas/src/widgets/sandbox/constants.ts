@@ -9,6 +9,7 @@ export const SANDBOX_CONSTANTS = {
   CHANNEL_TOKEN_PREFIX: "sd-sb-", // 单个沙箱实例 postMessage 信道令牌前缀
   POST_MESSAGE_TARGET_ORIGIN: "*", // 无同源权限沙箱 iframe 的 postMessage 目标源通配符
   LOG_SCOPE: "widgets.sandbox", // 沙箱宿主边界校验与安全审计日志作用域标识
+  RUNTIME_ERROR_LOG_SCOPE: "sandbox", // 沙箱微组件运行期脚本崩溃上报至原生日志的作用域标识
   FRAME_CLASS: "sd-sandbox-frame", // 正常交互态沙箱 iframe 透明铺满样式类名
   FRAME_EDITING_CLASS: "sd-sandbox-frame sd-sandbox-frame--editing", // 编辑态或拖拽缩放期间禁用指针事件的沙箱 iframe 样式类名
   ERROR_CODE_CAPABILITY_DENIED: "CAPABILITY_DENIED", // 未声明订阅、存储或动作能力时的领域错误码

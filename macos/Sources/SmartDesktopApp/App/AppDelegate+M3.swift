@@ -7,14 +7,9 @@ import SmartDesktopLLM
 
 /// 为 AppDelegate 扩展 M3 全自动上下文大脑调度、诊断对接与首次启动引导能力。
 extension AppDelegate {
-    /// 绑定设置页诊断面板数据源、重新打开向导入口及首次启动向导完成与检测回调。
+    /// 绑定设置页诊断面板数据源、日志目录入口、重新打开向导及首次启动向导回调。
     func bindM3Callbacks() {
-        settingsWindowController?.onFetchDiagnostics = { [weak self] in
-            self?.diagnosticsRecorder?.snapshot() ?? .empty
-        }
-        settingsWindowController?.onExportDiagnosticsSummary = { [weak self] in
-            self?.diagnosticsRecorder?.exportRedactedSummary() ?? ""
-        }
+        bindDiagnosticsCallbacks()
         settingsWindowController?.onReopenOnboarding = { [weak self] in
             self?.presentOnboardingWindow()
         }
@@ -48,6 +43,32 @@ extension AppDelegate {
                 return []
             }
             return await gateway.healthCheckAll()
+        }
+    }
+
+    /// 绑定开发者诊断快照、带运行日志的脱敏摘要导出及打开本地日志目录回调。
+    private func bindDiagnosticsCallbacks() {
+        settingsWindowController?.onFetchDiagnostics = { [weak self] in
+            let base = self?.diagnosticsRecorder?.snapshot() ?? .empty
+            return DiagnosticsSnapshot(
+                collectors: base.collectors,
+                bridgeMessages: base.bridgeMessages,
+                llmRoutes: base.llmRoutes,
+                layoutDecisions: base.layoutDecisions,
+                visualReviews: base.visualReviews,
+                runtimeLogs: AppLogStore.shared.recentEntries()
+            )
+        }
+        settingsWindowController?.onExportDiagnosticsSummary = { [weak self] in
+            self?.diagnosticsRecorder?.exportRedactedSummary(
+                runtimeLogs: AppLogStore.shared.recentEntries(),
+                logFilePath: CoreConstants.appLogHomeTildePath
+            ) ?? ""
+        }
+        settingsWindowController?.onOpenLogsDirectory = {
+            let logsURL = AppLogStore.shared.logsDirectoryURL
+            try? FileManager.default.createDirectory(at: logsURL, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(logsURL)
         }
     }
 

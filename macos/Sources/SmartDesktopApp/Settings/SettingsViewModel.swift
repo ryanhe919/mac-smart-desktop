@@ -87,23 +87,25 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// 标识开发者诊断分页三段式日志筛选器支持的分类。
+/// 标识开发者诊断分页四段式日志筛选器支持的分类。
 public enum DiagnosticsCategory: String, CaseIterable, Identifiable, Sendable {
     case overviewAndReview = "overview_and_review"
     case bridgeAndLLM = "bridge_and_llm"
     case layout
+    case runtimeLogs = "runtime_logs"
 
     /// 返回用于分段选择器绑定的稳定唯一标识。
     public var id: String {
         rawValue
     }
 
-    /// 返回三段式筛选器展示的中文标签文本。
+    /// 返回四段式筛选器展示的中文标签文本。
     public var displayName: String {
         switch self {
         case .overviewAndReview: SettingsText.diag.cOver
         case .bridgeAndLLM: SettingsText.diag.cComm
         case .layout: SettingsText.diag.cLay
+        case .runtimeLogs: SettingsText.diagRuntimeLogsTitle
         }
     }
 }
@@ -128,6 +130,7 @@ public final class SettingsViewModel {
     public var diagnostics: DiagnosticsSnapshot = .empty
     public var diagnosticsNotice: String?
     public var diagnosticsCategory: DiagnosticsCategory = .overviewAndReview
+    public var diagnosticsErrorsOnly: Bool = false
     public var isDiagnosticsCopied: Bool = false
     public var permissions: SystemPermissionSnapshot = .empty
     public var isRefreshingPermissions: Bool = false
@@ -162,6 +165,7 @@ public final class SettingsViewModel {
     public var onFetchLocalModels: ((AIProviderPreferences) async throws -> [String])?
     public var onFetchDiagnostics: (() -> DiagnosticsSnapshot)?
     public var onExportDiagnosticsSummary: (() -> String)?
+    public var onOpenLogsDirectory: (() -> Void)?
     public var onCopyToClipboard: ((String) -> Void)?
     public var onReopenOnboarding: (() -> Void)?
     public var onRefreshSignals: (() -> Void)?

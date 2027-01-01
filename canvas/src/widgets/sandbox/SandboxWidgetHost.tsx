@@ -64,6 +64,7 @@ function useSandboxMessageBridge(
 ): void {
   useEffect(() => {
     boundaryCtxRef.current.subscribedTopics.clear();
+    boundaryCtxRef.current.loggedRuntimeErrors?.clear();
     for (const key of Object.keys(boundaryCtxRef.current.lastPushedSignals)) {
       delete boundaryCtxRef.current.lastPushedSignals[key];
     }
@@ -219,6 +220,7 @@ function useSandboxBoundaryRef(
   resolvedPluginSignals: PluginSignalsMap,
   subscribedTopicsRef: RefObject<Set<string>>,
   lastPushedSignalsRef: RefObject<Record<string, unknown>>,
+  loggedRuntimeErrorsRef: RefObject<Set<string>>,
   onReportHealth: (health: SandboxHealthReport) => void,
 ): RefObject<SandboxBoundaryContext> {
   const isPointerRelayBlocked =
@@ -232,6 +234,7 @@ function useSandboxBoundaryRef(
     pluginSignals: resolvedPluginSignals,
     subscribedTopics: subscribedTopicsRef.current,
     lastPushedSignals: lastPushedSignalsRef.current,
+    loggedRuntimeErrors: loggedRuntimeErrorsRef.current,
     isPointerRelayBlocked,
     onInvokeAction: props.onInvokeAction,
     onUpdateState: props.onUpdateState,
@@ -245,6 +248,7 @@ function useSandboxBoundaryRef(
     pluginSignals: resolvedPluginSignals,
     subscribedTopics: subscribedTopicsRef.current,
     lastPushedSignals: lastPushedSignalsRef.current,
+    loggedRuntimeErrors: loggedRuntimeErrorsRef.current,
     isPointerRelayBlocked,
     onInvokeAction: props.onInvokeAction,
     onUpdateState: props.onUpdateState,
@@ -284,6 +288,7 @@ function useSandboxHostController(props: SandboxWidgetHostProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const subscribedTopicsRef = useRef<Set<string>>(new Set());
   const lastPushedSignalsRef = useRef<Record<string, unknown>>({});
+  const loggedRuntimeErrorsRef = useRef<Set<string>>(new Set());
   const latestThemeRef = useRef<ThemeState>(theme);
   latestThemeRef.current = theme;
   const latestAppearanceRef = useRef<SandboxAppearanceSyncPayload | undefined>(appearanceSync);
@@ -302,6 +307,7 @@ function useSandboxHostController(props: SandboxWidgetHostProps) {
     resolvedPluginSignals,
     subscribedTopicsRef,
     lastPushedSignalsRef,
+    loggedRuntimeErrorsRef,
     reportHealth,
   );
   const srcDoc = useMemo(

@@ -114,6 +114,13 @@ public extension SettingsText {
     static let diagCategorySymbols = (
         overview: "checkmark.seal",
         comm: "arrow.left.arrow.right",
-        layout: "square.grid.2x2"
-    ) // 开发者诊断三段筛选器图标符号表
+        layout: "square.grid.2x2",
+        runtimeLogs: "doc.text.magnifyingglass"
+    ) // 开发者诊断四段筛选器图标符号表
+    static let diagRuntimeLogsTitle: String = "运行日志" // 开发者诊断运行日志分段标签标题
+    static let diagOpenLogsDirButton: String = "打开日志目录" // 开发者诊断打开本地持久化日志目录按钮文案
+    static let diagErrorsOnlyLabel: String = "仅警告与错误" // 开发者诊断运行日志仅筛选告警与错误开关文案
+    static let diagRuntimeLogsCountFormat: String = "共 %d 条 · 滚动保留 2MB × 3" // 运行日志顶部状态栏条数与容量说明模板
+    static let diagRuntimeLogsEmpty: String = "当前筛选条件下暂无运行日志" // 运行日志筛选结果为空时的占位文案
+    static let bundleShortVersionKey: String = "CFBundleShortVersionString" // Info.plist 中读取应用短版本号的字典键名
 }

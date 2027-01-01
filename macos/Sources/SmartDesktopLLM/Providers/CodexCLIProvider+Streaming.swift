@@ -99,7 +99,7 @@ extension CodexCLIProvider {
             guard !isLastProfile, isUnsupportedStreamingFlag(output) else {
                 throw makeProcessFailureError(for: output)
             }
-            logger.warning("Codex CLI rejected streaming/isolation flags; retrying with fallback profile")
+            AppLogger.warning(category: .llm, "Codex CLI rejected streaming/isolation flags; retrying with fallback profile")
         }
         throw makeProcessFailureError(for: lastOutput)
     }
@@ -124,10 +124,15 @@ extension CodexCLIProvider {
                 onStdoutLine: onStdoutLine
             )
         } catch {
-            logger.error("Failed launching codex CLI: \(error.localizedDescription, privacy: .public)")
+            AppLogger.error(category: .llm, "Failed launching codex CLI", detail: error.localizedDescription)
             throw SmartDesktopError.llmUnavailable("Failed launching Codex CLI")
         }
         guard !output.timedOut else {
+            AppLogger.warning(
+                category: .llm,
+                "Codex CLI timed out",
+                detail: "timeout=\(Int(timeoutSeconds.rounded()))s"
+            )
             throw SmartDesktopError.llmUnavailable("Codex CLI timed out")
         }
         return output

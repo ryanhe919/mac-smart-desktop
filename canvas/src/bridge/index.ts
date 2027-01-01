@@ -34,6 +34,7 @@ export {
   CANVAS_COMMANDS,
   CANVAS_COMMAND_NAMES,
 } from "./constants";
+export { type CanvasLogReporter, installCanvasErrorReporting } from "./errorReporting";
 export { canvasLogger, createCanvasLogger } from "./logger";
 export { createMockBridge } from "./mockBridge";
 export { BridgeRpcError, createNativeBridge, hasNativeWebKitBridge } from "./nativeBridge";
@@ -72,5 +73,6 @@ export {
   isWidgetBackdropMeshConfig,
   isWidgetDecorationsConfig,
   parseBridgeEvent,
+  validateCanvasReportLogResult,
   validateMethodResult,
 } from "./validators";

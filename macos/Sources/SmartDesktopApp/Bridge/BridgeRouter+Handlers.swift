@@ -15,6 +15,8 @@ extension BridgeRouter {
             try handleUpdateHitRegions(request)
         case BridgeMethod.canvasDismissHUD.rawValue:
             try handleDismissHUD(request)
+        case BridgeMethod.canvasReportLog.rawValue:
+            try handleCanvasReportLog(request)
         case BridgeMethod.signalRefresh.rawValue:
             try handleSignalRefresh(request)
         default:
@@ -126,6 +128,29 @@ extension BridgeRouter {
         try validateEmptyParams(request.params)
         onDismissHUD?()
         return try .success(id: request.id, payload: EmptyObject())
+    }
+
+    /// 校验并记录画布上报的脱敏运行日志至统一持久化运行日志存储。
+    private func handleCanvasReportLog(_ request: BridgeRequest) throws -> BridgeResponse {
+        let params: CanvasReportLogParams = try decodeRequiredParams(request.params)
+        let scope = params.scope.trimmingCharacters(in: .whitespacesAndNewlines)
+        let message = params.message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !scope.isEmpty, scope.count <= CoreConstants.appLogMaxCanvasScopeLength else {
+            throw SmartDesktopError.invalidParams("scope length must be between 1 and 64 characters")
+        }
+        guard !message.isEmpty, message.count <= CoreConstants.appLogMaxCanvasMessageLength else {
+            throw SmartDesktopError.invalidParams("message length must be between 1 and 1024 characters")
+        }
+        if let detail = params.detail, detail.count > CoreConstants.appLogMaxCanvasDetailLength {
+            throw SmartDesktopError.invalidParams("detail length exceeds 2048 characters")
+        }
+        AppLogger.record(
+            params.level,
+            category: .canvas,
+            message: "[\(scope)] \(message)",
+            detail: params.detail
+        )
+        return try .success(id: request.id, payload: CanvasReportLogResult(recorded: true))
     }
 
     /// 处理 signal.refresh 请求，触发采集器刷新并推送最新系统时间信号事件。
@@ -244,9 +269,25 @@ extension BridgeRouter {
     private func handleActionInvoke(_ request: BridgeRequest) throws -> BridgeResponse {
         let params: ActionInvokeParams = try decodeRequiredParams(request.params)
         try validateWidgetId(params.widgetId)
-        let capabilities = try store.capabilities(for: params.widgetId)
-        let validated = try actionGuard.validate(action: params.action, capabilities: capabilities)
-        try actionExecutor.execute(validated)
+        do {
+            let capabilities = try store.capabilities(for: params.widgetId)
+            let validated = try actionGuard.validate(action: params.action, capabilities: capabilities)
+            try actionExecutor.execute(validated)
+        } catch let domainError as SmartDesktopError {
+            AppLogger.error(
+                category: .actions,
+                "Action '\(params.action.actionType.rawValue)' failed for widget '\(params.widgetId)'",
+                detail: domainError.userMessage
+            )
+            throw domainError
+        } catch {
+            AppLogger.error(
+                category: .actions,
+                "Action '\(params.action.actionType.rawValue)' threw unexpected error",
+                detail: error.localizedDescription
+            )
+            throw error
+        }
         onActionExecuted?(params.widgetId, params.action)
         let response = try BridgeResponse.success(id: request.id, payload: ActionInvokeResult())
         performHapticFeedback(.generic)

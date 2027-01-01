@@ -1,4 +1,5 @@
 // 渲染纯净双态 Apple Liquid Glass 桌面画布并协调编辑模式、右键菜单、历史抽屉与点击穿透热区同步。
+import { getBridgeClient } from "@bridge/index";
 import type { BridgeClient, GridRect, StateSnapshot, WidgetAppearance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
 import { HistoryDrawer } from "@features/drawer/HistoryDrawer";
@@ -28,6 +29,7 @@ import {
   type FloatingToastPayload,
   buildCanvasSyncKey,
   useAutoDismissToast,
+  useCanvasErrorReporting,
   useMockVisualPresetSync,
 } from "./useCanvasLifecycle";
 import { useCanvasOverlayController } from "./useCanvasOverlayController";
@@ -262,7 +264,9 @@ function resolveCanvasFallbackText(state: DesktopStateHandle): string {
 export function App({ bridgeClient }: AppProps) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const gridContainerRef = useRef<HTMLElement | null>(null);
-  const state = useDesktopState(bridgeClient);
+  const resolvedBridge = useMemo(() => bridgeClient ?? getBridgeClient(), [bridgeClient]);
+  useCanvasErrorReporting(resolvedBridge);
+  const state = useDesktopState(resolvedBridge);
   const overlay = useCanvasOverlayController(state);
   const { toastPayload, showToast, dismissToast } = useAutoDismissToast();
   const visualPreset = useMemo(() => resolveMockVisualPreset(state.bridgeMode), [state.bridgeMode]);

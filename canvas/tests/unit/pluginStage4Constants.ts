@@ -3,7 +3,7 @@
 /** Stage 4 跨端入站校验单元测试统一夹具与断言常量集合。 */
 export const PLUGIN_STAGE4_VALIDATOR_CONSTANTS = {
   EXPECTED_ERROR_CODE_COUNT: 19, // Stage 4 升级后跨端共享机器可读错误码总数
-  EXPECTED_RPC_METHOD_COUNT: 26, // Stage 4 升级后 Web 到 Native RPC 方法总数
+  EXPECTED_RPC_METHOD_COUNT: 27, // 含 canvas.reportLog 在内的 Web 到 Native RPC 方法总数
   ALL_BRIDGE_ERROR_CODES: [
     "INVALID_PARAMS",
     "UNKNOWN_METHOD",

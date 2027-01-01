@@ -357,17 +357,26 @@ struct SettingsRootView: View {
         }
     }
 
-    /// 渲染开发者诊断顶栏右侧常驻的一键复制脱敏摘要玻璃气泡按钮。
+    /// 渲染开发者诊断顶栏右侧常驻的打开日志目录与一键复制脱敏摘要玻璃气泡按钮组。
     private var diagnosticsCopyToolbarButton: some View {
         let copied = viewModel.isDiagnosticsCopied
-        return SettingsGlassBubbleButton(
-            title: copied ? SettingsText.toolbar.copied : AppConstants.diagnosticsCopySummaryButton,
-            systemImage: copied ? "checkmark.circle.fill" : "doc.on.doc",
-            tooltip: AppConstants.diagnosticsCopySummaryButton,
-            tint: copied ? SettingsTheme.safeEmerald : nil,
-            isProminent: copied
-        ) {
-            viewModel.copyRedactedDiagnosticsSummary()
+        return HStack(spacing: 8) {
+            SettingsGlassBubbleButton(
+                title: nil,
+                systemImage: "folder",
+                tooltip: SettingsText.diagOpenLogsDirButton
+            ) {
+                viewModel.openLogsDirectory()
+            }
+            SettingsGlassBubbleButton(
+                title: copied ? SettingsText.toolbar.copied : AppConstants.diagnosticsCopySummaryButton,
+                systemImage: copied ? "checkmark.circle.fill" : "doc.on.doc",
+                tooltip: AppConstants.diagnosticsCopySummaryButton,
+                tint: copied ? SettingsTheme.safeEmerald : nil,
+                isProminent: copied
+            ) {
+                viewModel.copyRedactedDiagnosticsSummary()
+            }
         }
     }
 

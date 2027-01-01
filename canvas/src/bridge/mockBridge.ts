@@ -205,6 +205,7 @@ function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
       }
       return {};
     },
+    [BRIDGE_METHODS.CANVAS_REPORT_LOG]: () => ({ recorded: true }),
     [BRIDGE_METHODS.WIDGET_SET_LOCKED]: (params) =>
       mutateMockWidget(snapshot, params.widgetId, params.locked),
     [BRIDGE_METHODS.WIDGET_UPDATE_PLACEMENT]: (params) =>
@@ -368,6 +369,7 @@ export function createMockBridge(initialSnapshot?: StateSnapshot): BridgeClient 
     mockControls,
     request,
     subscribe,
+    reportLog: (params) => request(BRIDGE_METHODS.CANVAS_REPORT_LOG, params),
     listPlugins: () => request(BRIDGE_METHODS.PLUGIN_LIST, {}),
     approvePlugin: (pluginId) => request(BRIDGE_METHODS.PLUGIN_APPROVE, { pluginId }),
     setPluginEnabled: (pluginId, enabled) =>

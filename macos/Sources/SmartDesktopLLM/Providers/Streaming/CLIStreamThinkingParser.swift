@@ -74,20 +74,24 @@ public final class AntigravityStreamParser: @unchecked Sendable {
 
     /// 在锁内按事件类型分发处理单条 Antigravity JSONL 对象并返回待派发事件。
     private func handleJSONObject(_ dict: [String: Any]) -> [LLMStreamEvent] {
-        let eventType = (dict[LLMConstants.streamKeyType] as? String)?.lowercased()
+        let rawEvent = (dict[LLMConstants.streamKeyEvent] as? String)
+            ?? (dict[LLMConstants.streamKeyType] as? String)
+        let eventType = rawEvent?.lowercased()
         if eventType == LLMConstants.agyEventStepUpdate {
-            return handleStepUpdate(dict)
+            let payload = (dict[LLMConstants.agyPayloadKeyStepUpdate] as? [String: Any]) ?? dict
+            return handleStepUpdate(payload)
         }
         if eventType == LLMConstants.agyEventAgentResponse {
             return handleAgentResponse(dict)
         }
         if eventType == LLMConstants.agyEventResult || (eventType == nil && dict[LLMConstants.streamKeyStatus] != nil) {
-            return handleResultEnvelope(dict)
+            let payload = (dict[LLMConstants.agyPayloadKeyResult] as? [String: Any]) ?? dict
+            return handleResultEnvelope(payload)
         }
         return []
     }
 
-    /// 解析 step_update 事件中的思考片段或工具活动信息并生成对应流式事件。
+    /// 解析 step_update 事件中的思考片段、正文增量或工具活动信息并生成对应流式事件。
     private func handleStepUpdate(_ dict: [String: Any]) -> [LLMStreamEvent] {
         var events: [LLMStreamEvent] = []
         let stepType = (dict[LLMConstants.streamKeyStepType] as? String)?.lowercased() ?? ""
@@ -95,7 +99,12 @@ public final class AntigravityStreamParser: @unchecked Sendable {
             appendBoundedThinking(thinking)
             events.append(.thinkingDelta(thinking))
         }
-        if let activity = extractAgyToolActivity(from: dict, stepType: stepType) {
+        if stepType == LLMConstants.agyEventAgentResponse {
+            events.append(contentsOf: handleAgentResponse(dict))
+        }
+        if !LLMConstants.agyIgnoredActivityStepTypes.contains(stepType),
+           !LLMConstants.agyThinkingStepTypes.contains(stepType),
+           let activity = extractAgyToolActivity(from: dict, stepType: stepType) {
             events.append(.toolActivity(activity))
         }
         return events
@@ -188,7 +197,9 @@ public final class AntigravityStreamParser: @unchecked Sendable {
         ) {
             return "\(LLMConstants.agentToolActivityPrefix)\(toolName)"
         }
-        guard !stepType.isEmpty, !LLMConstants.agyThinkingStepTypes.contains(stepType) else {
+        guard !stepType.isEmpty,
+              !LLMConstants.agyThinkingStepTypes.contains(stepType),
+              !LLMConstants.agyIgnoredActivityStepTypes.contains(stepType) else {
             return nil
         }
         return "\(LLMConstants.agentToolActivityPrefix)\(stepType)"

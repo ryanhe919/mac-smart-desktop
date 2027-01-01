@@ -1,9 +1,8 @@
 // 提供不依赖裸 console 输出的画布生产安全结构化日志器。
 import { BRIDGE_CONSTANTS } from "./constants";
-import type { TimestampMs } from "./types";
+import type { CanvasLogLevel, TimestampMs } from "./types";
 
-/** 结构化日志级别联合类型。 */
-export type CanvasLogLevel = "debug" | "info" | "warn" | "error";
+export type { CanvasLogLevel } from "./types";
 
 /** 日志附加元信息允许的脱敏基础字段值类型。 */
 export type CanvasLogDetail = Record<string, string | number | boolean>;

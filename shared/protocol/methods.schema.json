@@ -7,6 +7,7 @@
     { "$ref": "#/$defs/CanvasReadyRequest" },
     { "$ref": "#/$defs/CanvasUpdateHitRegionsRequest" },
     { "$ref": "#/$defs/CanvasDismissHUDRequest" },
+    { "$ref": "#/$defs/CanvasReportLogRequest" },
     { "$ref": "#/$defs/WidgetSubmitPromptRequest" },
     { "$ref": "#/$defs/WidgetUpdatePlacementRequest" },
     { "$ref": "#/$defs/WidgetSetLockedRequest" },
@@ -38,6 +39,7 @@
         "canvas.ready",
         "canvas.updateHitRegions",
         "canvas.dismissHUD",
+        "canvas.reportLog",
         "widget.submitPrompt",
         "widget.updatePlacement",
         "widget.setLocked",
@@ -62,7 +64,7 @@
         "plugin.getLogs",
         "plugin.rollback"
       ],
-      "description": "Closed allowlist of all 26 Web -> Native RPC method names."
+      "description": "Closed allowlist of all 27 Web -> Native RPC method names."
     },
     "EmptyObject": {
       "type": "object",
@@ -156,6 +158,40 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128 },
         "method": { "const": "canvas.dismissHUD" },
         "params": { "$ref": "#/$defs/CanvasDismissHUDParams" }
+      }
+    },
+    "CanvasReportLogLevel": {
+      "type": "string",
+      "enum": ["debug", "info", "warn", "error"]
+    },
+    "CanvasReportLogParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "scope", "message"],
+      "properties": {
+        "level": { "$ref": "#/$defs/CanvasReportLogLevel" },
+        "scope": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "detail": { "type": ["string", "null"], "maxLength": 2048 }
+      }
+    },
+    "CanvasReportLogResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recorded"],
+      "properties": {
+        "recorded": { "type": "boolean" }
+      }
+    },
+    "CanvasReportLogRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method", "params"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "canvas.reportLog" },
+        "params": { "$ref": "#/$defs/CanvasReportLogParams" }
       }
     },
     "WidgetSubmitPromptParams": {

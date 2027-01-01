@@ -136,7 +136,7 @@ extension AntigravityCLIProvider {
         guard isStreamFormatUnsupported(streamOutput) else {
             throw makeProcessFailureError(for: streamOutput)
         }
-        logger.warning("Antigravity CLI rejected stream-json; retrying with --output-format json")
+        AppLogger.warning(category: .llm, "Antigravity CLI rejected stream-json; retrying with --output-format json")
         let parsed = try await runSingleJSONCompletion(
             binaryPath: binaryPath,
             request: request,
@@ -171,10 +171,15 @@ extension AntigravityCLIProvider {
                 onStdoutLine: onStdoutLine
             )
         } catch {
-            logger.error("Failed launching agy CLI: \(error.localizedDescription, privacy: .public)")
+            AppLogger.error(category: .llm, "Failed launching agy CLI", detail: error.localizedDescription)
             throw SmartDesktopError.llmUnavailable("Failed launching Antigravity CLI")
         }
         guard !output.timedOut else {
+            AppLogger.warning(
+                category: .llm,
+                "Antigravity CLI timed out",
+                detail: "timeout=\(Int(timeoutSeconds.rounded()))s"
+            )
             throw SmartDesktopError.llmUnavailable("Antigravity CLI timed out")
         }
         return output

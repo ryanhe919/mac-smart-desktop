@@ -182,13 +182,14 @@ public struct VisualReviewLogEntry: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-/// 聚合五类只读诊断快照供原生诊断面板与脱敏排查摘要导出复用。
+/// 聚合六类只读诊断快照供原生诊断面板与脱敏排查摘要导出复用。
 public struct DiagnosticsSnapshot: Codable, Sendable, Equatable {
     public let collectors: [CollectorHealthSnapshot]
     public let bridgeMessages: [BridgeMessageLogEntry]
     public let llmRoutes: [LLMRoutingLogEntry]
     public let layoutDecisions: [LayoutDecisionLogEntry]
     public let visualReviews: [VisualReviewLogEntry]
+    public let runtimeLogs: [AppLogEntry]
 
     /// 返回全部记录均为空的初始诊断快照。
     public static let empty = DiagnosticsSnapshot(
@@ -196,21 +197,24 @@ public struct DiagnosticsSnapshot: Codable, Sendable, Equatable {
         bridgeMessages: [],
         llmRoutes: [],
         layoutDecisions: [],
-        visualReviews: []
+        visualReviews: [],
+        runtimeLogs: []
     )
 
-    /// 使用采集器健康、通信日志、模型路由、排版决策与可视化审校列表初始化诊断快照。
+    /// 使用采集器健康、通信日志、模型路由、排版决策、可视化审校与运行日志列表初始化诊断快照。
     public init(
         collectors: [CollectorHealthSnapshot],
         bridgeMessages: [BridgeMessageLogEntry],
         llmRoutes: [LLMRoutingLogEntry],
         layoutDecisions: [LayoutDecisionLogEntry],
-        visualReviews: [VisualReviewLogEntry] = []
+        visualReviews: [VisualReviewLogEntry] = [],
+        runtimeLogs: [AppLogEntry] = []
     ) {
         self.collectors = collectors
         self.bridgeMessages = bridgeMessages
         self.llmRoutes = llmRoutes
         self.layoutDecisions = layoutDecisions
         self.visualReviews = visualReviews
+        self.runtimeLogs = runtimeLogs
     }
 }

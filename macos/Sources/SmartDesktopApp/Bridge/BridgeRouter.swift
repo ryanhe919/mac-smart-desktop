@@ -76,7 +76,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         didReceive message: WKScriptMessage
     ) {
         guard let rawJSON = message.body as? String else {
-            logger.warning("Dropped non-string bridge script message")
+            AppLogger.warning(category: .bridge, "Dropped non-string bridge script message")
             return
         }
         handleIncomingJSON(rawJSON)
@@ -85,7 +85,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     /// 在唯一信任边界解码校验入站请求 JSON、分发业务并回写响应封包。
     public func handleIncomingJSON(_ rawJSON: String) {
         guard let data = rawJSON.data(using: .utf8) else {
-            logger.warning("Dropped non-UTF8 bridge message")
+            AppLogger.warning(category: .bridge, "Dropped non-UTF8 bridge message")
             return
         }
         let startMs = currentTimestampMs()
@@ -108,7 +108,11 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
 
     /// 记录非法入站请求封包诊断并在可提取关联标识时返回参数错误响应。
     private func handleInvalidIncomingEnvelope(error: any Error, data: Data, startMs: Int64) {
-        logger.warning("Rejected invalid bridge request: \(error.localizedDescription, privacy: .public)")
+        AppLogger.warning(
+            category: .bridge,
+            "Rejected invalid bridge request",
+            detail: error.localizedDescription
+        )
         diagnosticsRecorder?.recordBridgeMessage(
             direction: .incoming,
             kind: CoreConstants.bridgeEnvelopeRequestKind,
@@ -247,7 +251,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
             return .failure(id: request.id, error: domainError.bridgeError)
         } catch {
             let reason = error.localizedDescription
-            logger.error("Bridge request '\(request.method, privacy: .public)' failed: \(reason, privacy: .public)")
+            AppLogger.error(category: .bridge, "Bridge request '\(request.method)' failed", detail: reason)
             let fallback = SmartDesktopError.internalError("Internal bridge failure")
             return .failure(id: request.id, error: fallback.bridgeError)
         }

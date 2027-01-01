@@ -15,6 +15,7 @@ public final class SettingsWindowController {
     public var onFetchLocalModels: ((AIProviderPreferences) async throws -> [String])?
     public var onFetchDiagnostics: (() -> DiagnosticsSnapshot)?
     public var onExportDiagnosticsSummary: (() -> String)?
+    public var onOpenLogsDirectory: (() -> Void)?
     public var onReopenOnboarding: (() -> Void)?
     public var onRefreshSignals: (() -> Void)?
     public var onRefreshAppearance: (() -> Void)?
@@ -212,6 +213,9 @@ public final class SettingsWindowController {
         }
         viewModel.onExportDiagnosticsSummary = { [weak self] in
             self?.onExportDiagnosticsSummary?() ?? ""
+        }
+        viewModel.onOpenLogsDirectory = { [weak self] in
+            self?.onOpenLogsDirectory?()
         }
         viewModel.onCopyToClipboard = { text in
             NSPasteboard.general.clearContents()

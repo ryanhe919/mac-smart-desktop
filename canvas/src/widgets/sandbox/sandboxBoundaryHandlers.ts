@@ -38,6 +38,7 @@ export interface SandboxBoundaryContext {
   pluginSignals: PluginSignalsMap;
   subscribedTopics: Set<string>;
   lastPushedSignals: Record<string, unknown>;
+  loggedRuntimeErrors?: Set<string>;
   isPointerRelayBlocked: boolean;
   onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
   onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
@@ -265,6 +266,15 @@ function handleSandboxHealth(data: Record<string, unknown>, ctx: SandboxBoundary
   const rawError = typeof data.runtimeError === "string" ? data.runtimeError.trim() : "";
   const runtimeError =
     rawError.length > 0 ? rawError.slice(0, SANDBOX_CONSTANTS.HEALTH_MAX_ERROR_LENGTH) : null;
+  if (runtimeError !== null && ctx.loggedRuntimeErrors?.has(runtimeError) !== true) {
+    ctx.loggedRuntimeErrors?.add(runtimeError);
+    canvasLogger.error(SANDBOX_CONSTANTS.RUNTIME_ERROR_LOG_SCOPE, runtimeError, {
+      widgetId: ctx.widget.id,
+      title: ctx.widget.title,
+      isBlank: data.isBlank,
+      isOverflowing: data.isOverflowing,
+    });
+  }
   ctx.onReportHealth?.({
     runtimeError,
     isBlank: data.isBlank,
