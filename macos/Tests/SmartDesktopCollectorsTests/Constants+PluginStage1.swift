@@ -54,6 +54,14 @@ extension CollectorsTestConstants {
     static let stage1SDKPingSeqAfterPanic: Int64 = 43 // panic 隔离恢复后的二次心跳 ping/pong 校验序号
     static let stage1SDKCmdPanicReqId: String = "req-panic-01" // 触发 on_command panic 隔离验证的请求标识
     static let stage1SDKReadTimeoutSec: TimeInterval = 5.0 // 实跑 SDK 二进制读取 stdout 帧的超时秒数
+    static let stage1ExpectedBundleSDKSubpath: String = "rust-sdk/sd_plugin_sdk/src/lib.rs" // App Bundle Resources 内嵌微 SDK 源码的预期相对路径
+    static let stage1MockRustcPath: String = "/mock/rustc" // 模拟微 SDK rlib 编译流程使用的虚拟 rustc 路径
+    static let stage1MockRlibPayload: String = "mock-rlib" // 模拟 rustc 输出的占位 rlib 二进制正文
+    static let stage1BundleResourcesDirName: String = "mock-bundle-resources" // 模拟 App Bundle Resources 根目录名称
+    static let stage1BundleSDKLibContent: String = "pub fn bundled_sdk_marker() -> u32 { 2026 }\n" // 模拟随包嵌入的 sd_plugin_sdk lib.rs 源码样本
+    static let stage1BundleSDKCargoContent: String = "[package]\nname = \"sd_plugin_sdk\"\nversion = \"0.1.0\"\nedition = \"2021\"\n# bundled-marker\n" // 模拟随包嵌入的 sd_plugin_sdk Cargo.toml 清单样本
+    static let stage1FallbackSDKDirName: String = "fallback-sdk-only" // 仅含 src/lib.rs 缺少 sibling Cargo.toml 的兜底镜像测试目录名
+    static let stage1FallbackCargoExpectedName: String = "name = \"sd_plugin_sdk\"" // 缺少随包 Cargo.toml 时兜底生成清单应包含的 crate 名称片段
     static let stage1SDKPluginSource: String = """
     use sd_plugin_sdk::{json, Context, JsonValue, LogLevel, Plugin, PluginError};
 

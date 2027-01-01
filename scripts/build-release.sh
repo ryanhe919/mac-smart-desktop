@@ -18,6 +18,10 @@ readonly APP_HELPERS_DIR="${APP_CONTENTS_DIR}/Helpers" # App Bundle 嵌套辅助
 readonly APP_TOOLCHAIN_DIR="${APP_HELPERS_DIR}/rust-toolchain" # App Bundle 内嵌便携 Rust 工具链路径
 readonly APP_RESOURCES_DIR="${APP_CONTENTS_DIR}/Resources" # App Bundle 资源根目录路径
 readonly APP_CANVAS_RESOURCES_DIR="${APP_RESOURCES_DIR}/canvas" # App Bundle 内嵌画布静态资源目录路径
+readonly RUST_SDK_SRC_DIR="${REPO_ROOT}/tools/sd-plugin-sdk" # 仓库内内置 Rust 微 SDK 源码根目录路径
+readonly RUST_SDK_LIB_SRC="${RUST_SDK_SRC_DIR}/src/lib.rs" # 内置 Rust 微 SDK 核心源码文件路径
+readonly RUST_SDK_CARGO_SRC="${RUST_SDK_SRC_DIR}/Cargo.toml" # 内置 Rust 微 SDK Cargo 清单文件路径
+readonly APP_RUST_SDK_RESOURCES_DIR="${APP_RESOURCES_DIR}/rust-sdk/sd_plugin_sdk" # App Bundle 内嵌 Rust 微 SDK 源码目录路径
 readonly APP_INFO_PLIST_SRC="${MACOS_DIR}/Sources/SmartDesktopApp/Resources/Info.plist" # 原生壳 Info.plist 源文件路径
 readonly APP_INFO_PLIST_DEST="${APP_CONTENTS_DIR}/Info.plist" # 产物内 Info.plist 目标路径
 readonly APP_ICON_ICNS_SRC="${MACOS_DIR}/Sources/SmartDesktopApp/Resources/AppIcon.icns" # 源应用 .icns 图标路径
@@ -143,11 +147,13 @@ verify_portable_toolchain_dir() {
   done
 }
 
-# 校验画布工程、原生工程、Info.plist 及可选便携工具链均已就绪。
+# 校验画布工程、原生工程、Info.plist、内置 Rust 微 SDK 源码及可选便携工具链均已就绪。
 verify_projects_initialized() {
   [[ -f "${CANVAS_DIR}/package.json" ]] || { echo "[ERROR] 缺少 canvas/package.json。" >&2; return 1; }
   [[ -f "${MACOS_DIR}/Package.swift" ]] || { echo "[ERROR] 缺少 macos/Package.swift。" >&2; return 1; }
   [[ -f "${APP_INFO_PLIST_SRC}" ]] || { echo "[ERROR] 缺少原生壳 Info.plist：${APP_INFO_PLIST_SRC}" >&2; return 1; }
+  [[ -f "${RUST_SDK_LIB_SRC}" ]] || { echo "[ERROR] 缺少内置 Rust 微 SDK 源码：${RUST_SDK_LIB_SRC}" >&2; return 1; }
+  [[ -f "${RUST_SDK_CARGO_SRC}" ]] || { echo "[ERROR] 缺少内置 Rust 微 SDK Cargo.toml：${RUST_SDK_CARGO_SRC}" >&2; return 1; }
   if [[ "${BUILD_VARIANT}" == "${VARIANT_FULL_ARM64}" ]]; then
     verify_portable_toolchain_dir "${TOOLCHAIN_DIR}"
   fi
@@ -218,6 +224,14 @@ embed_app_icon() {
   echo "[WARN] 未检测到 AppIcon.icns 或可编译的 AppIcon.png，跳过自定义图标嵌入。"
 }
 
+# 将内置 Rust 微 SDK 源码与 Cargo.toml 嵌入 App Bundle Resources 目录。
+embed_rust_sdk_sources() {
+  mkdir -p "${APP_RUST_SDK_RESOURCES_DIR}/src"
+  cp "${RUST_SDK_LIB_SRC}" "${APP_RUST_SDK_RESOURCES_DIR}/src/lib.rs"
+  cp "${RUST_SDK_CARGO_SRC}" "${APP_RUST_SDK_RESOURCES_DIR}/Cargo.toml"
+  echo "[INFO] 已将内置 Rust 微 SDK 源码嵌入至 ${APP_RUST_SDK_RESOURCES_DIR}"
+}
+
 # 在 full-arm64 变体下将便携 Rust 工具链嵌入 Contents/Helpers/rust-toolchain/。
 embed_rust_toolchain() {
   if [[ "${BUILD_VARIANT}" != "${VARIANT_FULL_ARM64}" ]]; then
@@ -252,6 +266,7 @@ assemble_macos_app_bundle() {
   set_plist_string "${APP_INFO_PLIST_DEST}" "CFBundleVersion" "${BUILD_NUMBER}"
   set_plist_string "${APP_INFO_PLIST_DEST}" "CFBundleIconFile" "${APP_ICON_NAME}"
   embed_app_icon
+  embed_rust_sdk_sources
   embed_rust_toolchain
 }
 
@@ -552,10 +567,13 @@ verify_app_signature() {
   echo "[INFO] 代码签名校验通过（mode=${ACTIVE_SIGNING_MODE}，已逐一校验 ${total_macho} 个 Mach-O，0 个未签名）。"
 }
 
-# 校验产物可执行文件、Info.plist 版本号、内嵌画布、图标与可选工具链完整性。
+# 校验产物可执行文件、Info.plist 版本号、内嵌画布、微 SDK 源码、图标与可选工具链完整性。
 verify_app_bundle() {
   [[ -x "${APP_MACOS_DIR}/${APP_NAME}" ]] || { echo "[ERROR] 缺少可执行文件 ${APP_MACOS_DIR}/${APP_NAME}" >&2; return 1; }
   [[ -f "${APP_CANVAS_RESOURCES_DIR}/index.html" ]] || { echo "[ERROR] 缺少内嵌画布入口 index.html" >&2; return 1; }
+  [[ -f "${APP_RUST_SDK_RESOURCES_DIR}/src/lib.rs" ]] || { echo "[ERROR] 缺少内嵌 Rust 微 SDK 源码：${APP_RUST_SDK_RESOURCES_DIR}/src/lib.rs" >&2; return 1; }
+  [[ -f "${APP_RUST_SDK_RESOURCES_DIR}/Cargo.toml" ]] || { echo "[ERROR] 缺少内嵌 Rust 微 SDK Cargo.toml：${APP_RUST_SDK_RESOURCES_DIR}/Cargo.toml" >&2; return 1; }
+  echo "[INFO] 内嵌 Rust 微 SDK 源码校验通过：${APP_RUST_SDK_RESOURCES_DIR}"
 
   local actual_version actual_build actual_icon
   actual_version="$(read_plist_value "${APP_INFO_PLIST_DEST}" "CFBundleShortVersionString")"

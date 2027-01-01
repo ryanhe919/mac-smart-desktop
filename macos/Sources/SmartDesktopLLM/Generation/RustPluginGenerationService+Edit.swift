@@ -167,7 +167,7 @@ extension RustPluginGenerationService {
                 return audited
             case let .failure(failure):
                 lastAuditReason = failure.message
-                logger.warning("Rust plugin edit audit failed (attempt \(auditAttempt + 1)): \(failure.message, privacy: .public)")
+                AppLogger.warning(category: .llm, "Rust plugin edit audit failed (attempt \(auditAttempt + 1))", detail: failure.message)
                 if auditAttempt < maxAuditRetries {
                     currentFeedback = "Previous incremental edit failed validation or security audit. Fix ALL issues below:\n\(failure.message)"
                 }

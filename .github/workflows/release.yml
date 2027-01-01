@@ -318,6 +318,8 @@ jobs:
           test -f "${ZIP_PATH}"
           test -f "${DMG_PATH}"
           test -f "${SUMS_PATH}"
+          test -f "dist/SmartDesktop.app/Contents/Resources/rust-sdk/sd_plugin_sdk/src/lib.rs"
+          test -f "dist/SmartDesktop.app/Contents/Resources/rust-sdk/sd_plugin_sdk/Cargo.toml"
 
           (cd dist && shasum -a 256 -c SHA256SUMS.txt)
 

@@ -47,63 +47,6 @@ private final class LiveNDJSONLineCollector: @unchecked Sendable {
     }
 }
 
-/// 通过 terminationHandler 线程安全记录子进程退出码并支持异步等待的协调器。
-private final class ProcessExitWaiter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var terminationStatus: Int32?
-    private var isCancelled = false
-    private var continuation: CheckedContinuation<Int32?, Never>?
-
-    /// 读取已记录的退出码，进程尚未退出时返回 nil。
-    func currentStatus() -> Int32? {
-        lock.withLock { terminationStatus }
-    }
-
-    /// 记录子进程退出码并唤醒挂起中的异步等待者。
-    func recordExit(status: Int32) {
-        let pending = lock.withLock { () -> CheckedContinuation<Int32?, Never>? in
-            terminationStatus = status
-            let current = continuation
-            continuation = nil
-            return current
-        }
-        pending?.resume(returning: status)
-    }
-
-    /// 主动取消挂起中的等待并以 nil 唤醒等待者。
-    func cancelWaiting() {
-        let pending = lock.withLock { () -> CheckedContinuation<Int32?, Never>? in
-            isCancelled = true
-            let current = continuation
-            continuation = nil
-            return current
-        }
-        pending?.resume(returning: nil)
-    }
-
-    /// 挂起等待子进程退出并在已退出或已取消时立即返回结果。
-    func waitForExit() async -> Int32? {
-        if let status = lock.withLock({ terminationStatus }) {
-            return status
-        }
-        return await withCheckedContinuation { cont in
-            let decision = lock.withLock { () -> (shouldResume: Bool, value: Int32?) in
-                if let status = terminationStatus {
-                    return (true, status)
-                }
-                if isCancelled {
-                    return (true, nil)
-                }
-                continuation = cont
-                return (false, nil)
-            }
-            if decision.shouldResume {
-                cont.resume(returning: decision.value)
-            }
-        }
-    }
-}
-
 /// 封装实跑原生 SDK 子进程、标准输入输出句柄与非阻塞退出等待器的测试会话。
 private struct RealSDKPluginSession {
     let process: Process
@@ -222,6 +165,98 @@ struct RustPluginSDKAndDiagnosticsTests {
         #expect(FileManager.default.fileExists(atPath: mirroredDir.appendingPathComponent("src/lib.rs").path))
 
         try await verifyPrebuiltABIMatchAndFallback(rootDir: rootDir, sourceURL: sourceURL, runner: runner)
+    }
+
+    /// 验证 App Bundle 资源路径 rust-sdk/sd_plugin_sdk 优先定位及配套 Cargo.toml 精确镜像与缺失兜底生成。
+    @Test
+    func embeddedSDKManagerResolvesBundleResourceLayoutAndMirrorsSiblingCargoToml() async throws {
+        #expect(CollectorsConstants.rustSDKBundleSubpath == CollectorsTestConstants.stage1ExpectedBundleSDKSubpath)
+        let rootDir = try makeTempPluginsRoot()
+        defer { try? FileManager.default.removeItem(at: rootDir) }
+
+        let expectedBundleURL = try #require(Bundle.main.resourceURL)
+            .appendingPathComponent(CollectorsConstants.rustSDKBundleSubpath)
+        let overlayFS = BundleResourceOverlayFileSystem(virtualExistingPaths: [expectedBundleURL.path])
+        let bundleLookupManager = EmbeddedRustSDKManager(pluginsDirectoryURL: rootDir, fileSystem: overlayFS)
+        let locatedBundleURL = await bundleLookupManager.locateSDKSourceURL()
+        #expect(locatedBundleURL?.standardizedFileURL == expectedBundleURL.standardizedFileURL)
+
+        let bundledResourcesDir = rootDir.appendingPathComponent(
+            CollectorsTestConstants.stage1BundleResourcesDirName,
+            isDirectory: true
+        )
+        let bundledLibURL = bundledResourcesDir.appendingPathComponent(CollectorsConstants.rustSDKBundleSubpath)
+        let bundledCargoURL = bundledLibURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(CollectorsConstants.pluginCargoManifestFileName)
+        try FileManager.default.createDirectory(at: bundledLibURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try CollectorsTestConstants.stage1BundleSDKLibContent.write(to: bundledLibURL, atomically: true, encoding: .utf8)
+        try CollectorsTestConstants.stage1BundleSDKCargoContent.write(to: bundledCargoURL, atomically: true, encoding: .utf8)
+
+        let runner = makeMockSDKRlibRunner()
+        let manager = EmbeddedRustSDKManager(
+            pluginsDirectoryURL: rootDir,
+            processRunner: runner,
+            sdkSourceOverrideURL: bundledLibURL
+        )
+        let resolvedOverrideURL = await manager.locateSDKSourceURL()
+        #expect(resolvedOverrideURL?.standardizedFileURL == bundledLibURL.standardizedFileURL)
+        _ = try await manager.prepareRlib(rustcPath: CollectorsTestConstants.stage1MockRustcPath, environment: [:])
+
+        let mirroredDir = await manager.mirroredSDKDirectoryURL()
+        let mirroredLibURL = mirroredDir
+            .appendingPathComponent(CollectorsConstants.pluginSourceDirName, isDirectory: true)
+            .appendingPathComponent(CollectorsConstants.rustSDKLibSourceFileName)
+        let mirroredLib = try String(contentsOf: mirroredLibURL, encoding: .utf8)
+        let mirroredCargo = try String(
+            contentsOf: mirroredDir.appendingPathComponent(CollectorsConstants.pluginCargoManifestFileName),
+            encoding: .utf8
+        )
+        #expect(mirroredLib == CollectorsTestConstants.stage1BundleSDKLibContent)
+        #expect(mirroredCargo == CollectorsTestConstants.stage1BundleSDKCargoContent)
+
+        try await verifyFallbackCargoGenerationWhenSiblingManifestMissing(runner: runner)
+    }
+
+    /// 构造模拟 rustc -vV 与 rlib 落盘产物的轻量 SDK 编译执行器桩。
+    private func makeMockSDKRlibRunner() -> ScriptedPluginProcessRunner {
+        ScriptedPluginProcessRunner { _, args, _ in
+            if args == [CollectorsConstants.rustcVerboseVersionFlag] {
+                return ProcessOutput(exitCode: 0, stdout: CollectorsTestConstants.stage1VerboseVersionOutput, stderr: "")
+            }
+            if let outIdx = args.firstIndex(of: CollectorsConstants.rustcOutputFlag), outIdx + 1 < args.count {
+                try Data(CollectorsTestConstants.stage1MockRlibPayload.utf8).write(to: URL(fileURLWithPath: args[outIdx + 1]))
+            }
+            return ProcessOutput(exitCode: 0, stdout: "", stderr: "")
+        }
+    }
+
+    /// 验证源码目录缺少 sibling Cargo.toml 时镜像流程自动生成包含 sd_plugin_sdk 的默认零依赖清单。
+    private func verifyFallbackCargoGenerationWhenSiblingManifestMissing(
+        runner: ScriptedPluginProcessRunner
+    ) async throws {
+        let fallbackRoot = try makeTempPluginsRoot()
+        defer { try? FileManager.default.removeItem(at: fallbackRoot) }
+        let libOnlyURL = fallbackRoot
+            .appendingPathComponent(CollectorsTestConstants.stage1FallbackSDKDirName, isDirectory: true)
+            .appendingPathComponent(CollectorsConstants.pluginSourceDirName, isDirectory: true)
+            .appendingPathComponent(CollectorsConstants.rustSDKLibSourceFileName)
+        try FileManager.default.createDirectory(at: libOnlyURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try CollectorsTestConstants.stage1BundleSDKLibContent.write(to: libOnlyURL, atomically: true, encoding: .utf8)
+
+        let fallbackMgr = EmbeddedRustSDKManager(
+            pluginsDirectoryURL: fallbackRoot,
+            processRunner: runner,
+            sdkSourceOverrideURL: libOnlyURL
+        )
+        _ = try await fallbackMgr.prepareRlib(rustcPath: CollectorsTestConstants.stage1MockRustcPath, environment: [:])
+        let mirroredDir = await fallbackMgr.mirroredSDKDirectoryURL()
+        let mirroredCargo = try String(
+            contentsOf: mirroredDir.appendingPathComponent(CollectorsConstants.pluginCargoManifestFileName),
+            encoding: .utf8
+        )
+        #expect(mirroredCargo.contains(CollectorsTestConstants.stage1FallbackCargoExpectedName))
     }
 
     /// 实编实跑 tools/sd-plugin-sdk/src/lib.rs 核验 init、ready、signal、NaN 转 null、ping/pong、catch_unwind 与 shutdown。

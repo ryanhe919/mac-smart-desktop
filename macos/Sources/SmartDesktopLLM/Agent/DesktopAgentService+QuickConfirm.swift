@@ -218,6 +218,11 @@ extension DesktopAgentService {
         guard state.consecutiveFailureCount >= LLMConstants.agentMaxConsecutiveFailures else {
             return nil
         }
+        AppLogger.warning(
+            category: .llm,
+            "Agent circuit breaker tripped",
+            detail: "key=\(key) count=\(state.consecutiveFailureCount)"
+        )
         return String(format: LLMConstants.agentCircuitBreakerReplyFormat, call.tool.rawValue)
     }
 

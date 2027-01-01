@@ -13,6 +13,104 @@ struct FixedPluginClock: ClockProtocol {
     }
 }
 
+/// 在本机文件系统之上叠加虚拟存在路径以验证 App Bundle 资源查找优先级的文件系统桩。
+struct BundleResourceOverlayFileSystem: FileSystemProtocol {
+    private let base = LocalFileSystem()
+    private let virtualExistingPaths: Set<String>
+
+    /// 使用需视为存在的虚拟路径集合初始化叠加文件系统桩。
+    init(virtualExistingPaths: Set<String>) {
+        self.virtualExistingPaths = virtualExistingPaths
+    }
+
+    /// 命中虚拟路径时直接返回存在，否则委托本机文件系统判断。
+    func fileExists(atPath path: String) -> Bool {
+        virtualExistingPaths.contains(path) || base.fileExists(atPath: path)
+    }
+
+    /// 委托本机文件系统判断指定路径是否为目录。
+    func directoryExists(atPath path: String) -> Bool {
+        base.directoryExists(atPath: path)
+    }
+
+    /// 委托本机文件系统枚举目录直接子条目。
+    func contentsOfDirectory(at url: URL, includingHidden: Bool) throws -> [URL] {
+        try base.contentsOfDirectory(at: url, includingHidden: includingHidden)
+    }
+
+    /// 委托本机文件系统读取文件属性元数据。
+    func attributes(at url: URL) throws -> FileAttributes {
+        try base.attributes(at: url)
+    }
+
+    /// 委托本机文件系统按 UTF-8 读取文件正文。
+    func readUTF8String(at url: URL) throws -> String {
+        try base.readUTF8String(at: url)
+    }
+
+    /// 委托本机文件系统递归创建目标目录。
+    func createDirectory(at url: URL) throws {
+        try base.createDirectory(at: url)
+    }
+}
+
+/// 通过 terminationHandler 线程安全记录子进程退出码并支持异步等待的协调器。
+final class ProcessExitWaiter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var terminationStatus: Int32?
+    private var isCancelled = false
+    private var continuation: CheckedContinuation<Int32?, Never>?
+
+    /// 读取已记录的退出码，进程尚未退出时返回 nil。
+    func currentStatus() -> Int32? {
+        lock.withLock { terminationStatus }
+    }
+
+    /// 记录子进程退出码并唤醒挂起中的异步等待者。
+    func recordExit(status: Int32) {
+        let pending = lock.withLock { () -> CheckedContinuation<Int32?, Never>? in
+            terminationStatus = status
+            let current = continuation
+            continuation = nil
+            return current
+        }
+        pending?.resume(returning: status)
+    }
+
+    /// 主动取消挂起中的等待并以 nil 唤醒等待者。
+    func cancelWaiting() {
+        let pending = lock.withLock { () -> CheckedContinuation<Int32?, Never>? in
+            isCancelled = true
+            let current = continuation
+            continuation = nil
+            return current
+        }
+        pending?.resume(returning: nil)
+    }
+
+    /// 挂起等待子进程退出并在已退出或已取消时立即返回结果。
+    func waitForExit() async -> Int32? {
+        if let status = lock.withLock({ terminationStatus }) {
+            return status
+        }
+        return await withCheckedContinuation { cont in
+            let decision = lock.withLock { () -> (shouldResume: Bool, value: Int32?) in
+                if let status = terminationStatus {
+                    return (true, status)
+                }
+                if isCancelled {
+                    return (true, nil)
+                }
+                continuation = cont
+                return (false, nil)
+            }
+            if decision.shouldResume {
+                cont.resume(returning: decision.value)
+            }
+        }
+    }
+}
+
 /// 记录单次子进程调用的可执行路径、参数、工作目录与环境变量快照。
 struct RecordedPluginInvocation: Sendable {
     let path: String

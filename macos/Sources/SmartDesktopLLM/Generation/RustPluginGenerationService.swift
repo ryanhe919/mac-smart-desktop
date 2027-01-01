@@ -177,7 +177,7 @@ public final class RustPluginGenerationService: Sendable {
                 return audited
             case let .failure(failure):
                 lastAuditReason = failure.message
-                logger.warning("Rust plugin audit failed (attempt \(auditAttempt + 1)): \(failure.message, privacy: .public)")
+                AppLogger.warning(category: .llm, "Rust plugin audit failed (attempt \(auditAttempt + 1))", detail: failure.message)
                 if auditAttempt < maxAuditRetries {
                     currentFeedback = "Previous output failed contract validation or static security audit. Fix ALL issues below:\n\(failure.message)"
                 }
@@ -193,6 +193,7 @@ public final class RustPluginGenerationService: Sendable {
         runContext: PluginGenerationRunContext
     ) async throws {
         guard await hasRemainingBudget(runContext: runContext) else {
+            AppLogger.warning(category: .llm, "Rust plugin audit retry skipped due to low time budget", detail: "attempt=\(attempt) \(lastAuditReason)")
             throw SmartDesktopError.pluginAuditFailed(
                 "\(lastAuditReason)（\(LLMConstants.rustPluginStatusBudgetExceeded)）"
             )
@@ -208,6 +209,7 @@ public final class RustPluginGenerationService: Sendable {
         runContext: PluginGenerationRunContext
     ) async throws {
         guard await hasRemainingBudget(runContext: runContext) else {
+            AppLogger.warning(category: .llm, "Rust plugin compile retry skipped due to low time budget", detail: "attempt=\(attempt) \(lastCompileError)")
             throw SmartDesktopError.pluginCompileFailed(
                 "\(lastCompileError)（\(LLMConstants.rustPluginStatusBudgetExceeded)）"
             )
@@ -235,6 +237,13 @@ public final class RustPluginGenerationService: Sendable {
             return false
         }
         return await gateway.hasRemainingBudget(until: runContext.gatewayDeadlineMs)
+    }
+
+    /// 核查服务本地时钟是否仍保留足够执行单次本机 rustc 编译的最小剩余预算秒数。
+    func hasRemainingLocalCompileBudget(runContext: PluginGenerationRunContext) -> Bool {
+        let remainingMs = runContext.localDeadlineMs - clock.nowTimestampMs()
+        let remainingSeconds = TimeInterval(remainingMs) / CoreConstants.millisecondsPerSecond
+        return remainingSeconds >= LLMConstants.rustPluginMinLocalCompileRemainingSeconds
     }
 
     /// 在单一边界解码模型草稿并转交三层静态守卫核验。

@@ -64,6 +64,37 @@ struct StrictJSONSchemaGuardTests {
         #expect(htmlNode[LLMTestConstants.jsonSchemaKeyType] as? [String] == LLMTestConstants.jsonSchemaNullableStringTypes)
     }
 
+    /// 验证 Rust 插件生成与编辑 Schema 关键字段均带非空 description 且系统提示词明确声明 subscriptions 与 storage 规则。
+    @Test
+    func rustPluginSchemasAndPromptsEnforceStrictDescriptionsAndRules() throws {
+        let rustSchemas: [(name: String, raw: String)] = [
+            (LLMTestConstants.schemaNameRustPluginGeneration, LLMConstants.rustPluginGenerationJSONSchema),
+            (LLMTestConstants.schemaNameRustPluginEdit, LLMConstants.rustPluginEditJSONSchema),
+        ]
+        for entry in rustSchemas {
+            let root = try parseJSONObject(entry.raw, name: entry.name)
+            let properties = try #require(root[LLMTestConstants.jsonSchemaKeyProperties] as? [String: Any])
+            for key in LLMTestConstants.rustSchemaDescribedPropertyKeys {
+                let propertyNode = try #require(properties[key] as? [String: Any])
+                let description = try #require(propertyNode[LLMTestConstants.jsonSchemaKeyDescription] as? String)
+                #expect(!description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+
+        let rustPrompts = [
+            LLMConstants.rustPluginSystemPrompt,
+            LLMConstants.rustPluginEditSystemPrompt,
+        ]
+        for prompt in rustPrompts {
+            for marker in LLMTestConstants.rustPromptBuiltInSubscriptionsMarkers {
+                #expect(prompt.contains(marker))
+            }
+            for marker in LLMTestConstants.rustPromptBooleanStorageMarkers {
+                #expect(prompt.contains(marker))
+            }
+        }
+    }
+
     /// 验证严格模式递归校验器能准确捕获嵌套对象漏填 required 键与未关闭 additionalProperties 的违规项。
     @Test
     func strictSchemaValidatorDetectsMissingRequiredKeyAndOpenAdditionalProperties() throws {

@@ -19,11 +19,26 @@ extension LLMTestConstants {
     static let jsonSchemaKeyProperties: String = "properties" // JSON Schema 对象属性表键名
     static let jsonSchemaKeyRequired: String = "required" // JSON Schema 对象必填键列表键名
     static let jsonSchemaKeyAdditionalProperties: String = "additionalProperties" // JSON Schema 额外属性约束键名
+    static let jsonSchemaKeyDescription: String = "description" // JSON Schema 属性描述说明键名
     static let jsonSchemaKeyItems: String = "items" // JSON Schema 数组元素子定义键名
     static let jsonSchemaKeyCapabilities: String = "capabilities" // 组件草稿能力对象属性名
     static let jsonSchemaKeyPluginSubscriptions: String = "pluginSubscriptions" // 组件插件主题订阅属性名
     static let jsonSchemaKeyRustSource: String = "rustSource" // Rust 插件草稿源码属性名
     static let jsonSchemaKeyHTML: String = "html" // Rust 插件草稿沙箱前端 HTML 属性名
+    static let rustSchemaDescribedPropertyKeys: [String] = [
+        "subscriptions",
+        "storage",
+        "dataContract",
+        "commandContract",
+    ] // Rust 插件生成与编辑 Schema 中必须包含非空 description 约束说明的关键字段列表
+    static let rustPromptBuiltInSubscriptionsMarkers: [String] = [
+        "ONLY built-in signal topics",
+        "NEVER put `plugin.<pluginId>.<metric>` in `subscriptions`",
+    ] // Rust 插件系统提示词必须显式声明 subscriptions 仅限内置主题的守卫词条
+    static let rustPromptBooleanStorageMarkers: [String] = [
+        "`storage`: boolean",
+        "NEVER an array `[]`",
+    ] // Rust 插件系统提示词必须显式声明 storage 为布尔或 null 禁传数组的守卫词条
     static let jsonSchemaNullableStringTypes: [String] = [
         "string",
         "null",

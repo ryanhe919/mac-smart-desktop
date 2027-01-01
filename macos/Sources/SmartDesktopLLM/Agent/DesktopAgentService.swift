@@ -230,13 +230,10 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
     private func logTurnBudgetConverged(turnId: String, stepIndex: Int, deadlineMs: Int64) {
         let remainingMs = deadlineMs - clock.nowTimestampMs()
         let remainingSec = Int(max(0, (TimeInterval(remainingMs) / CoreConstants.millisecondsPerSecond).rounded(.down)))
-        logger.info(
-            """
-            Agent turn stopped by turn budget: \
-            turn=\(turnId, privacy: .public) \
-            nextStep=\(stepIndex, privacy: .public) \
-            remaining=\(remainingSec, privacy: .public)s
-            """
+        AppLogger.warning(
+            category: .llm,
+            "Agent turn stopped by turn budget",
+            detail: "turn=\(turnId) nextStep=\(stepIndex) remaining=\(remainingSec)s"
         )
     }
 

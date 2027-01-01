@@ -5,6 +5,7 @@ import Foundation
 public extension LLMConstants {
     static let rustPluginCodeGenTimeoutSeconds: TimeInterval = 135.0 // 单次 Rust 插件与沙箱双端代码生成超时秒数
     static let rustPluginGenerationBudgetSeconds: TimeInterval = 240.0 // 单次 Rust 插件代码生成、双审计与编译自修正的累计耗时硬上限秒数
+    static let rustPluginMinLocalCompileRemainingSeconds: TimeInterval = 2.0 // 首次或自愈后执行本机 rustc 编译所需的最小剩余预算秒数
     static let rustPluginMaxAuditRetryCount: Int = 2 // Rust 与沙箱静态安全审计未通过时的最大自修正轮次
     static let rustPluginMaxCompileRetryCount: Int = 2 // rustc 编译失败带诊断反馈的最大自修正轮次
     static let rustPluginMaxSourceBytes: Int = 65_536 // AI 生成单文件 Rust 源码最大允许字节数
@@ -289,6 +290,12 @@ public extension LLMConstants {
     4) Write `html` subscribing to EVERY topic in `topics`, consuming EVERY `dataContract` field key,
        and only invoking commands declared in `commandContract` via `SmartDesktop.plugin.invoke(cmd, params)`.
 
+    STRICT JSON SCHEMA RULES (ZERO EXTRA KEYS, PASS STEP 1):
+    - `subscriptions`: ONLY built-in signal topics ("projects.recent"|"ports.listening"|"context.brief"|"inbox.recent"|"chrome.recent"|"system.time"), `[]`, or `null`. NEVER put `plugin.<pluginId>.<metric>` in `subscriptions` (plugin topics belong ONLY in `topics` and are auto-subscribed).
+    - `storage`: boolean (`false` or `true`) or `null` — NEVER an array `[]`.
+    - `dataContract`: array of `{"topic","fields":[{"name","type","description"}],"samplePayload"}` with NO extra keys (do NOT add `description` on the topic item; every field MUST include `"description"` as string or `null`).
+    - `commandContract`: `[]` when read-only, or array of `{"name","label","mutating","description"}` (every item MUST include `"description"` as string or `null`; NO extra keys like `params`/`returns`).
+
     PREFERRED RUST RUNTIME (`sd_plugin_sdk` prelinked via `--extern sd_plugin_sdk`, ZERO other crates):
     - Import `use sd_plugin_sdk::{json, Context, JsonValue, Plugin, PluginError};` and implement
       `Plugin` (`init`, `on_tick`, optional `on_command` & `on_config_change`), then call
@@ -352,6 +359,11 @@ public extension LLMConstants {
        `<style>`/`<script>` (<= 64KB, zero overflow, wrap root in `.sd-widget-root`, NO `<!DOCTYPE>`/`<html>`/
        `<head>`/`<body>`, NO `backdrop-filter` other than `none`, NO fetch/XHR/WebSocket/eval/localStorage/
        window.webkit), and NEVER shrink or strip existing working features or styles.
+    7) STRICT JSON SCHEMA RULES (ZERO EXTRA KEYS):
+       - `subscriptions`: ONLY built-in signal topics ("projects.recent"|"ports.listening"|"context.brief"|"inbox.recent"|"chrome.recent"|"system.time"), `[]`, or `null`. NEVER put `plugin.<pluginId>.<metric>` in `subscriptions` (plugin topics belong ONLY in `topics` and are auto-subscribed).
+       - `storage`: boolean (`false` or `true`) or `null` — NEVER an array `[]`.
+       - `dataContract`: array of `{"topic","fields":[{"name","type","description"}],"samplePayload"}` with NO extra keys (do NOT add `description` on the topic item; every field MUST include `"description"` as string or `null`).
+       - `commandContract`: `[]` when read-only, or array of `{"name","label","mutating","description"}` (every item MUST include `"description"` as string or `null`; NO extra keys like `params`/`returns`).
     """ // 引导模型基于现有磁盘 Rust 源码、清单与沙箱前端执行锁定 pluginId 与单边 null 透传的最小精准增量修改系统提示词
 
     static let rustPluginEditJSONSchema: String = """
@@ -363,21 +375,28 @@ public extension LLMConstants {
     "readFilesystemPaths","networkLocalhost","spawnSubprocess"],"properties":{"readSystemMetrics":{\
     "type":"boolean"},"readFilesystemPaths":{"type":"array","items":{"type":"string"}},\
     "networkLocalhost":{"type":"boolean"},"spawnSubprocess":{"type":"boolean"}}},"intervalMs":{\
-    "type":"integer"},"dataContract":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"object",\
+    "type":"integer"},"dataContract":{"description":"Array of {topic,fields:[{name,type,description}],\
+    samplePayload} or null; NO extra keys (no description on topic item); every field MUST include \
+    description (string or null).","anyOf":[{"type":"null"},{"type":"array","items":{"type":"object",\
     "additionalProperties":false,"required":["topic","fields","samplePayload"],"properties":{"topic":{\
     "type":"string"},"fields":{"type":"array","items":{"type":"object","additionalProperties":false,\
     "required":["name","type","description"],"properties":{"name":{"type":"string"},"type":{"type":\
     "string","enum":["string","number","boolean","array","object"]},"description":{"type":["string",\
-    "null"]}}}},"samplePayload":{"type":"object"}}}}]},"commandContract":{"anyOf":[{"type":"null"},\
-    {"type":"array","items":{"type":"object","additionalProperties":false,"required":["name","label",\
-    "mutating","description"],"properties":{"name":{"type":"string"},"label":{"type":"string"},\
-    "mutating":{"type":"boolean"},"description":{"type":["string","null"]}}}}]},"rustSource":{"type":\
-    ["string","null"]},"widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L"]},\
-    "html":{"type":["string","null"]},"subscriptions":{"anyOf":[{"type":"null"},{"type":"array","items":{\
-    "type":"string","enum":["projects.recent","ports.listening","context.brief","inbox.recent",\
-    "chrome.recent","system.time"]}}]},"actions":{"anyOf":[{"type":"null"},{"type":"array","items":{\
-    "type":"string","enum":["open_project_editor","open_in_iterm2","open_in_chrome","reveal_in_finder",\
-    "quick_look_file","copy_text"]}}]},"storage":{"type":["boolean","null"]}}}
+    "null"]}}}},"samplePayload":{"type":"object"}}}}]},"commandContract":{"description":"Empty array [] \
+    when read-only, or array of {name,label,mutating,description}; every item MUST include description \
+    (string or null); NO extra keys like params/returns.","anyOf":[{"type":"null"},{"type":"array",\
+    "items":{"type":"object","additionalProperties":false,"required":["name","label","mutating",\
+    "description"],"properties":{"name":{"type":"string"},"label":{"type":"string"},"mutating":{"type":\
+    "boolean"},"description":{"type":["string","null"]}}}}]},"rustSource":{"type":["string","null"]},\
+    "widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L"]},"html":{"type":\
+    ["string","null"]},"subscriptions":{"description":"Built-in signal topics ONLY (projects.recent, \
+    ports.listening, context.brief, inbox.recent, chrome.recent, system.time), [], or null. NEVER put \
+    plugin.<pluginId>.<metric> here (auto-subscribed from topics).","anyOf":[{"type":"null"},{"type":\
+    "array","items":{"type":"string","enum":["projects.recent","ports.listening","context.brief",\
+    "inbox.recent","chrome.recent","system.time"]}}]},"actions":{"anyOf":[{"type":"null"},{"type":\
+    "array","items":{"type":"string","enum":["open_project_editor","open_in_iterm2","open_in_chrome",\
+    "reveal_in_finder","quick_look_file","copy_text"]}}]},"storage":{"description":"Boolean (false or \
+    true) or null for widget private storage; NEVER an array [].","type":["boolean","null"]}}}
     """ // 强约束增量编辑模型返回允许 rustSource 与 html 单边置 null 原样保留的 Rust 插件草稿 JSON Schema
 
     static let rustPluginGenerationJSONSchema: String = """
@@ -389,20 +408,27 @@ public extension LLMConstants {
     "readFilesystemPaths","networkLocalhost","spawnSubprocess"],"properties":{"readSystemMetrics":{\
     "type":"boolean"},"readFilesystemPaths":{"type":"array","items":{"type":"string"}},\
     "networkLocalhost":{"type":"boolean"},"spawnSubprocess":{"type":"boolean"}}},"intervalMs":{\
-    "type":"integer"},"dataContract":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"object",\
+    "type":"integer"},"dataContract":{"description":"Array of {topic,fields:[{name,type,description}],\
+    samplePayload} or null; NO extra keys (no description on topic item); every field MUST include \
+    description (string or null).","anyOf":[{"type":"null"},{"type":"array","items":{"type":"object",\
     "additionalProperties":false,"required":["topic","fields","samplePayload"],"properties":{"topic":{\
     "type":"string"},"fields":{"type":"array","items":{"type":"object","additionalProperties":false,\
     "required":["name","type","description"],"properties":{"name":{"type":"string"},"type":{"type":\
     "string","enum":["string","number","boolean","array","object"]},"description":{"type":["string",\
-    "null"]}}}},"samplePayload":{"type":"object"}}}}]},"commandContract":{"anyOf":[{"type":"null"},\
-    {"type":"array","items":{"type":"object","additionalProperties":false,"required":["name","label",\
-    "mutating","description"],"properties":{"name":{"type":"string"},"label":{"type":"string"},\
-    "mutating":{"type":"boolean"},"description":{"type":["string","null"]}}}}]},"rustSource":{"type":\
-    "string"},"widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L"]},"html":{\
-    "type":"string"},"subscriptions":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"string",\
-    "enum":["projects.recent","ports.listening","context.brief","inbox.recent","chrome.recent",\
-    "system.time"]}}]},"actions":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"string",\
-    "enum":["open_project_editor","open_in_iterm2","open_in_chrome","reveal_in_finder",\
-    "quick_look_file","copy_text"]}}]},"storage":{"type":["boolean","null"]}}}
+    "null"]}}}},"samplePayload":{"type":"object"}}}}]},"commandContract":{"description":"Empty array [] \
+    when read-only, or array of {name,label,mutating,description}; every item MUST include description \
+    (string or null); NO extra keys like params/returns.","anyOf":[{"type":"null"},{"type":"array",\
+    "items":{"type":"object","additionalProperties":false,"required":["name","label","mutating",\
+    "description"],"properties":{"name":{"type":"string"},"label":{"type":"string"},"mutating":{"type":\
+    "boolean"},"description":{"type":["string","null"]}}}}]},"rustSource":{"type":"string"},\
+    "widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L"]},"html":{"type":\
+    "string"},"subscriptions":{"description":"Built-in signal topics ONLY (projects.recent, \
+    ports.listening, context.brief, inbox.recent, chrome.recent, system.time), [], or null. NEVER put \
+    plugin.<pluginId>.<metric> here (auto-subscribed from topics).","anyOf":[{"type":"null"},{"type":\
+    "array","items":{"type":"string","enum":["projects.recent","ports.listening","context.brief",\
+    "inbox.recent","chrome.recent","system.time"]}}]},"actions":{"anyOf":[{"type":"null"},{"type":\
+    "array","items":{"type":"string","enum":["open_project_editor","open_in_iterm2","open_in_chrome",\
+    "reveal_in_finder","quick_look_file","copy_text"]}}]},"storage":{"description":"Boolean (false or \
+    true) or null for widget private storage; NEVER an array [].","type":["boolean","null"]}}}
     """ // 强约束模型返回含数据契约与指令契约的 Rust 插件联合草稿 JSON Schema
 }

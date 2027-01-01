@@ -1,6 +1,5 @@
 // 扩展 RustPluginGenerationService 实现锁定 manifest/dataContract/html 的轻量 Rust 编译修复闭环。
 import Foundation
-import OSLog
 import SmartDesktopCore
 
 /// 映射 rustc --error-format=json 输出的单条结构化编译诊断消息。
@@ -63,8 +62,13 @@ extension RustPluginGenerationService {
         var lastCompileError = "Rust 插件编译失败"
 
         for compileAttempt in 0 ... maxCompileRetries {
-            guard await hasRemainingBudget(runContext: runContext) else {
-                throw SmartDesktopError.llmUnavailable(LLMConstants.rustPluginStatusBudgetExceeded)
+            guard hasRemainingLocalCompileBudget(runContext: runContext) else {
+                AppLogger.warning(
+                    category: .llm,
+                    "Rust plugin local compile skipped due to low time budget",
+                    detail: "plugin=\(current.manifest.id) attempt=\(compileAttempt + 1)"
+                )
+                throw SmartDesktopError.pluginCompileFailed(LLMConstants.rustPluginStatusBudgetExceeded)
             }
             await emitProgress(
                 state: .generating,
@@ -81,7 +85,7 @@ extension RustPluginGenerationService {
                 return (current, output)
             } catch let error as SmartDesktopError where error.code == .pluginCompileFailed {
                 lastCompileError = error.userMessage
-                logger.warning("Rust plugin compile failed (attempt \(compileAttempt + 1)): \(lastCompileError, privacy: .public)")
+                AppLogger.warning(category: .llm, "Rust plugin compile failed (attempt \(compileAttempt + 1))", detail: lastCompileError)
                 if compileAttempt < maxCompileRetries {
                     try await prepareCompileRetry(
                         attempt: compileAttempt + 1,
@@ -132,7 +136,7 @@ extension RustPluginGenerationService {
                 return repaired
             case let .failure(failure):
                 lastReason = failure.message
-                logger.warning("Repaired Rust audit failed (attempt \(auditAttempt + 1)): \(failure.message, privacy: .public)")
+                AppLogger.warning(category: .llm, "Repaired Rust audit failed (attempt \(auditAttempt + 1))", detail: failure.message)
                 if auditAttempt < maxAuditRetries {
                     auditFeedback = "Previous repaired rustSource failed audit or contract verification. Fix ALL issues:\n\(failure.message)"
                 }
