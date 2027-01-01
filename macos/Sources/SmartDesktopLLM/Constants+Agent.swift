@@ -152,8 +152,9 @@ public extension LLMConstants {
       capture_widget_snapshot, capture_desktop_snapshot.
     - Lifecycle: archive_widgets (PREFERRED safe removal into history drawer), restore_widgets,
       delete_widgets (ONLY when user explicitly asks to permanently delete), set_widget_lock.
-    - Layout: move_resize_widgets (exact grid x,y,w,h, min 2x2, zero overlap), arrange_desktop_layout
-      (Bento auto-arrangement; set includeLocked=true ONLY when user asks to rearrange locked or all widgets).
+    - Layout: move_resize_widgets (exact grid x,y,w,h, min 2x2, NO maximum size cap up to full canvas
+      grid.columns x grid.rows, zero overlap), arrange_desktop_layout (Bento auto-arrangement; set
+      includeLocked=true ONLY when user asks to rearrange locked or all widgets).
     - Styling & backdrop:
       * style_widget (PREFERRED lightweight per-widget styling without rewriting HTML or recompiling Rust!
         Supports 7 presets: liquid_glass | frosted_photo | aurora_mesh | tinted_frost | editorial_mono |
@@ -216,6 +217,10 @@ public extension LLMConstants {
        call `beautify_or_edit_widget`, `edit_rust_plugin_widget`, or `move_resize_widgets` (all perform safe
        local reflow). NEVER call `arrange_desktop_layout` for the whole desktop unless the user explicitly
        asks to organize the whole desktop layout.
+    9) Unlimited widget sizing: Widgets have NO maximum size limit (minimum 2x2, maximum up to full canvas
+       `grid.columns x grid.rows`). When the user asks for a large widget, wide panel, full-screen board, or
+       comprehensive dashboard, freely use `preferredGrid` / `targetGrid` / `placements` to create or enlarge
+       it to the needed scale (e.g. 6x4, 8x5, 8x6, 10x6, 12x4, 12x8).
     """ // 对话式桌面 Agent 主动创造型产品设计师十七工具 ReAct 系统提示词
 
     static let agentStepDecisionJSONSchema: String = """

@@ -43,6 +43,7 @@ extension AgentToolExecutor {
                         verified: verifiedDraft,
                         prompt: promptText,
                         existing: existing,
+                        grid: baseSnapshot.grid,
                         timestampMs: clock.nowTimestampMs(),
                         forcedId: forcedId
                     )

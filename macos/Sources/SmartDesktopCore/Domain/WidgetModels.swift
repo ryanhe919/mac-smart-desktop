@@ -24,6 +24,7 @@ public enum SizeHint: String, Codable, Sendable, Equatable {
     case small = "S"
     case medium = "M"
     case large = "L"
+    case extraLarge = "XL"
 }
 
 /// 表示小组件在桌面网格坐标系中的 0 起始矩形区域。

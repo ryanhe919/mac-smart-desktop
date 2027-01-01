@@ -134,8 +134,8 @@ export const WORKSTREAM_DOT_CLASSES = [
   "sd-workstream-dot sd-workstream-dot--3",
 ] as const; // 按主线序号轮换的星云紫、紫粉、靛蓝与天青 6px 发光圆点样式类
 
-/** 上下文简报模板支持的中/大尺寸档位列表。 */
-export const CONTEXT_BRIEF_SUPPORTED_SIZES: readonly SizeHint[] = ["M", "L"] as const; // 简报正文可读性所需的最小与最大尺寸档位
+/** 上下文简报模板支持的中/大/超大尺寸档位列表。 */
+export const CONTEXT_BRIEF_SUPPORTED_SIZES: readonly SizeHint[] = ["M", "L", "XL"] as const; // 简报正文可读性所需的最小与最大尺寸档位
 
 /** 允许作为项目外部关联网页直达的 HTTP 与 HTTPS 协议白名单。 */
 export const EXTERNAL_LINK_PROTOCOLS: readonly string[] = ["http:", "https:"] as const; // 过滤非网页协议链接的安全白名单

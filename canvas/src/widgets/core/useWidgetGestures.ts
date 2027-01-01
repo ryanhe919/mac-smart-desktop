@@ -19,11 +19,11 @@ import {
 import { WIDGET_CORE_CONSTANTS } from "./constants";
 import {
   type DragPixelOffset,
-  RESIZE_BOUNDS,
   type ResizePixelSize,
   attachWindowPointerSession,
   computeClampedResizePixels,
   createFrameSyncScheduler,
+  resolveResizeBounds,
 } from "./gesturePointerSession";
 
 export type { DragPixelOffset, ResizePixelSize } from "./gesturePointerSession";
@@ -176,7 +176,7 @@ function launchResizePointerSession(
       metrics,
       params.grid,
       otherWidgets,
-      RESIZE_BOUNDS,
+      resolveResizeBounds(params.grid),
     );
     setResizeSize(computeClampedResizePixels(startRect, dx, dy, originGrid, metrics, params.grid));
     hooks.latestParamsRef.current.onSnapPreviewChange(latestGrid);

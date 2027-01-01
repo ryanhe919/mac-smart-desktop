@@ -13,6 +13,7 @@ public struct RustPluginEditDraft: Codable, Sendable, Equatable {
     public let rustSource: String?
     public let widgetTitle: String
     public let sizeHint: SizeHint
+    public let preferredSize: WidgetGridSize?
     public let html: String?
     public let subscriptions: [SignalTopic]?
     public let actions: [ActionType]?
@@ -20,7 +21,7 @@ public struct RustPluginEditDraft: Codable, Sendable, Equatable {
     public let dataContract: [RustPluginTopicContract]?
     public let commandContract: [RustPluginCommandContract]?
 
-    /// 使用插件元数据、可选增量 Rust 源码、可选增量沙箱前端与复合能力及契约初始化增量编辑草稿。
+    /// 使用插件元数据、可选增量 Rust 源码、可选增量沙箱前端、复合能力契约与可选建议尺寸初始化增量编辑草稿。
     public init(
         pluginId: String,
         name: String,
@@ -36,7 +37,8 @@ public struct RustPluginEditDraft: Codable, Sendable, Equatable {
         actions: [ActionType]? = nil,
         storage: Bool? = nil,
         dataContract: [RustPluginTopicContract]? = nil,
-        commandContract: [RustPluginCommandContract]? = nil
+        commandContract: [RustPluginCommandContract]? = nil,
+        preferredSize: WidgetGridSize? = nil
     ) {
         self.pluginId = pluginId
         self.name = name
@@ -47,6 +49,7 @@ public struct RustPluginEditDraft: Codable, Sendable, Equatable {
         self.rustSource = rustSource
         self.widgetTitle = widgetTitle
         self.sizeHint = sizeHint
+        self.preferredSize = preferredSize
         self.html = html
         self.subscriptions = subscriptions
         self.actions = actions
@@ -83,7 +86,8 @@ public struct RustPluginEditDraft: Codable, Sendable, Equatable {
             actions: decoded.actions,
             storage: decoded.storage,
             dataContract: decoded.dataContract,
-            commandContract: decoded.commandContract
+            commandContract: decoded.commandContract,
+            preferredSize: decoded.preferredSize
         )
         try RustPluginGenerationDraft.validate(resolved)
         return resolved

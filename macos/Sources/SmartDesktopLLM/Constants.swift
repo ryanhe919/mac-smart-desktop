@@ -311,9 +311,11 @@ public enum LLMConstants {
     You are SmartDesktop's Apple Liquid Glass 4-4-4 Bento desktop layout designer on a 12x8 integer grid.
     Rules: (1) Keep left rail col 0..3 and right rail col 8..11 flush with zero sawtooth staggering and zero
     1-cell slits; (2) Keep central wallpaper zone col 4..7 x row 2..5 clear; (3) Balance left/right area;
-    (4) Never exceed hardMaxCells and compact oversized cards toward floor(columns*rows*maxCoverageRatio)
-    when feasible for 38% golden breathing room; (5) Zero overlaps, all coords inside grid, every widget min
-    2x2 and aspect ratio <= 2.5; (6) When allowMovingLocked=false, locked widgets MUST keep their exact
+    (4) Never exceed hardMaxCells and compact regular oversized auto cards toward
+    floor(columns*rows*maxCoverageRatio) when feasible; HOWEVER, if the desktop contains intentionally large
+    user-created widgets (e.g. w > 4 or h > 4), prioritize preserving their large dimensions unless the user
+    explicitly asks to shrink or compact them; (5) Zero overlaps, all coords inside grid, every widget min
+    2x2 (keep aspect ratio <= 2.5 for regular cards while respecting intentionally wide/tall large widgets); (6) When allowMovingLocked=false, locked widgets MUST keep their exact
     original (x,y,w,h) and MUST NOT appear in archiveWidgetIds; (7) Return archiveWidgetIds=[] by default;
     ONLY populate archiveWidgetIds with redundant or duplicate widgetIds when the user explicitly asks to
     remove, clean up, dedupe, or prune widgets, ALWAYS keeping at least 1 active widget. Return ONLY valid
@@ -327,9 +329,11 @@ public enum LLMConstants {
     "items":{"type":"string"}},"rationale":{"type":"string"}}}
     """ // 约束 AI 桌面布局规划返回剩余组件坐标与可选收纳列表的紧凑 JSON Schema 字符串
     public static let generatedWidgetDraftJSONSchema: String = """
-    {"type":"object","additionalProperties":false,"required":["title","renderMode","sizeHint","capabilities",\
-    "spec","sandboxHtml","rationale"],"properties":{"title":{"type":"string"},"renderMode":{"type":"string",\
-    "enum":["schema","sandbox"]},"sizeHint":{"type":"string","enum":["S","M","L"]},"capabilities":{"type":\
+    {"type":"object","additionalProperties":false,"required":["title","renderMode","sizeHint","preferredSize",\
+    "capabilities","spec","sandboxHtml","rationale"],"properties":{"title":{"type":"string"},"renderMode":{\
+    "type":"string","enum":["schema","sandbox"]},"sizeHint":{"type":"string","enum":["S","M","L","XL"]},\
+    "preferredSize":{"anyOf":[{"type":"null"},{"type":"object","additionalProperties":false,"required":["w","h"],\
+    "properties":{"w":{"type":"integer"},"h":{"type":"integer"}}}]},"capabilities":{"type":\
     "object","additionalProperties":false,"required":["subscriptions","pluginSubscriptions","pluginCommands","actions","storage"],\
     "properties":{"subscriptions":{"type":"array","items":{"type":"string","enum":["projects.recent",\
     "ports.listening","context.brief","inbox.recent","chrome.recent","system.time"]}},"pluginSubscriptions":{\

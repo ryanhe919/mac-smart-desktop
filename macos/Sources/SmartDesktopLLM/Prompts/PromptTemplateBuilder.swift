@@ -133,6 +133,7 @@ public struct PromptTemplateBuilder: Sendable {
         let luminanceText = String(format: LLMConstants.wallpaperLuminanceFormat, theme.wallpaperLuminance)
         var lines: [String] = [
             "Current desktop context (redacted, date \(signals.systemTime.isoDate)):",
+            "Canvas grid: \(snapshot.grid.columns)x\(snapshot.grid.rows)",
             "Theme: appearance=\(theme.appearance.rawValue), accentColor=\(theme.accentColor), "
                 + "wallpaperTone=\(theme.wallpaperTone.rawValue), wallpaperLuminance=\(luminanceText), "
                 + "reducedTransparency=\(theme.reducedTransparency)",

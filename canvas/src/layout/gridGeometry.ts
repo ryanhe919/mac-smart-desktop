@@ -212,7 +212,43 @@ export function computeSnappedMoveGrid(
   return origin;
 }
 
-/** 根据缩放拖拽像素偏移计算合法尺寸范围内且不重叠的目标缩放网格矩形。 */
+/** 判断候选落位在不侵犯已锁定锚点的前提下能否为全部碰撞未锁定邻居求解无冲突避让空位。 */
+function canReflowUnlockedNeighbors(
+  candidate: GridRect,
+  grid: GridConfig,
+  otherWidgets: readonly WidgetInstance[],
+): boolean {
+  const lockedObstacles = otherWidgets.filter((item) => item.locked).map((item) => item.grid);
+  if (overlapsAnyRect(candidate, lockedObstacles)) {
+    return false;
+  }
+  const colliding = otherWidgets
+    .filter((item) => !item.locked && doGridRectsOverlap(candidate, item.grid))
+    .sort(
+      (a, b) => a.grid.y - b.grid.y || a.grid.x - b.grid.x || b.priorityScore - a.priorityScore,
+    );
+  const stationary = otherWidgets.filter(
+    (item) => item.locked || !doGridRectsOverlap(candidate, item.grid),
+  );
+  const occupied: GridRect[] = [candidate, ...stationary.map((item) => item.grid)];
+  for (const neighbor of colliding) {
+    const relocated = findNearestFreeRectAvoidingCenter(
+      neighbor.grid.x,
+      neighbor.grid.y,
+      neighbor.grid.w,
+      neighbor.grid.h,
+      grid,
+      occupied,
+    );
+    if (relocated === null) {
+      return false;
+    }
+    occupied.push(relocated);
+  }
+  return true;
+}
+
+/** 根据缩放拖拽像素偏移计算合法尺寸范围内且不侵犯已锁定锚点的目标缩放网格矩形。 */
 export function computeSnappedResizeGrid(
   origin: GridRect,
   deltaX: number,
@@ -237,6 +273,9 @@ export function computeSnappedResizeGrid(
   const obstacles = otherWidgets.map((item) => item.grid);
   const direct: GridRect = { x: origin.x, y: origin.y, w: targetW, h: targetH };
   if (!overlapsAnyRect(direct, obstacles)) {
+    return direct;
+  }
+  if (canReflowUnlockedNeighbors(direct, grid, otherWidgets)) {
     return direct;
   }
   return findLargestNonOverlappingSize(origin, targetW, targetH, bounds, obstacles);

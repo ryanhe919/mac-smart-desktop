@@ -7,6 +7,7 @@ import {
   MOCK_COMPACT_SANDBOX_KEYWORDS,
   MOCK_NOTE_KEYWORDS,
   MOCK_SANDBOX_KEYWORDS,
+  MOCK_XL_WIDGET_KEYWORDS,
 } from "./constants";
 import { executeMockLayoutBeautify, isMockLayoutBeautifyPrompt } from "./mockLayoutOps";
 import { createMockRustPluginBundle, isMockRustPluginPrompt } from "./mockPluginOps";
@@ -81,6 +82,11 @@ function resolveGridSizeForHint(sizeHint: SizeHint): { w: number; h: number } {
       return {
         w: BRIDGE_CONSTANTS.SIZE_L_GRID_W,
         h: BRIDGE_CONSTANTS.SIZE_L_GRID_H,
+      };
+    case "XL":
+      return {
+        w: BRIDGE_CONSTANTS.SIZE_XL_GRID_W,
+        h: BRIDGE_CONSTANTS.SIZE_XL_GRID_H,
       };
   }
 }
@@ -288,6 +294,9 @@ export function resolveNewPromptSizeHint(prompt: string): SizeHint {
   }
   if (matchesAnyKeyword(prompt, MOCK_COMPACT_SANDBOX_KEYWORDS)) {
     return "S";
+  }
+  if (matchesAnyKeyword(prompt.toLowerCase(), MOCK_XL_WIDGET_KEYWORDS)) {
+    return "XL";
   }
   return "M";
 }

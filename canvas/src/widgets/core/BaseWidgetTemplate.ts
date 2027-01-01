@@ -95,5 +95,8 @@ export function resolveActiveSizeTier(widget: WidgetInstance): SizeHint {
   if (w === SIZE_PRESET_GRID.L.w && h === SIZE_PRESET_GRID.L.h) {
     return "L";
   }
+  if (w === SIZE_PRESET_GRID.XL.w && h === SIZE_PRESET_GRID.XL.h) {
+    return "XL";
+  }
   return widget.sizeHint;
 }

@@ -137,7 +137,7 @@ function ContextMenuPrimaryGroup({
   );
 }
 
-/** 渲染小/中/大尺寸档位单选分组项并在当前匹配档位显示左侧对勾。 */
+/** 渲染小/中/大/超大尺寸档位单选分组项并在当前匹配档位显示左侧对勾。 */
 function ContextMenuSizeGroup({
   isExiting,
   activeSize,

@@ -116,6 +116,7 @@ public enum CoreConstants {
     public static let layoutPlanTargetWidgetId: String = "layout-plan" // AI 桌面排版流程复用的稳定哨兵标识
     public static let sizeHintSmallMaxArea: Int = 4 // 网格面积映射为 S 档位语义尺寸的上限格数
     public static let sizeHintMediumMaxArea: Int = 8 // 网格面积映射为 M 档位语义尺寸的上限格数
+    public static let sizeHintLargeMaxArea: Int = 16 // 网格面积映射为 L 档位语义尺寸的上限格数
     public static let aestheticPassThreshold: Int = 82 // 五维一百分布局美学评估准予直接通过的最低分数
     public static let widgetQualityPassThreshold: Int = 85 // 单组件可视化质量审校提前收敛达标分
     public static let widgetQualityMinAcceptScore: Int = 80 // 单组件严格准入底线分低于此值或含 P0 缺陷拒绝落盘
@@ -136,6 +137,7 @@ public enum CoreConstants {
     public static let aestheticWidthAsymmetryPenalty: Int = 3 // 左右双轨有效跨度宽度不对称时的扣分
     public static let aestheticCenterCellPenalty: Int = 4 // 中央焦点留白区每被侵入一格的扣分
     public static let aestheticCenterHardBlockerCells: Int = 4 // 触发中央呼吸区重度破坏拦截的侵入格数阈值
+    public static let aestheticCenterAlignmentMaxMarginDiff: Int = 1 // 居中大尺幅组件允许的左右或上下外缘留白最大格差
     public static let aestheticDockCrowdingPenalty: Int = 2 // 组件压入最底行 Dock 净空带的单项扣分
     public static let aestheticDockMaxPenalty: Int = 4 // 底部净空带扣分的最高上限
     public static let aestheticLowCoverageRatio: Double = 0.15 // 桌面过于空荡触发轻度扣分的覆盖率下限
@@ -168,6 +170,8 @@ public enum CoreConstants {
     public static let sizeHintMediumHeight: Int = 2 // M 档位语义尺寸默认网格高度
     public static let sizeHintLargeWidth: Int = 4 // L 档位语义尺寸默认网格宽度
     public static let sizeHintLargeHeight: Int = 3 // L 档位语义尺寸默认网格高度（与前端 4×3 及种子保持一致）
+    public static let sizeHintExtraLargeWidth: Int = 6 // XL 档位语义尺寸默认网格宽度
+    public static let sizeHintExtraLargeHeight: Int = 4 // XL 档位语义尺寸默认网格高度
     public static let aiDefaultOllamaBaseURL: String = "http://127.0.0.1:11434" // 本地模型默认 Ollama 服务根地址
     public static let aiDefaultLocalModel: String = "qwen2.5-coder:7b" // 本地模型默认代码与组件生成模型名
     public static let aiDefaultGeminiFastModel: String = "gemini-2.5-flash" // 云端 API 默认轻量规划与 Schema 模型名

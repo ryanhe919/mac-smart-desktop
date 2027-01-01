@@ -71,7 +71,7 @@ extension DesktopStateService {
            let placed = try tryInsertWithPreferredGrid(widget, preferredGrid: preferredGrid, timestampMs: timestampMs) {
             return placed
         }
-        let dims = preferredGrid.map { (w: $0.w, h: $0.h) } ?? LayoutSolver.dimensions(for: widget.sizeHint)
+        let dims = LayoutSolver.resolvedDimensions(for: widget, preferredGrid: preferredGrid, in: snapshot.grid)
         let resolution = try layoutSolver.findPlacement(
             w: dims.w,
             h: dims.h,

@@ -132,7 +132,7 @@ export type WidgetSource = "auto" | "user_prompt";
 export type WidgetStatus = "active" | "archived";
 
 /** 供自动排版引擎使用的组件尺寸档位联合类型。 */
-export type SizeHint = "S" | "M" | "L";
+export type SizeHint = "S" | "M" | "L" | "XL";
 
 /** 活跃项目舱模板配置。 */
 export interface ProjectPodsSpec {

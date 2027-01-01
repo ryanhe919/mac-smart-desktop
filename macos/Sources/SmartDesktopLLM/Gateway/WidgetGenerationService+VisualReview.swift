@@ -62,6 +62,7 @@ extension WidgetGenerationService {
         context: WidgetPromptContext,
         snapshot: StateSnapshot,
         targetWidget: WidgetInstance?,
+        preferredGrid: GridRect? = nil,
         pipelineStartMs: Int64,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async -> WidgetVisualCheckOutcome {
@@ -73,8 +74,8 @@ extension WidgetGenerationService {
                 genContext: context,
                 baseSnapshot: snapshot,
                 existing: targetWidget,
-                preferredGrid: nil,
-                allowMovingLocked: false,
+                preferredGrid: preferredGrid,
+                allowMovingLocked: targetWidget?.locked ?? false,
                 startedAtMs: pipelineStartMs,
                 deadlineMs: nil,
                 firstRoundVerifyingMessage: LLMConstants.widgetStatusVisualVerifying,
@@ -83,6 +84,7 @@ extension WidgetGenerationService {
                         verified: verifiedDraft,
                         prompt: promptText,
                         existing: targetWidget,
+                        grid: snapshot.grid,
                         timestampMs: clock.nowTimestampMs(),
                         forcedId: forcedId
                     ) ?? initialWidget
@@ -106,6 +108,79 @@ extension WidgetGenerationService {
             accepted: outcome.accepted,
             executedRounds: outcome.executedRounds
         )
+    }
+
+    /// 当微调草稿显式请求与现有组件不同的合法宽高时，优先按锚点安全局部重排或无驱逐空位查找计算目标矩形。
+    func resolveTweakResizeGrid(
+        for target: WidgetInstance?,
+        preferredSize: WidgetGridSize?,
+        in snapshot: StateSnapshot
+    ) -> GridRect? {
+        guard let target,
+              let dims = preferredSize?.clampedDimensions(in: snapshot.grid),
+              dims.w != target.grid.w || dims.h != target.grid.h else {
+            return nil
+        }
+        let solver = LayoutSolver()
+        let clampedX = min(max(0, target.grid.x), max(0, snapshot.grid.columns - dims.w))
+        let clampedY = min(max(0, target.grid.y), max(0, snapshot.grid.rows - dims.h))
+        let anchored = GridRect(x: clampedX, y: clampedY, w: dims.w, h: dims.h)
+        if canReflowTweakTarget(target, to: anchored, in: snapshot, using: solver) {
+            return anchored
+        }
+        let otherActive = snapshot.widgets.filter { $0.id != target.id }
+        guard let resolution = try? solver.findPlacement(
+                  w: dims.w,
+                  h: dims.h,
+                  grid: snapshot.grid,
+                  existingActive: otherActive,
+                  preferredRect: anchored
+              ),
+              resolution.evictedWidgetIds.isEmpty,
+              canReflowTweakTarget(target, to: resolution.rect, in: snapshot, using: solver) else {
+            return nil
+        }
+        return resolution.rect
+    }
+
+    /// 校验将目标组件局部重排至候选矩形是否在不驱逐邻居且遵守锁契约的前提下可行。
+    private func canReflowTweakTarget(
+        _ target: WidgetInstance,
+        to rect: GridRect,
+        in snapshot: StateSnapshot,
+        using solver: LayoutSolver
+    ) -> Bool {
+        (try? solver.resolvePlacementWithLocalReflow(
+            targetPlacements: [target.id: rect],
+            activeWidgets: snapshot.widgets,
+            grid: snapshot.grid,
+            allowMovingLocked: target.locked,
+            updatedAtMs: snapshot.generatedAt
+        )) != nil
+    }
+
+    /// 在主线程提交新组件绕锁落位或既有组件原地微调，并在微调请求变更尺寸时按锚点安全局部重排平滑缩放。
+    @MainActor
+    func persistGeneratedWidget(
+        _ widget: WidgetInstance,
+        isNew: Bool,
+        tweakResizeGrid: GridRect?,
+        allowMovingLocked: Bool
+    ) throws -> StateSnapshot {
+        var latest = try store.upsertGeneratedWidget(widget, isNew: isNew)
+        guard !isNew, let targetRect = tweakResizeGrid, targetRect != widget.grid else {
+            return latest
+        }
+        do {
+            latest = try store.applyPlacementWithLocalReflow(
+                placements: [widget.id: targetRect],
+                allowMovingLocked: allowMovingLocked,
+                updatedAtMs: clock.nowTimestampMs()
+            )
+        } catch {
+            logger.warning("Widget tweak resize skipped: \(error.localizedDescription, privacy: .public)")
+        }
+        return latest
     }
 
     /// 构造复用单组件三轮看图自愈引擎所需的共享执行器实例。

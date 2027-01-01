@@ -67,8 +67,9 @@ public struct LayoutAestheticEvaluator: Sendable {
         let breathing = evaluateBreathing(
             grid: grid,
             active: active,
-            occupied: integrity.occupied,
+            regularOccupied: integrity.regularOccupied,
             totalArea: integrity.totalArea,
+            largeUserArea: integrity.largeUserArea,
             maxAllowedAreaOverride: maxAllowedAreaOverride
         )
         let balance = evaluateBalance(grid: grid, active: active)
@@ -108,7 +109,7 @@ public struct LayoutAestheticEvaluator: Sendable {
         let alignment = evaluateFocusedAlignment(focused: focused, others: others, grid: grid)
         let breathing = evaluateFocusedBreathing(focused: focused, grid: grid)
         let cohesion = evaluateFocusedCohesion(focused: focused, others: others, grid: grid)
-        let proportion = evaluateProportion(active: [focused])
+        let proportion = evaluateFocusedProportion(focused: focused)
         let balanceScore = CoreConstants.aestheticMaxBalanceScore
         let rawSum = alignment.score + breathing.score + balanceScore + cohesion.score + proportion.score
         let hasBlocker = integrity.hasHardBlocker
@@ -154,7 +155,7 @@ public struct LayoutAestheticEvaluator: Sendable {
             && lhs.y < rhs.y + rhs.h && rhs.y < lhs.y + lhs.h
     }
 
-    /// 校验活跃组件是否存在越界、网格重叠或总面积超出有效覆屏预算的硬缺陷。
+    /// 校验活跃组件是否存在越界、网格重叠或总面积超出有效覆屏预算的硬缺陷，同时区分普通组件占用以保护大尺幅用户组件。
     private func inspectIntegrity(
         grid: GridConfig,
         active: [WidgetInstance],
@@ -162,38 +163,78 @@ public struct LayoutAestheticEvaluator: Sendable {
     ) -> GeometryIntegrity {
         let cols = max(1, grid.columns)
         let rows = max(1, grid.rows)
-        var occupied = Array(repeating: Array(repeating: false, count: rows), count: cols)
+        let scan = scanActiveGridOccupancy(active: active, cols: cols, rows: rows)
         var issues: [String] = []
+        if scan.hasOutOfBounds {
+            issues.append("检测到组件坐标超出 \(cols)×\(rows) 网格边界")
+        }
+        if scan.hasOverlap {
+            issues.append("检测到多个活跃组件在网格上发生重叠")
+        }
+        let effectiveMaxCells = effectiveMaxAllowedCells(
+            grid: grid,
+            largeUserArea: scan.largeUserArea,
+            maxAllowedAreaOverride: maxAllowedAreaOverride
+        )
+        let overCoverage = scan.totalArea > effectiveMaxCells
+        if overCoverage {
+            issues.append("组件总占位 \(scan.totalArea) 格超出覆屏预算上限 \(effectiveMaxCells) 格")
+        }
+        return GeometryIntegrity(
+            regularOccupied: scan.regularOccupied,
+            totalArea: scan.totalArea,
+            largeUserArea: scan.largeUserArea,
+            hasHardBlocker: scan.hasOutOfBounds || scan.hasOverlap || overCoverage,
+            issues: issues
+        )
+    }
+
+    /// 扫描活跃组件的越界、重叠与总占用面积并构建不含大尺幅用户组件的普通组件占用矩阵。
+    private func scanActiveGridOccupancy(
+        active: [WidgetInstance],
+        cols: Int,
+        rows: Int
+    ) -> (regularOccupied: [[Bool]], totalArea: Int, largeUserArea: Int, hasOutOfBounds: Bool, hasOverlap: Bool) {
+        var occupied = Array(repeating: Array(repeating: false, count: rows), count: cols)
+        var regularOccupied = Array(repeating: Array(repeating: false, count: rows), count: cols)
         var hasOutOfBounds = false
         var hasOverlap = false
         var totalArea = 0
+        var largeUserArea = 0
         for widget in active {
             let rect = widget.grid
-            totalArea += max(0, rect.w) * max(0, rect.h)
-            if !isWithinGrid(rect, cols: cols, rows: rows) {
+            let area = max(0, rect.w) * max(0, rect.h)
+            totalArea += area
+            let isLargeUser = isLargeUserWidget(widget)
+            if isLargeUser {
+                largeUserArea += area
+            }
+            guard isWithinGrid(rect, cols: cols, rows: rows) else {
                 hasOutOfBounds = true
-            } else if markAndDetectOverlap(rect, on: &occupied) {
+                continue
+            }
+            if markAndDetectOverlap(rect, on: &occupied) {
                 hasOverlap = true
             }
+            if !isLargeUser {
+                _ = markAndDetectOverlap(rect, on: &regularOccupied)
+            }
         }
-        if hasOutOfBounds {
-            issues.append("检测到组件坐标超出 \(cols)×\(rows) 网格边界")
+        return (regularOccupied, totalArea, largeUserArea, hasOutOfBounds, hasOverlap)
+    }
+
+    /// 计算计入可选存量覆屏上限或用户主动创建大组件面积后的有效覆屏单元预算。
+    func effectiveMaxAllowedCells(
+        grid: GridConfig,
+        largeUserArea: Int,
+        maxAllowedAreaOverride: Int?
+    ) -> Int {
+        let totalCells = max(1, grid.columns) * max(1, grid.rows)
+        let maxCells = Int((Double(totalCells) * grid.maxCoverageRatio).rounded(.down))
+        if let override = maxAllowedAreaOverride {
+            return max(maxCells, override)
         }
-        if hasOverlap {
-            issues.append("检测到多个活跃组件在网格上发生重叠")
-        }
-        let maxCells = Int((Double(cols * rows) * grid.maxCoverageRatio).rounded(.down))
-        let effectiveMaxCells = maxAllowedAreaOverride.map { max(maxCells, $0) } ?? maxCells
-        let overCoverage = totalArea > effectiveMaxCells
-        if overCoverage {
-            issues.append("组件总占位 \(totalArea) 格超出覆屏预算上限 \(effectiveMaxCells) 格")
-        }
-        return GeometryIntegrity(
-            occupied: occupied,
-            totalArea: totalArea,
-            hasHardBlocker: hasOutOfBounds || hasOverlap || overCoverage,
-            issues: issues
-        )
+        return min(totalCells, maxCells + largeUserArea)
     }
 
     /// 判断目标网格矩形是否完整落在画布列数与行数边界内。
@@ -250,10 +291,11 @@ struct DimensionEvaluation {
     }
 }
 
-/// 封装布局几何完整性校验产出的占用矩阵、总格数与硬缺陷状态。
+/// 封装布局几何完整性校验产出的普通组件占用矩阵、总格数、大尺幅用户组件面积与硬缺陷状态。
 private struct GeometryIntegrity {
-    let occupied: [[Bool]]
+    let regularOccupied: [[Bool]]
     let totalArea: Int
+    let largeUserArea: Int
     let hasHardBlocker: Bool
     let issues: [String]
 }

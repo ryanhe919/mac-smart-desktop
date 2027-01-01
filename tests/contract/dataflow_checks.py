@@ -28,6 +28,10 @@ from plugin_checks import (
     validate_plugin_positive_cases,
 )
 from schema_validator import SchemaRegistry, validate_instance
+from widget_size_checks import (
+    build_widget_size_negative_cases,
+    validate_widget_size_positive_cases,
+)
 
 
 # 校验 canvas.command 全部合法枚举命令的正向事件封包完全通过契约 Schema 验证。
@@ -156,10 +160,12 @@ def validate_negative_contracts(registry: SchemaRegistry, repo_root: Path) -> li
     cases.extend(build_plugin_negative_cases(registry, repo_root, fixture))
     cases.extend(build_appearance_negative_cases(registry, repo_root))
     cases.extend(build_canvas_report_log_negative_cases(registry, repo_root))
+    cases.extend(build_widget_size_negative_cases(registry, repo_root, fixture))
     errors.extend(validate_plugin_positive_cases(registry, repo_root, fixture))
     errors.extend(validate_assistant_positive_cases(registry, repo_root, fixture))
     errors.extend(validate_appearance_positive_cases(registry, repo_root, fixture))
     errors.extend(validate_canvas_report_log_positive_cases(registry, repo_root))
+    errors.extend(validate_widget_size_positive_cases(registry, repo_root, fixture))
     for label, schema, base_path, payload in cases:
         if not validate_instance(registry, schema, base_path, payload, label):
             errors.append(f"负例校验失效（本应拒绝却通过）: {label}")

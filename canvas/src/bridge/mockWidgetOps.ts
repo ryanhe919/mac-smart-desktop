@@ -24,6 +24,9 @@ function resolveSizeHintFromGrid(grid: GridRect, fallback: SizeHint): SizeHint {
   if (grid.w === BRIDGE_CONSTANTS.SIZE_L_GRID_W && grid.h === BRIDGE_CONSTANTS.SIZE_L_GRID_H) {
     return "L";
   }
+  if (grid.w === BRIDGE_CONSTANTS.SIZE_XL_GRID_W && grid.h === BRIDGE_CONSTANTS.SIZE_XL_GRID_H) {
+    return "XL";
+  }
   return fallback;
 }
 

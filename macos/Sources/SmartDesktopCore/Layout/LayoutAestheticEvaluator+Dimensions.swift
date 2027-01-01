@@ -3,7 +3,32 @@ import Foundation
 
 /// 为 LayoutAestheticEvaluator 扩展重心平衡、紧凑节奏与比例密度三维评估方法。
 extension LayoutAestheticEvaluator {
-    /// 评估单个聚焦组件相对轨道外缘与已有组件的齐平度（0..25 分）。
+    /// 判断组件是否为刻意设计的跨轨或大尺幅组件（宽超单侧标准轨道或面积超出 L 档上限）。
+    func isOversizedWidget(_ rect: GridRect) -> Bool {
+        rect.w > CoreConstants.layoutStandardRailColumns
+            || rect.w * rect.h > CoreConstants.sizeHintLargeMaxArea
+    }
+
+    /// 判断组件是否为用户主动创建且尺寸超过标准 4×3 规格或跨轨的大尺幅组件。
+    func isLargeUserWidget(_ widget: WidgetInstance) -> Bool {
+        widget.source == .userPrompt
+            && (widget.grid.w > CoreConstants.sizeHintLargeWidth
+                || widget.grid.h > CoreConstants.sizeHintLargeHeight)
+    }
+
+    /// 判断大尺幅组件在画布水平方向上是否对称或近似居中（左右外缘留白差不超过一列）。
+    func isCenteredOversizedWidget(_ rect: GridRect, cols: Int) -> Bool {
+        isOversizedWidget(rect)
+            && abs(rect.x - (cols - (rect.x + rect.w))) <= CoreConstants.aestheticCenterAlignmentMaxMarginDiff
+    }
+
+    /// 判断大尺幅组件在画布纵向是否对称或近似居中（上下外缘留白差不超过一行）。
+    func isVerticallyCenteredOversizedWidget(_ rect: GridRect, rows: Int) -> Bool {
+        isOversizedWidget(rect)
+            && abs(rect.y - (rows - (rect.y + rect.h))) <= CoreConstants.aestheticCenterAlignmentMaxMarginDiff
+    }
+
+    /// 评估单个聚焦组件相对轨道外缘与已有组件的齐平度，对大尺幅组件额外允许对称或近似居中（0..25 分）。
     func evaluateFocusedAlignment(
         focused: WidgetInstance,
         others: [WidgetInstance],
@@ -13,18 +38,22 @@ extension LayoutAestheticEvaluator {
         let cols = max(1, grid.columns)
         let railStart = max(0, cols - CoreConstants.layoutStandardRailColumns)
         let alignsRail = rect.x == 0 || rect.x + rect.w == cols || rect.x == railStart
+        let alignsCenter = isCenteredOversizedWidget(rect, cols: cols)
         let alignsPeer = others.contains { other in
             rect.x == other.grid.x || rect.x + rect.w == other.grid.x + other.grid.w
         }
-        if alignsRail || alignsPeer || others.isEmpty {
+        if alignsRail || alignsCenter || alignsPeer || others.isEmpty {
             return DimensionEvaluation(score: CoreConstants.aestheticMaxAlignmentScore, issues: [])
         }
         let score = max(0, CoreConstants.aestheticMaxAlignmentScore - CoreConstants.aestheticSawtoothPenalty)
         return DimensionEvaluation(score: score, issues: ["组件 \(focused.id) 未与轨道边缘或其他组件齐平"])
     }
 
-    /// 评估单个聚焦组件是否侵入中央壁纸焦点留白区（0..20 分）。
+    /// 评估单个聚焦组件是否侵入中央壁纸焦点留白区，大尺幅跨轨组件豁免中央留白扣分（0..20 分）。
     func evaluateFocusedBreathing(focused: WidgetInstance, grid: GridConfig) -> DimensionEvaluation {
+        if isOversizedWidget(focused.grid) {
+            return DimensionEvaluation(score: CoreConstants.aestheticMaxBreathingScore, issues: [])
+        }
         let cols = max(1, grid.columns)
         let rows = max(1, grid.rows)
         let colStart = Int((Double(cols) * CoreConstants.layoutCenterColumnStartRatio).rounded(.down))
@@ -47,15 +76,33 @@ extension LayoutAestheticEvaluator {
         )
     }
 
-    /// 评估单个聚焦组件是否与画布边缘或相邻组件制造一格孤立裂缝（0..20 分）。
+    /// 评估单个聚焦组件的最小尺寸与内置模板适配度，放宽宽高比以支持宽屏与竖屏大组件（0..15 分）。
+    func evaluateFocusedProportion(focused: WidgetInstance) -> DimensionEvaluation {
+        var score = CoreConstants.aestheticMaxProportionScore
+        var issues: [String] = []
+        let rect = focused.grid
+        if rect.w < CoreConstants.layoutMinWidgetDimension
+            || rect.h < CoreConstants.layoutMinWidgetDimension {
+            score -= CoreConstants.aestheticExtremeAspectPenalty
+            issues.append("组件 \(focused.id) 尺寸低于最小规格（\(rect.w)×\(rect.h)）")
+        } else if !fitsRecommendedTemplateMinimum(focused) {
+            score -= CoreConstants.aestheticTemplateFitPenalty
+            issues.append("组件 \(focused.id) 尺寸低于其模板推荐规格")
+        }
+        return DimensionEvaluation(score: max(0, score), issues: issues)
+    }
+
+    /// 评估单个聚焦组件是否与画布边缘或相邻组件制造一格孤立裂缝，豁免对称居中宽板的外缘留白（0..20 分）。
     func evaluateFocusedCohesion(
         focused: WidgetInstance,
         others: [WidgetInstance],
         grid: GridConfig
     ) -> DimensionEvaluation {
         let rect = focused.grid
+        let cols = max(1, grid.columns)
         var slits = 0
-        if rect.x == 1 || grid.columns - (rect.x + rect.w) == 1 {
+        let hasEdgeSlit = rect.x == 1 || cols - (rect.x + rect.w) == 1
+        if hasEdgeSlit, !isCenteredOversizedWidget(rect, cols: cols) {
             slits += 1
         }
         for other in others where hasSingleCellGapBetween(rect, other.grid) {
@@ -132,7 +179,7 @@ extension LayoutAestheticEvaluator {
         return DimensionEvaluation(score: max(0, score), issues: issues)
     }
 
-    /// 评估全部活跃小组件的宽高比舒适度与模板最小尺寸适配度（0..15 分）。
+    /// 评估全部活跃小组件的宽高比舒适度与模板最小尺寸适配度，豁免用户主动创建大尺幅组件的宽高比上限（0..15 分）。
     func evaluateProportion(active: [WidgetInstance]) -> DimensionEvaluation {
         var score = CoreConstants.aestheticMaxProportionScore
         var issues: [String] = []
@@ -141,9 +188,10 @@ extension LayoutAestheticEvaluator {
             let w = Double(max(1, rect.w))
             let h = Double(max(1, rect.h))
             let aspect = max(w / h, h / w)
+            let exceedsAspect = !isLargeUserWidget(widget) && aspect > CoreConstants.aestheticMaxAspectRatio
             if rect.w < CoreConstants.layoutMinWidgetDimension
                 || rect.h < CoreConstants.layoutMinWidgetDimension
-                || aspect > CoreConstants.aestheticMaxAspectRatio {
+                || exceedsAspect {
                 score -= CoreConstants.aestheticExtremeAspectPenalty
                 issues.append("组件 \(widget.id) 比例过于细长或狭小（\(rect.w)×\(rect.h)）")
             } else if !fitsRecommendedTemplateMinimum(widget) {
@@ -186,15 +234,20 @@ extension LayoutAestheticEvaluator {
         )
     }
 
-    /// 统计卡片间以及卡片与画布外缘之间宽或高恰好为一格的不可用孤立裂缝数。
+    /// 统计卡片间以及卡片与画布外缘之间宽或高恰好为一格的不可用孤立裂缝数，豁免居中大尺幅宽板的对称留白。
     private func countSingleCellSlits(rects: [GridRect], grid: GridConfig) -> Int {
+        let cols = max(1, grid.columns)
+        let rows = max(1, grid.rows)
         var slits = 0
         for index in rects.indices {
             let rect = rects[index]
-            if rect.x == 1 || grid.columns - (rect.x + rect.w) == 1 {
+            let hasHorizontalEdgeSlit = rect.x == 1 || cols - (rect.x + rect.w) == 1
+            if hasHorizontalEdgeSlit, !isCenteredOversizedWidget(rect, cols: cols) {
                 slits += 1
             }
-            if rect.y == 1, !hasWidgetDirectlyAbove(rect, in: rects) {
+            if rect.y == 1,
+               !isVerticallyCenteredOversizedWidget(rect, rows: rows),
+               !hasWidgetDirectlyAbove(rect, in: rects) {
                 slits += 1
             }
             for otherIndex in (index + 1) ..< rects.count where hasSingleCellGapBetween(rect, rects[otherIndex]) {

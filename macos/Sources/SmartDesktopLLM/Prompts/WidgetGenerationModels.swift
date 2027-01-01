@@ -2,11 +2,61 @@
 import Foundation
 import SmartDesktopCore
 
+/// 表示大模型为生成式桌面小组件建议的目标网格宽高尺寸。
+public struct WidgetGridSize: Codable, Sendable, Equatable {
+    public let w: Int
+    public let h: Int
+
+    /// 使用目标网格列宽与行高初始化组件建议尺寸值对象。
+    public init(w: Int, h: Int) {
+        self.w = w
+        self.h = h
+    }
+
+    /// 将建议网格宽高钳位至当前画布允许的最小与最大行列范围内，非法非正尺寸返回空值。
+    public func clampedDimensions(in grid: GridConfig) -> (w: Int, h: Int)? {
+        guard w >= 1, h >= 1 else {
+            return nil
+        }
+        let maxW = max(1, grid.columns)
+        let maxH = max(1, grid.rows)
+        let minW = min(CoreConstants.layoutMinWidgetDimension, maxW)
+        let minH = min(CoreConstants.layoutMinWidgetDimension, maxH)
+        return (w: min(max(w, minW), maxW), h: min(max(h, minH), maxH))
+    }
+
+    /// 按首选网格、建议宽高与语义尺寸档位三级优先级解析并钳位新建组件的初始网格宽高。
+    public static func resolveDimensions(
+        preferredGrid: GridRect? = nil,
+        preferredSize: WidgetGridSize?,
+        sizeHint: SizeHint,
+        in grid: GridConfig
+    ) -> (w: Int, h: Int) {
+        if let preferredGrid,
+           preferredGrid.w >= CoreConstants.layoutMinWidgetDimension,
+           preferredGrid.h >= CoreConstants.layoutMinWidgetDimension,
+           preferredGrid.x >= 0,
+           preferredGrid.y >= 0,
+           preferredGrid.x + preferredGrid.w <= grid.columns,
+           preferredGrid.y + preferredGrid.h <= grid.rows {
+            return (w: preferredGrid.w, h: preferredGrid.h)
+        }
+        if let clamped = preferredSize?.clampedDimensions(in: grid) {
+            return clamped
+        }
+        let fallback = LayoutSolver.dimensions(for: sizeHint)
+        let maxW = max(1, grid.columns)
+        let maxH = max(1, grid.rows)
+        return (w: min(max(1, fallback.w), maxW), h: min(max(1, fallback.h), maxH))
+    }
+}
+
 /// 表示大模型返回的桌面小组件结构化草稿，在入口完成一次性合法性校验。
 public struct GeneratedWidgetDraft: Codable, Sendable, Equatable {
     public let title: String
     public let renderMode: WidgetRenderMode
     public let sizeHint: SizeHint
+    public let preferredSize: WidgetGridSize?
     public let capabilities: WidgetCapabilities
     public let spec: SchemaSpec?
     public let sandboxHtml: String?
@@ -20,11 +70,13 @@ public struct GeneratedWidgetDraft: Codable, Sendable, Equatable {
         capabilities: WidgetCapabilities,
         spec: SchemaSpec? = nil,
         sandboxHtml: String? = nil,
-        rationale: String? = nil
+        rationale: String? = nil,
+        preferredSize: WidgetGridSize? = nil
     ) {
         self.title = title
         self.renderMode = renderMode
         self.sizeHint = sizeHint
+        self.preferredSize = preferredSize
         self.capabilities = capabilities
         self.spec = spec
         self.sandboxHtml = sandboxHtml
@@ -37,6 +89,7 @@ public struct GeneratedWidgetDraft: Codable, Sendable, Equatable {
         title = try container.decode(String.self, forKey: .title).trimmingCharacters(in: .whitespacesAndNewlines)
         renderMode = try container.decode(WidgetRenderMode.self, forKey: .renderMode)
         sizeHint = try container.decode(SizeHint.self, forKey: .sizeHint)
+        preferredSize = try container.decodeIfPresent(WidgetGridSize.self, forKey: .preferredSize)
         let rawCapabilities = try container.decode(WidgetCapabilities.self, forKey: .capabilities)
         capabilities = Self.deduplicatedCapabilities(rawCapabilities)
         rationale = try container.decodeIfPresent(String.self, forKey: .rationale)

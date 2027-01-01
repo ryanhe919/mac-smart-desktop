@@ -277,7 +277,8 @@ public extension LLMConstants {
     Return ONLY one valid JSON object matching RustPluginGenerationDraft:
     pluginId, name, description, topics, permissions ({readSystemMetrics, readFilesystemPaths,
     networkLocalhost, spawnSubprocess}), intervalMs (500..3600000), dataContract, commandContract,
-    rustSource, widgetTitle, sizeHint ("S"|"M"|"L"), html, subscriptions, actions, storage.
+    rustSource, widgetTitle, sizeHint ("S"|"M"|"L"|"XL"), preferredSize ({"w": W, "h": H} or null,
+    any grid size from 2x2 up to full canvas), html, subscriptions, actions, storage.
 
     CONTRACT-FIRST WORKFLOW (MANDATORY):
     1) Declare `dataContract` FIRST: one entry per topic in `topics`, each with non-empty `fields`
@@ -331,7 +332,8 @@ public extension LLMConstants {
     Return ONLY one valid JSON object matching RustPluginEditDraft:
     pluginId, name, description, topics, permissions ({readSystemMetrics, readFilesystemPaths,
     networkLocalhost, spawnSubprocess}), intervalMs (500..3600000), dataContract, commandContract,
-    rustSource (string or null), widgetTitle, sizeHint ("S"|"M"|"L"), html (string or null),
+    rustSource (string or null), widgetTitle, sizeHint ("S"|"M"|"L"|"XL"), preferredSize ({"w": W, "h": H}
+    or null, any grid size from 2x2 up to full canvas), html (string or null),
     subscriptions, actions, storage.
 
     IN-PLACE INCREMENTAL EDITING RULES (MANDATORY):
@@ -368,7 +370,7 @@ public extension LLMConstants {
 
     static let rustPluginEditJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["pluginId","name","description","topics",\
-    "permissions","intervalMs","dataContract","commandContract","rustSource","widgetTitle","sizeHint",\
+    "permissions","intervalMs","dataContract","commandContract","rustSource","widgetTitle","sizeHint","preferredSize",\
     "html","subscriptions","actions","storage"],"properties":{"pluginId":{"type":"string"},"name":{\
     "type":"string"},"description":{"type":"string"},"topics":{"type":"array","items":{"type":"string"}},\
     "permissions":{"type":"object","additionalProperties":false,"required":["readSystemMetrics",\
@@ -388,7 +390,9 @@ public extension LLMConstants {
     "items":{"type":"object","additionalProperties":false,"required":["name","label","mutating",\
     "description"],"properties":{"name":{"type":"string"},"label":{"type":"string"},"mutating":{"type":\
     "boolean"},"description":{"type":["string","null"]}}}}]},"rustSource":{"type":["string","null"]},\
-    "widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L"]},"html":{"type":\
+    "widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L","XL"]},"preferredSize":{\
+    "anyOf":[{"type":"null"},{"type":"object","additionalProperties":false,"required":["w","h"],"properties":{\
+    "w":{"type":"integer"},"h":{"type":"integer"}}}]},"html":{"type":\
     ["string","null"]},"subscriptions":{"description":"Built-in signal topics ONLY (projects.recent, \
     ports.listening, context.brief, inbox.recent, chrome.recent, system.time), [], or null. NEVER put \
     plugin.<pluginId>.<metric> here (auto-subscribed from topics).","anyOf":[{"type":"null"},{"type":\
@@ -401,7 +405,7 @@ public extension LLMConstants {
 
     static let rustPluginGenerationJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["pluginId","name","description","topics",\
-    "permissions","intervalMs","dataContract","commandContract","rustSource","widgetTitle","sizeHint",\
+    "permissions","intervalMs","dataContract","commandContract","rustSource","widgetTitle","sizeHint","preferredSize",\
     "html","subscriptions","actions","storage"],"properties":{"pluginId":{"type":"string"},"name":{\
     "type":"string"},"description":{"type":"string"},"topics":{"type":"array","items":{"type":"string"}},\
     "permissions":{"type":"object","additionalProperties":false,"required":["readSystemMetrics",\
@@ -421,7 +425,9 @@ public extension LLMConstants {
     "items":{"type":"object","additionalProperties":false,"required":["name","label","mutating",\
     "description"],"properties":{"name":{"type":"string"},"label":{"type":"string"},"mutating":{"type":\
     "boolean"},"description":{"type":["string","null"]}}}}]},"rustSource":{"type":"string"},\
-    "widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L"]},"html":{"type":\
+    "widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L","XL"]},"preferredSize":{\
+    "anyOf":[{"type":"null"},{"type":"object","additionalProperties":false,"required":["w","h"],"properties":{\
+    "w":{"type":"integer"},"h":{"type":"integer"}}}]},"html":{"type":\
     "string"},"subscriptions":{"description":"Built-in signal topics ONLY (projects.recent, \
     ports.listening, context.brief, inbox.recent, chrome.recent, system.time), [], or null. NEVER put \
     plugin.<pluginId>.<metric> here (auto-subscribed from topics).","anyOf":[{"type":"null"},{"type":\

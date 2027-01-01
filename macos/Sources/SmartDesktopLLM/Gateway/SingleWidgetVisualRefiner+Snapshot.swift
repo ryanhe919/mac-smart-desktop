@@ -47,7 +47,7 @@ extension SingleWidgetVisualRefiner {
                 return (copy, actualRect)
             }
         }
-        let dims = validPreferred.map { (w: $0.w, h: $0.h) } ?? LayoutSolver.dimensions(for: widget.sizeHint)
+        let dims = LayoutSolver.resolvedDimensions(for: widget, preferredGrid: validPreferred, in: base.grid)
         var copy = base
         var placed = widget
         if let resolution = try? layoutSolver.findPlacement(
@@ -117,7 +117,7 @@ extension SingleWidgetVisualRefiner {
         return GridRect(x: placedRect.x, y: placedRect.y, w: dims.w, h: dims.h)
     }
 
-    /// 将三档语义尺寸映射为单调递增序数以便比较尺寸晋升结果。
+    /// 将四档语义尺寸映射为单调递增序数以便比较尺寸晋升结果。
     func sizeRank(_ size: SizeHint) -> Int {
         switch size {
         case .small:
@@ -126,7 +126,92 @@ extension SingleWidgetVisualRefiner {
             1
         case .large:
             2
+        case .extraLarge:
+            3
         }
+    }
+
+    /// 格式化单组件带实图自动精修阶段的进度文案。
+    func formatRefiningProgressMessage(executedRounds: Int, score: Int, nextRound: Int) -> String {
+        String(
+            format: LLMConstants.widgetVisualRoundRefiningFormat,
+            executedRounds,
+            score,
+            nextRound,
+            LLMConstants.widgetVisualMaxRounds
+        )
+    }
+
+    /// 格式化单组件指定轮次视觉与运行期审校阶段的进度文案。
+    func formatVerifyingProgressMessage(round: Int) -> String {
+        String(
+            format: LLMConstants.widgetVisualRoundVerifyingFormat,
+            round,
+            LLMConstants.widgetVisualMaxRounds
+        )
+    }
+
+    /// 依次对精修组装结果应用自定义大尺寸保活与溢出尺寸晋升以防止次轮静默回缩。
+    func finalizeRefinedWidgetSize(
+        _ widget: WidgetInstance,
+        draft: VerifiedWidgetDraft,
+        bestPlacedRect: GridRect,
+        input: SingleWidgetRefinementInput,
+        promotedSize: SizeHint?
+    ) -> WidgetInstance {
+        let preserved = preserveCustomNewSizeIfNeeded(
+            widget,
+            draft: draft,
+            bestPlacedRect: bestPlacedRect,
+            input: input,
+            promotedSize: promotedSize
+        )
+        return applyPromotedSizeIfNeeded(preserved, promotedSize: promotedSize)
+    }
+
+    /// 在新建自定义尺寸组件进入次轮精修且模型省略 preferredSize 时保留原自定义宽高与反推档位。
+    private func preserveCustomNewSizeIfNeeded(
+        _ widget: WidgetInstance,
+        draft: VerifiedWidgetDraft,
+        bestPlacedRect: GridRect,
+        input: SingleWidgetRefinementInput,
+        promotedSize: SizeHint?
+    ) -> WidgetInstance {
+        guard input.existing == nil,
+              input.preferredGrid == nil,
+              promotedSize == nil,
+              draft.draft.preferredSize == nil,
+              isCustomGridSize(bestPlacedRect) else {
+            return widget
+        }
+        let preservedRect = GridRect(
+            x: widget.grid.x,
+            y: widget.grid.y,
+            w: bestPlacedRect.w,
+            h: bestPlacedRect.h
+        )
+        var copy = widget
+        copy.grid = preservedRect
+        copy.sizeHint = LayoutSolver.inferredSizeHint(for: preservedRect)
+        return copy
+    }
+
+    /// 若本轮启用尺寸晋升且模型仍保留旧尺寸，则将组装后的组件升级至晋升档位及对应网格尺寸。
+    private func applyPromotedSizeIfNeeded(_ widget: WidgetInstance, promotedSize: SizeHint?) -> WidgetInstance {
+        guard let promotedSize, sizeRank(widget.sizeHint) < sizeRank(promotedSize) else {
+            return widget
+        }
+        let dims = LayoutSolver.dimensions(for: promotedSize)
+        var upgraded = widget
+        upgraded.sizeHint = promotedSize
+        upgraded.grid = GridRect(x: widget.grid.x, y: widget.grid.y, w: dims.w, h: dims.h)
+        return upgraded
+    }
+
+    /// 判断给定网格尺寸是否偏离其反推语义档位的默认标准宽高。
+    private func isCustomGridSize(_ rect: GridRect) -> Bool {
+        let defaultDims = LayoutSolver.dimensions(for: LayoutSolver.inferredSizeHint(for: rect))
+        return rect.w != defaultDims.w || rect.h != defaultDims.h
     }
 
     /// 将最终单组件可视化审校摘要写入诊断环形缓冲。

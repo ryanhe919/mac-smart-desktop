@@ -100,7 +100,14 @@ public final class RustPluginGenerationService: Sendable {
         )
         await emitProgress(state: .thinking, message: LLMConstants.rustPluginStatusThinking, runContext: runContext)
         let (audited, compileOutput) = try await generateAuditAndCompile(prompt: prompt, runContext: runContext)
-        let initialWidget = buildSandboxWidget(audited: audited, prompt: prompt, timestampMs: clock.nowTimestampMs())
+        let currentGrid = await MainActor.run { store.currentSnapshot().grid }
+        let initialWidget = buildSandboxWidget(
+            audited: audited,
+            prompt: prompt,
+            preferredGrid: preferredGrid,
+            grid: currentGrid,
+            timestampMs: clock.nowTimestampMs()
+        )
         let verifiedWidget = try await runVisualGateIfEnabled(
             initialWidget: initialWidget,
             audited: audited,
@@ -319,9 +326,17 @@ public final class RustPluginGenerationService: Sendable {
     private func buildSandboxWidget(
         audited: AuditedPluginDraft,
         prompt: String,
+        preferredGrid: GridRect?,
+        grid: GridConfig,
         timestampMs: Int64
     ) -> WidgetInstance {
-        let dims = LayoutSolver.dimensions(for: audited.draft.sizeHint)
+        let dims = WidgetGridSize.resolveDimensions(
+            preferredGrid: preferredGrid,
+            preferredSize: audited.draft.preferredSize,
+            sizeHint: audited.draft.sizeHint,
+            in: grid
+        )
+        let rect = GridRect(x: 0, y: 0, w: dims.w, h: dims.h)
         let suffix = UUID().uuidString
             .replacingOccurrences(of: "-", with: "")
             .lowercased()
@@ -338,8 +353,8 @@ public final class RustPluginGenerationService: Sendable {
             source: .userPrompt,
             status: .active,
             locked: false,
-            sizeHint: audited.draft.sizeHint,
-            grid: GridRect(x: 0, y: 0, w: dims.w, h: dims.h),
+            sizeHint: LayoutSolver.inferredSizeHint(for: rect),
+            grid: rect,
             priorityScore: CoreConstants.generatedWidgetDefaultPriority,
             userPrompt: prompt,
             pluginId: audited.manifest.id,
@@ -387,58 +402,5 @@ public final class RustPluginGenerationService: Sendable {
         let grid = store.currentSnapshot().grid
         let validPreferred = Self.validatedPreferredGrid(preferredGrid, in: grid)
         return try store.upsertGeneratedWidget(widget, isNew: true, preferredGrid: validPreferred)
-    }
-
-    /// 校验可选首选网格边界与最小尺寸合法性，非法时返回空值交由默认求解器落位。
-    static func validatedPreferredGrid(_ rect: GridRect?, in grid: GridConfig) -> GridRect? {
-        guard let rect,
-              rect.x >= 0,
-              rect.y >= 0,
-              rect.w >= CoreConstants.layoutMinWidgetDimension,
-              rect.h >= CoreConstants.layoutMinWidgetDimension,
-              rect.x + rect.w <= grid.columns,
-              rect.y + rect.h <= grid.rows else {
-            return nil
-        }
-        return rect
-    }
-
-    /// 统一向规划器状态回调与助手文本进度回调同步发送当前阶段进度心跳。
-    func emitProgress(
-        state: PlannerState,
-        targetWidgetId: String? = nil,
-        message: String,
-        runContext: PluginGenerationRunContext
-    ) async {
-        await emitStatus(
-            state: state,
-            requestId: runContext.requestId,
-            targetWidgetId: targetWidgetId,
-            message: message,
-            onStatus: runContext.onStatus
-        )
-        await runContext.onProgress?(message)
-    }
-
-    /// 在存在规划器状态回调时于主线程同步快照规划状态并推送进度事件。
-    @MainActor
-    private func emitStatus(
-        state: PlannerState,
-        requestId: String?,
-        targetWidgetId: String? = nil,
-        message: String,
-        onStatus: (@MainActor @Sendable (PlannerStatusPayload) -> Void)?
-    ) {
-        guard let onStatus else {
-            return
-        }
-        let payload = PlannerStatusPayload(
-            state: state,
-            requestId: requestId,
-            targetWidgetId: targetWidgetId,
-            message: message
-        )
-        _ = store.updatePlannerStatus(payload)
-        onStatus(payload)
     }
 }

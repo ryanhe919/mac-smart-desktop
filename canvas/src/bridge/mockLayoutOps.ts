@@ -267,7 +267,10 @@ function resolvePlacementSizeHint(rect: GridRect): SizeHint {
   if (area <= mediumMaxArea) {
     return "M";
   }
-  return "L";
+  if (area <= BRIDGE_CONSTANTS.SIZE_L_MAX_AREA) {
+    return "L";
+  }
+  return "XL";
 }
 
 /** 为与目标新落位发生碰撞的未锁定邻居依次求解避开中央呼吸区的局部轻推新坐标。 */

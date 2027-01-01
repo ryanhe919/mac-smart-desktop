@@ -192,14 +192,7 @@ public struct SingleWidgetVisualRefiner: Sendable {
         input: SingleWidgetRefinementInput,
         hardDeadlineMs: Int64
     ) async -> ReviewedWidgetCandidate? {
-        let refiningMessage = String(
-            format: LLMConstants.widgetVisualRoundRefiningFormat,
-            executedRounds,
-            best.report.overallScore,
-            nextRound,
-            LLMConstants.widgetVisualMaxRounds
-        )
-        await input.onProgress?(refiningMessage)
+        await input.onProgress?(formatRefiningProgressMessage(executedRounds: executedRounds, score: best.report.overallScore, nextRound: nextRound))
         let promotedSize = resolvePromotedSizeHint(
             nextRound: nextRound,
             existing: input.existing,
@@ -218,7 +211,7 @@ public struct SingleWidgetVisualRefiner: Sendable {
                   hardDeadlineMs: hardDeadlineMs,
                   onProgress: input.onProgress
               ),
-              let assembled = await resolveValidatedWidget(
+              let validated = await resolveValidatedWidget(
                   initialDraft: verifiedDraft,
                   refinedContext: refinedContext,
                   round: nextRound,
@@ -227,30 +220,31 @@ public struct SingleWidgetVisualRefiner: Sendable {
               ) else {
             return nil
         }
-        let refinedWidget = applyPromotedSizeIfNeeded(assembled, promotedSize: promotedSize)
-        let verifyingMessage = String(
-            format: LLMConstants.widgetVisualRoundVerifyingFormat,
-            nextRound,
-            LLMConstants.widgetVisualMaxRounds
+        let refinedWidget = finalizeRefinedWidgetSize(
+            validated.widget,
+            draft: validated.draft,
+            bestPlacedRect: best.placedRect,
+            input: input,
+            promotedSize: promotedSize
         )
-        await input.onProgress?(verifyingMessage)
+        await input.onProgress?(formatVerifyingProgressMessage(round: nextRound))
         return await critiqueCandidate(widget: refinedWidget, input: input, round: nextRound)
     }
 
-    /// 校验候选精修草稿并在可选契约复检失败时携带违规说明自动重修一次，仍失败则放弃本轮。
+    /// 校验候选精修草稿并在可选契约复检失败时携带违规说明自动重修一次，返回通过校验的组件与最终草稿。
     private func resolveValidatedWidget(
         initialDraft: VerifiedWidgetDraft,
         refinedContext: WidgetPromptContext,
         round: Int,
         hardDeadlineMs: Int64,
         input: SingleWidgetRefinementInput
-    ) async -> WidgetInstance? {
+    ) async -> (widget: WidgetInstance, draft: VerifiedWidgetDraft)? {
         guard let validator = input.validateRefinedDraft else {
-            return input.assembleWidget(initialDraft)
+            return (input.assembleWidget(initialDraft), initialDraft)
         }
         switch validator(initialDraft) {
         case let .valid(widget):
-            return widget
+            return (widget, initialDraft)
         case let .invalid(reason):
             logger.warning("Refined widget failed extra validation in round \(round): \(reason, privacy: .public)")
             let mergedFeedback = [refinedContext.retryFeedback, reason]
@@ -266,7 +260,7 @@ public struct SingleWidgetVisualRefiner: Sendable {
                 return nil
             }
             if case let .valid(widget) = validator(retriedDraft) {
-                return widget
+                return (widget, retriedDraft)
             }
             return nil
         }
@@ -420,19 +414,9 @@ public struct SingleWidgetVisualRefiner: Sendable {
         case .medium:
             return .large
         case .large:
+            return .extraLarge
+        case .extraLarge:
             return nil
         }
-    }
-
-    /// 若本轮启用尺寸晋升且模型仍保留旧尺寸，则将组装后的组件升级至晋升档位及对应网格尺寸。
-    private func applyPromotedSizeIfNeeded(_ widget: WidgetInstance, promotedSize: SizeHint?) -> WidgetInstance {
-        guard let promotedSize, sizeRank(widget.sizeHint) < sizeRank(promotedSize) else {
-            return widget
-        }
-        let dims = LayoutSolver.dimensions(for: promotedSize)
-        var upgraded = widget
-        upgraded.sizeHint = promotedSize
-        upgraded.grid = GridRect(x: widget.grid.x, y: widget.grid.y, w: dims.w, h: dims.h)
-        return upgraded
     }
 }
