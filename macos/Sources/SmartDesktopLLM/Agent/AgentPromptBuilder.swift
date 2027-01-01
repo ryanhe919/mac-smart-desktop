@@ -231,7 +231,7 @@ public struct AgentPromptBuilder: Sendable {
         }
     }
 
-    /// 将单个活跃组件压缩为含标识、标题、渲染模式、坐标、锁态与脱敏提示词摘要的一行。
+    /// 将单个活跃组件压缩为含标识、标题、渲染模式、坐标、锁态、插件绑定与脱敏提示词摘要的一行。
     private func formatActiveWidgetLine(_ widget: WidgetInstance) -> String {
         let safeTitle = redactor.redactText(widget.title)
         let templateLabel = templateName(for: widget)
@@ -239,9 +239,10 @@ public struct AgentPromptBuilder: Sendable {
         let promptSnippet = summarizePrompt(widget.userPrompt)
         let promptPart = promptSnippet.map { " prompt=\"\($0)\"" } ?? ""
         let presetPart = widget.appearance?.preset.map { " preset=\($0.rawValue)" } ?? ""
+        let pluginPart = widget.pluginId.map { " pluginId=\($0)" } ?? ""
         return "- id=\(widget.id) title=\"\(safeTitle)\" mode=\(widget.renderMode.rawValue) "
             + "template=\(templateLabel) grid=(\(rect.x),\(rect.y),\(rect.w),\(rect.h)) "
-            + "size=\(widget.sizeHint.rawValue) locked=\(widget.locked)\(presetPart)\(promptPart)"
+            + "size=\(widget.sizeHint.rawValue) locked=\(widget.locked)\(pluginPart)\(presetPart)\(promptPart)"
     }
 
     /// 构造上一轮跳过锁定组件待确认上下文及本轮是否已确认放行的说明段落。

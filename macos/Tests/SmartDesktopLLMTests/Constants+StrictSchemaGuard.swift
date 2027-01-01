@@ -3,13 +3,14 @@ import Foundation
 
 /// 扩展大模型测试常量以集中管理严格 Schema 递归校验关键字、负例夹具与能力解码样本。
 extension LLMTestConstants {
-    static let expectedStrictJSONSchemaCount: Int = 8 // SmartDesktopLLM 需纳入严格模式守卫的全部 JSON Schema 常量总数
+    static let expectedStrictJSONSchemaCount: Int = 9 // SmartDesktopLLM 需纳入严格模式守卫的全部 JSON Schema 常量总数
     static let schemaNameVisualCritique: String = "visualCritiqueJSONSchema" // 视觉审校严格 Schema 名称标识
     static let schemaNameLayoutDesign: String = "layoutDesignJSONSchema" // AI 桌面布局规划严格 Schema 名称标识
     static let schemaNameGeneratedWidgetDraft: String = "generatedWidgetDraftJSONSchema" // 组件草稿生成严格 Schema 名称标识
     static let schemaNameContextBrief: String = "contextBriefJSONSchema" // 上下文简报严格 Schema 名称标识
     static let schemaNameAgentStepDecision: String = "agentStepDecisionJSONSchema" // 对话 Agent 单步决策严格 Schema 名称标识
     static let schemaNameRustPluginGeneration: String = "rustPluginGenerationJSONSchema" // Rust 插件生成严格 Schema 名称标识
+    static let schemaNameRustPluginEdit: String = "rustPluginEditJSONSchema" // Rust 插件增量编辑严格 Schema 名称标识
     static let schemaNameWallpaperCLIOutput: String = "wallpaperCLIOutputJSONSchema" // CLI 壁纸生图输出严格 Schema 名称标识
     static let schemaNameVisualCritiqueDesktop: String = "visualCritiqueDesktopJSONSchema" // 整桌壁纸视觉审校严格 Schema 名称标识
 
@@ -21,6 +22,12 @@ extension LLMTestConstants {
     static let jsonSchemaKeyItems: String = "items" // JSON Schema 数组元素子定义键名
     static let jsonSchemaKeyCapabilities: String = "capabilities" // 组件草稿能力对象属性名
     static let jsonSchemaKeyPluginSubscriptions: String = "pluginSubscriptions" // 组件插件主题订阅属性名
+    static let jsonSchemaKeyRustSource: String = "rustSource" // Rust 插件草稿源码属性名
+    static let jsonSchemaKeyHTML: String = "html" // Rust 插件草稿沙箱前端 HTML 属性名
+    static let jsonSchemaNullableStringTypes: [String] = [
+        "string",
+        "null",
+    ] // 增量编辑允许单边置空透传的可空字符串联合类型数组
     static let jsonSchemaMapSubschemaKeys: [String] = [
         "properties",
         "$defs",

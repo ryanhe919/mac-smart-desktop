@@ -1,10 +1,10 @@
-// 扩展 AgentToolExecutor 实现委派专职生成、自检自愈与安全审计的三个设计原子工具。
+// 扩展 AgentToolExecutor 实现委派专职生成、自检自愈与安全审计的四个设计原子工具。
 import Foundation
 import SmartDesktopCore
 
-/// 为 AgentToolExecutor 扩展新建、原地美化与 Rust 插件小组件三个委派式设计原子工具。
+/// 为 AgentToolExecutor 扩展新建、原地美化与 Rust 插件新建/增量编辑四个委派式设计原子工具。
 extension AgentToolExecutor {
-    /// 分发执行 design_widget、beautify_or_edit_widget 与 design_rust_plugin_widget 三个设计工具。
+    /// 分发执行 design_widget、beautify_or_edit_widget、design_rust_plugin_widget 与 edit_rust_plugin_widget 工具。
     func executeDesignTool(
         call: AgentPlannedToolCall,
         context: inout AgentTurnExecutionContext,
@@ -33,6 +33,15 @@ extension AgentToolExecutor {
                 call: call,
                 prompt: prompt,
                 preferredGrid: preferredGrid,
+                context: &context,
+                onProgress: onProgress
+            )
+        case let .editRustPluginWidget(widgetId, prompt, targetGrid):
+            await executeEditRustPluginWidget(
+                call: call,
+                widgetId: widgetId,
+                prompt: prompt,
+                targetGrid: targetGrid,
                 context: &context,
                 onProgress: onProgress
             )

@@ -33,4 +33,15 @@ extension CollectorsTestConstants {
     static let pluginPollStepNanos: UInt64 = 20_000_000 // 异步等待插件信号帧到达的轮询步长纳秒数
     static let pluginPollMaxSteps: Int = 80 // 异步等待插件信号帧到达的最大轮询次数
     static let pluginScriptWaitNanos: UInt64 = 250_000_000 // 突发脚本输出结束后等待管道消费完成的稳定时长
+    static let pluginInvalidTraversalId: String = "../escape" // 含路径穿越字符的非法插件标识负例
+    static let pluginInvalidUppercaseId: String = "GpuThermal" // 含大写字母的非法插件标识负例
+    static let pluginCorruptedManifestJSON: String = "{not-valid-manifest-json" // 模拟磁盘损坏的 manifest.json 样本
+    static let pluginWhitespaceOnlySource: String = "   \n\t  \n" // 模拟仅含空白字符的无效 src/main.rs 样本
+    static let pluginRecompileSourceV2: String = "fn main() { println!(\"v2-pending\"); }\n" // 原地重编待批准版本示例源码
+    static let pluginRecompileSourceV3: String = "fn main() { println!(\"v3-auto-restart\"); }\n" // 原地重编自动重启版本示例源码
+    static let pluginPidFilePrefix: String = "pid-gen-" // 模拟插件记录运行期子进程 PID 的文件名前缀
+    static let pluginRecompileSignalV1: String = #"{"topic":"plugin.gpu-thermal.metrics","data":{"ver":1},"ts":1798516960000}"# // 原地重编初版模拟插件输出的 NDJSON 信号帧
+    static let pluginRecompileSignalV2: String = #"{"topic":"plugin.gpu-thermal.metrics","data":{"ver":2},"ts":1798516960000}"# // 原地重编第二版模拟插件输出的 NDJSON 信号帧
+    static let pluginRecompileSignalV3: String = #"{"topic":"plugin.gpu-thermal.metrics","data":{"ver":3},"ts":1798516960000}"# // 原地重编第三版自动重启输出的 NDJSON 信号帧
+    static let pluginRecompileSleepSeconds: Int = 30 // 模拟长驻插件子进程休眠保活秒数
 }

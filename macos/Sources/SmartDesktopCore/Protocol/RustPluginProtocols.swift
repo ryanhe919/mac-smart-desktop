@@ -34,6 +34,18 @@ public struct RustPluginCompileOutput: Sendable, Equatable {
     }
 }
 
+/// 封装从本地插件目录读取的清单元数据与主入口 Rust 源码文本包。
+public struct RustPluginSourceBundle: Sendable, Equatable {
+    public let manifest: RustPluginManifest
+    public let rustSource: String
+
+    /// 使用插件静态清单与主入口 Rust 源码文本初始化源码包模型。
+    public init(manifest: RustPluginManifest, rustSource: String) {
+        self.manifest = manifest
+        self.rustSource = rustSource
+    }
+}
+
 /// 抽象本机 Rust 工具链探测与插件编译的外部 I/O 协议供生成服务与测试注入。
 public protocol RustPluginCompiling: Sendable {
     /// 只读探测本机 rustc 与 cargo 可用状态并返回结构化工具链状态。
@@ -98,9 +110,12 @@ public protocol RustPluginHosting: Sendable {
 
     /// 将指定插件回滚至指定或最新已批准快照并在启用时恢复运行。
     func rollbackPlugin(id: String, snapshotId: String?) async throws -> RustPluginSummary
+
+    /// 从本地插件目录读取指定插件的静态清单与主入口 Rust 源码文本。
+    func readPluginSourceBundle(id: String) async -> RustPluginSourceBundle?
 }
 
-/// 为 RustPluginHosting 提供四项 v2 双向运维方法的安全默认扩展以兼容存量轻量测试替身。
+/// 为 RustPluginHosting 提供 v2 双向运维与源码读取方法的安全默认扩展以兼容存量轻量测试替身。
 public extension RustPluginHosting {
     /// 默认抛出插件未运行错误以兼容仅实现 v1 只读生命周期的测试替身。
     func invokeCommand(
@@ -129,5 +144,10 @@ public extension RustPluginHosting {
     /// 默认抛出插件回滚失败错误以兼容未实现版本快照回滚的测试替身。
     func rollbackPlugin(id: String, snapshotId _: String?) async throws -> RustPluginSummary {
         throw SmartDesktopError.pluginRollbackFailed("Plugin '\(id)' rollback is unavailable")
+    }
+
+    /// 默认返回空值以兼容未实现本地源码包读取的测试替身。
+    func readPluginSourceBundle(id _: String) async -> RustPluginSourceBundle? {
+        nil
     }
 }

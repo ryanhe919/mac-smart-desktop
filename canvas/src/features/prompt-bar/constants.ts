@@ -1,4 +1,4 @@
-// 定义 Smart Prompt Bar 与 Liquid Glass 悬浮对话助手面板的热区属性、文案、动态建议模板与 16 工具标签常量。
+// 定义 Smart Prompt Bar 与 Liquid Glass 悬浮对话助手面板的热区属性、文案、动态建议模板与 17 工具标签常量。
 import type { AssistantToolName } from "@bridge/types";
 import type { AssistantLiveExecutionStep } from "@store/assistantState";
 
@@ -102,6 +102,7 @@ export const ASSISTANT_THREAD_CONSTANTS = {
   TOOL_SUMMARY_MAX_LENGTH: 28, // 单个工具胶囊内嵌摘要的最大展示字符数
   WALLPAPER_TOOL_NAME: "generate_and_apply_wallpaper", // 生成并替换壁纸原子工具名称标识
   RUST_PLUGIN_TOOL_NAME: "design_rust_plugin_widget", // 编写并编译 Rust 插件原子工具名称标识
+  RUST_PLUGIN_EDIT_TOOL_NAME: "edit_rust_plugin_widget", // 增量修改并重编已有 Rust 插件及绑定小组件的原子工具名称标识
   STYLE_WIDGET_TOOL_NAME: "style_widget", // 调整单个或全部小组件风格预设与模糊背景图的原子工具名称标识
   TOOL_CHIP_ICON_SIZE_PX: 10, // 工具步骤胶囊内嵌线性语义图标尺寸像素值
   TOOL_COLLAPSE_MIN_COMPLETED: 2, // 已完成工具步骤默认收束为单枚轻胶囊的最小数量阈值
@@ -162,7 +163,7 @@ export const ASSISTANT_MARKDOWN_CONSTANTS = {
   NEWLINE_JOINER: "\n", // 拼接围栏代码块多行内容使用的换行符
 } as const;
 
-/** 16 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */
+/** 17 项桌面助手正交原子工具对应的简洁中文展示标签映射表。 */
 export const ASSISTANT_TOOL_LABELS: Readonly<Record<AssistantToolName, string>> = {
   list_widgets: "读取桌面组件", // 查询当前活跃与归档小组件清单
   get_widget_detail: "查看组件详情", // 读取单个小组件配置与源码细节
@@ -178,6 +179,7 @@ export const ASSISTANT_TOOL_LABELS: Readonly<Record<AssistantToolName, string>> 
   beautify_or_edit_widget: "美化与微调", // 原地升级或微调目标小组件样式与功能
   generate_and_apply_wallpaper: "生成并替换壁纸", // 调用生图模型生成适配壁纸并安全替换桌面背景
   design_rust_plugin_widget: "编写并编译 Rust 插件", // 编写、审计、编译 Rust 采集插件并生成绑定沙箱小组件
+  edit_rust_plugin_widget: "增量修改并重编 Rust 插件", // 基于现有 Rust 插件源码执行增量修改、重编并可选同步更新绑定小组件
   save_user_preference: "记住偏好设置", // 将脱敏后的长期用户偏好持久化至本地记忆表
   style_widget: "定制外观风格", // 轻量切换小组件视觉风格预设、氛围背景图与细节样式
 } as const;

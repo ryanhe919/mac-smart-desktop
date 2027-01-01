@@ -89,7 +89,7 @@ function isBoundedStringArray(
   return true;
 }
 
-/** 校验任意值是否为合法的 16 项桌面助手原子工具名称。 */
+/** 校验任意值是否为合法的 17 项桌面助手原子工具名称。 */
 export function isAssistantToolName(value: unknown): value is AssistantToolName {
   return isOneOf(value, ASSISTANT_TOOL_NAMES);
 }

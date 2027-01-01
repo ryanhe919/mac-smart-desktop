@@ -217,7 +217,7 @@ public final class RustPluginGenerationService: Sendable {
     }
 
     /// 取服务自身总预算与可选外部截止时间的较早者并换算至网关时钟坐标系。
-    private func resolveEffectiveDeadlines(externalDeadlineMs: Int64?) async -> (localMs: Int64, gatewayMs: Int64?) {
+    func resolveEffectiveDeadlines(externalDeadlineMs: Int64?) async -> (localMs: Int64, gatewayMs: Int64?) {
         let budgetMs = Int64(
             (LLMConstants.rustPluginGenerationBudgetSeconds * CoreConstants.millisecondsPerSecond).rounded()
         )
@@ -237,8 +237,11 @@ public final class RustPluginGenerationService: Sendable {
         return await gateway.hasRemainingBudget(until: runContext.gatewayDeadlineMs)
     }
 
-    /// 在单一边界解码模型草稿并同步执行 CrossContractVerifier、RustCodeAuditor 与 SandboxCodeAuditor 三层守卫。
-    private func verifyAndAuditDraft(rawOutput: String) -> Result<AuditedPluginDraft, AuditFailure> {
+    /// 在单一边界解码模型草稿并转交三层静态守卫核验。
+    func verifyAndAuditDraft(
+        rawOutput: String,
+        lockedPluginId: String? = nil
+    ) -> Result<AuditedPluginDraft, AuditFailure> {
         let draft: RustPluginGenerationDraft
         do {
             draft = try RustPluginGenerationDraft.decodeAndValidate(from: rawOutput)
@@ -247,20 +250,27 @@ public final class RustPluginGenerationService: Sendable {
         } catch {
             return .failure(AuditFailure(message: error.localizedDescription))
         }
-        let manifest = draft.makeManifest()
+        return auditDecodedDraft(draft, lockedPluginId: lockedPluginId)
+    }
+
+    /// 对已解码草稿执行锁定标识核查、既有清单元数据保留与跨端契约、词法 Rust、沙箱三层静态守卫。
+    func auditDecodedDraft(
+        _ draft: RustPluginGenerationDraft,
+        lockedPluginId: String? = nil,
+        preserving existingManifest: RustPluginManifest? = nil
+    ) -> Result<AuditedPluginDraft, AuditFailure> {
+        let manifest = draft.makeManifest(preserving: existingManifest)
         let capabilities = buildWidgetCapabilities(from: draft, manifest: manifest)
-        let contractResult = crossContractVerifier.verify(
-            draft: draft,
-            manifest: manifest,
-            capabilities: capabilities
-        )
+        let contractResult = crossContractVerifier.verify(draft: draft, manifest: manifest, capabilities: capabilities)
         let rustAudit = rustAuditor.audit(source: draft.rustSource, permissions: manifest.permissions)
-        let sandboxAudit = sandboxAuditor.audit(
-            html: draft.html,
-            capabilities: capabilities,
-            auditedAtMs: clock.nowTimestampMs()
-        )
+        let sandboxAudit = sandboxAuditor.audit(html: draft.html, capabilities: capabilities, auditedAtMs: clock.nowTimestampMs())
         var feedbackParts: [String] = []
+        if let lockedPluginId, draft.pluginId != lockedPluginId {
+            feedbackParts.append(
+                "Locked pluginId violation: pluginId MUST remain '\(lockedPluginId)' for in-place editing "
+                    + "(got '\(draft.pluginId)'); keep all topics under 'plugin.\(lockedPluginId).<metric>'."
+            )
+        }
         if !contractResult.passed {
             feedbackParts.append("CrossContractVerifier violations:\n\(contractResult.feedbackSummary)")
         }
@@ -273,12 +283,7 @@ public final class RustPluginGenerationService: Sendable {
         guard feedbackParts.isEmpty, let metadata = sandboxAudit.metadata else {
             return .failure(AuditFailure(message: feedbackParts.joined(separator: "\n\n")))
         }
-        return .success(AuditedPluginDraft(
-            draft: draft,
-            manifest: manifest,
-            capabilities: capabilities,
-            sandboxMetadata: metadata
-        ))
+        return .success(AuditedPluginDraft(draft: draft, manifest: manifest, capabilities: capabilities, sandboxMetadata: metadata))
     }
 
     /// 构造注入单一命中 1-Shot 黄金蓝图的脱敏结构化生成请求。
@@ -376,7 +381,7 @@ public final class RustPluginGenerationService: Sendable {
     }
 
     /// 校验可选首选网格边界与最小尺寸合法性，非法时返回空值交由默认求解器落位。
-    private static func validatedPreferredGrid(_ rect: GridRect?, in grid: GridConfig) -> GridRect? {
+    static func validatedPreferredGrid(_ rect: GridRect?, in grid: GridConfig) -> GridRect? {
         guard let rect,
               rect.x >= 0,
               rect.y >= 0,

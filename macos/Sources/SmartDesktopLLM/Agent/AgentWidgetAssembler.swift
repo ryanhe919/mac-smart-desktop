@@ -18,14 +18,38 @@ enum AgentWidgetAssembler {
         return assembleNew(verified: verified, prompt: prompt, timestampMs: timestampMs, forcedId: forcedId)
     }
 
-    /// 原地升级已有组件样式与内容时严格保留原坐标、锁态、创建时间与私有状态。
+    /// 合并保留插件绑定组件既有的插件信号主题与双向指令白名单，防止前端微调静默丢弃插件能力。
+    static func mergedCapabilities(
+        draft: WidgetCapabilities,
+        existing: WidgetInstance
+    ) -> WidgetCapabilities {
+        guard existing.pluginId != nil else {
+            return draft
+        }
+        var seenTopics: Set<String> = []
+        let mergedTopics = ((existing.capabilities.pluginSubscriptions ?? []) + (draft.pluginSubscriptions ?? []))
+            .filter { !$0.isEmpty && seenTopics.insert($0).inserted }
+        var seenCommands: Set<String> = []
+        let mergedCommands = (existing.capabilities.pluginCommands + draft.pluginCommands)
+            .filter { !$0.isEmpty && seenCommands.insert($0).inserted }
+        return WidgetCapabilities(
+            subscriptions: draft.subscriptions,
+            pluginSubscriptions: mergedTopics.isEmpty ? nil : mergedTopics,
+            pluginCommands: mergedCommands,
+            actions: draft.actions,
+            storage: draft.storage
+        )
+    }
+
+    /// 原地升级已有组件样式与内容时严格保留原坐标、锁态、插件绑定能力、创建时间与私有状态。
     private static func assembleEdited(
         verified: VerifiedWidgetDraft,
         prompt: String,
         existing: WidgetInstance,
         timestampMs: Int64
     ) -> WidgetInstance {
-        WidgetInstance(
+        let capabilities = mergedCapabilities(draft: verified.draft.capabilities, existing: existing)
+        return WidgetInstance(
             id: existing.id,
             title: verified.draft.title,
             source: existing.source,
@@ -36,7 +60,7 @@ enum AgentWidgetAssembler {
             priorityScore: existing.priorityScore,
             userPrompt: prompt,
             pluginId: existing.pluginId,
-            capabilities: verified.draft.capabilities,
+            capabilities: capabilities,
             state: existing.state,
             appearance: existing.appearance,
             version: existing.version + 1,

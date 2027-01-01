@@ -224,7 +224,7 @@ public struct RustPluginGenerationDraft: Codable, Sendable, Equatable {
     }
 
     /// 校验插件标识、名称、简介、归属主题列表、采样间隔与非空源码及前端 HTML。
-    private static func validate(_ draft: RustPluginGenerationDraft) throws {
+    static func validate(_ draft: RustPluginGenerationDraft) throws {
         guard PluginSignalTopicValidator.isValidPluginId(draft.pluginId) else {
             throw SmartDesktopError.llmInvalidOutput("Invalid pluginId '\(draft.pluginId)'")
         }
@@ -251,8 +251,8 @@ public struct RustPluginGenerationDraft: Codable, Sendable, Equatable {
         }
     }
 
-    /// 转换为包含指令规格与验真样本载荷的标准化 RustPluginManifest 静态元数据清单模型。
-    public func makeManifest() -> RustPluginManifest {
+    /// 转换为包含指令规格与验真样本载荷的标准化 RustPluginManifest 静态元数据清单模型，并按需保留既有插件元数据。
+    public func makeManifest(preserving existing: RustPluginManifest? = nil) -> RustPluginManifest {
         let clampedInterval = min(
             CoreConstants.pluginMaxIntervalMs,
             max(CoreConstants.pluginMinIntervalMs, intervalMs)
@@ -271,15 +271,16 @@ public struct RustPluginGenerationDraft: Codable, Sendable, Equatable {
             id: pluginId,
             name: boundedName,
             description: boundedDesc,
-            version: CoreConstants.pluginDefaultVersion,
-            buildKind: .rustcSingle,
-            source: .aiGenerated,
+            version: existing?.version ?? CoreConstants.pluginDefaultVersion,
+            buildKind: existing?.buildKind ?? .rustcSingle,
+            source: existing?.source ?? .aiGenerated,
             topics: uniqueTopics,
             permissions: permissions,
             intervalMs: clampedInterval,
             commands: manifestCommands,
-            configSchema: nil,
-            samplePayloads: samples.isEmpty ? nil : samples
+            configSchema: existing?.configSchema,
+            samplePayloads: samples.isEmpty ? nil : samples,
+            executionEngine: existing?.executionEngine
         )
     }
 

@@ -1,7 +1,7 @@
-// 定义对话式桌面助手的十六个原子工具枚举、进度负载、锁定确认、检查点与领域协议。
+// 定义对话式桌面助手的十七个原子工具枚举、进度负载、锁定确认、检查点与领域协议。
 import Foundation
 
-/// 枚举对话式桌面 Agent 可调用的十六个正交原子工具唯一标识。
+/// 枚举对话式桌面 Agent 可调用的十七个正交原子工具唯一标识。
 public enum AssistantToolName: String, Codable, Sendable, CaseIterable, Equatable {
     case listWidgets = "list_widgets"
     case getWidgetDetail = "get_widget_detail"
@@ -17,6 +17,7 @@ public enum AssistantToolName: String, Codable, Sendable, CaseIterable, Equatabl
     case beautifyOrEditWidget = "beautify_or_edit_widget"
     case generateAndApplyWallpaper = "generate_and_apply_wallpaper"
     case designRustPluginWidget = "design_rust_plugin_widget"
+    case editRustPluginWidget = "edit_rust_plugin_widget"
     case saveUserPreference = "save_user_preference"
     case styleWidget = "style_widget"
 }

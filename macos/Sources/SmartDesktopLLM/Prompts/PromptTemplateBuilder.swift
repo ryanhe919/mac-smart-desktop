@@ -284,6 +284,7 @@ public struct PromptTemplateBuilder: Sendable {
         if let prompt = widget.userPrompt, !prompt.isEmpty {
             lines.append("previousPrompt: \(redactor.redactText(prompt))")
         }
+        appendTargetPluginBindingLines(for: widget, to: &lines)
         switch widget.payload {
         case let .schema(spec):
             if let data = try? JSONEncoder().encode(spec), let json = String(data: data, encoding: .utf8) {
@@ -293,6 +294,29 @@ public struct PromptTemplateBuilder: Sendable {
             lines.append(contentsOf: formatTargetSandboxHTML(bundle.html))
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// 在目标微调组件绑定 Rust 插件或声明插件能力时注入绑定标识与保留指引。
+    private func appendTargetPluginBindingLines(for widget: WidgetInstance, to lines: inout [String]) {
+        let pluginTopics = widget.capabilities.pluginSubscriptions ?? []
+        let pluginCommands = widget.capabilities.pluginCommands
+        guard widget.pluginId != nil || !pluginTopics.isEmpty || !pluginCommands.isEmpty else {
+            return
+        }
+        if let pluginId = widget.pluginId {
+            lines.append("pluginId: \(pluginId)")
+        }
+        if !pluginTopics.isEmpty {
+            lines.append("pluginSubscriptions: [\(pluginTopics.joined(separator: ", "))]")
+        }
+        if !pluginCommands.isEmpty {
+            lines.append("pluginCommands: [\(pluginCommands.joined(separator: ", "))]")
+        }
+        lines.append(
+            "Plugin binding preservation note: this widget is bound to a native Rust plugin. "
+                + "Keep renderMode='sandbox', preserve ALL pluginSubscriptions and SmartDesktop.subscribe(...) "
+                + "handlers, and preserve ALL pluginCommands and SmartDesktop.plugin.invoke(...) calls during UI edits."
+        )
     }
 
     /// 脱敏并限长截断待微调沙箱 HTML，检测到旧版文档壳时追加去壳重写指引。

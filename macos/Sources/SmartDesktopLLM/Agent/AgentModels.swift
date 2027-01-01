@@ -1,4 +1,4 @@
-// 定义对话式桌面 Agent 步进决策、十六工具强类型参数、锁定挂起态与会话历史模型。
+// 定义对话式桌面 Agent 步进决策、十七工具强类型参数、锁定挂起态与会话历史模型。
 import Foundation
 import SmartDesktopCore
 
@@ -71,7 +71,7 @@ public struct AgentStyleWidgetArguments: Sendable, Equatable {
     }
 }
 
-/// 封装十六个正交原子工具在单一信任边界校验解码后的强类型入参枚举。
+/// 封装十七个正交原子工具在单一信任边界校验解码后的强类型入参枚举。
 public enum AgentToolArguments: Sendable, Equatable {
     case listWidgets(includeArchived: Bool)
     case getWidgetDetail(widgetId: String)
@@ -87,6 +87,7 @@ public enum AgentToolArguments: Sendable, Equatable {
     case beautifyOrEditWidget(widgetId: String, prompt: String, targetGrid: GridRect?)
     case generateAndApplyWallpaper(prompt: String, styleHint: String?, aspectRatio: String?)
     case designRustPluginWidget(prompt: String, preferredGrid: GridRect?)
+    case editRustPluginWidget(widgetId: String, prompt: String, targetGrid: GridRect?)
     case saveUserPreference(action: UserMemoryMutationAction, key: String?, value: String?)
     case styleWidget(AgentStyleWidgetArguments)
 
@@ -121,6 +122,8 @@ public enum AgentToolArguments: Sendable, Equatable {
             .generateAndApplyWallpaper
         case .designRustPluginWidget:
             .designRustPluginWidget
+        case .editRustPluginWidget:
+            .editRustPluginWidget
         case .saveUserPreference:
             .saveUserPreference
         case .styleWidget:

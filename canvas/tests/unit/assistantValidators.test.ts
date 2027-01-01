@@ -25,6 +25,7 @@ import type {
   AssistantUndoTurnResult,
   StateSnapshot,
 } from "@bridge/types";
+import { isRustPluginForgeTool } from "@features/prompt-bar/assistantTraceModel";
 import { describe, expect, it } from "vitest";
 import desktopSnapshotFixture from "../../../shared/fixtures/desktop-snapshot.fixture.json";
 import { ASSISTANT_VALIDATOR_TEST_CONSTANTS as C } from "./constants";
@@ -81,7 +82,7 @@ function cloneSnapshot(): StateSnapshot {
 }
 
 describe("assistantValidators trust-boundary checks", () => {
-  it("accepts all 16 tool names and 8 progress phases including thinking_delta while rejecting unknown values", () => {
+  it("accepts all 17 tool names and 8 progress phases including thinking_delta while rejecting unknown values", () => {
     expect(ASSISTANT_TOOL_NAMES).toHaveLength(C.EXPECTED_TOOL_COUNT);
     expect(ASSISTANT_TOOL_NAMES).toHaveLength(CC.EXPECTED_TOOL_COUNT);
     expect(ASSISTANT_PROGRESS_PHASES).toHaveLength(C.EXPECTED_PHASE_COUNT);
@@ -91,8 +92,13 @@ describe("assistantValidators trust-boundary checks", () => {
     }
     expect(isAssistantToolName(C.WALLPAPER_TOOL_NAME)).toBe(true);
     expect(isAssistantToolName(C.RUST_PLUGIN_TOOL_NAME)).toBe(true);
+    expect(isAssistantToolName(C.RUST_PLUGIN_EDIT_TOOL_NAME)).toBe(true);
     expect(isAssistantToolName(CC.MEMORY_TOOL_NAME)).toBe(true);
     expect(isAssistantToolName(CC.STYLE_TOOL_NAME)).toBe(true);
+    expect(isRustPluginForgeTool(C.RUST_PLUGIN_TOOL_NAME)).toBe(true);
+    expect(isRustPluginForgeTool(C.RUST_PLUGIN_EDIT_TOOL_NAME)).toBe(true);
+    expect(isRustPluginForgeTool("beautify_or_edit_widget")).toBe(false);
+    expect(isRustPluginForgeTool("list_widgets")).toBe(false);
     for (const phase of ASSISTANT_PROGRESS_PHASES) {
       expect(isAssistantProgressPhase(phase)).toBe(true);
     }
@@ -100,6 +106,40 @@ describe("assistantValidators trust-boundary checks", () => {
     expect(isAssistantToolName("")).toBe(false);
     expect(isAssistantToolName(42)).toBe(false);
     expect(isAssistantProgressPhase(C.INVALID_PHASE)).toBe(false);
+  });
+
+  it("accepts edit_rust_plugin_widget in progress events, tool call summaries, and RPC results", () => {
+    const editProgress = makeValidProgress({
+      phase: "tool_running",
+      tool: C.RUST_PLUGIN_EDIT_TOOL_NAME,
+      message: C.RUST_PLUGIN_EDIT_PROGRESS_MSG,
+    });
+    const editSummary = makeValidToolSummary({
+      tool: C.RUST_PLUGIN_EDIT_TOOL_NAME,
+      summary: C.RUST_PLUGIN_EDIT_TOOL_SUMMARY,
+      affectedWidgetIds: [C.LOCKED_ID_A],
+    });
+    expect(isAssistantProgressPayload(editProgress)).toBe(true);
+    expect(
+      parseBridgeEvent({
+        kind: "event",
+        topic: BRIDGE_EVENT_TOPICS.ASSISTANT_PROGRESS,
+        payload: editProgress,
+        ts: C.VALID_TS_MS,
+      }),
+    ).not.toBeNull();
+    expect(isAssistantToolCallSummary(editSummary)).toBe(true);
+    const sendResult: AssistantSendMessageResult = {
+      sessionId: C.SESSION_ID,
+      turnId: C.TURN_ID,
+      reply: C.REPLY_TEXT,
+      toolCalls: [editSummary],
+      canUndo: true,
+      visualScore: null,
+      pendingConfirmation: null,
+      snapshot: cloneSnapshot(),
+    };
+    expect(validateMethodResult(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, sendResult)).not.toBeNull();
   });
 
   it("accepts save_user_preference and validates AssistantSuggestedAction and suggestions bounds", () => {

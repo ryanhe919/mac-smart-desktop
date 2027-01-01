@@ -13,7 +13,7 @@ public enum LLMConstants {
     public static let sandboxWidgetTimeoutSeconds: TimeInterval = 120.0 // 沙箱小组件新建或微调单次推理超时秒数
     public static let widgetVisualRefineBudgetSeconds: TimeInterval = 240.0 // 单组件三轮严格视觉审校与精修的累计耗时硬上限秒数
     public static let minProviderFallbackRemainingSeconds: TimeInterval = 15.0 // 网关通道降级与自修正重试所需的最小剩余预算秒数
-    public static let maxTargetSandboxHTMLPromptChars: Int = 12_000 // 微调沙箱小组件注入提示词的现有 HTML 最大字符数
+    public static let maxTargetSandboxHTMLPromptChars: Int = 65_536 // 微调沙箱小组件注入提示词的现有 HTML 最大字符数
     public static let cliProcessGraceSeconds: TimeInterval = 10.0 // CLI 子进程相对打印超时的额外宽限秒数
     public static let healthCheckTimeoutSeconds: TimeInterval = 5.0 // 通道连通性健康检查超时秒数
     public static let minPrintTimeoutSeconds: Int = 5 // Antigravity CLI 打印超时允许的最小整数秒数
@@ -330,10 +330,11 @@ public enum LLMConstants {
     {"type":"object","additionalProperties":false,"required":["title","renderMode","sizeHint","capabilities",\
     "spec","sandboxHtml","rationale"],"properties":{"title":{"type":"string"},"renderMode":{"type":"string",\
     "enum":["schema","sandbox"]},"sizeHint":{"type":"string","enum":["S","M","L"]},"capabilities":{"type":\
-    "object","additionalProperties":false,"required":["subscriptions","pluginSubscriptions","actions","storage"],\
+    "object","additionalProperties":false,"required":["subscriptions","pluginSubscriptions","pluginCommands","actions","storage"],\
     "properties":{"subscriptions":{"type":"array","items":{"type":"string","enum":["projects.recent",\
     "ports.listening","context.brief","inbox.recent","chrome.recent","system.time"]}},"pluginSubscriptions":{\
-    "anyOf":[{"type":"null"},{"type":"array","items":{"type":"string"}}]},"actions":{"type":"array","items":{\
+    "anyOf":[{"type":"null"},{"type":"array","items":{"type":"string"}}]},"pluginCommands":{"anyOf":[\
+    {"type":"null"},{"type":"array","items":{"type":"string"}}]},"actions":{"type":"array","items":{\
     "type":"string","enum":["open_project_editor","open_in_iterm2","open_in_chrome","reveal_in_finder",\
     "quick_look_file","copy_text"]}},"storage":{"type":"boolean"}}},"spec":{"anyOf":[{"type":"null"},\
     {"$ref":"#/$defs/ProjectPodsSpec"},{"$ref":"#/$defs/DevPortsSpec"},{"$ref":"#/$defs/ContextBriefSpec"},\

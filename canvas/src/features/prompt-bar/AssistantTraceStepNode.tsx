@@ -8,6 +8,7 @@ import {
   formatStepBadgeNumber,
   formatStepDuration,
   formatTraceToolSummary,
+  isRustPluginForgeTool,
 } from "./assistantTraceModel";
 import {
   ASSISTANT_THREAD_CONSTANTS,
@@ -34,8 +35,7 @@ export function TraceToolRow({
   tool: TraceToolItem;
   reducedMotion: boolean;
 }) {
-  const isRustForging =
-    tool.tool === ASSISTANT_THREAD_CONSTANTS.RUST_PLUGIN_TOOL_NAME && tool.status === "running";
+  const isRustForging = isRustPluginForgeTool(tool.tool) && tool.status === "running";
   const elapsedLabel = useForgeStopwatch(isRustForging, reducedMotion);
   const label = ASSISTANT_TOOL_LABELS[tool.tool];
   const forgeStep = isRustForging ? resolveRustForgeStep(tool.summary) : null;

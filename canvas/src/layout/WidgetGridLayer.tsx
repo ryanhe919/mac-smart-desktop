@@ -1,6 +1,6 @@
 // 渲染桌面主网格区域内的小组件宿主列表、退出幽灵轮廓层与吸附预览虚框。
 import type { GridRect, RustPluginSummary, StateSnapshot, WidgetInstance } from "@bridge/types";
-import { ASSISTANT_THREAD_CONSTANTS } from "@features/prompt-bar/constants";
+import { isRustPluginForgeTool } from "@features/prompt-bar/assistantTraceModel";
 import type { DesktopStateHandle } from "@store/useDesktopState";
 import {
   type ContextMenuAnchor,
@@ -72,8 +72,7 @@ function resolveSpotlightMode(
 /** 提取正在运行中的 Rust 插件锻造工具步骤提示文案供桌面锻造骨架卡展示。 */
 function resolveActiveForgeMessage(state: DesktopStateHandle): string | null {
   const runningStep = state.liveToolProgress.find(
-    (step) =>
-      step.tool === ASSISTANT_THREAD_CONSTANTS.RUST_PLUGIN_TOOL_NAME && step.status === "running",
+    (step) => isRustPluginForgeTool(step.tool) && step.status === "running",
   );
   return runningStep?.summary ?? null;
 }

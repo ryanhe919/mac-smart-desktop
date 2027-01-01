@@ -5,7 +5,7 @@ import type {
   AssistantToolName,
 } from "@bridge/types";
 import type { AssistantLiveExecutionStep } from "@store/assistantState";
-import { ASSISTANT_TRACE_CONSTANTS } from "./constants";
+import { ASSISTANT_THREAD_CONSTANTS, ASSISTANT_TRACE_CONSTANTS } from "./constants";
 
 /** 轨迹视图内部统一消费的单条工具执行明细模型。 */
 export interface TraceToolItem {
@@ -34,6 +34,14 @@ export interface SettledTraceSummary {
   totalDurationMs: number;
   alertTone: "failed" | "warning" | "normal";
   alertTools: TraceToolItem[];
+}
+
+/** 判断指定桌面助手工具是否属于触发 Rust 插件锻造流水线的创建或增量重编工具。 */
+export function isRustPluginForgeTool(tool: AssistantToolName): boolean {
+  return (
+    tool === ASSISTANT_THREAD_CONSTANTS.RUST_PLUGIN_TOOL_NAME ||
+    tool === ASSISTANT_THREAD_CONSTANTS.RUST_PLUGIN_EDIT_TOOL_NAME
+  );
 }
 
 /** 将步骤序号零填充为固定两位数字字符串（如 01、02）。 */

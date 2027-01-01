@@ -1,6 +1,6 @@
 // 定义与 shared/protocol 对齐的对话式桌面助手工具名称、阶段枚举与严格字段白名单常量。
 
-/** 对话式桌面助手可调用的 16 个正交原子工具名称白名单列表。 */
+/** 对话式桌面助手可调用的 17 个正交原子工具名称白名单列表。 */
 export const ASSISTANT_TOOL_NAMES = [
   "list_widgets",
   "get_widget_detail",
@@ -16,9 +16,10 @@ export const ASSISTANT_TOOL_NAMES = [
   "beautify_or_edit_widget",
   "generate_and_apply_wallpaper",
   "design_rust_plugin_widget",
+  "edit_rust_plugin_widget",
   "save_user_preference",
   "style_widget",
-] as const; // 与 events.schema.json 对齐的 16 项桌面助手原子工具集合
+] as const; // 与 events.schema.json 对齐的 17 项桌面助手原子工具集合
 
 /** 对话式桌面助手实时进度事件执行阶段白名单列表。 */
 export const ASSISTANT_PROGRESS_PHASES = [

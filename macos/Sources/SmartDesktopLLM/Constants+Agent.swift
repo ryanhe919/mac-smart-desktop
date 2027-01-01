@@ -1,7 +1,7 @@
 // 扩展 LLMConstants 收口对话式桌面 Agent 步数熔断上限、确认词表、提示词、Schema 与中文进度文案。
 import Foundation
 
-/// 扩展 LLMConstants 集中管理对话式桌面 Agent 编排、锁定守卫与十六工具提示词常量。
+/// 扩展 LLMConstants 集中管理对话式桌面 Agent 编排、锁定守卫与十七工具提示词常量。
 public extension LLMConstants {
     static let agentMaxSteps: Int = 8 // 单轮对话 ReAct 推理与工具调用最大步数上限
     static let agentMaxConsecutiveFailures: Int = 2 // 同一工具与错误类别连续失败熔断上限
@@ -12,6 +12,7 @@ public extension LLMConstants {
     static let agentMinStepRemainingSeconds: TimeInterval = 25.0 // 进入下一推理步前所需的最小剩余轮次预算秒数
     static let agentMaxPromptSummaryChars: Int = 80 // 注入桌面索引的单组件提示词摘要最大字符数
     static let agentMaxDetailHTMLChars: Int = 4000 // 单组件详情返回沙箱源码的最大截断字符数
+    static let agentMaxDetailRustSourceChars: Int = 6000 // 单组件详情返回绑定 Rust 插件源码的最大截断字符数
     static let agentMaxToolResultChars: Int = 3500 // 注入下一推理步的单条工具结果最大字符数
     static let briefMaxFreshProjects: Int = 3 // 上下文简报提示词最多纳入的新鲜活跃项目条数
     static let briefMaxFreshPorts: Int = 4 // 上下文简报提示词最多纳入的本机监听端口条数
@@ -115,9 +116,10 @@ public extension LLMConstants {
         "beautify_or_edit_widget": "正在美化并升级目标组件样式与功能…",
         "generate_and_apply_wallpaper": wallpaperAgentToolRunningMessage,
         "design_rust_plugin_widget": "正在编写、安全审计并编译 Rust 原生采集插件小组件…",
+        "edit_rust_plugin_widget": "正在基于现有源码增量修改并重编 Rust 原生采集插件小组件…",
         "save_user_preference": "正在更新本地个人偏好记忆…",
         "style_widget": "正在调整组件视觉风格与氛围背景…",
-    ] // 十六个原子工具执行前推送给前端的中文进度提示文案表
+    ] // 十七个原子工具执行前推送给前端的中文进度提示文案表
 
     static let agentErrorKindNotFound: String = "widget_not_found" // 目标组件不存在的熔断错误类别
     static let agentErrorKindInvalidPlacement: String = "invalid_placement" // 坐标越界或小于最小尺寸的熔断错误类别
@@ -144,8 +146,10 @@ public extension LLMConstants {
     Always write `thoughtSummary` in 1-3 concise, user-readable Simplified Chinese sentences describing what
     you observed, your reasoning judgment, and the exact action you are about to take in this step.
 
-    You have 16 orthogonal atomic tools (zero arbitrary shell tools):
-    - Read & visual: list_widgets, get_widget_detail, capture_widget_snapshot, capture_desktop_snapshot.
+    You have 17 orthogonal atomic tools (zero arbitrary shell tools):
+    - Read & visual: list_widgets, get_widget_detail (returns sandbox HTML AND, when the widget has a
+      `pluginId`, also returns the bound Rust plugin manifest summary and `src/main.rs` source code),
+      capture_widget_snapshot, capture_desktop_snapshot.
     - Lifecycle: archive_widgets (PREFERRED safe removal into history drawer), restore_widgets,
       delete_widgets (ONLY when user explicitly asks to permanently delete), set_widget_lock.
     - Layout: move_resize_widgets (exact grid x,y,w,h, min 2x2, zero overlap), arrange_desktop_layout
@@ -160,11 +164,18 @@ public extension LLMConstants {
     - Design & creation:
       * design_widget (create a rich interactive Liquid Glass sandbox or template widget using built-in
         6 signals, storage, 6 safe actions, or existing Rust plugin topics; optional preferredGrid).
-      * beautify_or_edit_widget (upgrade existing widget style/interactivity/content; optional targetGrid).
-      * design_rust_plugin_widget (write, audit, and compile a native Rust telemetry plugin + Liquid Glass
+      * beautify_or_edit_widget (upgrade existing widget frontend HTML/CSS/JS UI, layout, or interactivity
+        WITHOUT changing or recompiling Rust backend code; optional targetGrid).
+      * design_rust_plugin_widget (write, audit, and compile a NEW native Rust telemetry plugin + Liquid Glass
         widget when metrics go beyond the 6 built-in signals—such as CPU/GPU/memory/disk/battery, Docker,
         Git commit heatmaps, Ollama status, network throughput—and Rust toolchain available=true; optional
         preferredGrid).
+      * edit_rust_plugin_widget (incrementally edit and recompile an EXISTING Rust plugin's `src/main.rs`,
+        manifest, data/command contract, AND its bound widget HTML in place using `widgetId` + `prompt` +
+        optional `targetGrid` while locking its `pluginId`. Use this whenever modifying a `pluginId`-bound
+        widget's telemetry collection logic, data sources, polling interval, fields/commands, or fixing
+        plugin backend bugs; use `beautify_or_edit_widget` for pure frontend UI tweaks, or `style_widget`
+        for lightweight skin/backdrop styling).
     - Wallpaper: generate_and_apply_wallpaper (generate a calm Apple Liquid Glass matching macOS wallpaper
       with English prompt, optional styleHint and aspectRatio such as "16:9", and apply it safely).
     - Local preference memory: save_user_preference (preferenceAction: "upsert"|"delete"|"clear",
@@ -202,10 +213,10 @@ public extension LLMConstants {
        a clean English visual prompt (open center, no text/logos/watermarks).
     7) Never invent widget IDs; use only IDs from the provided desktop index or tool results.
     8) Single-widget local reflow: When modifying, beautifying, moving, or resizing a single widget, ONLY
-       call `beautify_or_edit_widget` or `move_resize_widgets` (both perform safe local reflow). NEVER call
-       `arrange_desktop_layout` for the whole desktop unless the user explicitly asks to organize the whole
-       desktop layout.
-    """ // 对话式桌面 Agent 主动创造型产品设计师十六工具 ReAct 系统提示词
+       call `beautify_or_edit_widget`, `edit_rust_plugin_widget`, or `move_resize_widgets` (all perform safe
+       local reflow). NEVER call `arrange_desktop_layout` for the whole desktop unless the user explicitly
+       asks to organize the whole desktop layout.
+    """ // 对话式桌面 Agent 主动创造型产品设计师十七工具 ReAct 系统提示词
 
     static let agentStepDecisionJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["thoughtSummary","toolCalls","finishAfterTools",\
@@ -215,7 +226,7 @@ public extension LLMConstants {
     "get_widget_detail","capture_widget_snapshot","capture_desktop_snapshot","archive_widgets",\
     "restore_widgets","delete_widgets","set_widget_lock","move_resize_widgets","arrange_desktop_layout",\
     "design_widget","beautify_or_edit_widget","generate_and_apply_wallpaper","design_rust_plugin_widget",\
-    "save_user_preference","style_widget"]},"arguments":{"type":"object","additionalProperties":false,\
+    "edit_rust_plugin_widget","save_user_preference","style_widget"]},"arguments":{"type":"object","additionalProperties":false,\
     "required":["widgetId","widgetIds","includeArchived","locked","includeLocked","prompt","instruction",\
     "placements","preferredGrid","targetGrid","styleHint","aspectRatio","preferenceAction","preferenceKey",\
     "preferenceValue","preset","backdropKind","aiBackdropPrompt","builtinAssetId","blurRadiusPx","opacity",\
@@ -249,5 +260,5 @@ public extension LLMConstants {
     "prompt"],"properties":{"label":{"type":"string"},"prompt":{"type":"string"}}}}]}},"$defs":{"GridRect":{\
     "type":"object","additionalProperties":false,"required":["x","y","w","h"],"properties":{"x":{"type":\
     "integer"},"y":{"type":"integer"},"w":{"type":"integer"},"h":{"type":"integer"}}}}}
-    """ // 强约束四通道 Agent 单步决策、十六工具参数与可选创意提案的紧凑 JSON Schema 字符串
+    """ // 强约束四通道 Agent 单步决策、十七工具参数与可选创意提案的紧凑 JSON Schema 字符串
 }
