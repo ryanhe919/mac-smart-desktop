@@ -6,22 +6,6 @@
 	<string>zh_CN</string>
 	<key>CFBundleDisplayName</key>
 	<string>SmartDesktop</string>
-	<key>CFBundleExecutable</key>
-	<string>SmartDesktop</string>
-	<key>CFBundleIconFile</key>
-	<string>AppIcon</string>
-	<key>CFBundleIdentifier</key>
-	<string>com.smartdesktop.app</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
-	<key>CFBundleName</key>
-	<string>SmartDesktop</string>
-	<key>CFBundlePackageType</key>
-	<string>APPL</string>
-	<key>CFBundleShortVersionString</key>
-	<string>0.4.4</string>
-	<key>CFBundleVersion</key>
-	<string>1</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -37,6 +21,40 @@
 			</array>
 		</dict>
 	</array>
+	<key>CFBundleExecutable</key>
+	<string>SmartDesktop</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.smartdesktop.app</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>SmartDesktop</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.5.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>15.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>SmartDesktop 需要与 iTerm2、Google Chrome、访达及系统事件联动，以读取开发上下文并一键打开工作区与预览页面。</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>SmartDesktop 需要只读访问桌面目录，以在收件箱浮岛中聚合近期截图并支持一键定位或预览。</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>SmartDesktop 需要只读访问文稿目录，以发现您授权的本地项目工作区并实时追踪 Git 状态。</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>SmartDesktop 需要只读访问下载目录，以自动感知最新下载文件并提供快捷预览与打开能力。</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSRequiresAquaSystemAppearance</key>
+	<false/>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>SmartDesktop 可选使用屏幕录制权限捕获桌面与壁纸合成效果，以提升 Liquid Glass 对比度与 AI 视觉判断准确度。</string>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
@@ -62,23 +80,5 @@
 			</dict>
 		</dict>
 	</array>
-	<key>LSMinimumSystemVersion</key>
-	<string>15.0</string>
-	<key>LSUIElement</key>
-	<true/>
-	<key>NSAppleEventsUsageDescription</key>
-	<string>SmartDesktop 需要与 iTerm2、Google Chrome、访达及系统事件联动，以读取开发上下文并一键打开工作区与预览页面。</string>
-	<key>NSDesktopFolderUsageDescription</key>
-	<string>SmartDesktop 需要只读访问桌面目录，以在收件箱浮岛中聚合近期截图并支持一键定位或预览。</string>
-	<key>NSDocumentsFolderUsageDescription</key>
-	<string>SmartDesktop 需要只读访问文稿目录，以发现您授权的本地项目工作区并实时追踪 Git 状态。</string>
-	<key>NSDownloadsFolderUsageDescription</key>
-	<string>SmartDesktop 需要只读访问下载目录，以自动感知最新下载文件并提供快捷预览与打开能力。</string>
-	<key>NSHighResolutionCapable</key>
-	<true/>
-	<key>NSRequiresAquaSystemAppearance</key>
-	<false/>
-	<key>NSScreenCaptureUsageDescription</key>
-	<string>SmartDesktop 可选使用屏幕录制权限捕获桌面与壁纸合成效果，以提升 Liquid Glass 对比度与 AI 视觉判断准确度。</string>
 </dict>
 </plist>
