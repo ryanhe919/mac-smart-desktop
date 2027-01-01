@@ -190,7 +190,7 @@ jobs:
         timeout-minutes: 15
         run: swift test --no-parallel --package-path macos
 
-      - name: Import macOS signing certificate into temporary Keychain (if configured)
+      - name: Import macOS signing certificate into temporary Keychain
         shell: bash
         env:
           MACOS_SIGNING_CERT_P12: ${{ secrets.MACOS_SIGNING_CERT_P12 }}
@@ -202,10 +202,10 @@ jobs:
             if [[ -n "${MACOS_CODESIGN_IDENTITY:-}" ]]; then
               echo "CODESIGN_IDENTITY=${MACOS_CODESIGN_IDENTITY}" >> "${GITHUB_ENV}"
               echo "[INFO] 未提供 MACOS_SIGNING_CERT_P12，将尝试使用显式指定的 MACOS_CODESIGN_IDENTITY。"
-            else
-              echo "[WARN] 未配置 MACOS_SIGNING_CERT_P12 Secret，当前将回退至 ad-hoc 签名；请配置 MACOS_SIGNING_CERT_P12、MACOS_SIGNING_CERT_PASSWORD（及可选 MACOS_CODESIGN_IDENTITY）以启用固定证书签名。"
+              exit 0
             fi
-            exit 0
+            echo "[ERROR] Release CD 必须配置固定签名证书：缺少 MACOS_SIGNING_CERT_P12 与 MACOS_CODESIGN_IDENTITY，严禁回退至 ad-hoc 签名。" >&2
+            exit 1
           fi
 
           if [[ -z "${MACOS_SIGNING_CERT_PASSWORD:-}" ]]; then
@@ -294,6 +294,7 @@ jobs:
           CODESIGN_IDENTITY: ${{ env.CODESIGN_IDENTITY }}
           CODESIGN_KEYCHAIN: ${{ env.CODESIGN_KEYCHAIN }}
           CODESIGN_CERT_SHA1: ${{ env.CODESIGN_CERT_SHA1 }}
+          REQUIRE_FIXED_SIGNING: "true"
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -325,8 +326,19 @@ jobs:
           grep -q "arm64" <<< "${ARCH_INFO}"
           grep -q "x86_64" <<< "${ARCH_INFO}"
 
-          codesign -dv --verbose=2 dist/SmartDesktop.app
-          codesign -d -r - dist/SmartDesktop.app
+          SIGN_INFO="$(codesign -dv --verbose=2 dist/SmartDesktop.app 2>&1)"
+          printf '%s\n' "${SIGN_INFO}"
+          if grep -q "Signature=adhoc" <<< "${SIGN_INFO}"; then
+            echo "[ERROR] Release 产物检测到 ad-hoc 签名（Signature=adhoc），已中止发布。" >&2
+            exit 1
+          fi
+
+          REQ_INFO="$(codesign -d -r - dist/SmartDesktop.app 2>&1)"
+          printf '%s\n' "${REQ_INFO}"
+          if grep -qi "cdhash" <<< "${REQ_INFO}"; then
+            echo "[ERROR] Release 产物 Designated Requirement 意外包含 cdhash，已中止发布。" >&2
+            exit 1
+          fi
 
       - name: Publish or update GitHub Release
         env:

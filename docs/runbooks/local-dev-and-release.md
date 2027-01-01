@@ -75,7 +75,7 @@ GEMINI_API_KEY="your-api-key" ./scripts/generate-app-icon.sh
 ### 3.2 打包独立自包含 `SmartDesktop.app` 与分发安装包
 
 ```bash
-# 默认本机架构快速打包，输出 dist/SmartDesktop.app
+# 默认本机架构打包：自动探测本机固定发布证书（Developer ID 或 SmartDesktop Release Signing），禁止静默 ad-hoc
 ./scripts/build-release.sh
 
 # 完整 Universal（Apple Silicon + Intel）正式发布打包（含 .zip、.dmg 与 SHA256SUMS.txt）
@@ -83,15 +83,22 @@ GEMINI_API_KEY="your-api-key" ./scripts/generate-app-icon.sh
 
 # 复用已编译的 canvas/dist 加速重新组装
 ./scripts/build-release.sh --skip-canvas --arch native --package
+
+# 仅限一次性临时调试且不安装到 /Applications 时，显式允许回退至 ad-hoc 签名
+./scripts/build-release.sh --allow-adhoc
 ```
 
 打包流水线自动完成以下步骤：
 1. 编译 `canvas/dist`（传入 `--skip-canvas` 时跳过并直接校验现有产物）；
-2. 按 `--arch`（`native` / `universal` / `arm64` / `x86_64`）编译 macOS Release 二进制；
-3. 组装 `dist/SmartDesktop.app`，内嵌 `Contents/Resources/canvas/`，通过 `PlistBuddy` 仅向产物 `Contents/Info.plist` 写入版本号、构建号与 `CFBundleIconFile=AppIcon`（不改源码目录 `Info.plist`）；
-4. 自动嵌入 `AppIcon.icns`（若仅存在 `AppIcon.png` 且本机有 `iconutil`，自动编译后嵌入）；
-5. 签名与校验：支持 **Apple Developer ID Application**（Hardened Runtime + 时间戳 + 可选 Apple 公证与装订票据）、**固定自签名证书**（锁定固定叶证书 SHA-1 的 Designated Requirement，绝不退化为 `cdhash`）与本地开发 **ad-hoc 回退**（支持 `REQUIRE_FIXED_SIGNING=true` 禁止回退）三种模式，并校验签名、`codesign -d -r -`、二进制、版本号、内嵌 `canvas/index.html` 与图标文件完整性；
-6. 传入 `--package` 时额外生成 `dist/SmartDesktop-<version>-macos-<arch>.zip`、含 `/Applications` 快捷方式的拖拽安装镜像 `dist/SmartDesktop-<version>-macos-<arch>.dmg` 及仅含文件名的 `dist/SHA256SUMS.txt`；若启用 Apple 公证，会在装订票据后自动使用已装订的 `SmartDesktop.app` 重打包 `.zip` 并重算 `SHA256SUMS.txt`。
+2. 自动解析版本号与单调递增构建号（`--build-number` 与 `GITHUB_RUN_NUMBER` 均留空时，默认使用 `git rev-list --count HEAD`，避免 `CFBundleVersion` 永远停留在 `1`）；
+3. 按 `--arch`（`native` / `universal` / `arm64` / `x86_64`）编译 macOS Release 二进制；
+4. 组装 `dist/SmartDesktop.app`，内嵌 `Contents/Resources/canvas/`，通过 `PlistBuddy` 仅向产物 `Contents/Info.plist` 写入版本号、构建号与 `CFBundleIconFile=AppIcon`（不改源码目录 `Info.plist`）；
+5. 自动嵌入 `AppIcon.icns`（若仅存在 `AppIcon.png` 且本机有 `iconutil`，自动编译后嵌入）；
+6. 签名防呆与 Inside-Out 校验：
+   - **自动探测本机固定发布证书**：未显式传入 `CODESIGN_IDENTITY` 且未启用 `--allow-adhoc` 时，自动扫描本机有效代码签名身份，优先匹配 `Developer ID Application:` 前缀，其次精确匹配 `SmartDesktop Release Signing`；**严禁**自动选中 `SmartDesktop Local Dev` 或 `Apple Development:`，避免与 Release CD 证书分裂导致权限互毁；
+   - **禁止静默降级为 `ad-hoc`**：未探测到固定发布证书且未显式传入 `--allow-adhoc` 时直接报错退出；设置 `REQUIRE_FIXED_SIGNING=true` 时彻底禁止 `ad-hoc`；
+   - **支持三种显式模式**：**Apple Developer ID Application**（Hardened Runtime `--options runtime` + 时间戳 + 自动注入 `scripts/SmartDesktop.entitlements` 权限声明 + 可选 Apple 公证与装订票据）、**固定自签名证书**（锁定固定叶证书 SHA-1 的 Designated Requirement，绝不退化为 `cdhash`）与显式 `--allow-adhoc` 临时调试模式；签后自动校验 0 个未签名 Mach-O、`codesign -d -r -`、Developer ID 权限声明、二进制、版本号、内嵌 `canvas/index.html` 与图标文件完整性；
+7. 传入 `--package` 时额外生成 `dist/SmartDesktop-<version>-macos-<arch>.zip`、含 `/Applications` 快捷方式的拖拽安装镜像 `dist/SmartDesktop-<version>-macos-<arch>.dmg` 及仅含文件名的 `dist/SHA256SUMS.txt`；若启用 Apple 公证，会在装订票据后自动使用已装订的 `SmartDesktop.app` 重打包 `.zip` 并重算 `SHA256SUMS.txt`。
 
 ### 3.3 手动打 Tag 触发 GitHub Release CD 发布新版本
 
@@ -117,7 +124,7 @@ git push origin v0.2.0
 
 **Release CD（`.github/workflows/release.yml`）执行链路：**
 1. `verify-release-gate`（Linux）：运行 `./scripts/check-standards.sh`、跨端契约与规范自测、Canvas 生产构建及单测；
-2. `build-and-publish-macos`（macOS）：校验 Tag 符合 SemVer、运行 `swift test --no-parallel`（严守压测物理隔离红线）、按需将配置好的 `.p12` 证书导入随机密码隔离临时钥匙串并自动探测签名身份与 SHA-1、执行 `./scripts/build-release.sh --arch universal --package`（自动适配 Developer ID + 可选 Apple 公证或固定自签名证书）、校验 `shasum -a 256 -c SHA256SUMS.txt`、`lipo -info` 双架构切片与 `codesign -d -r -`、幂等创建/更新 GitHub Release，最后在 `if: always()` 步骤中彻底销毁临时钥匙串与残留文件。
+2. `build-and-publish-macos`（macOS）：校验 Tag 符合 SemVer、运行 `swift test --no-parallel`（严守压测物理隔离红线）、强制要求配置固定签名证书并将 `.p12` 导入随机密码隔离临时钥匙串（缺少签名 Secret 直接失败中止，严禁回退 `ad-hoc`）、在 `REQUIRE_FIXED_SIGNING=true` 硬门禁下执行 `./scripts/build-release.sh --arch universal --package`（自动适配 Developer ID + Entitlements + 可选 Apple 公证或固定自签名证书）、校验 `shasum -a 256 -c SHA256SUMS.txt`、`lipo -info` 双架构切片并硬断言签名产物不含 `Signature=adhoc` 与 `cdhash`、幂等创建/更新 GitHub Release，最后在 `if: always()` 步骤中彻底销毁临时钥匙串与残留文件。
 
 ### 3.4 应用内自动更新检查、SHA-256 校验与一键重启更新机制
 
@@ -156,6 +163,7 @@ macOS 的 TCC 隐私数据库（文件与文件夹访问、自动化控制）与
    ./scripts/setup-signing-cert.sh --mode developer-id --p12 /path/to/DeveloperID.p12 --upload-secrets
    ```
 3. 如需开启 Apple 公证（消除 Gatekeeper 首次拦截弹窗），在仓库额外配置 `APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID` 三个 Secrets。CI 会在打包 `.dmg` 后自动执行 `xcrun notarytool submit --wait`、`xcrun stapler staple` 装订票据至 `.app` 与 `.dmg`，并用已装订票据的 `SmartDesktop.app` 重新打包 `.zip` 与重算 `SHA256SUMS.txt`。
+4. **Hardened Runtime 与 `scripts/SmartDesktop.entitlements`**：Developer ID 签名必须启用 Hardened Runtime（`codesign --options runtime`），macOS 在该模式下默认拦截未显式声明权限的 Apple Events 自动化调用。`scripts/build-release.sh` 在 `developer-id` 模式下会自动为 `Contents/MacOS/SmartDesktop` 与外层 `SmartDesktop.app` 注入 `scripts/SmartDesktop.entitlements`（声明 `com.apple.security.automation.apple-events = true`），并在签后通过 `codesign -d --entitlements -` 校验该权限已生效，确保 iTerm2、Google Chrome、Finder 与 System Events 自动化不被系统静默拦截。
 
 #### 方案 B：免费固定自签名证书 + 本机一次性信任（零 Apple Developer 年费，适合个人与团队自用）
 1. 一键生成 10 年有效期的 RSA-4096 固定代码签名证书（输出 `.signing-out/SmartDesktop-Signing.p12` 与 `.cer`）：
@@ -172,11 +180,32 @@ macOS 的 TCC 隐私数据库（文件与文件夹访问、自动化控制）与
      sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain ".signing-out/SmartDesktop-Signing.cer"
      ```
    - **图形界面方式**：双击 `.signing-out/SmartDesktop-Signing.cer` 导入「钥匙串访问」→ 双击该证书 → 展开「信任」→ 将「代码签名」设为 **始终信任**。
-3. 构建与 CI 流水线在自签名模式下会显式锁定固定 Designated Requirement：
+3. **本地构建与 Release CD 统一证书（导入同一份 `SmartDesktop-Signing.p12`）**：
+   - 如需在本地运行 `./scripts/build-release.sh` 并覆盖安装到 `/Applications/SmartDesktop.app`，请将与 GitHub Actions `MACOS_SIGNING_CERT_P12` **完全相同的 `SmartDesktop-Signing.p12`** 导入本机登录钥匙串：
+     ```bash
+     # 将同一份固定发布私钥与证书导入本机登录钥匙串（授权 codesign 访问）
+     security import ".signing-out/SmartDesktop-Signing.p12" \
+       -k "${HOME}/Library/Keychains/login.keychain-db" \
+       -P "$(tr -d '\r\n' < .signing-out/p12-password.txt)" \
+       -T /usr/bin/codesign \
+       -T /usr/bin/security
+
+     # 确认本机有效代码签名身份已出现 "SmartDesktop Release Signing"
+     security find-identity -v -p codesigning
+     ```
+   - 导入后，直接运行 `./scripts/build-release.sh` 即可自动探测并命中 `SmartDesktop Release Signing`（或 `Developer ID Application:`），确保本地构建产物与 GitHub Release CD 产物的 `csreq` 字节级一致，交互覆盖安装零权限丢失。
+4. 构建与 CI 流水线在自签名模式下会显式锁定固定 Designated Requirement：
    ```text
    designated => identifier "com.smartdesktop.app" and certificate leaf = H"<40位SHA-1>"
    ```
-   并在签名后自动断言 `codesign -d -r -` 输出**不含 `cdhash`**，彻底杜绝回归；同时建议妥善离线备份 `.signing-out/SmartDesktop-Signing.p12`（丢失后重建证书将导致所有设备需要重新信任一次）。
+   并在签名后及 Release CD 校验步骤自动硬断言 `codesign -dv --verbose=2` 不含 `Signature=adhoc` 且 `codesign -d -r -` **不含 `cdhash`**，彻底杜绝回归；同时建议妥善离线备份 `.signing-out/SmartDesktop-Signing.p12`（丢失后重建证书将导致所有设备需要重新信任一次）。
+
+#### 本地签名防坑守则（避免权限反复丢失）
+- **严禁混用其他本地自签名证书**：切勿使用 `SmartDesktop Local Dev`、`Apple Development:` 或另建第二张自签名证书签出的 `.app` 覆盖安装到 `/Applications`。`scripts/build-release.sh` 默认拒绝自动选中这些证书并禁止静默降级为 `ad-hoc`；若仅做一次性本地验证且**绝不安装到 `/Applications`**，才可显式使用 `./scripts/build-release.sh --allow-adhoc`。
+- **保持单副本安装，及时清理残留 `.app`**：若磁盘上同时存在 `/Applications/SmartDesktop.app`、`dist/SmartDesktop.app`、`~/Downloads/SmartDesktop.app` 或废纸篓里的旧副本，macOS LaunchServices 与 TCC 可能将权限条目绑定到不同副本而引起授权异常。可用以下命令排查并清理多余副本：
+  ```bash
+  mdfind "kMDItemCFBundleIdentifier == 'com.smartdesktop.app'"
+  ```
 
 #### 升级过渡说明（从 `v0.1.0` ad-hoc 版升级）
 - 从早期 ad-hoc 签名的 `v0.1.0` 首次升级到固定证书签名版本时，由于应用身份由临时 `cdhash` 切换为固定证书锚点，macOS 会**最后一次**请求 TCC 隐私权限（文件与文件夹 / 自动化）及钥匙串授权；

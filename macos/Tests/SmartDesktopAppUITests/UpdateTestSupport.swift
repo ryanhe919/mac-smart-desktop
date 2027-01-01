@@ -211,6 +211,7 @@ enum UpdateTestFixtures {
         let infoPlist: [String: Any] = [
             AppConstants.infoPlistBundleIdentifierKey: bundleIdentifier,
             AppConstants.infoPlistShortVersionKey: shortVersion,
+            AppUITestConstants.sigVerifierInfoPlistExecutableKey: CoreConstants.updateExecutableName,
         ]
         let plistData = try PropertyListSerialization.data(fromPropertyList: infoPlist, format: .xml, options: 0)
         try plistData.write(to: contentsDir.appendingPathComponent(AppUITestConstants.updateBundleInfoPlistFile))
@@ -222,6 +223,7 @@ enum UpdateTestFixtures {
             ofItemAtPath: executableURL.path
         )
 
+        try signAdHocBundle(at: appURL)
         let zipURL = rootDir.appendingPathComponent(AppUITestConstants.updateZipArchiveFileName)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: AppConstants.updateDittoExecutablePath)
@@ -238,5 +240,23 @@ enum UpdateTestFixtures {
         try process.run()
         process.waitUntilExit()
         return zipURL
+    }
+
+    /// 对临时构造的测试应用包执行 ad-hoc 深度签名以满足安装器严格签名核验。
+    private static func signAdHocBundle(at appURL: URL) throws {
+        let signProcess = Process()
+        signProcess.executableURL = URL(fileURLWithPath: AppConstants.updateCodesignExecutablePath)
+        signProcess.arguments = [
+            AppUITestConstants.sigVerifierCodesignForceFlag,
+            AppConstants.updateCodesignDeepFlag,
+            AppUITestConstants.sigVerifierCodesignSignFlag,
+            AppUITestConstants.sigVerifierAdHocSignTarget,
+            appURL.path,
+        ]
+        signProcess.standardInput = FileHandle.nullDevice
+        signProcess.standardOutput = FileHandle.nullDevice
+        signProcess.standardError = FileHandle.nullDevice
+        try signProcess.run()
+        signProcess.waitUntilExit()
     }
 }

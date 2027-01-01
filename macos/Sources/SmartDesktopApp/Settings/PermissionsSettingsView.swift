@@ -9,10 +9,13 @@ struct PermissionsSettingsView: View {
     @Environment(\.sdReducedTransparency) private var reducedTransparency
     @Environment(\.sdReducedMotion) private var reducedMotion
 
-    /// 纵向排布权限就绪度 Hero 卡与四大权限及隐私承诺分区。
+    /// 纵向排布权限就绪度 Hero 卡、条件签名风险告警卡与四大权限及隐私承诺分区。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             readinessHeroCard
+            if viewModel.signingHealth == .adHocOrUnstable {
+                signingRiskBannerCard
+            }
             corePermissionsSection
             automationPermissionsSection
             filesAndFoldersSection
@@ -50,6 +53,9 @@ struct PermissionsSettingsView: View {
                         .font(.system(size: SettingsMetrics.font.sub))
                         .foregroundStyle(SettingsTheme.detail)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let signingCaption = viewModel.fixedSigningIdentityCaption {
+                        fixedSigningIdentityBadge(caption: signingCaption)
+                    }
                     if let notice = viewModel.permissionGuideNotice {
                         Text(notice)
                             .font(.system(size: SettingsMetrics.font.mono))
@@ -142,11 +148,12 @@ struct PermissionsSettingsView: View {
         }
     }
 
-    /// 渲染分区二四个 AppleEvents 应用自动化联动权限卡片。
+    /// 渲染分区二四个 AppleEvents 应用自动化联动权限卡片及未运行目标温和提示。
     private var automationPermissionsSection: some View {
         let items: [SystemPermissionID] = [
             .automationITerm2, .automationChrome, .automationFinder, .automationSystemEvents,
         ]
+        let hasStoppedTarget = items.contains { viewModel.permissions.state(for: $0) == .targetNotRunning }
         return VStack(alignment: .leading, spacing: 0) {
             SettingsSectionHeader(PermissionConstants.sections.auto)
             SettingsGroupCard {
@@ -155,6 +162,10 @@ struct PermissionsSettingsView: View {
                         SettingsInsetDivider(hasIcon: true)
                     }
                     permissionRow(for: item, microTagTone: .neutral)
+                }
+                if hasStoppedTarget {
+                    SettingsInsetDivider(hasIcon: false)
+                    automationNotRunningHintFooter
                 }
             }
         }

@@ -129,4 +129,17 @@ extension CoreTestConstants {
     # designated => identifier "com.smartdesktop.commented"
     """ // 仅含注释化 designated 行的 codesign 需求输出负例
     static let codeSignBlankDesignatedReqOutput: String = "designated =>    \n" // 需求表达式为空白的 codesign 需求输出负例
+    static let codeSignCDHashLowerReq: String =
+        "identifier \"com.smartdesktop.app\" and cdhash H\"0123456789abcdef0123456789abcdef01234567\"" // 含小写 cdhash 约束的退化指定代码需求样本
+    static let codeSignCDHashMixedReq: String =
+        "identifier \"com.smartdesktop.app\" and CDHash H\"0123456789abcdef0123456789abcdef01234567\"" // 含大小写混合 CDHash 约束的退化指定代码需求样本
+    static let codeSignBlankReq: String = "   \t\n  " // 纯空白指定代码需求用于验证归一化后不误判 cdhash
+    static let codeSignExpectedTeamIdentityKey: String = "team:AB12CD34EF" // 同时具备 Team ID 与叶证书时优先生成的团队身份键
+    static let codeSignExpectedLeafIdentityKey: String =
+        "leaf:a1b2c3d4e5f60718293a4b5c6d7e8f90aabbccdd" // 仅具备固定自签名叶证书时生成的叶指纹身份键
+    static let diagnosticsSigningSummarySample: String = "Developer ID · AB12CD34EF" // 诊断摘要导出测试传入的签名健康状态样本
+    static let diagnosticsExpectedHeaderLine: String = "SmartDesktop Diagnostics Summary" // 诊断摘要首行固定标题文本
+    static let diagnosticsExpectedSigningLine: String = "Signing Health: Developer ID · AB12CD34EF" // 传入签名健康状态时的预期输出行
+    static let diagnosticsEmptyCollectorsHeader: String = "[Collectors (0)]" // 空诊断记录导出时的采集器分段标题文本
+    static let diagnosticsEmptyString: String = "" // 空字符串输入用于校验不输出空白签名健康行
 }

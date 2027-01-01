@@ -133,7 +133,7 @@ struct SettingsWindowAndPermissionsTests {
         verifyAllSettingsTabsAndOnboardingLayout(viewModel: controller.viewModel)
     }
 
-    /// 验证原生应用 Info.plist 包含全部四项必需且非空的隐私权限用途描述文案。
+    /// 验证原生应用 Info.plist 包含全部五项必需且非空的隐私权限用途描述文案。
     @Test
     func infoPlistContainsAllRequiredPermissionUsageDescriptions() throws {
         var current = URL(fileURLWithPath: #filePath)
@@ -148,6 +148,7 @@ struct SettingsWindowAndPermissionsTests {
             AppUITestConstants.downloadsFolderUsageKey,
             AppUITestConstants.desktopFolderUsageKey,
             AppUITestConstants.documentsFolderUsageKey,
+            AppUITestConstants.screenCaptureUsageKey,
         ]
         for key in requiredKeys {
             let value = try #require(dict[key] as? String)

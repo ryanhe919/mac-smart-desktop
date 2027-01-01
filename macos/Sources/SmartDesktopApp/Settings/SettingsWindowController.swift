@@ -44,7 +44,7 @@ public final class SettingsWindowController {
     private nonisolated(unsafe) var activationObservers: [any NSObjectProtocol] = []
     private nonisolated(unsafe) var reactivationDebounceTask: Task<Void, Never>?
 
-    /// 使用初始主题、窗口模式、偏好、密钥状态及可注入权限与登录项服务初始化设置窗口控制器。
+    /// 使用初始主题、窗口模式、偏好、密钥状态及可注入权限、签名、持久化与登录项服务初始化设置窗口控制器。
     public init(
         theme: ThemeState = .defaultDark,
         windowMode: WindowMode = .desktop,
@@ -52,7 +52,11 @@ public final class SettingsWindowController {
         hasGeminiAPIKey: Bool = false,
         permissionService: any SystemPermissionProviding = SystemPermissionService(),
         launchAtLoginService: any LaunchAtLoginManaging = SystemLaunchAtLoginService(),
-        availableDisplays: [(id: UInt32, name: String)] = []
+        availableDisplays: [(id: UInt32, name: String)] = [],
+        signingInspector: @escaping @Sendable () -> (AppSigningHealth, BundleCodeSignature?) = {
+            BundleSignatureVerifier().evaluateSigningHealth(at: Bundle.main.bundleURL)
+        },
+        persistedFolderDefaults: UserDefaults? = nil
     ) {
         viewModel = SettingsViewModel(
             theme: theme,
@@ -61,7 +65,9 @@ public final class SettingsWindowController {
             hasGeminiAPIKey: hasGeminiAPIKey,
             permissionService: permissionService,
             launchAtLoginService: launchAtLoginService,
-            availableDisplays: availableDisplays
+            availableDisplays: availableDisplays,
+            signingInspector: signingInspector,
+            persistedFolderDefaults: persistedFolderDefaults
         )
         bindViewModelCallbacks()
     }
