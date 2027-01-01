@@ -15,13 +15,15 @@ export interface ResizePixelSize {
   height: number;
 }
 
-/** 编辑态手柄缩放允许的网格最小与最大跨度边界常量。 */
-export const RESIZE_BOUNDS: GridSizeBounds = {
-  minW: WIDGET_CORE_CONSTANTS.MIN_GRID_W,
-  minH: WIDGET_CORE_CONSTANTS.MIN_GRID_H,
-  maxW: WIDGET_CORE_CONSTANTS.MAX_GRID_W,
-  maxH: WIDGET_CORE_CONSTANTS.MAX_GRID_H,
-};
+/** 根据当前画布网格配置动态计算编辑态手柄缩放允许的最小与最大跨度边界。 */
+export function resolveResizeBounds(grid: GridConfig): GridSizeBounds {
+  return {
+    minW: WIDGET_CORE_CONSTANTS.MIN_GRID_W,
+    minH: WIDGET_CORE_CONSTANTS.MIN_GRID_H,
+    maxW: grid.columns,
+    maxH: grid.rows,
+  };
+}
 
 /** 计算网格跨度对应的真实像素长度。 */
 function spanToPixels(span: number, cellPx: number, gapPx: number): number {
@@ -58,7 +60,7 @@ export function createFrameSyncScheduler(onSync: () => void): {
   };
 }
 
-/** 计算缩放拖拽期间受合法单元格边界约束的实时像素宽高。 */
+/** 计算缩放拖拽期间受画布网格边界约束的实时像素宽高。 */
 export function computeClampedResizePixels(
   startRect: DOMRect,
   dx: number,
@@ -67,12 +69,13 @@ export function computeClampedResizePixels(
   metrics: GridCellMetrics,
   grid: GridConfig,
 ): ResizePixelSize {
-  const maxSpanW = Math.min(RESIZE_BOUNDS.maxW, grid.columns - origin.x);
-  const maxSpanH = Math.min(RESIZE_BOUNDS.maxH, grid.rows - origin.y);
-  const minPxW = spanToPixels(RESIZE_BOUNDS.minW, metrics.cellW, metrics.gapPx);
-  const minPxH = spanToPixels(RESIZE_BOUNDS.minH, metrics.cellH, metrics.gapPx);
-  const maxPxW = spanToPixels(Math.max(RESIZE_BOUNDS.minW, maxSpanW), metrics.cellW, metrics.gapPx);
-  const maxPxH = spanToPixels(Math.max(RESIZE_BOUNDS.minH, maxSpanH), metrics.cellH, metrics.gapPx);
+  const bounds = resolveResizeBounds(grid);
+  const maxSpanW = Math.min(bounds.maxW, grid.columns - origin.x);
+  const maxSpanH = Math.min(bounds.maxH, grid.rows - origin.y);
+  const minPxW = spanToPixels(bounds.minW, metrics.cellW, metrics.gapPx);
+  const minPxH = spanToPixels(bounds.minH, metrics.cellH, metrics.gapPx);
+  const maxPxW = spanToPixels(Math.max(bounds.minW, maxSpanW), metrics.cellW, metrics.gapPx);
+  const maxPxH = spanToPixels(Math.max(bounds.minH, maxSpanH), metrics.cellH, metrics.gapPx);
   return {
     width: clampNumber(startRect.width + dx, minPxW, maxPxW),
     height: clampNumber(startRect.height + dy, minPxH, maxPxH),

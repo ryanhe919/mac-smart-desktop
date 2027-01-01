@@ -41,7 +41,27 @@ public struct LayoutSolver: Sendable {
             (CoreConstants.sizeHintMediumWidth, CoreConstants.sizeHintMediumHeight)
         case .large:
             (CoreConstants.sizeHintLargeWidth, CoreConstants.sizeHintLargeHeight)
+        case .extraLarge:
+            (CoreConstants.sizeHintExtraLargeWidth, CoreConstants.sizeHintExtraLargeHeight)
         }
+    }
+
+    /// 优先取首选网格宽高，否则保留组件网格合法正宽高并钳位至画布范围，非法时回退语义尺寸档位。
+    public static func resolvedDimensions(
+        for widget: WidgetInstance,
+        preferredGrid: GridRect?,
+        in grid: GridConfig
+    ) -> (w: Int, h: Int) {
+        if let preferredGrid {
+            return (w: preferredGrid.w, h: preferredGrid.h)
+        }
+        let maxCols = max(1, grid.columns)
+        let maxRows = max(1, grid.rows)
+        if widget.grid.w >= 1, widget.grid.h >= 1 {
+            return (w: min(widget.grid.w, maxCols), h: min(widget.grid.h, maxRows))
+        }
+        let fallback = dimensions(for: widget.sizeHint)
+        return (w: min(max(1, fallback.w), maxCols), h: min(max(1, fallback.h), maxRows))
     }
 
     /// 根据网格矩形面积反推对应的语义尺寸档位。
@@ -53,7 +73,10 @@ public struct LayoutSolver: Sendable {
         if area <= CoreConstants.sizeHintMediumMaxArea {
             return .medium
         }
-        return .large
+        if area <= CoreConstants.sizeHintLargeMaxArea {
+            return .large
+        }
+        return .extraLarge
     }
 
     /// 在原位钉死全部已锁定组件的前提下，按预算与防抖动规则求解桌面完整排版结果。
@@ -84,6 +107,7 @@ public struct LayoutSolver: Sendable {
             unlockedCandidates,
             lockedActive: lockedActive,
             preArchived: preArchived,
+            newlyRequestedIds: newlyRequestedIds,
             previouslyActiveIds: previouslyActiveIds,
             grid: grid,
             totalBudget: totalBudget,
@@ -150,6 +174,7 @@ public struct LayoutSolver: Sendable {
         _ candidates: [WidgetInstance],
         lockedActive: [WidgetInstance],
         preArchived: [WidgetInstance],
+        newlyRequestedIds: Set<String>,
         previouslyActiveIds: Set<String>,
         grid: GridConfig,
         totalBudget: Int,
@@ -157,13 +182,21 @@ public struct LayoutSolver: Sendable {
         preferences: [[Double]],
         occupied: inout [[Bool]]
     ) -> LayoutPlan {
+        let fullCanvasBudget = grid.columns * grid.rows
         var usedArea = countOccupied(occupied)
         var active = lockedActive
         var archived = preArchived
         var overflowCount = 0
         for candidate in candidates {
             let area = candidate.grid.w * candidate.grid.h
-            let allowedBudget = previouslyActiveIds.contains(candidate.id) ? effectiveBudget : totalBudget
+            let allowedBudget = allowedAreaBudget(
+                for: candidate,
+                newlyRequestedIds: newlyRequestedIds,
+                previouslyActiveIds: previouslyActiveIds,
+                totalBudget: totalBudget,
+                effectiveBudget: effectiveBudget,
+                fullCanvasBudget: fullCanvasBudget
+            )
             guard usedArea + area <= allowedBudget else {
                 archived.append(asArchived(candidate))
                 overflowCount += 1
@@ -189,6 +222,24 @@ public struct LayoutSolver: Sendable {
             }
         }
         return LayoutPlan(activeWidgets: active, archivedWidgets: archived, overflowCount: overflowCount)
+    }
+
+    /// 计算单个候选组件允许使用的覆盖面积预算：用户新请求与既有用户创建组件不截断至自动预算。
+    private func allowedAreaBudget(
+        for candidate: WidgetInstance,
+        newlyRequestedIds: Set<String>,
+        previouslyActiveIds: Set<String>,
+        totalBudget: Int,
+        effectiveBudget: Int,
+        fullCanvasBudget: Int
+    ) -> Int {
+        if newlyRequestedIds.contains(candidate.id) || candidate.source == .userPrompt {
+            return fullCanvasBudget
+        }
+        if previouslyActiveIds.contains(candidate.id) {
+            return effectiveBudget
+        }
+        return totalBudget
     }
 
     /// 按优先级由低到高逐一腾挪未锁定活跃组件直到出现合法空位，绝不触碰已锁定组件。

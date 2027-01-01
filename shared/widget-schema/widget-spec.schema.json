@@ -17,8 +17,8 @@
     },
     "SizeHint": {
       "type": "string",
-      "enum": ["S", "M", "L"],
-      "description": "Semantic size tier consumed by the Anchor-Aware LayoutSolver."
+      "enum": ["S", "M", "L", "XL"],
+      "description": "Semantic size preset tier consumed by the Anchor-Aware LayoutSolver (S=2x2, M=4x2, L=4x3, XL=6x4). Actual widget GridRect has no upper-bound size cap and may span any custom dimensions up to full canvas bounds (grid.columns x grid.rows)."
     },
     "GridRect": {
       "type": "object",

@@ -165,6 +165,20 @@ export const MOCK_SANDBOX_KEYWORDS = [
 /** Mock 决定生成紧凑小尺寸沙箱组件的计时类关键词集合。 */
 export const MOCK_COMPACT_SANDBOX_KEYWORDS = ["倒计时", "计时"] as const; // 命中计时关键词时分配 S 档 2x2 网格尺寸
 
+/** Mock 决定生成超大尺寸组件的关键词集合。 */
+export const MOCK_XL_WIDGET_KEYWORDS = [
+  "超大",
+  "大型",
+  "大尺寸",
+  "全屏",
+  "宽屏",
+  "大型看板",
+  "全景",
+  "xl",
+  "fullscreen",
+  "widescreen",
+] as const; // 命中超大、全屏、宽屏或大型看板关键词时分配 XL 档 6x4 网格尺寸
+
 /** Mock 决定生成速记便签 Schema 组件的中文关键词集合。 */
 export const MOCK_NOTE_KEYWORDS = ["便签", "便利贴", "备忘", "速记", "笔记"] as const; // 命中任意关键词时 Mock 确定性生成 quick_note 组件
 

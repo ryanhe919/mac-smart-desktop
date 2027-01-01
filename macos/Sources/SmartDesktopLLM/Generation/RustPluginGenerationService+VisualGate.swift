@@ -234,4 +234,57 @@ extension RustPluginGenerationService {
         )
         return .llmInvalidOutput(message)
     }
+
+    /// 校验可选首选网格边界与最小尺寸合法性，非法时返回空值交由默认求解器落位。
+    static func validatedPreferredGrid(_ rect: GridRect?, in grid: GridConfig) -> GridRect? {
+        guard let rect,
+              rect.x >= 0,
+              rect.y >= 0,
+              rect.w >= CoreConstants.layoutMinWidgetDimension,
+              rect.h >= CoreConstants.layoutMinWidgetDimension,
+              rect.x + rect.w <= grid.columns,
+              rect.y + rect.h <= grid.rows else {
+            return nil
+        }
+        return rect
+    }
+
+    /// 统一向规划器状态回调与助手文本进度回调同步发送当前阶段进度心跳。
+    func emitProgress(
+        state: PlannerState,
+        targetWidgetId: String? = nil,
+        message: String,
+        runContext: PluginGenerationRunContext
+    ) async {
+        await emitStatus(
+            state: state,
+            requestId: runContext.requestId,
+            targetWidgetId: targetWidgetId,
+            message: message,
+            onStatus: runContext.onStatus
+        )
+        await runContext.onProgress?(message)
+    }
+
+    /// 在存在规划器状态回调时于主线程同步快照规划状态并推送进度事件。
+    @MainActor
+    private func emitStatus(
+        state: PlannerState,
+        requestId: String?,
+        targetWidgetId: String? = nil,
+        message: String,
+        onStatus: (@MainActor @Sendable (PlannerStatusPayload) -> Void)?
+    ) {
+        guard let onStatus else {
+            return
+        }
+        let payload = PlannerStatusPayload(
+            state: state,
+            requestId: requestId,
+            targetWidgetId: targetWidgetId,
+            message: message
+        )
+        _ = store.updatePlannerStatus(payload)
+        onStatus(payload)
+    }
 }

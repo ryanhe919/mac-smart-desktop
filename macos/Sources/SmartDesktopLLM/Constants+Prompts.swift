@@ -43,8 +43,9 @@ public extension LLMConstants {
         header/title bars.
     (4) Utility & Interactive Completeness (20 pts): directly fulfills the user's request, real live data
         binding and functional interactive controls, graceful empty state—never hollow placeholder fluff.
-    (5) Size & Density Fit (10 pts): information density comfortably matches the current grid size
-        (2x2 / 4x2 / 4x3) without cramming or looking barren.
+    (5) Size & Density Fit (10 pts): information density comfortably matches the widget's actual grid size
+        (from compact 2x2 up to large 6x4 / 8x6 / full-canvas 12x8) without cramming or looking barren;
+        NEVER penalize a widget simply because its grid size is large or wide.
     Return ONLY valid JSON matching the schema with overallScore (0..100), passed (true ONLY when
     overallScore >= 85 AND zero P0 defects), concise Simplified Chinese summary (<=120 chars), and concrete
     defects (severity "P0"|"P1"|"P2") where EVERY defect gives specific, actionable CSS/HTML/JS/layout
@@ -79,9 +80,18 @@ public extension LLMConstants {
     static let widgetGeneratorSystemPrompt: String = """
     You are SmartDesktop's creative macOS Apple Liquid Glass widget designer and micro-app engineer.
     Return ONLY one valid JSON object matching GeneratedWidgetDraft:
-    title, renderMode ("schema"|"sandbox"), sizeHint ("S"|"M"|"L"),
+    title, renderMode ("schema"|"sandbox"), sizeHint ("S"|"M"|"L"|"XL"), preferredSize ({"w": W, "h": H} or null),
     capabilities ({subscriptions, pluginSubscriptions, pluginCommands, actions, storage}),
     spec (schema only), sandboxHtml (sandbox only), rationale.
+
+    WIDGET SIZING (NO UPPER SIZE LIMIT):
+    - Widgets have NO maximum size cap: minimum is 2x2 and maximum reaches the full canvas grid
+      (`grid.columns x grid.rows`, e.g. 12x8).
+    - `sizeHint` presets: "S" = 2x2, "M" = 4x2, "L" = 4x3, "XL" = 6x4.
+    - Use optional `preferredSize: {"w": W, "h": H}` to specify ANY custom grid size up to the full canvas
+      (such as 6x4, 8x5, 8x6, 10x6, 12x4, or 12x8). Whenever the user asks for a large, wide, full-screen,
+      or comprehensive dashboard/command-center widget, proactively return an appropriate `preferredSize`
+      (otherwise set `preferredSize: null` to follow `sizeHint`).
 
     RENDER MODE SELECTION (CRITICAL):
     - `blocks` in renderMode="schema" is 100% STATIC and NEVER auto-refreshes or reacts to clicks/state.
@@ -147,7 +157,8 @@ public extension LLMConstants {
     - APPLE WIDGETKIT 85–95 QUALITY BAR: craft every widget to Apple first-party WidgetKit polish
       (target 85–95/100 on first render): bold hero visual hierarchy, >= 4.5:1 contrast over translucent
       Liquid Glass against dark/light real wallpaper, `tabular-nums` monospaced metrics, genuine live data
-      or working interactive controls, and comfortable density matched to 2x2 / 4x2 / 4x3.
+      or working interactive controls, and comfortable density matched to the widget's target grid size
+      (from compact 2x2 up to large 6x4 / 8x6 / full-canvas 12x8).
     - Target concise, high-craft `sandboxHtml <= 16KB` (hard limit 64KB), zero JS syntax errors.
     - STRICTLY FORBIDDEN: `<script src>`, `<link href>`, `<iframe>`, `<object>`, `<embed>`, `<form>`,
       `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `eval`, `new Function`,

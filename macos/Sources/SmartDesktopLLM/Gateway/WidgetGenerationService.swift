@@ -234,7 +234,13 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             verified: verified,
             prompt: params.prompt,
             existing: targetWidget,
+            grid: snapshot.grid,
             timestampMs: clock.nowTimestampMs()
+        )
+        let resizeTarget = resolveTweakResizeGrid(
+            for: targetWidget,
+            preferredSize: verified.draft.preferredSize,
+            in: snapshot
         )
         let outcome = await verifyAndRefineWidgetIfEnabled(
             requestId: requestId,
@@ -242,13 +248,19 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             context: context,
             snapshot: snapshot,
             targetWidget: targetWidget,
+            preferredGrid: resizeTarget,
             pipelineStartMs: pipelineStartMs,
             onStatus: onStatus
         )
         guard outcome.accepted else {
             throw makeVisualQualityRejectedError(for: outcome)
         }
-        _ = try await persistGeneratedWidget(outcome.widget, isNew: targetWidget == nil)
+        _ = try await persistGeneratedWidget(
+            outcome.widget,
+            isNew: targetWidget == nil,
+            tweakResizeGrid: resizeTarget,
+            allowMovingLocked: targetWidget?.locked ?? false
+        )
         return await finishWidgetGeneration(requestId: requestId, outcome: outcome, onStatus: onStatus)
     }
 
@@ -320,12 +332,6 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         return (snapshot, target, memories)
     }
 
-    /// 在主线程提交新组件绕锁落位或既有组件原地微调并返回更新后的快照。
-    @MainActor
-    private func persistGeneratedWidget(_ widget: WidgetInstance, isNew: Bool) throws -> StateSnapshot {
-        try store.upsertGeneratedWidget(widget, isNew: isNew)
-    }
-
     /// 在主线程同步规划器最新状态至权威快照并回调外部事件推送器。
     @MainActor
     func emitStatus(
@@ -347,6 +353,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         verified: VerifiedWidgetDraft,
         prompt: String,
         existing: WidgetInstance?,
+        grid: GridConfig = .defaultConfig,
         timestampMs: Int64,
         forcedId: String? = nil
     ) -> WidgetInstance {
@@ -361,6 +368,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         return assembleNewWidget(
             verified: verified,
             prompt: prompt,
+            grid: grid,
             timestampMs: timestampMs,
             forcedId: forcedId
         )
@@ -399,14 +407,20 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         )
     }
 
-    /// 基于验证草稿与语义尺寸档位组装新建桌面小组件初始实例。
+    /// 基于验证草稿建议尺寸或语义尺寸档位组装新建桌面小组件初始实例。
     private func assembleNewWidget(
         verified: VerifiedWidgetDraft,
         prompt: String,
+        grid: GridConfig,
         timestampMs: Int64,
         forcedId: String?
     ) -> WidgetInstance {
-        let dims = LayoutSolver.dimensions(for: verified.draft.sizeHint)
+        let dims = WidgetGridSize.resolveDimensions(
+            preferredSize: verified.draft.preferredSize,
+            sizeHint: verified.draft.sizeHint,
+            in: grid
+        )
+        let gridRect = GridRect(x: 0, y: 0, w: dims.w, h: dims.h)
         let suffix = UUID().uuidString
             .replacingOccurrences(of: "-", with: "")
             .lowercased()
@@ -418,8 +432,8 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             source: .userPrompt,
             status: .active,
             locked: false,
-            sizeHint: verified.draft.sizeHint,
-            grid: GridRect(x: 0, y: 0, w: dims.w, h: dims.h),
+            sizeHint: LayoutSolver.inferredSizeHint(for: gridRect),
+            grid: gridRect,
             priorityScore: CoreConstants.generatedWidgetDefaultPriority,
             userPrompt: prompt,
             capabilities: verified.draft.capabilities,

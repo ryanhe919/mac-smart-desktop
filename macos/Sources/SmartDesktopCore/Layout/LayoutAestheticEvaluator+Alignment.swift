@@ -19,17 +19,18 @@ extension LayoutAestheticEvaluator {
         return DimensionEvaluation(score: max(0, score), issues: issues)
     }
 
-    /// 评估中央壁纸焦点区净空度、底部 Dock 呼吸区及整体覆屏预算健康度（0..20 分）。
+    /// 评估中央壁纸焦点区净空度、底部 Dock 呼吸区及整体覆屏预算健康度，大尺幅用户组件不触发中央呼吸区硬阻断（0..20 分）。
     func evaluateBreathing(
         grid: GridConfig,
         active: [WidgetInstance],
-        occupied: [[Bool]],
+        regularOccupied: [[Bool]],
         totalArea: Int,
+        largeUserArea: Int,
         maxAllowedAreaOverride: Int? = nil
     ) -> DimensionEvaluation {
         let cols = max(1, grid.columns)
         let rows = max(1, grid.rows)
-        let centerInvaded = countCenterZoneCells(occupied: occupied, cols: cols, rows: rows)
+        let centerInvaded = countCenterZoneCells(occupied: regularOccupied, cols: cols, rows: rows)
         var score = CoreConstants.aestheticMaxBreathingScore
         var issues: [String] = []
         if centerInvaded > 0 {
@@ -41,6 +42,7 @@ extension LayoutAestheticEvaluator {
             grid: grid,
             totalArea: totalArea,
             totalCells: cols * rows,
+            largeUserArea: largeUserArea,
             maxAllowedAreaOverride: maxAllowedAreaOverride,
             issues: &issues
         )
@@ -66,23 +68,26 @@ extension LayoutAestheticEvaluator {
         return penalty
     }
 
-    /// 评估桌面覆盖率过高或过低对画框留白构图产生的扣分。
+    /// 评估桌面覆盖率过高或过低对画框留白构图产生的扣分，兼容用户主动创建大组件面积预算。
     private func evaluateCoveragePenalty(
         grid: GridConfig,
         totalArea: Int,
         totalCells: Int,
+        largeUserArea: Int,
         maxAllowedAreaOverride: Int?,
         issues: inout [String]
     ) -> Int {
         let safeTotalCells = Double(max(1, totalCells))
         let coverage = Double(totalArea) / safeTotalCells
         let maxCells = Int((safeTotalCells * grid.maxCoverageRatio).rounded(.down))
-        let effectiveRatio: Double
-        if let override = maxAllowedAreaOverride, override > maxCells {
-            effectiveRatio = Double(override) / safeTotalCells
-        } else {
-            effectiveRatio = grid.maxCoverageRatio
-        }
+        let effectiveCells = effectiveMaxAllowedCells(
+            grid: grid,
+            largeUserArea: largeUserArea,
+            maxAllowedAreaOverride: maxAllowedAreaOverride
+        )
+        let effectiveRatio = effectiveCells > maxCells
+            ? Double(effectiveCells) / safeTotalCells
+            : grid.maxCoverageRatio
         if coverage > effectiveRatio {
             let overPct = Int(((coverage - effectiveRatio) * CoreConstants.aestheticPercentScale).rounded(.up))
             return overPct * CoreConstants.aestheticOverCoveragePctPenalty

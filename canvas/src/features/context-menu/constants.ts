@@ -35,4 +35,5 @@ export const CONTEXT_MENU_SIZE_LABELS: Readonly<Record<SizeHint, string>> = {
   S: "小", // 小尺寸档位菜单项文案
   M: "中", // 中尺寸档位菜单项文案
   L: "大", // 大尺寸档位菜单项文案
+  XL: "超大", // 超大尺寸档位菜单项文案
 };

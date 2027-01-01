@@ -125,7 +125,7 @@ extension AILayoutDesignService {
         return copy
     }
 
-    /// 生成单行网格覆盖预算说明文案以辅助模型在存量超额时向理想呼吸感收敛。
+    /// 生成单行网格覆盖预算说明文案以兼顾存量呼吸感收敛与用户主动创建大组件的尺寸保留。
     private func formatCoverageBudgetSummary(grid: GridConfig, widgets: [WidgetInstance]) -> String {
         let totalCells = Double(grid.columns * grid.rows)
         let maxCells = Int((totalCells * grid.maxCoverageRatio).rounded(.down))
@@ -134,14 +134,16 @@ extension AILayoutDesignService {
             return "hardMaxCells: \(maxCells)"
         }
         return "currentCells: \(originalArea), hardMaxCells: \(max(maxCells, originalArea)), "
-            + "idealTargetCells: \(maxCells) (compact oversized cards toward 38% breathing room)"
+            + "idealTargetCells: \(maxCells) (preserve intentionally large user widgets; "
+            + "only compact regular auto cards toward breathing room when feasible)"
     }
 
-    /// 格式化单张活跃组件的模板类型、渲染模式、坐标与精简来源提示词供重复识别使用。
+    /// 格式化单张活跃组件的来源、模板类型、渲染模式、坐标与精简来源提示词供重复识别与大组件保留使用。
     private func formatActiveWidgetLine(_ widget: WidgetInstance, rect: GridRect) -> String {
         let safeTitle = redactor.redactText(widget.title)
         let kindField = describeWidgetTemplateField(widget)
-        var line = "- id=\(widget.id) title=\"\(safeTitle)\" renderMode=\(widget.renderMode.rawValue)\(kindField) "
+        var line = "- id=\(widget.id) title=\"\(safeTitle)\" source=\(widget.source.rawValue) "
+            + "renderMode=\(widget.renderMode.rawValue)\(kindField) "
             + "locked=\(widget.locked) sizeHint=\(widget.sizeHint.rawValue) "
             + "rect=(\(rect.x),\(rect.y),\(rect.w),\(rect.h))"
         if let promptSnippet = sanitizedWidgetPromptSnippet(widget.userPrompt) {

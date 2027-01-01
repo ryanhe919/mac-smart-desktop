@@ -41,6 +41,7 @@ export {
   MOCK_WALLPAPER_DARK_KEYWORDS,
   MOCK_WALLPAPER_LIGHT_KEYWORDS,
   MOCK_WALLPAPER_TONE_LABELS,
+  MOCK_XL_WIDGET_KEYWORDS,
 } from "./mock/constants";
 
 /** Bridge 通道标识、超时阈值、插件正则与日志缓冲核心常量集合。 */
@@ -110,6 +111,9 @@ export const BRIDGE_CONSTANTS = {
   SIZE_M_GRID_H: 2, // 中尺寸预设对应的网格高度单元数
   SIZE_L_GRID_W: 4, // 大尺寸预设对应的网格宽度单元数
   SIZE_L_GRID_H: 3, // 大尺寸预设对应的网格高度单元数
+  SIZE_XL_GRID_W: 6, // 超大尺寸预设对应的网格宽度单元数
+  SIZE_XL_GRID_H: 4, // 超大尺寸预设对应的网格高度单元数
+  SIZE_L_MAX_AREA: 16, // 大尺寸语义档位推断对应的最大网格面积阈值（超出归为 XL）
   MIN_GRID_SPAN: 1, // 小组件网格宽高允许的最小单元格跨度
   MOCK_PROMPT_WIDGET_ID_PREFIX: "w-prompt-", // Mock 生成用户需求小组件的递增标识符前缀
   MOCK_PROMPT_REQUEST_ID_PREFIX: "plan-mock-", // Mock 规划状态事件的请求关联标识符前缀

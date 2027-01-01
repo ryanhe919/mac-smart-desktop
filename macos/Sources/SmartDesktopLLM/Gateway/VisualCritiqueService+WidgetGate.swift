@@ -70,7 +70,7 @@ public extension VisualCritiqueService {
             + "(minimum acceptance gate: \(CoreConstants.widgetQualityMinAcceptScore)/100, zero P0 defects)"
         var lines = [header, targetLine, "Summary: \(report.summary)"]
         if let targetGrid {
-            lines.append("Target grid size: \(targetGrid.w)x\(targetGrid.h)")
+            lines.append(formatTargetGridLine(targetGrid))
         }
         if let promotedSizeHint {
             let dims = LayoutSolver.dimensions(for: promotedSizeHint)
@@ -96,5 +96,16 @@ public extension VisualCritiqueService {
             }
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// 格式化精修目标网格尺寸行，对非标准自定义尺寸显式提示保留 preferredSize 以防缩回默认档位。
+    private static func formatTargetGridLine(_ targetGrid: GridRect) -> String {
+        let defaultDims = LayoutSolver.dimensions(for: LayoutSolver.inferredSizeHint(for: targetGrid))
+        guard targetGrid.w != defaultDims.w || targetGrid.h != defaultDims.h else {
+            return "Target grid size: \(targetGrid.w)x\(targetGrid.h)"
+        }
+        return "Target grid size: \(targetGrid.w)x\(targetGrid.h) "
+            + "(custom size — keep \"preferredSize\": {\"w\": \(targetGrid.w), \"h\": \(targetGrid.h)} "
+            + "if preserving custom dimensions)"
     }
 }

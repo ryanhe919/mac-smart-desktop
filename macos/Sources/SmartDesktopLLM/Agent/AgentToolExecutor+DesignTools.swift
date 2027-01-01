@@ -198,6 +198,7 @@ extension AgentToolExecutor {
             verified: verified,
             prompt: genContext.userPrompt,
             existing: existing,
+            grid: baseSnapshot.grid,
             timestampMs: clock.nowTimestampMs()
         )
         let checked = await verifyAndSelfHealDesignedWidget(

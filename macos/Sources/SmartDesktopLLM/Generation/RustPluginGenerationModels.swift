@@ -111,6 +111,7 @@ public struct RustPluginGenerationDraft: Codable, Sendable, Equatable {
     public let rustSource: String
     public let widgetTitle: String
     public let sizeHint: SizeHint
+    public let preferredSize: WidgetGridSize?
     public let html: String
     public let subscriptions: [SignalTopic]?
     public let actions: [ActionType]?
@@ -118,7 +119,7 @@ public struct RustPluginGenerationDraft: Codable, Sendable, Equatable {
     public let dataContract: [RustPluginTopicContract]?
     public let commandContract: [RustPluginCommandContract]?
 
-    /// 使用插件元数据、源码、沙箱前端、可选复合能力与可选数据及指令契约初始化草稿模型。
+    /// 使用插件元数据、源码、沙箱前端、可选复合能力、数据及指令契约与可选建议尺寸初始化草稿模型。
     public init(
         pluginId: String,
         name: String,
@@ -134,7 +135,8 @@ public struct RustPluginGenerationDraft: Codable, Sendable, Equatable {
         actions: [ActionType]? = nil,
         storage: Bool? = nil,
         dataContract: [RustPluginTopicContract]? = nil,
-        commandContract: [RustPluginCommandContract]? = nil
+        commandContract: [RustPluginCommandContract]? = nil,
+        preferredSize: WidgetGridSize? = nil
     ) {
         self.pluginId = pluginId
         self.name = name
@@ -145,6 +147,7 @@ public struct RustPluginGenerationDraft: Codable, Sendable, Equatable {
         self.rustSource = rustSource
         self.widgetTitle = widgetTitle
         self.sizeHint = sizeHint
+        self.preferredSize = preferredSize
         self.html = html
         self.subscriptions = subscriptions
         self.actions = actions
@@ -185,7 +188,8 @@ public struct RustPluginGenerationDraft: Codable, Sendable, Equatable {
             actions: actions,
             storage: storage,
             dataContract: dataContract,
-            commandContract: commandContract
+            commandContract: commandContract,
+            preferredSize: preferredSize
         )
     }
 
@@ -206,7 +210,8 @@ public struct RustPluginGenerationDraft: Codable, Sendable, Equatable {
             actions: actions,
             storage: storage,
             dataContract: dataContract,
-            commandContract: commandContract
+            commandContract: commandContract,
+            preferredSize: preferredSize
         )
     }
 

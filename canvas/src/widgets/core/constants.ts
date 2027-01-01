@@ -12,8 +12,6 @@ export const WIDGET_CORE_CONSTANTS = {
   OUTER_CORNER_RADIUS_PX: 22, // 桌面小组件外层原生玻璃圆角像素值
   MIN_GRID_W: 2, // 编辑态手柄缩放允许的最小网格宽度
   MIN_GRID_H: 2, // 编辑态手柄缩放允许的最小网格高度
-  MAX_GRID_W: 6, // 编辑态手柄缩放允许的最大网格宽度
-  MAX_GRID_H: 5, // 编辑态手柄缩放允许的最大网格高度
   DRAG_THRESHOLD_PX: 4, // 区分普通点击与开启位置拖拽的最小指针位移像素阈值
   GLASS_STYLE_IDLE: "clear", // 桌面常态小组件上报给原生的玻璃背板样式
   GLASS_STYLE_DRAGGING: "regular", // 拖拽或缩放激活态小组件上报给原生的玻璃背板样式
@@ -47,15 +45,16 @@ export const WIDGET_CORE_CONSTANTS = {
   ZEN_PILL_PLUGIN_ERROR_BADGE: "异常", // 迷你胶囊折叠态下异常插件的状态徽标文案
 } as const;
 
-/** 小、中、大三档语义尺寸对应的标准桌面网格宽高映射表。 */
+/** 小、中、大、超大四档语义尺寸对应的标准桌面网格宽高映射表。 */
 export const SIZE_PRESET_GRID: Readonly<Record<SizeHint, SizePresetDimensions>> = {
   S: { w: 2, h: 2 }, // 小尺寸档位对应的 2x2 网格尺寸
   M: { w: 4, h: 2 }, // 中尺寸档位对应的 4x2 网格尺寸
   L: { w: 4, h: 3 }, // 大尺寸档位对应的 4x3 网格尺寸
+  XL: { w: 6, h: 4 }, // 超大尺寸档位对应的 6x4 网格尺寸
 };
 
 /** 全部内置小组件默认支持的尺寸档位顺序列表。 */
-export const SUPPORTED_SIZES_ALL: readonly SizeHint[] = ["S", "M", "L"] as const; // 右键菜单尺寸切换选项顺序
+export const SUPPORTED_SIZES_ALL: readonly SizeHint[] = ["S", "M", "L", "XL"] as const; // 右键菜单尺寸切换选项顺序
 
 /** Rust 插件待授权、异常与停用门禁卡片使用的中文文案与状态常量集合。 */
 export const RUST_PLUGIN_GATE_CONSTANTS = {

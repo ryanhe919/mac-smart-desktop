@@ -289,7 +289,7 @@ public final class M0SnapshotStore: SnapshotStoring {
                 return snapshot
             }
         }
-        let dims = preferredGrid.map { (w: $0.w, h: $0.h) } ?? LayoutSolver.dimensions(for: widget.sizeHint)
+        let dims = LayoutSolver.resolvedDimensions(for: widget, preferredGrid: preferredGrid, in: snapshot.grid)
         let resolution = try solver.findPlacement(
             w: dims.w,
             h: dims.h,

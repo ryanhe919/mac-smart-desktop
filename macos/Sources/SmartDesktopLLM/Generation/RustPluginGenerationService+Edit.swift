@@ -44,7 +44,7 @@ extension RustPluginGenerationService {
             message: LLMConstants.rustPluginEditStatusThinking,
             runContext: runContext
         )
-        let (verifiedWidget, compileOutput) = try await compileAndVerifyEditedPlugin(
+        let (verifiedWidget, compileOutput, resolvedTargetGrid) = try await compileAndVerifyEditedPlugin(
             existingWidget: existingWidget,
             sourceBundle: sourceBundle,
             prompt: prompt,
@@ -56,14 +56,14 @@ extension RustPluginGenerationService {
             widget: verifiedWidget,
             existing: existingWidget,
             compileOutput: compileOutput,
-            targetGrid: targetGrid,
+            targetGrid: resolvedTargetGrid,
             allowMovingLocked: allowMovingLocked,
             toolchain: toolchain,
             runContext: runContext
         )
     }
 
-    /// 串联增量编辑三层守卫、编译修复闭环、原地组件组装与可选离屏实景视觉门禁。
+    /// 串联增量编辑三层守卫、编译修复闭环、目标尺寸解析、原地组件组装与可选离屏实景视觉门禁。
     private func compileAndVerifyEditedPlugin(
         existingWidget: WidgetInstance,
         sourceBundle: RustPluginSourceBundle,
@@ -71,7 +71,7 @@ extension RustPluginGenerationService {
         targetGrid: GridRect?,
         allowMovingLocked: Bool,
         runContext: PluginGenerationRunContext
-    ) async throws -> (WidgetInstance, RustPluginCompileOutput) {
+    ) async throws -> (WidgetInstance, RustPluginCompileOutput, GridRect?) {
         let auditedInitial = try await generateAndAuditEditDraft(
             existingWidget: existingWidget,
             sourceBundle: sourceBundle,
@@ -83,10 +83,20 @@ extension RustPluginGenerationService {
             targetWidgetId: existingWidget.id,
             runContext: runContext
         )
+        let currentGrid = await MainActor.run { store.currentSnapshot().grid }
+        let resolvedTargetGrid = resolveEffectiveEditTargetGrid(
+            explicitTargetGrid: targetGrid,
+            preferredSize: audited.draft.preferredSize,
+            existing: existingWidget,
+            grid: currentGrid
+        )
+        let canResize = !existingWidget.locked || allowMovingLocked
+        let activeTargetGrid = canResize ? resolvedTargetGrid : nil
         let editedWidget = buildEditedSandboxWidget(
             existing: existingWidget,
             audited: audited,
             prompt: prompt,
+            resolvedTargetGrid: activeTargetGrid,
             timestampMs: clock.nowTimestampMs()
         )
         let verifiedWidget = try await runVisualGateIfEnabled(
@@ -94,12 +104,32 @@ extension RustPluginGenerationService {
             audited: audited,
             compileOutput: compileOutput,
             prompt: prompt,
-            preferredGrid: targetGrid,
+            preferredGrid: activeTargetGrid,
             existing: existingWidget,
             allowMovingLocked: allowMovingLocked,
             runContext: runContext
         )
-        return (verifiedWidget, compileOutput)
+        return (verifiedWidget, compileOutput, resolvedTargetGrid)
+    }
+
+    /// 优先采用调用方显式传入的目标网格，否则将增量草稿建议宽高按既有坐标锚点钳位至画布边界内。
+    private func resolveEffectiveEditTargetGrid(
+        explicitTargetGrid: GridRect?,
+        preferredSize: WidgetGridSize?,
+        existing: WidgetInstance,
+        grid: GridConfig
+    ) -> GridRect? {
+        if let explicitTargetGrid {
+            return Self.validatedPreferredGrid(explicitTargetGrid, in: grid)
+        }
+        guard let dims = preferredSize?.clampedDimensions(in: grid),
+              dims.w != existing.grid.w || dims.h != existing.grid.h else {
+            return nil
+        }
+        let clampedX = min(max(0, existing.grid.x), max(0, grid.columns - dims.w))
+        let clampedY = min(max(0, existing.grid.y), max(0, grid.rows - dims.h))
+        let anchored = GridRect(x: clampedX, y: clampedY, w: dims.w, h: dims.h)
+        return Self.validatedPreferredGrid(anchored, in: grid)
     }
 
     /// 在主线程校验目标桌面组件存在且已绑定 Rust 插件，返回既有组件实例与锁定插件标识。
@@ -271,24 +301,31 @@ extension RustPluginGenerationService {
         """
     }
 
-    /// 在严格保留既有标识、坐标、锁态、插件绑定、外观、私有状态与创建时间的前提下原地组装更新后组件。
+    /// 在严格保留既有标识、锁态、插件绑定、外观、私有状态与创建时间的前提下组装更新后组件，尺寸变化时同步推导语义档位。
     private func buildEditedSandboxWidget(
         existing: WidgetInstance,
         audited: AuditedPluginDraft,
         prompt: String,
+        resolvedTargetGrid: GridRect?,
         timestampMs: Int64
     ) -> WidgetInstance {
         let trimmedTitle = audited.draft.widgetTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedTitle = trimmedTitle.isEmpty
             ? existing.title
             : String(trimmedTitle.prefix(LLMConstants.maxWidgetTitleLength))
+        let resolvedSizeHint: SizeHint
+        if let resizedGrid = resolvedTargetGrid, resizedGrid != existing.grid {
+            resolvedSizeHint = LayoutSolver.inferredSizeHint(for: resizedGrid)
+        } else {
+            resolvedSizeHint = existing.sizeHint
+        }
         return WidgetInstance(
             id: existing.id,
             title: resolvedTitle,
             source: existing.source,
             status: existing.status,
             locked: existing.locked,
-            sizeHint: existing.sizeHint,
+            sizeHint: resolvedSizeHint,
             grid: existing.grid,
             priorityScore: existing.priorityScore,
             userPrompt: prompt,

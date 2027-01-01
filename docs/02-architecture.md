@@ -286,7 +286,7 @@ CREATE TABLE widgets (
     source          TEXT NOT NULL,             -- 'auto' | 'user_prompt'
     status          TEXT NOT NULL,             -- 'active' | 'archived'
     locked          INTEGER NOT NULL DEFAULT 0,-- 1 = 位置/内容/形态绝对锁定
-    size_hint       TEXT NOT NULL DEFAULT 'M', -- 'S' | 'M' | 'L' 语义尺寸档位
+    size_hint       TEXT NOT NULL DEFAULT 'M', -- 'S' | 'M' | 'L' | 'XL' 语义尺寸预设档位
     grid_x          INTEGER NOT NULL,
     grid_y          INTEGER NOT NULL,
     grid_w          INTEGER NOT NULL,
@@ -438,10 +438,12 @@ protocol ImageGeneratingProvider: Sendable {
 ### 7.1 网格坐标系与 4-4-4 黄金 Bento 基准
 - 根据显示器可用区域（`screen.visibleFrame`，自动扣除顶部 Menu Bar 与 Dock 区域）及安全边距（默认 `24pt`），划分为自适应网格（例如典型 14"/16" 屏幕为 **12 列 × 8 行**，默认 `maxCoverageRatio = 0.38`，即预算上限 36 格）。
 - **4-4-4 黄金 Bento 对齐布局**（权威夹具与默认种子基准，共 36 格 = 37.5% ≤ 38%，零重叠、零锯齿）：左 4 列轨（`w-project-pods` `0,0,4,3` + `w-context-brief` `0,3,4,2`）、中央 4 列纯壁纸留白带（列 `4..7`）、右 4 列轨（`w-dev-ports` `8,0,4,2` + `w-inbox-dock` `8,2,2,2` + `w-quick-note` `10,2,2,2`）。
-- 标准组件尺寸档位：
+- 标准语义尺寸预设档位（`SizeHint`）：
   - `S`：`2×2`（收件浮岛/快捷状态/小便签）
   - `M`：`4×2`（本地服务雷达/上下文简报/单项目卡）
-  - `L`：`4×3` 或 `4×4`（活跃项目舱/多列综合看板）
+  - `L`：`4×3`（活跃项目舱/多列综合看板）
+  - `XL`：`6×4`（大型多栏仪表盘/跨栏工作台/沉浸式综合面板）
+- **无上限大型组件支持**：`SizeHint` 仅为快速语义预设档位，实际网格 `GridRect` **不设最大尺寸上限**；无论手动拖拽缩放还是 AI 生成/重塑，均可自由使用直至满画布（`grid.columns × grid.rows`，例如 12×8）的任意合法网格尺寸。其中，**用户显式创建或缩放的大型组件不受后台自动规划 38%（`maxCoverageRatio`）覆盖率预算截断**，仅受画布边界与防重叠约束；后台 `AutoPlanner` 自动规划的新增投放仍严格遵守 `maxCoverageRatio` 留白纪律与 4-4-4 默认基准。
 
 ### 7.2 确定性求解流程（硬保障锁定契约）
 
@@ -486,8 +488,8 @@ Step 4 [防抖动保位 + 空位填充]
    - **终检自动壁纸生图替换**：最优布局原子落盘后，若终检判定 `wallpaperHarmony.mismatch == true` 且用户偏好开启 `autoReplaceWallpaperOnBeautify`，则通过 `planner.status` 广播生图进度并调用 `LLMGateway.generateImage` 生成 16:9 Liquid Glass 适配壁纸，经 `WallpaperImageValidator` 校验后由 `DesktopWallpaperManager` 以唯一文件名写入 `~/Library/Application Support/SmartDesktop/Wallpapers/`（保留最近 12 张自动清理、绕过 macOS URL 缓存）、调用 `NSWorkspace.shared.setDesktopImageURL` 替换桌面壁纸并即时触发 `AppearanceMonitor.refreshAndEmitIfNeeded()` 推送 `theme.updated`；生图或替换异常时优雅降级，绝不阻断布局提交，且原生设置页「外观与状态」支持随时关闭开关或一键「恢复上一张壁纸」。
 4. **单组件严格质量审核门禁与三轮实图精修闭环（85+ 早停 / ≥ 80 强制准入，详见 [ADR-0008](./adr/ADR-0008-creative-agent-intelligence-and-memory.md)）**：
    - **局部轻推仿真防假重叠**：单组件离屏自检快照构造（`buildSelfCheckCandidateSnapshot` 及单组件验证入口）必须先经 `LayoutSolver.resolvePlacementWithLocalReflow` 模拟真实局部轻推落位，杜绝假 `dom_overlap` 导致 50–65 分硬封顶；
-   - **48px 真实壁纸特写与单组件专属标尺**：`VisualCritiqueService.critique(..., focusWidgetId:)` 透传 `targetWidgetId: focusWidgetId` 截取带 **48px** 真实壁纸周边环境的单组件特写 PNG，并启用独立单组件五维 100 分评审标尺（渲染完整性与零溢出 25 / Liquid Glass 质感与对比度 25 / 视觉层次与排版 20 / 实用性与交互完成度 20 / 尺寸适配 10）与视觉主导融合权重（**几何 `0.20` + 视觉 `0.80`**），与整桌轨道平衡标尺彻底解耦；
-   - **三轮带实图 PNG 多模态精修与自动升档**：单组件闭环最多 **3 轮**（初稿 + 至多 2 轮精修），每轮精修将上一轮特写 PNG（内存态 `capturedPNGData`）+ 精确缺陷列表 + 网格尺寸一并回喂生成器实现「看图改稿」；若 `overflow_clipping` 在第 2 轮后仍持续且未指定固定 `preferredGrid`，第 3 轮自动尝试小幅晋升尺寸档位（`S→M`、`M→L`）消除内容裁切；
+   - **48px 真实壁纸特写、单组件专属标尺与大型组件免扣分**：`VisualCritiqueService.critique(..., focusWidgetId:)` 透传 `targetWidgetId: focusWidgetId` 截取带 **48px** 真实壁纸周边环境的单组件特写 PNG，并启用独立单组件五维 100 分评审标尺（渲染完整性与零溢出 25 / Liquid Glass 质感与对比度 25 / 视觉层次与排版 20 / 实用性与交互完成度 20 / 尺寸适配 10）与视觉主导融合权重（**几何 `0.20` + 视觉 `0.80`**），与整桌轨道平衡标尺彻底解耦；在单组件聚焦评估中，对**超出单侧 4 列轨道的刻意大型组件**（如 `XL` 及更宽的自定义/满画布尺寸）免除中央呼吸区侵入与宽屏长宽比例扣分，避免 4-4-4 侧栏规则误伤大型组件评分；
+   - **三轮带实图 PNG 多模态精修与自动升档**：单组件闭环最多 **3 轮**（初稿 + 至多 2 轮精修），每轮精修将上一轮特写 PNG（内存态 `capturedPNGData`）+ 精确缺陷列表 + 网格尺寸一并回喂生成器实现「看图改稿」；若 `overflow_clipping` 在第 2 轮后仍持续且未指定固定 `preferredGrid`，第 3 轮自动尝试小幅晋升尺寸档位（`S→M`、`M→L`、`L→XL`）消除内容裁切；
    - **双阈值严格门禁与超时预算对齐**：`widgetQualityPassThreshold = 85`（`≥ 85` 且零 P0 立即达标早停），`widgetQualityMinAcceptScore = 80`（3 轮后仍 `< 80` 或残留任意 P0 缺陷一律**拒绝落盘**，返回诚实失败与缺陷详情，严禁半成品上桌）；单组件 3 轮硬预算 **`240s`**，条件软预算 **`120s`** 仅在已 `≥ 80` 且零 P0 时提前收口（`< 80` 或含 P0 在硬预算内绝不提前放弃），Web Bridge `PROMPT_RPC_TIMEOUT_MS` 同步对齐至 **`300_000ms`**，全程零 `shared/` 协议膨胀。
 
 ---
