@@ -47,6 +47,103 @@ private final class LiveNDJSONLineCollector: @unchecked Sendable {
     }
 }
 
+/// 通过 terminationHandler 线程安全记录子进程退出码并支持异步等待的协调器。
+private final class ProcessExitWaiter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var terminationStatus: Int32?
+    private var isCancelled = false
+    private var continuation: CheckedContinuation<Int32?, Never>?
+
+    /// 读取已记录的退出码，进程尚未退出时返回 nil。
+    func currentStatus() -> Int32? {
+        lock.withLock { terminationStatus }
+    }
+
+    /// 记录子进程退出码并唤醒挂起中的异步等待者。
+    func recordExit(status: Int32) {
+        let pending = lock.withLock { () -> CheckedContinuation<Int32?, Never>? in
+            terminationStatus = status
+            let current = continuation
+            continuation = nil
+            return current
+        }
+        pending?.resume(returning: status)
+    }
+
+    /// 主动取消挂起中的等待并以 nil 唤醒等待者。
+    func cancelWaiting() {
+        let pending = lock.withLock { () -> CheckedContinuation<Int32?, Never>? in
+            isCancelled = true
+            let current = continuation
+            continuation = nil
+            return current
+        }
+        pending?.resume(returning: nil)
+    }
+
+    /// 挂起等待子进程退出并在已退出或已取消时立即返回结果。
+    func waitForExit() async -> Int32? {
+        if let status = lock.withLock({ terminationStatus }) {
+            return status
+        }
+        return await withCheckedContinuation { cont in
+            let decision = lock.withLock { () -> (shouldResume: Bool, value: Int32?) in
+                if let status = terminationStatus {
+                    return (true, status)
+                }
+                if isCancelled {
+                    return (true, nil)
+                }
+                continuation = cont
+                return (false, nil)
+            }
+            if decision.shouldResume {
+                cont.resume(returning: decision.value)
+            }
+        }
+    }
+}
+
+/// 封装实跑原生 SDK 子进程、标准输入输出句柄与非阻塞退出等待器的测试会话。
+private struct RealSDKPluginSession {
+    let process: Process
+    let stdin: FileHandle
+    let stdoutReadHandle: FileHandle
+    let collector: LiveNDJSONLineCollector
+    let exitWaiter: ProcessExitWaiter
+
+    /// 在超时上限内异步等待子进程退出，超时后终止进程并返回 nil。
+    func waitForExit(timeoutSeconds: TimeInterval) async -> Int32? {
+        if let status = exitWaiter.currentStatus() {
+            return status
+        }
+        let waiter = exitWaiter
+        let timeoutTask = Task {
+            try await Task.sleep(for: .seconds(max(timeoutSeconds, 0)))
+            waiter.cancelWaiting()
+        }
+        defer { timeoutTask.cancel() }
+        let exitCode = await withTaskCancellationHandler {
+            await waiter.waitForExit()
+        } onCancel: {
+            waiter.cancelWaiting()
+        }
+        if exitCode == nil, process.isRunning {
+            process.terminate()
+        }
+        return exitCode
+    }
+
+    /// 清理标准输出读取回调并终止仍在运行的子进程。
+    func teardown() {
+        stdoutReadHandle.readabilityHandler = nil
+        try? stdin.close()
+        if process.isRunning {
+            process.terminate()
+        }
+    }
+}
+
 /// 覆盖 RustcDiagnosticParser、EmbeddedRustSDKManager 与真实编译运行 sd_plugin_sdk 的测试套件。
 @Suite
 struct RustPluginSDKAndDiagnosticsTests {
@@ -149,11 +246,7 @@ struct RustPluginSDKAndDiagnosticsTests {
         #expect(FileManager.default.isExecutableFile(atPath: compiled.binaryURL.path))
 
         let session = try launchRealSDKPlugin(binaryURL: compiled.binaryURL, workDir: rootDir)
-        defer {
-            if session.process.isRunning {
-                session.process.terminate()
-            }
-        }
+        defer { session.teardown() }
         try await assertRealSDKProtocolLifecycle(session: session)
     }
 
@@ -186,15 +279,16 @@ struct RustPluginSDKAndDiagnosticsTests {
         #expect(resolved.standardizedFileURL == prebuiltRlib.standardizedFileURL)
     }
 
-    /// 拉起实编原生 SDK 插件进程并挂载非阻塞 stdout NDJSON 收集器。
+    /// 拉起实编原生 SDK 插件进程并挂载非阻塞 stdout NDJSON 收集器与退出监听。
     private func launchRealSDKPlugin(
         binaryURL: URL,
         workDir: URL
-    ) throws -> (process: Process, stdin: FileHandle, collector: LiveNDJSONLineCollector) {
+    ) throws -> RealSDKPluginSession {
         let proc = Process()
         let inPipe = Pipe()
         let outPipe = Pipe()
         let collector = LiveNDJSONLineCollector()
+        let exitWaiter = ProcessExitWaiter()
         proc.executableURL = binaryURL
         proc.currentDirectoryURL = workDir
         proc.environment = PluginEnvironmentSanitizer.sanitizedEnvironment(
@@ -203,6 +297,9 @@ struct RustPluginSDKAndDiagnosticsTests {
         proc.standardInput = inPipe
         proc.standardOutput = outPipe
         proc.standardError = Pipe()
+        proc.terminationHandler = { terminated in
+            exitWaiter.recordExit(status: terminated.terminationStatus)
+        }
         outPipe.fileHandleForReading.readabilityHandler = { handle in
             let chunk = handle.availableData
             if chunk.isEmpty {
@@ -212,12 +309,18 @@ struct RustPluginSDKAndDiagnosticsTests {
             collector.ingest(chunk)
         }
         try proc.run()
-        return (proc, inPipe.fileHandleForWriting, collector)
+        return RealSDKPluginSession(
+            process: proc,
+            stdin: inPipe.fileHandleForWriting,
+            stdoutReadHandle: outPipe.fileHandleForReading,
+            collector: collector,
+            exitWaiter: exitWaiter
+        )
     }
 
     /// 按序向实跑原生 SDK 进程发送 init、ping、panic 命令与 shutdown 并核验全部协议响应。
     private func assertRealSDKProtocolLifecycle(
-        session: (process: Process, stdin: FileHandle, collector: LiveNDJSONLineCollector)
+        session: RealSDKPluginSession
     ) async throws {
         try await assertRealSDKHandshakeAndSignal(session: session)
         try await assertRealSDKPingPanicAndShutdown(session: session)
@@ -225,7 +328,7 @@ struct RustPluginSDKAndDiagnosticsTests {
 
     /// 核验 init 握手、ready 帧以及包含 NaN 与 Infinity 降级为 null 的首帧 signal 输出。
     private func assertRealSDKHandshakeAndSignal(
-        session: (process: Process, stdin: FileHandle, collector: LiveNDJSONLineCollector)
+        session: RealSDKPluginSession
     ) async throws {
         let timeout = CollectorsTestConstants.stage1SDKReadTimeoutSec
         try session.stdin.write(contentsOf: PluginOutboundFrame.initFrame(
@@ -252,7 +355,7 @@ struct RustPluginSDKAndDiagnosticsTests {
 
     /// 核验 ping/pong、on_command panic 的 catch_unwind 隔离存活以及 shutdown 钩子零码退出。
     private func assertRealSDKPingPanicAndShutdown(
-        session: (process: Process, stdin: FileHandle, collector: LiveNDJSONLineCollector)
+        session: RealSDKPluginSession
     ) async throws {
         let timeout = CollectorsTestConstants.stage1SDKReadTimeoutSec
         try session.stdin.write(contentsOf: PluginOutboundFrame.ping(
@@ -297,7 +400,7 @@ struct RustPluginSDKAndDiagnosticsTests {
         }
         #expect(shutdownLog != nil)
         try? session.stdin.close()
-        session.process.waitUntilExit()
-        #expect(session.process.terminationStatus == 0)
+        let exitCode = await session.waitForExit(timeoutSeconds: timeout)
+        #expect(exitCode == 0)
     }
 }
