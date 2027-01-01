@@ -185,22 +185,27 @@ struct GeneralSoftwareUpdateSection: View {
             .padding(.bottom, SettingsMetrics.cardPad.compactV)
     }
 
-    /// 渲染带 OhMyMac 柔和内嵌纸底与细描边的可滚动更新说明预览框。
+    /// 渲染带 OhMyMac 柔和内嵌纸底与细描边的原生 Markdown 更新说明预览框。
     private func releaseNotesPreview(_ notes: String) -> some View {
         let shape = RoundedRectangle(cornerRadius: SettingsMetrics.commandBoxCornerRadius, style: .continuous)
-        let displayNotes = notes.isEmpty ? UpdateSettingsText.releaseNotesEmpty : notes
+        let blocks = viewModel.releaseNotesBlocks(for: notes)
         return VStack(alignment: .leading, spacing: AppConstants.settingsAISmallSpacing) {
             Label(UpdateSettingsText.releaseNotesHeader, systemImage: UpdateSettingsText.symbolReleaseNotes)
                 .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
                 .foregroundStyle(SettingsTheme.detail)
-            ScrollView {
-                Text(displayNotes)
+            if blocks.isEmpty {
+                Text(UpdateSettingsText.releaseNotesEmpty)
                     .font(.system(size: SettingsMetrics.font.sub))
-                    .foregroundStyle(SettingsTheme.ink)
+                    .foregroundStyle(SettingsTheme.detail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ScrollView(.vertical) {
+                    ReleaseNotesMarkdownView(blocks: blocks)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: UpdateSettingsText.releaseNotesMaxHeight)
             }
-            .frame(maxHeight: UpdateSettingsText.releaseNotesMaxHeight)
         }
         .padding(UpdateSettingsText.releaseNotesPadding)
         .background(reducedTransparency ? SettingsTheme.field : SettingsTheme.soft, in: shape)
