@@ -11,6 +11,8 @@ extension RustPluginGenerationService {
         compileOutput: RustPluginCompileOutput,
         prompt: String,
         preferredGrid: GridRect?,
+        existing: WidgetInstance? = nil,
+        allowMovingLocked: Bool = false,
         runContext: PluginGenerationRunContext
     ) async throws -> WidgetInstance {
         guard let visualRefiner else {
@@ -28,6 +30,8 @@ extension RustPluginGenerationService {
             simulatedSnapshot: simulatedSnapshot,
             memories: memories,
             preferredGrid: preferredGrid,
+            existing: existing,
+            allowMovingLocked: allowMovingLocked,
             runContext: runContext
         )
         let outcome = await visualRefiner.refine(refinementInput)
@@ -45,6 +49,8 @@ extension RustPluginGenerationService {
         simulatedSnapshot: StateSnapshot,
         memories: [UserMemoryItem],
         preferredGrid: GridRect?,
+        existing: WidgetInstance?,
+        allowMovingLocked: Bool,
         runContext: PluginGenerationRunContext
     ) -> SingleWidgetRefinementInput {
         let visualPrompt = "\(prompt)\n\n\(LLMConstants.rustPluginVisualGateRefiningDirective)"
@@ -58,9 +64,9 @@ extension RustPluginGenerationService {
             initialWidget: initialWidget,
             genContext: genContext,
             baseSnapshot: simulatedSnapshot,
-            existing: nil,
+            existing: existing,
             preferredGrid: preferredGrid,
-            allowMovingLocked: false,
+            allowMovingLocked: allowMovingLocked,
             startedAtMs: runContext.startedAtMs,
             deadlineMs: runContext.localDeadlineMs,
             firstRoundVerifyingMessage: LLMConstants.rustPluginVisualGateVerifying,
@@ -205,6 +211,7 @@ extension RustPluginGenerationService {
             pluginId: baseWidget.pluginId,
             capabilities: baseWidget.capabilities,
             state: baseWidget.state,
+            appearance: baseWidget.appearance,
             version: baseWidget.version,
             createdAt: baseWidget.createdAt,
             updatedAt: timestampMs,

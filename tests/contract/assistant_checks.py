@@ -86,7 +86,7 @@ def validate_assistant_positive_cases(
     return errors
 
 
-# 组装对话助手正例校验列表（覆盖 suggestions、thinking_delta、thinking 边界与 steps 多步轨迹）。
+# 组装对话助手正例校验列表（覆盖 suggestions、thinking_delta、thinking 边界、edit_rust_plugin_widget 与 steps 多步轨迹）。
 def build_assistant_positive_checks(
     fixture: dict[str, Any],
     result_schema: dict[str, Any],
@@ -101,7 +101,7 @@ def build_assistant_positive_checks(
         "summary": constants.ASSISTANT_MEMORY_SAMPLE_SUMMARY,
         "affectedWidgetIds": [],
     }
-    return [
+    checks = [
         ("AssistantSendMessageResult(省略 suggestions 与 steps)", result_schema, methods_path, build_base_assistant_result(fixture)),
         ("AssistantSendMessageResult(空 suggestions)", result_schema, methods_path, {**build_base_assistant_result(fixture), "suggestions": []}),
         ("AssistantSendMessageResult(1 条边界长度 suggestions)", result_schema, methods_path, {
@@ -129,6 +129,43 @@ def build_assistant_positive_checks(
         ("AssistantProgressPayload(thinking_delta 4000 字符 thinking)", progress_schema, events_path, {
             **build_base_progress_payload(),
             "thinking": constants.ASSISTANT_THINKING_MAX_SAMPLE,
+        }),
+    ]
+    checks.extend(build_edit_rust_plugin_positive_checks(fixture, result_schema, progress_schema, methods_path, events_path))
+    return checks
+
+
+# 构造第十七号工具 edit_rust_plugin_widget 在响应摘要、步骤轨迹与进度事件中的正例校验清单。
+def build_edit_rust_plugin_positive_checks(
+    fixture: dict[str, Any],
+    result_schema: dict[str, Any],
+    progress_schema: dict[str, Any],
+    methods_path: Path,
+    events_path: Path,
+) -> list[tuple[str, dict[str, Any], Path, dict[str, Any]]]:
+    edit_tool = {
+        "callId": constants.NEGATIVE_ASSISTANT_CALL_ID,
+        "tool": constants.ASSISTANT_EDIT_RUST_PLUGIN_TOOL_NAME,
+        "status": "completed",
+        "summary": constants.ASSISTANT_EDIT_RUST_PLUGIN_SAMPLE_SUMMARY,
+        "affectedWidgetIds": [constants.NEGATIVE_LOCKED_WIDGET_ID],
+    }
+    edit_step = {**build_valid_execution_step(1), "toolCalls": [edit_tool]}
+    return [
+        ("AssistantSendMessageResult(edit_rust_plugin_widget)", result_schema, methods_path, {
+            **build_base_assistant_result(fixture),
+            "toolCalls": [edit_tool],
+        }),
+        ("AssistantExecutionStep(edit_rust_plugin_widget)", result_schema, methods_path, {
+            **build_base_assistant_result(fixture),
+            "toolCalls": [edit_tool],
+            "steps": [edit_step],
+        }),
+        ("AssistantProgressPayload(edit_rust_plugin_widget)", progress_schema, events_path, {
+            **build_base_progress_payload("tool_running"),
+            "tool": constants.ASSISTANT_EDIT_RUST_PLUGIN_TOOL_NAME,
+            "callId": constants.NEGATIVE_ASSISTANT_CALL_ID,
+            "message": constants.ASSISTANT_EDIT_RUST_PLUGIN_SAMPLE_SUMMARY,
         }),
     ]
 

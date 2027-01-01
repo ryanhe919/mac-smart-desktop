@@ -1,4 +1,4 @@
-// 在单一信任边界解析并校验模型返回的单步 Agent JSON 决策、十六工具强类型参数与可选创意提案。
+// 在单一信任边界解析并校验模型返回的单步 Agent JSON 决策、十七工具强类型参数与可选创意提案。
 import Foundation
 import SmartDesktopCore
 
@@ -33,7 +33,7 @@ public struct AgentStepCodec: Sendable {
         )
     }
 
-    /// 逐条校验工具名属于十六个标准原子工具并解码对应强类型参数枚举。
+    /// 逐条校验工具名属于十七个标准原子工具并解码对应强类型参数枚举。
     private func decodeToolCalls(_ rawCalls: [RawAgentToolCall]) throws -> [AgentPlannedToolCall] {
         var result: [AgentPlannedToolCall] = []
         for (index, item) in rawCalls.enumerated() {
@@ -109,6 +109,11 @@ public struct AgentStepCodec: Sendable {
         case .designRustPluginWidget:
             let prompt = try Self.requiredPrompt(from: raw, tool: tool)
             return .designRustPluginWidget(prompt: prompt, preferredGrid: raw.preferredGrid?.asGridRect())
+        case .editRustPluginWidget:
+            let widgetId = try Self.requiredWidgetId(from: raw, tool: tool)
+            let prompt = try Self.requiredPrompt(from: raw, tool: tool)
+            let grid = raw.targetGrid?.asGridRect() ?? raw.preferredGrid?.asGridRect()
+            return .editRustPluginWidget(widgetId: widgetId, prompt: prompt, targetGrid: grid)
         case .beautifyOrEditWidget:
             let widgetId = try Self.requiredWidgetId(from: raw, tool: tool)
             let prompt = try Self.requiredPrompt(from: raw, tool: tool)

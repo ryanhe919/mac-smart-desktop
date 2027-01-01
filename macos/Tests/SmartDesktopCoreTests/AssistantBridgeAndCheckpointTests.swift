@@ -6,9 +6,9 @@ import Testing
 /// 覆盖对话助手 Bridge 模型编解码契约、枚举完整性与双存储检查点原子回滚的测试套件。
 @MainActor
 struct AssistantBridgeAndCheckpointTests {
-    /// 验证二十个 RPC 方法、九个事件主题与十五个对话工具及枚举总数与契约完全一致。
+    /// 验证二十七个 RPC 方法、九个事件主题与十七个对话工具及枚举总数与契约完全一致。
     @Test
-    func assistantProtocolEnumsMatchSharedContractCounts() {
+    func assistantProtocolEnumsMatchSharedContractCounts() throws {
         #expect(BridgeMethod.allCases.count == CoreTestConstants.expectedRPCMethodCount)
         #expect(BridgeEventTopic.allCases.count == CoreTestConstants.expectedEventTopicCount)
         #expect(AssistantToolName.allCases.count == CoreTestConstants.expectedAssistantToolCount)
@@ -21,6 +21,10 @@ struct AssistantBridgeAndCheckpointTests {
         #expect(BridgeEventTopic.assistantProgress.rawValue == "assistant.progress")
         #expect(AssistantProgressPhase.thinkingDelta.rawValue == "thinking_delta")
         #expect(AssistantToolName.saveUserPreference.rawValue == "save_user_preference")
+        #expect(AssistantToolName.editRustPluginWidget.rawValue == CoreTestConstants.assistantEditRustPluginToolRawValue)
+        let encodedEditTool = try JSONEncoder().encode(AssistantToolName.editRustPluginWidget)
+        #expect(String(data: encodedEditTool, encoding: .utf8) == "\"\(CoreTestConstants.assistantEditRustPluginToolRawValue)\"")
+        #expect(try JSONDecoder().decode(AssistantToolName.self, from: encodedEditTool) == .editRustPluginWidget)
         #expect(DOMVisualIssueKind.sandboxRuntimeError.rawValue == "sandbox_runtime_error")
     }
 

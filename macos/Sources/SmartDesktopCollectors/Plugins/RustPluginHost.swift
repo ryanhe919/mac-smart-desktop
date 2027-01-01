@@ -118,6 +118,7 @@ public actor RustPluginHost: RustPluginHosting {
             createdAt: existingCreatedAt,
             updatedAt: nowMs
         )
+        await stopPluginProcess(id: output.manifest.id, reason: CollectorsConstants.pluginShutdownReasonRestart)
         manifestsById[output.manifest.id] = output.manifest
         summariesById[output.manifest.id] = summary
         try persistSummaryState(summary)

@@ -1,4 +1,4 @@
-// 负责分发十六个正交原子工具、维护轮次检查点触发状态并强制执行锁定守卫与反绕过复锁。
+// 负责分发十七个正交原子工具、维护轮次检查点触发状态并强制执行锁定守卫与反绕过复锁。
 import Foundation
 import OSLog
 import SmartDesktopCore
@@ -34,7 +34,7 @@ public struct AgentTurnExecutionContext: Sendable {
     }
 }
 
-/// 协调执行十六个正交原子工具并统一封装摘要、模型观测、快照变更与锁定挂起状态。
+/// 协调执行十七个正交原子工具并统一封装摘要、模型观测、快照变更与锁定挂起状态。
 public final class AgentToolExecutor: Sendable {
     let store: any SnapshotStoring
     let gateway: LLMGateway

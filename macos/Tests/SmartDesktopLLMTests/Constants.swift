@@ -349,7 +349,7 @@ enum LLMTestConstants {
 
     static let explicitOverrideTimeoutSeconds: TimeInterval = 66.0 // 验证显式超时参数优先覆盖默认档位的测试秒数
     static let expectedSandboxPrintTimeoutArg: String = "120s" // 沙箱 120 秒请求传给 Antigravity --print-timeout 的预期值
-    static let legacySandboxPaddingCount: Int = 15_500 // 构造超出 12000 字符上限的旧版沙箱 HTML 填充长度
+    static let legacySandboxPaddingCount: Int = 70_000 // 构造超出 65536 字符上限的旧版沙箱 HTML 填充长度
     static let legacySandboxPadChar: String = "x" // 构造超长旧版沙箱 HTML 填充正文的重复字符
     static let legacySandboxTailSentinel: String = "LEGACY_HTML_TAIL_SENTINEL" // 断言被限长截断丢弃的旧版 HTML 尾部哨兵标记
     static let legacySandboxPrefixPrefix: String = "<!DOCTYPE html><html><body><p>" // 旧版含完整文档壳沙箱 HTML 样本前缀

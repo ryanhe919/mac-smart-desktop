@@ -58,7 +58,13 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         return LLMConstants.rustPluginIntentKeywords.contains { lowercased.contains($0) }
     }
 
-    /// 异步执行布局重排路由、Rust 插件路由、新建或微调桌面小组件完整链路并返回权威状态快照。
+    /// 判断针对插件绑定小组件的微调提示词是否需要修改 Rust 插件采集逻辑、数据源、采样间隔或契约。
+    public static func isRustPluginEditIntent(_ prompt: String) -> Bool {
+        let lowercased = prompt.lowercased()
+        return LLMConstants.rustPluginEditIntentKeywords.contains { lowercased.contains($0) }
+    }
+
+    /// 异步执行布局重排路由、Rust 插件新建或增量编辑路由、新建或微调桌面小组件完整链路并返回权威状态快照。
     public func handlePrompt(
         requestId: String,
         params: WidgetSubmitPromptParams,
@@ -73,6 +79,18 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             return try await routeToRustPluginGeneration(
                 service: rustService,
                 requestId: requestId,
+                prompt: params.prompt,
+                onStatus: onStatus
+            )
+        }
+        if let targetId = params.targetWidgetId,
+           let rustService = rustPluginGenerationService,
+           Self.isRustPluginEditIntent(params.prompt),
+           await isPluginBoundWidget(id: targetId) {
+            return try await routeToRustPluginEdit(
+                service: rustService,
+                requestId: requestId,
+                widgetId: targetId,
                 prompt: params.prompt,
                 onStatus: onStatus
             )
@@ -135,6 +153,48 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             )
             throw domainError
         }
+    }
+
+    /// 将需要修改绑定 Rust 插件采集逻辑或契约的微调请求路由至专职增量编辑管线并统一上报异常状态。
+    private func routeToRustPluginEdit(
+        service: RustPluginGenerationService,
+        requestId: String,
+        widgetId: String,
+        prompt: String,
+        onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
+    ) async throws -> WidgetSubmitPromptResult {
+        do {
+            let result = try await service.editExisting(
+                widgetId: widgetId,
+                prompt: prompt,
+                requestId: requestId,
+                onStatus: onStatus
+            )
+            return WidgetSubmitPromptResult(widgetId: result.widget.id, snapshot: result.snapshot)
+        } catch {
+            let domainError = (error as? SmartDesktopError) ?? .internalError(error.localizedDescription)
+            logger.error("Rust plugin widget edit failed: \(domainError.userMessage, privacy: .public)")
+            await emitStatus(
+                PlannerStatusPayload(
+                    state: .error,
+                    requestId: requestId,
+                    targetWidgetId: widgetId,
+                    message: domainError.userMessage,
+                    errorCode: domainError.code
+                ),
+                onStatus: onStatus
+            )
+            throw domainError
+        }
+    }
+
+    /// 在主线程检查指定目标桌面小组件是否存在且绑定了 Rust 原生插件。
+    @MainActor
+    private func isPluginBoundWidget(id: String) -> Bool {
+        guard let pluginId = store.widget(id: id)?.pluginId else {
+            return false
+        }
+        return !pluginId.isEmpty
     }
 
     /// 串联上下文读取、模型生成审计、可选视觉自检精修、组件落盘与就绪事件推送主流程。
@@ -306,14 +366,18 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         )
     }
 
-    /// 原地微调已有组件时保留其原坐标、锁态、插件绑定、创建时间与私有持久化状态。
+    /// 原地微调已有组件时保留其原坐标、锁态、插件绑定能力、创建时间与私有持久化状态。
     private func assembleTweakedWidget(
         verified: VerifiedWidgetDraft,
         prompt: String,
         existing: WidgetInstance,
         timestampMs: Int64
     ) -> WidgetInstance {
-        WidgetInstance(
+        let capabilities = AgentWidgetAssembler.mergedCapabilities(
+            draft: verified.draft.capabilities,
+            existing: existing
+        )
+        return WidgetInstance(
             id: existing.id,
             title: verified.draft.title,
             source: existing.source,
@@ -324,7 +388,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             priorityScore: existing.priorityScore,
             userPrompt: prompt,
             pluginId: existing.pluginId,
-            capabilities: verified.draft.capabilities,
+            capabilities: capabilities,
             state: existing.state,
             appearance: existing.appearance,
             version: existing.version + 1,

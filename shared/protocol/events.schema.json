@@ -791,10 +791,11 @@
         "beautify_or_edit_widget",
         "generate_and_apply_wallpaper",
         "design_rust_plugin_widget",
+        "edit_rust_plugin_widget",
         "save_user_preference",
         "style_widget"
       ],
-      "description": "Single source of truth for the 16 orthogonal atomic tools callable by DesktopAgentService, including local redacted preference memory maintenance via save_user_preference and lightweight per-widget appearance/backdrop styling via style_widget (arbitrary shell tools are strictly excluded)."
+      "description": "Single source of truth for the 17 orthogonal atomic tools callable by DesktopAgentService, including incremental source-based editing and recompilation of existing Rust plugins and bound widgets via edit_rust_plugin_widget, local redacted preference memory maintenance via save_user_preference, and lightweight per-widget appearance/backdrop styling via style_widget (arbitrary shell tools are strictly excluded)."
     },
     "AssistantProgressPhase": {
       "type": "string",

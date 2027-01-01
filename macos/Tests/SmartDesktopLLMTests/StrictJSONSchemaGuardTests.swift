@@ -10,12 +10,12 @@ private struct StrictSchemaValidationSummary {
     let violations: [String]
 }
 
-/// 覆盖全部八个 LLM JSON Schema 严格模式守卫与 WidgetCapabilities 向后兼容解码的测试套件。
+/// 覆盖全部九个 LLM JSON Schema 严格模式守卫与 WidgetCapabilities 向后兼容解码的测试套件。
 @Suite
 struct StrictJSONSchemaGuardTests {
-    /// 遍历校验 SmartDesktopLLM 全部八个 JSON Schema 的每个对象节点均关闭额外属性且 properties 与 required 键完全一致。
+    /// 遍历校验 SmartDesktopLLM 全部九个 JSON Schema 的每个对象节点均关闭额外属性且 properties 与 required 键完全一致。
     @Test
-    func allEightLLMJSONSchemasSatisfyOpenAIAndCodexStrictObjectRules() throws {
+    func allNineLLMJSONSchemasSatisfyOpenAIAndCodexStrictObjectRules() throws {
         let schemas: [(name: String, raw: String)] = [
             (LLMTestConstants.schemaNameVisualCritique, LLMConstants.visualCritiqueJSONSchema),
             (LLMTestConstants.schemaNameLayoutDesign, LLMConstants.layoutDesignJSONSchema),
@@ -23,6 +23,7 @@ struct StrictJSONSchemaGuardTests {
             (LLMTestConstants.schemaNameContextBrief, LLMConstants.contextBriefJSONSchema),
             (LLMTestConstants.schemaNameAgentStepDecision, LLMConstants.agentStepDecisionJSONSchema),
             (LLMTestConstants.schemaNameRustPluginGeneration, LLMConstants.rustPluginGenerationJSONSchema),
+            (LLMTestConstants.schemaNameRustPluginEdit, LLMConstants.rustPluginEditJSONSchema),
             (LLMTestConstants.schemaNameWallpaperCLIOutput, LLMConstants.wallpaperCLIOutputJSONSchema),
             (LLMTestConstants.schemaNameVisualCritiqueDesktop, LLMConstants.visualCritiqueDesktopJSONSchema),
         ]
@@ -43,6 +44,24 @@ struct StrictJSONSchemaGuardTests {
         let capabilities = try #require(properties[LLMTestConstants.jsonSchemaKeyCapabilities] as? [String: Any])
         let required = try #require(capabilities[LLMTestConstants.jsonSchemaKeyRequired] as? [String])
         #expect(required.contains(LLMTestConstants.jsonSchemaKeyPluginSubscriptions))
+    }
+
+    /// 验证 rustPluginEditJSONSchema 将 rustSource 与 html 声明为必填可空字符串以支持严格模式单边透传。
+    @Test
+    func rustPluginEditJSONSchemaDeclaresNullableRustSourceAndHTML() throws {
+        let editRoot = try parseJSONObject(
+            LLMConstants.rustPluginEditJSONSchema,
+            name: LLMTestConstants.schemaNameRustPluginEdit
+        )
+        let properties = try #require(editRoot[LLMTestConstants.jsonSchemaKeyProperties] as? [String: Any])
+        let required = try #require(editRoot[LLMTestConstants.jsonSchemaKeyRequired] as? [String])
+        #expect(required.contains(LLMTestConstants.jsonSchemaKeyRustSource))
+        #expect(required.contains(LLMTestConstants.jsonSchemaKeyHTML))
+
+        let rustSourceNode = try #require(properties[LLMTestConstants.jsonSchemaKeyRustSource] as? [String: Any])
+        let htmlNode = try #require(properties[LLMTestConstants.jsonSchemaKeyHTML] as? [String: Any])
+        #expect(rustSourceNode[LLMTestConstants.jsonSchemaKeyType] as? [String] == LLMTestConstants.jsonSchemaNullableStringTypes)
+        #expect(htmlNode[LLMTestConstants.jsonSchemaKeyType] as? [String] == LLMTestConstants.jsonSchemaNullableStringTypes)
     }
 
     /// 验证严格模式递归校验器能准确捕获嵌套对象漏填 required 键与未关闭 additionalProperties 的违规项。

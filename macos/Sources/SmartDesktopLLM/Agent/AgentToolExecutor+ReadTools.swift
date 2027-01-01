@@ -54,7 +54,7 @@ extension AgentToolExecutor {
         )
     }
 
-    /// 工具 2：读取单个组件的脱敏规格、沙箱源码摘要、能力白名单、私有状态与原始提示词。
+    /// 工具 2：读取单个组件的脱敏规格、沙箱源码摘要、能力白名单、私有状态、原始提示词及绑定 Rust 插件源码。
     private func executeGetWidgetDetail(
         call: AgentPlannedToolCall,
         widgetId: String
@@ -69,16 +69,29 @@ extension AgentToolExecutor {
                 summary: "未找到组件 \(widgetId)"
             )
         }
-        let detailText = formatRedactedWidgetDetail(widget)
+        var detailText = formatRedactedWidgetDetail(widget)
+        let pluginBundle: RustPluginSourceBundle?
+        if let pluginId = widget.pluginId, !pluginId.isEmpty {
+            pluginBundle = await rustPluginGenerationService?.readPluginSourceForInspection(pluginId: pluginId)
+        } else {
+            pluginBundle = nil
+        }
+        if let pluginBundle {
+            detailText += "\n" + formatRedactedPluginSourceBundle(pluginBundle)
+        }
+        let observation = pluginBundle == nil ? clampedObservation(detailText) : detailText
+        let summaryText = pluginBundle == nil
+            ? "已读取组件「\(widget.title)」的详细配置"
+            : "已读取组件「\(widget.title)」的详细配置与绑定 Rust 插件源码"
         return AgentToolExecutionOutput(
             summary: makeSummary(
                 callId: call.callId,
                 tool: call.tool,
                 status: .completed,
-                summary: "已读取组件「\(widget.title)」的详细配置",
+                summary: summaryText,
                 affectedWidgetIds: [widget.id]
             ),
-            observationForModel: clampedObservation(detailText)
+            observationForModel: observation
         )
     }
 
@@ -195,14 +208,31 @@ extension AgentToolExecutor {
             payloadBody = "sandboxHtml=" + String(redactedHTML.prefix(LLMConstants.agentMaxDetailHTMLChars))
         }
         let rect = widget.grid
+        let pluginLine = widget.pluginId.map { " pluginId=\($0)" } ?? ""
         return """
         id=\(widget.id) title="\(redactor.redactText(widget.title))" status=\(widget.status.rawValue) \
         locked=\(widget.locked) mode=\(widget.renderMode.rawValue) size=\(widget.sizeHint.rawValue) \
-        grid=(\(rect.x),\(rect.y),\(rect.w),\(rect.h))
+        grid=(\(rect.x),\(rect.y),\(rect.w),\(rect.h))\(pluginLine)
         userPrompt=\(safePrompt)
         capabilities=\(capsJSON)
         state=\(stateJSON)
         \(payloadBody)
+        """
+    }
+
+    /// 脱敏格式化绑定 Rust 插件的清单摘要与限长截断的 src/main.rs 源码文本。
+    private func formatRedactedPluginSourceBundle(_ bundle: RustPluginSourceBundle) -> String {
+        let encoder = JSONEncoder()
+        let manifest = bundle.manifest
+        let commandsList = (manifest.commands ?? []).map(\.name).joined(separator: ",")
+        let permsJSON = encodeCompactJSON(manifest.permissions, using: encoder)
+        let redactedSource = redactor.redactText(bundle.rustSource)
+        let boundedSource = String(redactedSource.prefix(LLMConstants.agentMaxDetailRustSourceChars))
+        return """
+        pluginManifest=id:\(manifest.id) buildKind:\(manifest.buildKind.rawValue) \
+        intervalMs:\(manifest.intervalMs) topics:[\(manifest.topics.joined(separator: ","))] \
+        commands:[\(commandsList)] permissions:\(permsJSON)
+        pluginRustSource=\n\(boundedSource)
         """
     }
 

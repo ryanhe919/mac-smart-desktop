@@ -125,9 +125,10 @@ EXPECTED_ASSISTANT_TOOLS: frozenset[str] = frozenset({
     "beautify_or_edit_widget",
     "generate_and_apply_wallpaper",
     "design_rust_plugin_widget",
+    "edit_rust_plugin_widget",
     "save_user_preference",
     "style_widget",
-})  # 对话式桌面 Agent 必须闭合的全部 16 个正交原子工具枚举集合
+})  # 对话式桌面 Agent 必须闭合的全部 17 个正交原子工具枚举集合
 
 EXPECTED_ASSISTANT_PROGRESS_PHASES: frozenset[str] = frozenset({
     "thinking",
@@ -196,7 +197,7 @@ DEF_WIDGET_UPDATE_STATE_RESULT: str = "WidgetUpdateStateResult"  # 更新组件�
 DEF_SIGNAL_REFRESH_PARAMS: str = "SignalRefreshParams"  # 手动刷新信号请求参数定义名称
 DEF_SIGNAL_REFRESH_RESULT: str = "SignalRefreshResult"  # 手动刷新信号响应定义名称
 DEF_ACTION_INVOKE_PARAMS: str = "ActionInvokeParams"  # 触发安全动作请求参数定义名称
-DEF_ASSISTANT_TOOL_NAME: str = "AssistantToolName"  # 对话助手十六个原子工具单一真源枚举定义名称
+DEF_ASSISTANT_TOOL_NAME: str = "AssistantToolName"  # 对话助手十七个原子工具单一真源枚举定义名称
 DEF_ASSISTANT_PROGRESS_PHASE: str = "AssistantProgressPhase"  # 对话助手八个实时进度阶段枚举定义名称
 DEF_ASSISTANT_TOOL_CALL_SUMMARY: str = "AssistantToolCallSummary"  # 对话助手工具调用摘要定义名称
 DEF_ASSISTANT_EXECUTION_STEP: str = "AssistantExecutionStep"  # 对话助手单步思考与执行轨迹定义名称
@@ -222,6 +223,8 @@ NEGATIVE_STEP_OVER_MAX_DURATION_MS: int = 600_001  # 超出 0..600000 上界的�
 NEGATIVE_STEP_OVER_MAX_ITEMS: int = 21  # 超出 20 步上限的非法 steps 数组长度负例
 NEGATIVE_STEP_OVER_MAX_LOGS: int = 21  # 超出 20 条上限的非法 logs 数组长度负例
 ASSISTANT_MEMORY_TOOL_NAME: str = "save_user_preference"  # 对话助手第十五号脱敏偏好记忆工具名称
+ASSISTANT_EDIT_RUST_PLUGIN_TOOL_NAME: str = "edit_rust_plugin_widget"  # 对话助手第十七号原地增量编辑 Rust 插件原子工具名称
+ASSISTANT_EDIT_RUST_PLUGIN_SAMPLE_SUMMARY: str = "已基于现有源码增量重编 Rust 插件并更新绑定组件"  # 第十七号增量编辑插件工具正例摘要文本
 SUGGESTION_MAX_ITEMS: int = 3  # 对话回复气泡允许返回的最大一键创意提案数量
 SUGGESTION_LABEL_MAX_LEN: int = 40  # 单条创意提案胶囊标题最大字符数
 SUGGESTION_PROMPT_MAX_LEN: int = 300  # 单条创意提案点击提交指令最大字符数

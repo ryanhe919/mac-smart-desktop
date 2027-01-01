@@ -393,11 +393,14 @@ export const ASSISTANT_VALIDATOR_TEST_CONSTANTS = {
   OVER_MAX_VISUAL_SCORE: 101, // 超出 100 分上界的非法视觉评分负例
   NEGATIVE_VISUAL_SCORE: -1, // 负值非法视觉评分负例
   FLOAT_VISUAL_SCORE: 88.5, // 非整数非法视觉评分负例
-  FORBIDDEN_TOOL_NAME: "run_shell", // 不在十六工具白名单中的危险工具名负例
-  EXPECTED_TOOL_COUNT: 16, // 对话助手契约闭合的正交原子工具枚举总数
+  FORBIDDEN_TOOL_NAME: "run_shell", // 不在十七工具白名单中的危险工具名负例
+  EXPECTED_TOOL_COUNT: 17, // 对话助手契约闭合的正交原子工具枚举总数
   EXPECTED_PHASE_COUNT: 8, // 对话助手实时进度事件执行阶段枚举总数（含 thinking_delta）
   WALLPAPER_TOOL_NAME: "generate_and_apply_wallpaper", // 第十三原子工具生成并替换桌面壁纸名称标识
   RUST_PLUGIN_TOOL_NAME: "design_rust_plugin_widget", // 第十四原子工具自动编写编译 Rust 插件小组件名称标识
+  RUST_PLUGIN_EDIT_TOOL_NAME: "edit_rust_plugin_widget", // 第十七原子工具基于既有源码原地增量重编 Rust 插件名称标识
+  RUST_PLUGIN_EDIT_PROGRESS_MSG: "正在基于现有源码增量修改并重编 Rust 原生采集插件小组件…", // 增量重编 Rust 插件工具合法实时进度文案
+  RUST_PLUGIN_EDIT_TOOL_SUMMARY: "已基于现有源码增量重编 Rust 插件并更新绑定组件", // 增量重编 Rust 插件工具合法完成摘要文案
   WALLPAPER_PROGRESS_MSG: "正在生成适配液态玻璃小组件的桌面壁纸并替换…", // 壁纸生图工具合法实时进度文案
   WALLPAPER_TOOL_SUMMARY: "已通过 Codex GPT Image 2 生成并替换桌面壁纸", // 壁纸生图工具合法摘要文案
   INVALID_PHASE: "streaming", // 不在七态进度阶段枚举中的非法阶段负例

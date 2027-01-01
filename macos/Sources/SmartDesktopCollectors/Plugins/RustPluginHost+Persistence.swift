@@ -105,6 +105,28 @@ extension RustPluginHost {
         )
     }
 
+    /// 读取指定插件目录的 manifest.json（解码失败回退内存缓存）与 src/main.rs 源码包。
+    public func readPluginSourceBundle(id: String) async -> RustPluginSourceBundle? {
+        guard PluginSignalTopicValidator.isValidPluginId(id) else {
+            return nil
+        }
+        let dir = pluginDirectoryURL(for: id)
+        let manifestURL = dir.appendingPathComponent(CollectorsConstants.pluginManifestFileName)
+        let decodedManifest = (try? Data(contentsOf: manifestURL))
+            .flatMap { try? JSONDecoder().decode(RustPluginManifest.self, from: $0) }
+        guard let manifest = decodedManifest ?? manifestsById[id] else {
+            return nil
+        }
+        let sourceURL = dir
+            .appendingPathComponent(CollectorsConstants.pluginSourceDirName, isDirectory: true)
+            .appendingPathComponent(CollectorsConstants.pluginMainSourceFileName, isDirectory: false)
+        guard let rawSource = try? String(contentsOf: sourceURL, encoding: .utf8),
+              !rawSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return RustPluginSourceBundle(manifest: manifest, rustSource: rawSource)
+    }
+
     /// 读取插件目录中的 source.sha256 哈希文本并校验其合法性。
     func readRecordedSourceHash(in dir: URL) -> String? {
         let hashURL = dir.appendingPathComponent(CollectorsConstants.pluginSourceHashFileName)

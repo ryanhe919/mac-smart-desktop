@@ -41,11 +41,25 @@ extension RustPluginGenerationService {
         prompt: String,
         runContext: PluginGenerationRunContext
     ) async throws -> (AuditedPluginDraft, RustPluginCompileOutput) {
-        var current = try await generateAndAuditDraft(
+        let initial = try await generateAndAuditDraft(
             prompt: prompt,
             initialFeedback: nil,
             runContext: runContext
         )
+        return try await compileWithRustRepairLoop(
+            initial: initial,
+            targetWidgetId: nil,
+            runContext: runContext
+        )
+    }
+
+    /// 对已通过静态三层守卫的插件草稿执行本机编译及最多两轮锁契约仅修 Rust 源码的自愈闭环。
+    func compileWithRustRepairLoop(
+        initial: AuditedPluginDraft,
+        targetWidgetId: String?,
+        runContext: PluginGenerationRunContext
+    ) async throws -> (AuditedPluginDraft, RustPluginCompileOutput) {
+        var current = initial
         var lastCompileError = "Rust 插件编译失败"
 
         for compileAttempt in 0 ... maxCompileRetries {
@@ -54,6 +68,7 @@ extension RustPluginGenerationService {
             }
             await emitProgress(
                 state: .generating,
+                targetWidgetId: targetWidgetId,
                 message: LLMConstants.rustPluginStatusCompiling,
                 runContext: runContext
             )
@@ -169,7 +184,7 @@ extension RustPluginGenerationService {
             source: repairDraft.rustSource,
             permissions: repairDraft.permissions
         )
-        let mergedManifest = mergedDraft.makeManifest()
+        let mergedManifest = mergedDraft.makeManifest(preserving: locked.manifest)
         let rustAudit = rustAuditor.audit(source: mergedDraft.rustSource, permissions: mergedManifest.permissions)
         let contractResult = crossContractVerifier.verify(
             draft: mergedDraft,

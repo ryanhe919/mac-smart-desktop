@@ -1,4 +1,4 @@
-// 在 AI 触发 design_rust_plugin_widget 期间渲染桌面 5 阶段锻造骨架卡（Ghost Forge Card）与实时秒表。
+// 在 AI 触发 Rust 插件新建或增量重编期间渲染桌面 5 阶段锻造骨架卡（Ghost Forge Card）与实时秒表。
 import type { GridConfig, GridRect, WidgetInstance } from "@bridge/types";
 import { RUST_FORGE_STAGES } from "@features/prompt-bar/constants";
 import { useEffect, useState } from "react";

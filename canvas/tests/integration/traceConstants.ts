@@ -46,6 +46,15 @@ export const TRACE_INTEGRATION_CONSTANTS = {
   RUST_FORGE_TICK_ADVANCE_MS: 1100, // 验证 Rust 锻造秒表实时递增推进的虚拟毫秒数
   RUST_FORGE_TICKED_TIMER: "1.1s", // 推进 1100ms 后 Rust 锻造秒表预期显示读数
   RUST_PLUGIN_TOOL_SELECTOR: 'li[data-tool-name="design_rust_plugin_widget"]', // Rust 插件工具行选择器
+  RUST_PLUGIN_EDIT_TOOL_SELECTOR: 'li[data-tool-name="edit_rust_plugin_widget"]', // Rust 插件增量重编工具行选择器
+  RUST_PLUGIN_EDIT_LABEL: "增量修改并重编 Rust 插件", // 第十七工具 edit_rust_plugin_widget 预期中文标签文案
+  TOOL_CHIP_LABEL_SELECTOR: ".sd-tool-chip-label", // 工具胶囊与轨迹行主标签选择器
+  SVG_ICON_SELECTOR: "svg", // 工具行线性语义图标 SVG 元素选择器
+  GHOST_FORGE_CARD_SELECTOR: '[data-ghost-forge-card="true"]', // 桌面 Rust 插件 5 阶段锻造骨架卡选择器
+  GHOST_FORGE_STEP_ATTR: "data-forge-step", // 锻造骨架卡当前激活阶段序号属性名
+  GHOST_FORGE_EXPECTED_STEP_4: "4", // 编译中摘要在锻造骨架卡中对应的第 4 阶段序号
+  EDIT_PLUGIN_PROGRESS_TURN_ID: "turn-edit-forge-01", // 模拟推送 edit_rust_plugin_widget 进度事件使用的轮次标识
+  EDIT_PLUGIN_PROGRESS_CALL_ID: "call-edit-forge-01", // 模拟推送 edit_rust_plugin_widget 进度事件使用的调用标识
   TOOL_META_SELECTOR: ".sd-tool-chip-meta", // 工具行右侧摘要与秒表等宽文本选择器
   AUTOSCROLL_CLIENT_HEIGHT: 120, // 自动滚底单测容器可视高度像素
   AUTOSCROLL_HEIGHT_STEP_1: 400, // 自动滚底第一步展开后的内容总高度像素

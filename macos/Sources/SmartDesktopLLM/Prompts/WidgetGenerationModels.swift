@@ -82,6 +82,9 @@ public struct GeneratedWidgetDraft: Codable, Sendable, Equatable {
                 throw SmartDesktopError.llmInvalidOutput("Invalid plugin subscription topic '\(topic)'")
             }
         }
+        for command in capabilities.pluginCommands where !PluginSignalTopicValidator.isValidPluginCommandName(command) {
+            throw SmartDesktopError.llmInvalidOutput("Invalid plugin command '\(command)'")
+        }
         switch renderMode {
         case .schema:
             guard let spec else {
@@ -144,7 +147,7 @@ public struct GeneratedWidgetDraft: Codable, Sendable, Equatable {
         }
     }
 
-    /// 对内置订阅主题、插件信号主题与动作白名单按出现顺序去重以符合 Schema uniqueItems 契约。
+    /// 对内置订阅主题、插件信号主题、插件指令与动作白名单按出现顺序去重以符合 Schema uniqueItems 契约。
     private static func deduplicatedCapabilities(_ raw: WidgetCapabilities) -> WidgetCapabilities {
         var seenTopics: Set<SignalTopic> = []
         let subscriptions = raw.subscriptions.filter { seenTopics.insert($0).inserted }
@@ -152,11 +155,16 @@ public struct GeneratedWidgetDraft: Codable, Sendable, Equatable {
         let pluginSubscriptions = raw.pluginSubscriptions?
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && seenPluginTopics.insert($0).inserted }
+        var seenPluginCommands: Set<String> = []
+        let pluginCommands = raw.pluginCommands
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seenPluginCommands.insert($0).inserted }
         var seenActions: Set<ActionType> = []
         let actions = raw.actions.filter { seenActions.insert($0).inserted }
         return WidgetCapabilities(
             subscriptions: subscriptions,
             pluginSubscriptions: pluginSubscriptions,
+            pluginCommands: pluginCommands,
             actions: actions,
             storage: raw.storage
         )

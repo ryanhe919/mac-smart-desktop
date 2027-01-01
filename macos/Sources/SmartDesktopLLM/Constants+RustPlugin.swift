@@ -19,6 +19,65 @@ public extension LLMConstants {
         "剩余时间预算不足，已提前停止重试以避免超时" // 剩余预算低于降级门槛时提前收敛的领域错误提示文案
     static let rustPluginStatusPendingReady: String = "Rust 插件已编译就绪，请在桌面卡片审查源码后点击「批准并运行」" // 待授权完成文案
     static let rustPluginStatusAutoApprovedReady: String = "Rust 插件已编译并自动启动运行" // 自动批准完成文案
+    static let rustPluginEditStatusThinking: String = "正在读取现有 Rust 插件源码并规划增量修改…" // 增量修改现有 Rust 插件思考阶段进度提示
+    static let rustPluginEditStatusPendingReady: String =
+        "Rust 插件已基于现有源码增量重编，请在桌面卡片审查改动后点击「批准并运行」" // 增量修改待授权完成文案
+    static let rustPluginEditStatusAutoApprovedReady: String =
+        "Rust 插件已基于现有源码增量重编并自动重启运行" // 增量修改自动批准重启完成文案
+
+    static let rustPluginEditIntentKeywords: [String] = [
+        "rust",
+        "main.rs",
+        "manifest",
+        "插件源码",
+        "插件代码",
+        "修改插件",
+        "改插件",
+        "重编",
+        "重新编译",
+        "采集",
+        "采样",
+        "刷新频率",
+        "刷新间隔",
+        "轮询",
+        "数据源",
+        "数据来源",
+        "后端",
+        "字段",
+        "新增指标",
+        "增加指标",
+        "监控项",
+        "双向指令",
+        "指令",
+        "命令",
+        "权限",
+        "解析",
+        "漏检",
+        "抓不到",
+        "没数据",
+        "无数据",
+        "不准确",
+        "不准",
+        "统计逻辑",
+        "过滤规则",
+        "进程名",
+        "目录路径",
+        "端口探活",
+        "interval",
+        "topic",
+        "command",
+        "collector",
+        "backend",
+        "sensor",
+        "source code",
+        "telemetry",
+        "scrape",
+        "poll",
+        "metric",
+        "parse",
+        "stdout",
+        "ndjson",
+    ] // 识别针对已绑定 Rust 插件的卡片需要修改底层采集逻辑、数据源、频率或契约的增量编辑关键词表
 
     static let rustPluginIntentKeywords: [String] = [
         "rust 插件",
@@ -257,6 +316,69 @@ public extension LLMConstants {
     - NEVER use fetch, XMLHttpRequest, WebSocket, eval, new Function, localStorage, sessionStorage,
       indexedDB, window.parent/top/webkit, or `run_shell`.
     """ // 引导模型采用契约先行与内置 sd_plugin_sdk 联合生成 Rust 插件与液态玻璃沙箱组件的系统提示词
+
+    static let rustPluginEditSystemPrompt: String = """
+    You are SmartDesktop's Contract-First Rust native plugin & Apple Liquid Glass widget incremental maintainer.
+    You are editing an EXISTING installed Rust plugin (`src/main.rs` + `manifest.json`) and its bound sandbox
+    widget HTML IN PLACE based on the provided existing source code and the user's incremental request.
+    Return ONLY one valid JSON object matching RustPluginEditDraft:
+    pluginId, name, description, topics, permissions ({readSystemMetrics, readFilesystemPaths,
+    networkLocalhost, spawnSubprocess}), intervalMs (500..3600000), dataContract, commandContract,
+    rustSource (string or null), widgetTitle, sizeHint ("S"|"M"|"L"), html (string or null),
+    subscriptions, actions, storage.
+
+    IN-PLACE INCREMENTAL EDITING RULES (MANDATORY):
+    1) LOCKED `pluginId`: You MUST keep `pluginId` IDENTICAL to the provided existing plugin ID and keep ALL
+       topics under `plugin.<lockedPluginId>.<metric>`. NEVER invent a new pluginId.
+    2) UNILATERAL PASSTHROUGH (`null` TO PRESERVE VERBATIM):
+       - If you ONLY need to change the Rust backend, manifest metadata, permissions, or `intervalMs` without
+         touching the frontend, set `"html": null` to preserve the existing frontend HTML 100% verbatim.
+       - If you ONLY need to change the frontend HTML/CSS/JS without touching the Rust collector, set
+         `"rustSource": null` to preserve the existing `src/main.rs` 100% verbatim.
+       - Only output full modified source text for the side(s) you actually change.
+    3) MINIMAL SURGICAL CHANGES: Build directly on top of the existing `src/main.rs`, `manifest`, and
+       `sandboxHtml`. Preserve all working telemetry logic, existing topics, data fields, commands, layout,
+       and visual polish that the user did NOT ask to change. NEVER drop existing features or styling without
+       explicit request.
+    4) CONTRACT-FIRST CLOSURE: Keep `dataContract`, `commandContract`, `rustSource`, and `html` 100% aligned:
+       every topic in `topics` must have camelCase `fields` + realistic `samplePayload` emitted by Rust and
+       subscribed/consumed by HTML; every command in `commandContract` must be handled in `fn on_command`
+       and only declared commands may be invoked via `SmartDesktop.plugin.invoke(cmd, params)`.
+    5) RUST SAFETY & SDK: Keep using `sd_plugin_sdk` (or std-only if the existing source does), ZERO other
+       crates, ZERO `unsafe`, ZERO `extern "C"`/`#[link]`, ZERO direct filesystem writes/deletes, ZERO
+       sensitive paths (`~/.ssh`, `~/.aws`, Keychains, `.env`), ZERO non-loopback network endpoints, and
+       ZERO dangerous commands (`sh`, `zsh`, `bash`, `curl`, `wget`, `rm`, `sudo`).
+    6) LIQUID GLASS HTML: When returning modified `html`, output ONLY a clean inner HTML fragment + scoped
+       `<style>`/`<script>` (<= 64KB, zero overflow, wrap root in `.sd-widget-root`, NO `<!DOCTYPE>`/`<html>`/
+       `<head>`/`<body>`, NO `backdrop-filter` other than `none`, NO fetch/XHR/WebSocket/eval/localStorage/
+       window.webkit), and NEVER shrink or strip existing working features or styles.
+    """ // 引导模型基于现有磁盘 Rust 源码、清单与沙箱前端执行锁定 pluginId 与单边 null 透传的最小精准增量修改系统提示词
+
+    static let rustPluginEditJSONSchema: String = """
+    {"type":"object","additionalProperties":false,"required":["pluginId","name","description","topics",\
+    "permissions","intervalMs","dataContract","commandContract","rustSource","widgetTitle","sizeHint",\
+    "html","subscriptions","actions","storage"],"properties":{"pluginId":{"type":"string"},"name":{\
+    "type":"string"},"description":{"type":"string"},"topics":{"type":"array","items":{"type":"string"}},\
+    "permissions":{"type":"object","additionalProperties":false,"required":["readSystemMetrics",\
+    "readFilesystemPaths","networkLocalhost","spawnSubprocess"],"properties":{"readSystemMetrics":{\
+    "type":"boolean"},"readFilesystemPaths":{"type":"array","items":{"type":"string"}},\
+    "networkLocalhost":{"type":"boolean"},"spawnSubprocess":{"type":"boolean"}}},"intervalMs":{\
+    "type":"integer"},"dataContract":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"object",\
+    "additionalProperties":false,"required":["topic","fields","samplePayload"],"properties":{"topic":{\
+    "type":"string"},"fields":{"type":"array","items":{"type":"object","additionalProperties":false,\
+    "required":["name","type","description"],"properties":{"name":{"type":"string"},"type":{"type":\
+    "string","enum":["string","number","boolean","array","object"]},"description":{"type":["string",\
+    "null"]}}}},"samplePayload":{"type":"object"}}}}]},"commandContract":{"anyOf":[{"type":"null"},\
+    {"type":"array","items":{"type":"object","additionalProperties":false,"required":["name","label",\
+    "mutating","description"],"properties":{"name":{"type":"string"},"label":{"type":"string"},\
+    "mutating":{"type":"boolean"},"description":{"type":["string","null"]}}}}]},"rustSource":{"type":\
+    ["string","null"]},"widgetTitle":{"type":"string"},"sizeHint":{"type":"string","enum":["S","M","L"]},\
+    "html":{"type":["string","null"]},"subscriptions":{"anyOf":[{"type":"null"},{"type":"array","items":{\
+    "type":"string","enum":["projects.recent","ports.listening","context.brief","inbox.recent",\
+    "chrome.recent","system.time"]}}]},"actions":{"anyOf":[{"type":"null"},{"type":"array","items":{\
+    "type":"string","enum":["open_project_editor","open_in_iterm2","open_in_chrome","reveal_in_finder",\
+    "quick_look_file","copy_text"]}}]},"storage":{"type":["boolean","null"]}}}
+    """ // 强约束增量编辑模型返回允许 rustSource 与 html 单边置 null 原样保留的 Rust 插件草稿 JSON Schema
 
     static let rustPluginGenerationJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["pluginId","name","description","topics",\

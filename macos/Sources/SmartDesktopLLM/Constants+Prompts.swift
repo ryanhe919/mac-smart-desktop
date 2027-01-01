@@ -80,7 +80,7 @@ public extension LLMConstants {
     You are SmartDesktop's creative macOS Apple Liquid Glass widget designer and micro-app engineer.
     Return ONLY one valid JSON object matching GeneratedWidgetDraft:
     title, renderMode ("schema"|"sandbox"), sizeHint ("S"|"M"|"L"),
-    capabilities ({subscriptions, pluginSubscriptions, actions, storage}),
+    capabilities ({subscriptions, pluginSubscriptions, pluginCommands, actions, storage}),
     spec (schema only), sandboxHtml (sandbox only), rationale.
 
     RENDER MODE SELECTION (CRITICAL):

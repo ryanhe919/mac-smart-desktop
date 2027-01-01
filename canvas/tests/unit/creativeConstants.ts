@@ -4,7 +4,7 @@ import desktopSnapshotFixture from "../../../shared/fixtures/desktop-snapshot.fi
 
 /** 对话助手第 15/16 号工具与一键创意提案校验器单元测试常量集合。 */
 export const CREATIVE_VALIDATOR_TEST_CONSTANTS = {
-  EXPECTED_TOOL_COUNT: 16, // 对话助手契约闭合的全部 16 项正交原子工具总数
+  EXPECTED_TOOL_COUNT: 17, // 对话助手契约闭合的全部 17 项正交原子工具总数
   MEMORY_TOOL_NAME: "save_user_preference", // 第 15 项本地偏好记忆原子工具名称
   STYLE_TOOL_NAME: "style_widget", // 第 16 项轻量组件视觉换肤原子工具名称
   MEMORY_PROGRESS_MSG: "正在更新本地个人偏好记忆…", // 偏好记忆工具合法实时进度提示文案

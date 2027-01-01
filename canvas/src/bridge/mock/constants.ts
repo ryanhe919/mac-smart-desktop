@@ -68,6 +68,10 @@ export const MOCK_TOOL_SUBSTEP_LOGS: Readonly<Partial<Record<string, readonly st
     "正在生成零依赖 Rust 采集源码并执行静态安全审计…",
     "已完成沙箱微组件绑定，等待用户授权运行",
   ], // design_rust_plugin_widget 执行期模拟推送的二级子步骤进度日志
+  edit_rust_plugin_widget: [
+    "正在读取现有 Rust 插件源码并应用增量修改与静态安全审计…",
+    "已完成新版本编译，正在热更新插件版本与绑定沙箱组件",
+  ], // edit_rust_plugin_widget 执行期模拟推送的二级子步骤进度日志
   capture_desktop_snapshot: ["离屏渲染 1440×900 画布并完成五维美学评审"], // capture_desktop_snapshot 模拟子步骤进度日志
   capture_widget_snapshot: ["离屏渲染单卡视图并完成零溢出与对比度核验"], // capture_widget_snapshot 模拟子步骤进度日志
 } as const;

@@ -3,6 +3,7 @@ import type { AssistantToolCallStatus, AssistantToolName } from "@bridge/types";
 import { ImageFileIcon, LockIcon, PaletteIcon, TerminalIcon } from "@design-system/Icons";
 import { resolveRustForgeStep, useForgeStopwatch } from "@layout/GhostForgeCard";
 import { useState } from "react";
+import { isRustPluginForgeTool } from "./assistantTraceModel";
 import { ASSISTANT_THREAD_CONSTANTS, ASSISTANT_TOOL_LABELS, RUST_FORGE_STAGES } from "./constants";
 
 /** 单个工具步骤胶囊的统一展示数据结构。 */
@@ -43,7 +44,7 @@ export function ToolStepGlyph({ tool }: { tool: AssistantToolName }) {
       />
     );
   }
-  if (tool === ASSISTANT_THREAD_CONSTANTS.RUST_PLUGIN_TOOL_NAME) {
+  if (isRustPluginForgeTool(tool)) {
     return (
       <TerminalIcon size={ASSISTANT_THREAD_CONSTANTS.TOOL_CHIP_ICON_SIZE_PX} className="shrink-0" />
     );
@@ -68,8 +69,7 @@ function formatStepSummary(summary: string, toolLabel: string): string | null {
 
 /** 渲染单条工具执行步骤明细胶囊项，Rust 插件锻造运行中附带 5 阶段名称与实时秒表。 */
 function ToolStepChipItem({ step }: { step: AssistantToolChipStep }) {
-  const isRustForging =
-    step.tool === ASSISTANT_THREAD_CONSTANTS.RUST_PLUGIN_TOOL_NAME && step.status === "running";
+  const isRustForging = isRustPluginForgeTool(step.tool) && step.status === "running";
   const elapsedLabel = useForgeStopwatch(isRustForging, false);
   const label = ASSISTANT_TOOL_LABELS[step.tool];
   const forgeStep = isRustForging ? resolveRustForgeStep(step.summary) : null;

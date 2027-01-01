@@ -1,7 +1,7 @@
 // 定义与 shared/protocol 对齐的对话式桌面助手工具名称、进度事件、确认卡与 RPC 契约类型。
 import type { BridgeErrorCode, StateSnapshot } from "./widgetTypes";
 
-/** 对话式桌面助手可调用的 16 个正交原子工具名称联合类型。 */
+/** 对话式桌面助手可调用的 17 个正交原子工具名称联合类型。 */
 export type AssistantToolName =
   | "list_widgets"
   | "get_widget_detail"
@@ -17,6 +17,7 @@ export type AssistantToolName =
   | "beautify_or_edit_widget"
   | "generate_and_apply_wallpaper"
   | "design_rust_plugin_widget"
+  | "edit_rust_plugin_widget"
   | "save_user_preference"
   | "style_widget";
 
