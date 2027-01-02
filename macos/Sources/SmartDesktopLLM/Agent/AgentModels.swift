@@ -271,6 +271,7 @@ struct AgentLoopState {
     var latestVisualScore: Int?
     var latestPendingAction: PendingLockedAction?
     var latestSuggestions: [AssistantSuggestedAction] = []
+    var consecutiveDecodeFailures: Int = 0
 }
 
 /// 汇总单步内所有工具执行后用于步进轨迹记录与快路径收敛决策的结果。

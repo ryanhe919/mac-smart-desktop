@@ -5,6 +5,7 @@ import Foundation
 public extension LLMConstants {
     static let agentMaxHistoryTurns: Int = 12 // 单会话内存保留的最近对话轮次上下文上限
     static let agentMaxCheckpoints: Int = 10 // 单会话内存撤销栈保留的最近写操作检查点上限
+    static let agentMaxStepDecodeRetries: Int = 2 // 单步决策或工具参数校验失败时允许连续回馈模型自愈的最大次数
     static let agentStepTimeoutSeconds: TimeInterval = noTimeoutSeconds // 单步 Agent 结构化决策推理默认无硬性超时
     static let agentMaxPromptSummaryChars: Int = 80 // 注入桌面索引的单组件提示词摘要最大字符数
     static let agentMaxDetailHTMLChars: Int = 4000 // 单组件详情返回沙箱源码的最大截断字符数
@@ -78,6 +79,12 @@ public extension LLMConstants {
 
     static let agentProgressThinking: String = "正在理解您的指令并规划执行步骤…" // 首步思考阶段进度提示
     static let agentProgressNextStepFormat: String = "正在结合工具结果规划第 %d 步…" // 后续步思考进度模板
+    static let agentProgressStepDecodeRetryFormat: String =
+        "单步决策格式校验未通过，正在自动修正重试（第 %d/%d 次）…" // 单步决策解码失败触发自愈重试时推送给画布的中文进度提示模板
+    static let agentStepValidationObservationPrefix: String =
+        "[STEP_VALIDATION_ERROR] Previous step JSON or tool arguments failed validation: " // 单步决策校验失败注入模型观测区的结构化修复反馈前缀
+    static let agentStepValidationObservationSuffix: String =
+        ". Fix the invalid field/argument and return a valid JSON decision." // 单步决策校验失败注入模型观测区的结构化修复反馈后缀
     static let agentProgressReady: String = "已完成桌面操作" // 轮次正常收敛推送的终态进度提示
     static let agentProgressConfirmQuick: String = "正在按您的确认执行已锁定组件操作…" // 显式确认快路径进度提示
     static let agentUndoReply: String = "已撤回上一轮桌面改动，恢复至操作前状态。" // 整轮撤销成功返回文案

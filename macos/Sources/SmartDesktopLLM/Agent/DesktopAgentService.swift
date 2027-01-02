@@ -201,7 +201,7 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         throw CancellationError()
     }
 
-    /// 执行单步模型决策、记录步进轨迹、批量工具调用与快路径判定，收敛时返回最终对话结果。
+    /// 执行单步模型决策、受控解码自愈、记录步进轨迹、批量工具调用与快路径判定，收敛时返回最终对话结果。
     private func runSingleReActStep(
         stepIndex: Int,
         params: AssistantSendMessageParams,
@@ -211,10 +211,20 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         onSnapshotChanged: @escaping @MainActor @Sendable (StateSnapshot) -> Void
     ) async throws -> AssistantSendMessageResult? {
         let stepStartMs = clock.nowTimestampMs()
-        let stepResult = try await requestStepDecision(
-            stepIndex: stepIndex, params: params, previousPending: previousPending,
-            state: &state, onProgress: onProgress
-        )
+        let stepResult: AgentStepDecisionResult
+        do {
+            stepResult = try await requestStepDecision(
+                stepIndex: stepIndex, params: params, previousPending: previousPending,
+                state: &state, onProgress: onProgress
+            )
+            state.consecutiveDecodeFailures = 0
+        } catch let SmartDesktopError.llmInvalidOutput(reason) {
+            try await handleStepDecodeFailure(
+                reason: reason, stepIndex: stepIndex, params: params,
+                state: &state, onProgress: onProgress
+            )
+            return nil
+        }
         let decision = stepResult.decision
         if !decision.suggestions.isEmpty {
             state.latestSuggestions = decision.suggestions
@@ -244,6 +254,43 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
         }
         return await finalizeTurn(
             params: params, reply: finalReply, stepIndex: stepIndex, state: state, onProgress: onProgress
+        )
+    }
+
+    /// 在单步决策解码或工具参数校验失败时按连续重试上限向观测区注入修复反馈或超限重抛。
+    private func handleStepDecodeFailure(
+        reason: String,
+        stepIndex: Int,
+        params: AssistantSendMessageParams,
+        state: inout AgentLoopState,
+        onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void
+    ) async throws {
+        state.consecutiveDecodeFailures += 1
+        guard state.consecutiveDecodeFailures <= LLMConstants.agentMaxStepDecodeRetries else {
+            throw SmartDesktopError.llmInvalidOutput(reason)
+        }
+        AppLogger.warning(
+            category: .llm,
+            "Agent step decode validation failed (step=\(stepIndex), retry=\(state.consecutiveDecodeFailures)/\(LLMConstants.agentMaxStepDecodeRetries))",
+            detail: reason
+        )
+        let observation = "\(LLMConstants.agentStepValidationObservationPrefix)\(reason)"
+            + LLMConstants.agentStepValidationObservationSuffix
+        state.observations.append(observation)
+        let progressMessage = String(
+            format: LLMConstants.agentProgressStepDecodeRetryFormat,
+            state.consecutiveDecodeFailures,
+            LLMConstants.agentMaxStepDecodeRetries
+        )
+        await emitProgress(
+            AssistantProgressPayload(
+                sessionId: params.sessionId,
+                turnId: state.context.turnId,
+                phase: .thinking,
+                stepIndex: stepIndex,
+                message: progressMessage
+            ),
+            onProgress: onProgress
         )
     }
 

@@ -295,29 +295,42 @@ public struct RustPluginSummary: Codable, Sendable, Equatable, Identifiable {
         samplePayloads: [String: JSONObject]? = nil,
         executionEngine: PluginExecutionEngine? = nil
     ) {
+        let normalized = PluginContractNormalizer.normalizeSummaryFields(
+            id: id,
+            name: name,
+            description: description,
+            version: version,
+            permissions: permissions,
+            intervalMs: intervalMs,
+            sourcePreview: sourcePreview,
+            lastError: lastError,
+            commands: commands,
+            configSchema: configSchema,
+            snapshotCount: snapshotCount
+        )
         self.id = id
-        self.name = name
-        self.description = description
-        self.version = version
+        self.name = normalized.name
+        self.description = normalized.description
+        self.version = normalized.version
         self.buildKind = buildKind
         self.source = source
         self.topics = topics
-        self.permissions = permissions
-        self.intervalMs = intervalMs
+        self.permissions = normalized.permissions
+        self.intervalMs = normalized.intervalMs
         self.approvalState = approvalState
         self.enabled = enabled
         self.status = status
         self.sourceHash = sourceHash
-        self.sourcePreview = sourcePreview
-        self.lastError = lastError
+        self.sourcePreview = normalized.sourcePreview
+        self.lastError = normalized.lastError
         self.lastSignalAt = lastSignalAt
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.protocolVersion = protocolVersion
-        self.commands = commands
-        self.configSchema = configSchema
+        self.commands = normalized.commands
+        self.configSchema = normalized.configSchema
         self.config = config
-        self.snapshotCount = snapshotCount
+        self.snapshotCount = normalized.snapshotCount
         self.samplePayloads = samplePayloads
         self.executionEngine = executionEngine
     }

@@ -228,34 +228,6 @@ public struct RustPluginGenerationDraft: Codable, Sendable, Equatable {
         return decoded
     }
 
-    /// 校验插件标识、名称、简介、归属主题列表、采样间隔与非空源码及前端 HTML。
-    static func validate(_ draft: RustPluginGenerationDraft) throws {
-        guard PluginSignalTopicValidator.isValidPluginId(draft.pluginId) else {
-            throw SmartDesktopError.llmInvalidOutput("Invalid pluginId '\(draft.pluginId)'")
-        }
-        guard !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !draft.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !draft.widgetTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw SmartDesktopError.llmInvalidOutput(
-                "Rust plugin draft requires non-empty name, description, and widgetTitle"
-            )
-        }
-        guard !draft.topics.isEmpty else {
-            throw SmartDesktopError.llmInvalidOutput("Rust plugin draft requires at least one topic")
-        }
-        for topic in draft.topics {
-            guard PluginSignalTopicValidator.isTopic(topic, ownedBy: draft.pluginId) else {
-                throw SmartDesktopError.llmInvalidOutput(
-                    "Topic '\(topic)' must match 'plugin.\(draft.pluginId).<metric>'"
-                )
-            }
-        }
-        guard !draft.rustSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !draft.html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw SmartDesktopError.llmInvalidOutput("Rust plugin draft requires non-empty rustSource and html")
-        }
-    }
-
     /// 转换为包含指令规格与验真样本载荷的标准化 RustPluginManifest 静态元数据清单模型，并按需保留既有插件元数据。
     public func makeManifest(preserving existing: RustPluginManifest? = nil) -> RustPluginManifest {
         let clampedInterval = min(

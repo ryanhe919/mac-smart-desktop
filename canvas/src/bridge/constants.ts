@@ -1,14 +1,5 @@
 // 定义 Native 与 Web 桥接通信通道、RPC 方法、事件主题、插件契约与错误码常量。
 export {
-  ACTION_TYPES,
-  SCHEMA_SPEC_CONSTANTS,
-  SCHEMA_WIDGET_TEMPLATES,
-  WIDGET_CAPABILITIES_KEYS,
-  WIDGET_SIZE_HINTS,
-  WIDGET_SOURCES,
-  WIDGET_STATUSES,
-} from "./widgetSpecConstants";
-export {
   ASSISTANT_EXECUTION_STEP_KEYS,
   ASSISTANT_LOCKED_OPERATIONS,
   ASSISTANT_PROGRESS_PAYLOAD_KEYS,
@@ -18,6 +9,7 @@ export {
   ASSISTANT_TOOL_CALL_STATUSES,
   ASSISTANT_TOOL_NAMES,
 } from "./assistantConstants";
+export { DIAGNOSTIC_LABELS, EMPTY_OBJECT_KEYS } from "./diagnosticConstants";
 export {
   MOCK_ASSISTANT_CLEANUP_KEYWORDS,
   MOCK_ASSISTANT_CLOCK_KEYWORDS,
@@ -52,6 +44,24 @@ export {
   MOCK_WALLPAPER_TONE_LABELS,
   MOCK_XL_WIDGET_KEYWORDS,
 } from "./mock/constants";
+export {
+  ACTION_TYPES,
+  SCHEMA_SPEC_CONSTANTS,
+  SCHEMA_WIDGET_TEMPLATES,
+  WIDGET_APPEARANCE_KEYS,
+  WIDGET_BACKDROP_CONFIG_KEYS,
+  WIDGET_BACKDROP_FOCAL_POINT_KEYS,
+  WIDGET_BACKDROP_IMAGE_CONFIG_KEYS,
+  WIDGET_BACKDROP_MESH_CONFIG_KEYS,
+  WIDGET_CAPABILITIES_KEYS,
+  WIDGET_DECORATIONS_CONFIG_KEYS,
+  WIDGET_PICK_BACKDROP_ASSET_PARAMS_KEYS,
+  WIDGET_PICK_BACKDROP_ASSET_RESULT_KEYS,
+  WIDGET_SIZE_HINTS,
+  WIDGET_SOURCES,
+  WIDGET_STATUSES,
+  WIDGET_UPDATE_APPEARANCE_RESULT_KEYS,
+} from "./widgetSpecConstants";
 
 /** Bridge 通道标识、超时阈值、插件正则与日志缓冲核心常量集合。 */
 export const BRIDGE_CONSTANTS = {
@@ -188,6 +198,9 @@ export const BRIDGE_CONSTANTS = {
   MIN_MESH_ANGLE_DEG: 0, // 极光柔光网渐变角度最小值
   MAX_MESH_ANGLE_DEG: 360, // 极光柔光网渐变角度最大值
   PRESET_MAX_EXPORT_WIDGET_IDS: 64, // preset.exportWidgets 单次导出允许指定的最大活跃小组件数量上限
+  MAX_DIAGNOSTIC_REASON_LENGTH: 240, // 契约校验失败字段级诊断原因文本最大字符长度上限
+  MAX_DIAGNOSTIC_UNEXPECTED_KEYS: 5, // 契约诊断列举额外未知字段时最多展示的键名个数上限
+  DIAGNOSTIC_ELLIPSIS: "...", // 契约诊断原因或未知键列表超长截断时使用的省略后缀
 } as const;
 
 /** Bridge 通信封包类型常量表。 */
@@ -408,6 +421,9 @@ export const BRIDGE_ERROR_MESSAGES = {
   TIMEOUT_UNIT_MILLISECONDS: "ms", // 亚秒级超时时长按毫秒展示的单位后缀
   TRANSPORT_UNAVAILABLE: "原生 WKWebView 消息通道不可用", // 缺失原生消息处理器时的错误说明
   INVALID_RESPONSE: "原生 Bridge 响应数据结构未通过契约校验", // 响应结果不合法时的错误说明
+  DIAGNOSTIC_OPEN_PAREN: "（", // 契约校验诊断明细左括号连接符
+  DIAGNOSTIC_CLOSE_PAREN: "）", // 契约校验诊断明细右括号连接符
+  DIAGNOSTIC_UNKNOWN_REASON: "contract mismatch", // 无法定位具体字段时的兜底契约诊断原因
   INVALID_ACTION: "安全动作参数未通过白名单契约校验", // 动作载荷不合法时的错误说明
   DISPOSED: "Bridge 客户端已销毁，取消待处理请求", // 客户端释放时中止悬挂请求的说明
   WIDGET_NOT_FOUND: "未找到对应标识的小组件实例", // Mock 模式下目标组件不存在的错误说明

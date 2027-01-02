@@ -16,7 +16,12 @@ import {
 import { canvasLogger } from "@bridge/logger";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import desktopSnapshotFixture from "../../../shared/fixtures/desktop-snapshot.fixture.json";
-import { cleanupNativeGlobals, installMockWebKit, pushFromNative } from "./nativeBridgeTestSupport";
+import {
+  cleanupNativeGlobals,
+  expectBridgeErrorContaining,
+  installMockWebKit,
+  pushFromNative,
+} from "./nativeBridgeTestSupport";
 
 const TEST_REQUEST_ID_1 = "sd-req-1"; // 首个原生 RPC 请求编号
 const TEST_REQUEST_ID_2 = "sd-req-2"; // 第二个原生 RPC 请求编号
@@ -29,6 +34,7 @@ const TEST_CUSTOM_ERROR_MSG = "custom native failure"; // 测试用原生失败�
 const TEST_POST_THROW_MSG = "webkit channel crashed"; // 模拟 postMessage 同步抛错文案
 const TEST_SCOPE = "cov.bridge"; // 测试日志作用域标识
 const TEST_SHORT_TIMEOUT_MS = 50; // 快速超时分支验证毫秒数
+const TEST_INVALID_RECORDED_REASON = "recorded: expected boolean, got string"; // canvas.reportLog 非布尔响应的预期字段级诊断原因
 
 /** 构造深拷贝后的标准桌面快照夹具对象。 */
 function cloneDesktopSnapshot() {
@@ -87,6 +93,7 @@ describe("bridge/index client routing and singleton lifecycle", () => {
 
 describe("bridge/nativeBridge edge cases, events and convenience methods", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     cleanupNativeGlobals();
     canvasLogger.clear();
@@ -110,6 +117,7 @@ describe("bridge/nativeBridge edge cases, events and convenience methods", () =>
 
   it("handles out-of-order concurrent requests, error responses, invalid results and unknown ids", async () => {
     installMockWebKit();
+    const warnSpy = vi.spyOn(canvasLogger, "warn");
     const bridge = createNativeBridge();
     const p1 = bridge.request(BRIDGE_METHODS.CANVAS_REPORT_LOG, {
       level: "warn",
@@ -138,10 +146,16 @@ describe("bridge/nativeBridge edge cases, events and convenience methods", () =>
     });
 
     await expect(p2).rejects.toEqual(new BridgeRpcError("ACTION_FAILED", TEST_CUSTOM_ERROR_MSG));
-    await expect(p1).rejects.toMatchObject({
-      code: "INTERNAL_ERROR",
-      message: BRIDGE_ERROR_MESSAGES.INVALID_RESPONSE,
-    });
+    const p1Error = await p1.catch((error: unknown) => error);
+    expectBridgeErrorContaining(p1Error, "INTERNAL_ERROR", [
+      BRIDGE_ERROR_MESSAGES.INVALID_RESPONSE,
+      TEST_INVALID_RECORDED_REASON,
+    ]);
+    expect(warnSpy).toHaveBeenCalledWith(
+      BRIDGE_CONSTANTS.LOGGER_SCOPE_VALIDATOR,
+      BRIDGE_ERROR_MESSAGES.INVALID_RESPONSE,
+      { method: BRIDGE_METHODS.CANVAS_REPORT_LOG, reason: TEST_INVALID_RECORDED_REASON },
+    );
     bridge.dispose();
   });
 

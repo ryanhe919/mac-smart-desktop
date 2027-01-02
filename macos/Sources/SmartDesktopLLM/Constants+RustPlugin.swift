@@ -24,6 +24,8 @@ public extension LLMConstants {
         "Rust 插件已基于现有源码增量重编，请在桌面卡片审查改动后点击「批准并运行」" // 增量修改待授权完成文案
     static let rustPluginEditStatusAutoApprovedReady: String =
         "Rust 插件已基于现有源码增量重编并自动重启运行" // 增量修改自动批准重启完成文案
+    static let rustPluginDraftValidationErrorPrefix: String =
+        "Rust plugin draft violated contract constraints:" // Rust 插件草稿字段级契约校验失败汇总错误前缀
 
     static let rustPluginEditIntentKeywords: [String] = [
         "rust",
