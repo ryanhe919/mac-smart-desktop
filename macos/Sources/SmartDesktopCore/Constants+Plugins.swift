@@ -43,8 +43,16 @@ public extension CoreConstants {
     static let pluginLogsMaxLimit: Int = 200 // plugin.getLogs 允许请求的最大日志行数上限
     static let pluginLogsDefaultLimit: Int = 50 // plugin.getLogs 未指定行数时的默认返回条数
     static let pluginSnapshotIdMaxLength: Int = 128 // plugin.rollback 快照标识符允许的最大字符长度
+    static let pluginSnapshotCountMin: Int = 0 // 插件摘要快照计数对外契约允许的最小值
     static let pluginSnapshotCountMax: Int = 10 // 插件摘要快照计数对外契约允许的最大值
+    static let pluginFieldKeyMaxLength: Int = 64 // 插件字段规格键名允许的最大字符长度
     static let pluginFieldLabelMaxLength: Int = 80 // 插件字段与指令展示标签的最大字符长度
+    static let pluginFieldDescMaxLength: Int = 240 // 插件字段与指令说明文本允许的最大字符长度
+    static let pluginContractNormalizedLogPrefix: String =
+        "Normalized plugin summary fields to satisfy Bridge contract" // 插件摘要字段契约规范化告警日志固定前缀
+    static let pluginContractAdjustmentSeparator: String = "; " // 合并多条插件契约规范化诊断项使用的分隔符
+    static let pluginContractFieldConfigSchema: String = "configSchema" // 插件配置规格列表的契约字段路径标识
+    static let pluginContractFieldParamsSchemaSuffix: String = ".paramsSchema" // 插件指令参数规格列表的契约字段路径后缀
     static let pluginProtocolVersionV1: Int = 1 // 单向只读标准输出 NDJSON v1 协议版本号
     static let pluginProtocolVersionV2: Int = 2 // 双向交互 NDJSON-RPC v2 协议版本号
 }

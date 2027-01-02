@@ -24,6 +24,10 @@ import type {
   KnownBridgeEvent,
   TimestampMs,
 } from "./types";
+import {
+  diagnoseBridgeEnvelopeFailure,
+  diagnoseMethodResultFailure,
+} from "./validationDiagnostics";
 import { isBridgeResponse, parseBridgeEvent, validateMethodResult } from "./validators";
 
 /** 描述 WKWebView 注入的脚本消息处理器接口。 */
@@ -232,12 +236,14 @@ function settleValidatedResult<M extends BridgeMethodName>(
 ): void {
   const validated = validateMethodResult(method, rawResult);
   if (validated === null) {
+    const reason = diagnoseMethodResultFailure(method, rawResult);
+    const errorMessage = `${BRIDGE_ERROR_MESSAGES.INVALID_RESPONSE}${BRIDGE_ERROR_MESSAGES.DIAGNOSTIC_OPEN_PAREN}${reason}${BRIDGE_ERROR_MESSAGES.DIAGNOSTIC_CLOSE_PAREN}`;
     canvasLogger.warn(
       BRIDGE_CONSTANTS.LOGGER_SCOPE_VALIDATOR,
       BRIDGE_ERROR_MESSAGES.INVALID_RESPONSE,
-      { method },
+      { method, reason },
     );
-    reject(new BridgeRpcError("INTERNAL_ERROR", BRIDGE_ERROR_MESSAGES.INVALID_RESPONSE));
+    reject(new BridgeRpcError("INTERNAL_ERROR", errorMessage));
     return;
   }
   resolve(validated);
@@ -333,7 +339,16 @@ function createNativeEnvelopeReceiver(
       dispatchValidatedEvent(listeners, event);
       return;
     }
-    canvasLogger.warn(BRIDGE_CONSTANTS.LOGGER_SCOPE_NATIVE, BRIDGE_ERROR_MESSAGES.INVALID_RESPONSE);
+    const diagnosis = diagnoseBridgeEnvelopeFailure(envelope);
+    const detail =
+      diagnosis.topic === undefined
+        ? { reason: diagnosis.reason }
+        : { topic: diagnosis.topic, reason: diagnosis.reason };
+    canvasLogger.warn(
+      BRIDGE_CONSTANTS.LOGGER_SCOPE_NATIVE,
+      BRIDGE_ERROR_MESSAGES.INVALID_RESPONSE,
+      detail,
+    );
   };
 }
 

@@ -35,11 +35,23 @@ export {
   CANVAS_COMMANDS,
   CANVAS_COMMAND_NAMES,
 } from "./constants";
-export { type CanvasLogReporter, installCanvasErrorReporting } from "./errorReporting";
+export {
+  type CanvasLogReporter,
+  installCanvasErrorReporting,
+} from "./errorReporting";
 export { canvasLogger, createCanvasLogger } from "./logger";
 export { createMockBridge } from "./mockBridge";
-export { BridgeRpcError, createNativeBridge, hasNativeWebKitBridge } from "./nativeBridge";
+export {
+  BridgeRpcError,
+  createNativeBridge,
+  hasNativeWebKitBridge,
+} from "./nativeBridge";
 export type * from "./types";
+export {
+  type EnvelopeFailureDiagnosis,
+  diagnoseBridgeEnvelopeFailure,
+  diagnoseMethodResultFailure,
+} from "./validationDiagnostics";
 export {
   isAssistantExecutionStep,
   isAssistantLockedConfirmation,

@@ -165,8 +165,14 @@ extension RustPluginHost {
     func enrichSummary(_ summary: inout RustPluginSummary, manifest: RustPluginManifest) {
         let pluginId = manifest.id
         summary.protocolVersion = protocolVersionById[pluginId]
-        summary.commands = (manifest.commands?.isEmpty == false) ? manifest.commands : nil
-        summary.configSchema = (manifest.configSchema?.isEmpty == false) ? manifest.configSchema : nil
+        let normalizedCommands = PluginContractNormalizer.normalizeCommands(manifest.commands, pluginId: pluginId)
+        summary.commands = (normalizedCommands?.isEmpty == false) ? normalizedCommands : nil
+        let normalizedConfigSchema = PluginContractNormalizer.normalizeFieldSpecs(
+            manifest.configSchema,
+            pluginId: pluginId,
+            fieldPath: CoreConstants.pluginContractFieldConfigSchema
+        )
+        summary.configSchema = (normalizedConfigSchema?.isEmpty == false) ? normalizedConfigSchema : nil
         let decodedConfig = decodeConfigObject(configJSONById[pluginId])
         if !decodedConfig.isEmpty || summary.configSchema != nil {
             summary.config = decodedConfig
