@@ -11,7 +11,7 @@
 [![Swift](https://img.shields.io/badge/Swift-6.3%2B-F05138?logo=swift&logoColor=white)](macos/Package.swift)
 [![React](https://img.shields.io/badge/Canvas-React%2019%20%2B%20TS%20%2B%20Tailwind%204-61DAFB?logo=react&logoColor=black)](canvas/package.json)
 [![WasmKit](https://img.shields.io/badge/Sandbox-WasmKit%20WASI%20%2B%20Rust-DEA584?logo=rust&logoColor=black)](docs/adr/ADR-0010-embedded-rust-toolchain-and-dual-track-distribution.md)
-[![Version](https://img.shields.io/badge/Version-v0.6.0-0A84FF)](https://github.com/timestone-org/mac-smart-desktop/releases)
+[![Version](https://img.shields.io/badge/Version-v0.6.1-0A84FF)](https://github.com/timestone-org/mac-smart-desktop/releases)
 [![CI](https://github.com/timestone-org/mac-smart-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/timestone-org/mac-smart-desktop/actions/workflows/ci.yml)
 
 [核心特性](#核心特性) · [视觉预览](#视觉预览) · [快速开始](#快速开始) · [系统架构](#系统架构) · [插件与方案生态](#插件与方案生态) · [开发与测试](#开发测试与发版) · [隐私与安全](#隐私权限与安全模型) · [文档索引](#文档与架构决策索引)
