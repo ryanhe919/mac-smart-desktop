@@ -20,6 +20,7 @@ public final class PresetCoordinator {
     public let appVersionProvider: @Sendable () -> String
 
     public private(set) var lastUndoSnapshot: PresetUndoSnapshot?
+    public private(set) var lastImportWarnings: [String] = []
     public var onSnapshotUpdated: ((StateSnapshot) -> Void)?
     public var onPluginStateUpdated: (([RustPluginSummary], RustToolchainStatus) -> Void)?
     public var onPreferencesUpdated: ((UserPreferences) -> Void)?
@@ -107,6 +108,7 @@ public final class PresetCoordinator {
             onPluginStateUpdated?(plugins, toolchain)
         }
         lastUndoSnapshot = nil
+        lastImportWarnings = []
         onPreferencesUpdated?(stateService.currentPreferences())
         onSnapshotUpdated?(restored)
         onLibraryStateChanged?()
@@ -141,22 +143,66 @@ public final class PresetCoordinator {
         NSWorkspace.shared.activateFileViewerSelecting([fileURL])
     }
 
-    /// 调起系统原生 NSSharingServicePicker（支持隔空投送、邮件、信息等）分享 .sdpreset 文件。
+    /// 调起系统原生 NSSharingServicePicker 分享方案文件；无焦点窗口时激活可见窗口或回退访达定位。
     public func sharePresetFile(at fileURL: URL, relativeTo view: NSView? = nil) {
         let picker = NSSharingServicePicker(items: [fileURL])
-        if let anchorView = view ?? NSApp.keyWindow?.contentView {
-            let rect = NSRect(
-                x: anchorView.bounds.midX,
-                y: anchorView.bounds.midY,
-                width: 1,
-                height: 1
-            )
-            picker.show(relativeTo: rect, of: anchorView, preferredEdge: .minY)
+        let anchorWindow = view?.window
+            ?? NSApp.keyWindow
+            ?? NSApp.mainWindow
+            ?? NSApp.windows.first { $0.isVisible && $0.contentView != nil }
+        guard let anchorView = view ?? anchorWindow?.contentView else {
+            revealInFinder(fileURL: fileURL)
+            return
         }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        anchorWindow?.makeKeyAndOrderFront(nil)
+        let rect = NSRect(
+            x: anchorView.bounds.midX,
+            y: anchorView.bounds.midY,
+            width: 1,
+            height: 1
+        )
+        picker.show(relativeTo: rect, of: anchorView, preferredEdge: .minY)
     }
 
     /// 拉起限定 .sdpreset 类型的原生 NSSavePanel 并返回用户确认的目标保存地址。
     public func presentSavePanel(suggestedFileName: String) -> URL? {
+        let panel = makeSavePanel(suggestedFileName: suggestedFileName)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    /// 优先以非阻塞窗口 Sheet 形态拉起 NSSavePanel，无宿主窗口时回退标准模态面板。
+    public func presentSavePanelAsync(suggestedFileName: String, hostWindow: NSWindow? = nil) async -> URL? {
+        let panel = makeSavePanel(suggestedFileName: suggestedFileName)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        if let targetWindow = hostWindow ?? NSApp.keyWindow {
+            let response = await panel.beginSheetModal(for: targetWindow)
+            return response == .OK ? panel.url : nil
+        }
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    /// 拉起限定 .sdpreset 类型的原生 NSOpenPanel 并返回用户选中的方案文件地址。
+    public func presentOpenPanel() -> URL? {
+        let panel = makeOpenPanel()
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    /// 优先以非阻塞窗口 Sheet 形态拉起 NSOpenPanel，无宿主窗口时回退标准模态面板。
+    public func presentOpenPanelAsync(hostWindow: NSWindow? = nil) async -> URL? {
+        let panel = makeOpenPanel()
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        if let targetWindow = hostWindow ?? NSApp.keyWindow {
+            let response = await panel.beginSheetModal(for: targetWindow)
+            return response == .OK ? panel.url : nil
+        }
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    /// 构造限定 .sdpreset 类型与默认文件名的原生保存面板实例。
+    private func makeSavePanel(suggestedFileName: String) -> NSSavePanel {
         let panel = NSSavePanel()
         panel.title = PresetSettingsText.savePanelTitle
         panel.prompt = PresetSettingsText.savePanelPrompt
@@ -165,12 +211,11 @@ public final class PresetCoordinator {
         if let presetType = UTType(CoreConstants.presetUTI) ?? UTType(filenameExtension: CoreConstants.presetFileExtension) {
             panel.allowedContentTypes = [presetType]
         }
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        return panel.runModal() == .OK ? panel.url : nil
+        return panel
     }
 
-    /// 拉起限定 .sdpreset 类型的原生 NSOpenPanel 并返回用户选中的方案文件地址。
-    public func presentOpenPanel() -> URL? {
+    /// 构造限定 .sdpreset 单选文件的原生打开面板实例。
+    private func makeOpenPanel() -> NSOpenPanel {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -180,8 +225,7 @@ public final class PresetCoordinator {
         if let presetType = UTType(CoreConstants.presetUTI) ?? UTType(filenameExtension: CoreConstants.presetFileExtension) {
             panel.allowedContentTypes = [presetType]
         }
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        return panel.runModal() == .OK ? panel.url : nil
+        return panel
     }
 
     /// 将展示名称清洗为带 .sdpreset 后缀的安全文件名。
@@ -198,6 +242,11 @@ public final class PresetCoordinator {
     /// 更新内部内存撤销快照引用供导入管线扩展方法记录最新回滚点。
     func recordUndoSnapshot(_ snapshot: PresetUndoSnapshot) {
         lastUndoSnapshot = snapshot
+    }
+
+    /// 记录最近一次导入后置非致命警告列表供导入预览界面展示。
+    func recordImportWarnings(_ warnings: [String]) {
+        lastImportWarnings = warnings
     }
 
     /// 返回当前撤销快照与活跃归档引用的全部背景图资产标识集合以防孤儿回收误删。

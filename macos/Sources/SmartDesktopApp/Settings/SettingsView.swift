@@ -1,5 +1,6 @@
 // 渲染对齐 OhMyMac 液态玻璃视觉体系的浮空天冰折射双栏原生设置主框架。
 import SmartDesktopCore
+import SmartDesktopLLM
 import SwiftUI
 
 /// 渲染统一 panel 底板、浮空天冰折射侧边栏、实时状态底行与 MacToolbar 详情区的原生设置主视图。
@@ -7,7 +8,9 @@ struct SettingsRootView: View {
     let viewModel: SettingsViewModel
 
     @Namespace private var sidebarSelectionNamespace
+    @FocusState private var isSidebarFocused: Bool
     @State private var isFooterHovered: Bool = false
+    @State private var lastHandledScrollToUpdate: Int = 0
     @Environment(\.accessibilityReduceTransparency) private var systemReducedTransparency
     @Environment(\.accessibilityReduceMotion) private var systemReducedMotion
 
@@ -21,6 +24,23 @@ struct SettingsRootView: View {
                 .background { SettingsSidebarBackdrop() }
                 .padding(.leading, SettingsMetrics.sidebarOuterInset)
                 .padding(.vertical, SettingsMetrics.sidebarOuterInset)
+                .focusable()
+                .focused($isSidebarFocused)
+                .focusEffectDisabled()
+                .onKeyPress(.upArrow) {
+                    guard isSidebarFocused else {
+                        return .ignored
+                    }
+                    viewModel.selectAdjacentTab(offset: -1)
+                    return .handled
+                }
+                .onKeyPress(.downArrow) {
+                    guard isSidebarFocused else {
+                        return .ignored
+                    }
+                    viewModel.selectAdjacentTab(offset: 1)
+                    return .handled
+                }
             detailColumn(reducedMotion: reducedMot)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -35,14 +55,6 @@ struct SettingsRootView: View {
         )
         .environment(\.sdReducedTransparency, reducedTrans)
         .environment(\.sdReducedMotion, reducedMot)
-        .onKeyPress(.upArrow) {
-            viewModel.selectAdjacentTab(offset: -1)
-            return .handled
-        }
-        .onKeyPress(.downArrow) {
-            viewModel.selectAdjacentTab(offset: 1)
-            return .handled
-        }
     }
 
     /// 渲染带交通灯留白、品牌微头、七大分页胶囊导航与底部实时健康状态行的浮空侧边栏。
@@ -138,13 +150,34 @@ struct SettingsRootView: View {
                 ? .badge(count: count, isCritical: viewModel.permissions.hasCriticalMissing)
                 : .none
         case .ai:
-            return .statusDot(isAIChannelConfigured ? SettingsTheme.safeEmerald : SettingsTheme.brewAmber)
+            return .statusDot(aiSidebarStatusDotColor)
         case .plugins:
             let ready = viewModel.rustToolchain.available
             return .statusDot(ready ? SettingsTheme.safeEmerald : SettingsTheme.brewAmber)
         default:
             return .none
         }
+    }
+
+    /// 结合最新通道真实健康探测结果解析 AI 侧边栏状态圆点语义色，避免未就绪通道误显绿点。
+    private var aiSidebarStatusDotColor: Color {
+        let targetId: String = switch viewModel.preferences.ai.selectedProvider {
+        case .antigravity: LLMConstants.providerIdAntigravity
+        case .codex: LLMConstants.providerIdCodex
+        case .local: LLMConstants.providerIdLocal
+        case .gemini: LLMConstants.providerIdGemini
+        }
+        if let health = viewModel.providerHealths.first(where: { $0.id == targetId }) {
+            switch health.status {
+            case .ready:
+                return SettingsTheme.safeEmerald
+            case .misconfigured:
+                return SettingsTheme.brewAmber
+            case .unavailable:
+                return SettingsTheme.dangerCoral
+            }
+        }
+        return isAIChannelConfigured ? SettingsTheme.safeEmerald : SettingsTheme.brewAmber
     }
 
     /// 判断当前固定选中的 AI 通道是否已具备本机或钥匙串基础配置。
@@ -239,20 +272,28 @@ struct SettingsRootView: View {
             .accessibilityHidden(true)
     }
 
-    /// 渲染右侧 MacToolbar 风格极简顶栏与启用柔和滚边的居中滚动详情区。
+    /// 渲染右侧 MacToolbar 风格极简顶栏与支持跨入口精准滚至更新区的居中滚动详情区。
     private func detailColumn(reducedMotion: Bool) -> some View {
         VStack(spacing: 0) {
             detailHeaderBar
             ZStack {
-                ScrollView {
-                    activeTabContent
-                        .frame(maxWidth: SettingsMetrics.detail.maxW, alignment: .leading)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.horizontal, SettingsMetrics.detail.hPad)
-                        .padding(.top, SettingsMetrics.detail.topPad)
-                        .padding(.bottom, SettingsMetrics.detail.botPad)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        activeTabContent
+                            .frame(maxWidth: SettingsMetrics.detail.maxW, alignment: .leading)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.horizontal, SettingsMetrics.detail.hPad)
+                            .padding(.top, SettingsMetrics.detail.topPad)
+                            .padding(.bottom, SettingsMetrics.detail.botPad)
+                    }
+                    .settingsSoftScrollEdge()
+                    .onAppear {
+                        scrollToSoftwareUpdateIfNeeded(proxy: proxy, reducedMotion: reducedMotion)
+                    }
+                    .onChange(of: viewModel.scrollToUpdateTrigger) { _, _ in
+                        scrollToSoftwareUpdateIfNeeded(proxy: proxy, reducedMotion: reducedMotion)
+                    }
                 }
-                .settingsSoftScrollEdge()
                 .id(viewModel.selectedTab)
                 .transition(tabContentTransition(reducedMotion: reducedMotion))
             }
@@ -262,136 +303,26 @@ struct SettingsRootView: View {
         }
     }
 
-    /// 渲染对齐 MacToolbar 的 21pt 半粗体标题、紧凑副标题与右侧 32pt 胶囊玻璃操作按钮栏。
-    private var detailHeaderBar: some View {
-        let tab = viewModel.selectedTab
-        return HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tab.displayName)
-                    .font(.system(size: SettingsMetrics.font.header, weight: .semibold))
-                    .foregroundStyle(SettingsTheme.ink)
-                    .accessibilityAddTraits(.isHeader)
-                    .lineLimit(1)
-                Text(tab.subtitle)
-                    .font(.system(size: SettingsMetrics.font.sub))
-                    .foregroundStyle(SettingsTheme.detail)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 12)
-            toolbarActionView(for: tab)
+    /// 当从菜单栏触发检查更新并落在通用设置页时自动滚动至软件更新分组卡片。
+    private func scrollToSoftwareUpdateIfNeeded(proxy: ScrollViewProxy, reducedMotion: Bool) {
+        guard viewModel.selectedTab == .general,
+              viewModel.scrollToUpdateTrigger > lastHandledScrollToUpdate else {
+            return
         }
-        .padding(.horizontal, SettingsMetrics.detail.hPad)
-        .padding(.top, 10)
-        .frame(height: SettingsMetrics.detail.headerH)
-    }
-
-    /// 根据当前激活分页渲染顶栏右侧对应的 32pt 液态玻璃气泡快捷按钮。
-    @ViewBuilder
-    private func toolbarActionView(for tab: SettingsTab) -> some View {
-        switch tab {
-        case .general:
-            SettingsGlassBubbleButton(
-                title: SettingsText.general.reopen,
-                systemImage: "sparkles",
-                tooltip: SettingsText.general.reopen,
-                tint: SettingsTheme.accentBlue
-            ) {
-                viewModel.onReopenOnboarding?()
-            }
-        case .sensing:
-            refreshToolbarButton(title: SettingsText.toolbar.refreshSig) {
-                viewModel.refreshSignalsNow()
-            }
-        case .permissions:
-            refreshToolbarButton(
-                title: SettingsText.toolbar.recheckPerm,
-                isSpinning: viewModel.isRefreshingPermissions
-            ) {
-                viewModel.refreshPermissions()
-            }
-        case .ai:
-            aiToolbarButton
-        case .plugins:
-            refreshToolbarButton(
-                title: RustPluginSettingsText.toolbarScan,
-                isSpinning: viewModel.isScanningPlugins,
-                isDisabled: viewModel.isScanningPlugins
-            ) {
-                viewModel.scanLocalPlugins()
-            }
-        case .appearance:
-            refreshToolbarButton(title: SettingsText.toolbar.refreshApp) {
-                viewModel.refreshAppearanceNow()
-            }
-        case .presets:
-            SettingsGlassBubbleButton(
-                title: PresetSettingsText.toolbarImport,
-                systemImage: "square.and.arrow.down",
-                tooltip: PresetSettingsText.toolbarImport,
-                tint: SettingsTheme.accentBlue
-            ) {
-                viewModel.openImportPresetPanel()
-            }
-        case .diagnostics:
-            diagnosticsCopyToolbarButton
-        }
-    }
-
-    /// 渲染顶栏右侧带刷新图标的 32pt 液态玻璃气泡按钮。
-    private func refreshToolbarButton(
-        title: String,
-        isSpinning: Bool = false,
-        isDisabled: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        SettingsGlassBubbleButton(
-            title: title,
-            systemImage: "arrow.clockwise",
-            tooltip: title,
-            isSpinning: isSpinning,
-            isDisabled: isDisabled,
-            action: action
-        )
-    }
-
-    /// 渲染 AI 模型分页顶栏右侧的紫罗兰通道检测气泡按钮。
-    private var aiToolbarButton: some View {
-        SettingsGlassBubbleButton(
-            title: SettingsText.toolbar.testAI,
-            systemImage: "bolt.horizontal",
-            tooltip: SettingsText.toolbar.testAI,
-            tint: SettingsTheme.caskViolet,
-            isProminent: true,
-            isDisabled: viewModel.isCheckingHealth
-        ) {
-            viewModel.runConnectionTests()
-        }
-    }
-
-    /// 渲染开发者诊断顶栏右侧常驻的打开日志目录与一键复制脱敏摘要玻璃气泡按钮组。
-    private var diagnosticsCopyToolbarButton: some View {
-        let copied = viewModel.isDiagnosticsCopied
-        return HStack(spacing: 8) {
-            SettingsGlassBubbleButton(
-                title: nil,
-                systemImage: "folder",
-                tooltip: SettingsText.diagOpenLogsDirButton
-            ) {
-                viewModel.openLogsDirectory()
-            }
-            SettingsGlassBubbleButton(
-                title: copied ? SettingsText.toolbar.copied : AppConstants.diagnosticsCopySummaryButton,
-                systemImage: copied ? "checkmark.circle.fill" : "doc.on.doc",
-                tooltip: AppConstants.diagnosticsCopySummaryButton,
-                tint: copied ? SettingsTheme.safeEmerald : nil,
-                isProminent: copied
-            ) {
-                viewModel.copyRedactedDiagnosticsSummary()
+        lastHandledScrollToUpdate = viewModel.scrollToUpdateTrigger
+        let anchorId = SettingsMetrics.softwareUpdateSectionAnchorId
+        Task { @MainActor in
+            if reducedMotion {
+                proxy.scrollTo(anchorId, anchor: .bottom)
+            } else {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    proxy.scrollTo(anchorId, anchor: .bottom)
+                }
             }
         }
     }
 
-    /// 按当前选中的侧边栏分页切换渲染对应七大设置详情子视图。
+    /// 按当前选中的侧边栏分页切换渲染对应八大设置详情子视图。
     @ViewBuilder
     private var activeTabContent: some View {
         switch viewModel.selectedTab {

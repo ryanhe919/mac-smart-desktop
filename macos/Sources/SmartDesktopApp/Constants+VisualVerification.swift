@@ -88,6 +88,10 @@ public extension AppConstants {
         "sd-edit-bar",
         "sd-hud-bar",
         "sd-mock-preview-bar",
+        "sd-style-studio",
+        "sd-plugin-inspector",
+        "sd-plugin-review",
+        "sd-style-undo-toast",
     ] // 触发实景桌面直截避让的明确画布浮层、抽屉、菜单、状态胶囊与输入条热区标识集合
     static let offscreenDOMInspectScript: String = """
     (function(){const issues=[],seen=new Set(),vw=window.innerWidth||1280,vh=window.innerHeight||800;

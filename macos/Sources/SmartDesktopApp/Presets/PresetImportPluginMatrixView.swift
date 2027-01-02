@@ -6,6 +6,7 @@ import SwiftUI
 struct PresetImportPluginMatrixView: View {
     let plugins: [PresetInspectedPlugin]
     let toolchainAvailable: Bool
+    var isLocked: Bool = false
     @Binding var conflictPolicies: [String: PresetPluginConflictPolicy]
 
     /// 排布强制待批准安全提示、无工具链提示与逐条插件安全状态行。
@@ -154,6 +155,8 @@ struct PresetImportPluginMatrixView: View {
                         : PresetSettingsText.importPluginPolicyOverwrite
                 }
             )
+            .disabled(isLocked)
+            .opacity(isLocked ? 0.6 : 1.0)
         }
     }
 

@@ -183,44 +183,35 @@ function isRustForgeMessage(message: string): boolean {
   return lowered.includes("rust") || lowered.includes("插件") || lowered.includes("rustc");
 }
 
-/** 渲染四阶段可视化审校与 Rust 5 阶段锻造实时进度胶囊及完成态评分高亮胶囊。 */
-export function PromptStatusPill({
-  plannerStatus,
-  isSubmitting,
-  reducedMotion = false,
-}: {
+/** 进度与评分胶囊组件属性契约，支持可选点击直达对话流与右侧微标提示。 */
+export interface PromptStatusPillProps {
   plannerStatus: PlannerStatusPayload;
   isSubmitting: boolean;
   reducedMotion?: boolean;
+  onClick?: () => void;
+  actionHint?: string;
+  ariaLabel?: string;
+}
+
+/** 渲染进度胶囊内部的四阶段点阵、文案、秒表、美学评分微胶囊与可选展开提示。 */
+function PromptStatusPillContent({
+  stage,
+  displayMessage,
+  isForgeActive,
+  elapsedLabel,
+  actionHint,
+}: {
+  stage: VisualReviewStageModel;
+  displayMessage: string;
+  isForgeActive: boolean;
+  elapsedLabel: string;
+  actionHint?: string;
 }) {
-  const isVisible = usePromptStatusVisible(plannerStatus, isSubmitting);
-  const stage = resolveVisualReviewStage(plannerStatus, isSubmitting);
-  const isForgeActive = isVisible && !stage.isDone && isRustForgeMessage(stage.message);
-  const elapsedLabel = useForgeStopwatch(isForgeActive, reducedMotion);
-  if (!isVisible) {
-    return null;
-  }
-  const forgeStep = isForgeActive ? resolveRustForgeStep(stage.message) : null;
-  const forgeStageMeta = forgeStep !== null ? RUST_FORGE_STAGES[forgeStep - 1] : undefined;
-  const displayMessage =
-    forgeStageMeta !== undefined
-      ? `[${forgeStageMeta.step}/5 ${forgeStageMeta.label}] ${stage.message}`
-      : stage.message;
   const barFillClass = stage.isDone
     ? "sd-review-bar-fill sd-review-bar-fill--done"
     : "sd-review-bar-fill";
-
   return (
-    <output
-      aria-live="polite"
-      data-hit-region={LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-      data-hit-untransformed={LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-      data-hit-id={PROMPT_BAR_CONSTANTS.STATUS_HIT_REGION_ID}
-      data-corner-radius={String(PROMPT_BAR_CONSTANTS.CORNER_RADIUS_PX)}
-      data-glass-style={PROMPT_BAR_CONSTANTS.GLASS_STYLE}
-      data-review-stage={String(forgeStep ?? stage.step)}
-      className="sd-glass-pill sd-prompt-status-pill pointer-events-auto"
-    >
+    <>
       <span className="sd-review-dots" aria-hidden="true">
         {REVIEW_STEP_INDICES.map((dotStep) => (
           <span key={dotStep} className={resolveDotClassName(dotStep, stage)} />
@@ -240,9 +231,77 @@ export function PromptStatusPill({
           {PROMPT_BAR_CONSTANTS.REVIEW_SCORE_DENOMINATOR}
         </span>
       ) : null}
+      {actionHint !== undefined ? (
+        <span className="sd-status-action-hint">{actionHint}</span>
+      ) : null}
       <span className="sd-review-bar-track" aria-hidden="true">
         <span className={barFillClass} style={{ transform: `scaleX(${stage.progress})` }} />
       </span>
+    </>
+  );
+}
+
+/** 渲染四阶段可视化审校与 Rust 5 阶段锻造实时进度胶囊，支持点击直达展开对话流。 */
+export function PromptStatusPill({
+  plannerStatus,
+  isSubmitting,
+  reducedMotion = false,
+  onClick,
+  actionHint,
+  ariaLabel,
+}: PromptStatusPillProps) {
+  const isVisible = usePromptStatusVisible(plannerStatus, isSubmitting);
+  const stage = resolveVisualReviewStage(plannerStatus, isSubmitting);
+  const isForgeActive = isVisible && !stage.isDone && isRustForgeMessage(stage.message);
+  const elapsedLabel = useForgeStopwatch(isForgeActive, reducedMotion);
+  if (!isVisible) {
+    return null;
+  }
+  const forgeStep = isForgeActive ? resolveRustForgeStep(stage.message) : null;
+  const forgeStageMeta = forgeStep !== null ? RUST_FORGE_STAGES[forgeStep - 1] : undefined;
+  const displayMessage =
+    forgeStageMeta !== undefined
+      ? `[${forgeStageMeta.step}/5 ${forgeStageMeta.label}] ${stage.message}`
+      : stage.message;
+  const sharedAttrs = {
+    "data-hit-region": LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    "data-hit-untransformed": LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    "data-hit-id": PROMPT_BAR_CONSTANTS.STATUS_HIT_REGION_ID,
+    "data-corner-radius": String(PROMPT_BAR_CONSTANTS.CORNER_RADIUS_PX),
+    "data-glass-style": PROMPT_BAR_CONSTANTS.GLASS_STYLE,
+    "data-review-stage": String(forgeStep ?? stage.step),
+  };
+  const inner = (
+    <PromptStatusPillContent
+      stage={stage}
+      displayMessage={displayMessage}
+      isForgeActive={isForgeActive}
+      elapsedLabel={elapsedLabel}
+      {...(actionHint === undefined ? {} : { actionHint })}
+    />
+  );
+
+  if (onClick !== undefined) {
+    return (
+      <button
+        type="button"
+        {...sharedAttrs}
+        aria-label={ariaLabel ?? `${displayMessage}${actionHint ? `，${actionHint}` : ""}`}
+        className="sd-glass-pill sd-glass-pill--interactive sd-prompt-status-pill sd-focus-ring pointer-events-auto"
+        onClick={onClick}
+      >
+        {inner}
+      </button>
+    );
+  }
+
+  return (
+    <output
+      aria-live="polite"
+      {...sharedAttrs}
+      className="sd-glass-pill sd-prompt-status-pill pointer-events-auto"
+    >
+      {inner}
     </output>
   );
 }

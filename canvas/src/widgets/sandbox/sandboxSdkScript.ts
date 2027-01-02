@@ -13,9 +13,9 @@ export function serializeForInlineScript(value: unknown): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
-/** 生成沙箱内主题热同步、强调色墨色计算与运行期健康探测脚本片段。 */
-function buildSandboxRuntimeMonitorSnippet(): string {
-  const cfg = serializeForInlineScript({
+/** 序列化沙箱运行时健康探针、墨色计算与按键透传所需的配置字面量。 */
+function serializeSandboxRuntimeConfig(): string {
+  return serializeForInlineScript({
     inkVar: SANDBOX_CONSTANTS.ACCENT_INK_CSS_VAR,
     inkDark: SANDBOX_CONSTANTS.ACCENT_INK_DARK,
     inkLight: SANDBOX_CONSTANTS.ACCENT_INK_LIGHT,
@@ -41,7 +41,15 @@ function buildSandboxRuntimeMonitorSnippet(): string {
     cmdFailedCode: SANDBOX_CONSTANTS.ERROR_CODE_PLUGIN_COMMAND_FAILED,
     cmdIdPrefix: SANDBOX_CONSTANTS.PLUGIN_CALL_ID_PREFIX,
     pointerThrottleMs: SANDBOX_CONSTANTS.POINTER_THROTTLE_MS,
+    escapeKey: SANDBOX_CONSTANTS.ESCAPE_KEY,
+    imeKeyCode: SANDBOX_CONSTANTS.IME_COMPOSING_KEY_CODE,
+    selectTag: SANDBOX_CONSTANTS.SELECT_TAG_NAME,
   });
+}
+
+/** 生成沙箱内主题热同步、强调色墨色计算与运行期健康探测脚本片段。 */
+function buildSandboxRuntimeMonitorSnippet(): string {
+  const cfg = serializeSandboxRuntimeConfig();
   return `var CFG=${cfg};
   var firstError=null;
   function lin(c){var n=c/CFG.rgbMax;return n<=CFG.linTh?n/CFG.linDiv:Math.pow((n+CFG.gamOff)/CFG.gamDiv,CFG.gamExp);}
@@ -176,9 +184,28 @@ function buildSandboxPointerBridgeSnippet(): string {
     });
   },{passive:true});
   document.addEventListener("pointerleave",function(){
-    if(!isPointerRelayActive()){return;}
     post({type:TYPES.POINTER,active:false});
   },{passive:true});`;
+}
+
+/** 生成沙箱内右键主动失焦透传与聚焦态 Escape 按键向宿主转发的脚本片段。 */
+function buildSandboxFocusAndEscapeSnippet(): string {
+  return `function blurSandboxFocus(){
+    var activeEl=document.activeElement;
+    if(activeEl&&typeof activeEl.blur==="function"){activeEl.blur();}
+    if(typeof window.blur==="function"){window.blur();}
+  }
+  document.addEventListener("contextmenu",function(e){
+    e.preventDefault();
+    blurSandboxFocus();
+    post({type:TYPES.CONTEXT_MENU,clientX:Math.round(e.clientX),clientY:Math.round(e.clientY)});
+  });
+  window.addEventListener("keydown",function(e){
+    if(e.key!==CFG.escapeKey||e.isComposing||e.keyCode===CFG.imeKeyCode||e.defaultPrevented){return;}
+    if(e.target&&typeof e.target.tagName==="string"&&e.target.tagName.toUpperCase()===CFG.selectTag){return;}
+    blurSandboxFocus();
+    post({type:TYPES.ESCAPE});
+  });`;
 }
 
 /** 生成沙箱内冻结的 window.SmartDesktop 及 window.SmartDesktop.plugin 公开接口脚本片段。 */
@@ -292,6 +319,7 @@ export function buildSandboxSdkScript(
   ${buildSandboxRuntimeMonitorSnippet()}
   ${buildSandboxThemeAndMessagingSnippet()}
   ${buildSandboxPointerBridgeSnippet()}
+  ${buildSandboxFocusAndEscapeSnippet()}
   ${buildSandboxPublicApiSnippet()}
 })();`;
 }

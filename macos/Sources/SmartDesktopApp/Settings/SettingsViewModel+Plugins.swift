@@ -42,13 +42,14 @@ public extension SettingsViewModel {
         }
     }
 
-    /// 异步重新执行四级 Rust 工具链探测并同步最新状态与托管缓存占用。
+    /// 异步重新执行四级 Rust 工具链探测并在工具链卡片就近反馈结果，与扫描清理操作互斥。
     func redetectRustToolchain() {
-        guard !isRedetectingToolchain else {
+        guard !isRedetectingToolchain, !isCleaningManagedToolchain, !isScanningPlugins else {
             return
         }
         isRedetectingToolchain = true
-        pluginNotice = nil
+        toolchainNotice = nil
+        toolchainNoticeIsError = false
         Task { @MainActor [weak self] in
             guard let self else {
                 return
@@ -56,21 +57,23 @@ public extension SettingsViewModel {
             if let result = await onRedetectToolchain?() {
                 rustToolchain = result.toolchain
                 managedToolchainDiskUsageBytes = max(0, result.diskUsageBytes)
-                pluginNotice = result.toolchain.available
+                toolchainNotice = result.toolchain.available
                     ? RustPluginSettingsText.toolchainRedetectedReadyNotice
                     : RustPluginSettingsText.toolchainRedetectedMissingNotice
+                toolchainNoticeIsError = !result.toolchain.available
             }
             isRedetectingToolchain = false
         }
     }
 
-    /// 异步一键清理本地托管 Rust 工具链及共享 Cargo 缓存并立即重新探测工具链状态。
+    /// 异步一键清理本地托管 Rust 工具链及共享 Cargo 缓存并就近更新成功或错误语义提示。
     func cleanManagedToolchainCache() {
-        guard !isCleaningManagedToolchain else {
+        guard !isCleaningManagedToolchain, !isRedetectingToolchain, !isScanningPlugins, pluginBusyId == nil else {
             return
         }
         isCleaningManagedToolchain = true
-        pluginNotice = nil
+        toolchainNotice = nil
+        toolchainNoticeIsError = false
         Task { @MainActor [weak self] in
             guard let self else {
                 return
@@ -79,12 +82,15 @@ public extension SettingsViewModel {
                 if let result = try await onCleanManagedToolchain?() {
                     rustToolchain = result.toolchain
                     managedToolchainDiskUsageBytes = max(0, result.diskUsageBytes)
-                    pluginNotice = RustPluginSettingsText.toolchainCacheCleanedNotice
+                    toolchainNotice = RustPluginSettingsText.toolchainCacheCleanedNotice
+                    toolchainNoticeIsError = false
                 }
             } catch let error as SmartDesktopError {
-                pluginNotice = error.userMessage
+                toolchainNotice = error.userMessage
+                toolchainNoticeIsError = true
             } catch {
-                pluginNotice = error.localizedDescription
+                toolchainNotice = error.localizedDescription
+                toolchainNoticeIsError = true
             }
             isCleaningManagedToolchain = false
         }
@@ -116,13 +122,14 @@ public extension SettingsViewModel {
         }
     }
 
-    /// 异步触发重新探测本机 Rust 工具链并扫描编译本地 Plugins 目录。
+    /// 异步触发重新探测本机 Rust 工具链并扫描编译本地 Plugins 目录，与工具链清理和单卡变更互斥。
     func scanLocalPlugins() {
-        guard !isScanningPlugins else {
+        guard !isScanningPlugins, !isRedetectingToolchain, !isCleaningManagedToolchain, pluginBusyId == nil else {
             return
         }
         isScanningPlugins = true
         pluginNotice = nil
+        pluginNoticeIsError = false
         Task { @MainActor [weak self] in
             guard let self else {
                 return
@@ -131,18 +138,20 @@ public extension SettingsViewModel {
                 rustPlugins = result.plugins
                 rustToolchain = result.toolchain
                 pluginNotice = String(format: RustPluginSettingsText.scanDoneFormat, result.plugins.count)
+                pluginNoticeIsError = false
             }
             isScanningPlugins = false
         }
     }
 
-    /// 异步批准指定待审核 Rust 插件并立即拉起运行。
+    /// 异步批准指定待审核 Rust 插件并立即拉起运行，并发忙态下自动互斥保护。
     func approvePlugin(id: String) {
-        guard pluginBusyId == nil else {
+        guard pluginBusyId == nil, !isScanningPlugins, !isCleaningManagedToolchain else {
             return
         }
         pluginBusyId = id
         pluginNotice = nil
+        pluginNoticeIsError = false
         Task { @MainActor [weak self] in
             guard let self else {
                 return
@@ -153,20 +162,23 @@ public extension SettingsViewModel {
                 }
             } catch let error as SmartDesktopError {
                 pluginNotice = error.userMessage
+                pluginNoticeIsError = true
             } catch {
                 pluginNotice = error.localizedDescription
+                pluginNoticeIsError = true
             }
             pluginBusyId = nil
         }
     }
 
-    /// 异步切换已批准 Rust 插件的启用或停用状态。
+    /// 异步切换已批准 Rust 插件的启用或停用状态，并发忙态下自动互斥保护。
     func setPluginEnabled(id: String, enabled: Bool) {
-        guard pluginBusyId == nil else {
+        guard pluginBusyId == nil, !isScanningPlugins, !isCleaningManagedToolchain else {
             return
         }
         pluginBusyId = id
         pluginNotice = nil
+        pluginNoticeIsError = false
         Task { @MainActor [weak self] in
             guard let self else {
                 return
@@ -177,20 +189,23 @@ public extension SettingsViewModel {
                 }
             } catch let error as SmartDesktopError {
                 pluginNotice = error.userMessage
+                pluginNoticeIsError = true
             } catch {
                 pluginNotice = error.localizedDescription
+                pluginNoticeIsError = true
             }
             pluginBusyId = nil
         }
     }
 
-    /// 异步停止并彻底移除指定 Rust 插件及其磁盘目录。
+    /// 异步停止并彻底移除指定 Rust 插件及其磁盘目录，并发忙态下自动互斥保护。
     func removePlugin(id: String) {
-        guard pluginBusyId == nil else {
+        guard pluginBusyId == nil, !isScanningPlugins, !isCleaningManagedToolchain else {
             return
         }
         pluginBusyId = id
         pluginNotice = nil
+        pluginNoticeIsError = false
         Task { @MainActor [weak self] in
             guard let self else {
                 return
@@ -200,8 +215,10 @@ public extension SettingsViewModel {
                 rustPlugins.removeAll { $0.id == id }
             } catch let error as SmartDesktopError {
                 pluginNotice = error.userMessage
+                pluginNoticeIsError = true
             } catch {
                 pluginNotice = error.localizedDescription
+                pluginNoticeIsError = true
             }
             pluginBusyId = nil
         }

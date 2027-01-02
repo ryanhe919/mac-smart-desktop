@@ -17,6 +17,7 @@ export interface PluginInspectorFooterProps {
   isBusy: boolean;
   onGetPluginLogs: (params: PluginGetLogsParams) => Promise<PluginGetLogsResult | null>;
   onRollbackPlugin: (params: PluginRollbackParams) => Promise<boolean>;
+  onNotifyToast?: (message: string) => void;
 }
 
 /** 根据插件运行状态返回紧凑底栏圆点类名与中文状态标签。 */
@@ -51,6 +52,7 @@ export function PluginInspectorFooter({
   isBusy,
   onGetPluginLogs,
   onRollbackPlugin,
+  onNotifyToast,
 }: PluginInspectorFooterProps) {
   const [logsOpen, setLogsOpen] = useState<boolean>(false);
   const [loadingLogs, setLoadingLogs] = useState<boolean>(false);
@@ -68,6 +70,14 @@ export function PluginInspectorFooter({
         setLoadingLogs(false);
       });
     }
+  };
+
+  const handleRollback = (): void => {
+    void onRollbackPlugin({ pluginId: plugin.id }).then((ok) => {
+      if (ok) {
+        onNotifyToast?.(C.ROLLBACK_SUCCESS_TOAST);
+      }
+    });
   };
 
   return (
@@ -109,7 +119,7 @@ export function PluginInspectorFooter({
               disabled={isBusy}
               data-plugin-action="rollback"
               className="sd-plugin-mini-btn sd-focus-ring"
-              onClick={() => void onRollbackPlugin({ pluginId: plugin.id })}
+              onClick={handleRollback}
             >
               <RestoreIcon size={11} />
               <span>{C.ROLLBACK_BUTTON_LABEL}</span>

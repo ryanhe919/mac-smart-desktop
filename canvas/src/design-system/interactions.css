@@ -88,6 +88,7 @@
 
 .sd-widget-shell {
   position: relative;
+  z-index: 20;
   min-width: 0;
   min-height: 0;
   overflow: visible;
@@ -201,6 +202,11 @@
   outline-color: color-mix(in srgb, var(--sd-accent) 75%, transparent);
 }
 
+:is(.sd-widget-editing, .sd-widget-editing--locked) [data-widget-body],
+:is(.sd-widget-editing, .sd-widget-editing--locked) [data-widget-body] * {
+  pointer-events: none !important;
+}
+
 .sd-glass-card.sd-widget-dragging,
 .sd-widget-shell.sd-widget-dragging {
   animation: none;
@@ -304,7 +310,7 @@
 
 .sd-glass-card.sd-context-menu {
   position: fixed;
-  z-index: 50;
+  z-index: 55;
   width: 188px;
   border-radius: var(--sd-radius-inner);
   padding: 6px;

@@ -52,7 +52,18 @@ public extension SettingsMetrics {
     static let onboardingSubtitleSize: CGFloat = 12.5 // 首次启动引导步骤副标题字号
     static let onboardingActivePillWidth: CGFloat = 22.0 // 首次启动引导当前步骤拉长胶囊宽度
     static let onboardingStepDotSize: CGFloat = 6.0 // 首次启动引导步骤胶囊高度与圆点直径
+    static let onboardingTopSafePadding: CGFloat = 34.0 // 首次启动引导透明标题栏下避让交通灯的顶部留白点数
+    static let onboardingCompletionToastWidth: CGFloat = 420.0 // 引导完成后浮现的快捷唤起提示条宽度点数
+    static let onboardingCompletionToastHeight: CGFloat = 52.0 // 引导完成后浮现的快捷唤起提示条高度点数
+    static let onboardingCompletionToastTopOffset: CGFloat = 56.0 // 引导完成提示条距屏幕顶部安全留白点数
+    static let onboardingCompletionToastAutoHideMs: UInt64 = 4_500 // 引导完成提示条自动淡出关闭时长毫秒数
     static let commandBoxCornerRadius: CGFloat = 10.0 // Rust 安装命令与内衬提示框圆角半径
+    static let softwareUpdateSectionAnchorId: String = "sd.settings.general.softwareUpdate" // 通用分页软件更新分组卡片自动滚动锚点标识
+    static let openSettingsTabNotificationName: String = "sd.settings.openTab.notification" // 跨原生窗口请求前置切换至指定设置分页的通知名
+    static let openSettingsTabUserInfoKey: String = "tabRawValue" // 跨窗口切换设置分页通知携带的分页原始值键名
+    static let preferencesSyncedNotificationName: String = "sd.settings.preferencesSynced.notification" // 设置窗口提交偏好更新后通知引导窗增量合并的通知名
+    static let toolbarRefreshPulseMs: UInt64 = 260 // 感知与外观工具栏手动刷新旋转反馈的最短毫秒数
+    static let diagAdaptiveKPIMinWidth: CGFloat = 148.0 // 开发者诊断 KPI 卡片自适应 4 列或 2x2 折行的最小列宽点数
 }
 
 /// 扩展 SettingsColors 收口 OhMyMacTheme 全仓统一浅深色自适应语义色板十六进制常量。
@@ -123,4 +134,26 @@ public extension SettingsText {
     static let diagRuntimeLogsCountFormat: String = "共 %d 条 · 滚动保留 2MB × 3" // 运行日志顶部状态栏条数与容量说明模板
     static let diagRuntimeLogsEmpty: String = "当前筛选条件下暂无运行日志" // 运行日志筛选结果为空时的占位文案
     static let bundleShortVersionKey: String = "CFBundleShortVersionString" // Info.plist 中读取应用短版本号的字典键名
+    static let workspaceRemoveAlertTitle: String = "确认移除工作区目录？" // 移除授权工作区目录二次确认弹窗标题
+    static let workspaceRemoveAlertMessageFormat: String = "将停止感知「%@」内的项目与 Git 状态，不会删除磁盘上的任何文件。" // 移除工作区二次确认说明模板
+    static let workspaceRemoveConfirmButton: String = "确认移除" // 移除工作区二次确认破坏性按钮文案
+    static let cancelButton: String = "取消" // 通用弹窗取消按钮文案
+    static let aiDeleteKeyAlertTitle: String = "确认清除 Google AI Studio API Key？" // 清除云端 API Key 二次确认弹窗标题
+    static let aiDeleteKeyAlertMessage: String = "清除后将从 macOS 钥匙串永久移除该密钥，使用云端 Gemini 通道前需重新填写。" // 清除 API Key 二次确认说明
+    static let aiClearMemoryAlertTitle: String = "确认清空全部 AI 偏好记忆？" // 清空本地用户记忆二次确认弹窗标题
+    static let aiClearMemoryAlertMessage: String = "清空后无法恢复，AI 将不再记得此前为您沉淀的个人工作台偏好。" // 清空本地用户记忆二次确认说明
+    static let aiClearMemoryConfirmButton: String = "全部清空" // 清空本地用户记忆二次确认破坏性按钮文案
+    static let diagRefreshButton: String = "刷新诊断" // 开发者诊断顶栏刷新快照按钮文案
+    static let diagCopyRowButton: String = "复制" // 单条诊断日志展开后右侧复制按钮文案
+    static let diagCopiedRowButton: String = "已复制" // 单条诊断日志复制成功反馈文案
+    static let diagExpandLabel: String = "展开" // 诊断日志行展开详情提示文案
+    static let diagCollapseLabel: String = "收起" // 诊断日志行收起详情提示文案
+    static let onboardingSkipButton: String = "跳过" // 首次启动引导左下角跳过引导按钮文案
+    static let onboardingOpenAISettingsButton: String = "前往 AI 设置配置…" // 引导第二步直达 AI 设置页完善通道配置的按钮文案
+    static let onboardingPermissionsSectionTitle: String = "关键系统权限当前状态" // 引导第三步关键权限概览分组标题
+    static let onboardingOpenPermissionsButton: String = "前往系统权限页…" // 引导第三步跳转设置权限分页按钮文案
+    static let onboardingCompletionHintFormat: String = "配置已就绪 · 随时按 %@ 呼出 SmartDesktop" // 引导完成后浮现的快捷唤起轻提示文案模板
+    static let onboardingCompletionDismissButton: String = "好的" // 引导完成快捷提示条关闭按钮文案
+    static let sensingRefreshedNotice: String = "已触发本地信号采集刷新。" // 本地感知刷新反馈提示
+    static let appearanceRefreshedNotice: String = "已同步最新系统外观与壁纸状态。" // 外观状态刷新反馈提示
 }

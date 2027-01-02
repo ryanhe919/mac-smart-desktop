@@ -26,6 +26,7 @@ export interface PromptPrefillDraft {
 export interface SmartPromptBarProps {
   isHudMode: boolean;
   isExiting?: boolean;
+  isBlockedByOverlay?: boolean;
   reducedMotion: boolean;
   targetWidget: WidgetInstance | null;
   prefillDraft?: PromptPrefillDraft | null;
@@ -52,6 +53,8 @@ export interface SmartPromptBarProps {
   onResetSession: () => Promise<void>;
   onSetAssistantExpanded: (expanded: boolean) => void;
   onClearTarget: () => void;
+  onDismissError?: () => void;
+  onConsumePrefillDraft?: () => void;
   onToggleDrawer: () => void;
   onDismissHUD: () => void;
   onSyncHitRegions?: () => void;
@@ -74,33 +77,54 @@ interface PromptBarUpperSlotProps {
   showThreadPanel: boolean;
   showCollapsedStatus: boolean;
   collapsedStatusPayload: PlannerStatusPayload;
+  hasPendingConfirmation: boolean;
   activeError: string | null;
   canRetry: boolean;
+  onCollapseThread: () => void;
   onRetry: () => void;
   onSelectSuggestion: (promptText: string) => void;
   onSelectProposal: (promptText: string) => void;
 }
 
-/** 在输入条处于激活态期间持续确保输入光标稳定落入需求文本框。 */
+/** 判断当前文档焦点是否正位于非 SmartPromptBar 的其他可编辑控件（如便签或侧边浮层输入框）中。 */
+function isExternalEditableFocused(promptInput: HTMLInputElement | null): boolean {
+  const active = document.activeElement;
+  if (active === null || active === promptInput || active === document.body) {
+    return false;
+  }
+  if (
+    active instanceof HTMLTextAreaElement ||
+    active instanceof HTMLInputElement ||
+    active instanceof HTMLSelectElement
+  ) {
+    return true;
+  }
+  return active instanceof HTMLElement && active.isContentEditable;
+}
+
+/** 在输入条处于激活态且未被主浮层或外部编辑器占用时自动聚焦需求文本框。 */
 function usePromptAutoFocus(
   inputRef: RefObject<HTMLInputElement | null>,
   focusKey: string | null,
+  isBlockedByOverlay: boolean,
 ): void {
   useEffect(() => {
-    if (focusKey === null) {
-      return;
+    if (focusKey === null || isBlockedByOverlay) {
+      return undefined;
     }
-    const focusInput = (): void => {
-      inputRef.current?.focus();
+    const focusIfUnblocked = (): void => {
+      if (!isExternalEditableFocused(inputRef.current)) {
+        inputRef.current?.focus();
+      }
     };
-    focusInput();
-    const frameId = window.requestAnimationFrame(focusInput);
-    window.addEventListener("focus", focusInput);
+    focusIfUnblocked();
+    const frameId = window.requestAnimationFrame(focusIfUnblocked);
+    window.addEventListener("focus", focusIfUnblocked);
     return () => {
       window.cancelAnimationFrame(frameId);
-      window.removeEventListener("focus", focusInput);
+      window.removeEventListener("focus", focusIfUnblocked);
     };
-  }, [inputRef, focusKey]);
+  }, [inputRef, focusKey, isBlockedByOverlay]);
 }
 
 /** 管理对话流展开与对称退场期间的末帧消息快照驻留状态。 */
@@ -136,16 +160,18 @@ function useThreadPresenceSnapshot(props: SmartPromptBarProps, isThreadActive: b
   );
 }
 
-/** 渲染激活态或退场态稳定挂载的悬浮对话助手面板外壳以保留滚动位置。 */
+/** 渲染激活态或退场态稳定挂载的悬浮对话助手面板外壳以保留滚动位置并防遮挡重展胶囊。 */
 function MountedThreadSlot({
   snapshot,
   isExiting,
   props,
+  onCollapseThread,
   onSelectProposal,
 }: {
   snapshot: AssistantThreadSnapshot;
   isExiting: boolean;
   props: SmartPromptBarProps;
+  onCollapseThread: () => void;
   onSelectProposal: (promptText: string) => void;
 }) {
   const noop = (): void => undefined;
@@ -153,7 +179,7 @@ function MountedThreadSlot({
     <div
       className={
         isExiting
-          ? "pointer-events-none absolute inset-x-0 bottom-0 z-10 w-full"
+          ? "pointer-events-none absolute inset-x-0 bottom-full z-10 mb-2.5 w-full"
           : "pointer-events-none w-full"
       }
     >
@@ -170,14 +196,14 @@ function MountedThreadSlot({
         onKeepLocked={isExiting ? noop : props.onKeepLocked}
         onUndoTurn={isExiting ? noop : (turnId) => void props.onUndoTurn(turnId)}
         onResetSession={isExiting ? noop : () => void props.onResetSession()}
-        onCollapse={isExiting ? noop : () => props.onSetAssistantExpanded(false)}
+        onCollapse={isExiting ? noop : onCollapseThread}
         onSelectProposal={isExiting ? noop : onSelectProposal}
       />
     </div>
   );
 }
 
-/** 渲染输入条正上方的互斥浮层及支持对称滑出退场的悬浮对话助手面板。 */
+/** 渲染输入条正上方的悬浮对话助手面板、可关闭错误条与收起态永不断链重展槽位。 */
 function PromptBarUpperSlot(slotProps: PromptBarUpperSlotProps) {
   const { props, isBarExiting, showThreadPanel, activeError, canRetry, onRetry } = slotProps;
   const { snapshot, isExiting } = useThreadPresenceSnapshot(
@@ -185,6 +211,9 @@ function PromptBarUpperSlot(slotProps: PromptBarUpperSlotProps) {
     !isBarExiting && showThreadPanel,
   );
   const isThreadActive = snapshot !== null && !isExiting;
+  const dismissProp = props.onDismissError === undefined ? {} : { onDismiss: props.onDismissError };
+  const dismissSlotProp =
+    props.onDismissError === undefined ? {} : { onDismissError: props.onDismissError };
 
   return (
     <div className="pointer-events-none relative flex w-full flex-col items-center gap-2.5">
@@ -193,12 +222,18 @@ function PromptBarUpperSlot(slotProps: PromptBarUpperSlotProps) {
           snapshot={snapshot}
           isExiting={isExiting}
           props={props}
+          onCollapseThread={slotProps.onCollapseThread}
           onSelectProposal={slotProps.onSelectProposal}
         />
       ) : null}
       {isThreadActive ? (
         activeError !== null && !props.isAssistantBusy ? (
-          <PromptErrorBanner errorText={activeError} canRetry={canRetry} onRetry={onRetry} />
+          <PromptErrorBanner
+            errorText={activeError}
+            canRetry={canRetry}
+            onRetry={onRetry}
+            {...dismissProp}
+          />
         ) : null
       ) : (
         <PromptBarSecondarySlot
@@ -206,6 +241,9 @@ function PromptBarUpperSlot(slotProps: PromptBarUpperSlotProps) {
           showCollapsedStatus={slotProps.showCollapsedStatus}
           collapsedStatusPayload={slotProps.collapsedStatusPayload}
           isStatusSubmitting={props.isSubmitting || props.isAssistantBusy}
+          isAssistantBusy={props.isAssistantBusy}
+          hasPendingConfirmation={slotProps.hasPendingConfirmation}
+          reducedMotion={props.reducedMotion}
           activeError={activeError}
           canRetry={canRetry}
           assistantMessageCount={props.assistantMessages.length}
@@ -214,6 +252,7 @@ function PromptBarUpperSlot(slotProps: PromptBarUpperSlotProps) {
           {...(props.suggestions === undefined ? {} : { suggestions: props.suggestions })}
           onExpandAssistant={() => props.onSetAssistantExpanded(true)}
           onRetry={onRetry}
+          {...dismissSlotProp}
           onSelectSuggestion={slotProps.onSelectSuggestion}
         />
       )}
@@ -291,14 +330,17 @@ function useSmartPromptBarController(props: SmartPromptBarProps, isBarExiting: b
     view.collapsedStatusPayload,
     props.isSubmitting || props.isAssistantBusy,
   );
-  usePromptAutoFocus(inputRef, view.focusKey);
+  usePromptAutoFocus(inputRef, view.focusKey, props.isBlockedByOverlay === true);
   const lastAppliedPrefillRef = useRef<number>(0);
+  const onConsumePrefillRef = useRef(props.onConsumePrefillDraft);
+  onConsumePrefillRef.current = props.onConsumePrefillDraft;
   useEffect(() => {
     const draft = props.prefillDraft;
     if (draft !== undefined && draft !== null && draft.seq !== lastAppliedPrefillRef.current) {
       lastAppliedPrefillRef.current = draft.seq;
       setValue(draft.text);
       inputRef.current?.focus();
+      onConsumePrefillRef.current?.();
     }
   }, [props.prefillDraft]);
   const executeSubmit = usePromptSubmitHandler(
@@ -308,6 +350,16 @@ function useSmartPromptBarController(props: SmartPromptBarProps, isBarExiting: b
     setValue,
     setLastAttempt,
   );
+  const handleCollapseThread = useCallback((): void => {
+    props.onSetAssistantExpanded(false);
+    window.requestAnimationFrame(() => inputRef.current?.focus());
+  }, [props.onSetAssistantExpanded]);
+  const hasPendingConfirmation = props.assistantMessages.some(
+    (msg) =>
+      msg.confirmationResolution === "pending" &&
+      msg.pendingConfirmation !== null &&
+      msg.pendingConfirmation !== undefined,
+  );
   return {
     inputRef,
     value,
@@ -316,6 +368,8 @@ function useSmartPromptBarController(props: SmartPromptBarProps, isBarExiting: b
     trailingSnapshot,
     view,
     statusPillVisible,
+    hasPendingConfirmation,
+    handleCollapseThread,
     executeSubmit,
   };
 }
@@ -339,8 +393,10 @@ export function SmartPromptBar(props: SmartPromptBarProps) {
         showThreadPanel={ctrl.view.showThreadPanel}
         showCollapsedStatus={!ctrl.view.showThreadPanel && ctrl.statusPillVisible}
         collapsedStatusPayload={ctrl.view.collapsedStatusPayload}
+        hasPendingConfirmation={ctrl.hasPendingConfirmation}
         activeError={ctrl.view.activeError}
         canRetry={ctrl.view.canRetry}
+        onCollapseThread={ctrl.handleCollapseThread}
         onRetry={() =>
           ctrl.lastAttempt !== null
             ? void ctrl.executeSubmit(ctrl.lastAttempt.prompt, ctrl.lastAttempt.clearDraftOnSuccess)

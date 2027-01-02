@@ -422,8 +422,10 @@ struct SettingsWindowAndPermissionsTests {
             #expect(host.frame.height == AppConstants.settingsWindowHeight)
         }
 
+        let onboardingMock = MockSystemPermissionService(baseStates: MockSystemPermissionService.allGrantedStates())
         let onboardingVM = OnboardingViewModel(
-            preferences: UserPreferences(workspaceRoots: [AppUITestConstants.settingsWorkspaceOne])
+            preferences: UserPreferences(workspaceRoots: [AppUITestConstants.settingsWorkspaceOne]),
+            permissionService: onboardingMock
         )
         let onboardingSize = NSSize(
             width: AppConstants.onboardingWindowWidth,

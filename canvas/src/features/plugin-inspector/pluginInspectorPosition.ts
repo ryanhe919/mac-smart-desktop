@@ -65,39 +65,72 @@ export function computeSidePopoverPosition(
   };
 }
 
-/** 根据目标 widgetId 测量卡片位置并在窗口缩放时同步刷新侧边浮层坐标与热区的 Hook。 */
+/** 计算指定小组件侧边浮层当前视口安全定位坐标的辅助函数。 */
+function measureSidePopoverPosition(
+  widgetId: string,
+  popoverRef: RefObject<HTMLElement | null>,
+  widthPx: number,
+  maxHeightPx: number,
+): SidePopoverPosition {
+  const el =
+    typeof document === "undefined"
+      ? null
+      : document.querySelector<HTMLElement>(`[data-widget-id="${widgetId}"]`);
+  const measuredH = popoverRef.current?.offsetHeight ?? maxHeightPx;
+  return computeSidePopoverPosition(
+    el?.getBoundingClientRect() ?? null,
+    widthPx,
+    measuredH > 0 ? measuredH : maxHeightPx,
+    maxHeightPx,
+  );
+}
+
+/** 挂载窗口缩放与 ResizeObserver 监听以实时重算侧边浮层安全坐标。 */
+function subscribeSidePopoverResize(
+  widgetId: string,
+  popoverEl: HTMLElement | null,
+  measure: () => void,
+): () => void {
+  window.addEventListener("resize", measure);
+  if (typeof ResizeObserver === "undefined") {
+    return () => window.removeEventListener("resize", measure);
+  }
+  const observer = new ResizeObserver(measure);
+  if (popoverEl !== null) {
+    observer.observe(popoverEl);
+  }
+  const targetEl = document.querySelector<HTMLElement>(`[data-widget-id="${widgetId}"]`);
+  if (targetEl !== null) {
+    observer.observe(targetEl);
+  }
+  return () => {
+    window.removeEventListener("resize", measure);
+    observer.disconnect();
+  };
+}
+
+/** 根据目标 widgetId 测量卡片位置并在内容撑高或窗口缩放时同步夹紧视口坐标与热区的 Hook。 */
 export function useSidePopoverPosition(
   widgetId: string,
   popoverRef: RefObject<HTMLElement | null>,
   widthPx: number,
   maxHeightPx: number,
+  isExiting: boolean,
   onSyncHitRegions?: () => void,
 ): SidePopoverPosition {
-  const [position, setPosition] = useState<SidePopoverPosition>(() => {
-    const el =
-      typeof document === "undefined"
-        ? null
-        : document.querySelector<HTMLElement>(`[data-widget-id="${widgetId}"]`);
-    return computeSidePopoverPosition(
-      el?.getBoundingClientRect() ?? null,
-      widthPx,
-      maxHeightPx,
-      maxHeightPx,
-    );
-  });
+  const [position, setPosition] = useState<SidePopoverPosition>(() =>
+    measureSidePopoverPosition(widgetId, popoverRef, widthPx, maxHeightPx),
+  );
   const onSyncRef = useRef(onSyncHitRegions);
   onSyncRef.current = onSyncHitRegions;
 
   useLayoutEffect(() => {
+    if (isExiting || widgetId.length === 0) {
+      onSyncRef.current?.();
+      return;
+    }
     const measure = (): void => {
-      const el = document.querySelector<HTMLElement>(`[data-widget-id="${widgetId}"]`);
-      const measuredH = popoverRef.current?.offsetHeight ?? maxHeightPx;
-      const next = computeSidePopoverPosition(
-        el?.getBoundingClientRect() ?? null,
-        widthPx,
-        measuredH,
-        maxHeightPx,
-      );
+      const next = measureSidePopoverPosition(widgetId, popoverRef, widthPx, maxHeightPx);
       setPosition((prev) =>
         prev.left === next.left &&
         prev.top === next.top &&
@@ -107,15 +140,14 @@ export function useSidePopoverPosition(
       );
     };
     measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [widgetId, popoverRef, widthPx, maxHeightPx]);
+    return subscribeSidePopoverResize(widgetId, popoverRef.current, measure);
+  }, [widgetId, popoverRef, widthPx, maxHeightPx, isExiting]);
 
   useLayoutEffect(() => {
-    if (Number.isFinite(position.left) && Number.isFinite(position.top)) {
+    if (!isExiting && Number.isFinite(position.left) && Number.isFinite(position.top)) {
       onSyncRef.current?.();
     }
-  }, [position.left, position.top]);
+  }, [position.left, position.top, isExiting]);
 
   return position;
 }

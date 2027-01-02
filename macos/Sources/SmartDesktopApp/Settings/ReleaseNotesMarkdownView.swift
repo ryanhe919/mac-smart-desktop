@@ -138,7 +138,7 @@ struct ReleaseNotesMarkdownView: View {
                     .font(.system(size: SettingsMetrics.font.micro, weight: .medium, design: .monospaced))
                     .foregroundStyle(SettingsTheme.detail)
             }
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal, showsIndicators: true) {
                 Text(code)
                     .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
                     .foregroundStyle(SettingsTheme.ink)

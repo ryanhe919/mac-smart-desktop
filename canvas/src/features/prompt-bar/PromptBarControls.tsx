@@ -1,7 +1,7 @@
 // 封装 Smart Prompt Bar 的错误提示条、多意图建议芯片、重展胶囊、微调标签与尾端控制按钮子组件。
 import type { PlannerStatusPayload, WidgetInstance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
-import { ArchiveIcon, CloseIcon, RefreshIcon, SparklesIcon } from "@design-system/Icons";
+import { ArchiveIcon, CloseIcon, LockIcon, RefreshIcon, SparklesIcon } from "@design-system/Icons";
 import type { FormEvent, KeyboardEvent, MouseEvent, RefObject } from "react";
 import { CANVAS_CONSTANTS } from "../../constants";
 import { PromptStatusPill } from "./PromptStatusPill";
@@ -45,15 +45,17 @@ export function resolvePromptPlaceholder(targetWidget: WidgetInstance | null): s
   return PROMPT_BAR_CONSTANTS.TWEAK_FALLBACK_PLACEHOLDER;
 }
 
-/** 渲染失败时的脱敏错误反馈条与一键重试按钮。 */
+/** 渲染失败时的脱敏错误反馈条、一键重试与关闭按钮。 */
 export function PromptErrorBanner({
   errorText,
   canRetry,
   onRetry,
+  onDismiss,
 }: {
   errorText: string;
   canRetry: boolean;
   onRetry: () => void;
+  onDismiss?: () => void;
 }) {
   return (
     <div
@@ -78,6 +80,16 @@ export function PromptErrorBanner({
           <span>{PROMPT_BAR_CONSTANTS.RETRY_LABEL}</span>
         </button>
       ) : null}
+      {onDismiss !== undefined ? (
+        <button
+          type="button"
+          aria-label={PROMPT_BAR_CONSTANTS.DISMISS_ERROR_ARIA_LABEL}
+          className="sd-prompt-tweak-clear sd-prompt-status-dismiss sd-focus-ring shrink-0"
+          onClick={onDismiss}
+        >
+          <CloseIcon size={10} />
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -97,6 +109,10 @@ export function PromptSuggestionRow({
           key={item.id}
           size="sm"
           tone="default"
+          hitRegion={true}
+          hitId={`${PROMPT_BAR_CONSTANTS.SUGGESTION_HIT_PREFIX}${item.id}`}
+          cornerRadius={PROMPT_BAR_CONSTANTS.CORNER_RADIUS_PX}
+          glassStyle={PROMPT_BAR_CONSTANTS.GLASS_STYLE}
           ariaLabel={`${PROMPT_BAR_CONSTANTS.SUGGESTION_ARIA_PREFIX}${item.label}`}
           title={item.prompt}
           className="sd-prompt-suggestion-chip"
@@ -109,8 +125,27 @@ export function PromptSuggestionRow({
   );
 }
 
-/** 渲染对话流被收起但保留会话记录时的一键重展轻胶囊。 */
-export function ExpandAssistantPill({ count, onExpand }: { count: number; onExpand: () => void }) {
+/** 渲染对话流被收起但保留会话记录或存在待确认锁定操作时的一键重展轻胶囊。 */
+export function ExpandAssistantPill({
+  count,
+  hasPendingConfirmation = false,
+  onExpand,
+}: {
+  count: number;
+  hasPendingConfirmation?: boolean;
+  onExpand: () => void;
+}) {
+  const countLabel =
+    count > 0
+      ? `${ASSISTANT_THREAD_CONSTANTS.EXPAND_LABEL_PREFIX}${count}${ASSISTANT_THREAD_CONSTANTS.EXPAND_LABEL_SUFFIX}`
+      : ASSISTANT_THREAD_CONSTANTS.EXPAND_BUSY_LABEL;
+  const pillClass = hasPendingConfirmation
+    ? "sd-assistant-expand-pill sd-assistant-expand-pill--pending pointer-events-auto"
+    : "sd-assistant-expand-pill pointer-events-auto";
+  const ariaLabel = hasPendingConfirmation
+    ? ASSISTANT_THREAD_CONSTANTS.EXPAND_PENDING_ARIA_LABEL
+    : ASSISTANT_THREAD_CONSTANTS.EXPAND_ARIA_LABEL;
+
   return (
     <GlassPill
       size="sm"
@@ -119,15 +154,22 @@ export function ExpandAssistantPill({ count, onExpand }: { count: number; onExpa
       hitId={ASSISTANT_THREAD_CONSTANTS.EXPAND_HIT_REGION_ID}
       cornerRadius={PROMPT_BAR_CONSTANTS.CORNER_RADIUS_PX}
       glassStyle={PROMPT_BAR_CONSTANTS.GLASS_STYLE}
-      ariaLabel={ASSISTANT_THREAD_CONSTANTS.EXPAND_ARIA_LABEL}
-      className="sd-assistant-expand-pill pointer-events-auto"
+      ariaLabel={ariaLabel}
+      className={pillClass}
       onClick={onExpand}
     >
-      <SparklesIcon size={12} className="shrink-0 text-[var(--sd-accent)]" />
-      <span className="sd-tabular">
-        {ASSISTANT_THREAD_CONSTANTS.EXPAND_LABEL_PREFIX}
-        {count}
-        {ASSISTANT_THREAD_CONSTANTS.EXPAND_LABEL_SUFFIX}
+      {hasPendingConfirmation ? (
+        <>
+          <span className="sd-expand-pending-dot" aria-hidden="true" />
+          <LockIcon locked={true} size={11} className="shrink-0" />
+          <span>{ASSISTANT_THREAD_CONSTANTS.EXPAND_PENDING_PREFIX}</span>
+        </>
+      ) : (
+        <SparklesIcon size={12} className="shrink-0 text-[var(--sd-accent)]" />
+      )}
+      <span className="sd-tabular">{countLabel}</span>
+      <span aria-hidden="true" className="text-[10px] opacity-80">
+        {ASSISTANT_THREAD_CONSTANTS.EXPAND_CARET_SYMBOL}
       </span>
     </GlassPill>
   );
@@ -270,54 +312,15 @@ export function PromptBarTrailingControls(props: PromptBarTrailingControlsProps)
   );
 }
 
-/** 渲染输入条退场期间与激活态右侧按钮对齐的无障碍惰性图标与标签镜像。 */
-export function ExitingPromptTrailingMirror({
-  isHudMode,
-  archivedCount,
-  isDrawerOpen,
-}: {
-  isHudMode: boolean;
-  archivedCount: number;
-  isDrawerOpen: boolean;
-}) {
-  const pillBase =
-    "sd-glass-pill inline-flex min-h-[32px] shrink-0 items-center justify-center gap-1.5 px-3 text-[12px] leading-[16px] font-medium";
-  const drawerClass = isDrawerOpen ? `${pillBase} sd-pill-accent-tint` : pillBase;
-  return (
-    <div className="flex shrink-0 items-center gap-1.5">
-      <span className="sd-glass-pill sd-pill-accent-solid sd-prompt-submit-btn inline-flex min-h-[32px] shrink-0 items-center justify-center px-3.5 text-[12px] leading-[16px] font-semibold opacity-45">
-        {PROMPT_BAR_CONSTANTS.SUBMIT_CREATE_LABEL}
-      </span>
-      {isHudMode ? (
-        <>
-          <span className={drawerClass}>
-            <ArchiveIcon size={13} />
-            <span>{CANVAS_CONSTANTS.HUD_DRAWER_LABEL}</span>
-            {archivedCount > 0 ? (
-              <span className="sd-mono-tabular text-[11px] opacity-80">({archivedCount})</span>
-            ) : null}
-          </span>
-          <span className={pillBase}>
-            <span>{CANVAS_CONSTANTS.HUD_DISMISS_LABEL}</span>
-            <span className="sd-mono-tabular text-[11px] opacity-80">Esc</span>
-          </span>
-        </>
-      ) : (
-        <span className={pillBase}>
-          <span>{PROMPT_BAR_CONSTANTS.CANCEL_LABEL}</span>
-          <span className="sd-mono-tabular text-[11px] opacity-80">Esc</span>
-        </span>
-      )}
-    </div>
-  );
-}
-
 /** 对话流未展开时输入条上方辅助槽位子组件属性契约。 */
 export interface PromptBarSecondarySlotProps {
   isBarExiting: boolean;
   showCollapsedStatus: boolean;
   collapsedStatusPayload: PlannerStatusPayload;
   isStatusSubmitting: boolean;
+  isAssistantBusy: boolean;
+  hasPendingConfirmation: boolean;
+  reducedMotion: boolean;
   activeError: string | null;
   canRetry: boolean;
   assistantMessageCount: number;
@@ -326,34 +329,76 @@ export interface PromptBarSecondarySlotProps {
   suggestions?: readonly PromptSuggestionItem[];
   onExpandAssistant: () => void;
   onRetry: () => void;
+  onDismissError?: () => void;
   onSelectSuggestion: (promptText: string) => void;
 }
 
-/** 渲染对话流未展开时输入条上方的辅助状态胶囊、错误条、重展入口或建议芯片行。 */
+/** 渲染对话流未展开且处于审校或执行状态时的组合状态胶囊与可选错误提示条。 */
+function CollapsedStatusSlot(props: PromptBarSecondarySlotProps, hasConversationEntry: boolean) {
+  const dismissProp = props.onDismissError === undefined ? {} : { onDismiss: props.onDismissError };
+  const statusInteractive = hasConversationEntry
+    ? {
+        onClick: props.onExpandAssistant,
+        actionHint: ASSISTANT_THREAD_CONSTANTS.EXPAND_STATUS_HINT,
+      }
+    : {};
+  return (
+    <div className="pointer-events-none flex flex-col items-center gap-1.5">
+      {props.activeError !== null ? (
+        <PromptErrorBanner
+          errorText={props.activeError}
+          canRetry={props.canRetry}
+          onRetry={props.onRetry}
+          {...dismissProp}
+        />
+      ) : null}
+      <PromptStatusPill
+        plannerStatus={props.collapsedStatusPayload}
+        isSubmitting={props.isStatusSubmitting}
+        reducedMotion={props.reducedMotion}
+        {...statusInteractive}
+      />
+    </div>
+  );
+}
+
+/** 渲染对话流未展开时输入条上方的解耦状态胶囊、可关闭错误条、重展入口或建议芯片行。 */
 export function PromptBarSecondarySlot(props: PromptBarSecondarySlotProps) {
   if (props.isBarExiting) {
     return null;
   }
+  const hasConversationEntry = props.assistantMessageCount > 0 || props.isAssistantBusy;
   if (props.showCollapsedStatus) {
-    return (
-      <PromptStatusPill
-        plannerStatus={props.collapsedStatusPayload}
-        isSubmitting={props.isStatusSubmitting}
-      />
-    );
+    return CollapsedStatusSlot(props, hasConversationEntry);
   }
   if (props.activeError !== null) {
+    const dismissProp =
+      props.onDismissError === undefined ? {} : { onDismiss: props.onDismissError };
     return (
-      <PromptErrorBanner
-        errorText={props.activeError}
-        canRetry={props.canRetry}
-        onRetry={props.onRetry}
-      />
+      <div className="pointer-events-none flex flex-col items-center gap-1.5">
+        <PromptErrorBanner
+          errorText={props.activeError}
+          canRetry={props.canRetry}
+          onRetry={props.onRetry}
+          {...dismissProp}
+        />
+        {hasConversationEntry ? (
+          <ExpandAssistantPill
+            count={props.assistantMessageCount}
+            hasPendingConfirmation={props.hasPendingConfirmation}
+            onExpand={props.onExpandAssistant}
+          />
+        ) : null}
+      </div>
     );
   }
-  if (props.assistantMessageCount > 0) {
+  if (hasConversationEntry) {
     return (
-      <ExpandAssistantPill count={props.assistantMessageCount} onExpand={props.onExpandAssistant} />
+      <ExpandAssistantPill
+        count={props.assistantMessageCount}
+        hasPendingConfirmation={props.hasPendingConfirmation}
+        onExpand={props.onExpandAssistant}
+      />
     );
   }
   if (props.isHudMode && !props.hasTargetWidget) {

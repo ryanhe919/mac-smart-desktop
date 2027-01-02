@@ -86,4 +86,14 @@ public enum RustPluginSettingsText {
     public static let actionDisable: String = "停用" // 停用按钮标题
     public static let actionRemove: String = "移除" // 删除按钮标题
     public static let scanDoneFormat: String = "扫描完成，当前共发现 %d 个 Rust 插件。" // 扫描成功提示模板
+    public static let removeConfirmTitleFormat: String = "确认移除插件「%@」？" // 移除 Rust 插件二次确认弹窗标题模板
+    public static let removeConfirmMessage: String = "将停止运行、彻底删除插件磁盘源码目录，并同步移除所有绑定该插件的桌面小组件，此操作不可撤销。" // 移除 Rust 插件二次确认说明
+    public static let removeConfirmAction: String = "确认移除" // 移除 Rust 插件二次确认破坏性按钮文案
+    public static let cleanCacheConfirmTitle: String = "确认清理托管 Rust 工具链缓存？" // 清理托管工具链缓存二次确认弹窗标题
+    public static let cleanCacheConfirmMessage: String = "将删除本地托管工具链与共享 Cargo 编译缓存以释放磁盘空间；下次编译插件时可能需要重新准备环境。" // 清理托管工具链缓存二次确认说明
+    public static let cleanCacheConfirmAction: String = "确认清理" // 清理托管工具链缓存二次确认破坏性按钮文案
+    public static let errorExpandButton: String = "展开全文" // 插件错误详情展开完整内容按钮文案
+    public static let errorCollapseButton: String = "收起" // 插件错误详情收起按钮文案
+    public static let errorCopyButton: String = "复制错误" // 插件错误详情一键复制按钮文案
+    public static let errorCopiedButton: String = "已复制" // 插件错误详情复制完成反馈文案
 }

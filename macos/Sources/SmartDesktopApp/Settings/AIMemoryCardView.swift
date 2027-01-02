@@ -5,8 +5,9 @@ import SwiftUI
 /// 展示并透明管理 SQLite user_memories 表中全部本机用户偏好记忆的分组卡片视图。
 struct AIMemoryCardView: View {
     let viewModel: SettingsViewModel
+    @State private var isConfirmingClearAll: Bool = false
 
-    /// 排布区块头、本机计数/清空动作与分组卡片内的记忆列表或空态提示。
+    /// 排布区块头、本机计数/清空动作、分组卡片记忆列表、错误提示与清空二次确认弹窗。
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsSectionHeader(AIMemorySettingsText.sectionTitle) {
@@ -20,16 +21,31 @@ struct AIMemoryCardView: View {
                 }
                 if let notice = viewModel.userMemoryNotice, !notice.isEmpty {
                     SettingsInsetDivider(hasIcon: false)
-                    Text(notice)
-                        .font(.system(size: SettingsMetrics.font.mono))
-                        .foregroundStyle(SettingsTheme.detail)
-                        .padding(.vertical, SettingsMetrics.row.vPad)
-                        .padding(.horizontal, SettingsMetrics.row.hPad)
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: PresetSettingsText.symbolWarningTriangle)
+                            .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
+                            .foregroundStyle(SettingsTheme.dangerCoral)
+                            .padding(.top, 1)
+                        Text(notice)
+                            .font(.system(size: SettingsMetrics.font.mono))
+                            .foregroundStyle(SettingsTheme.dangerCoral)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, SettingsMetrics.row.vPad)
+                    .padding(.horizontal, SettingsMetrics.row.hPad)
                 }
             }
         }
         .onAppear {
             viewModel.refreshUserMemories()
+        }
+        .alert(SettingsText.aiClearMemoryAlertTitle, isPresented: $isConfirmingClearAll) {
+            Button(SettingsText.cancelButton, role: .cancel) {}
+            Button(SettingsText.aiClearMemoryConfirmButton, role: .destructive) {
+                viewModel.clearUserMemories()
+            }
+        } message: {
+            Text(SettingsText.aiClearMemoryAlertMessage)
         }
     }
 
@@ -44,7 +60,7 @@ struct AIMemoryCardView: View {
             SettingsMicroTag(text: countText, tone: .neutral)
             if !viewModel.userMemories.isEmpty {
                 Button(AIMemorySettingsText.clearAllButton) {
-                    viewModel.clearUserMemories()
+                    isConfirmingClearAll = true
                 }
                 .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactDestructive))
             }

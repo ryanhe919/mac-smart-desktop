@@ -99,9 +99,13 @@ public final class CollectorCoordinator: @unchecked Sendable {
         chromeCollector.updateKnownProjects(projects)
     }
 
-    /// 同步计算指定主题子集下当前将触发刷新的已启用本地信号主题列表。
+    /// 同步计算指定主题子集下当前将触发刷新的已启用本地信号主题列表，暂停态直接返回空列表。
     public func scheduledTopics(for requestedTopics: [SignalTopic]?) -> [SignalTopic] {
-        let prefs = lock.withLock { activePreferences }
+        let state = lock.withLock { (prefs: activePreferences, paused: isPaused) }
+        guard !state.paused else {
+            return []
+        }
+        let prefs = state.prefs
         let targets = requestedTopics ?? SignalTopic.allCases
         var topics: [SignalTopic] = []
         if targets.contains(.projectsRecent), prefs.enableProjectGit {

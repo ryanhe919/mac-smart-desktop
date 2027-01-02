@@ -108,7 +108,8 @@ struct PermissionsSettingsView: View {
 
     /// 渲染 Hero 卡右侧蓝宝石一键引导授权主胶囊与次级重新检测胶囊按钮。
     private func heroActionButtons(allReady: Bool) -> some View {
-        VStack(alignment: .trailing, spacing: 8) {
+        let isRecheckBusy = viewModel.isRefreshingPermissions || viewModel.requestingPermissionId != nil
+        return VStack(alignment: .trailing, spacing: 8) {
             Button(allReady ? PermissionConstants.hero.doneBtn : PermissionConstants.hero.guide) {
                 viewModel.runGuidedPermissionStep()
             }
@@ -122,8 +123,13 @@ struct PermissionsSettingsView: View {
                 }
                 viewModel.refreshPermissions()
             } label: {
-                if reducedMotion, viewModel.isRefreshingPermissions {
-                    Text(PermissionConstants.hero.checking)
+                if viewModel.isRefreshingPermissions {
+                    HStack(spacing: 5) {
+                        if !reducedMotion {
+                            ProgressView().controlSize(.small)
+                        }
+                        Text(PermissionConstants.hero.checking)
+                    }
                 } else {
                     HStack(spacing: 5) {
                         Image(systemName: "arrow.clockwise")
@@ -133,6 +139,7 @@ struct PermissionsSettingsView: View {
                 }
             }
             .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
+            .disabled(isRecheckBusy)
         }
     }
 
@@ -270,6 +277,7 @@ struct PermissionsSettingsView: View {
                         viewModel.requestPermission(id)
                     }
                     .buttonStyle(SettingsGlassPillButtonStyle(variant: actionInfo.variant))
+                    .disabled(viewModel.requestingPermissionId != nil)
                 } else if state == .granted {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 14))

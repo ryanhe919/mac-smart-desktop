@@ -70,9 +70,13 @@ export interface ResolvePresentationParams {
   onOpenSecurityReview?: ((pluginId: string) => void) | undefined;
   onDiagnoseWithAI?: ((plugin: RustPluginSummary) => void) | undefined;
   onFlipBack?: (() => void) | undefined;
+  onToggleCollapse?: (() => void) | undefined;
   onSandboxPointer?: ((pointer: SandboxPointerEvent) => void) | undefined;
-  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
-  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
+  onSandboxContextMenu?: ((anchor: { x: number; y: number }) => void) | undefined;
+  onTweakPrompt?: ((widgetId: string) => void) | undefined;
+  onNotifyToast?: ((message: string) => void) | undefined;
+  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<unknown>;
+  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<unknown>;
 }
 
 /** 渲染顶部 11px 极轻语义微标行及右侧可选状态微胶囊槽位，支持双击折叠为迷你胶囊。 */
@@ -132,7 +136,11 @@ export function WidgetSurfaceContent({
           onDoubleClick={isEditing ? undefined : onDoubleClickEyebrow}
         />
       ) : null}
-      <div data-widget-body={WIDGET_CORE_CONSTANTS.WIDGET_BODY_ATTR_VALUE} className={bodyClass}>
+      <div
+        data-widget-body={WIDGET_CORE_CONSTANTS.WIDGET_BODY_ATTR_VALUE}
+        inert={isEditing ? true : undefined}
+        className={bodyClass}
+      >
         {presentation.bodyNode}
       </div>
     </div>
@@ -211,6 +219,10 @@ function resolveSandboxPresentation(
         {...(params.onSandboxPointer === undefined
           ? {}
           : { onSandboxPointer: params.onSandboxPointer })}
+        {...(params.onSandboxContextMenu === undefined
+          ? {}
+          : { onSandboxContextMenu: params.onSandboxContextMenu })}
+        {...(params.onTweakPrompt === undefined ? {} : { onTweakPrompt: params.onTweakPrompt })}
       />
     ),
   };
@@ -247,7 +259,7 @@ function resolvePluginGatePresentation(
       ),
     };
   }
-  const isCompactCard = widget.grid.w <= 2 && widget.grid.h <= 2;
+  const isCompactCard = widget.grid.w <= WIDGET_CORE_CONSTANTS.COMPACT_CARD_MAX_GRID_W;
   return {
     eyebrowLabel: null,
     eyebrowIcon: null,
@@ -300,6 +312,7 @@ export function resolveWidgetPresentation(params: ResolvePresentationParams): Wi
           onUpdatePluginConfig={params.onUpdatePluginConfig}
           onGetPluginLogs={params.onGetPluginLogs}
           onRollbackPlugin={params.onRollbackPlugin}
+          {...(params.onNotifyToast === undefined ? {} : { onNotifyToast: params.onNotifyToast })}
           onFlipBack={params.onFlipBack}
         />
       ),
@@ -323,7 +336,11 @@ export function resolveWidgetPresentation(params: ResolvePresentationParams): Wi
       ),
     };
   }
-  const renderContext = { ...actionContext, isEditing };
+  const renderContext = {
+    ...actionContext,
+    isEditing,
+    ...(params.onToggleCollapse === undefined ? {} : { onToggleCollapse: params.onToggleCollapse }),
+  };
   const eyebrowLabel = params.showEyebrow === false ? null : template.getEyebrowLabel(widget);
   return {
     eyebrowLabel,

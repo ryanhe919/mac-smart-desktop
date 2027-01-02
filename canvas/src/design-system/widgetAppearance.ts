@@ -223,7 +223,7 @@ function buildSharedCardVars(
   applyPresetTypographyVars(vars, preset, cardInk, theme);
   if (hasBackdrop && preset !== "warm_paper") {
     vars["--sd-card-tile-bg"] =
-      cardInk === "light" ? "rgba(255, 255, 255, 0.11)" : "rgba(255, 255, 255, 0.62)";
+      cardInk === "light" ? "rgba(12, 16, 24, 0.34)" : "rgba(255, 255, 255, 0.62)";
     vars["--sd-card-tile-border"] =
       cardInk === "light" ? "rgba(255, 255, 255, 0.18)" : "rgba(23, 26, 33, 0.12)";
   }

@@ -53,7 +53,7 @@ extension BridgeRouter {
         }
     }
 
-    /// 异步调度 assistant.undoTurn 检查点撤销并在恢复完成后立即广播权威状态快照。
+    /// 异步调度 assistant.undoTurn 检查点撤销并返回恢复后的权威状态快照。
     private func dispatchUndoTurnRPC(_ request: BridgeRequest, startMs: Int64) {
         dispatchAssistantRequest(
             request,
@@ -61,7 +61,6 @@ extension BridgeRouter {
             decode: decodeAndValidateUndoTurn
         ) { [weak self] handler, params in
             let result = try await handler.undoTurn(params: params)
-            self?.pushStateSnapshot(result.snapshot)
             self?.performHapticFeedback(.generic)
             return result
         }

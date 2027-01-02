@@ -91,8 +91,9 @@ export interface WidgetHostProps {
   onGetPluginLogs?: (params: PluginGetLogsParams) => Promise<PluginGetLogsResult | null>;
   onRollbackPlugin?: (params: PluginRollbackParams) => Promise<boolean>;
   onOpenContextMenu: (widgetId: string, anchor: ContextMenuAnchor) => void;
-  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
-  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
+  onTweakPrompt?: (widgetId: string) => void;
+  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<unknown>;
+  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<unknown>;
   onRefreshSignals: () => Promise<void>;
   onCommitPlacement: (widgetId: string, grid: GridRect, locked: boolean) => void;
   onSnapPreviewChange: (preview: GridRect | null) => void;
@@ -147,7 +148,7 @@ function useDesktopHoverState(
 
 /** 构造绑定当前小组件标识的模板动作与持久化回调上下文。 */
 function useWidgetActionContext(props: WidgetHostProps): WidgetActionContext {
-  const { widget, signals, onInvokeAction, onUpdateState, onRefreshSignals } = props;
+  const { widget, signals, onInvokeAction, onUpdateState, onRefreshSignals, onNotifyToast } = props;
   return useMemo(
     () => ({
       widget,
@@ -155,8 +156,9 @@ function useWidgetActionContext(props: WidgetHostProps): WidgetActionContext {
       invokeAction: (action) => onInvokeAction(widget.id, action),
       updateState: (statePatch) => onUpdateState(widget.id, statePatch),
       refreshSignals: onRefreshSignals,
+      onNotifyToast,
     }),
-    [widget, signals, onInvokeAction, onUpdateState, onRefreshSignals],
+    [widget, signals, onInvokeAction, onUpdateState, onRefreshSignals, onNotifyToast],
   );
 }
 
@@ -303,7 +305,14 @@ function useWidgetHostModel(
         ? undefined
         : (plugin) => props.onDiagnosePluginWithAI?.(props.widget.id, plugin),
     onFlipBack: props.onCloseCardBack,
+    onToggleCollapse:
+      props.onToggleCollapse === undefined
+        ? undefined
+        : () => props.onToggleCollapse?.(props.widget.id),
     onSandboxPointer: setSandboxPointer,
+    onSandboxContextMenu: (anchor) => props.onOpenContextMenu(props.widget.id, anchor),
+    onTweakPrompt: props.onTweakPrompt,
+    onNotifyToast: props.onNotifyToast,
     onInvokeAction: props.onInvokeAction,
     onUpdateState: props.onUpdateState,
   });
@@ -371,6 +380,11 @@ export function WidgetHost(props: WidgetHostProps) {
           template={model.template}
           boundPlugin={model.boundPlugin}
           resolvedAppearance={model.resolvedAppearance}
+          resolvedTheme={model.resolvedTheme}
+          isBlurPreviewing={model.isBlurPreviewing}
+          surfaceEnterStyle={model.surfaceEnterStyle}
+          gestures={model.gestures}
+          isDesktopHovered={model.hover.isDesktopHovered}
         />
       ) : (
         <WidgetHostSurface

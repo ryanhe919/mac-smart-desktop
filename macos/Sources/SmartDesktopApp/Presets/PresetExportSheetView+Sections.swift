@@ -4,15 +4,11 @@ import SwiftUI
 
 /// 为 PresetExportSheetView 扩展表单、组件勾选、隐私扫描与反馈横幅子分区视图。
 extension PresetExportSheetView {
-    /// 渲染方案名称、简介与可选署名输入表单卡片。
+    /// 渲染方案名称（含 80 字实时计数）、简介与可选署名输入表单卡片。
     var metadataSection: some View {
         SettingsGroupCard {
             VStack(alignment: .leading, spacing: 10) {
-                formFieldRow(
-                    label: PresetSettingsText.exportNameLabel,
-                    placeholder: PresetSettingsText.exportNamePlaceholder,
-                    text: $name
-                )
+                nameFieldRow
                 SettingsInsetDivider(hasIcon: false)
                 formFieldRow(
                     label: PresetSettingsText.exportDescLabel,
@@ -30,36 +26,87 @@ extension PresetExportSheetView {
         }
     }
 
-    /// 渲染可逐卡勾选的当前桌面活跃小组件清单及其依赖徽章。
+    /// 渲染带 80 字上限等宽计数提示的方案名称输入行。
+    private var nameFieldRow: some View {
+        HStack(spacing: 12) {
+            Text(PresetSettingsText.exportNameLabel)
+                .font(.system(size: SettingsMetrics.font.body, weight: .medium))
+                .foregroundStyle(SettingsTheme.ink)
+                .frame(width: PresetSettingsText.sheetFormLabelWidth, alignment: .leading)
+            TextField(PresetSettingsText.exportNamePlaceholder, text: $name)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: SettingsMetrics.font.body))
+            Text(
+                String(
+                    format: PresetSettingsText.exportNameCounterFormat,
+                    name.count,
+                    CoreConstants.presetMaxNameLength
+                )
+            )
+            .font(.system(size: SettingsMetrics.font.micro, design: .monospaced))
+            .monospacedDigit()
+            .foregroundStyle(name.count >= CoreConstants.presetMaxNameLength ? SettingsTheme.brewAmber : SettingsTheme.detail)
+        }
+        .padding(.horizontal, SettingsMetrics.row.hPad)
+    }
+
+    /// 渲染可逐卡勾选的当前桌面活跃小组件清单，活跃数为零时展示友好空态指引。
     var widgetSelectionSection: some View {
-        let activeWidgets = coordinator.stateService.currentSnapshot().widgets
+        let activeWidgets = currentSnapshot.widgets
+        let archivedCount = currentSnapshot.archivedWidgets.count
         return VStack(alignment: .leading, spacing: 0) {
             SettingsSectionHeader(PresetSettingsText.exportWidgetsSection) {
-                HStack(spacing: 6) {
-                    Button(PresetSettingsText.exportSelectAll) {
-                        selectedWidgetIds = Set(activeWidgets.map(\.id))
+                if !activeWidgets.isEmpty {
+                    HStack(spacing: 6) {
+                        Button(PresetSettingsText.exportSelectAll) {
+                            selectedWidgetIds = Set(activeWidgets.map(\.id))
+                        }
+                        .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
+                        Button(PresetSettingsText.exportSelectNone) {
+                            selectedWidgetIds.removeAll()
+                        }
+                        .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
                     }
-                    .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
-                    Button(PresetSettingsText.exportSelectNone) {
-                        selectedWidgetIds.removeAll()
-                    }
-                    .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
                 }
             }
             SettingsGroupCard {
-                ForEach(Array(activeWidgets.enumerated()), id: \.element.id) { index, widget in
-                    widgetSelectionRow(widget)
-                    if index < activeWidgets.count - 1 {
-                        SettingsInsetDivider(hasIcon: false)
+                if activeWidgets.isEmpty {
+                    emptyActiveWidgetsHint(archivedCount: archivedCount)
+                } else {
+                    ForEach(Array(activeWidgets.enumerated()), id: \.element.id) { index, widget in
+                        widgetSelectionRow(widget)
+                        if index < activeWidgets.count - 1 {
+                            SettingsInsetDivider(hasIcon: false)
+                        }
                     }
                 }
             }
         }
     }
 
+    /// 渲染桌面当前零活跃组件时的居中友好空态与归档导出提示。
+    private func emptyActiveWidgetsHint(archivedCount: Int) -> some View {
+        VStack(spacing: 6) {
+            Text(PresetSettingsText.exportEmptyActiveTitle)
+                .font(.system(size: SettingsMetrics.font.body, weight: .semibold))
+                .foregroundStyle(SettingsTheme.ink)
+            Text(
+                archivedCount > 0
+                    ? PresetSettingsText.exportEmptyActiveWithArchiveSub
+                    : PresetSettingsText.exportEmptyActiveNoArchiveSub
+            )
+            .font(.system(size: SettingsMetrics.font.sub))
+            .foregroundStyle(SettingsTheme.detail)
+            .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 18)
+        .padding(.horizontal, SettingsMetrics.row.hPad)
+    }
+
     /// 渲染历史抽屉、默认外观、私有数据（含实时隐私告警）与壁纸打包开关卡片。
     var optionsSection: some View {
-        let archivedCount = coordinator.stateService.currentSnapshot().archivedWidgets.count
+        let archivedCount = currentSnapshot.archivedWidgets.count
         let stateWarnings = includeWidgetState
             ? coordinator.scanPrivateStateWarnings(for: Array(selectedWidgetIds), includeArchived: includeArchived)
             : []
@@ -226,9 +273,10 @@ extension PresetExportSheetView {
     /// 渲染单行开关选项设置行。
     private func toggleOptionRow(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
         SettingsRow(iconSymbol: nil, iconGradient: nil, title: title, subtitle: subtitle) {
-            Toggle("", isOn: isOn)
+            Toggle(title, isOn: isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
+                .controlSize(.small)
         }
     }
 

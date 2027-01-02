@@ -277,6 +277,9 @@ function EffectToggleRow({
 export function StyleEffectsTab({ appearance, onCommitChange }: StyleStudioTabProps) {
   const deco = appearance.decorations ?? {};
   const preset = appearance.preset ?? "liquid_glass";
+  const backdropKind = appearance.backdrop?.kind ?? (preset === "aurora_mesh" ? "mesh" : "none");
+  const defaultGrain =
+    backdropKind === "image" || preset === "aurora_mesh" || preset === "warm_paper";
   const borderStyle: WidgetBorderStyle =
     appearance.borderStyle ??
     (preset === "editorial_mono" ? "hairline" : preset === "neon_telemetry" ? "glow" : "specular");
@@ -301,7 +304,7 @@ export function StyleEffectsTab({ appearance, onCommitChange }: StyleStudioTabPr
           />
           <EffectToggleRow
             label={C.TOGGLE_GRAIN_LABEL}
-            checked={deco.grainOverlay ?? true}
+            checked={deco.grainOverlay ?? defaultGrain}
             onToggle={(grainOverlay) => updateDeco({ grainOverlay })}
           />
           <EffectToggleRow

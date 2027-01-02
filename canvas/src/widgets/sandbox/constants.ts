@@ -68,6 +68,17 @@ export const SANDBOX_CONSTANTS = {
   SANDBOX_HOST_WRAPPER_CLASS: "relative h-full w-full", // 沙箱宿主薄容器外包层样式类名
   HEALTH_ACTIVE_ATTR_VALUE: "true", // 沙箱宿主 DOM 健康观测属性激活值
   HEX_COLOR_PATTERN: /^#[0-9A-Fa-f]{6}$/, // 六位十六进制强调色校验正则
+  GLASS_CARD_SELECTOR: ".sd-glass-card", // 用于将沙箱指针相对坐标对齐至外层玻璃卡片坐标系的祖先选择器
+  FALLBACK_ERROR_TITLE: "组件渲染异常", // 沙箱微组件发生运行期脚本异常时的降级主标题
+  FALLBACK_BLANK_TITLE: "组件内容为空", // 沙箱微组件探测为空白渲染时的降级主标题
+  FALLBACK_AI_FIX_LABEL: "AI 修复", // 沙箱降级浮层呼出 AI 助手修复组件的主按钮文案
+  FALLBACK_DETAILS_SHOW_LABEL: "查看详情", // 沙箱降级浮层展开运行期错误摘要的按钮文案
+  FALLBACK_DETAILS_HIDE_LABEL: "收起详情", // 沙箱降级浮层收起运行期错误摘要的按钮文案
+  FALLBACK_BLANK_DETAIL: "未检测到可渲染内容，可点击「AI 修复」由助手诊断并重建组件。", // 沙箱空白态默认诊断详情说明
+  ESCAPE_KEY: "Escape", // 沙箱内按键透传与宿主合成键盘事件使用的 Escape 键名
+  IME_COMPOSING_KEY_CODE: 229, // 输入法组合态按键码，防止组合输入期间误透传 Escape
+  SELECT_TAG_NAME: "SELECT", // 原生下拉选择框标签名，用于保留沙箱内下拉框自身的 Escape 退出行为
+  KEYDOWN_EVENT_TYPE: "keydown", // 宿主接续沙箱 Escape 透传时派发的键盘按下事件类型
 } as const;
 
 /** 常见 HTML 实体解码到原始文本字符的映射表。 */
@@ -94,6 +105,8 @@ export const SANDBOX_MESSAGE_TYPES = {
   PLUGIN_RESULT: "sd:plugin:result", // 宿主向沙箱回传双向插件命令执行结果或拒绝错误
   PLUGIN_CONFIG: "sd:plugin:config", // 宿主向沙箱实时推送热更新后的插件配置对象
   POINTER: "sd:pointer", // 沙箱以 30fps 节流向宿主透传相对指针坐标以接续 M1 追光与 M2 微倾
+  CONTEXT_MENU: "sd:contextmenu", // 沙箱拦截右键菜单并向宿主上报 iframe 局部坐标以打开统一上下文菜单
+  ESCAPE: "sd:escape", // 沙箱在聚焦态响应 Escape 按键并向宿主透传以复用九级退出链
 } as const;
 
 /** 沙箱微组件允许按能力白名单订阅的只读本地信号主题列表。 */

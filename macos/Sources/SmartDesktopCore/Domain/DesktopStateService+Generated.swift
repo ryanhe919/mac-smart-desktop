@@ -11,6 +11,20 @@ extension DesktopStateService {
         return status
     }
 
+    /// 将权威状态快照中的规划器状态重置为空闲以防后续快照复活已关闭的错误或评分横幅。
+    @discardableResult
+    public func clearPlannerStatus() -> PlannerStatusPayload {
+        updatePlannerStatus(
+            PlannerStatusPayload(
+                state: .idle,
+                requestId: nil,
+                targetWidgetId: nil,
+                message: nil,
+                errorCode: nil
+            )
+        )
+    }
+
     /// 新建生成组件时绕开锁定锚点落位并写库，微调已有组件时保持原坐标与锁态并递增版本。
     public func upsertGeneratedWidget(_ widget: WidgetInstance, isNew: Bool) throws -> StateSnapshot {
         try upsertGeneratedWidget(widget, isNew: isNew, preferredGrid: nil)

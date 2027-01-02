@@ -14,14 +14,19 @@ extension AppDelegate {
             self?.presentOnboardingWindow()
         }
         settingsWindowController?.onRefreshSignals = { [weak self] in
-            guard let self, let coordinator = self.collectorCoordinator else {
+            guard let self, !self.isSensingPaused, let coordinator = self.collectorCoordinator else {
                 return
             }
             Task { [weak self] in
+                guard let self, !self.isSensingPaused else {
+                    return
+                }
                 _ = await coordinator.refreshAllNow(topics: nil)
                 await MainActor.run {
-                    self?.scheduleAIContextBriefRefresh(force: true)
-                    self?.settingsWindowController?.viewModel.refreshDiagnostics()
+                    if !self.isSensingPaused {
+                        self.scheduleAIContextBriefRefresh(force: true)
+                    }
+                    self.settingsWindowController?.viewModel.refreshDiagnostics()
                 }
             }
         }
@@ -132,8 +137,9 @@ extension AppDelegate {
         workspaceSleepObservers.removeAll()
     }
 
-    /// 以最新持久化偏好前置展示三步原生首次启动引导向导窗口。
+    /// 先退出 HUD 态再以最新持久化偏好前置展示三步原生首次启动引导向导窗口。
     public func presentOnboardingWindow() {
+        dismissHUDForNativeWindowIfNeeded()
         let current = stateService?.currentPreferences() ?? .defaultPreferences()
         onboardingWindowController?.showWindow(preferences: current)
     }

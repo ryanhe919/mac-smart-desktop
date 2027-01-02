@@ -4,17 +4,23 @@ import SmartDesktopCore
 
 /// 为 SettingsViewModel 扩展系统权限静默探测、运行态签名评估与单步引导授权动作。
 public extension SettingsViewModel {
-    /// 执行零弹窗被动权限检测，同时刷新运行态签名健康状态、目录持久化缓存与徽章计数。
+    /// 执行零弹窗被动权限检测，同步已决策目录复检结果、签名健康与异步探活加载生命周期。
     func refreshPermissions() {
+        permissionRefreshIndicatorTask?.cancel()
+        permissionRefreshIndicatorTask = nil
         isRefreshingPermissions = true
         refreshSigningHealthAndFolderPersistence()
         let snapshot = permissionService.refreshSnapshot(probedFolderStates: probedFolderStates)
+        syncReprobedFolderStates(from: snapshot)
         permissions = snapshot
-        isRefreshingPermissions = false
-        scheduleSilentBackgroundAutomationProbes(for: snapshot)
+        clearPermissionGuideNoticeIfAllReady()
+        let hasAsyncProbes = scheduleSilentBackgroundAutomationProbes(for: snapshot)
+        if !hasAsyncProbes {
+            scheduleRefreshIndicatorFinish()
+        }
     }
 
-    /// 仅在用户显式点击时针对单项权限执行单步主动授权，并在目录授权变更后按签名身份持久化。
+    /// 仅在用户显式点击时针对单项权限执行单步主动授权，并在目录变更或冷启动超时时同步反馈。
     func requestPermission(_ id: SystemPermissionID) {
         guard requestingPermissionId == nil else {
             return
@@ -22,6 +28,7 @@ public extension SettingsViewModel {
         if id.supportsSilentBackgroundWakeup {
             backgroundPermissionProbeTask?.cancel()
             backgroundPermissionProbeTask = nil
+            isRefreshingPermissions = false
         }
         let currentState = permissions.state(for: id)
         requestingPermissionId = id
@@ -37,6 +44,8 @@ public extension SettingsViewModel {
                     probedFolderStates,
                     forIdentityKey: bundleSignature?.persistenceIdentityKey
                 )
+            } else if id.isAutomation, updatedState == .targetNotRunning {
+                permissionGuideNotice = String(format: PermissionConstants.automationLaunchTimeoutFormat, id.title)
             }
             requestingPermissionId = nil
             refreshPermissions()
@@ -56,6 +65,52 @@ public extension SettingsViewModel {
         }
         permissionGuideNotice = String(format: PermissionConstants.hero.nextFmt, nextId.title)
         requestPermission(nextId)
+    }
+
+    /// 当全部已安装适用权限均已就绪时自动清空过期的权限引导提示文案。
+    private func clearPermissionGuideNoticeIfAllReady() {
+        if permissions.pendingBadgeCount == 0 {
+            permissionGuideNotice = nil
+        }
+    }
+
+    /// 将被动刷新中已决策目录复检得到的新状态同步写回内存缓存与绑定签名的持久化存储。
+    private func syncReprobedFolderStates(from snapshot: SystemPermissionSnapshot) {
+        guard snapshot.state(for: .fullDiskAccess) != .granted else {
+            return
+        }
+        var didChange = false
+        for id in SystemPermissionID.allCases where id.isProtectedFolder {
+            guard let cached = probedFolderStates[id] else {
+                continue
+            }
+            let fresh = snapshot.state(for: id)
+            if fresh != cached, fresh == .granted || fresh == .denied {
+                probedFolderStates[id] = fresh
+                didChange = true
+            }
+        }
+        if didChange {
+            folderPermissionStore.saveFolderStates(
+                probedFolderStates,
+                forIdentityKey: bundleSignature?.persistenceIdentityKey
+            )
+        }
+    }
+
+    /// 在无挂起异步探活时短暂保留刷新指示态后收束为静息态，避免同步闪回造成假加载。
+    private func scheduleRefreshIndicatorFinish() {
+        let pulseNanos = PermissionConstants.refreshIndicatorPulseMs * AppConstants.nanosecondsPerMillisecond
+        permissionRefreshIndicatorTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: pulseNanos)
+            guard !Task.isCancelled, let self else {
+                return
+            }
+            permissionRefreshIndicatorTask = nil
+            if backgroundPermissionProbeTask == nil {
+                isRefreshingPermissions = false
+            }
+        }
     }
 
     /// 同步评估当前运行包的代码签名健康度，并在签名变更或失效时自动清空旧目录授权缓存。
@@ -80,15 +135,15 @@ public extension SettingsViewModel {
         hasEvaluatedSigningIdentity = true
     }
 
-    /// 为未运行的无界面系统服务安排静默后台唤醒探测并在完成后合并刷新权限快照。
-    private func scheduleSilentBackgroundAutomationProbes(for snapshot: SystemPermissionSnapshot) {
+    /// 为未运行的无界面系统服务安排静默后台唤醒探测并在全部收敛后结束刷新加载态。
+    private func scheduleSilentBackgroundAutomationProbes(for snapshot: SystemPermissionSnapshot) -> Bool {
         let pendingIds = SystemPermissionID.allCases.filter {
             $0.supportsSilentBackgroundWakeup && snapshot.state(for: $0) == .targetNotRunning
         }
         backgroundPermissionProbeTask?.cancel()
         backgroundPermissionProbeTask = nil
         guard !pendingIds.isEmpty else {
-            return
+            return false
         }
         let service = permissionService
         backgroundPermissionProbeTask = Task { @MainActor [weak self] in
@@ -101,10 +156,14 @@ public extension SettingsViewModel {
                     self.applyBackgroundPermissionProbeResult(resolved, for: id)
                 }
             }
-            if !Task.isCancelled {
-                self?.backgroundPermissionProbeTask = nil
+            guard !Task.isCancelled, let self else {
+                return
             }
+            self.backgroundPermissionProbeTask = nil
+            self.clearPermissionGuideNoticeIfAllReady()
+            self.isRefreshingPermissions = false
         }
+        return true
     }
 
     /// 将单个无界面系统服务的后台静默探测结果合并写入当前最新权限快照。

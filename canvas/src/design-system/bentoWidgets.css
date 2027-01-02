@@ -312,6 +312,56 @@
   pointer-events: auto;
 }
 
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-hero-pod {
+  border-color: rgba(168, 212, 255, 0.34);
+  background: rgba(12, 16, 24, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-hero-pod:hover {
+  border-color: rgba(168, 212, 255, 0.52);
+  background: rgba(12, 16, 24, 0.54);
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"]
+  :is(.sd-pod-row, .sd-port-row, .sd-inbox-card) {
+  background: rgba(12, 16, 24, 0.34);
+  border-color: rgba(255, 255, 255, 0.18);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"]
+  :is(.sd-pod-row, .sd-port-row, .sd-inbox-card):hover {
+  background: rgba(12, 16, 24, 0.48);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-brief-chip {
+  background: rgba(12, 16, 24, 0.38);
+  border-color: rgba(212, 186, 255, 0.32);
+  color: rgba(248, 250, 255, 0.96);
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"]
+  .sd-brief-chip:hover:not([data-disabled="true"]) {
+  background: rgba(12, 16, 24, 0.52);
+  border-color: rgba(212, 186, 255, 0.48);
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-inbox-hover-dock {
+  background: rgba(12, 16, 24, 0.88);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-heat-track {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-brief-bar {
+  background: linear-gradient(180deg, #d8c2ff 0%, #bec2ff 55%, #9bd0ff 100%);
+}
+
 [data-reduced-motion="true"]
   :is(
     .sd-hero-pod,

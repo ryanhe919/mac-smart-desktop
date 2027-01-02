@@ -17,13 +17,14 @@ private struct DiagnosticsLogRowItem: Identifiable {
 struct DiagnosticsView: View {
     let viewModel: SettingsViewModel
 
+    @State private var expandedRowIds: Set<String> = []
+    @State private var copiedRowId: String?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
-    private let kpiColumns = Array(
-        repeating: GridItem(.flexible(), spacing: SettingsMetrics.grid.gap),
-        count: 4
-    )
+    private let kpiColumns = [
+        GridItem(.adaptive(minimum: SettingsMetrics.diagAdaptiveKPIMinWidth), spacing: SettingsMetrics.grid.gap),
+    ]
 
     @MainActor private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -31,9 +32,12 @@ struct DiagnosticsView: View {
         return formatter
     }()
 
-    /// 纵向排布四枚 Bento KPI 卡片、胶囊液态玻璃四段筛选器、运行日志筛选条与等宽脱敏日志流卡片。
+    /// 纵向排布诊断操作反馈、自适应 Bento KPI 网格、四段筛选器、运行日志筛选条与可展开日志流卡片。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
+            if let notice = viewModel.diagnosticsNotice, !notice.isEmpty {
+                diagnosticsNoticeBanner(notice)
+            }
             kpiGrid
             SettingsGlassSegmentedBar(
                 selection: categoryBinding,
@@ -52,6 +56,24 @@ struct DiagnosticsView: View {
         }
     }
 
+    /// 渲染复制脱敏诊断摘要后展示的翡翠绿确认反馈提示条。
+    private func diagnosticsNoticeBanner(_ text: String) -> some View {
+        SettingsGlassSurfaceCard(
+            padding: 10,
+            cornerRadius: SettingsMetrics.glassSurfaceCardRadius,
+            tint: SettingsTheme.safeEmerald
+        ) {
+            HStack(spacing: 8) {
+                Image(systemName: PresetSettingsText.symbolCheckCircle)
+                    .foregroundStyle(SettingsTheme.safeEmerald)
+                Text(text)
+                    .font(.system(size: SettingsMetrics.font.sub))
+                    .foregroundStyle(SettingsTheme.ink)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
     /// 返回指定诊断分类对应的 SF Symbol 图标名。
     private func categorySymbol(for category: DiagnosticsCategory) -> String {
         switch category {
@@ -62,7 +84,7 @@ struct DiagnosticsView: View {
         }
     }
 
-    /// 渲染运行日志分类顶部的统计摘要、仅看告警与错误切换及打开日志目录紧凑胶囊按钮。
+    /// 渲染运行日志分类顶部的统计摘要与仅看告警与错误切换开关。
     private var runtimeLogsToolbar: some View {
         HStack(spacing: 10) {
             Text(String(format: SettingsText.diagRuntimeLogsCountFormat, viewModel.diagnostics.runtimeLogs.count))
@@ -75,16 +97,6 @@ struct DiagnosticsView: View {
                 .controlSize(.mini)
                 .font(.system(size: SettingsMetrics.font.mono, weight: .medium))
                 .foregroundStyle(SettingsTheme.ink)
-            Button {
-                viewModel.openLogsDirectory()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "folder")
-                        .font(.system(size: 10.5, weight: .semibold))
-                    Text(SettingsText.diagOpenLogsDirButton)
-                }
-            }
-            .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
         }
         .padding(.horizontal, 4)
     }
@@ -193,9 +205,11 @@ struct DiagnosticsView: View {
         }
     }
 
-    /// 渲染单条带毫秒时间戳、等宽大写分类标签、主摘要、右对齐指标与可复制次行的日志。
+    /// 渲染单条支持点击展开全文与一键复制的等宽结构化诊断日志行。
     private func logRowView(_ row: DiagnosticsLogRowItem) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let isExpanded = expandedRowIds.contains(row.id)
+        let isCopied = copiedRowId == row.id
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center, spacing: 8) {
                 Text(formatTimestamp(row.timestampMs))
                     .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
@@ -205,24 +219,59 @@ struct DiagnosticsView: View {
                 Text(row.summary)
                     .font(.system(size: SettingsMetrics.font.sub, weight: .medium))
                     .foregroundStyle(SettingsTheme.ink)
-                    .lineLimit(1)
+                    .lineLimit(isExpanded ? nil : 1)
                     .truncationMode(.tail)
                 Spacer(minLength: 8)
                 Text(row.trailingMetric)
                     .font(.system(size: SettingsMetrics.font.mono, weight: .medium, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(SettingsTheme.detail)
+                Button(isExpanded ? SettingsText.diagCollapseLabel : SettingsText.diagExpandLabel) {
+                    toggleExpandedRow(row.id)
+                }
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .link))
             }
             if let detail = row.detail, !detail.isEmpty {
                 Text(detail)
                     .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
                     .foregroundStyle(SettingsTheme.detail)
-                    .lineLimit(2)
+                    .lineLimit(isExpanded ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
+            }
+            if isExpanded {
+                HStack {
+                    Spacer()
+                    Button(isCopied ? SettingsText.diagCopiedRowButton : SettingsText.diagCopyRowButton) {
+                        copyLogRow(row)
+                    }
+                    .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
+                }
             }
         }
         .padding(.vertical, SettingsMetrics.diag.logV)
         .padding(.horizontal, SettingsMetrics.diag.logH)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            toggleExpandedRow(row.id)
+        }
+    }
+
+    /// 切换指定诊断日志行的展开或收起状态。
+    private func toggleExpandedRow(_ id: String) {
+        if expandedRowIds.contains(id) {
+            expandedRowIds.remove(id)
+        } else {
+            expandedRowIds.insert(id)
+        }
+    }
+
+    /// 将单条日志的时间戳、分类标签、主摘要与完整详情拼接后复制至剪贴板。
+    private func copyLogRow(_ row: DiagnosticsLogRowItem) {
+        let base = "[\(formatTimestamp(row.timestampMs))] [\(row.tag)] \(row.summary) (\(row.trailingMetric))"
+        let full = row.detail.map { "\(base)\n\($0)" } ?? base
+        viewModel.onCopyToClipboard?(full)
+        copiedRowId = row.id
     }
 
     /// 渲染高度 18pt 圆角 4pt 的等宽大写诊断分类微标签。

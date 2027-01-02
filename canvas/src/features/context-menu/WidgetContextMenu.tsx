@@ -14,13 +14,14 @@ import {
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import type { WidgetMenuItem } from "@widgets/core/BaseWidgetTemplate";
 import type { ContextMenuAnchor } from "@widgets/core/WidgetHost";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { CONTEXT_MENU_CONSTANTS, CONTEXT_MENU_SIZE_LABELS } from "./constants";
 import {
   buildContextMenuContainerProps,
   estimateMenuHeight,
   renderMenuIcon,
   useClampedMenuPosition,
+  useMenuKeyboardAndDismiss,
 } from "./menuGeometry";
 
 /** 右键上下文菜单组件输入属性契约。 */
@@ -46,31 +47,6 @@ export interface WidgetContextMenuProps {
   onOpenDrawer?: () => void;
   onSyncHitRegions?: () => void;
   onClose: () => void;
-}
-
-/** 在菜单处于激活态时监听 Escape 键与窗口失焦事件以即时关闭菜单的辅助 Hook。 */
-function useMenuDismissListeners(onClose: () => void, enabled: boolean): void {
-  useEffect(() => {
-    if (!enabled) {
-      return undefined;
-    }
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === CONTEXT_MENU_CONSTANTS.CLOSE_KEY) {
-        event.stopImmediatePropagation();
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    const handleBlur = (): void => {
-      onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown, true);
-    window.addEventListener("blur", handleBlur);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown, true);
-      window.removeEventListener("blur", handleBlur);
-    };
-  }, [onClose, enabled]);
 }
 
 /** 按菜单激活或退场状态渲染可交互菜单按钮或无障碍惰性占位行。 */
@@ -265,7 +241,7 @@ function ContextMenuScrim({ onClose }: { onClose: () => void }) {
       data-hit-id={CONTEXT_MENU_CONSTANTS.SCRIM_HIT_REGION_ID}
       data-corner-radius={String(CONTEXT_MENU_CONSTANTS.SCRIM_CORNER_RADIUS_PX)}
       data-glass-style={CONTEXT_MENU_CONSTANTS.SCRIM_GLASS_STYLE}
-      className="fixed inset-0 z-40 cursor-default border-0 bg-transparent p-0"
+      className="fixed inset-0 z-[54] cursor-default border-0 bg-transparent p-0"
       onClick={onClose}
       onContextMenu={(event) => {
         event.preventDefault();
@@ -398,7 +374,7 @@ export function WidgetContextMenu(props: WidgetContextMenuProps) {
     isExiting,
     props.onSyncHitRegions,
   );
-  useMenuDismissListeners(props.onClose, !isExiting);
+  useMenuKeyboardAndDismiss(menuRef, props.onClose, !isExiting);
 
   return (
     <>

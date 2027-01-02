@@ -13,7 +13,12 @@ import { isPluginSignalTopic, isRecord, isSafeAction, isSignalTopic } from "@bri
 import { resolveLiquidGlassTokens } from "@design-system/themeTokens";
 import type { SandboxAppearanceSyncPayload } from "@design-system/widgetAppearance";
 import { SANDBOX_CONSTANTS, SANDBOX_MESSAGE_TYPES } from "./constants";
-import { handleSandboxPluginInvoke, handleSandboxPointer } from "./sandboxPluginBoundary";
+import {
+  handleSandboxContextMenu,
+  handleSandboxEscape,
+  handleSandboxPluginInvoke,
+  handleSandboxPointer,
+} from "./sandboxPluginBoundary";
 
 /** 沙箱经认证信道上报的运行期脚本异常、空白渲染与布局溢出健康遥测。 */
 export interface SandboxHealthReport {
@@ -39,13 +44,15 @@ export interface SandboxBoundaryContext {
   subscribedTopics: Set<string>;
   lastPushedSignals: Record<string, unknown>;
   loggedRuntimeErrors?: Set<string>;
+  iframeRef?: { readonly current: HTMLIFrameElement | null } | undefined;
   isPointerRelayBlocked: boolean;
-  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
-  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
+  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<unknown>;
+  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<unknown>;
   onInvokePluginCommand?:
     | ((params: PluginInvokeCommandParams) => Promise<PluginInvokeCommandResult>)
     | undefined;
   onSandboxPointer?: ((pointer: SandboxPointerEvent) => void) | undefined;
+  onSandboxContextMenu?: ((pos: { clientX: number; clientY: number }) => void) | undefined;
   onReportHealth?: (health: SandboxHealthReport) => void;
 }
 
@@ -313,6 +320,12 @@ export function dispatchSandboxMessage(
       return;
     case SANDBOX_MESSAGE_TYPES.POINTER:
       handleSandboxPointer(data, ctx);
+      return;
+    case SANDBOX_MESSAGE_TYPES.CONTEXT_MENU:
+      handleSandboxContextMenu(data, ctx);
+      return;
+    case SANDBOX_MESSAGE_TYPES.ESCAPE:
+      handleSandboxEscape(ctx);
       return;
     default:
       return;

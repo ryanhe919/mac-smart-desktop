@@ -136,15 +136,14 @@ export class InboxDockWidget extends BaseWidgetTemplate {
             item={item}
             isNarrow={isNarrow}
             isEditing={context.isEditing}
-            onQuickLook={(filePath) => {
-              void context.invokeAction({ type: "quick_look_file", filePath });
-            }}
-            onRevealFinder={(filePath) => {
-              void context.invokeAction({ type: "reveal_in_finder", filePath });
-            }}
-            onCopyPath={(filePath) => {
-              void context.invokeAction({ type: "copy_text", text: filePath });
-            }}
+            onQuickLook={(filePath) => context.invokeAction({ type: "quick_look_file", filePath })}
+            onRevealFinder={(filePath) =>
+              context.invokeAction({ type: "reveal_in_finder", filePath })
+            }
+            onCopyPath={(filePath) => context.invokeAction({ type: "copy_text", text: filePath })}
+            {...(context.onNotifyToast === undefined
+              ? {}
+              : { onNotifyToast: context.onNotifyToast })}
           />
         ))}
       </ul>
@@ -221,13 +220,15 @@ function InboxFileRow({
   onQuickLook,
   onRevealFinder,
   onCopyPath,
+  onNotifyToast,
 }: {
   item: InboxSignalItem;
   isNarrow: boolean;
   isEditing: boolean;
-  onQuickLook: (filePath: string) => void;
-  onRevealFinder: (filePath: string) => void;
-  onCopyPath: (filePath: string) => void;
+  onQuickLook: (filePath: string) => Promise<unknown>;
+  onRevealFinder: (filePath: string) => Promise<unknown>;
+  onCopyPath: (filePath: string) => Promise<unknown>;
+  onNotifyToast?: (message: string) => void;
 }) {
   const { active: copied, trigger: triggerCopied } = useTransientFeedback();
   const chipCategory = resolveInboxChipCategory(item);
@@ -235,6 +236,24 @@ function InboxFileRow({
   const actionsClass = isNarrow ? "sd-inbox-hover-dock" : "sd-widget-row-actions";
   const btnSizeClass = isNarrow ? "sd-quick-btn--compact" : "";
   const copyToneClass = copied ? "sd-quick-btn--copied" : "sd-quick-btn--neutral";
+
+  const runAction = (actionPromise: Promise<unknown>): void => {
+    void actionPromise.then((ok) => {
+      if (ok === false) {
+        onNotifyToast?.(SCHEMA_WIDGET_CONSTANTS.ACTION_FAILED_TOAST);
+      }
+    });
+  };
+
+  const handleCopyPath = (): void => {
+    void onCopyPath(item.path).then((ok) => {
+      if (ok === false) {
+        onNotifyToast?.(SCHEMA_WIDGET_CONSTANTS.COPY_FAILED_TOAST);
+        return;
+      }
+      triggerCopied();
+    });
+  };
 
   return (
     <li
@@ -246,7 +265,7 @@ function InboxFileRow({
           return;
         }
         event.stopPropagation();
-        onQuickLook(item.path);
+        runAction(onQuickLook(item.path));
       }}
     >
       <button
@@ -256,7 +275,7 @@ function InboxFileRow({
         aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_QUICK_LOOK_ARIA} ${item.name}`}
         onClick={(event) => {
           event.stopPropagation();
-          onQuickLook(item.path);
+          runAction(onQuickLook(item.path));
         }}
         onDoubleClick={(event) => event.stopPropagation()}
       >
@@ -280,7 +299,7 @@ function InboxFileRow({
           aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_ARIA} ${item.name}`}
           onClick={(event) => {
             event.stopPropagation();
-            onRevealFinder(item.path);
+            runAction(onRevealFinder(item.path));
           }}
           onDoubleClick={(event) => event.stopPropagation()}
         >
@@ -294,8 +313,7 @@ function InboxFileRow({
           aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA} ${item.name}`}
           onClick={(event) => {
             event.stopPropagation();
-            onCopyPath(item.path);
-            triggerCopied();
+            handleCopyPath();
           }}
           onDoubleClick={(event) => event.stopPropagation()}
         >

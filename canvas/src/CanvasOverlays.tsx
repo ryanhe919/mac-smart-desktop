@@ -7,7 +7,7 @@ import type {
   StateSnapshot,
   WidgetInstance,
 } from "@bridge/types";
-import { CloseIcon } from "@design-system/Icons";
+import { CloseIcon, LockIcon } from "@design-system/Icons";
 import { WidgetContextMenu } from "@features/context-menu/WidgetContextMenu";
 import {
   PromptStatusPill,
@@ -23,7 +23,7 @@ import { type WidgetMenuItem, resolveActiveSizeTier } from "@widgets/core/BaseWi
 import type { ContextMenuAnchor } from "@widgets/core/WidgetHost";
 import { SIZE_PRESET_GRID, SUPPORTED_SIZES_ALL } from "@widgets/core/constants";
 import { defaultWidgetRegistry } from "@widgets/schema/index";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { CANVAS_CONSTANTS } from "./constants";
 
 export { BottomFloatingDock } from "./BottomFloatingDock";
@@ -51,8 +51,9 @@ export interface ActiveWidgetContextMenuProps {
   onExportWidget?: (widgetId: string) => void;
   onArchiveWidget: (widgetId: string) => void;
   onOpenDrawer: () => void;
-  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
-  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
+  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<unknown>;
+  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<unknown>;
+  onNotifyToast?: (message: string) => void;
   onRefreshSignals: () => Promise<void>;
   onSyncHitRegions: () => void;
   onClose: () => void;
@@ -169,7 +170,58 @@ function DesktopPromptErrorPill({
   );
 }
 
-/** 渲染桌面常态下仅在 AI 审校或助手进行中、评分就绪或报错时浮现的顶部居中轻量状态浮标。 */
+/** 渲染桌面常态下 AI 完成并等待用户确认锁定组件操作时的可点击琥珀提醒胶囊。 */
+function DesktopLockedConfirmPill({
+  onOpenAssistant,
+  onDismiss,
+}: {
+  onOpenAssistant: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div
+      data-pending-locked-reminder="true"
+      data-hit-region={LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
+      data-hit-untransformed={LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
+      data-hit-id={CANVAS_CONSTANTS.DESKTOP_STATUS_HIT_ID}
+      data-corner-radius={String(CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX)}
+      data-glass-style={PROMPT_BAR_CONSTANTS.GLASS_STYLE}
+      className="sd-glass-pill sd-prompt-status-pill sd-desktop-confirm-pill pointer-events-auto"
+    >
+      <button
+        type="button"
+        className="sd-desktop-confirm-trigger sd-focus-ring"
+        onClick={onOpenAssistant}
+      >
+        <span className="sd-expand-pending-dot" aria-hidden="true" />
+        <LockIcon locked={true} size={11} className="shrink-0" />
+        <span className="sd-truncate text-[12px] leading-[16px] font-medium">
+          {CANVAS_CONSTANTS.DESKTOP_LOCKED_CONFIRM_LABEL}
+        </span>
+      </button>
+      <button
+        type="button"
+        aria-label={CANVAS_CONSTANTS.DESKTOP_LOCKED_CONFIRM_DISMISS_ARIA}
+        className="sd-prompt-tweak-clear sd-prompt-status-dismiss sd-focus-ring shrink-0"
+        onClick={onDismiss}
+      >
+        <CloseIcon size={10} />
+      </button>
+    </div>
+  );
+}
+
+/** 查找当前对话流中最新一条尚未处理的涉锁二次确认消息。 */
+function findPendingConfirmationMessage(state: DesktopStateHandle) {
+  return state.assistantMessages.find(
+    (msg) =>
+      msg.confirmationResolution === "pending" &&
+      msg.pendingConfirmation !== null &&
+      msg.pendingConfirmation !== undefined,
+  );
+}
+
+/** 渲染桌面常态下仅在 AI 审校、后台助手执行、涉锁待确认或报错时浮现的顶部可点击闭环浮标。 */
 export function DesktopPlannerStatusOverlay({
   isActive,
   plannerStatus,
@@ -178,6 +230,7 @@ export function DesktopPlannerStatusOverlay({
   state,
   onDismissError,
 }: DesktopPlannerStatusOverlayProps) {
+  const [dismissedConfirmId, setDismissedConfirmId] = useState<string | null>(null);
   const effectiveStatus = resolveAssistantStatusPayload(
     plannerStatus,
     state.isAssistantBusy,
@@ -191,16 +244,51 @@ export function DesktopPlannerStatusOverlay({
     promptErrorMessage,
     state.assistantErrorMessage,
   );
-  if (!isActive || (!isStatusVisible && activeError === null)) {
+  const pendingConfirmMsg = findPendingConfirmationMessage(state);
+  const showPendingConfirm =
+    pendingConfirmMsg !== undefined && dismissedConfirmId !== pendingConfirmMsg.id;
+  if (!isActive || (!isStatusVisible && !showPendingConfirm && activeError === null)) {
     return null;
   }
+  const reducedMotion = state.snapshot?.theme.reducedMotion ?? false;
+  const canOpenAssistant = state.isAssistantBusy || state.assistantMessages.length > 0;
+  const openAssistant = (): void => {
+    void state.enterHUD({ expandAssistant: true });
+  };
+  const showBusyStatus = effectiveSubmitting && isStatusVisible;
+  const statusClickProps = canOpenAssistant
+    ? {
+        onClick: openAssistant,
+        actionHint: showBusyStatus
+          ? CANVAS_CONSTANTS.DESKTOP_STATUS_ACTION_HINT
+          : CANVAS_CONSTANTS.DESKTOP_STATUS_VIEW_HINT,
+      }
+    : {};
+
   return (
     <div
       className="pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center px-6"
       style={{ top: `${CANVAS_CONSTANTS.DESKTOP_STATUS_TOP_OFFSET_PX}px` }}
     >
-      {isStatusVisible ? (
-        <PromptStatusPill plannerStatus={effectiveStatus} isSubmitting={effectiveSubmitting} />
+      {showBusyStatus ? (
+        <PromptStatusPill
+          plannerStatus={effectiveStatus}
+          isSubmitting={effectiveSubmitting}
+          reducedMotion={reducedMotion}
+          {...statusClickProps}
+        />
+      ) : showPendingConfirm && pendingConfirmMsg !== undefined ? (
+        <DesktopLockedConfirmPill
+          onOpenAssistant={openAssistant}
+          onDismiss={() => setDismissedConfirmId(pendingConfirmMsg.id)}
+        />
+      ) : isStatusVisible ? (
+        <PromptStatusPill
+          plannerStatus={effectiveStatus}
+          isSubmitting={false}
+          reducedMotion={reducedMotion}
+          {...statusClickProps}
+        />
       ) : activeError !== null ? (
         <DesktopPromptErrorPill errorText={activeError} onDismiss={onDismissError} />
       ) : null}
@@ -228,6 +316,7 @@ function resolveContextMenuExtraItems(
           ...(targetItemId === undefined ? {} : { targetItemId }),
           invokeAction: (action) => props.onInvokeAction(widget.id, action),
           updateState: (statePatch) => props.onUpdateState(widget.id, statePatch),
+          ...(props.onNotifyToast === undefined ? {} : { onNotifyToast: props.onNotifyToast }),
           refreshSignals: props.onRefreshSignals,
         });
   return { supportedSizes: template?.supportedSizes ?? SUPPORTED_SIZES_ALL, extraItems };

@@ -389,22 +389,23 @@ describe("SmartPromptBar integration and 5-layer Escape priority chain", () => {
     }
   });
 
-  it("closes overlays in 5-layer Escape order: menu, drawer, tweak bar, edit mode, then HUD", async () => {
+  it("closes overlays in Escape order across mutually exclusive modes: menu, drawer, tweak bar, edit mode, then HUD", async () => {
     const { client, controls, calls } = createRecordingNativeBridge();
     try {
       const { container } = render(<App bridgeClient={client} />);
-      const editMenu = await openWidgetMenu(BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ARIA_LABEL);
-      fireEvent.click(
-        within(editMenu).getByRole("menuitem", { name: CONTEXT_MENU_CONSTANTS.EDIT_DESKTOP_LABEL }),
-      );
       const tweakMenu = await openWidgetMenu(BRIDGE_INTEGRATION_CONSTANTS.QUICK_NOTE_ARIA_LABEL);
       fireEvent.click(
         within(tweakMenu).getByRole("menuitem", {
           name: CONTEXT_MENU_CONSTANTS.TWEAK_PROMPT_LABEL,
         }),
       );
+      const drawerMenu = await openWidgetMenu(
+        BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ARIA_LABEL,
+      );
       fireEvent.click(
-        await screen.findByRole("button", { name: CANVAS_CONSTANTS.EDIT_DRAWER_ARIA_LABEL }),
+        within(drawerMenu).getByRole("menuitem", {
+          name: new RegExp(CONTEXT_MENU_CONSTANTS.VIEW_DRAWER_LABEL_PREFIX),
+        }),
       );
       await openWidgetMenu(BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ARIA_LABEL);
 
@@ -423,8 +424,12 @@ describe("SmartPromptBar integration and 5-layer Escape priority chain", () => {
       await waitFor(() =>
         expect(screen.queryByLabelText(PROMPT_BAR_CONSTANTS.BAR_ARIA_LABEL)).toBeNull(),
       );
-      expect(container.querySelector('[data-edit-mode="true"]')).not.toBeNull();
 
+      const editMenu = await openWidgetMenu(BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ARIA_LABEL);
+      fireEvent.click(
+        within(editMenu).getByRole("menuitem", { name: CONTEXT_MENU_CONSTANTS.EDIT_DESKTOP_LABEL }),
+      );
+      expect(container.querySelector('[data-edit-mode="true"]')).not.toBeNull();
       fireEvent.keyDown(window, { key: CANVAS_CONSTANTS.HUD_DISMISS_KEY });
       await waitFor(() =>
         expect(container.querySelector('[data-edit-mode="false"]')).not.toBeNull(),

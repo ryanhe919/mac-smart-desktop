@@ -132,11 +132,19 @@ public final class SettingsViewModel {
     public var isCheckingHealth: Bool = false
     public var isLoadingLocalModels: Bool = false
     public var aiStatusNotice: String?
+    public var localModelNotice: String?
+    public var localModelNoticeIsError: Bool = false
+    public var cloudKeyNotice: String?
+    public var cloudKeyNoticeIsError: Bool = false
     public var diagnostics: DiagnosticsSnapshot = .empty
     public var diagnosticsNotice: String?
     public var diagnosticsCategory: DiagnosticsCategory = .overviewAndReview
     public var diagnosticsErrorsOnly: Bool = false
     public var isDiagnosticsCopied: Bool = false
+    public var isRefreshingSignals: Bool = false
+    public var isRefreshingAppearance: Bool = false
+    public var sensingRefreshNotice: String?
+    public var appearanceRefreshNotice: String?
     public var permissions: SystemPermissionSnapshot = .empty
     public var signingHealth: AppSigningHealth = .notAppBundle
     public var bundleSignature: BundleCodeSignature?
@@ -146,11 +154,15 @@ public final class SettingsViewModel {
     public var canRestorePreviousWallpaper: Bool = false
     public var isRestoringWallpaper: Bool = false
     public var wallpaperNotice: String?
+    public var wallpaperNoticeIsError: Bool = false
     public var isLaunchAtLoginEnabled: Bool = false
     public var isLaunchAtLoginApprovalRequired: Bool = false
     public var launchAtLoginNotice: String?
     public var availableDisplays: [(id: UInt32, name: String)] = []
+    public var scrollToUpdateTrigger: Int = 0
     public var updateStatus: AppUpdateStatus = .idle
+    public var updateFailureStage: AppUpdateFailureStage?
+    public var updateFailedRelease: AppReleaseInfo?
     public var canSelfInstallUpdate: Bool = true
     public var rustPlugins: [RustPluginSummary] = []
     public var rustToolchain: RustToolchainStatus = .unavailable()
@@ -159,7 +171,10 @@ public final class SettingsViewModel {
     public var isCleaningManagedToolchain: Bool = false
     public var isScanningPlugins: Bool = false
     public var pluginBusyId: String?
+    public var toolchainNotice: String?
+    public var toolchainNoticeIsError: Bool = false
     public var pluginNotice: String?
+    public var pluginNoticeIsError: Bool = false
     public var isInstallHintCopied: Bool = false
     public var userMemories: [UserMemoryItem] = []
     public var userMemoryNotice: String?
@@ -168,6 +183,7 @@ public final class SettingsViewModel {
     public var lastImportedPresetName: String?
     public var isUndoingPresetImport: Bool = false
     public var presetNotice: String?
+    public var presetNoticeIsError: Bool = false
 
     public var onCommitPreferences: ((UserPreferences) -> Void)?
     public var onPickWorkspaceDirectories: (() -> Void)?
@@ -186,6 +202,7 @@ public final class SettingsViewModel {
     public var onCheckPreviousWallpaper: (() async -> Bool)?
     public var onCheckForUpdates: (() -> Void)?
     public var onDownloadUpdate: (() -> Void)?
+    public var onCancelUpdateDownload: (() -> Void)?
     public var onInstallUpdate: (() -> Void)?
     public var onOpenReleasePage: (() -> Void)?
     public var onVersionSkipped: ((String) -> Void)?
@@ -219,6 +236,9 @@ public final class SettingsViewModel {
     var lastSigningIdentityKey: String?
     var hasEvaluatedSigningIdentity: Bool = false
     var backgroundPermissionProbeTask: Task<Void, Never>?
+    var permissionRefreshIndicatorTask: Task<Void, Never>?
+    var signalsRefreshPulseTask: Task<Void, Never>?
+    var appearanceRefreshPulseTask: Task<Void, Never>?
     var copyResetTask: Task<Void, Never>?
     var installHintCopyResetTask: Task<Void, Never>?
     @ObservationIgnored private var releaseNotesCache: (source: String, blocks: [ReleaseNotesMarkdownBlock])?
@@ -267,10 +287,13 @@ public final class SettingsViewModel {
         ].filter(\.self).count
     }
 
-    /// 返回诊断快照中处于运行态的采集器数量，若暂无快照则回退为当前启用数。
+    /// 返回诊断快照中处于运行态的采集器数量；感知暂停时恒定返回零。
     public var onlineCollectorCount: Int {
+        if isSensingPaused {
+            return 0
+        }
         guard !diagnostics.collectors.isEmpty else {
-            return isSensingPaused ? 0 : enabledCollectorCount
+            return enabledCollectorCount
         }
         return diagnostics.collectors.filter { $0.status == .running }.count
     }

@@ -170,8 +170,9 @@ struct BridgePluginRoutingTests {
         router.handleIncomingJSON(
             #"{"kind":"request","id":"\#(AppUITestConstants.pluginRouteReqRemove)","method":"plugin.remove","params":{"pluginId":"\#(AppUITestConstants.pluginRouteSampleId)"}}"#
         )
-        await sink.waitForCount(10)
-        let removeResp = try decodeResponse(sink.rawMessages[9])
+        await sink.waitForCount(9)
+        try #require(sink.rawMessages.count == 9)
+        let removeResp = try decodeResponse(sink.rawMessages[8])
         if case let .success(_, result) = removeResp {
             let parsed = try JSONValue.decodeObject(PluginRemoveResult.self, from: result)
             #expect(parsed.snapshot.plugins.isEmpty)

@@ -5,7 +5,9 @@ import Foundation
 public enum BridgeMethod: String, Codable, Sendable, CaseIterable, Equatable {
     case canvasReady = "canvas.ready"
     case canvasUpdateHitRegions = "canvas.updateHitRegions"
+    case canvasEnterHUD = "canvas.enterHUD"
     case canvasDismissHUD = "canvas.dismissHUD"
+    case canvasClearPlannerStatus = "canvas.clearPlannerStatus"
     case canvasReportLog = "canvas.reportLog"
     case widgetSubmitPrompt = "widget.submitPrompt"
     case widgetUpdatePlacement = "widget.updatePlacement"

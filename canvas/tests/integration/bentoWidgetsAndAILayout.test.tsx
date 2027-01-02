@@ -189,7 +189,7 @@ describe("Apple WidgetKit Bento rich widgets integration", () => {
     expect(wideView.container.querySelectorAll(".sd-widget-row-actions")).toHaveLength(2);
   });
 
-  it("renders QuickNoteWidget warm amber band with inline copy and BlocksWidget AI Indigo Bento grid", () => {
+  it("renders QuickNoteWidget warm amber band with inline copy and BlocksWidget AI Indigo Bento grid", async () => {
     const snapshot = cloneFixtureSnapshot();
     const note = snapshot.widgets.find((item) => item.id === "w-quick-note");
     expect(note).toBeDefined();
@@ -209,7 +209,9 @@ describe("Apple WidgetKit Bento rich widgets integration", () => {
       type: "copy_text",
       text: note.state.content,
     });
-    expect(copyBtn.className).toContain("sd-note-copy-btn--copied");
+    await waitFor(() => {
+      expect(copyBtn.className).toContain("sd-note-copy-btn--copied");
+    });
     cleanup();
 
     const blocksView = renderSingleWidgetHost(makeBentoBlocksWidget(), snapshot);
@@ -332,16 +334,16 @@ describe("Sandbox shell stripping, AI layout beautify, and desktop status overla
       expectCleanDesktopStatusLayer(container);
 
       await submitHudBeautifyAndReturnToDesktop(deferred);
+      const statusSelector = `[data-hit-id="${PROMPT_BAR_CONSTANTS.STATUS_HIT_REGION_ID}"]`;
       await waitFor(() => {
         expect(screen.queryByLabelText(PROMPT_BAR_CONSTANTS.BAR_ARIA_LABEL)).toBeNull();
-        const statusEl = screen.getByRole("status");
-        expect(statusEl.textContent).toContain(
+        const statusEl = container.querySelector<HTMLElement>(statusSelector);
+        expect(statusEl).not.toBeNull();
+        expect(statusEl?.tagName).toBe("BUTTON");
+        expect(statusEl?.textContent).toContain(
           BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_THINKING_MSG,
         );
-        expect(statusEl.getAttribute("data-hit-id")).toBe(
-          PROMPT_BAR_CONSTANTS.STATUS_HIT_REGION_ID,
-        );
-        expect(statusEl.parentElement?.style.top).toBe(
+        expect(statusEl?.parentElement?.style.top).toBe(
           `${CANVAS_CONSTANTS.DESKTOP_STATUS_TOP_OFFSET_PX}px`,
         );
       });
@@ -359,11 +361,11 @@ describe("Sandbox shell stripping, AI layout beautify, and desktop status overla
         }),
       );
       await waitFor(() => {
-        const statusEl = screen.getByRole("status");
-        expect(statusEl.getAttribute("data-review-stage")).toBe(
+        const statusEl = container.querySelector<HTMLElement>(statusSelector);
+        expect(statusEl?.getAttribute("data-review-stage")).toBe(
           BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_VERIFYING_STAGE,
         );
-        expect(statusEl.textContent).toContain(
+        expect(statusEl?.textContent).toContain(
           BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_TOOL_SUMMARY,
         );
       });
@@ -374,7 +376,7 @@ describe("Sandbox shell stripping, AI layout beautify, and desktop status overla
       const alertEl = await screen.findByRole("alert");
       expect(alertEl.textContent).toContain(BENTO_AI_TEST_CONSTANTS.DESKTOP_OVERLAY_ERROR_MSG);
       expect(alertEl.getAttribute("data-hit-id")).toBe(PROMPT_BAR_CONSTANTS.ERROR_HIT_REGION_ID);
-      expect(screen.queryByRole("status")).toBeNull();
+      expect(container.querySelector(statusSelector)).toBeNull();
 
       fireEvent.click(
         screen.getByRole("button", { name: CANVAS_CONSTANTS.DESKTOP_ERROR_DISMISS_ARIA }),

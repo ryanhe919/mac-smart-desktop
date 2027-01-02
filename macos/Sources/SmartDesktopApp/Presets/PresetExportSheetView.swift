@@ -1,13 +1,17 @@
 // 渲染 Apple Liquid Glass 风格的桌面方案导出弹窗框架、表单状态管理与导出落盘操作。
+import AppKit
 import SmartDesktopCore
 import SwiftUI
 
 /// 提供桌面整套方案与单卡子集导出表单、实时迷你预览、隐私检测与分享定位反馈的原生弹窗视图。
 struct PresetExportSheetView: View {
     let coordinator: PresetCoordinator
-    let theme: ThemeState
+    let themeBox: PresetThemeBox
+    let session: PresetSheetSessionState
+    let hostWindowProvider: () -> NSWindow?
     let onDismiss: () -> Void
 
+    @State var currentSnapshot: StateSnapshot
     @State var name: String
     @State var descriptionText: String = ""
     @State var authorText: String = ""
@@ -24,18 +28,28 @@ struct PresetExportSheetView: View {
     @Environment(\.accessibilityReduceTransparency) private var systemReducedTransparency
     @Environment(\.accessibilityReduceMotion) private var systemReducedMotion
 
-    /// 使用协调器、实时主题与可选预选组件列表和默认名称初始化导出弹窗状态。
+    /// 返回当前实时生效的桌面主题状态。
+    var theme: ThemeState {
+        themeBox.theme
+    }
+
+    /// 使用协调器、实时主题包装盒、会话状态与可选预选组件列表和默认名称初始化导出弹窗。
     init(
         coordinator: PresetCoordinator,
-        theme: ThemeState,
+        themeBox: PresetThemeBox,
+        session: PresetSheetSessionState,
         preselectedWidgetIds: [String]? = nil,
         defaultName: String? = nil,
+        hostWindowProvider: @escaping () -> NSWindow? = { nil },
         onDismiss: @escaping () -> Void
     ) {
         self.coordinator = coordinator
-        self.theme = theme
+        self.themeBox = themeBox
+        self.session = session
+        self.hostWindowProvider = hostWindowProvider
         self.onDismiss = onDismiss
         let snapshot = coordinator.stateService.currentSnapshot()
+        _currentSnapshot = State(initialValue: snapshot)
         let activeIds = snapshot.widgets.map(\.id)
         let initialSelection: Set<String>
         if let preselected = preselectedWidgetIds, !preselected.isEmpty {
@@ -46,43 +60,41 @@ struct PresetExportSheetView: View {
             initialSelection = Set(activeIds)
         }
         _selectedWidgetIds = State(initialValue: initialSelection)
+        _includeArchived = State(initialValue: activeIds.isEmpty && !snapshot.archivedWidgets.isEmpty)
         let resolvedName = Self.initialPresetName(
             defaultName: defaultName,
             selectedIds: initialSelection,
             activeWidgets: snapshot.widgets
         )
-        _name = State(initialValue: resolvedName)
+        _name = State(initialValue: String(resolvedName.prefix(CoreConstants.presetMaxNameLength)))
     }
 
-    /// 排布顶部标题栏、实时迷你预览、元信息表单、组件清单、隐私开关与底部双主按钮栏。
+    /// 排布顶部标题栏、固定状态横幅、可滚动表单内容区与底部加载及双主操作栏。
     var body: some View {
         let reducedTrans = systemReducedTransparency || theme.reducedTransparency
         let reducedMot = systemReducedMotion || theme.reducedMotion
         VStack(spacing: 0) {
             sheetHeader
             Divider().overlay(SettingsTheme.line)
+            pinnedStatusBanners
             ScrollView {
                 VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
-                    if let completedFileURL {
-                        exportSuccessBanner(fileURL: completedFileURL)
-                    }
                     previewCard
                     metadataSection
                     widgetSelectionSection
                     optionsSection
                     privacyPromiseBanner
-                    if let errorMessage {
-                        errorBanner(message: errorMessage)
-                    }
                 }
                 .padding(AppConstants.settingsContentPadding)
             }
+            .disabled(isWorking)
             .settingsSoftScrollEdge()
             Divider().overlay(SettingsTheme.line)
             footerActionBar
         }
         .foregroundStyle(SettingsTheme.ink)
         .background { SettingsTheme.panel.ignoresSafeArea() }
+        .ignoresSafeArea(.container, edges: .top)
         .frame(
             minWidth: AppConstants.presetSheetWindowMinWidth,
             idealWidth: AppConstants.presetSheetWindowWidth,
@@ -91,9 +103,64 @@ struct PresetExportSheetView: View {
         )
         .environment(\.sdReducedTransparency, reducedTrans)
         .environment(\.sdReducedMotion, reducedMot)
+        .onAppear {
+            refreshActiveSnapshot()
+        }
+        .onChange(of: name) { _, nextValue in
+            if nextValue.count > CoreConstants.presetMaxNameLength {
+                name = String(nextValue.prefix(CoreConstants.presetMaxNameLength))
+            }
+            markDraftDirty()
+        }
+        .onChange(of: descriptionText) { _, _ in markDraftDirty() }
+        .onChange(of: authorText) { _, _ in markDraftDirty() }
+        .onChange(of: isWorking) { _, working in
+            session.isBusy = working
+        }
     }
 
-    /// 渲染弹窗顶部标题、副标题与方案方标图标。
+    /// 返回当前是否已满足至少包含一个活跃组件或已勾选且存在历史抽屉组件的导出前提。
+    var hasSelectedExportTarget: Bool {
+        !selectedWidgetIds.isEmpty || (includeArchived && !currentSnapshot.archivedWidgets.isEmpty)
+    }
+
+    /// 返回当前导出按钮被禁用时用于底栏就近提示的单行原因文案，允许导出时返回空值。
+    var exportDisabledReason: String? {
+        if isWorking {
+            return nil
+        }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return PresetSettingsText.exportDisabledNeedName
+        }
+        if trimmed.count > CoreConstants.presetMaxNameLength {
+            return PresetSettingsText.exportNameLengthError
+        }
+        if !hasSelectedExportTarget {
+            return PresetSettingsText.exportDisabledNeedWidget
+        }
+        return nil
+    }
+
+    /// 在 ScrollView 外顶部固定展示成功反馈或诊断错误横幅，避免长表单滚动时被移出视野。
+    @ViewBuilder
+    private var pinnedStatusBanners: some View {
+        if completedFileURL != nil || errorMessage != nil {
+            VStack(spacing: 8) {
+                if let completedFileURL {
+                    exportSuccessBanner(fileURL: completedFileURL)
+                }
+                if let errorMessage {
+                    errorBanner(message: errorMessage)
+                }
+            }
+            .padding(.horizontal, AppConstants.settingsContentPadding)
+            .padding(.vertical, 10)
+            Divider().overlay(SettingsTheme.line)
+        }
+    }
+
+    /// 渲染弹窗顶部标题、副标题与避让透明标题栏交通灯的方案方标图标。
     private var sheetHeader: some View {
         HStack(spacing: 12) {
             SettingsIconBadge(
@@ -113,42 +180,73 @@ struct PresetExportSheetView: View {
             Spacer()
         }
         .padding(.horizontal, AppConstants.settingsContentPadding)
-        .padding(.vertical, 14)
+        .padding(.top, PresetSettingsText.sheetHeaderTopPadding)
+        .padding(.bottom, 12)
     }
 
     /// 渲染随勾选组件实时联动的迷你液态玻璃桌面网格预览卡片。
     private var previewCard: some View {
-        let snapshot = coordinator.stateService.currentSnapshot()
-        let selectedCards = snapshot.widgets
+        let selectedCards = currentSnapshot.widgets
             .filter { selectedWidgetIds.contains($0.id) }
             .map(PresetPreviewCardItem.init(widget:))
-        return PresetMiniGridPreview(grid: snapshot.grid, cards: selectedCards, theme: theme)
+        return PresetMiniGridPreview(grid: currentSnapshot.grid, cards: selectedCards, theme: theme)
     }
 
-    /// 渲染弹窗底部取消、保存到本地方案库与导出为文件双主操作栏。
+    /// 渲染底部取消按钮、禁用原因内联提示、导出加载态与双主操作按钮栏。
     private var footerActionBar: some View {
-        let canExport = !isWorking
-            && !selectedWidgetIds.isEmpty
-            && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return HStack(spacing: 10) {
-            Button(completedFileURL == nil ? PresetSettingsText.exportCancelBtn : PresetSettingsText.exportDoneBtn) {
-                onDismiss()
+        let canExport = !isWorking && exportDisabledReason == nil
+        return VStack(alignment: .leading, spacing: 6) {
+            if let reason = exportDisabledReason {
+                Text(reason)
+                    .font(.system(size: SettingsMetrics.font.mono))
+                    .foregroundStyle(SettingsTheme.brewAmber)
             }
-            .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
-            Spacer()
-            Button(PresetSettingsText.exportSaveLibraryBtn) {
-                performSaveToLibrary()
+            HStack(spacing: 10) {
+                Button(completedFileURL == nil ? PresetSettingsText.exportCancelBtn : PresetSettingsText.exportDoneBtn) {
+                    onDismiss()
+                }
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
+                .disabled(isWorking)
+                .keyboardShortcut(.cancelAction)
+                Spacer()
+                if isWorking {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(PresetSettingsText.exportWorkingBtn)
+                            .font(.system(size: SettingsMetrics.font.sub, weight: .medium))
+                            .foregroundStyle(SettingsTheme.detail)
+                    }
+                }
+                Button(PresetSettingsText.exportSaveLibraryBtn) {
+                    performSaveToLibrary()
+                }
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
+                .disabled(!canExport)
+                Button(PresetSettingsText.exportSaveFileBtn) {
+                    performExportToFile()
+                }
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .prominent))
+                .disabled(!canExport)
+                .keyboardShortcut(.defaultAction)
             }
-            .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
-            .disabled(!canExport)
-            Button(PresetSettingsText.exportSaveFileBtn) {
-                performExportToFile()
-            }
-            .buttonStyle(SettingsGlassPillButtonStyle(variant: .prominent))
-            .disabled(!canExport)
         }
         .padding(.horizontal, AppConstants.settingsContentPadding)
         .padding(.vertical, 12)
+    }
+
+    /// 同步最新活跃与归档桌面快照并自动剔除已被删除的残留组件标识。
+    private func refreshActiveSnapshot() {
+        let latest = coordinator.stateService.currentSnapshot()
+        currentSnapshot = latest
+        let validIds = Set(latest.widgets.map(\.id))
+        selectedWidgetIds = selectedWidgetIds.intersection(validIds)
+    }
+
+    /// 标记当前导出弹窗存在尚未落盘的表单编辑以便窗口切换前提醒用户。
+    private func markDraftDirty() {
+        if completedFileURL == nil {
+            session.hasUncommittedChanges = true
+        }
     }
 
     /// 根据当前表单状态构造强类型 PresetExportRequest。
@@ -165,16 +263,20 @@ struct PresetExportSheetView: View {
         )
     }
 
-    /// 异步打包当前选择方案并保存到本地方案库。
+    /// 异步打包当前选择方案并保存到本地方案库，重试前先清空过往结果与报错横幅。
     private func performSaveToLibrary() {
+        refreshActiveSnapshot()
         isWorking = true
         errorMessage = nil
+        completedFileURL = nil
+        completedNotice = nil
         let request = buildExportRequest()
         Task { @MainActor in
             do {
                 let summary = try await coordinator.exportToLocalLibrary(request: request)
                 completedFileURL = summary.fileURL
                 completedNotice = String(format: PresetSettingsText.librarySavedSuccessFormat, summary.name)
+                session.hasUncommittedChanges = false
             } catch let domainError as SmartDesktopError {
                 errorMessage = domainError.userMessage
             } catch {
@@ -184,16 +286,23 @@ struct PresetExportSheetView: View {
         }
     }
 
-    /// 拉起原生 NSSavePanel 并异步导出 .sdpreset 文件到用户指定目录。
+    /// 优先以非阻塞 Sheet 形态拉起 NSSavePanel 并异步导出 .sdpreset 文件到指定路径。
     private func performExportToFile() {
+        refreshActiveSnapshot()
         let request = buildExportRequest()
         let suggested = PresetCoordinator.makeSafeFileName(from: request.name)
-        guard let destinationURL = coordinator.presentSavePanel(suggestedFileName: suggested) else {
-            return
-        }
         isWorking = true
         errorMessage = nil
+        completedFileURL = nil
+        completedNotice = nil
         Task { @MainActor in
+            guard let destinationURL = await coordinator.presentSavePanelAsync(
+                suggestedFileName: suggested,
+                hostWindow: hostWindowProvider()
+            ) else {
+                isWorking = false
+                return
+            }
             do {
                 let savedURL = try await coordinator.exportToFile(request: request, destinationURL: destinationURL)
                 completedFileURL = savedURL
@@ -201,6 +310,7 @@ struct PresetExportSheetView: View {
                     format: PresetSettingsText.libraryExportSuccessFormat,
                     savedURL.lastPathComponent
                 )
+                session.hasUncommittedChanges = false
             } catch let domainError as SmartDesktopError {
                 errorMessage = domainError.userMessage
             } catch {

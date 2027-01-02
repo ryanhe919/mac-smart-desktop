@@ -8,10 +8,21 @@ struct AppearanceSettingsView: View {
 
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
-    /// 纵向排布 168pt 实时迷你壁纸预览 Hero 卡、智能壁纸搭配卡与实时系统联动状态分组卡片。
+    /// 纵向排布 168pt 实时迷你壁纸预览 Hero 卡、可选刷新反馈、智能壁纸搭配卡与实时联动状态卡片。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             miniDesktopPreviewCard
+            if let notice = viewModel.appearanceRefreshNotice, !notice.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(SettingsTheme.safeEmerald)
+                    Text(notice)
+                        .font(.system(size: SettingsMetrics.font.mono))
+                        .foregroundStyle(SettingsTheme.detail)
+                }
+                .padding(.horizontal, SettingsMetrics.section.headerLead)
+            }
             AppearanceWallpaperCard(viewModel: viewModel)
             systemLinkageSection
         }
@@ -225,14 +236,15 @@ struct AppearanceSettingsView: View {
             .overlay(shape.strokeBorder(resolvedBorder, lineWidth: SettingsMetrics.divider.thickness))
     }
 
-    /// 渲染左下角实时展示外观、壁纸色调与等宽亮度值的 22pt 主题角标胶囊。
+    /// 渲染左下角实时展示中文外观、中文壁纸色调与等宽亮度值的 22pt 主题角标胶囊。
     private func liveThemeBadge(for theme: ThemeState) -> some View {
         let isDark = theme.appearance == .dark
         let modeLabel = isDark ? SettingsText.appearance.dark : SettingsText.appearance.light
+        let toneLabel = wallpaperToneLabel(theme.wallpaperTone)
         let text = String(
             format: SettingsText.appearance.badgeFmt,
             modeLabel,
-            theme.wallpaperTone.rawValue,
+            toneLabel,
             theme.wallpaperLuminance
         )
         let bg = reducedTransparency

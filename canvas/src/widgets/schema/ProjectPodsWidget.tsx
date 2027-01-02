@@ -76,6 +76,7 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
       return null;
     }
     const { maxItems, showGitDiff, showPorts, showITermBadge } = context.widget.spec.config;
+    const isCompactWidth = context.widget.grid.w <= SCHEMA_WIDGET_CONSTANTS.COMPACT_S_GRID_W;
     const projects = context.signals["projects.recent"].items.slice(0, maxItems);
     if (projects.length === 0) {
       return (
@@ -86,6 +87,13 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
         />
       );
     }
+    const invokeWithFeedback = (action: SafeAction): void => {
+      void context.invokeAction(action).then((ok) => {
+        if (ok === false) {
+          context.onNotifyToast?.(SCHEMA_WIDGET_CONSTANTS.ACTION_FAILED_TOAST);
+        }
+      });
+    };
     return (
       <ul className="sd-widget-scroll m-0 flex h-full min-h-0 list-none flex-col gap-1.5 overflow-y-auto overflow-x-hidden p-0">
         {projects.map((project, index) => (
@@ -93,28 +101,19 @@ export class ProjectPodsWidget extends BaseWidgetTemplate {
             key={project.id}
             project={project}
             isHero={index === 0}
+            isCompactWidth={isCompactWidth}
             showGitDiff={showGitDiff}
             showPorts={showPorts}
             showITermBadge={showITermBadge}
             isEditing={context.isEditing}
-            onOpenEditor={(target) => {
-              void context.invokeAction(buildOpenEditorAction(target));
-            }}
-            onOpenFinder={(rootPath) => {
-              void context.invokeAction({
-                type: "reveal_in_finder",
-                filePath: rootPath,
-              });
-            }}
-            onOpenITerm={(rootPath) => {
-              void context.invokeAction({
-                type: "open_in_iterm2",
-                directoryPath: rootPath,
-              });
-            }}
-            onOpenChrome={(url) => {
-              void context.invokeAction({ type: "open_in_chrome", url });
-            }}
+            onOpenEditor={(target) => invokeWithFeedback(buildOpenEditorAction(target))}
+            onOpenFinder={(rootPath) =>
+              invokeWithFeedback({ type: "reveal_in_finder", filePath: rootPath })
+            }
+            onOpenITerm={(rootPath) =>
+              invokeWithFeedback({ type: "open_in_iterm2", directoryPath: rootPath })
+            }
+            onOpenChrome={(url) => invokeWithFeedback({ type: "open_in_chrome", url })}
           />
         ))}
       </ul>

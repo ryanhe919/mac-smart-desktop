@@ -1,4 +1,4 @@
-// 渲染通用设置分页中对齐 OhMyMac 风格的「软件更新」分组卡片、版本胶囊、进度条与发布说明预览。
+// 渲染通用设置分页中对齐 OhMyMac 风格的「软件更新」分组卡片、阶段错误、取消下载与无嵌套滚动发布说明。
 import SmartDesktopCore
 import SwiftUI
 
@@ -6,6 +6,8 @@ import SwiftUI
 struct GeneralSoftwareUpdateSection: View {
     let viewModel: SettingsViewModel
 
+    @State private var isNotesExpanded: Bool = false
+    @State private var isErrorExpanded: Bool = false
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
     /// 排布软件更新分组标题、版本状态行、动态详情区与自动检查更新开关行。
@@ -23,7 +25,39 @@ struct GeneralSoftwareUpdateSection: View {
         }
     }
 
-    /// 渲染带更新方标、等宽当前版本胶囊、状态说明与检查更新操作的主信息行。
+    /// 返回用户当前处于静默跳过状态且尚未发现其他新版本时的跳过版本号。
+    private var activeSkippedVersion: String? {
+        guard case .idle = viewModel.updateStatus else {
+            if case .upToDate = viewModel.updateStatus {
+                return cleanedSkippedVersion
+            }
+            return nil
+        }
+        return cleanedSkippedVersion
+    }
+
+    /// 规范化偏好中保存的已跳过版本号文本。
+    private var cleanedSkippedVersion: String? {
+        guard let raw = viewModel.preferences.skippedUpdateVersion?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.isEmpty else {
+            return nil
+        }
+        return raw
+    }
+
+    /// 返回当前失败状态是否携带失败版本元数据以便直接重试下载。
+    private var canRetryDownloadDirectly: Bool {
+        guard case .failed = viewModel.updateStatus,
+              let stage = viewModel.updateFailureStage,
+              stage != .check,
+              viewModel.updateFailedRelease != nil else {
+            return false
+        }
+        return true
+    }
+
+    /// 渲染带更新方标、等宽当前版本胶囊、状态说明与快捷操作的主信息行。
     private var statusSummaryRow: some View {
         HStack(alignment: .center, spacing: SettingsMetrics.row.iconGap) {
             SettingsIconBadge(
@@ -63,7 +97,7 @@ struct GeneralSoftwareUpdateSection: View {
             .background(reducedTransparency ? SettingsTheme.field : SettingsTheme.line, in: Capsule())
     }
 
-    /// 根据更新状态机按需渲染下载进度条、发布说明预览与快捷操作按钮组。
+    /// 根据更新状态机按需渲染下载进度条、发布说明、可展开失败诊断块与操作按钮组。
     @ViewBuilder
     private var dynamicStatusDetails: some View {
         switch viewModel.updateStatus {
@@ -75,24 +109,39 @@ struct GeneralSoftwareUpdateSection: View {
             indeterminateProgressBar
         case let .readyToInstall(release, _):
             readyToInstallDetails(release)
+        case let .failed(message):
+            failedErrorDetails(message)
         default:
             EmptyView()
         }
     }
 
-    /// 渲染主状态行右侧的检查更新、重试或查看发布页操作按钮。
+    /// 渲染主状态行右侧的检查更新、恢复提醒、取消下载、重试或查看发布页操作按钮。
     @ViewBuilder
     private var primaryTrailingAction: some View {
         switch viewModel.updateStatus {
         case .idle, .upToDate:
-            Button(UpdateSettingsText.checkNowButton) {
-                viewModel.checkForUpdatesNow()
+            HStack(spacing: AppConstants.settingsAISmallSpacing) {
+                if activeSkippedVersion != nil {
+                    Button(UpdateSettingsText.restoreSkippedButton) {
+                        viewModel.restoreSkippedUpdateVersion()
+                    }
+                    .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactAccentOutline))
+                }
+                Button(UpdateSettingsText.checkNowButton) {
+                    viewModel.checkForUpdatesNow()
+                }
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
             }
-            .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
         case .checking:
             Button(UpdateSettingsText.checkingButton) {}
                 .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
                 .disabled(true)
+        case .downloading:
+            Button(UpdateSettingsText.cancelDownloadButton) {
+                viewModel.cancelUpdateDownload()
+            }
+            .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
         case .failed:
             HStack(spacing: AppConstants.settingsAISmallSpacing) {
                 Button(UpdateSettingsText.openReleasePageButton) {
@@ -100,13 +149,52 @@ struct GeneralSoftwareUpdateSection: View {
                 }
                 .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
                 Button(UpdateSettingsText.retryButton) {
-                    viewModel.checkForUpdatesNow()
+                    if canRetryDownloadDirectly {
+                        viewModel.downloadUpdateNow()
+                    } else {
+                        viewModel.checkForUpdatesNow()
+                    }
                 }
                 .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactProminent))
             }
         default:
             EmptyView()
         }
+    }
+
+    /// 渲染解除两行硬截断、支持自由选择复制与展开收起的更新失败详细诊断块。
+    private func failedErrorDetails(_ message: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.commandBoxCornerRadius, style: .continuous)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: PresetSettingsText.symbolErrorOctagon)
+                    .font(.system(size: SettingsMetrics.font.sub, weight: .semibold))
+                    .foregroundStyle(SettingsTheme.dangerCoral)
+                    .padding(.top, 1)
+                Text(message)
+                    .font(.system(size: SettingsMetrics.font.mono))
+                    .foregroundStyle(SettingsTheme.ink)
+                    .lineLimit(isErrorExpanded ? nil : 3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+            if message.count > UpdateSettingsText.errorExpandCharThreshold {
+                Button(isErrorExpanded ? UpdateSettingsText.collapseErrorButton : UpdateSettingsText.expandErrorButton) {
+                    isErrorExpanded.toggle()
+                }
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .link))
+            }
+        }
+        .padding(UpdateSettingsText.releaseNotesPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            reducedTransparency ? SettingsTheme.field : SettingsTheme.dangerCoral.opacity(0.08),
+            in: shape
+        )
+        .overlay(shape.strokeBorder(SettingsTheme.dangerCoral.opacity(0.35), lineWidth: SettingsMetrics.divider.thickness))
+        .padding(.leading, SettingsMetrics.divider.iconLead)
+        .padding(.trailing, SettingsMetrics.row.hPad)
+        .padding(.bottom, SettingsMetrics.cardPad.compactV)
     }
 
     /// 渲染发现新版本时的发布说明预览、只读目录降级提示以及蓝宝石主下载和次级操作按钮。
@@ -185,26 +273,39 @@ struct GeneralSoftwareUpdateSection: View {
             .padding(.bottom, SettingsMetrics.cardPad.compactV)
     }
 
-    /// 渲染带 OhMyMac 柔和内嵌纸底与细描边的原生 Markdown 更新说明预览框。
+    /// 渲染无双层垂直嵌套滚动冲突的可折叠内联原生 Markdown 更新说明框。
     private func releaseNotesPreview(_ notes: String) -> some View {
         let shape = RoundedRectangle(cornerRadius: SettingsMetrics.commandBoxCornerRadius, style: .continuous)
         let blocks = viewModel.releaseNotesBlocks(for: notes)
+        let limit = UpdateSettingsText.collapsedNotesBlockLimit
+        let isCollapsible = blocks.count > limit
+        let visibleBlocks = (isCollapsible && !isNotesExpanded) ? Array(blocks.prefix(limit)) : blocks
         return VStack(alignment: .leading, spacing: AppConstants.settingsAISmallSpacing) {
-            Label(UpdateSettingsText.releaseNotesHeader, systemImage: UpdateSettingsText.symbolReleaseNotes)
-                .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
-                .foregroundStyle(SettingsTheme.detail)
-            if blocks.isEmpty {
+            HStack {
+                Label(UpdateSettingsText.releaseNotesHeader, systemImage: UpdateSettingsText.symbolReleaseNotes)
+                    .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
+                    .foregroundStyle(SettingsTheme.detail)
+                Spacer(minLength: 8)
+                if isCollapsible {
+                    Button(
+                        isNotesExpanded
+                            ? UpdateSettingsText.collapseNotesButton
+                            : UpdateSettingsText.expandNotesButton
+                    ) {
+                        isNotesExpanded.toggle()
+                    }
+                    .buttonStyle(SettingsGlassPillButtonStyle(variant: .link))
+                }
+            }
+            if visibleBlocks.isEmpty {
                 Text(UpdateSettingsText.releaseNotesEmpty)
                     .font(.system(size: SettingsMetrics.font.sub))
                     .foregroundStyle(SettingsTheme.detail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                ScrollView(.vertical) {
-                    ReleaseNotesMarkdownView(blocks: blocks)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(maxHeight: UpdateSettingsText.releaseNotesMaxHeight)
+                ReleaseNotesMarkdownView(blocks: visibleBlocks)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(UpdateSettingsText.releaseNotesPadding)
@@ -221,7 +322,7 @@ struct GeneralSoftwareUpdateSection: View {
             Text(UpdateSettingsText.cannotSelfReplaceHint)
                 .font(.system(size: SettingsMetrics.font.mono))
                 .foregroundStyle(SettingsTheme.detail)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -240,8 +341,11 @@ struct GeneralSoftwareUpdateSection: View {
         }
     }
 
-    /// 返回当前更新状态对应的胶囊展示文案与五档语义色档。
+    /// 返回当前更新状态（含跳过版本与失败阶段区分）对应的胶囊展示文案与五档语义色档。
     private var statusPillModel: (text: String, tone: StatusPillTone) {
+        if let skipped = activeSkippedVersion {
+            return (String(format: UpdateSettingsText.pillSkippedFormat, skipped), .warning)
+        }
         switch viewModel.updateStatus {
         case .idle:
             return (UpdateSettingsText.pillIdle, .neutral)
@@ -261,12 +365,29 @@ struct GeneralSoftwareUpdateSection: View {
         case .installing:
             return (UpdateSettingsText.pillInstalling, .granted)
         case .failed:
-            return (UpdateSettingsText.pillFailed, .danger)
+            return (failedStagePillText, .danger)
+        }
+    }
+
+    /// 按失败阶段枚举返回精准的中文失败胶囊标题。
+    private var failedStagePillText: String {
+        switch viewModel.updateFailureStage {
+        case .download:
+            UpdateSettingsText.pillDownloadFailed
+        case .verify:
+            UpdateSettingsText.pillVerifyFailed
+        case .install:
+            UpdateSettingsText.pillInstallFailed
+        case .check, nil:
+            UpdateSettingsText.pillFailed
         }
     }
 
     /// 返回当前更新状态对应的辅助说明副标题文案。
     private var statusSubtitleText: String {
+        if let skipped = activeSkippedVersion {
+            return String(format: UpdateSettingsText.subtitleSkippedFormat, skipped)
+        }
         switch viewModel.updateStatus {
         case .idle:
             return UpdateSettingsText.subtitleIdle
@@ -289,8 +410,8 @@ struct GeneralSoftwareUpdateSection: View {
             return String(format: UpdateSettingsText.subtitleReadyFormat, release.version.description)
         case let .installing(release):
             return String(format: UpdateSettingsText.subtitleInstallingFormat, release.version.description)
-        case let .failed(message):
-            return message
+        case .failed:
+            return failedStagePillText
         }
     }
 

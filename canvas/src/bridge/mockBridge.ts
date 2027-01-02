@@ -199,11 +199,28 @@ function createMockHandlers(deps: MockHandlerDeps): MockMethodHandlerMap {
       onUpdateHitRegions(structuredClone(params));
       return {};
     },
+    [BRIDGE_METHODS.CANVAS_ENTER_HUD]: () => {
+      if (snapshot.windowMode !== "hud") {
+        snapshot.windowMode = "hud";
+        emit(BRIDGE_EVENT_TOPICS.WINDOW_MODE_CHANGED, { mode: "hud" });
+      }
+      return {};
+    },
     [BRIDGE_METHODS.CANVAS_DISMISS_HUD]: () => {
       if (snapshot.windowMode === "hud") {
         snapshot.windowMode = "desktop";
         emit(BRIDGE_EVENT_TOPICS.WINDOW_MODE_CHANGED, { mode: "desktop" });
       }
+      return {};
+    },
+    [BRIDGE_METHODS.CANVAS_CLEAR_PLANNER_STATUS]: () => {
+      snapshot.plannerStatus = {
+        state: "idle",
+        requestId: null,
+        targetWidgetId: null,
+        message: null,
+        errorCode: null,
+      };
       return {};
     },
     [BRIDGE_METHODS.CANVAS_REPORT_LOG]: () => ({ recorded: true }),
@@ -372,6 +389,8 @@ export function createMockBridge(initialSnapshot?: StateSnapshot): BridgeClient 
     request,
     subscribe,
     reportLog: (params) => request(BRIDGE_METHODS.CANVAS_REPORT_LOG, params),
+    enterHUD: () => request(BRIDGE_METHODS.CANVAS_ENTER_HUD, {}),
+    clearPlannerStatus: () => request(BRIDGE_METHODS.CANVAS_CLEAR_PLANNER_STATUS, {}),
     listPlugins: () => request(BRIDGE_METHODS.PLUGIN_LIST, {}),
     approvePlugin: (pluginId) => request(BRIDGE_METHODS.PLUGIN_APPROVE, { pluginId }),
     setPluginEnabled: (pluginId, enabled) =>

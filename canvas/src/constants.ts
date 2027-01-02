@@ -16,6 +16,7 @@ export const CANVAS_CONSTANTS = {
   ROOT_ELEMENT_ID: "root", // React 画布挂载的宿主根节点元素 ID
   APP_TITLE: "SmartDesktop", // 应用主标题标识
   HUD_DISMISS_KEY: "Escape", // 退出 HUD 浮现态或桌面编辑模式的快捷键名称
+  IME_COMPOSING_KEY_CODE: 229, // 中文等输入法组合态按键码，用于 Level 0 防误关守卫
   LOADING_TEXT: "正在连接原生桌面…", // 初始化等待原生状态快照时的提示文案
   EMPTY_WIDGETS_TEXT: "当前桌面暂无活跃小组件", // 活跃组件列表为空时的占位文案
   HUD_PROMPT_HINT: "SmartDesktop HUD · 按 Esc 或点击空白背板返回桌面层", // HUD 底部控制胶囊的引导文案
@@ -43,7 +44,16 @@ export const CANVAS_CONSTANTS = {
   EDIT_EXIT_BACKDROP_ARIA: "点击空白桌面退出编辑模式", // 编辑态透明空白点击退出层无障碍标签
   EDIT_DONE_TOP_OFFSET_PX: 16, // 编辑模式完成胶囊距离视口顶边的安全像素距离
   DESKTOP_STATUS_TOP_OFFSET_PX: 16, // 桌面常态 AI 审校状态浮标距离视口顶边的安全像素距离
+  DESKTOP_STATUS_HIT_ID: "sd-desktop-planner-status", // 桌面常态可点击状态与待确认提醒胶囊的热区稳定标识
+  DESKTOP_STATUS_ACTION_HINT: "点击查看", // 桌面常态后台执行状态胶囊右侧的可点击提示文案
+  DESKTOP_STATUS_VIEW_HINT: "查看对话", // 桌面常态完成态评分胶囊右侧的查看对话提示文案
+  DESKTOP_LOCKED_CONFIRM_LABEL: "AI 请求确认锁定组件 · 点击查看", // 桌面常态存在待确认涉锁操作时的琥珀提醒胶囊文案
+  DESKTOP_LOCKED_CONFIRM_DISMISS_ARIA: "关闭锁定组件待确认提醒", // 桌面常态涉锁待确认提醒胶囊关闭按钮无障碍标签
   DESKTOP_ERROR_DISMISS_ARIA: "关闭规划错误提示", // 桌面常态 AI 规划报错浮标关闭按钮的无障碍标签
+  EMPTY_DESKTOP_PILL_HIT_ID: "sd-empty-desktop-pill", // 桌面零活跃组件空态恢复轻胶囊的稳定热区标识
+  EMPTY_DESKTOP_OPEN_DRAWER_PREFIX: "桌面已清空 · 打开历史抽屉 (", // 存在归档组件时桌面零组件恢复胶囊前缀文案
+  EMPTY_DESKTOP_OPEN_DRAWER_SUFFIX: ")", // 存在归档组件时桌面零组件恢复胶囊后缀文案
+  EMPTY_DESKTOP_OPEN_ASSISTANT_LABEL: "桌面暂无小组件 · 打开 AI 助手新建", // 无归档组件时桌面零组件恢复胶囊文案
   PILL_CORNER_RADIUS_PX: 9999, // 全胶囊控件同步给原生玻璃背板池的圆角像素值
   ZERO_CORNER_RADIUS_PX: 0, // 无圆角透明点击拦截层上报给原生层的圆角像素值
   REDUCED_TRANSPARENCY_LABEL: "降透明", // 系统降低透明度状态的紧凑标签

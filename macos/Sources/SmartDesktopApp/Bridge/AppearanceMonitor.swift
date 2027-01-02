@@ -21,6 +21,7 @@ public struct WallpaperSample: Sendable, Equatable {
 public final class AppearanceMonitor {
     public private(set) var currentTheme: ThemeState
     public var onThemeChanged: ((ThemeState) -> Void)?
+    public var targetScreenProvider: (@MainActor () -> NSScreen?)?
 
     private let logger = AppLogger.logger(for: .appearance)
     private var appearanceObservation: NSKeyValueObservation?
@@ -65,9 +66,9 @@ public final class AppearanceMonitor {
         }
     }
 
-    /// 采集当前 macOS 外观、强调色、壁纸明暗度与无障碍状态，支持指定壁纸磁盘地址规避系统读取滞后。
+    /// 采集当前 macOS 外观、强调色、目标桌面屏幕壁纸明暗度与无障碍状态，支持指定壁纸磁盘地址规避系统读取滞后。
     public func sampleCurrentTheme(
-        screen: NSScreen? = NSScreen.main,
+        screen: NSScreen? = nil,
         overrideWallpaperURL: URL? = nil
     ) -> ThemeState {
         let appearance = currentAppearanceMode()
@@ -75,8 +76,9 @@ public final class AppearanceMonitor {
             ? CoreConstants.defaultDarkAccentHex
             : CoreConstants.defaultLightAccentHex
         let accentHex = Self.hexString(from: NSColor.controlAccentColor, fallback: fallbackAccent)
+        let targetScreen = screen ?? targetScreenProvider?() ?? NSScreen.screens.first ?? NSScreen.main
         let wallpaper = sampleWallpaperForScreen(
-            screen,
+            targetScreen,
             fallbackAppearance: appearance,
             overrideWallpaperURL: overrideWallpaperURL
         )

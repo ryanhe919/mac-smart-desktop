@@ -297,12 +297,14 @@ export function PluginMockPreviewShell({
 
 /** 渲染遵循 Apple Liquid Glass 规范的 Rust 插件待授权双栏审查与异常恢复卡片主体。 */
 export function RustPluginGateCard(props: RustPluginGateCardProps) {
-  const { plugin } = props;
+  const { plugin, isCompactCard } = props;
   return (
     <div
       data-plugin-gate-status={plugin.status}
       data-plugin-id={plugin.id}
-      className="sd-plugin-gate"
+      className={
+        isCompactCard === true ? "sd-plugin-gate sd-plugin-gate--compact" : "sd-plugin-gate"
+      }
     >
       <PluginGateHeader plugin={plugin} />
       {plugin.status === "pending_approval" ? (

@@ -44,21 +44,21 @@ public final class NativeGlassBackdropView: NSView {
     public private(set) var isReducedMotion: Bool = false
 
     /// 按热区复用键索引的当前活跃原生玻璃底座视图表。
-    private var surfaceViews: [String: NSView] = [:]
+    var surfaceViews: [String: NSView] = [:]
     /// 按热区复用键记录的未悬浮外扩基准 AppKit 矩形表。
     private var baseFramesByKey: [String: NSRect] = [:]
     /// 按热区复用键记录的上一帧桌面悬浮状态表。
     private var hoverStatesByKey: [String: Bool] = [:]
     /// 按热区复用键记录的上一帧原生玻璃材质风格表。
-    private var stylesByKey: [String: HitRegionGlassStyle] = [:]
+    var stylesByKey: [String: HitRegionGlassStyle] = [:]
     /// 存放正在播放退场动画的孤立玻璃底座视图表。
-    private var exitingViewsByKey: [String: NSView] = [:]
+    var exitingViewsByKey: [String: NSView] = [:]
     /// 记录正在退场中的孤立玻璃底座原有材质风格以保持层叠秩序。
-    private var exitingStylesByKey: [String: HitRegionGlassStyle] = [:]
+    var exitingStylesByKey: [String: HitRegionGlassStyle] = [:]
     /// 按退场先后顺序记录当前处于退场动画中的底座复用键列表。
-    private var exitingKeyOrder: [String] = []
+    var exitingKeyOrder: [String] = []
     /// 按当前层叠顺序排列的活跃玻璃底座复用键列表。
-    private var activeKeysInOrder: [String] = []
+    var activeKeysInOrder: [String] = []
     /// 最近一次画布上报的交互热区原始列表。
     private var lastRegions: [HitRegion] = []
     /// 最近一次热区上报携带的拖拽或缩放状态标记。
@@ -188,12 +188,19 @@ public final class NativeGlassBackdropView: NSView {
         isHidden = false
         let specs = buildSurfaceSpecs(from: regions, containerHeight: bounds.height, isDragging: isDragging)
         let activeKeys = Set(specs.map(\.key))
+        let nonGlassActiveKeys = Set(
+            regions.compactMap { $0.glassStyle == HitRegionGlassStyle.none ? $0.id : nil }
+        )
         let orderedKeys = specs.map(\.key)
         let canAnimate = allowAnimations && !isDragging && !isReducedMotion
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let pendingExits = removeStaleViews(keeping: activeKeys, canAnimate: canAnimate)
+        let pendingExits = removeStaleViews(
+            keeping: activeKeys,
+            nonGlassActiveKeys: nonGlassActiveKeys,
+            canAnimate: canAnimate
+        )
         let upsertBatch = upsertSurfaceViews(specs, wasDragging: wasDragging, canAnimate: canAnimate)
         reorderSubviewsIfNeeded(orderedKeys: orderedKeys)
         CATransaction.commit()
@@ -206,8 +213,12 @@ public final class NativeGlassBackdropView: NSView {
         animateSurfaceExits(pendingExits)
     }
 
-    /// 移除已失效的活跃玻璃底座并将允许动效的底座按既定层叠次序转入同频退场队列。
-    private func removeStaleViews(keeping activeKeys: Set<String>, canAnimate: Bool) -> [SurfaceExitAnimation] {
+    /// 移除已失效的活跃玻璃底座；切换至 none 预设或瞬时卸载胶囊直接移除，其余转入同频退场队列。
+    private func removeStaleViews(
+        keeping activeKeys: Set<String>,
+        nonGlassActiveKeys: Set<String>,
+        canAnimate: Bool
+    ) -> [SurfaceExitAnimation] {
         let orderedStaleKeys = activeKeysInOrder.filter { !activeKeys.contains($0) }
         let remainingStaleKeys = surfaceViews.keys
             .filter { !activeKeys.contains($0) && !orderedStaleKeys.contains($0) }
@@ -221,7 +232,10 @@ public final class NativeGlassBackdropView: NSView {
             let previousStyle = stylesByKey.removeValue(forKey: key)
             baseFramesByKey.removeValue(forKey: key)
             hoverStatesByKey.removeValue(forKey: key)
-            guard canAnimate, let previousStyle else {
+            let skipExitAnimation = !canAnimate
+                || nonGlassActiveKeys.contains(key)
+                || AppConstants.instantExitHitRegionIds.contains(key)
+            guard !skipExitAnimation, let previousStyle else {
                 removeLayerAnimations(from: view)
                 view.removeFromSuperview()
                 continue
@@ -355,56 +369,6 @@ public final class NativeGlassBackdropView: NSView {
             return nil
         }
         return FrameTransitionAnimation(view: view, fromFrame: startFrame, targetFrame: spec.frame, kind: kind)
-    }
-
-    /// 在实际子视图层叠序列偏离确定性目标顺序时通过原地排序对齐而不拆挂视图。
-    private func reorderSubviewsIfNeeded(orderedKeys: [String]) {
-        activeKeysInOrder = orderedKeys
-        let desiredViews = buildDesiredSubviewOrder(orderedKeys: orderedKeys)
-        let currentIds = subviews.map(ObjectIdentifier.init)
-        let desiredIds = desiredViews.map(ObjectIdentifier.init)
-        guard currentIds != desiredIds else {
-            return
-        }
-        var rankById: [ObjectIdentifier: Int] = [:]
-        rankById.reserveCapacity(desiredIds.count)
-        for (index, identifier) in desiredIds.enumerated() {
-            rankById[identifier] = index
-        }
-        withUnsafeMutablePointer(to: &rankById) { pointer in
-            sortSubviews(Self.compareSubviewsByRank, context: UnsafeMutableRawPointer(pointer))
-        }
-    }
-
-    /// 构造按退场清玻璃、活跃底座与退场浮层玻璃分层的确定性子视图顺序列表。
-    private func buildDesiredSubviewOrder(orderedKeys: [String]) -> [NSView] {
-        let exitingClearViews = exitingKeyOrder.compactMap { key in
-            exitingStylesByKey[key] == .clear ? exitingViewsByKey[key] : nil
-        }
-        let activeSubviews = orderedKeys.compactMap { surfaceViews[$0] }
-        let exitingRegularViews = exitingKeyOrder.compactMap { key in
-            exitingStylesByKey[key] == .regular ? exitingViewsByKey[key] : nil
-        }
-        return exitingClearViews + activeSubviews + exitingRegularViews
-    }
-
-    /// 按目标层叠排名表比较两枚子视图的先后顺序供原地排序使用。
-    private nonisolated static let compareSubviewsByRank: @convention(c) (
-        NSView, NSView, UnsafeMutableRawPointer?
-    ) -> ComparisonResult = { lhs, rhs, context in
-        guard let context else {
-            return .orderedSame
-        }
-        let ranks = context.assumingMemoryBound(to: [ObjectIdentifier: Int].self).pointee
-        let leftRank = ranks[ObjectIdentifier(lhs)] ?? Int.max
-        let rightRank = ranks[ObjectIdentifier(rhs)] ?? Int.max
-        if leftRank < rightRank {
-            return .orderedAscending
-        }
-        if leftRank > rightRank {
-            return .orderedDescending
-        }
-        return .orderedSame
     }
 
     /// 立即取消并移除指定复用键正在播放的退场玻璃底座视图。

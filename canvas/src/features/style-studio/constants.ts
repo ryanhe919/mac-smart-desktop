@@ -38,6 +38,10 @@ export const STYLE_STUDIO_CONSTANTS = {
   VIEWPORT_MARGIN_PX: 16, // 相对桌面视口四边的安全留白像素值
   CORNER_RADIUS_PX: 18, // 样式工坊容器及原生玻璃背板圆角像素值
   HIT_REGION_ID: "sd-style-studio", // 样式工坊同步原生玻璃背板池的稳定热区标识
+  SCRIM_HIT_REGION_ID: "sd-style-studio-scrim", // 样式工坊点击外部关闭透明捕获层的热区标识
+  SCRIM_CORNER_RADIUS_PX: 0, // 样式工坊外部透明捕获层的零圆角值
+  SCRIM_GLASS_STYLE: "none", // 样式工坊外部透明捕获层不挂载原生玻璃底座
+  SCRIM_ARIA_LABEL: "点击空白关闭外观与风格面板", // 样式工坊外部透明捕获层的无障碍标签
   UNDO_TOAST_HIT_ID: "sd-style-undo-toast", // 全桌批量换装 3 秒撤销轻提示热区标识
   GLASS_STYLE: "regular", // 样式工坊挂载的原生液态玻璃样式
   EXIT_DURATION_MS: 120, // 样式工坊对称退场动效时长毫秒数
@@ -86,6 +90,7 @@ export const STYLE_STUDIO_CONSTANTS = {
   TOGGLE_GRAIN_LABEL: "防色带胶片噪点", // grainOverlay 开关标签
   TOGGLE_SPECULAR_LABEL: "光标追光高光", // cursorSpecular 开关标签
   APPLIED_DEFAULT_TOAST: "已保存为新组件默认外观", // 点击设为默认后的轻提示文案
+  UPDATE_FAILED_TOAST: "外观更新失败，已恢复原样式", // 外观落盘失败并回退预览态时的轻提示文案
   UNDO_BUTTON_LABEL: "撤销", // 全桌批量换装 3 秒轻提示内的撤销按钮文案
   UNDO_RESTORED_TOAST: "已还原全部组件原外观", // 点击撤销全桌批量换装后的轻提示文案
 } as const;

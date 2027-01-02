@@ -167,4 +167,17 @@ public enum UpdateSettingsText {
     public static let notesBoxLightOpacity: Double = 0.04 // 亮色模式下更新说明框背景透明度
     public static let notesBoxDarkOpacity: Double = 0.05 // 暗色模式下更新说明框背景透明度
     public static let notesBorderOpacity: Double = 0.10 // 更新说明框细边框透明度
+    public static let cancelDownloadButton: String = "取消下载" // 下载更新安装包期间中止下载的次级按钮文案
+    public static let pillDownloadFailed: String = "下载失败" // 下载安装包阶段失败红胶囊文案
+    public static let pillVerifyFailed: String = "校验失败" // 摘要或签名校验阶段失败红胶囊文案
+    public static let pillInstallFailed: String = "安装失败" // 调度原地替换安装阶段失败红胶囊文案
+    public static let pillSkippedFormat: String = "已跳过 v%@" // 用户跳过当前新版本后明确展示的状态胶囊模板
+    public static let subtitleSkippedFormat: String = "已静默跳过 v%@，点击右侧「恢复提醒」可重新获取该版本更新" // 已跳过版本状态副标题模板
+    public static let restoreSkippedButton: String = "恢复提醒" // 清除已跳过版本标记并重新检查更新的按钮文案
+    public static let expandNotesButton: String = "展开全部更新说明" // 更新说明折叠态展开按钮文案
+    public static let collapseNotesButton: String = "收起更新说明" // 更新说明展开态收起按钮文案
+    public static let collapsedNotesBlockLimit: Int = 4 // 更新说明默认折叠展示的块级元素最大条数
+    public static let expandErrorButton: String = "展开详情" // 更新错误详情展开按钮文案
+    public static let collapseErrorButton: String = "收起" // 更新错误详情收起按钮文案
+    public static let errorExpandCharThreshold: Int = 72 // 更新错误文本超过该字符数时展示展开收起按钮
 }

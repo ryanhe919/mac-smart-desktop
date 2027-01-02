@@ -44,35 +44,52 @@ public extension SettingsViewModel {
         onApplyLocalPreset?(summary)
     }
 
-    /// 重命名指定本地方案并同步刷新方案列表与界面提示。
-    func renameLocalPreset(id: String, newName: String) {
+    /// 重命名指定本地方案并同步刷新方案列表与语义化界面提示，返回是否成功。
+    @discardableResult
+    func renameLocalPreset(id: String, newName: String) -> Bool {
         presetNotice = nil
+        presetNoticeIsError = false
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= CoreConstants.presetMaxNameLength else {
+            presetNotice = PresetSettingsText.exportNameLengthError
+            presetNoticeIsError = true
+            return false
+        }
         do {
-            try onRenameLocalPreset?(id, newName)
+            try onRenameLocalPreset?(id, trimmed)
             refreshLocalPresets()
-            let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
             presetNotice = String(format: PresetSettingsText.libraryRenameSuccessFormat, trimmed)
+            presetNoticeIsError = false
+            return true
         } catch let domainError as SmartDesktopError {
             presetNotice = domainError.userMessage
+            presetNoticeIsError = true
+            return false
         } catch {
             presetNotice = error.localizedDescription
+            presetNoticeIsError = true
+            return false
         }
     }
 
-    /// 通过原生保存面板零重编复制导出指定本地方案文件。
+    /// 通过原生保存面板零重编复制导出指定本地方案文件并区分成功与错误提示语义。
     func exportLocalPreset(_ summary: LocalPresetSummary) {
         presetNotice = nil
+        presetNoticeIsError = false
         do {
             if let exportedURL = try onExportLocalPreset?(summary) {
                 presetNotice = String(
                     format: PresetSettingsText.libraryExportSuccessFormat,
                     exportedURL.lastPathComponent
                 )
+                presetNoticeIsError = false
             }
         } catch let domainError as SmartDesktopError {
             presetNotice = domainError.userMessage
+            presetNoticeIsError = true
         } catch {
             presetNotice = error.localizedDescription
+            presetNoticeIsError = true
         }
     }
 
@@ -84,23 +101,27 @@ public extension SettingsViewModel {
     /// 删除指定本地方案文件并刷新列表（绝不影响当前桌面组件）。
     func deleteLocalPreset(id: String) {
         presetNotice = nil
+        presetNoticeIsError = false
         do {
             try onDeleteLocalPreset?(id)
             refreshLocalPresets()
         } catch let domainError as SmartDesktopError {
             presetNotice = domainError.userMessage
+            presetNoticeIsError = true
         } catch {
             presetNotice = error.localizedDescription
+            presetNoticeIsError = true
         }
     }
 
-    /// 异步执行一键撤销最近导入方案，还原桌面组件、默认外观与壁纸。
+    /// 异步执行一键撤销最近导入方案，还原桌面组件、默认外观与壁纸并按语义反馈结果。
     func undoLastPresetImport() {
         guard !isUndoingPresetImport else {
             return
         }
         isUndoingPresetImport = true
         presetNotice = nil
+        presetNoticeIsError = false
         Task { @MainActor [weak self] in
             guard let self else {
                 return
@@ -109,10 +130,13 @@ public extension SettingsViewModel {
                 try await onUndoLastPresetImport?()
                 refreshLocalPresets()
                 presetNotice = PresetSettingsText.undoBannerSuccessNotice
+                presetNoticeIsError = false
             } catch let domainError as SmartDesktopError {
                 presetNotice = domainError.userMessage
+                presetNoticeIsError = true
             } catch {
                 presetNotice = error.localizedDescription
+                presetNoticeIsError = true
             }
             isUndoingPresetImport = false
         }

@@ -75,14 +75,27 @@ extension PresetImportSheetView {
         }
     }
 
-    /// 渲染全部待导入组件清单，审计拦截项标红禁用并展开原因，通过项支持按卡勾选。
+    /// 渲染全部待导入组件清单，支持全选/清空、活跃与归档区分、拦截标红禁用与按卡勾选。
     var widgetAuditSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let selectableKeys = Set(inspection.widgets.filter(\.isSelectable).map(\.entry.presetWidgetKey))
+        return VStack(alignment: .leading, spacing: 0) {
             SettingsSectionHeader(PresetSettingsText.importWidgetsSection) {
-                Text("\(selectedWidgetKeys.count) / \(inspection.selectableWidgetCount)")
-                    .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(SettingsTheme.detail)
+                HStack(spacing: 6) {
+                    Text("\(selectedWidgetKeys.count) / \(inspection.selectableWidgetCount)")
+                        .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(SettingsTheme.detail)
+                    Button(PresetSettingsText.exportSelectAll) {
+                        selectedWidgetKeys = selectableKeys
+                    }
+                    .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
+                    .disabled(isFormLocked || selectableKeys.isEmpty)
+                    Button(PresetSettingsText.exportSelectNone) {
+                        selectedWidgetKeys.removeAll()
+                    }
+                    .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
+                    .disabled(isFormLocked || selectedWidgetKeys.isEmpty)
+                }
             }
             SettingsGroupCard {
                 ForEach(Array(inspection.widgets.enumerated()), id: \.element.id) { index, widget in
@@ -111,7 +124,11 @@ extension PresetImportSheetView {
                             iconGradient: nil,
                             title: PresetSettingsText.importApplyAppearanceTitle
                         ) {
-                            Toggle("", isOn: $applyDefaultAppearance).labelsHidden().toggleStyle(.switch)
+                            Toggle(PresetSettingsText.importApplyAppearanceTitle, isOn: $applyDefaultAppearance)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .disabled(isFormLocked)
                         }
                         if hasWallpaper || showSaveLibrary {
                             SettingsInsetDivider(hasIcon: false)
@@ -124,7 +141,11 @@ extension PresetImportSheetView {
                             title: PresetSettingsText.importApplyWallpaperTitle,
                             subtitle: PresetSettingsText.importApplyWallpaperSub
                         ) {
-                            Toggle("", isOn: $applyWallpaper).labelsHidden().toggleStyle(.switch)
+                            Toggle(PresetSettingsText.importApplyWallpaperTitle, isOn: $applyWallpaper)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .disabled(isFormLocked)
                         }
                         if showSaveLibrary {
                             SettingsInsetDivider(hasIcon: false)
@@ -137,7 +158,11 @@ extension PresetImportSheetView {
                             title: PresetSettingsText.importSaveLibraryTitle,
                             subtitle: PresetSettingsText.importSaveLibrarySub
                         ) {
-                            Toggle("", isOn: $saveToLocalLibrary).labelsHidden().toggleStyle(.switch)
+                            Toggle(PresetSettingsText.importSaveLibraryTitle, isOn: $saveToLocalLibrary)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .disabled(isFormLocked)
                         }
                     }
                 }
@@ -145,30 +170,89 @@ extension PresetImportSheetView {
         }
     }
 
-    /// 渲染导入成功后的即时统计与一键撤销按钮横幅。
+    /// 渲染导入成功后的完整统计明细、待授权插件直达入口、非致命提醒与带加载态的一键撤销横幅。
     func importSuccessBanner(result: PresetImportApplyResult) -> some View {
-        SettingsGlassSurfaceCard(
+        let pendingPluginCount = result.installedPluginIds.count + result.pendingToolchainPluginIds.count
+        return SettingsGlassSurfaceCard(
             padding: 14,
             cornerRadius: SettingsMetrics.glassSurfaceCardRadius,
             tint: SettingsTheme.safeEmerald,
             isHighlighted: true
         ) {
-            HStack(spacing: 10) {
-                Image(systemName: PresetSettingsText.symbolCheckCircle)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(SettingsTheme.safeEmerald)
-                Text(String(format: PresetSettingsText.importSuccessFormat, result.importedWidgetCount))
-                    .font(.system(size: SettingsMetrics.font.body, weight: .semibold))
-                    .foregroundStyle(SettingsTheme.ink)
-                Spacer()
-                if coordinator.canUndoLastImport {
-                    Button(PresetSettingsText.undoBannerAction) {
-                        performUndo()
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Image(systemName: PresetSettingsText.symbolCheckCircle)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(SettingsTheme.safeEmerald)
+                    Text(String(format: PresetSettingsText.importSuccessFormat, result.importedWidgetCount))
+                        .font(.system(size: SettingsMetrics.font.body, weight: .semibold))
+                        .foregroundStyle(SettingsTheme.ink)
+                    Spacer()
+                    if coordinator.canUndoLastImport {
+                        Button {
+                            performUndo()
+                        } label: {
+                            HStack(spacing: 5) {
+                                if isUndoing {
+                                    ProgressView().controlSize(.small)
+                                }
+                                Text(isUndoing ? PresetSettingsText.importUndoingBtn : PresetSettingsText.undoBannerAction)
+                            }
+                        }
+                        .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
+                        .disabled(isUndoing)
                     }
-                    .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
+                }
+                importResultDetailsView(result: result, pendingPluginCount: pendingPluginCount)
+                if !importWarnings.isEmpty {
+                    importWarningsSubStrip
                 }
             }
         }
+    }
+
+    /// 渲染溢出归档数与已安装待授权 Rust 插件计数及直达设置页按钮明细行。
+    @ViewBuilder
+    private func importResultDetailsView(result: PresetImportApplyResult, pendingPluginCount: Int) -> some View {
+        if result.overflowArchivedCount > 0 {
+            Text(String(format: PresetSettingsText.importOverflowDetailFormat, result.overflowArchivedCount))
+                .font(.system(size: SettingsMetrics.font.mono))
+                .foregroundStyle(SettingsTheme.detail)
+        }
+        if pendingPluginCount > 0 {
+            HStack(spacing: 8) {
+                Text(String(format: PresetSettingsText.importPendingPluginsDetailFormat, pendingPluginCount))
+                    .font(.system(size: SettingsMetrics.font.mono))
+                    .foregroundStyle(SettingsTheme.detail)
+                Spacer(minLength: 4)
+                Button(PresetSettingsText.importGoToPluginsBtn) {
+                    openRustPluginsSettings()
+                }
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactAccentOutline))
+                .disabled(isUndoing)
+            }
+        }
+    }
+
+    /// 渲染导入后置壁纸或入库步骤失败时的琥珀色非致命提醒列表。
+    private var importWarningsSubStrip: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                Image(systemName: PresetSettingsText.symbolWarningTriangle)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(SettingsTheme.brewAmber)
+                Text(PresetSettingsText.importNonFatalWarningsHeader)
+                    .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
+                    .foregroundStyle(SettingsTheme.brewAmber)
+            }
+            ForEach(importWarnings, id: \.self) { warning in
+                Text("• \(warning)")
+                    .font(.system(size: SettingsMetrics.font.micro))
+                    .foregroundStyle(SettingsTheme.detail)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.top, 2)
     }
 
     /// 渲染导入失败时的珊瑚红诊断提示卡。
@@ -250,15 +334,17 @@ extension PresetImportSheetView {
             }
         }
         .buttonStyle(.plain)
+        .disabled(isFormLocked)
+        .opacity(isFormLocked && !isSelected ? 0.6 : 1.0)
     }
 
-    /// 渲染单个经过零信任审计的小组件勾选行与违规拦截原因明细。
+    /// 渲染单个经过零信任审计的小组件勾选行、桌面/归档状态徽章与违规拦截原因明细。
     private func widgetAuditRow(_ widget: PresetInspectedWidget) -> some View {
         let key = widget.entry.presetWidgetKey
         let isSelected = selectedWidgetKeys.contains(key)
         return VStack(alignment: .leading, spacing: 6) {
             Button {
-                guard widget.isSelectable else {
+                guard widget.isSelectable, !isFormLocked else {
                     return
                 }
                 if isSelected {
@@ -275,6 +361,12 @@ extension PresetImportSheetView {
                         .font(.system(size: SettingsMetrics.font.body, weight: .medium))
                         .foregroundStyle(widget.isSelectable ? SettingsTheme.ink : SettingsTheme.detail)
                         .lineLimit(1)
+                    SettingsMicroTag(
+                        text: widget.entry.status == .archived
+                            ? PresetSettingsText.importArchivedBadge
+                            : PresetSettingsText.importActiveBadge,
+                        tone: widget.entry.status == .archived ? .muted : .neutral
+                    )
                     SettingsMicroTag(
                         text: widget.entry.renderMode == .sandbox
                             ? PresetSettingsText.importSandboxBadge
@@ -295,7 +387,7 @@ extension PresetImportSheetView {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(!widget.isSelectable)
+            .disabled(!widget.isSelectable || isFormLocked)
             widgetBlockedReasonsView(for: widget)
         }
         .padding(.horizontal, SettingsMetrics.row.hPad)

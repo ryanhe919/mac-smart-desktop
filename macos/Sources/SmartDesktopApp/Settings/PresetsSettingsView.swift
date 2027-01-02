@@ -1,4 +1,4 @@
-// 渲染原生设置第 8 分页「方案管理」，展示 Hero 概览、一键撤销横幅与本地方案库卡片列表。
+// 渲染原生设置第 8 分页「方案管理」，展示 Hero 概览、一键撤销横幅与响应式本地方案库卡片。
 import SmartDesktopCore
 import SwiftUI
 
@@ -8,9 +8,11 @@ struct PresetsSettingsView: View {
 
     @State private var renamingPreset: LocalPresetSummary?
     @State private var renameDraft: String = ""
+    @State private var renameInlineError: String?
     @State private var deletingPreset: LocalPresetSummary?
+    @FocusState private var isRenameFieldFocused: Bool
 
-    /// 纵向排布 Hero 概览卡、可选一键撤销横幅、操作提示与本地方案库列表分区。
+    /// 纵向排布 Hero 概览卡、可选一键撤销横幅、语义化操作提示与本地方案库列表分区。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             heroOverviewCard
@@ -18,7 +20,7 @@ struct PresetsSettingsView: View {
                 undoLastImportBanner
             }
             if let notice = viewModel.presetNotice, !notice.isEmpty {
-                noticeBanner(text: notice)
+                noticeBanner(text: notice, isError: viewModel.presetNoticeIsError)
             }
             localLibrarySection
         }
@@ -48,7 +50,7 @@ struct PresetsSettingsView: View {
         }
     }
 
-    /// 渲染顶部方案库 Hero 概览卡与保存当前桌面、导出方案、导入方案三枚主次快捷操作按钮。
+    /// 渲染顶部方案库 Hero 概览卡与合并去重后的主保存导出操作按钮。
     private var heroOverviewCard: some View {
         SettingsGlassSurfaceCard(
             padding: SettingsMetrics.cardPad.hero,
@@ -71,25 +73,15 @@ struct PresetsSettingsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                HStack(spacing: 8) {
-                    Button(PresetSettingsText.heroSaveCurrentBtn) {
-                        viewModel.openExportPresetSheet(defaultName: nil)
-                    }
-                    .buttonStyle(SettingsGlassPillButtonStyle(variant: .prominent))
-                    Button(PresetSettingsText.heroExportBtn) {
-                        viewModel.openExportPresetSheet(defaultName: PresetSettingsText.libraryDefaultDesktopName)
-                    }
-                    .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
-                    Button(PresetSettingsText.heroImportBtn) {
-                        viewModel.openImportPresetPanel()
-                    }
-                    .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
+                Button(PresetSettingsText.heroSaveOrExportBtn) {
+                    viewModel.openExportPresetSheet(defaultName: nil)
                 }
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .prominent))
             }
         }
     }
 
-    /// 当内存中存在最近导入撤销快照时展示醒目的「撤销最近导入」保护横幅卡片。
+    /// 当内存中存在最近导入撤销快照时展示醒目的带加载态「撤销最近导入」保护横幅卡片。
     private var undoLastImportBanner: some View {
         let presetTitle = viewModel.lastImportedPresetName ?? PresetSettingsText.libraryDefaultDesktopName
         return SettingsGlassSurfaceCard(
@@ -111,8 +103,19 @@ struct PresetsSettingsView: View {
                         .foregroundStyle(SettingsTheme.detail)
                 }
                 Spacer(minLength: 8)
-                Button(PresetSettingsText.undoBannerAction) {
+                Button {
                     viewModel.undoLastPresetImport()
+                } label: {
+                    HStack(spacing: 5) {
+                        if viewModel.isUndoingPresetImport {
+                            ProgressView().controlSize(.small)
+                        }
+                        Text(
+                            viewModel.isUndoingPresetImport
+                                ? PresetSettingsText.importUndoingBtn
+                                : PresetSettingsText.undoBannerAction
+                        )
+                    }
                 }
                 .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactAccentOutline))
                 .disabled(viewModel.isUndoingPresetImport)
@@ -120,19 +123,23 @@ struct PresetsSettingsView: View {
         }
     }
 
-    /// 渲染方案保存、重命名、撤销或异常操作的轻量内联状态提示条。
-    private func noticeBanner(text: String) -> some View {
-        SettingsGlassSurfaceCard(
+    /// 渲染按成功翡翠绿或错误珊瑚红清晰区分的方案操作状态提示横幅。
+    private func noticeBanner(text: String, isError: Bool) -> some View {
+        let tint = isError ? SettingsTheme.dangerCoral : SettingsTheme.safeEmerald
+        let symbol = isError ? PresetSettingsText.symbolErrorOctagon : PresetSettingsText.symbolCheckCircle
+        return SettingsGlassSurfaceCard(
             padding: 10,
             cornerRadius: SettingsMetrics.glassSurfaceCardRadius,
-            tint: SettingsTheme.safeEmerald
+            tint: tint,
+            isHighlighted: isError
         ) {
             HStack(spacing: 8) {
-                Image(systemName: PresetSettingsText.symbolInfoCircle)
-                    .foregroundStyle(SettingsTheme.safeEmerald)
+                Image(systemName: symbol)
+                    .foregroundStyle(tint)
                 Text(text)
                     .font(.system(size: SettingsMetrics.font.sub))
                     .foregroundStyle(SettingsTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
             }
         }
@@ -180,7 +187,7 @@ struct PresetsSettingsView: View {
         }
     }
 
-    /// 渲染单套本地方案卡片：左侧等比例迷你网格缩略图，右侧元信息、徽章与快捷操作组。
+    /// 渲染单套本地方案卡片：左侧等比例迷你网格缩略图，右侧元信息、自动换行徽章与操作组。
     private func presetLibraryCard(_ summary: LocalPresetSummary) -> some View {
         SettingsGlassSurfaceCard(
             padding: 12,
@@ -226,9 +233,9 @@ struct PresetsSettingsView: View {
         }
     }
 
-    /// 渲染方案卡片的组件数、插件数、壁纸与便签数据微标签集合。
+    /// 渲染窄窗自动换行的组件数、插件数、壁纸与便签数据微标签集合。
     private func presetCardBadgesRow(_ summary: LocalPresetSummary) -> some View {
-        HStack(spacing: 6) {
+        SettingsFlowLayout(spacing: 6) {
             SettingsMicroTag(
                 text: String(format: PresetSettingsText.badgeWidgetsFormat, summary.widgetCount),
                 tone: .neutral
@@ -248,15 +255,16 @@ struct PresetsSettingsView: View {
         }
     }
 
-    /// 渲染单套本地方案卡片底部的一键应用、重命名、导出、分享与删除操作按钮行。
+    /// 渲染在 700pt 窄窗下自动优雅换行的方案应用、重命名、导出、分享与删除操作组。
     private func presetCardActionsRow(_ summary: LocalPresetSummary) -> some View {
-        HStack(spacing: 6) {
+        SettingsFlowLayout(spacing: 6) {
             Button(PresetSettingsText.libraryActionApply) {
                 viewModel.applyLocalPreset(summary)
             }
             .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactProminent))
             Button(PresetSettingsText.libraryActionRename) {
                 renameDraft = summary.name
+                renameInlineError = nil
                 renamingPreset = summary
             }
             .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
@@ -268,7 +276,6 @@ struct PresetsSettingsView: View {
                 viewModel.shareLocalPreset(summary)
             }
             .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactAccentOutline))
-            Spacer(minLength: 4)
             Button(PresetSettingsText.libraryActionDelete) {
                 deletingPreset = summary
             }
@@ -277,30 +284,76 @@ struct PresetsSettingsView: View {
         .padding(.top, 2)
     }
 
-    /// 渲染轻量内嵌本地方案重命名弹窗表单。
+    /// 渲染支持自动聚焦、回车提交、快捷键与 80 字越界内联报错的本地方案重命名弹窗。
     private func renamePresetSheet(for summary: LocalPresetSummary) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let trimmed = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(alignment: .leading, spacing: 12) {
             Text(PresetSettingsText.libraryRenameTitle)
                 .font(.system(size: SettingsMetrics.font.hero, weight: .semibold))
                 .foregroundStyle(SettingsTheme.ink)
             TextField(PresetSettingsText.libraryRenamePlaceholder, text: $renameDraft)
                 .textFieldStyle(.roundedBorder)
+                .focused($isRenameFieldFocused)
+                .onSubmit {
+                    submitRename(for: summary)
+                }
+            HStack {
+                if let renameInlineError {
+                    Text(renameInlineError)
+                        .font(.system(size: SettingsMetrics.font.micro))
+                        .foregroundStyle(SettingsTheme.dangerCoral)
+                }
+                Spacer()
+                Text(
+                    String(
+                        format: PresetSettingsText.exportNameCounterFormat,
+                        trimmed.count,
+                        CoreConstants.presetMaxNameLength
+                    )
+                )
+                .font(.system(size: SettingsMetrics.font.micro, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(
+                    trimmed.count > CoreConstants.presetMaxNameLength
+                        ? SettingsTheme.dangerCoral
+                        : SettingsTheme.detail
+                )
+            }
             HStack {
                 Spacer()
                 Button(PresetSettingsText.exportCancelBtn) {
                     renamingPreset = nil
                 }
                 .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
+                .keyboardShortcut(.cancelAction)
                 Button(PresetSettingsText.libraryRenameConfirm) {
-                    viewModel.renameLocalPreset(id: summary.presetId, newName: renameDraft)
-                    renamingPreset = nil
+                    submitRename(for: summary)
                 }
                 .buttonStyle(SettingsGlassPillButtonStyle(variant: .prominent))
-                .disabled(renameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(trimmed.isEmpty)
+                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(PresetSettingsText.renameSheetPadding)
         .frame(width: PresetSettingsText.renameSheetWidth)
         .background(SettingsTheme.panel)
+        .onAppear {
+            isRenameFieldFocused = true
+        }
+    }
+
+    /// 校验重命名输入长度并提交重命名，校验或持久化失败时保留弹窗并内联展示错误。
+    private func submitRename(for summary: LocalPresetSummary) {
+        let trimmed = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= CoreConstants.presetMaxNameLength else {
+            renameInlineError = PresetSettingsText.exportNameLengthError
+            return
+        }
+        if viewModel.renameLocalPreset(id: summary.presetId, newName: trimmed) {
+            renameInlineError = nil
+            renamingPreset = nil
+        } else {
+            renameInlineError = viewModel.presetNotice ?? PresetSettingsText.exportNameLengthError
+        }
     }
 }

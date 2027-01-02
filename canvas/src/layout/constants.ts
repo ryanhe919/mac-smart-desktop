@@ -87,6 +87,14 @@ export const LAYOUT_CONSTANTS = {
   OVERLAY_EXIT_KIND_DRAWER: "drawer", // 历史收纳抽屉退场态标记值
   OVERLAY_EXIT_KIND_ASSISTANT_THREAD: "assistant-thread", // 悬浮对话助手面板退场态标记值
   OVERLAY_EXIT_KIND_TOAST: "toast", // 底部自动锁定轻提示退场态标记值
+  GHOST_FORGE_HIT_ID: "sd-ghost-forge", // 桌面 Rust 插件锻造骨架卡上报原生玻璃背板的稳定标识
+  GHOST_FORGE_CORNER_RADIUS_PX: 22, // 桌面 Rust 插件锻造骨架卡圆角像素值
+  GHOST_FORGE_GLASS_STYLE: "clear", // 桌面 Rust 插件锻造骨架卡原生液态玻璃风格
+  GHOST_FORGE_DEFAULT_W: 4, // 桌面锻造骨架卡默认占据网格列数
+  GHOST_FORGE_DEFAULT_H: 2, // 桌面锻造骨架卡默认占据网格行数
+  GHOST_FORGE_TITLE: "正在锻造 Rust 插件小组件…", // 桌面锻造骨架卡主标题文案
+  GHOST_FORGE_AUTO_FIX_KEYWORD: "修复", // 判定当前锻造阶段为自动修复的关键词
+  GHOST_FORGE_AUTO_FIX_LABEL: "自动修复", // 锻造第 4 步自动修复阶段的替换文案
 } as const;
 
 /** 与原生 Core Animation 同频的三次贝塞尔缓动控制点常量集合。 */

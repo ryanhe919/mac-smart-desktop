@@ -156,6 +156,7 @@ export function WidgetEditControls({
   isEditing,
   isPending,
   isResizing,
+  hideResizeHandle = false,
   onToggleLock,
   onOpenStyleStudio,
   onOpenPluginInspector,
@@ -166,6 +167,7 @@ export function WidgetEditControls({
   isEditing: boolean;
   isPending: boolean;
   isResizing: boolean;
+  hideResizeHandle?: boolean;
   onToggleLock: () => void;
   onOpenStyleStudio?: () => void;
   onOpenPluginInspector?: () => void;
@@ -187,7 +189,7 @@ export function WidgetEditControls({
       {onOpenStyleStudio !== undefined ? (
         <EditStyleBadge title={title} disabled={isPending} onOpenStyleStudio={onOpenStyleStudio} />
       ) : null}
-      {!locked ? (
+      {!locked && !hideResizeHandle ? (
         <EditResizeHandle
           title={title}
           isResizing={isResizing}

@@ -14,6 +14,7 @@ export interface ProjectExternalLink {
 export interface ProjectPodRowProps {
   project: ProjectSignalItem;
   isHero: boolean;
+  isCompactWidth?: boolean;
   showGitDiff: boolean;
   showPorts: boolean;
   showITermBadge: boolean;
@@ -100,18 +101,21 @@ function ProjectExternalLinkBadge({
 function ProjectBranchMeta({
   project,
   isHero,
+  isCompactWidth,
   showPorts,
   onOpenChrome,
 }: {
   project: ProjectSignalItem;
   isHero: boolean;
+  isCompactWidth: boolean;
   showPorts: boolean;
   onOpenChrome: (url: string) => void;
 }) {
-  const visiblePorts = showPorts
-    ? project.activePorts.slice(0, SCHEMA_WIDGET_CONSTANTS.MAX_VISIBLE_PROJECT_PORTS)
-    : [];
-  const externalLink = resolvePrimaryExternalLink(project.linkedUrls);
+  const visiblePorts =
+    showPorts && !isCompactWidth
+      ? project.activePorts.slice(0, SCHEMA_WIDGET_CONSTANTS.MAX_VISIBLE_PROJECT_PORTS)
+      : [];
+  const externalLink = isCompactWidth ? null : resolvePrimaryExternalLink(project.linkedUrls);
   const branchTextClass = isHero
     ? "sd-truncate sd-mono-tabular text-[11px] leading-[14px] sd-text-secondary"
     : "sd-truncate sd-mono-tabular text-[10.5px] leading-[14px] sd-text-secondary";
@@ -232,11 +236,13 @@ function ProjectGitBadges({
 /** 渲染首条最热项目 Spotlight 英雄内衬卡或次级紧凑项目内衬行。 */
 export function ProjectPodRow(props: ProjectPodRowProps) {
   const { project, isHero, showGitDiff, showPorts, showITermBadge, isEditing } = props;
-  const rowClass = isHero ? "sd-hero-pod" : "sd-pod-row";
-  const folderClass = isHero
+  const isCompactWidth = props.isCompactWidth === true;
+  const effectiveHero = isHero && !isCompactWidth;
+  const rowClass = effectiveHero ? "sd-hero-pod" : "sd-pod-row";
+  const folderClass = effectiveHero
     ? "sd-folder-btn sd-folder-btn--hero sd-focus-ring"
     : "sd-folder-btn sd-folder-btn--compact sd-focus-ring";
-  const titleClass = isHero
+  const titleClass = effectiveHero
     ? "sd-truncate text-[14px] leading-[18px] font-semibold sd-text-primary"
     : "sd-truncate text-[12.5px] leading-[16px] font-medium sd-text-primary";
 
@@ -253,7 +259,7 @@ export function ProjectPodRow(props: ProjectPodRowProps) {
         props.onOpenEditor(project);
       }}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <button
           type="button"
           className={folderClass}
@@ -265,12 +271,12 @@ export function ProjectPodRow(props: ProjectPodRowProps) {
           }}
           onDoubleClick={(event) => event.stopPropagation()}
         >
-          <FinderIcon size={isHero ? 15 : 13} />
+          <FinderIcon size={effectiveHero ? 15 : 13} />
         </button>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className={titleClass}>{project.name}</span>
-            {isHero ? (
+            {effectiveHero ? (
               <span className="sd-heat-track" aria-hidden="true">
                 <span
                   className="sd-heat-fill"
@@ -278,20 +284,25 @@ export function ProjectPodRow(props: ProjectPodRowProps) {
                 />
               </span>
             ) : null}
-            {isHero ? <ProjectGitBadges project={project} showGitDiff={showGitDiff} /> : null}
+            {effectiveHero ? (
+              <ProjectGitBadges project={project} showGitDiff={showGitDiff} />
+            ) : null}
           </div>
           <ProjectBranchMeta
             project={project}
-            isHero={isHero}
+            isHero={effectiveHero}
+            isCompactWidth={isCompactWidth}
             showPorts={showPorts}
             onOpenChrome={props.onOpenChrome}
           />
         </div>
       </div>
-      {!isHero ? <ProjectGitBadges project={project} showGitDiff={showGitDiff} /> : null}
+      {!effectiveHero && !isCompactWidth ? (
+        <ProjectGitBadges project={project} showGitDiff={showGitDiff} />
+      ) : null}
       <ProjectRowActions
         project={project}
-        isHero={isHero}
+        isHero={effectiveHero}
         showITermBadge={showITermBadge}
         onOpenEditor={props.onOpenEditor}
         onOpenITerm={props.onOpenITerm}

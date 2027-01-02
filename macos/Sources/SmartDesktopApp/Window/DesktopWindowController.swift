@@ -9,6 +9,7 @@ public final class DesktopWindowController {
     public let window: DesktopCanvasWindow
     public let layeredContentView: DesktopLayeredContentView
     public private(set) var windowMode: WindowMode = .desktop
+    public private(set) var isCanvasReady: Bool = false
     public internal(set) var isCanvasVisible: Bool = true
     public var hudFollowsMouseScreen: Bool = true
     public var preferredDisplayId: UInt32?
@@ -30,19 +31,25 @@ public final class DesktopWindowController {
     }
 
     let logger = AppLogger.logger(for: .window)
+    let evaluator = HitRegionEvaluator()
     var userOverrodeMirroringHide: Bool = false
     var screenObserver: NSObjectProtocol?
-
-    private let evaluator = HitRegionEvaluator()
-    private var previousActiveApp: NSRunningApplication?
+    var previousActiveApp: NSRunningApplication?
     var hitRegions: [HitRegion] = []
     var isDraggingWidget: Bool = false
-    var isDesktopPromptFocused: Bool = false
-    private var shouldRestoreHiddenOnHUDExit: Bool = false
-    private var globalMouseMonitor: Any?
-    private var localMouseMonitor: Any?
-    private var localKeyMonitor: Any?
-    private var resignKeyObserver: NSObjectProtocol?
+    var isDesktopOverlayFocused: Bool = false
+    var shouldRestoreHiddenOnHUDExit: Bool = false
+    var globalMouseMonitor: Any?
+    var localMouseMonitor: Any?
+    var localKeyMonitor: Any?
+    var resignKeyObserver: NSObjectProtocol?
+    var pendingMousePassthroughTask: Task<Void, Never>?
+
+    /// 保持既有桌面浮层聚焦标志的兼容访问入口供实景捕获与测试共用。
+    var isDesktopPromptFocused: Bool {
+        get { isDesktopOverlayFocused }
+        set { isDesktopOverlayFocused = newValue }
+    }
 
     /// 使用画布内容视图与可选目标显示器创建桌面窗口控制器。
     public init(contentView: NSView, screen: NSScreen? = NSScreen.main) {
@@ -52,12 +59,17 @@ public final class DesktopWindowController {
         layeredContentView = DesktopLayeredContentView(frame: contentBounds, foregroundContentView: contentView)
         window.contentView = layeredContentView
         window.onEscapePressed = { [weak self] in
-            guard let self, windowMode == .hud else {
+            guard let self, windowMode == .hud, !isCanvasReady else {
                 return false
             }
             exitHUDMode()
             return true
         }
+    }
+
+    /// 标记画布是否已完成 canvas.ready 握手以决定是否将 HUD Escape 退出权完全交由前端 9 级栈。
+    public func markCanvasReady(_ ready: Bool) {
+        isCanvasReady = ready
     }
 
     /// 首次将透明画布窗口呈现在目标显示器桌面层之上，若处于镜像自动隐身态则保持隐藏。
@@ -66,7 +78,7 @@ public final class DesktopWindowController {
         isHiddenByMirroring = false
         userOverrodeMirroringHide = false
         shouldRestoreHiddenOnHUDExit = false
-        isDesktopPromptFocused = false
+        isDesktopOverlayFocused = false
         windowMode = .desktop
         window.allowsKeyFocus = false
         window.level = DesktopCanvasWindow.desktopLayerLevel
@@ -89,16 +101,17 @@ public final class DesktopWindowController {
         logger.info("Desktop canvas window presented in desktop mode")
     }
 
-    /// 启动全局与本地鼠标、按键、焦点失活以及显示器布局变更监听。
+    /// 启动全局与本地鼠标、未就绪兜底按键、焦点失活以及显示器布局变更监听。
     public func startMonitoring() {
         installMouseMonitors()
-        installLocalEscapeMonitor()
+        installLocalEscapeFallbackMonitor()
         installScreenObserver()
         installResignKeyObserver()
     }
 
-    /// 停止并释放全部鼠标、键盘、焦点失活及屏幕参数监听器。
+    /// 停止并释放全部鼠标、键盘、延迟穿透任务、焦点失活及屏幕参数监听器。
     public func stopMonitoring() {
+        cancelDeferredMousePassthrough()
         if let monitor = globalMouseMonitor {
             NSEvent.removeMonitor(monitor)
             globalMouseMonitor = nil
@@ -136,11 +149,12 @@ public final class DesktopWindowController {
         guard windowMode != .hud else {
             return
         }
+        cancelDeferredMousePassthrough()
         let wasVisible = isCanvasVisible
         let screens = screensProvider()
         shouldRestoreHiddenOnHUDExit = !wasVisible
         isCanvasVisible = true
-        isDesktopPromptFocused = false
+        isDesktopOverlayFocused = false
         capturePreviousFrontmostApp()
         let hudScreen = DisplaySelectionResolver.resolveHUDScreen(
             screens: screens,
@@ -153,7 +167,7 @@ public final class DesktopWindowController {
         window.allowsKeyFocus = true
         window.level = .floating
         window.ignoresMouseEvents = false
-        NSApplication.shared.activate()
+        activateAppForKeyFocus()
         window.makeKeyAndOrderFront(nil)
         animateHUDEnterTransitionIfNeeded()
         if !wasVisible {
@@ -168,11 +182,12 @@ public final class DesktopWindowController {
         guard windowMode != .desktop else {
             return
         }
+        cancelDeferredMousePassthrough()
         removeHUDEnterTransition()
         let wasVisible = isCanvasVisible
         let shouldRestoreHidden = shouldRestoreHiddenOnHUDExit
         shouldRestoreHiddenOnHUDExit = false
-        isDesktopPromptFocused = false
+        isDesktopOverlayFocused = false
         windowMode = .desktop
         window.allowsKeyFocus = false
         window.level = DesktopCanvasWindow.desktopLayerLevel
@@ -197,7 +212,7 @@ public final class DesktopWindowController {
         logger.info("Returned to desktop mode")
     }
 
-    /// 确保画布可见、无抢焦退出 HUD 并赋予前景画布键盘焦点以支持桌面布局编辑与 Esc 退出。
+    /// 确保画布可见、无抢焦退出 HUD、重置旧焦点标记并赋予前景画布键盘焦点以进入桌面编辑态。
     public func prepareForDesktopEditMode() {
         if !isCanvasVisible || isUserHidden || isHiddenByMirroring {
             setCanvasVisible(true)
@@ -205,17 +220,53 @@ public final class DesktopWindowController {
         if windowMode == .hud {
             exitHUDMode(restorePreviousApp: false)
         }
+        isDesktopOverlayFocused = false
+        capturePreviousFrontmostApp()
         window.allowsKeyFocus = true
-        NSApplication.shared.activate()
+        activateAppForKeyFocus()
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(layeredContentView.foregroundContentView)
         logger.info("Prepared desktop canvas window with key focus for edit mode")
     }
 
+    /// 在不强行切换当前窗口模式的前提下为打开历史收纳抽屉准备可见性与键盘焦点。
+    public func prepareForDrawerPresentation() {
+        if windowMode == .hud {
+            window.allowsKeyFocus = true
+            activateAppForKeyFocus()
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(layeredContentView.foregroundContentView)
+            return
+        }
+        prepareForDesktopEditMode()
+    }
+
+    /// 在原生模态面板关闭后按当前窗口模式或桌面活跃浮层恢复画布键盘焦点。
+    public func restoreCanvasFocusIfNeeded() {
+        guard isCanvasVisible else {
+            return
+        }
+        if windowMode == .hud {
+            window.allowsKeyFocus = true
+            activateAppForKeyFocus()
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(layeredContentView.foregroundContentView)
+            return
+        }
+        if hasFocusableDesktopOverlay(in: hitRegions) {
+            isDesktopOverlayFocused = true
+            window.allowsKeyFocus = true
+            activateAppForKeyFocus()
+            window.makeKey()
+            window.makeFirstResponder(layeredContentView.foregroundContentView)
+        }
+    }
+
     /// 切换桌面画布窗口的可见与隐身状态并返回切换后的可见性。
     @discardableResult
     public func toggleVisibility() -> Bool {
-        setCanvasVisible(!isCanvasVisible)
+        let targetVisible = isUserHidden || isHiddenByMirroring || !isCanvasVisible
+        setCanvasVisible(targetVisible)
         return isCanvasVisible
     }
 
@@ -235,12 +286,12 @@ public final class DesktopWindowController {
         applyEffectiveVisibility(visible)
     }
 
-    /// 更新画布上报的活跃热区与拖拽标志并同步玻璃底座、微调焦点与点击穿透状态。
+    /// 更新画布上报的活跃热区与拖拽标志并同步玻璃底座、浮层焦点与点击穿透状态。
     public func updateHitRegions(_ regions: [HitRegion], isDragging: Bool) {
         hitRegions = regions
         isDraggingWidget = isDragging
         layeredContentView.glassBackdropView.updateRegions(regions, isDragging: isDragging)
-        syncDesktopPromptFocus(for: regions)
+        syncDesktopOverlayFocus(for: regions)
         refreshMouseCapture(forScreenPoint: mouseLocationProvider())
     }
 
@@ -260,176 +311,14 @@ public final class DesktopWindowController {
     /// 根据指定屏幕鼠标坐标重算并同步窗口的鼠标事件穿透属性。
     public func refreshMouseCapture(forScreenPoint point: NSPoint) {
         guard windowMode == .desktop else {
+            cancelDeferredMousePassthrough()
             applyIgnoresMouseEvents(false)
             return
         }
-        let frame = window.frame
-        let windowRect = ScreenRect(
-            minX: Double(frame.minX),
-            minY: Double(frame.minY),
-            width: Double(frame.width),
-            height: Double(frame.height)
-        )
-        let screenPoint = ScreenPoint(x: Double(point.x), y: Double(point.y))
-        let shouldCapture = evaluator.shouldCaptureMouse(
-            atScreenPoint: screenPoint,
-            windowFrame: windowRect,
-            regions: hitRegions,
-            isDragging: isDraggingWidget
-        )
+        let shouldCapture = shouldCaptureMouse(forScreenPoint: point)
+        if shouldCapture {
+            cancelDeferredMousePassthrough()
+        }
         applyIgnoresMouseEvents(!shouldCapture)
-    }
-
-    /// 根据桌面态微调输入条热区的显隐变化自动获取或归还键盘焦点。
-    private func syncDesktopPromptFocus(for regions: [HitRegion]) {
-        guard windowMode == .desktop else {
-            return
-        }
-        let hasPromptBar = regions.contains { $0.id == AppConstants.promptBarHitRegionId }
-        if hasPromptBar, !isDesktopPromptFocused {
-            activateDesktopPromptFocus()
-        } else if !hasPromptBar, isDesktopPromptFocused {
-            dismissDesktopPromptFocus()
-        }
-    }
-
-    /// 在桌面层级保持不变的前提下激活窗口焦点并将响应者指向前景画布视图。
-    private func activateDesktopPromptFocus() {
-        isDesktopPromptFocused = true
-        capturePreviousFrontmostApp()
-        window.allowsKeyFocus = true
-        NSApplication.shared.activate()
-        window.makeKey()
-        window.makeFirstResponder(layeredContentView.foregroundContentView)
-        logger.info("Activated desktop prompt bar key focus")
-    }
-
-    /// 在桌面态微调输入条关闭后收回键盘焦点并向先前前台应用归还控制权。
-    func dismissDesktopPromptFocus() {
-        let shouldRestoreFocus = window.isKeyWindow
-        window.allowsKeyFocus = false
-        if shouldRestoreFocus {
-            window.resignKey()
-        }
-        isDesktopPromptFocused = false
-        if shouldRestoreFocus {
-            restorePreviousFrontmostApp()
-        } else {
-            previousActiveApp = nil
-        }
-        logger.info("Dismissed desktop prompt bar key focus")
-    }
-
-    /// 安装全局与本地鼠标监听器以同步点击穿透并在桌面态左键命中时即时激活焦点。
-    private func installMouseMonitors() {
-        let globalMask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
-        let localMask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp]
-        if globalMouseMonitor == nil {
-            globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: globalMask) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    guard let self else {
-                        return
-                    }
-                    refreshMouseCapture(forScreenPoint: mouseLocationProvider())
-                }
-            }
-        }
-        if localMouseMonitor == nil {
-            localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: localMask) { [weak self] event in
-                MainActor.assumeIsolated {
-                    self?.handleLocalMouseEvent(event)
-                }
-                return event
-            }
-        }
-    }
-
-    /// 处理本地鼠标事件，刷新点击穿透并在桌面态左键命中画布窗口时激活键盘焦点。
-    private func handleLocalMouseEvent(_ event: NSEvent) {
-        refreshMouseCapture(forScreenPoint: mouseLocationProvider())
-        guard windowMode == .desktop,
-              event.type == .leftMouseDown,
-              event.window === window
-        else {
-            return
-        }
-        if !NSApplication.shared.isActive {
-            capturePreviousFrontmostApp()
-        }
-        window.allowsKeyFocus = true
-        NSApplication.shared.activate()
-        window.makeKey()
-    }
-
-    /// 安装本地键盘监听器以在 HUD 态响应 Escape 退出操作。
-    private func installLocalEscapeMonitor() {
-        guard localKeyMonitor == nil else {
-            return
-        }
-        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            let keyCode = event.keyCode
-            let consumed = MainActor.assumeIsolated {
-                guard let controller = self,
-                      controller.windowMode == .hud,
-                      keyCode == AppConstants.escapeKeyCode
-                else {
-                    return false
-                }
-                controller.exitHUDMode()
-                return true
-            }
-            return consumed ? nil : event
-        }
-    }
-
-    /// 监听桌面画布窗口失焦事件以便在桌面态自动收回键盘焦点权限。
-    private func installResignKeyObserver() {
-        guard resignKeyObserver == nil else {
-            return
-        }
-        resignKeyObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didResignKeyNotification,
-            object: window,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.handleWindowDidResignKey()
-            }
-        }
-    }
-
-    /// 在桌面态画布窗口失去焦点后自动关闭可聚焦状态并清理无效的前台应用缓存。
-    private func handleWindowDidResignKey() {
-        guard windowMode == .desktop else {
-            return
-        }
-        window.allowsKeyFocus = false
-        if !isDesktopPromptFocused {
-            previousActiveApp = nil
-        }
-    }
-
-    /// 记录切换焦点之前的前台非本进程应用以便后续归还焦点。
-    private func capturePreviousFrontmostApp() {
-        let currentPid = ProcessInfo.processInfo.processIdentifier
-        guard let frontmost = NSWorkspace.shared.frontmostApplication,
-              frontmost.processIdentifier != currentPid
-        else {
-            return
-        }
-        previousActiveApp = frontmost
-    }
-
-    /// 在退出 HUD 后将系统焦点交还给先前记录的前台应用。
-    private func restorePreviousFrontmostApp() {
-        previousActiveApp?.activate()
-        previousActiveApp = nil
-    }
-
-    /// 仅在穿透状态变化时写入窗口属性以减少多余系统交互。
-    private func applyIgnoresMouseEvents(_ ignores: Bool) {
-        if window.ignoresMouseEvents != ignores {
-            window.ignoresMouseEvents = ignores
-        }
     }
 }

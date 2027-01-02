@@ -138,16 +138,19 @@ export function handleSandboxPluginInvoke(
   executeAllowedPluginInvoke(frameWindow, channelToken, callId, data.command, data, ctx);
 }
 
-/** 校验并转发沙箱以 30fps 节流上报的 M1/M2 相对指针坐标事件。 */
+/** 校验并转发沙箱以 30fps 节流上报的 M1/M2 相对指针坐标事件，阻断态仍放行离焦清零。 */
 export function handleSandboxPointer(
   data: Record<string, unknown>,
   ctx: SandboxBoundaryContext,
 ): void {
-  if (ctx.isPointerRelayBlocked || ctx.onSandboxPointer === undefined) {
+  if (ctx.onSandboxPointer === undefined) {
     return;
   }
   if (data.active === false) {
     ctx.onSandboxPointer({ active: false });
+    return;
+  }
+  if (ctx.isPointerRelayBlocked) {
     return;
   }
   if (
@@ -169,4 +172,41 @@ export function handleSandboxPointer(
       ratioY: data.ratioY,
     });
   }
+}
+
+/** 将键盘焦点从跨源沙箱 iframe 立即回收至宿主窗口。 */
+function reclaimHostFocusFromSandbox(iframe: HTMLIFrameElement | null | undefined): void {
+  iframe?.blur();
+  window.focus();
+}
+
+/** 校验并转发沙箱拦截右键菜单后上报的 iframe 局部指针坐标事件。 */
+export function handleSandboxContextMenu(
+  data: Record<string, unknown>,
+  ctx: SandboxBoundaryContext,
+): void {
+  if (ctx.onSandboxContextMenu === undefined) {
+    return;
+  }
+  if (
+    typeof data.clientX === "number" &&
+    Number.isFinite(data.clientX) &&
+    typeof data.clientY === "number" &&
+    Number.isFinite(data.clientY)
+  ) {
+    reclaimHostFocusFromSandbox(ctx.iframeRef?.current);
+    ctx.onSandboxContextMenu({ clientX: data.clientX, clientY: data.clientY });
+  }
+}
+
+/** 响应沙箱聚焦态透传的 Escape 按键请求，回收焦点并在宿主窗口派发标准可取消 Escape 事件。 */
+export function handleSandboxEscape(ctx: SandboxBoundaryContext): void {
+  reclaimHostFocusFromSandbox(ctx.iframeRef?.current);
+  window.dispatchEvent(
+    new KeyboardEvent(SANDBOX_CONSTANTS.KEYDOWN_EVENT_TYPE, {
+      key: SANDBOX_CONSTANTS.ESCAPE_KEY,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
 }

@@ -138,7 +138,7 @@ struct BridgeAssistantRoutingTests {
         #expect(decoded.turnId == AppUITestConstants.assistantTurnId)
     }
 
-    /// 验证 assistant.undoTurn 推送恢复快照并返回撤销结果，assistant.resetSession 返回 cleared=true。
+    /// 验证 assistant.undoTurn 直接在响应中携带恢复快照无冗余双推，且 assistant.resetSession 返回 cleared=true。
     @Test
     func bridgeRouterHandlesUndoTurnWithSnapshotPushAndResetSession() async throws {
         let store = try makeStore()
@@ -152,8 +152,9 @@ struct BridgeAssistantRoutingTests {
         try sendRequest(router, id: undoId, method: .assistantUndoTurn, params: undoParams)
         await sink.waitForMessageCount(AppUITestConstants.assistantExpectedUndoEnvelopes)
         #expect(sink.rawMessages.count == AppUITestConstants.assistantExpectedUndoEnvelopes)
-        let snapshotEvent = try JSONDecoder().decode(BridgeEvent.self, from: Data(sink.rawMessages[0].utf8))
-        #expect(snapshotEvent.topic == BridgeEventTopic.stateSnapshot.rawValue)
+        let undoDecoded = try decodeSuccessPayload(AssistantUndoTurnResult.self, from: sink, expectedId: undoId)
+        #expect(undoDecoded.undoneTurnId == AppUITestConstants.assistantTurnId)
+        #expect(!undoDecoded.snapshot.widgets.isEmpty)
 
         let resetParams = try JSONValue.encodeToObject(
             AssistantResetSessionParams(sessionId: AppUITestConstants.assistantSessionId)

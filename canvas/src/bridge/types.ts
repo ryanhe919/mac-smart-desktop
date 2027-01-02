@@ -225,7 +225,9 @@ export interface BridgeMethodMap {
     params: CanvasUpdateHitRegionsParams;
     result: EmptyObject;
   };
+  "canvas.enterHUD": { params: EmptyObject; result: EmptyObject };
   "canvas.dismissHUD": { params: EmptyObject; result: EmptyObject };
+  "canvas.clearPlannerStatus": { params: EmptyObject; result: EmptyObject };
   "canvas.reportLog": {
     params: CanvasReportLogParams;
     result: CanvasReportLogResult;
@@ -376,6 +378,8 @@ export interface BridgeClient {
     listener: (payload: BridgeEventMap[T], ts: TimestampMs) => void,
   ): () => void;
   reportLog?(params: CanvasReportLogParams): Promise<CanvasReportLogResult>;
+  enterHUD?(): Promise<EmptyObject>;
+  clearPlannerStatus?(): Promise<EmptyObject>;
   listPlugins?(): Promise<PluginListResult>;
   approvePlugin?(pluginId: string): Promise<PluginApproveResult>;
   setPluginEnabled?(pluginId: string, enabled: boolean): Promise<PluginSetEnabledResult>;

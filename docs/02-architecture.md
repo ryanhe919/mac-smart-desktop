@@ -105,9 +105,9 @@ flowchart LR
   - `level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)`：稳稳位于壁纸与系统桌面层之上、所有普通应用窗口之下。
   - 鼠标事件默认穿透（`ignoresMouseEvents = true`），仅当鼠标进入活跃小组件区域时瞬间切换为可交互（见 2.2）。
 - **一键浮现态（HUD / Quick Peek Mode）**：
-  - 通过全局热键触发（使用 Carbon `RegisterEventHotKey` 或轻量库 `KeyboardShortcuts`）。
-  - 记录切换前的 `previousActiveApp` → 将窗口 `level` 提升至 `.floating` → `ignoresMouseEvents = false` → Web 画布展现轻度毛玻璃背板与 Smart Prompt Bar → 激活输入焦点。
-  - 按 `Esc`、再次触发热键或点击空白遮罩时，恢复 Desktop Mode 并把焦点交还 `previousActiveApp`。
+  - 通过全局热键（Carbon `RegisterEventHotKey` / `KeyboardShortcuts`）、菜单栏或画布主动发起 `canvas.enterHUD`（如桌面态点击顶部可交互 AI 状态/待确认胶囊或空桌面恢复入口）触发。
+  - 记录切换前的 `previousActiveApp` → 将窗口 `level` 提升至 `.floating` → `ignoresMouseEvents = false` → Web 画布展现轻度毛玻璃背板与 Smart Prompt Bar → 强制前台激活输入焦点；打开任意原生系统窗口（设置、首次引导、方案导入/导出、检查更新）前先自动退出 HUD 避免全屏浮动层遮挡。
+  - **9 级 `Escape` 退出权归还 WebView**：原生侧绝不拦截非画布窗口（`NSOpenPanel`、设置、引导等）的 `Esc`；当 `DesktopCanvasWindow` 为焦点窗口且 WebView 就绪时，不再于 HUD 态无条件抢吞 `Esc`，而是放行至 Web 画布按 9 级统一退出栈逐级消费（Level 0 IME/原生控件 → 1 右键菜单 → 2 样式工坊 → 3 插件审查/检查器/卡背 → 4 历史抽屉 → 5 收起对话面板 → 6 桌面微调条 → 7 编辑态 → 8 末级调用 `canvas.dismissHUD` 退回桌面层并交还焦点给 `previousActiveApp`）；仅在 WebView 尚未就绪或内容进程异常时由原生兜底执行 `exitHUDMode()`。再次触发热键或点击空白遮罩同样恢复 Desktop Mode 并交还焦点。
 - **多显示器策略**：
   - 桌面层按配置固定在主显示器或用户指定的已连接显示器（指定外接屏断开时自动回退至主显示器）；
   - HUD 呼出时支持自动跟随当前鼠标所在显示器展示并重算安全区域，退出 HUD 后自动还原至桌面目标显示器。
@@ -140,6 +140,7 @@ flowchart LR
      - 携带可选 `tintColor`（6 位 sRGB 十六进制色值，如 `#0A84FF`）时，原生层按低透明度微染至 `NSGlassEffectView.tintColor`（省略时保持无染色透明液态玻璃）；
      - 悬浮同频微放大：Web 侧由**外层未缩放宿主容器**上报基础未缩放矩形与 `isHovered: true`（避免上报已被 CSS 缩放的矩形引发双重缩放）；原生层在非拖拽（`isDragging == false`）且未开启减弱动效（`reducedMotion == false`）时，围绕该基础矩形中心对原生玻璃底座平滑缩放 `1.02×`，与 Web 内层卡片悬浮动画 100% 同频对齐；
      - 借助稳定 `HitRegion.id` 复用已有原生玻璃视图实例，在拖拽/缩放帧中仅更新几何 `frame` 与圆角，杜绝频繁创建与销毁；
+     - **语义分层排序（`NativeGlassBackdropView`）**：原生玻璃底座按稳定语义层级显式排序，彻底解耦 Web DOM 插入顺序，与画布统一 `z-index` 严格对齐——退场 `.clear`（10）→ 活跃桌面组件 `.clear`（20）→ 底部 Dock 与顶部状态/编辑胶囊 `.regular`（30）→ 拖拽提升态组件 `.regular`（35）→ 历史抽屉（42）→ 样式工坊与插件 Popover（48）→ 右键菜单（55，绝对最顶层）；退场玻璃保留在原语义层完成动画，避免跳层遮挡高层菜单或浮层；
    - SwiftUI 设置页与原生弹窗在 macOS 26+ 上同样优先使用系统原生 `NSGlassEffectView` / `.glassEffect()`，旧版平滑回退至 `NSVisualEffectView`。
 3. **Web 画布镜面高光与语义表面层**：
    - 上层全透明 `WKWebView` 负责渲染交互内容、**壁纸亮度自适应轻度玻璃染色层**、**镜面高光渐变描边（Specular Rim，左上迎光/右下收光）与微弱内发光斜角**以及**柔和多层环境投影**，与下层原生玻璃折射底座严丝合缝叠合（独立浏览器开发/视觉测试态下自动以 CSS `backdrop-filter` 近似回退）；
@@ -184,13 +185,15 @@ type BridgeEvent = {
 | :--- | :--- | :--- |
 | Web → Native | `canvas.ready` | 画布初始化完成，请求全量状态快照（返回 `StateSnapshot`） |
 | Web → Native | `canvas.updateHitRegions` | 同步活跃组件矩形热区 `regions`（含可选 `id`/`cornerRadius`/`glassStyle`/`tintColor`/`isHovered`）与拖拽态 `isDragging`（驱动空白穿透、拖拽保护与原生 `NSGlassEffectView` 底座同步） |
+| Web → Native | `canvas.enterHUD` | 请求原生从桌面态平滑切入 HUD 态（如点击桌面顶部可交互 AI 状态/待确认胶囊或空桌面恢复入口，参数与结果均为 `EmptyObject`） |
 | Web → Native | `canvas.dismissHUD` | 请求退出 HUD 态回归桌面层 |
+| Web → Native | `canvas.clearPlannerStatus` | 画布关闭规划错误或美学评分横幅时，同步将原生 `DesktopStateService` 权威 `plannerStatus` 重置为 `idle`，防止后续 `state.snapshot` 推送复活旧状态 |
 | Web → Native | `widget.submitPrompt` | 提交用户一句话需求（指定 `targetWidgetId` 微调单组件；`targetWidgetId == nil` 时由 Native 自动意图路由至单组件生成或 AI 桌面布局设计，布局结果以稳定 `widgetId: "layout-plan"` 返回权威 `StateSnapshot`） |
 | Web → Native | `widget.updatePlacement` | 拖拽/缩放后提交新网格坐标 `grid` 与 `locked` 状态 |
 | Web → Native | `widget.setLocked` | 锁定或解锁指定小组件 |
 | Web → Native | `widget.updateState` | 持久化指定组件的私有 JSON 状态（如 `quick_note` 文本或沙箱 `SmartDesktop.storage`）回写 SQLite |
 | Web → Native | `widget.updateAppearance` | 更新单组件/全部组件或默认的外观配置（`WidgetAppearance`，详见 ADR-0011）并原子回写 SQLite `widgets.appearance_json` |
-| Web → Native | `widget.pickBackdropAsset` | 经原生 `NSOpenPanel` 选图或三通道 AI 生成组件氛围底图，经 CoreImage 预烘焙为 `WidgetAssets/<sha16>.webp` 并返回色度采样（ADR-0011） |
+| Web → Native | `widget.pickBackdropAsset` | 经原生 `NSOpenPanel` 选图（`file_picker`）、三通道 AI 生成（`ai_generate`）或 Finder 拖图直达字节流（`inline_data`，附带单信任边界校验的可选 `imageDataBase64` 与 `fileName`）摄入组件氛围底图，经 CoreImage 预烘焙为 `WidgetAssets/<sha16>.webp` 并返回色度采样（ADR-0011） |
 | Web → Native | `widget.archive` / `widget.restore` / `widget.delete` | 收纳至历史抽屉、恢复（指定 `locked`）或永久删除 |
 | Web → Native | `signal.refresh` | 手动触发指定 `topics`（或全部已启用采集器与上下文简报）立即刷新 |
 | Web → Native | `action.invoke` | 携带 `widgetId` 与强类型 `SafeAction` 触发白名单原生动作（打开编辑器 / iTerm2 / Chrome / Finder / Quick Look / 剪贴板） |

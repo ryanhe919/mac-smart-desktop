@@ -159,6 +159,12 @@
   -webkit-backdrop-filter: none;
 }
 
+.sd-zen-pill-card[data-card-ink="light"][data-has-backdrop="true"] .sd-zen-pill-badge {
+  background: rgba(12, 16, 24, 0.42);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: rgba(248, 250, 255, 0.92);
+}
+
 .sd-edit-plugin-hit {
   position: absolute;
   top: -11px;
@@ -237,6 +243,9 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
 }
 
 .sd-ghost-forge-step {
@@ -282,13 +291,13 @@
 [data-reduced-motion="true"] .sd-widget-motion[data-flip-stage="out"] {
   transform: none;
   opacity: 0;
-  transition: opacity 120ms linear;
+  transition: opacity 60ms linear;
 }
 
 [data-reduced-motion="true"] .sd-widget-motion[data-flip-stage="in"] {
   animation: none;
   opacity: 1;
-  transition: opacity 120ms linear;
+  transition: opacity 60ms linear;
 }
 
 [data-reduced-motion="true"] .sd-widget-shell[data-spotlight="dimmed"],
@@ -312,13 +321,13 @@
   .sd-widget-motion[data-flip-stage="out"] {
     transform: none;
     opacity: 0;
-    transition: opacity 120ms linear;
+    transition: opacity 60ms linear;
   }
 
   .sd-widget-motion[data-flip-stage="in"] {
     animation: none;
     opacity: 1;
-    transition: opacity 120ms linear;
+    transition: opacity 60ms linear;
   }
 
   .sd-snap-ghost--pulse,

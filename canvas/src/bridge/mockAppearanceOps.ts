@@ -1,6 +1,6 @@
 // 实现浏览器 Mock Bridge 的小组件外观更新、全局默认记忆与背景图采集/AI 生图逻辑。
-import { isWidgetAppearance } from "./appearanceValidators";
-import { BRIDGE_CONSTANTS, BRIDGE_ERROR_MESSAGES, WIDGET_PICK_BACKDROP_MODES } from "./constants";
+import { isWidgetAppearance, isWidgetPickBackdropAssetParams } from "./appearanceValidators";
+import { BRIDGE_CONSTANTS, BRIDGE_ERROR_MESSAGES } from "./constants";
 import {
   MOCK_BACKDROP_ASSETS,
   MOCK_BACKDROP_DEFAULTS,
@@ -37,14 +37,18 @@ function applyAppearanceToWidget(
   widget.lastInteractedAt = now;
 }
 
-/** 根据选图模式或 AI 提示词在 Mock 资产表中确定性选取匹配的氛围背景图元数据。 */
+/** 根据选图模式、提示词或文件名在 Mock 资产表中确定性选取匹配的氛围背景图元数据。 */
 function selectMockBackdropAsset(
   mode: WidgetPickBackdropAssetParams["mode"],
-  prompt: string | null | undefined,
+  hintText: string | null | undefined,
   pickIndex: number,
 ) {
-  if (mode === "ai_generate" && typeof prompt === "string" && prompt.trim().length > 0) {
-    const normalized = prompt.trim().toLowerCase();
+  if (
+    (mode === "ai_generate" || mode === "inline_data") &&
+    typeof hintText === "string" &&
+    hintText.trim().length > 0
+  ) {
+    const normalized = hintText.trim().toLowerCase();
     if (MOCK_BACKDROP_PROMPT_KEYWORDS.WARM.some((kw) => normalized.includes(kw))) {
       return MOCK_BACKDROP_ASSETS[1];
     }
@@ -54,10 +58,23 @@ function selectMockBackdropAsset(
     if (MOCK_BACKDROP_PROMPT_KEYWORDS.BRIGHT.some((kw) => normalized.includes(kw))) {
       return MOCK_BACKDROP_ASSETS[3];
     }
-    return MOCK_BACKDROP_ASSETS[0];
+    if (mode === "ai_generate") {
+      return MOCK_BACKDROP_ASSETS[0];
+    }
   }
   const index = pickIndex % MOCK_BACKDROP_ASSETS.length;
   return MOCK_BACKDROP_ASSETS[index] ?? MOCK_BACKDROP_ASSETS[0];
+}
+
+/** 校验 inline_data 模式必须提供合法长度范围内的 Base64 图片字节内容。 */
+function assertInlineBackdropPayload(params: WidgetPickBackdropAssetParams): void {
+  if (params.mode !== "inline_data") {
+    return;
+  }
+  const encoded = params.imageDataBase64?.trim() ?? "";
+  if (encoded.length === 0 || encoded.length > BRIDGE_CONSTANTS.MAX_INLINE_IMAGE_BASE64_LENGTH) {
+    throw new BridgeRpcError("INVALID_PARAMS", BRIDGE_ERROR_MESSAGES.INVALID_APPEARANCE);
+  }
 }
 
 /** 校验并裁剪背景图模糊半径至合法协议范围。 */
@@ -109,7 +126,7 @@ function buildPickedBackdropAppearance(
   };
 }
 
-/** 执行单个 Mock 背景图采集或 AI 生图请求并返回权威快照结果。 */
+/** 执行单个 Mock 背景图采集、拖图直达或 AI 生图请求并返回权威快照结果。 */
 function executeMockBackdropPick(
   snapshot: StateSnapshot,
   params: WidgetPickBackdropAssetParams,
@@ -117,11 +134,13 @@ function executeMockBackdropPick(
   onSnapshotChanged: (next: StateSnapshot) => void,
 ): WidgetPickBackdropAssetResult {
   const target = requireActiveWidget(snapshot, params.widgetId);
-  if (!WIDGET_PICK_BACKDROP_MODES.some((mode) => mode === params.mode)) {
+  if (!isWidgetPickBackdropAssetParams(params)) {
     throw new BridgeRpcError("INVALID_PARAMS", BRIDGE_ERROR_MESSAGES.INVALID_APPEARANCE);
   }
+  assertInlineBackdropPayload(params);
   const blurRadiusPx = normalizeBlurRadius(params.blurRadiusPx);
-  const chosen = selectMockBackdropAsset(params.mode, params.prompt, pickIndex);
+  const hintText = params.mode === "inline_data" ? params.fileName : params.prompt;
+  const chosen = selectMockBackdropAsset(params.mode, hintText, pickIndex);
   const nextAppearance = buildPickedBackdropAppearance(target, params, chosen, blurRadiusPx);
   const now = Date.now();
   applyAppearanceToWidget(target, nextAppearance, now);

@@ -241,7 +241,7 @@ function DrawerInnerContent({
   );
 }
 
-/** 渲染历史收纳抽屉展开态用于点击空白关闭的透明全屏背板层。 */
+/** 渲染历史收纳抽屉展开态用于点击或右键空白关闭的透明全屏背板层。 */
 function DrawerBackdropScrim({ onClose }: { onClose: () => void }) {
   return (
     <button
@@ -251,8 +251,12 @@ function DrawerBackdropScrim({ onClose }: { onClose: () => void }) {
       data-hit-id={DRAWER_CONSTANTS.SCRIM_HIT_REGION_ID}
       data-corner-radius={String(DRAWER_CONSTANTS.SCRIM_CORNER_RADIUS_PX)}
       data-glass-style={DRAWER_CONSTANTS.SCRIM_GLASS_STYLE}
-      className="fixed inset-0 z-[38] cursor-default border-0 bg-transparent p-0"
+      className="fixed inset-0 z-[40] cursor-default border-0 bg-transparent p-0"
       onClick={onClose}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
     />
   );
 }
@@ -268,7 +272,7 @@ function buildDrawerPanelStyle(): CSSProperties {
   };
 }
 
-/** 渲染抽屉外层无变换热区壳体与内层激活对话框或退场惰性面板。 */
+/** 渲染抽屉外层无变换热区壳体与恒定 dialog 容器，确保退场期间列表滚动位置不回跳。 */
 function DrawerPanelShell({
   props,
   isExiting,
@@ -276,17 +280,6 @@ function DrawerPanelShell({
   props: HistoryDrawerProps;
   isExiting: boolean;
 }) {
-  const inner = (
-    <DrawerInnerContent
-      archivedWidgets={props.archivedWidgets}
-      pendingWidgetIds={props.pendingWidgetIds}
-      errorMessage={props.errorMessage}
-      isExiting={isExiting}
-      onRestore={props.onRestore}
-      onDelete={props.onDelete}
-      onClose={props.onClose}
-    />
-  );
   return (
     <OverlayHitShell
       active={!isExiting}
@@ -298,19 +291,27 @@ function DrawerPanelShell({
       className="pointer-events-none fixed z-[42]"
       style={buildDrawerPanelStyle()}
     >
-      {isExiting ? (
-        <div className="sd-glass-card sd-glass-regular sd-history-drawer sd-history-drawer--exiting pointer-events-none overflow-hidden">
-          {inner}
-        </div>
-      ) : (
-        <dialog
-          open={true}
-          aria-label={DRAWER_CONSTANTS.DRAWER_ARIA_LABEL}
-          className="sd-glass-card sd-glass-regular sd-history-drawer pointer-events-auto overflow-hidden"
-        >
-          {inner}
-        </dialog>
-      )}
+      <dialog
+        open={true}
+        aria-label={isExiting ? undefined : DRAWER_CONSTANTS.DRAWER_ARIA_LABEL}
+        aria-hidden={isExiting ? true : undefined}
+        inert={isExiting ? true : undefined}
+        className={
+          isExiting
+            ? "sd-glass-card sd-glass-regular sd-history-drawer sd-history-drawer--exiting pointer-events-none overflow-hidden"
+            : "sd-glass-card sd-glass-regular sd-history-drawer pointer-events-auto overflow-hidden"
+        }
+      >
+        <DrawerInnerContent
+          archivedWidgets={props.archivedWidgets}
+          pendingWidgetIds={props.pendingWidgetIds}
+          errorMessage={props.errorMessage}
+          isExiting={isExiting}
+          onRestore={props.onRestore}
+          onDelete={props.onDelete}
+          onClose={props.onClose}
+        />
+      </dialog>
     </OverlayHitShell>
   );
 }

@@ -1,9 +1,16 @@
 // 编排版本发布检查、后台定时调度、流式下载校验与原地替换重启的应用更新服务。
 import AppKit
-import CryptoKit
 import Foundation
 import OSLog
 import SmartDesktopCore
+
+/// 标识应用更新流程中触发失败的具体阶段以便精准展示文案与重试动作。
+public enum AppUpdateFailureStage: String, Sendable, Equatable {
+    case check
+    case download
+    case verify
+    case install
+}
 
 /// 管理 SmartDesktop 自动更新状态机、静默周期检查、SHA-256 校验与安全重启替换流程。
 @MainActor
@@ -14,12 +21,14 @@ public final class AppUpdateService {
 
     public private(set) var status: AppUpdateStatus = .idle
     public private(set) var lastCheckedAtMs: Int64?
+    public private(set) var lastFailureStage: AppUpdateFailureStage?
+    public private(set) var lastFailedRelease: AppReleaseInfo?
 
     public var onStatusChanged: ((AppUpdateStatus) -> Void)?
     public var onTerminateForRelaunch: (() -> Void)?
     public var onOpenExternalURL: ((URL) -> Void)?
 
-    private let transport: any UpdateHTTPTransport
+    let transport: any UpdateHTTPTransport
     private let installer: any AppUpdateInstaller
     private let clock: any ClockProtocol
     private let latestReleaseURL: URL
@@ -27,6 +36,7 @@ public final class AppUpdateService {
     private var isCheckInProgress: Bool = false
     private var isDownloadInProgress: Bool = false
     private var automaticCheckTask: Task<Void, Never>?
+    private var activeDownloadTask: Task<Void, Never>?
     private let logger = AppLogger.logger(for: .core)
 
     /// 使用当前版本、芯片架构、应用包路径及可注入网络、安装与时钟依赖初始化更新服务。
@@ -80,6 +90,8 @@ public final class AppUpdateService {
         defer { isCheckInProgress = false }
         let previousStatus = status
         if manual {
+            lastFailureStage = nil
+            lastFailedRelease = nil
             updateStatus(.checking)
         }
         do {
@@ -97,22 +109,55 @@ public final class AppUpdateService {
         }
     }
 
-    /// 从可用新版本状态启动流式压缩包下载、SHA-256 完整性校验及解压就绪流程。
+    /// 异步启动可取消的新版本流式下载、校验与解压准备任务。
+    public func startDownloadAndPrepare() {
+        guard resolveDownloadCandidateRelease() != nil, !isDownloadInProgress else {
+            return
+        }
+        activeDownloadTask?.cancel()
+        activeDownloadTask = Task { @MainActor [weak self] in
+            await self?.downloadAndPrepareUpdate()
+            self?.activeDownloadTask = nil
+        }
+    }
+
+    /// 取消当前进行中的安装包下载任务并将状态平滑恢复回新版本可用态。
+    public func cancelDownload() {
+        guard case let .downloading(release, _) = status else {
+            return
+        }
+        activeDownloadTask?.cancel()
+        activeDownloadTask = nil
+        isDownloadInProgress = false
+        lastFailureStage = nil
+        lastFailedRelease = nil
+        updateStatus(.available(release))
+    }
+
+    /// 从可用新版本或失败重试状态启动流式压缩包下载、SHA-256 完整性校验及解压就绪流程。
     public func downloadAndPrepareUpdate() async {
-        guard case let .available(release) = status, !isDownloadInProgress else {
+        guard let release = resolveDownloadCandidateRelease(), !isDownloadInProgress else {
             return
         }
         isDownloadInProgress = true
+        lastFailureStage = nil
+        lastFailedRelease = nil
         defer { isDownloadInProgress = false }
         var downloadedZipURL: URL?
+        var currentStage: AppUpdateFailureStage = .download
         do {
             updateStatus(.downloading(release: release, progress: 0))
             let zipURL = try await downloadArchive(for: release)
             downloadedZipURL = zipURL
+            try Task.checkCancellation()
+            currentStage = .verify
             updateStatus(.verifying(release: release))
             try await verifyChecksum(zipURL: zipURL, release: release)
+            try Task.checkCancellation()
             guard installer.canSelfReplaceBundle(at: bundleURL) else {
                 removeTempFile(zipURL)
+                lastFailureStage = .verify
+                lastFailedRelease = release
                 updateStatus(.failed(message: UpdateSettingsText.cannotSelfReplaceHint))
                 return
             }
@@ -122,8 +167,17 @@ public final class AppUpdateService {
             )
             removeTempFile(zipURL)
             updateStatus(.readyToInstall(release: release, stagedAppPath: stagedAppURL.path))
+        } catch is CancellationError {
+            removeTempFile(downloadedZipURL)
+            updateStatus(.available(release))
         } catch {
             removeTempFile(downloadedZipURL)
+            if Task.isCancelled {
+                updateStatus(.available(release))
+                return
+            }
+            lastFailureStage = currentStage
+            lastFailedRelease = release
             handlePreparationFailure(error)
         }
     }
@@ -140,11 +194,15 @@ public final class AppUpdateService {
                 targetBundleURL: bundleURL,
                 currentPID: ProcessInfo.processInfo.processIdentifier
             )
+            lastFailureStage = nil
+            lastFailedRelease = nil
             updateStatus(.installing(release: release))
             onTerminateForRelaunch?()
             return true
         } catch {
             logger.error("Failed scheduling app update replacement: \(error.localizedDescription, privacy: .public)")
+            lastFailureStage = .install
+            lastFailedRelease = release
             updateStatus(.failed(message: UpdateSettingsText.errorScheduleReplaceFailed))
             return false
         }
@@ -172,10 +230,12 @@ public final class AppUpdateService {
         }
     }
 
-    /// 立即取消并释放正在运行的后台自动更新定时检查任务。
+    /// 立即取消并释放正在运行的后台自动更新定时检查与下载任务。
     public func stopAutomaticChecks() {
         automaticCheckTask?.cancel()
         automaticCheckTask = nil
+        activeDownloadTask?.cancel()
+        activeDownloadTask = nil
     }
 
     /// 将当前可用新版本标记为已跳过并回退展示至最新状态。
@@ -208,7 +268,7 @@ public final class AppUpdateService {
         }
     }
 
-    /// 提取当前状态关联的新版本发布元数据以便跳转详情页。
+    /// 提取当前状态或最近失败准备阶段关联的新版本发布元数据以便直达对应发布页。
     private var activeRelease: AppReleaseInfo? {
         switch status {
         case let .available(release),
@@ -217,13 +277,27 @@ public final class AppUpdateService {
              let .readyToInstall(release, _),
              let .installing(release):
             release
+        case .failed:
+            lastFailedRelease
         default:
             nil
         }
     }
 
+    /// 返回当前允许发起或重试下载准备流程的目标版本发布信息。
+    private func resolveDownloadCandidateRelease() -> AppReleaseInfo? {
+        switch status {
+        case let .available(release):
+            return release
+        case .failed:
+            return lastFailedRelease
+        default:
+            return nil
+        }
+    }
+
     /// 同步内部状态属性并通知订阅的菜单栏与设置窗口回调。
-    private func updateStatus(_ nextStatus: AppUpdateStatus) {
+    func updateStatus(_ nextStatus: AppUpdateStatus) {
         status = nextStatus
         onStatusChanged?(nextStatus)
     }
@@ -263,6 +337,8 @@ public final class AppUpdateService {
     private func handleCheckFailure(_ error: Error, manual: Bool, previousStatus: AppUpdateStatus) {
         logger.warning("Update check failed: \(error.localizedDescription, privacy: .public)")
         if manual {
+            lastFailureStage = .check
+            lastFailedRelease = nil
             updateStatus(.failed(message: friendlyCheckErrorMessage(for: error)))
         } else if previousStatus == .idle {
             updateStatus(.idle)
@@ -277,123 +353,5 @@ public final class AppUpdateService {
         } else {
             updateStatus(.failed(message: UpdateSettingsText.errorNetwork))
         }
-    }
-
-    /// 构造携带标准 GitHub API 协商头与客户端 User-Agent 的只读请求。
-    private func makeGitHubAPIRequest(url: URL) -> URLRequest {
-        var request = URLRequest(url: url, timeoutInterval: CoreConstants.updateRequestTimeoutSeconds)
-        request.httpMethod = CoreConstants.updateHTTPMethodGET
-        request.setValue(CoreConstants.updateGitHubAcceptHeader, forHTTPHeaderField: CoreConstants.updateAcceptHeaderName)
-        request.setValue(
-            CoreConstants.updateGitHubAPIVersionValue,
-            forHTTPHeaderField: CoreConstants.updateGitHubAPIVersionHeaderName
-        )
-        request.setValue(userAgentHeaderValue, forHTTPHeaderField: CoreConstants.updateUserAgentHeaderName)
-        return request
-    }
-
-    /// 构造用于下载压缩包或拉取校验和文本的只读请求。
-    private func makeDownloadRequest(url: URL, timeout: TimeInterval) -> URLRequest {
-        var request = URLRequest(url: url, timeoutInterval: timeout)
-        request.httpMethod = CoreConstants.updateHTTPMethodGET
-        request.setValue(userAgentHeaderValue, forHTTPHeaderField: CoreConstants.updateUserAgentHeaderName)
-        return request
-    }
-
-    /// 返回包含当前语义化版本号的客户端 User-Agent 头文本。
-    private var userAgentHeaderValue: String {
-        "\(CoreConstants.updateUserAgentPrefix)\(currentVersion.description)"
-    }
-
-    /// 校验 GitHub API HTTP 响应状态码并在 404、限流或服务端错误时抛出友好领域错误。
-    private func validateHTTPStatus(_ statusCode: Int) throws {
-        if (CoreConstants.updateHTTPStatusOKMin ... CoreConstants.updateHTTPStatusOKMax).contains(statusCode) {
-            return
-        }
-        if statusCode == CoreConstants.updateHTTPStatusNotFound {
-            throw SmartDesktopError.actionFailed(UpdateSettingsText.errorNotFound)
-        }
-        if statusCode == CoreConstants.updateHTTPStatusForbidden
-            || statusCode == CoreConstants.updateHTTPStatusTooManyRequests {
-            throw SmartDesktopError.actionFailed(UpdateSettingsText.errorRateLimited)
-        }
-        throw SmartDesktopError.actionFailed(String(format: UpdateSettingsText.errorServerFormat, statusCode))
-    }
-
-    /// 将底层领域错误或网络异常映射为面向设置面板展示的中文提示文案。
-    private func friendlyCheckErrorMessage(for error: Error) -> String {
-        guard let domainError = error as? SmartDesktopError else {
-            return UpdateSettingsText.errorNetwork
-        }
-        if case .invalidParams = domainError {
-            return UpdateSettingsText.errorInvalidRelease
-        }
-        return domainError.userMessage
-    }
-
-    /// 流式下载目标发布压缩包并将异步下载进度安全同步回主线程状态机。
-    private func downloadArchive(for release: AppReleaseInfo) async throws -> URL {
-        let request = makeDownloadRequest(url: release.downloadURL, timeout: CoreConstants.updateDownloadTimeoutSeconds)
-        return try await transport.downloadFile(
-            from: request,
-            maxBytes: CoreConstants.updateMaxArchiveBytes
-        ) { [weak self] progress in
-            let clamped = min(1.0, max(0.0, progress))
-            Task { @MainActor [weak self] in
-                guard let self, case .downloading = self.status else {
-                    return
-                }
-                self.updateStatus(.downloading(release: release, progress: clamped))
-            }
-        }
-    }
-
-    /// 强制解析期望 SHA-256 摘要并使用 CryptoKit 校验已下载压缩包完整性，缺失校验和时拒绝继续。
-    private func verifyChecksum(zipURL: URL, release: AppReleaseInfo) async throws {
-        let expectedHash = try await resolveExpectedSHA256(for: release)
-        let actualHash = try await Self.computeSHA256Hex(for: zipURL)
-        guard actualHash == expectedHash.lowercased() else {
-            throw SmartDesktopError.actionFailed(UpdateSettingsText.errorChecksumMismatch)
-        }
-    }
-
-    /// 优先返回资产摘要字段中的 SHA-256，否则拉取并解析 SHA256SUMS.txt，任一环节缺失或失败均抛出错误。
-    private func resolveExpectedSHA256(for release: AppReleaseInfo) async throws -> String {
-        if let inlineHash = release.expectedSHA256 {
-            return inlineHash
-        }
-        guard let checksumURL = release.checksumURL else {
-            throw SmartDesktopError.actionFailed(UpdateSettingsText.errorChecksumMissing)
-        }
-        let request = makeDownloadRequest(url: checksumURL, timeout: CoreConstants.updateRequestTimeoutSeconds)
-        let (data, statusCode) = try await transport.fetchData(from: request)
-        guard (CoreConstants.updateHTTPStatusOKMin ... CoreConstants.updateHTTPStatusOKMax).contains(statusCode),
-              let sumsText = String(data: data, encoding: .utf8),
-              let parsedHash = GitHubReleaseParser.parseChecksum(from: sumsText, assetName: release.assetName) else {
-            throw SmartDesktopError.actionFailed(UpdateSettingsText.errorChecksumMissing)
-        }
-        return parsedHash
-    }
-
-    /// 在后台线程分块流式计算指定文件的 CryptoKit SHA-256 小写十六进制摘要。
-    private static func computeSHA256Hex(for fileURL: URL) async throws -> String {
-        try await Task.detached(priority: .utility) {
-            let handle = try FileHandle(forReadingFrom: fileURL)
-            defer { try? handle.close() }
-            var hasher = SHA256()
-            while let chunk = try handle.read(upToCount: AppConstants.updateCryptoChunkSize), !chunk.isEmpty {
-                hasher.update(data: chunk)
-            }
-            let digest = hasher.finalize()
-            return digest.map { String(format: AppConstants.updateSHA256ByteHexFormat, $0) }.joined()
-        }.value
-    }
-
-    /// 安全删除临时下载的更新压缩包文件并忽略清理异常。
-    private func removeTempFile(_ fileURL: URL?) {
-        guard let fileURL else {
-            return
-        }
-        try? FileManager.default.removeItem(at: fileURL)
     }
 }

@@ -224,10 +224,11 @@ public struct WidgetUpdateAppearanceResult: Codable, Sendable, Equatable {
     }
 }
 
-/// 标识原生受控组件背景图资产摄取的两种运行模式。
+/// 标识原生受控组件背景图资产摄取的三种运行模式。
 public enum WidgetBackdropPickMode: String, Codable, Sendable, Equatable {
     case filePicker = "file_picker"
     case aiGenerate = "ai_generate"
+    case inlineData = "inline_data"
 }
 
 /// 封装 widget.pickBackdropAsset 方法的入参模型。
@@ -236,18 +237,24 @@ public struct WidgetPickBackdropAssetParams: Codable, Sendable, Equatable {
     public let mode: WidgetBackdropPickMode
     public let prompt: String?
     public let blurRadiusPx: Double?
+    public let imageDataBase64: String?
+    public let fileName: String?
 
-    /// 使用目标组件标识、摄取模式、可选氛围提示词与预烘焙模糊半径初始化选图参数。
+    /// 使用目标组件标识、摄取模式、可选氛围提示词、模糊半径与直传图片载荷初始化选图参数。
     public init(
         widgetId: String,
         mode: WidgetBackdropPickMode,
         prompt: String? = nil,
-        blurRadiusPx: Double? = nil
+        blurRadiusPx: Double? = nil,
+        imageDataBase64: String? = nil,
+        fileName: String? = nil
     ) {
         self.widgetId = widgetId
         self.mode = mode
         self.prompt = prompt
         self.blurRadiusPx = blurRadiusPx
+        self.imageDataBase64 = imageDataBase64
+        self.fileName = fileName
     }
 }
 

@@ -27,14 +27,16 @@ export interface WidgetActionContext {
   widget: WidgetInstance;
   signals: SignalsMap;
   targetItemId?: string;
-  invokeAction: (action: SafeAction) => Promise<void>;
-  updateState: (statePatch: Record<string, unknown>) => Promise<void>;
+  invokeAction: (action: SafeAction) => Promise<unknown>;
+  updateState: (statePatch: Record<string, unknown>) => Promise<unknown>;
   refreshSignals: () => Promise<void>;
+  onNotifyToast?: (message: string) => void;
 }
 
 /** 小组件模板渲染业务主体时接收的完整渲染上下文。 */
 export interface WidgetRenderContext extends WidgetActionContext {
   isEditing: boolean;
+  onToggleCollapse?: () => void;
 }
 
 /** 封装全部桌面小组件共享骨架、默认尺寸、微标与右键扩展钩子的抽象模板基类。 */

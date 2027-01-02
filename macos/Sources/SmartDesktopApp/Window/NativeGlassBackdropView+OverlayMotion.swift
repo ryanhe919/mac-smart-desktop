@@ -79,12 +79,21 @@ struct SurfaceExitAnimation {
     let fromOpacity: Float
 }
 
-/// 为 NativeGlassBackdropView 暴露按热区标识与玻璃风格解析生命周期动效规格的能力。
+/// 为 NativeGlassBackdropView 暴露按热区标识、玻璃风格与视口位置解析生命周期动效规格的能力。
 public extension NativeGlassBackdropView {
-    /// 根据热区复用键与玻璃材质风格返回与 Web 同频的入场与退场动效规格。
+    /// 根据热区复用键与玻璃材质风格返回与 Web 同频的默认入场与退场动效规格。
     static func resolveLifecycleSpec(
         forKey key: String,
         style: HitRegionGlassStyle
+    ) -> GlassLifecycleSpec {
+        resolveLifecycleSpec(forKey: key, style: style, isInUpperViewport: false)
+    }
+
+    /// 根据热区复用键、玻璃材质风格及视口上下半区位置返回与 Web 同频的入场与退场动效规格。
+    static func resolveLifecycleSpec(
+        forKey key: String,
+        style: HitRegionGlassStyle,
+        isInUpperViewport: Bool
     ) -> GlassLifecycleSpec {
         if style == .clear {
             return clearWidgetLifecycleSpec()
@@ -96,11 +105,19 @@ public extension NativeGlassBackdropView {
             return historyDrawerLifecycleSpec()
         case AppConstants.assistantThreadHitRegionId:
             return assistantThreadLifecycleSpec()
+        case AppConstants.styleStudioHitRegionId,
+             AppConstants.pluginInspectorHitRegionId,
+             AppConstants.pluginReviewHitRegionId:
+            return sidePopoverLifecycleSpec()
         case AppConstants.editBeautifyHitRegionId,
              AppConstants.editDoneHitRegionId,
-             AppConstants.editDrawerHitRegionId:
+             AppConstants.editDrawerHitRegionId,
+             AppConstants.editBarHitRegionId:
             return topEditPillLifecycleSpec()
         default:
+            if AppConstants.positionAwarePillHitRegionIds.contains(key), isInUpperViewport {
+                return topEditPillLifecycleSpec()
+            }
             return floatingPillLifecycleSpec()
         }
     }
@@ -116,7 +133,12 @@ extension NativeGlassBackdropView {
                   mountItem.view.bounds.height > 0 else {
                 continue
             }
-            let phase = Self.resolveLifecycleSpec(forKey: mountItem.key, style: mountItem.style).enter
+            let isUpper = isViewInUpperViewport(mountItem.view)
+            let phase = Self.resolveLifecycleSpec(
+                forKey: mountItem.key,
+                style: mountItem.style,
+                isInUpperViewport: isUpper
+            ).enter
             let fromTransform = Self.centeredScaleTransform(
                 scale: phase.scale,
                 offsetX: phase.offsetX,
@@ -138,7 +160,12 @@ extension NativeGlassBackdropView {
                 finishExitingView(exitItem.view, forKey: exitItem.key)
                 continue
             }
-            let phase = Self.resolveLifecycleSpec(forKey: exitItem.key, style: exitItem.style).exit
+            let isUpper = isViewInUpperViewport(exitItem.view)
+            let phase = Self.resolveLifecycleSpec(
+                forKey: exitItem.key,
+                style: exitItem.style,
+                isInUpperViewport: isUpper
+            ).exit
             let targetTransform = Self.centeredScaleTransform(
                 scale: phase.scale,
                 offsetX: phase.offsetX,
@@ -153,6 +180,14 @@ extension NativeGlassBackdropView {
             )
             commitSurfaceExitAnimation(group, on: layer, view: exitItem.view, forKey: exitItem.key)
         }
+    }
+
+    /// 依据 AppKit 坐标系判定指定底座视图几何中心是否位于容器视口上半区。
+    private func isViewInUpperViewport(_ view: NSView) -> Bool {
+        guard bounds.height > 0 else {
+            return false
+        }
+        return view.frame.midY > bounds.height * AppConstants.centerAnchorRatio
     }
 
     /// 在独立动画事务中提交退场组合动画并在完成回调时回收退场视图。
@@ -312,6 +347,32 @@ extension NativeGlassBackdropView {
                 curveC1Y: AppConstants.overlayFastExitCurveC1Y,
                 curveC2X: AppConstants.overlayFastExitCurveC2X,
                 curveC2Y: AppConstants.overlayFastExitCurveC2Y
+            )
+        )
+    }
+
+    /// 返回样式工坊与插件侧边检查器无纵向偏移的原位缩放淡入淡出生命周期规格。
+    private static func sidePopoverLifecycleSpec() -> GlassLifecycleSpec {
+        GlassLifecycleSpec(
+            enter: GlassLifecyclePhaseSpec(
+                duration: AppConstants.sidePopoverEnterDuration,
+                scale: AppConstants.sidePopoverEnterScale,
+                offsetX: 0,
+                offsetY: 0,
+                curveC1X: AppConstants.overlaySpringCurveC1X,
+                curveC1Y: AppConstants.overlaySpringCurveC1Y,
+                curveC2X: AppConstants.overlaySpringCurveC2X,
+                curveC2Y: AppConstants.overlaySpringCurveC2Y
+            ),
+            exit: GlassLifecyclePhaseSpec(
+                duration: AppConstants.sidePopoverExitDuration,
+                scale: AppConstants.sidePopoverExitScale,
+                offsetX: 0,
+                offsetY: 0,
+                curveC1X: AppConstants.contextMenuExitCurveC1X,
+                curveC1Y: AppConstants.contextMenuExitCurveC1Y,
+                curveC2X: AppConstants.contextMenuExitCurveC2X,
+                curveC2Y: AppConstants.contextMenuExitCurveC2Y
             )
         )
     }
