@@ -15,6 +15,7 @@
 4. [docs/04-development-plan.md](docs/04-development-plan.md) — P0 → M0 → M1 → M2 → M3 里程碑与 ToDo 清单
 5. [docs/05-team-and-workflow.md](docs/05-team-and-workflow.md) — 完整团队角色体系、6 步协作流转、派单与审查清单
 6. [docs/06-liquid-glass-design-spec.md](docs/06-liquid-glass-design-spec.md) — Apple Liquid Glass 视觉规范、Token 数值表与无障碍降级标准
+7. [docs/07-widget-scaffold-standard.md](docs/07-widget-scaffold-standard.md) — 统一小组件与 Rust 插件脚手架标准（槽位、前端运行时、Rust SDK 模板、存储/响应信封与双端测试规范，ADR-0014）
 
 ---
 
@@ -73,6 +74,7 @@
 - **同心圆角与原生排版**：外层 `24px`、内层 `14px`、胶囊 `9999px`；正文 `SF Pro`，端口/分支/路径/指标强制 `SF Mono` + `font-variant-numeric: tabular-nums`。
 - **系统联动与无障碍降级**：实时响应 `theme.updated`（`appearance`、`accentColor`、`wallpaperTone`、`wallpaperLuminance`、`reducedTransparency`、`reducedMotion`），开启降低透明度时切至高对比度磨砂实面，保证 WCAG AA ≥ 4.5:1。
 - **沙箱视觉统一**：AI 沙箱微组件自动注入全部 `--sd-*` Token 与 `.sd-glass-*` 工具类，禁止自带纯色不透明网页卡片框。
+- **小组件脚手架统一约束**：所有新建或生成的沙箱小组件与 Rust 插件须遵循 [docs/07-widget-scaffold-standard.md](docs/07-widget-scaffold-standard.md) 与 [shared/widget-schema/widget-scaffold.schema.json](shared/widget-schema/widget-scaffold.schema.json)（15 个标准槽位类、`SmartDesktop.defineWidget`、版本化存储/KV/指令响应信封与统一双端测试格式）。
 
 ---
 

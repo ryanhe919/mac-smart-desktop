@@ -3,7 +3,7 @@
 > **文档状态**：**`OhMyMac` 统一液态玻璃视觉体系定稿（Unified Liquid Glass Visual System）** + M2 对话助手与 L1–L4 全链路智能体系视觉交互规范（全仓共享 `OhMyMacTheme` 自适应语义色板 · 原生设置窗口 7 分页浮空天冰折射侧边栏 + `MacGroup` 18pt 双镜面卡片 + `GlassSurfaceCard` Hero + `MacButtonStyle` 蓝宝石渐变主胶囊 + `GlassSegmentedBar` 滑块分段栏 · 首次启动引导窗口 `560×500pt` `macSheetSurface` 26pt 容器升级 · Web 画布双层原生融合 + 浮层 Web 磨砂遮蔽 + 双层镜面轮廓锐度 + 蓝宝石渐变主胶囊跨端统一；前端 / 原生 1:1 落地 & QA 视觉验收单一事实源）  
 > **数据契约**：[theme-tokens.schema.json](../shared/widget-schema/theme-tokens.schema.json)（19 项 `--sd-*` 字段名、类型与 `ThemeState` **100% 向后兼容，零字段增删**；V0.4+ 小组件级样式由 `WidgetBaseProperties.appearance` 与宿主局部运行时 `--sd-card-*` 变量承载）  
 > **关联文档**：[01-product-design.md](./01-product-design.md) · [02-architecture.md](./02-architecture.md) · [03-code-structure-and-standards.md](./03-code-structure-and-standards.md)  
-> **演进规范与关联 ADR**：第 0–9 节为既有 `OhMyMac` 统一液态玻璃基线定稿（其中 §5.5 对话助手实时流式思考与步进执行轨迹 `.sd-assistant-trace` 衔接 **`ADR-0012`**）；**第 10–12 节为 V0.4+ 小组件多风格预设、模糊感背景图片、样式工坊、Rust 插件全链路交互、高阶微动效与桌面美学演进规范**，跨层架构契约分别衔接 `ADR-0009`（Rust 插件 SDK、双向 NDJSON-RPC v2 与 AI 契约先行管线）、`ADR-0010`（免安装便携 Rust 工具链与 Inside-Out 签名分发）与 `ADR-0011`（`WidgetAppearance` 外观契约、`smartdesktop://assets/<assetId>` 预烘焙资产流与 `style_widget` AI 换肤工具）。
+> **演进规范与关联 ADR**：第 0–9 节为既有 `OhMyMac` 统一液态玻璃基线定稿（其中 §5.5 对话助手实时流式思考与步进执行轨迹 `.sd-assistant-trace` 衔接 **`ADR-0012`**）；**第 10–12 节为 V0.4+ 小组件多风格预设、模糊感背景图片、样式工坊、Rust 插件全链路交互、高阶微动效与桌面美学演进规范**，跨层架构契约分别衔接 `ADR-0009`（Rust 插件 SDK、双向 NDJSON-RPC v2 与 AI 契约先行管线）、`ADR-0010`（免安装便携 Rust 工具链与 Inside-Out 签名分发）与 `ADR-0011`（`WidgetAppearance` 外观契约、`smartdesktop://assets/<assetId>` 预烘焙资产流与 `style_widget` AI 换肤工具）；**第 13 节为统一小组件标准脚手架槽位视觉规范（Widget Scaffold Slot Anatomy）**，跨层脚手架契约衔接 **`ADR-0014`** 与 [07-widget-scaffold-standard.md](./07-widget-scaffold-standard.md)。
 
 ---
 
@@ -2671,3 +2671,389 @@ QA 在 `tests/visual/` 视觉回归与真机验收中，除继续 100% 守卫第
 35. **[对话助手收起态永不断链、桌面可点击闭环与权威 9 级 `Esc`]** ① 执行中/审校中收起对话流后，`PromptStatusPill` 为可点击按钮且带 `展开 ▴` 指示，单击立展 `.sd-assistant-thread`；② 错误态 `PromptErrorBanner` 含可点击 `×` 关闭钮（同步重置原生 `plannerStatus` 永不复活），且绝不吞掉 `ExpandAssistantPill`（`对话 (N) ▴`，含待确认锁定卡时显琥珀提醒微标 `🔒 待确认 · 对话 (N) ▴`）；③ Desktop 常态后台执行或含待确认锁定卡时，顶部 `DesktopPlannerStatusOverlay`（配 `×` 关闭）单击直接呼出 HUD 并展开对话流；④ 键盘按 `Esc` 严格遵守 **Level 0–8 九级顺序**（IME 组合键不误关、原生不强吞 HUD `Esc`、第 1 次 `Esc` 仅收起对话面板不直接关 HUD）。
 36. **[7 档语义 Z-Index 层栈、浮层互斥仲裁、自动回收与空桌面恢复胶囊]** ① Web DOM 与原生 `NativeGlassBackdropView` 严格对齐 **`10 → 20 → 30 → 35 → 40/42 → 46/48 → 54/55`** 七档语义层栈（拖拽卡片 `z-35` 盖住 `z-30` 顶栏、右键菜单 `z-55` 永远盖住 `z-48` 侧边 Popover 与 `z-42` 历史抽屉）；② L-Main 浮层严格单实例互斥，目标 `widgetId`/`pluginId` 消失或模式切换时自动回收，零残留全屏 `opacity: 0.84` 僵尸暗化；③ 历史抽屉关闭期间保持同一 DOM 容器不跳回滚动顶部；④ 收纳最后一个组件（活跃组件 = `0`）时，桌面底部呈现挂载 `data-hit-region="true"` 的 **`桌面已清空 · 打开历史抽屉 (N)`** 液态玻璃恢复胶囊。
 37. **[编辑态 `inert` 零业务穿透、迷你胶囊外观/编辑态对齐与沙箱右键/错误降级]** ① 编辑态下 `[data-widget-body]` 强制挂载 `inert` 与零按钮点击穿透，点击内部按钮不触发 Finder/IDE/iTerm2/复制；② 迷你胶囊折叠态同步继承 `appearance` 预设背景与 `data-card-ink`（绝不退化透明漂浮字），悬停与原生底座同步且编辑态可拖拽/锁定并禁单击展开；③ 在任意沙箱 `iframe` 上右键均经坐标透传弹出 `WidgetContextMenu`；④ 沙箱脚本报错或空白渲染时原地呈现零模糊可见降级卡（`组件渲染异常` + `AI 修复` / `查看日志`），绝不展示无反馈空玻璃框。
+
+---
+
+## 13. 统一小组件标准脚手架槽位视觉规范（Widget Scaffold Slot Anatomy · 衔接 ADR-0014）
+
+本节在不改动 `theme-tokens.schema.json` 既有 19 项 `--sd-*` 核心契约（**100% 向后兼容，零字段增删**）的前提下，配合 **`ADR-0014`** 与 [07-widget-scaffold-standard.md](./07-widget-scaffold-standard.md)，为所有 AI Agent、沙箱微组件、Rust 插件前端及内置组件定义统一的 **Apple Liquid Glass 卡片内部 15 项标准脚手架槽位视觉规范**，确保任意来源的小组件在间距节奏、顶底栏结构、运行态反馈、单层模糊红线、暗/亮/降透明与 `data-card-ink` 极性下呈现 100% 一致的 macOS 原生质感。
+
+### 13.1 标准槽位解剖结构（Slot Anatomy）
+
+标准小组件 DOM 骨架自上而下由「全高弹性外壳 → 紧凑顶栏 → 可选提示横幅 → 弹性主体（含区块/滚动区或标准运行态视图）→ 可选紧凑底栏」五段组成，纵向间距统一由宿主注入的局部运行时变量 `var(--sd-card-gap, 8px)` 驱动（随 `data-density` 自动联动 `compact: 6px` / `comfortable: 8px` / `spacious: 12px`）：
+
+```text
+.sd-widget-root                          [外壳：100%×100% 弹性列布局，gap: var(--sd-card-gap, 8px)，overflow: hidden]
+├── .sd-w-header                         [顶栏：单行紧凑 flex space-between，min-height: 22px，与宿主 eyebrow 自动去重]
+│   ├── .sd-w-title-group                [左槽：标题与可选副标题组，min-width: 0，防溢出挤压]
+│   │   ├── .sd-w-title                  [主标题：13px/17px font-semibold --sd-text-primary，单行省略]
+│   │   └── .sd-w-subtitle               [副标题（可选）：11px/14px --sd-text-secondary，单行省略]
+│   └── .sd-w-status                     [右槽：状态徽标/计数胶囊/轻操作槽，flex-shrink: 0]
+├── .sd-w-banner                         [横幅（可选）：轻量反馈/同步状态提示条，高 >= 26px]
+├── .sd-w-body                           [主体：flex: 1 1 auto; min-height: 0; 列布局 + gap: var(--sd-card-gap, 8px)]
+│   ├── .sd-w-section                    [语义区块组：gap: 6px，相邻区块顶置 0.5px 发丝分隔]
+│   ├── .sd-scroll                       [内部纵向滚动区：flex: 1 1 auto; min-height: 0; overflow-y: auto]
+│   └── [运行态替代视图] .sd-w-loading | .sd-w-error | .sd-empty
+└── .sd-w-footer                         [底栏（S 档省略）：flex space-between，顶置 0.5px 发丝分隔，总高 <= 32px]
+    ├── [左侧元信息：10.5px SF Mono tabular-nums --sd-text-secondary]
+    └── .sd-w-actions                    [操作按钮组：inline-flex，gap: 6px，flex-wrap: nowrap]
+```
+
+> **顶栏单标题防重硬规则**：凡组件内部声明 `.sd-w-header` / `.sd-w-title` 时，宿主层依据 §6.2.4 / `hasEmbeddedSandboxTitle` 自动隐藏外层重复 `eyebrow` 顶标；严禁在 `.sd-w-header` 内堆叠粗大窗口式标题栏、网格坐标或与卡片标题完全重复的冗余大号 `<h1>`。
+
+---
+
+### 13.2 十五项标准脚手架槽位量化规格表
+
+全部 15 个标准槽位类均由 `sandboxInteractiveStyles.ts` 随沙箱文档自动注入（并与前端设计系统同源），全员严格遵守 **`backdrop-filter: none; -webkit-backdrop-filter: none;`**、**零纯色不透明网页底框**、**同心圆角（`var(--sd-radius-inner, 10px)` / `8px`）** 及 **WCAG AA ≥ 4.5:1**（降透明实面 **≥ 6.0:1**）：
+
+| 槽位分组 | 类名 | 精确尺寸、间距与排版规格 | Dark / Light 常规态视觉 | `reducedTransparency="true"` 实面降级（≥ 6:1） | `data-has-backdrop="true"`（`data-card-ink` 极性）& `reducedMotion` |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **外壳与滚动** | **`.sd-widget-root`** | `width: 100%; height: 100%; display: flex; flex-direction: column; gap: var(--sd-card-gap, 8px); min-height: 0; overflow: hidden;` | 透明无底框、无阴影，直接贴合外层玻璃卡片 `--sd-card-pad` 内容安全区 | 同左（由外层 `.sd-glass-card` 承载不透明实面底色） | 透明继承外层 `--sd-card-gap` 与 `data-card-ink` 墨水色阶；静态容器无动画 |
+| **外壳与滚动** | **`.sd-scroll`** | `flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin;`；细滚动条宽度 `4px`，圆角 `9999px` | 透明背景；滚动条滑块 Dark `rgba(255,255,255,0.20)` / Light `rgba(15,23,42,0.18)` | 透明背景；滑块 Dark `rgba(255,255,255,0.34)` / Light `rgba(15,23,42,0.30)` | `light` 墨水滑块 `rgba(255,255,255,0.26)`；`dark` 墨水滑块 `rgba(23,26,33,0.22)` |
+| **标准顶栏** | **`.sd-w-header`** | `display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; min-height: 22px;`；单行紧凑、不加整条底框线 | 透明无背景框；严禁做成带厚重底色条的窗口式标题栏 | 同左，纯透明承托高对比前景文字与右侧徽标 | 自动与宿主 `eyebrow` 去重，确保全卡仅出现 1 组清晰主标题 |
+| **标准顶栏** | **`.sd-w-title-group`** | `display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; flex: 1 1 auto;`（可选修饰 `.sd-w-title-group--inline` 切 `flex-direction: row; align-items: baseline; gap: 6px;`） | 透明布局槽，确保长标题在窄卡片下优先省略而不挤压右侧 `.sd-w-status` | 同左 | 透明继承 |
+| **标准顶栏** | **`.sd-w-title`** | **`13px / 17px font-semibold`（`600`）**，`letter-spacing: -0.008em`，`font-family: var(--sd-font-sans)`；单行省略（`overflow: hidden; text-overflow: ellipsis; white-space: nowrap;`） | 颜色 `var(--sd-text-primary)`（Dark `#F1F4FA` / Light `#171A21`，对比度 ≥ 10:1） | `var(--sd-text-primary)`（对比度 ≥ 13.4:1） | `light` 墨水 `rgba(245,248,255,0.96)`；`dark` 墨水 `rgba(20,23,30,0.95)`（均 ≥ 10:1） |
+| **标准顶栏** | **`.sd-w-subtitle`** | **`11px / 14px font-normal`（`400`）**，`font-family: var(--sd-font-sans)`；单行省略；含数字/时间/路径时叠加 `.sd-mono-tabular` | 颜色 `var(--sd-text-secondary)`（全壁纸对比度 ≥ 4.5:1） | `var(--sd-text-secondary)`（对比度 ≥ 6.7:1） | `light` 墨水 `rgba(218,226,240,0.86)`；`dark` 墨水 `rgba(58,68,84,0.88)`（均 ≥ 4.8:1） |
+| **标准顶栏** | **`.sd-w-status`** | `display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; flex-shrink: 0;`；承载 `.sd-badge`（高 `18px`）/ `.sd-accent-pill` / `.sd-status-dot` 或单枚 `.sd-icon-btn` | 透明右对齐容器；内部数字徽章强制 `SF Mono` + `tabular-nums` | 内部 `.sd-badge` 自动切实面（Dark `#2C2C34` / Light `#E4E6EC`，≥ 11.8:1） | 随 `data-card-ink` 自动联动内部 `.sd-badge` 暗透/亮透底色 |
+| **标准主体** | **`.sd-w-body`** | **`flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--sd-card-gap, 8px);`**`overflow: hidden;` | 透明弹性主内容槽，承载 Bento 网格、数据行、图表或 `.sd-scroll` | 同左 | 透明继承 `--sd-card-gap` 与外层墨水极性 |
+| **标准主体** | **`.sd-w-section`** | `display: flex; flex-direction: column; gap: 6px; min-width: 0;`；相邻区块轻量分隔：`.sd-w-section + .sd-w-section { padding-top: 6px; border-top: 0.5px solid ...; }` | 分隔线 Dark `rgba(255,255,255,0.11)` / Light `rgba(15,23,42,0.09)`；内部零厚重外包框 | 分隔线加实至 `1px solid`：Dark `rgba(255,255,255,0.18)` / Light `rgba(15,23,42,0.16)` | `light` 墨水 `rgba(255,255,255,0.18)`；`dark` 墨水 `rgba(23,26,33,0.12)` |
+| **标准底栏** | **`.sd-w-footer`** | `display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; min-height: 26px; padding-top: 6px;`；**顶部 `0.5px` 发丝分隔线**；推荐总高 `<= 32px`；左侧元信息 `10.5px / 14px SF Mono tabular-nums --sd-text-secondary` | 顶部发丝线 Dark `rgba(255,255,255,0.11)` / Light `rgba(15,23,42,0.09)`；背景透明 | 顶部实线 `1px solid`：Dark `rgba(255,255,255,0.18)` / Light `rgba(15,23,42,0.16)` | `light` 墨水 `rgba(255,255,255,0.18)`；`dark` 墨水 `rgba(23,26,33,0.12)`；S 档应省略以防挤占主内容 |
+| **标准底栏** | **`.sd-w-actions`** | `display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-shrink: 0; flex-wrap: nowrap;`；内部承接 `.sd-btn` / `.sd-btn-primary` / `.sd-icon-btn` | 透明紧凑操作组；单卡底栏常规放 `1–2` 枚按钮，禁止长按钮换行撑高底栏 | 内部按钮自动切 §6.2.3 实面降级（≥ 11:1） | 随 `data-card-ink` 自动继承高对比按钮底色与前景色 |
+| **标准运行态** | **`.sd-w-loading`** | `flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 56px; padding: 12px; text-align: center;`；`12px / 17px --sd-text-secondary`；可选骨架条 `.sd-w-loading-bar`（高 `8px`、圆角 `9999px`、`1400ms ease-in-out infinite` 柔和透明度脉冲 `0.45 ↔ 0.92`） | 透明无框底；骨架条 Dark `rgba(255,255,255,0.10)` / Light `rgba(15,23,42,0.09)`；提示文案对比度 ≥ 4.5:1 | 文案 `--sd-text-secondary`（≥ 6.7:1）；骨架条实底 Dark `#2E313B` / Light `#DFE2E8` | `light` 墨水骨架条 `rgba(255,255,255,0.16)` / `dark` 墨水 `rgba(23,26,33,0.12)`；**`reducedMotion: true` 严格禁用脉冲动画（`animation: none; opacity: 0.72;`）** |
+| **标准运行态** | **`.sd-w-error`** | `display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border-radius: var(--sd-radius-inner, 10px);`；`12px / 16px font-medium`；左侧错误文案（`min-width: 0`，最多 2 行截断），右侧重试按钮槽（`flex-shrink: 0`，复用 `.sd-btn` / `.sd-icon-btn`） | · Dark：底 `color-mix(in srgb, var(--sd-danger) 14%, rgba(28,16,18,0.42))`，描边 `0.5px solid color-mix(in srgb, var(--sd-danger) 38%, transparent)`，文 `#FFB4AE`（≥ 8.5:1）；<br>· Light：底 `color-mix(in srgb, var(--sd-danger) 11%, rgba(255,255,255,0.62))`，描边 `0.5px solid color-mix(in srgb, var(--sd-danger) 30%, transparent)`，文 `#8F1D1E`（≥ 7.2:1） | · Dark：实底 `#361F22` + `1px solid rgba(255,147,139,0.42)` + 文 `#FFD0CC`（**10.4:1**）；<br>· Light：实底 `#FCE8E8` + `1px solid rgba(189,40,41,0.34)` + 文 `#7F1819`（**8.4:1**） | · `light` 墨水：底 `color-mix(in srgb, var(--sd-danger) 22%, rgba(16,12,16,0.58))`，描边 `rgba(255,147,139,0.42)`，文 `#FFD4D0`（≥ 8.0:1）；<br>· `dark` 墨水：底 `color-mix(in srgb, var(--sd-danger) 12%, rgba(255,255,255,0.78))`，描边 `rgba(189,40,41,0.30)`，文 `#7F1819`（≥ 7.5:1） |
+| **标准运行态** | **`.sd-w-banner`** | `display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0; min-height: 26px; padding: 4px 9px; border-radius: 8px;`；`11.5px / 15px font-medium`；支持 `--accent` / `--success` / `--warning` 语义变体 | · Dark：底 `rgba(255,255,255,0.065)`，描边 `0.5px solid rgba(255,255,255,0.12)`，文 `var(--sd-text-primary)`；<br>· Light：底 `rgba(15,23,42,0.055)`，描边 `0.5px solid rgba(15,23,42,0.10)`，文 `var(--sd-text-primary)`（对比度 ≥ 6.5:1） | · Dark：实底 `#282B33` + `1px solid rgba(255,255,255,0.18)` + 文 `#F1F4FA`（**≥ 11:1**）；<br>· Light：实底 `#EAECEF` + `1px solid rgba(15,23,42,0.16)` + 文 `#171A21`（**≥ 12:1**） | · `light` 墨水：底 `var(--sd-card-tile-bg, rgba(12,16,24,0.34))`，描边 `var(--sd-card-tile-border, rgba(255,255,255,0.18))`，文 `var(--sd-text-primary)`；<br>· `dark` 墨水：底 `var(--sd-card-tile-bg, rgba(255,255,255,0.68))`，描边 `var(--sd-card-tile-border, rgba(23,26,33,0.12))`，文 `var(--sd-text-primary)` |
+| **标准运行态** | **`.sd-empty`** | **直接复用 §6.2.3 既有空态原语**：`display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 56px; padding: 14px 12px; border: none; background: transparent; text-align: center;`；`12px / 17px --sd-text-secondary` | 透明无框，极简图标 + 1 句人话说明 + 可选单枚轻操作按钮（≥ 4.58:1） | `--sd-text-secondary`（Dark **10.17:1** / Light **6.78:1**） | 自动继承 `data-card-ink` 前景色阶；静态展示无动画 |
+
+---
+
+### 13.3 脚手架槽位核心视觉铁律与参考 CSS 基线
+
+1. **单层模糊硬红线**：全部 15 个槽位类（`.sd-widget-root`、`.sd-scroll`、`.sd-w-header`、`.sd-w-title-group`、`.sd-w-title`、`.sd-w-subtitle`、`.sd-w-status`、`.sd-w-body`、`.sd-w-section`、`.sd-w-footer`、`.sd-w-actions`、`.sd-w-loading`、`.sd-w-error`、`.sd-w-banner`、`.sd-empty`）必须强制声明 **`backdrop-filter: none; -webkit-backdrop-filter: none;`**，严禁在卡片内部引入二次背景卷积模糊。
+2. **禁止纯色不透明网页底框**：除无障碍降透明（`reducedTransparency="true"`）外，严禁为 `.sd-widget-root`、`.sd-w-header`、`.sd-w-body` 或 `.sd-w-footer` 添加纯白/纯黑/实灰大背景框或网页风格 `box-shadow` 卡片壳。
+3. **原生排版与等宽数字防抖**：正文与标题统一采用 `var(--sd-font-sans)`（SF Pro）；所有指标数值、计数、端口号、Git 分支、路径、耗时与时间戳强制采用 **`var(--sd-font-mono)`（SF Mono）+ `font-variant-numeric: tabular-nums`**，杜绝实时刷新水平抖动。
+4. **全态对比度与无障碍强制达标**：在 `Dark`、`Light`、`reducedTransparency="true"` 与 `data-has-backdrop="true"`（`data-card-ink="light" | "dark"`）全部组合下，文字与语义状态条均满足 **WCAG AA ≥ 4.5:1**（降透明实面 **≥ 6.0:1**）；`reducedMotion="true"` 或系统 `prefers-reduced-motion: reduce` 生效时立即关闭 `.sd-w-loading` 脉冲与一切微位移。
+
+**标准脚手架槽位参考 CSS（`sandboxInteractiveStyles.ts` 1:1 落地基线）**：
+
+```css
+/* 15 项统一小组件标准脚手架槽位（全员强制单层模糊硬红线：backdrop-filter: none） */
+.sd-widget-root,
+.sd-scroll,
+.sd-w-header,
+.sd-w-title-group,
+.sd-w-title,
+.sd-w-subtitle,
+.sd-w-status,
+.sd-w-body,
+.sd-w-section,
+.sd-w-footer,
+.sd-w-actions,
+.sd-w-loading,
+.sd-w-error,
+.sd-w-banner,
+.sd-empty {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.sd-widget-root {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-card-gap, 8px);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sd-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+.sd-w-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 22px;
+}
+
+.sd-w-title-group {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.sd-w-title-group--inline {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.sd-w-title {
+  margin: 0;
+  color: var(--sd-text-primary);
+  font: 600 13px / 17px var(--sd-font-sans);
+  letter-spacing: -0.008em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-w-subtitle {
+  margin: 0;
+  color: var(--sd-text-secondary);
+  font: 400 11px / 14px var(--sd-font-sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-w-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.sd-w-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-card-gap, 8px);
+  overflow: hidden;
+}
+
+.sd-w-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.sd-w-section + .sd-w-section {
+  padding-top: 6px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.11);
+}
+
+.sd-w-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 26px;
+  padding-top: 6px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.11);
+  color: var(--sd-text-secondary);
+  font: 500 10.5px / 14px var(--sd-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-w-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+@keyframes sd-w-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.92; }
+}
+
+.sd-w-loading {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 12px;
+  color: var(--sd-text-secondary);
+  font: 400 12px / 17px var(--sd-font-sans);
+  text-align: center;
+}
+.sd-w-loading-bar {
+  width: 68%;
+  max-width: 180px;
+  height: 8px;
+  border-radius: var(--sd-radius-pill);
+  background: rgba(255, 255, 255, 0.1);
+  animation: sd-w-pulse 1400ms ease-in-out infinite;
+}
+
+.sd-w-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--sd-radius-inner, 10px);
+  border: 0.5px solid color-mix(in srgb, var(--sd-danger) 38%, transparent);
+  background: color-mix(in srgb, var(--sd-danger) 14%, rgba(28, 16, 18, 0.42));
+  color: #ffb4ae;
+  font: 500 12px / 16px var(--sd-font-sans);
+}
+
+.sd-w-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 26px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.065);
+  color: var(--sd-text-primary);
+  font: 500 11.5px / 15px var(--sd-font-sans);
+}
+.sd-w-banner--accent {
+  background: color-mix(in srgb, var(--sd-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--sd-accent) 34%, transparent);
+}
+.sd-w-banner--success {
+  background: color-mix(in srgb, var(--sd-success) 15%, transparent);
+  border-color: color-mix(in srgb, var(--sd-success) 34%, transparent);
+}
+.sd-w-banner--warning {
+  background: color-mix(in srgb, var(--sd-warning) 15%, transparent);
+  border-color: color-mix(in srgb, var(--sd-warning) 34%, transparent);
+}
+
+/* Light 外观覆写 */
+[data-appearance="light"] .sd-w-section + .sd-w-section,
+[data-appearance="light"] .sd-w-footer {
+  border-top-color: rgba(15, 23, 42, 0.09);
+}
+[data-appearance="light"] .sd-w-loading-bar {
+  background: rgba(15, 23, 42, 0.09);
+}
+[data-appearance="light"] .sd-w-error {
+  border-color: color-mix(in srgb, var(--sd-danger) 30%, transparent);
+  background: color-mix(in srgb, var(--sd-danger) 11%, rgba(255, 255, 255, 0.62));
+  color: #8f1d1e;
+}
+[data-appearance="light"] .sd-w-banner {
+  border-color: rgba(15, 23, 42, 0.1);
+  background: rgba(15, 23, 42, 0.055);
+}
+
+/* 无障碍降透明实面降级（WCAG >= 6.0:1） */
+[data-reduced-transparency="true"] .sd-w-section + .sd-w-section,
+[data-reduced-transparency="true"] .sd-w-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-w-section + .sd-w-section,
+[data-reduced-transparency="true"][data-appearance="light"] .sd-w-footer {
+  border-top-color: rgba(15, 23, 42, 0.16);
+}
+[data-reduced-transparency="true"] .sd-w-loading-bar {
+  background: #2e313b;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-w-loading-bar {
+  background: #dfe2e8;
+}
+[data-reduced-transparency="true"] .sd-w-error {
+  border: 1px solid rgba(255, 147, 139, 0.42);
+  background: #361f22;
+  color: #ffd0cc;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-w-error {
+  border-color: rgba(189, 40, 41, 0.34);
+  background: #fce8e8;
+  color: #7f1819;
+}
+[data-reduced-transparency="true"] .sd-w-banner {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #282b33;
+  color: #f1f4fa;
+}
+[data-reduced-transparency="true"][data-appearance="light"] .sd-w-banner {
+  border-color: rgba(15, 23, 42, 0.16);
+  background: #eaecef;
+  color: #171a21;
+}
+
+/* 模糊背景图单卡墨水极性覆写（data-card-ink + data-has-backdrop） */
+html[data-card-ink="light"][data-has-backdrop="true"] .sd-w-section + .sd-w-section,
+html[data-card-ink="light"][data-has-backdrop="true"] .sd-w-footer {
+  border-top-color: rgba(255, 255, 255, 0.18);
+}
+html[data-card-ink="light"][data-has-backdrop="true"] .sd-w-loading-bar {
+  background: rgba(255, 255, 255, 0.16);
+}
+html[data-card-ink="light"][data-has-backdrop="true"] .sd-w-error {
+  border-color: rgba(255, 147, 139, 0.42);
+  background: color-mix(in srgb, var(--sd-danger) 22%, rgba(16, 12, 16, 0.58));
+  color: #ffd4d0;
+}
+html[data-card-ink="light"][data-has-backdrop="true"] .sd-w-banner {
+  border-color: var(--sd-card-tile-border, rgba(255, 255, 255, 0.18));
+  background: var(--sd-card-tile-bg, rgba(12, 16, 24, 0.34));
+  color: var(--sd-text-primary);
+}
+html[data-card-ink="dark"][data-has-backdrop="true"] .sd-w-section + .sd-w-section,
+html[data-card-ink="dark"][data-has-backdrop="true"] .sd-w-footer {
+  border-top-color: rgba(23, 26, 33, 0.12);
+}
+html[data-card-ink="dark"][data-has-backdrop="true"] .sd-w-loading-bar {
+  background: rgba(23, 26, 33, 0.12);
+}
+html[data-card-ink="dark"][data-has-backdrop="true"] .sd-w-error {
+  border-color: rgba(189, 40, 41, 0.3);
+  background: color-mix(in srgb, var(--sd-danger) 12%, rgba(255, 255, 255, 0.78));
+  color: #7f1819;
+}
+html[data-card-ink="dark"][data-has-backdrop="true"] .sd-w-banner {
+  border-color: var(--sd-card-tile-border, rgba(23, 26, 33, 0.12));
+  background: var(--sd-card-tile-bg, rgba(255, 255, 255, 0.68));
+  color: var(--sd-text-primary);
+}
+
+/* 减弱动态效果：严格禁用脉冲与微位移 */
+[data-reduced-motion="true"] .sd-w-loading-bar {
+  animation: none;
+  opacity: 0.72;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd-w-loading-bar {
+    animation: none;
+    opacity: 0.72;
+  }
+}
+```
+
+---
+
+### 13.4 四档尺寸响应式密度指南（S / M / L / XL+）
+
+AI Agent 与开发者须依据小组件目标网格尺寸选择对应的槽位组合，确保在 `1440×900` 最小基准屏下无裁切溢出、无空洞浪费、按钮不挤压折行：
+
+| 尺寸档位（网格 / 基准内容区） | `.sd-w-header` 顶栏策略 | `.sd-w-body` 主体结构 | `.sd-w-footer` 底栏策略 | `.sd-w-banner` 与运行态策略 |
+| :--- | :--- | :--- | :--- | :--- |
+| **`S` (`2×2`)**<br>`~192 × 150px` | 仅保留单行 `.sd-w-title` + 1 枚精简 `.sd-w-status`（点/短数字徽标）；**省略 `.sd-w-subtitle`** | 聚焦 **1 枚核心 Hero 指标瓷砖**（`.sd-hero-value` + 简短辅标）或最多 `2–3` 条极简 `.sd-row`；不拆多段 `.sd-w-section` | **默认省略 `.sd-w-footer`**（把宝贵高度完全留给核心指标；高频单操作改放 `.sd-w-status` 的 `24×24px` `.sd-icon-btn`） | 常态不挂 `.sd-w-banner`；`.sd-w-error` 使用精简 1 行文案 + `24×24px` 重试图标钮防挤爆宽度 |
+| **`M` (`4×2`)**<br>`~427 × 150px` | 标准 `.sd-w-header`（`.sd-w-title` + 可选单行 `.sd-w-title-group--inline` 短副标）+ 右侧 `.sd-w-status` 徽章 | **2 列等宽 `.sd-bento-grid--2`**（双 KPI / 左 Hero 右次指标）或 `3–4` 条紧凑 `.sd-row`（长列表嵌套 `.sd-scroll`） | **按需可选**（仅当存在关键刷新/触发操作时启用，总高 `<= 28px`，`.sd-w-actions` 限 `1–2` 枚精简按钮） | 异常/同步时可展示单行 `.sd-w-banner`；错误态横向呈现文案 + `.sd-btn`「重试」 |
+| **`L` (`4×3`)**<br>`~427 × 240px` | 完整 `.sd-w-header`（`.sd-w-title` + `.sd-w-subtitle` + `.sd-w-status` 状态胶囊/计数） | 支持 **顶部 Hero 区 + 下方 `.sd-w-section` + `.sd-scroll` 列表区** 的双层主力仪表板构图（内容占比 `65%–92%`） | **推荐常驻 `.sd-w-footer`**（左放 `SF Mono` 更新时间/采样统计，右放 `.sd-w-actions` `1–2` 枚主次按钮） | 完整支持 `.sd-w-banner`、`.sd-w-loading` 骨架条、`.sd-w-error` 与 `.sd-empty`（可附引导按钮） |
+| **`XL+` (`6×4+`)**<br>`>= 660 × 330px` | 完整 `.sd-w-header`（可结合 `.sd-w-status` 放置 `.sd-segmented` 视角切换 + 实时状态胶囊） | 多栏工作台布局：顶部 `.sd-bento-grid--3` 指标行 + 下方多个 `.sd-w-section` 分区与独立 `.sd-scroll` 滚动明细分栏 | **完整 `.sd-w-footer`**（左侧数据源与同步时间，右侧 `.sd-w-actions` 主次操作按钮组，`flex-wrap: nowrap`） | 全量支持 4 种运行态与语义横幅；局部区块刷新时优先在对应 `.sd-w-section` 展示轻量加载而不清空整卡 |
+
+---
+
+### 13.5 脚手架槽位视觉验收核验要点（衔接第 8、12 节）
+
+38. **[统一脚手架 15 槽位单层模糊、四态对比度与响应式无裁切]** ① 全部 15 个标准槽位类（`.sd-widget-root` / `.sd-scroll` / `.sd-w-header` / `.sd-w-title-group` / `.sd-w-title` / `.sd-w-subtitle` / `.sd-w-status` / `.sd-w-body` / `.sd-w-section` / `.sd-w-footer` / `.sd-w-actions` / `.sd-w-loading` / `.sd-w-error` / `.sd-w-banner` / `.sd-empty`）计算样式一律满足 `backdrop-filter: none; -webkit-backdrop-filter: none;` 且零纯色不透明网页底框；② 使用 `.sd-w-header` / `.sd-w-title` 的沙箱小组件自动触发宿主 `eyebrow` 隐藏，整卡零双标题；③ 在 Dark / Light / `reducedTransparency="true"` / `data-has-backdrop="true"`（`data-card-ink="light" | "dark"`）四态组合下，`.sd-w-title`、`.sd-w-subtitle`、`.sd-w-error`、`.sd-w-banner` 与 `.sd-empty` 对比度均满足 **WCAG AA ≥ 4.5:1**（降透明实面 **≥ 6.0:1**）；④ `reducedMotion="true"` 下 `.sd-w-loading-bar` 严格停用脉冲动画（`animation-name: none`）；⑤ `S (2×2)` / `M (4×2)` / `L (4×3)` / `XL+ (6×4+)` 四档下 `.sd-w-footer` 与 `.sd-w-actions` 无换行溢出或按钮裁切，且全部数字与时间戳保持 `SF Mono` + `tabular-nums`。

@@ -1,6 +1,7 @@
-// 生成沙箱微组件注入的 11 项 Apple Liquid Glass 交互原语与布局辅助样式并计算强调色前景墨色。
+// 生成沙箱微组件注入的 11 项 Apple Liquid Glass 交互原语、15 项脚手架槽位样式并计算强调色前景墨色。
 import { DESIGN_SYSTEM_CONSTANTS } from "@design-system/constants";
 import { SANDBOX_CONSTANTS } from "./constants";
+import { buildSandboxScaffoldStyles } from "./sandboxScaffoldStyles";
 
 /** 将单个 8 位 sRGB 颜色通道值线性化为 WCAG 相对亮度分量。 */
 function linearizeChannel(channelByte: number): number {
@@ -148,7 +149,7 @@ function buildSandboxRowAndDisplayStyles(): string[] {
 /** 生成沙箱全高弹性根容器与内部滚动区轻量布局辅助样式规则（强制零二次模糊）。 */
 function buildSandboxLayoutHelperStyles(): string[] {
   return [
-    ".sd-widget-root { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; backdrop-filter: none; -webkit-backdrop-filter: none; }",
+    ".sd-widget-root { width: 100%; height: 100%; display: flex; flex-direction: column; gap: var(--sd-card-gap, 8px); min-height: 0; overflow: hidden; backdrop-filter: none; -webkit-backdrop-filter: none; }",
     ".sd-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; backdrop-filter: none; -webkit-backdrop-filter: none; }",
   ];
 }
@@ -173,7 +174,7 @@ function buildSandboxCardInkOverrideStyles(): string[] {
   ];
 }
 
-/** 组装全部 11 项沙箱 Apple Liquid Glass 交互原语与轻量布局辅助 CSS 规则列表。 */
+/** 组装全部 11 项交互原语、15 项标准脚手架槽位与单卡墨水覆写 CSS 规则列表。 */
 export function buildSandboxInteractiveStyles(): string[] {
   return [
     ...buildSandboxButtonStyles(),
@@ -182,5 +183,6 @@ export function buildSandboxInteractiveStyles(): string[] {
     ...buildSandboxRowAndDisplayStyles(),
     ...buildSandboxLayoutHelperStyles(),
     ...buildSandboxCardInkOverrideStyles(),
+    ...buildSandboxScaffoldStyles(),
   ];
 }

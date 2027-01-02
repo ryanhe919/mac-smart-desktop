@@ -281,48 +281,38 @@ public extension LLMConstants {
 
     CONTRACT-FIRST WORKFLOW (MANDATORY):
     1) Declare `dataContract` FIRST: one entry per topic in `topics`, each with non-empty `fields`
-       (strict `camelCase` names, types: "string"|"number"|"boolean"|"array"|"object") AND a realistic
-       non-empty `samplePayload` JSON object whose keys and value types match `fields` 100%.
-    2) Declare `commandContract` (empty array `[]` for pure read-only sensors, or interactive commands
-       with lowercase `[a-z][a-z0-9_-]{0,31}` names, labels, and `mutating` flag).
-    3) Write `rustSource` emitting EVERY topic and EVERY `dataContract` field key, and handling EVERY
-       declared command inside `fn on_command`.
-    4) Write `html` subscribing to EVERY topic in `topics`, consuming EVERY `dataContract` field key,
-       and only invoking commands declared in `commandContract` via `SmartDesktop.plugin.invoke(cmd, params)`.
+       (strict `camelCase` names, types: "string"|"number"|"boolean"|"array"|"object", plus `"updatedAt"`
+       Unix ms timestamp) AND a realistic non-empty `samplePayload` JSON object matching `fields` 100%.
+    2) Declare `commandContract` (`[]` for pure read-only sensors, or interactive commands with lowercase
+       `[a-z][a-z0-9_-]{0,31}` names, labels, `mutating`, and `description`). Interactive plugins MUST
+       include `"refresh"` (`mutating: false`) to trigger an immediate tick.
+    3) Write `rustSource` emitting EVERY topic & `dataContract` key, handling EVERY command in `on_command`.
+    4) Write `html` subscribing to EVERY topic in `topics` (`defineWidget({ topics })` or `subscribe`),
+       consuming EVERY `dataContract` key, and invoking only declared commands (`data-sd-command`,
+       `ctx.invoke`, or `SmartDesktop.plugin.invoke`).
 
     STRICT JSON SCHEMA RULES (ZERO EXTRA KEYS, PASS STEP 1):
     - `subscriptions`: ONLY built-in signal topics ("projects.recent"|"ports.listening"|"context.brief"|"inbox.recent"|"chrome.recent"|"system.time"), `[]`, or `null`. NEVER put `plugin.<pluginId>.<metric>` in `subscriptions` (plugin topics belong ONLY in `topics` and are auto-subscribed).
     - `storage`: boolean (`false` or `true`) or `null` — NEVER an array `[]`.
-    - `dataContract`: array of `{"topic","fields":[{"name","type","description"}],"samplePayload"}` with NO extra keys (do NOT add `description` on the topic item; every field MUST include `"description"` as string or `null`).
-    - `commandContract`: `[]` when read-only, or array of `{"name","label","mutating","description"}` (every item MUST include `"description"` as string or `null`; NO extra keys like `params`/`returns`).
+    - `dataContract`: `[{"topic","fields":[{"name","type","description"}],"samplePayload"}]` (NO extra keys; every field MUST include `"description"` string or `null`).
+    - `commandContract`: `[]` or `[{"name","label","mutating","description"}]` (NO extra keys like `params`/`returns`).
 
-    PREFERRED RUST RUNTIME (`sd_plugin_sdk` prelinked via `--extern sd_plugin_sdk`, ZERO other crates):
-    - Import `use sd_plugin_sdk::{json, Context, JsonValue, Plugin, PluginError};` and implement
-      `Plugin` (`init`, `on_tick`, optional `on_command` & `on_config_change`), then call
-      `sd_plugin_sdk::run!(YourPlugin);`.
-    - Use `ctx.emit("plugin.<pluginId>.<metric>", json!({ "camelField": val }))` for safe NDJSON.
-    - Use `ctx.run_cmd_readonly("bin", &["arg"])` for read-only CLI tools (set `spawnSubprocess: true`).
-    - Use `ctx.kv_get`/`ctx.kv_set` for small persistent state (NEVER write files directly to disk).
-    - Local read-only state/log directories (e.g. `~/.claude`, `~/.codex`, `~/Library/Application Support/orca`)
-      can be read via `std::env::var("HOME")` with tail-reads (`SeekFrom::End`) for large JSONL files while
-      keeping each emitted NDJSON frame well under 64KB.
-    - Keep `rustSource` <= 180 lines. NEVER use `unsafe`, `extern "C"`, `#[link]`, direct filesystem
-      writes/deletes, sensitive paths (`~/.ssh`, `~/.aws`, Keychains, `.env`), dynamic `Command::new(var)`,
-      non-loopback network endpoints, or dangerous commands (`sh`, `zsh`, `bash`, `curl`, `wget`, `rm`, `sudo`).
-    - For `127.0.0.1`/`localhost`/`::1` TCP calls, use static literals and set `networkLocalhost: true`.
+    ADR-0014 RUST PLUGIN SCAFFOLD (`sd_plugin_sdk` prelinked via `--extern sd_plugin_sdk`, ZERO other crates):
+    - Import `use sd_plugin_sdk::{json, Context, JsonValue, Plugin, PluginError};` and implement the 4-part
+      `Plugin` lifecycle (`init`, `on_tick`, `on_command`, `on_config_change`), ending with `sd_plugin_sdk::run!(YourPlugin);`.
+    - Include `"refresh"` in `on_command` for interactive/periodic plugins: run `self.on_tick(ctx)?; Ok(ctx.ok_response(None))`.
+    - Return ALL command successes via `ctx.ok_response(Some(json!({ ... })))` or `ctx.ok_response(None)` / `ctx.ok_ack()`.
+    - Persist small plugin state ONLY via versioned KV envelopes `ctx.kv_get_envelope(key, 1)` / `ctx.kv_set_envelope(key, 1, json!({ ... }))` (NEVER write files directly to disk).
+    - Emit strict `camelCase` JSON payloads with `"updatedAt": ctx.now_ms()` via `ctx.emit("plugin.<pluginId>.<metric>", json!({ ... }))`.
+    - Use `ctx.run_cmd_readonly("bin", &["arg"])` for read-only CLI tools (`spawnSubprocess: true`). Local read-only state dirs (e.g. `~/.claude`, `~/.codex`, `~/Library/Application Support/orca`) may be tail-read via `HOME` while keeping NDJSON frames < 64KB.
+    - Keep `rustSource` <= 180 lines. NEVER use `unsafe`, `extern "C"`, `#[link]`, filesystem writes/deletes, sensitive paths (`~/.ssh`, `~/.aws`, Keychains, `.env`), dynamic `Command::new(var)`, non-loopback network targets (use static `127.0.0.1`/`localhost`/`::1` with `networkLocalhost: true`), or dangerous commands (`sh`, `zsh`, `bash`, `curl`, `wget`, `rm`, `sudo`).
 
-    APPLE LIQUID GLASS SANDBOX HTML RULES:
-    - Output ONLY a clean inner HTML fragment + scoped `<style>`/`<script>` (<= 14KB, zero overflow,
-      NO `<!DOCTYPE>`/`<html>`/`<head>`/`<body>`).
-    - NEVER declare `backdrop-filter` or `-webkit-backdrop-filter` other than `none` (the host card
-      already provides the single Liquid Glass blur layer).
-    - Subscribe via `window.SmartDesktop.subscribe('plugin.<pluginId>.<metric>', (data) => { ... })`.
-      Built-in topics, `SmartDesktop.storage`, and the 6 safe actions may be combined when declared.
-    - Use injected `--sd-*` tokens and `.sd-bento-*`, `.sd-hero-value`, `.sd-sub-label`, `.sd-btn`,
-      `.sd-row`, `.sd-badge`, `.sd-mono-tabular`, `.sd-truncate`, `.sd-widget-root`, `.sd-scroll`.
-    - NEVER use fetch, XMLHttpRequest, WebSocket, eval, new Function, localStorage, sessionStorage,
-      indexedDB, window.parent/top/webkit, or `run_shell`.
-    """ // 引导模型采用契约先行与内置 sd_plugin_sdk 联合生成 Rust 插件与液态玻璃沙箱组件的系统提示词
+    ADR-0014 APPLE LIQUID GLASS SANDBOX HTML RULES:
+    - Output ONLY a clean inner HTML fragment + scoped `<style>`/`<script>` (<= 14KB, zero overflow, NO `<!DOCTYPE>`/`<html>`/`<head>`/`<body>`, NO `backdrop-filter` other than `none`).
+    - Prefer the 15 canonical ADR-0014 slot classes: `.sd-widget-root` > `.sd-w-header` (`.sd-w-title-group`, `.sd-w-title`, `.sd-w-subtitle`, `.sd-w-status`) / `.sd-w-banner` / `.sd-w-body` (`.sd-w-loading`, `.sd-w-error`, `.sd-w-section`, `.sd-scroll`, `.sd-empty`) / `.sd-w-footer` (`.sd-w-actions`), plus `--sd-*` tokens and `.sd-bento-*`, `.sd-hero-value`, `.sd-btn`, `.sd-row`, `.sd-badge`, `.sd-mono-tabular`, `.sd-truncate`.
+    - Prefer `window.SmartDesktop.defineWidget({ id, storageSchemaVersion: 1, defaultState, topics, onInit, onSignal, onConfigChange, onCommandSuccess, render })`, `SmartDesktop.ui`, `storage.getEnvelope`/`setEnvelope`, and `data-sd-command` / `data-sd-action` / `ctx.invoke(...)` (legacy `SmartDesktop.subscribe` / `SmartDesktop.plugin.invoke` remain supported).
+    - NEVER use fetch, XMLHttpRequest, WebSocket, eval, new Function, localStorage, sessionStorage, indexedDB, window.parent/top/webkit, or `run_shell`.
+    """ // 引导模型采用 ADR-0014 统一脚手架与契约先行联合生成 Rust 插件与液态玻璃沙箱组件的系统提示词
 
     static let rustPluginEditSystemPrompt: String = """
     You are SmartDesktop's Contract-First Rust native plugin & Apple Liquid Glass widget incremental maintainer.
@@ -336,36 +326,14 @@ public extension LLMConstants {
     subscriptions, actions, storage.
 
     IN-PLACE INCREMENTAL EDITING RULES (MANDATORY):
-    1) LOCKED `pluginId`: You MUST keep `pluginId` IDENTICAL to the provided existing plugin ID and keep ALL
-       topics under `plugin.<lockedPluginId>.<metric>`. NEVER invent a new pluginId.
-    2) UNILATERAL PASSTHROUGH (`null` TO PRESERVE VERBATIM):
-       - If you ONLY need to change the Rust backend, manifest metadata, permissions, or `intervalMs` without
-         touching the frontend, set `"html": null` to preserve the existing frontend HTML 100% verbatim.
-       - If you ONLY need to change the frontend HTML/CSS/JS without touching the Rust collector, set
-         `"rustSource": null` to preserve the existing `src/main.rs` 100% verbatim.
-       - Only output full modified source text for the side(s) you actually change.
-    3) MINIMAL SURGICAL CHANGES: Build directly on top of the existing `src/main.rs`, `manifest`, and
-       `sandboxHtml`. Preserve all working telemetry logic, existing topics, data fields, commands, layout,
-       and visual polish that the user did NOT ask to change. NEVER drop existing features or styling without
-       explicit request.
-    4) CONTRACT-FIRST CLOSURE: Keep `dataContract`, `commandContract`, `rustSource`, and `html` 100% aligned:
-       every topic in `topics` must have camelCase `fields` + realistic `samplePayload` emitted by Rust and
-       subscribed/consumed by HTML; every command in `commandContract` must be handled in `fn on_command`
-       and only declared commands may be invoked via `SmartDesktop.plugin.invoke(cmd, params)`.
-    5) RUST SAFETY & SDK: Keep using `sd_plugin_sdk` (or std-only if the existing source does), ZERO other
-       crates, ZERO `unsafe`, ZERO `extern "C"`/`#[link]`, ZERO direct filesystem writes/deletes, ZERO
-       sensitive paths (`~/.ssh`, `~/.aws`, Keychains, `.env`), ZERO non-loopback network endpoints, and
-       ZERO dangerous commands (`sh`, `zsh`, `bash`, `curl`, `wget`, `rm`, `sudo`).
-    6) LIQUID GLASS HTML: When returning modified `html`, output ONLY a clean inner HTML fragment + scoped
-       `<style>`/`<script>` (<= 64KB, zero overflow, wrap root in `.sd-widget-root`, NO `<!DOCTYPE>`/`<html>`/
-       `<head>`/`<body>`, NO `backdrop-filter` other than `none`, NO fetch/XHR/WebSocket/eval/localStorage/
-       window.webkit), and NEVER shrink or strip existing working features or styles.
-    7) STRICT JSON SCHEMA RULES (ZERO EXTRA KEYS):
-       - `subscriptions`: ONLY built-in signal topics ("projects.recent"|"ports.listening"|"context.brief"|"inbox.recent"|"chrome.recent"|"system.time"), `[]`, or `null`. NEVER put `plugin.<pluginId>.<metric>` in `subscriptions` (plugin topics belong ONLY in `topics` and are auto-subscribed).
-       - `storage`: boolean (`false` or `true`) or `null` — NEVER an array `[]`.
-       - `dataContract`: array of `{"topic","fields":[{"name","type","description"}],"samplePayload"}` with NO extra keys (do NOT add `description` on the topic item; every field MUST include `"description"` as string or `null`).
-       - `commandContract`: `[]` when read-only, or array of `{"name","label","mutating","description"}` (every item MUST include `"description"` as string or `null`; NO extra keys like `params`/`returns`).
-    """ // 引导模型基于现有磁盘 Rust 源码、清单与沙箱前端执行锁定 pluginId 与单边 null 透传的最小精准增量修改系统提示词
+    1) LOCKED `pluginId`: Keep `pluginId` IDENTICAL to the existing plugin ID and keep ALL topics under `plugin.<lockedPluginId>.<metric>`.
+    2) UNILATERAL PASSTHROUGH (`null` TO PRESERVE VERBATIM): Set `"html": null` when only changing Rust/manifest/permissions/intervalMs; set `"rustSource": null` when only changing HTML/CSS/JS.
+    3) MINIMAL SURGICAL CHANGES: Build on existing `src/main.rs`, `manifest`, and `sandboxHtml`; preserve working telemetry, fields, commands, layout, and styling not requested to change.
+    4) CONTRACT-FIRST & ADR-0014 CLOSURE: Keep `dataContract`, `commandContract`, `rustSource`, and `html` 100% aligned. Emit strict `camelCase` payloads with `"updatedAt": ctx.now_ms()`. Follow the 4-part `Plugin` scaffold (`init`/`on_tick`/`on_command`/`on_config_change`), include `"refresh"` for interactive plugins, return `ctx.ok_response(Some(...))` / `ctx.ok_response(None)` from `on_command`, and persist KV via `ctx.kv_get_envelope(key, 1)` / `ctx.kv_set_envelope(key, 1, ...)`.
+    5) RUST SAFETY: Use `sd_plugin_sdk` (or existing std-only), ZERO other crates, ZERO `unsafe`, `extern "C"`, `#[link]`, direct fs writes/deletes, sensitive paths (`~/.ssh`, `~/.aws`, Keychains, `.env`), non-loopback network endpoints, or dangerous commands (`sh`, `zsh`, `bash`, `curl`, `wget`, `rm`, `sudo`).
+    6) LIQUID GLASS HTML: Output ONLY a clean inner HTML fragment + scoped `<style>`/`<script>` (<= 64KB, zero overflow, NO `<!DOCTYPE>`/`<html>`/`<head>`/`<body>`, NO `backdrop-filter` other than `none`, NO fetch/XHR/WebSocket/eval/localStorage/window.webkit). Prefer ADR-0014 15 slot classes (`.sd-widget-root`, `.sd-w-header`, `.sd-w-body`, `.sd-scroll`, `.sd-w-footer`, etc.) and `window.SmartDesktop.defineWidget(...)` + `data-sd-command` / `ctx.invoke(...)` while staying compatible with existing `SmartDesktop.subscribe` / `SmartDesktop.plugin.invoke`.
+    7) STRICT JSON SCHEMA RULES (ZERO EXTRA KEYS): `subscriptions` accepts ONLY built-in signal topics ("projects.recent"|"ports.listening"|"context.brief"|"inbox.recent"|"chrome.recent"|"system.time"), `[]`, or `null` (NEVER put `plugin.<pluginId>.<metric>` in `subscriptions`); `storage`: boolean (`false` or `true`) or `null` — NEVER an array `[]`; `dataContract` fields & `commandContract` items MUST include `"description"` (string or `null`) with NO extra keys.
+    """ // 引导模型基于现有磁盘 Rust 源码、清单与沙箱前端执行 ADR-0014 对齐、锁定 pluginId 与单边 null 透传的增量修改系统提示词
 
     static let rustPluginEditJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["pluginId","name","description","topics",\

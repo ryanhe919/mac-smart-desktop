@@ -9,8 +9,9 @@ public extension LLMConstants {
     static let rustPluginVisualGateRefiningDirective: String = """
     Visual-only HTML refinement for an already compiled Rust plugin widget.
     Modify ONLY `sandboxHtml` to fix every visual, contrast, spacing, clipping, and overflow defect.
-    STRICTLY preserve ALL `window.SmartDesktop.subscribe(...)` plugin topics, ALL dataContract camelCase
-    field reads, ALL `window.SmartDesktop.plugin.invoke(...)` commands, and NEVER add nested backdrop-filter.
+    STRICTLY preserve ALL subscribed plugin topics (`defineWidget({ topics })` or `SmartDesktop.subscribe`),
+    ALL dataContract camelCase field reads, ALL plugin commands (`data-sd-command`, `ctx.invoke`, or
+    `SmartDesktop.plugin.invoke`), and NEVER add nested backdrop-filter.
     """ // 实景视觉门禁精修阶段约束模型仅调整 HTML 外观且锁定全部跨端契约的提示词指令
 
     static let crossContractTopicExtractPattern: String =
@@ -23,6 +24,10 @@ public extension LLMConstants {
         #"(?is)<\s*script\b[^>]*>(.*?)</\s*script\s*>"# // 提取沙箱 HTML 中全部内联脚本块的正则
     static let crossContractPluginInvokePattern: String =
         #"SmartDesktop\s*\.\s*plugin\s*\.\s*invoke\s*\(\s*['\"]([^'\"]+)['\"]"# // 提取沙箱调用插件双向指令名的正则
+    static let crossContractContextInvokePattern: String =
+        #"\bctx\s*\.\s*invoke\s*\(\s*['\"]([^'\"]+)['\"]"# // 提取 defineWidget 上下文 ctx.invoke 调用插件双向指令名的正则
+    static let crossContractDataCommandAttrPattern: String =
+        #"(?i)\bdata-sd-command\s*=\s*['\"]([^'\"]+)['\"]"# // 提取声明式 HTML 属性 data-sd-command 绑定插件双向指令名的正则
     static let crossContractOnCommandFnPattern: String =
         #"\bfn\s+on_command\b"# // 检测 Rust 源码是否实现 Plugin::on_command 处理函数的正则
 
@@ -149,44 +154,42 @@ public extension LLMConstants {
             let active_pages = mem.lines().filter(|l| l.contains("Pages active")).count();
             ctx.emit(
                 "plugin.sys-metrics.overview",
-                json!({ "loadAvg1m": load1m, "activeSampleCount": active_pages }),
+                json!({ "loadAvg1m": load1m, "activeSampleCount": active_pages, "updatedAt": ctx.now_ms() }),
             )
         }
 
         fn on_command(&mut self, cmd: &str, _p: &JsonValue, ctx: &mut Context) -> Result<JsonValue, PluginError> {
             match cmd {
-                "refresh" => { self.on_tick(ctx)?; Ok(json!({ "ok": true })) }
+                "refresh" => { self.on_tick(ctx)?; Ok(ctx.ok_response(None)) }
                 _ => Err(PluginError::unknown_command(cmd)),
             }
+        }
+
+        fn on_config_change(&mut self, _cfg: &JsonValue, ctx: &mut Context) -> Result<(), PluginError> {
+            self.on_tick(ctx)
         }
     }
 
     sd_plugin_sdk::run!(SystemMetrics);
-    """ // 系统指标采集型 1-Shot 黄金蓝图范例（29 行）
+    """ // 系统指标采集型 ADR-0014 1-Shot 黄金蓝图范例（33 行）
 
     static let rustArchetypeLocalhostHTTPExample: String = """
     use sd_plugin_sdk::{json, Context, JsonValue, Plugin, PluginError};
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::time::{Duration, Instant};
-
     struct LocalServiceProbe;
-
     impl Plugin for LocalServiceProbe {
-        fn init(_ctx: &mut Context) -> Result<Self, PluginError> {
-            Ok(Self)
-        }
-
+        fn init(_ctx: &mut Context) -> Result<Self, PluginError> { Ok(Self) }
         fn on_tick(&mut self, ctx: &mut Context) -> Result<(), PluginError> {
             let start = Instant::now();
-            let mut online = false;
-            let mut status_code: i64 = 0;
+            let (mut online, mut status_code) = (false, 0_i64);
             if let Ok(mut stream) = TcpStream::connect(("127.0.0.1", 11434)) {
                 let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
                 let _ = stream.set_write_timeout(Some(Duration::from_millis(800)));
                 let req = b"GET /api/tags HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n";
+                let mut buf = [0u8; 64];
                 if stream.write_all(req).is_ok() {
-                    let mut buf = [0u8; 64];
                     if let Ok(n) = stream.read(&mut buf) {
                         let head = String::from_utf8_lossy(&buf[..n]);
                         status_code = head.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
@@ -194,13 +197,18 @@ public extension LLMConstants {
                     }
                 }
             }
-            let latency_ms = start.elapsed().as_millis() as i64;
-            ctx.emit("plugin.local-probe.status", json!({ "online": online, "statusCode": status_code, "latencyMs": latency_ms }))
+            ctx.emit("plugin.local-probe.status", json!({ "online": online, "statusCode": status_code, "latencyMs": start.elapsed().as_millis() as i64, "updatedAt": ctx.now_ms() }))
         }
+        fn on_command(&mut self, cmd: &str, _p: &JsonValue, ctx: &mut Context) -> Result<JsonValue, PluginError> {
+            match cmd {
+                "refresh" => { self.on_tick(ctx)?; Ok(ctx.ok_response(None)) }
+                _ => Err(PluginError::unknown_command(cmd)),
+            }
+        }
+        fn on_config_change(&mut self, _cfg: &JsonValue, ctx: &mut Context) -> Result<(), PluginError> { self.on_tick(ctx) }
     }
-
     sd_plugin_sdk::run!(LocalServiceProbe);
-    """ // 本机回环 HTTP 探活型 1-Shot 黄金蓝图范例（34 行）
+    """ // 本机回环 HTTP 探活型 ADR-0014 1-Shot 黄金蓝图范例（34 行）
 
     static let rustArchetypeReadonlyCLIExample: String = """
     use sd_plugin_sdk::{json, Context, JsonValue, Plugin, PluginError};
@@ -219,59 +227,58 @@ public extension LLMConstants {
             let out = ctx.run_cmd_readonly("docker", args).unwrap_or_default();
             let names: Vec<&str> = out.lines().map(str::trim).filter(|s| !s.is_empty()).collect();
             let first_name = names.first().copied().unwrap_or("none");
-            ctx.emit("plugin.docker-watch.containers", json!({ "runningCount": names.len(), "topContainer": first_name }))
+            ctx.emit("plugin.docker-watch.containers", json!({ "runningCount": names.len(), "topContainer": first_name, "updatedAt": ctx.now_ms() }))
         }
 
         fn on_command(&mut self, cmd: &str, _p: &JsonValue, ctx: &mut Context) -> Result<JsonValue, PluginError> {
             match cmd {
-                "refresh" => { self.on_tick(ctx)?; Ok(json!({ "ok": true })) }
+                "refresh" => { self.on_tick(ctx)?; Ok(ctx.ok_response(None)) }
                 _ => Err(PluginError::unknown_command(cmd)),
             }
         }
 
-        fn on_config_change(&mut self, cfg: &JsonValue, _ctx: &mut Context) -> Result<(), PluginError> {
+        fn on_config_change(&mut self, cfg: &JsonValue, ctx: &mut Context) -> Result<(), PluginError> {
             self.include_all = cfg.get_bool("includeAll").unwrap_or(self.include_all);
-            Ok(())
+            self.on_tick(ctx)
         }
     }
 
     sd_plugin_sdk::run!(ReadonlyCliWatcher);
-    """ // 只读 CLI 工具采集型 1-Shot 黄金蓝图范例（33 行）
+    """ // 只读 CLI 工具采集型 ADR-0014 1-Shot 黄金蓝图范例（33 行）
 
     static let rustArchetypeInteractiveTimerExample: String = """
     use sd_plugin_sdk::{json, Context, JsonValue, Plugin, PluginError};
 
-    struct FocusTimer {
-        remaining_sec: i64,
-        running: bool,
-    }
+    struct FocusTimer { remaining_sec: i64, running: bool }
 
     impl Plugin for FocusTimer {
         fn init(ctx: &mut Context) -> Result<Self, PluginError> {
-            let saved = ctx.kv_get("remainingSec").and_then(|v| v.as_i64()).unwrap_or(1500);
-            Ok(Self { remaining_sec: saved, running: false })
+            let state = ctx.kv_get_envelope("state", 1);
+            let remaining_sec = state.and_then(|v| v.get_i64("remainingSec")).unwrap_or(1500);
+            let running = state.and_then(|v| v.get_bool("running")).unwrap_or(false);
+            Ok(Self { remaining_sec, running })
         }
-
         fn on_tick(&mut self, ctx: &mut Context) -> Result<(), PluginError> {
             if self.running && self.remaining_sec > 0 {
                 self.remaining_sec -= 1;
-                let _ = ctx.kv_set("remainingSec", json!(self.remaining_sec));
+                let _ = ctx.kv_set_envelope("state", 1, json!({ "remainingSec": self.remaining_sec, "running": self.running }));
             }
-            ctx.emit("plugin.focus-timer.state", json!({ "remainingSec": self.remaining_sec, "running": self.running }))
+            ctx.emit("plugin.focus-timer.state", json!({ "remainingSec": self.remaining_sec, "running": self.running, "updatedAt": ctx.now_ms() }))
         }
-
         fn on_command(&mut self, cmd: &str, _p: &JsonValue, ctx: &mut Context) -> Result<JsonValue, PluginError> {
             match cmd {
+                "refresh" => { self.on_tick(ctx)?; return Ok(ctx.ok_response(None)); }
                 "toggle" => self.running = !self.running,
                 "reset" => { self.running = false; self.remaining_sec = 1500; }
                 _ => return Err(PluginError::unknown_command(cmd)),
             }
-            let _ = ctx.kv_set("remainingSec", json!(self.remaining_sec));
+            let _ = ctx.kv_set_envelope("state", 1, json!({ "remainingSec": self.remaining_sec, "running": self.running }));
             self.on_tick(ctx)?;
-            Ok(json!({ "remainingSec": self.remaining_sec, "running": self.running }))
+            Ok(ctx.ok_response(Some(json!({ "remainingSec": self.remaining_sec, "running": self.running }))))
         }
+        fn on_config_change(&mut self, _cfg: &JsonValue, ctx: &mut Context) -> Result<(), PluginError> { self.on_tick(ctx) }
     }
 
     sd_plugin_sdk::run!(FocusTimer);
-    """ // 交互计时与托管 KV 状态型 1-Shot 黄金蓝图范例（34 行）
+    """ // 交互计时与托管 KV 信封型 ADR-0014 1-Shot 黄金蓝图范例（33 行）
 }

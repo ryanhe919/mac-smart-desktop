@@ -17,13 +17,15 @@ EVENTS_SCHEMA: str = "shared/protocol/events.schema.json"  # Native 到 Web 事�
 WIDGET_SPEC_SCHEMA: str = "shared/widget-schema/widget-spec.schema.json"  # 小组件实例与规格 Schema 相对路径
 CAPABILITIES_SCHEMA: str = "shared/widget-schema/capabilities.schema.json"  # 能力订阅与安全动作白名单 Schema 相对路径
 THEME_TOKENS_SCHEMA: str = "shared/widget-schema/theme-tokens.schema.json"  # 主题状态与液态玻璃 Token Schema 相对路径
+WIDGET_SCAFFOLD_SCHEMA: str = "shared/widget-schema/widget-scaffold.schema.json"  # 统一小组件与 Rust 插件脚手架 Schema 相对路径
 PRESET_BUNDLE_SCHEMA: str = "shared/preset-schema/preset-bundle.schema.json"  # 桌面方案包 preset.json 契约 Schema 相对路径
 SNAPSHOT_FIXTURE: str = "shared/fixtures/desktop-snapshot.fixture.json"  # 桌面权威状态快照确定性夹具路径
 PRESET_BUNDLE_FIXTURE: str = "shared/fixtures/preset-bundle.fixture.json"  # 桌面方案包确定性夹具路径
+WIDGET_SCAFFOLD_FIXTURE: str = "shared/fixtures/widget-scaffold.fixture.json"  # 统一小组件脚手架确定性夹具路径
 ALL_SCHEMA_PATHS: tuple[str, ...] = (
     BRIDGE_ENVELOPE_SCHEMA, METHODS_SCHEMA, EVENTS_SCHEMA,
-    WIDGET_SPEC_SCHEMA, CAPABILITIES_SCHEMA, THEME_TOKENS_SCHEMA, PRESET_BUNDLE_SCHEMA,
-)  # 纳入全量合法性与引用解析校验的 7 个共享 Schema 路径列表
+    WIDGET_SPEC_SCHEMA, CAPABILITIES_SCHEMA, THEME_TOKENS_SCHEMA, WIDGET_SCAFFOLD_SCHEMA, PRESET_BUNDLE_SCHEMA,
+)  # 纳入全量合法性与引用解析校验的 8 个共享 Schema 路径列表
 EXPECTED_SCHEMA_IDS: dict[str, str] = {
     BRIDGE_ENVELOPE_SCHEMA: "https://smartdesktop.local/schemas/protocol/bridge-envelope.schema.json",
     METHODS_SCHEMA: "https://smartdesktop.local/schemas/protocol/methods.schema.json",
@@ -31,6 +33,7 @@ EXPECTED_SCHEMA_IDS: dict[str, str] = {
     WIDGET_SPEC_SCHEMA: "https://smartdesktop.local/schemas/widget-schema/widget-spec.schema.json",
     CAPABILITIES_SCHEMA: "https://smartdesktop.local/schemas/widget-schema/capabilities.schema.json",
     THEME_TOKENS_SCHEMA: "https://smartdesktop.local/schemas/widget-schema/theme-tokens.schema.json",
+    WIDGET_SCAFFOLD_SCHEMA: "https://smartdesktop.local/schemas/widget-schema/widget-scaffold.schema.json",
     PRESET_BUNDLE_SCHEMA: "https://smartdesktop.local/schemas/preset-schema/preset-bundle.schema.json",
 }  # 每个共享 Schema 文件期望声明的唯一 $id 映射
 

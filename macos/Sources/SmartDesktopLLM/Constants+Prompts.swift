@@ -23,6 +23,18 @@ public extension LLMConstants {
     static let visualCritiqueFallbackSummary: String = "视觉质量未达标" // 审校报告缺失摘要时的默认兜底拒收原因文本
     static let gatewayDraftAuditRetryProgressFormat: String =
         "初稿未通过安全审计，正在自动修正重试（第 %d/%d 次）…" // 草稿校验或安全审计失败后进入自修正重试的中文进度提示模板
+    static let sandboxDefineWidgetCallPattern: String =
+        #"\bSmartDesktop\s*\.\s*defineWidget\s*\("# // 定位沙箱脚本中 ADR-0014 统一生命周期入口 defineWidget 调用的正则
+    static let sandboxDefineWidgetTopicsArrayPattern: String =
+        #"(?s)\btopics\s*:\s*\[([^\]]*)\]"# // 提取 defineWidget 配置对象中 topics 字符串数组正文的正则
+    static let sandboxQuotedTopicTokenPattern: String =
+        #"['\"]([A-Za-z0-9_.-]+)['\"]"# // 提取 topics 数组中单条引号包裹主题名的正则
+    static let sandboxContextActionCallPattern: String =
+        #"\bctx\s*\.\s*action\s*\(\s*['\"]([A-Za-z0-9_]+)['\"]"# // 提取 defineWidget 上下文 ctx.action 字符串调用动作名的正则
+    static let sandboxContextActionObjectPattern: String =
+        #"\bctx\s*\.\s*action\s*\(\s*\{[^}]*\btype\s*:\s*['\"]([A-Za-z0-9_]+)['\"]"# // 提取 defineWidget 上下文 ctx.action 对象参数动作名的正则
+    static let sandboxDataActionAttrPattern: String =
+        #"(?i)\bdata-sd-action\s*=\s*['\"]([A-Za-z0-9_]+)['\"]"# // 提取声明式 HTML 属性 data-sd-action 绑定动作名的正则
 
     static let visualCritiqueSingleWidgetSystemPrompt: String = """
     You are SmartDesktop's strict Apple WidgetKit & Liquid Glass single-widget visual quality critic.
@@ -99,23 +111,31 @@ public extension LLMConstants {
       (`project_pods`, `dev_ports`, `context_brief`, `inbox_dock`, `quick_note`) or an explicitly static
       read-only `blocks` card.
 
-    WINDOW.SMARTDESKTOP SDK CONTRACT (sandbox mode):
-    - `window.SmartDesktop.subscribe(topic, (data) => { ... })`: immediately invokes callback with the
-      latest cached payload (if present) and re-fires on live updates; returns an unsubscribe function.
-      Supports the 6 built-in topics AND any declared `plugin.<pluginId>.<metric>` topics.
-    - `window.SmartDesktop.storage.get()`: synchronously returns this widget's persisted JS object `{}`.
-    - `window.SmartDesktop.storage.set(patchObj)`: shallow-merges `patchObj` and persists to SQLite.
-      Whenever using `storage.set`, you MUST set `capabilities.storage = true`.
-    - `window.SmartDesktop.action(type, payload)`: invokes a safe native macOS action. Allowed 6 actions
-      and exact payload keys (NEVER use `run_shell`):
+    WINDOW.SMARTDESKTOP UNIFIED SCAFFOLD & SDK CONTRACT (ADR-0014, PREFERRED IN SANDBOX MODE):
+    - Prefer `window.SmartDesktop.defineWidget({ id, storageSchemaVersion: 1, defaultState, topics,
+      onInit(ctx), onSignal(topic, payload, ctx), onConfigChange(nextConfig, ctx),
+      onCommandSuccess(command, envelope, ctx), render(ctx) })` so lifecycle, signal subscriptions,
+      theme updates, declarative buttons, and error handling are managed uniformly.
+    - Prefer `window.SmartDesktop.ui` helpers (`escapeHtml`, `escapeAttr`, `setText`, `setViewMode`,
+      `renderEmpty`, `showBanner`) to render safely without raw XSS or manual boilerplate.
+    - Prefer versioned storage envelopes: `window.SmartDesktop.storage.getEnvelope(1, defaultState)` and
+      `window.SmartDesktop.storage.setEnvelope(1, nextState)` (legacy `window.SmartDesktop.storage.get()`
+      and `window.SmartDesktop.storage.set(patchObj)` also remain supported). Whenever persisting state,
+      you MUST set `capabilities.storage = true`.
+    - Prefer declarative buttons with `data-sd-action="<type>"` or `data-sd-command="<cmd>"` paired with
+      `data-sd-params='{"key":"val"}'` (or `ctx.action(type, payload)` / `await ctx.invoke(cmd, params)`).
+      Legacy `window.SmartDesktop.subscribe(topic, cb)` and `window.SmartDesktop.action(type, payload)`
+      also remain supported.
+    - Allowed 6 safe native macOS actions and exact payload keys (NEVER use `run_shell`):
       1) `open_project_editor`: `{ projectPath }` (optional `editorId`)
       2) `open_in_iterm2`: `{ directoryPath }`
       3) `open_in_chrome`: `{ url }`
       4) `reveal_in_finder`: `{ filePath }`
       5) `quick_look_file`: `{ filePath }`
       6) `copy_text`: `{ text }`
-    - Every topic subscribed via `SmartDesktop.subscribe(...)` MUST appear in `capabilities.subscriptions`
-      (built-in) or `capabilities.pluginSubscriptions` (Rust plugins). Every action invoked MUST appear
+    - Every topic listed in `defineWidget({ topics: [...] })` or `SmartDesktop.subscribe(...)` MUST appear
+      in `capabilities.subscriptions` (built-in) or `capabilities.pluginSubscriptions` (Rust plugins).
+      Every action used via `data-sd-action`, `ctx.action(...)`, or `SmartDesktop.action(...)` MUST appear
       in `capabilities.actions`.
 
     BUILT-IN 6 SIGNAL PAYLOAD SCHEMAS (exact field names, Unix ms timestamps):
@@ -132,10 +152,14 @@ public extension LLMConstants {
     Always guard optional/nullable fields safely (`data?.items || []`, `item.gitBranch || 'detached'`, etc.)
     so runtime JS NEVER throws an uncaught error even when arrays are empty.
 
-    APPLE LIQUID GLASS BENTO & INTERACTIVE CSS CLASSES (pre-injected in sandbox):
-    - Layout & visual: `.sd-bento-grid`, `.sd-bento-grid--2`, `.sd-bento-grid--3`, `.sd-bento-tile`,
+    APPLE LIQUID GLASS 15 CANONICAL SLOTS & INTERACTIVE CSS CLASSES (ADR-0014, pre-injected):
+    - Prefer the 15 canonical ADR-0014 layout & state slot classes (all zero nested `backdrop-filter`):
+      `.sd-widget-root` > `.sd-w-header` (`.sd-w-title-group`, `.sd-w-title`, `.sd-w-subtitle`,
+      `.sd-w-status`) / `.sd-w-banner` / `.sd-w-body` (`.sd-w-loading`, `.sd-w-error`, `.sd-w-section`,
+      `.sd-scroll`, `.sd-empty`) / `.sd-w-footer` (`.sd-w-actions`).
+    - Visual & Bento helpers: `.sd-bento-grid`, `.sd-bento-grid--2`, `.sd-bento-grid--3`, `.sd-bento-tile`,
       `.sd-hero-value`, `.sd-sub-label`, `.sd-accent-pill`, `.sd-status-dot`, `.sd-progress-track`,
-      `.sd-progress-fill`, `.sd-badge`, `.sd-divider`, `.sd-empty`, `.sd-mono-tabular`, `.sd-truncate`.
+      `.sd-progress-fill`, `.sd-badge`, `.sd-divider`, `.sd-mono-tabular`, `.sd-truncate`.
     - Interactive primitives: `.sd-btn`, `.sd-btn-primary`, `.sd-icon-btn`, `.sd-input`, `.sd-segmented`,
       `.sd-segmented-btn`, `.sd-segmented-btn--active`, `.sd-row`.
     - Use `--sd-*` Liquid Glass tokens; NEVER draw opaque solid webpage card boxes, nested outer borders,

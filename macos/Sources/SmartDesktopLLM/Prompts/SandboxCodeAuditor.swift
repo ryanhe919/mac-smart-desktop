@@ -84,6 +84,13 @@ public struct SandboxCodeAuditor: Sendable {
         return digest.map { String(format: LLMConstants.sha256ByteHexFormat, $0) }.joined()
     }
 
+    /// 提取沙箱 HTML 中通过 SmartDesktop.subscribe 与 defineWidget.topics 声明的全部唯一主题名。
+    public static func extractSubscribedTopics(from html: String) -> [String] {
+        let directTopics = extractCaptureGroup(pattern: LLMConstants.sandboxSubscribeCallPattern, in: html)
+        let defineWidgetTopics = extractDefineWidgetTopics(in: html)
+        return Set(directTopics + defineWidgetTopics).sorted()
+    }
+
     /// 扫描全部禁用的外链标签、网络接口、动态求值、宿主逃逸与 shell 动作模式。
     private func checkForbiddenPatterns(in html: String) -> [SandboxAuditViolation] {
         var found: [SandboxAuditViolation] = []
@@ -130,11 +137,14 @@ public struct SandboxCodeAuditor: Sendable {
         return found
     }
 
-    /// 校验脚本调用的每一项 SmartDesktop.action(...) 均属于合法白名单且已声明在能力列表中。
+    /// 校验脚本与声明式属性调用的每一项安全动作均属于合法白名单且已声明在能力列表中。
     private func checkUndeclaredActions(in html: String, allowed: Set<ActionType>) -> [SandboxAuditViolation] {
-        let directCalls = extractCaptureGroup(pattern: LLMConstants.sandboxActionCallPattern, in: html)
-        let objectCalls = extractCaptureGroup(pattern: LLMConstants.sandboxActionObjectPattern, in: html)
-        let uniqueActions = Set(directCalls + objectCalls).sorted()
+        let directCalls = Self.extractCaptureGroup(pattern: LLMConstants.sandboxActionCallPattern, in: html)
+        let objectCalls = Self.extractCaptureGroup(pattern: LLMConstants.sandboxActionObjectPattern, in: html)
+        let ctxCalls = Self.extractCaptureGroup(pattern: LLMConstants.sandboxContextActionCallPattern, in: html)
+        let ctxObjectCalls = Self.extractCaptureGroup(pattern: LLMConstants.sandboxContextActionObjectPattern, in: html)
+        let attrCalls = Self.extractCaptureGroup(pattern: LLMConstants.sandboxDataActionAttrPattern, in: html)
+        let uniqueActions = Set(directCalls + objectCalls + ctxCalls + ctxObjectCalls + attrCalls).sorted()
         var found: [SandboxAuditViolation] = []
         for rawAction in uniqueActions {
             guard let actionType = ActionType(rawValue: rawAction) else {
@@ -160,7 +170,7 @@ public struct SandboxCodeAuditor: Sendable {
         allowed: Set<SignalTopic>,
         allowedPluginTopics: Set<String>
     ) -> [SandboxAuditViolation] {
-        let topics = Set(extractCaptureGroup(pattern: LLMConstants.sandboxSubscribeCallPattern, in: html)).sorted()
+        let topics = Self.extractSubscribedTopics(from: html)
         var found: [SandboxAuditViolation] = []
         for rawTopic in topics {
             if let topic = SignalTopic(rawValue: rawTopic) {
@@ -187,6 +197,67 @@ public struct SandboxCodeAuditor: Sendable {
         return found
     }
 
+    /// 提取沙箱 HTML 中所有 SmartDesktop.defineWidget({ topics: [...] }) 声明的主题字符串列表。
+    private static func extractDefineWidgetTopics(in html: String) -> [String] {
+        guard let callRegex = try? NSRegularExpression(pattern: LLMConstants.sandboxDefineWidgetCallPattern) else {
+            return []
+        }
+        let fullRange = NSRange(html.startIndex ..< html.endIndex, in: html)
+        var topics: [String] = []
+        for match in callRegex.matches(in: html, range: fullRange) {
+            guard let swiftRange = Range(match.range, in: html),
+                  let configBody = extractBalancedJSObject(from: swiftRange.upperBound, in: html) else {
+                continue
+            }
+            let arrayBodies = extractCaptureGroup(
+                pattern: LLMConstants.sandboxDefineWidgetTopicsArrayPattern,
+                in: configBody
+            )
+            for body in arrayBodies {
+                topics.append(contentsOf: extractCaptureGroup(pattern: LLMConstants.sandboxQuotedTopicTokenPattern, in: body))
+            }
+        }
+        return topics
+    }
+
+    /// 从 defineWidget 调用位置起提取跳过字符串字面量的首个平衡对象配置块正文。
+    private static func extractBalancedJSObject(from start: String.Index, in text: String) -> String? {
+        guard let openBrace = text[start...].firstIndex(of: "{") else {
+            return nil
+        }
+        var depth = 1
+        var activeQuote: Character?
+        var escaped = false
+        var cursor = text.index(after: openBrace)
+        while cursor < text.endIndex {
+            let ch = text[cursor]
+            if activeQuote != nil {
+                updateQuoteState(ch, activeQuote: &activeQuote, escaped: &escaped)
+            } else if ch == "'" || ch == "\"" || ch == "`" {
+                activeQuote = ch
+            } else if ch == "{" {
+                depth += 1
+            } else if ch == "}", depth == 1 {
+                return String(text[text.index(after: openBrace) ..< cursor])
+            } else if ch == "}" {
+                depth -= 1
+            }
+            cursor = text.index(after: cursor)
+        }
+        return String(text[text.index(after: openBrace)...])
+    }
+
+    /// 更新扫描 JS 字符串字面量时的转义与当前引号闭合状态。
+    private static func updateQuoteState(_ ch: Character, activeQuote: inout Character?, escaped: inout Bool) {
+        if escaped {
+            escaped = false
+        } else if ch == "\\" {
+            escaped = true
+        } else if ch == activeQuote {
+            activeQuote = nil
+        }
+    }
+
     /// 判断源码是否命中指定正则表达式模式。
     private func matches(pattern: String, in text: String) -> Bool {
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
@@ -198,6 +269,11 @@ public struct SandboxCodeAuditor: Sendable {
 
     /// 从源码提取指定正则表达式全部匹配项的第一捕获组字符串列表。
     private func extractCaptureGroup(pattern: String, in text: String) -> [String] {
+        Self.extractCaptureGroup(pattern: pattern, in: text)
+    }
+
+    /// 静态提取文本中指定正则表达式全部匹配项的第一捕获组字符串列表。
+    private static func extractCaptureGroup(pattern: String, in text: String) -> [String] {
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
             return []
         }

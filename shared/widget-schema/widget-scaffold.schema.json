@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartdesktop.local/schemas/widget-schema/widget-scaffold.schema.json",
+  "title": "SmartDesktop Unified Widget & Rust Plugin Scaffold Schema",
+  "description": "Authoritative scaffold contract (ADR-0014) unifying layout slot classes, versioned widget/plugin storage envelopes, standard plugin command responses, and scaffold metadata for Sandbox, Rust Plugin, and Schema widgets.",
+  "$ref": "#/$defs/WidgetScaffoldSpec",
+  "$defs": {
+    "WidgetScaffoldKind": {
+      "type": "string",
+      "enum": ["sandbox", "rust_plugin", "schema"],
+      "description": "Scaffold target category: pure sandbox micro-widget, Rust-backed interactive plugin widget, or built-in declarative schema widget."
+    },
+    "WidgetScaffoldSlotClass": {
+      "type": "string",
+      "enum": [
+        "sd-widget-root",
+        "sd-w-header",
+        "sd-w-title-group",
+        "sd-w-title",
+        "sd-w-subtitle",
+        "sd-w-status",
+        "sd-w-body",
+        "sd-w-section",
+        "sd-w-footer",
+        "sd-w-actions",
+        "sd-scroll",
+        "sd-w-loading",
+        "sd-w-error",
+        "sd-w-banner",
+        "sd-empty"
+      ],
+      "description": "Closed allowlist of canonical Liquid Glass layout and feedback slot classes guaranteed zero nested backdrop-filter."
+    },
+    "WidgetStorageEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "data", "updatedAt"],
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Monotonic integer version of the widget's persisted data payload for safe forward migration."
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Widget-specific persisted JSON state object."
+        },
+        "updatedAt": {
+          "$ref": "../protocol/bridge-envelope.schema.json#/$defs/TimestampMs",
+          "description": "Unix epoch millisecond timestamp of the latest storage write."
+        }
+      },
+      "description": "Standard versioned envelope persisted through SmartDesktop.storage.getEnvelope / setEnvelope."
+    },
+    "PluginKVEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "data", "updatedAt"],
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Monotonic integer version of the plugin KV entry for safe forward migration."
+        },
+        "data": {
+          "description": "Arbitrary JSON value stored inside the host-managed plugin KV envelope."
+        },
+        "updatedAt": {
+          "$ref": "../protocol/bridge-envelope.schema.json#/$defs/TimestampMs",
+          "description": "Unix epoch millisecond timestamp of the latest KV write."
+        }
+      },
+      "description": "Standard versioned envelope stored via sd_plugin_sdk Context::kv_get_envelope / kv_set_envelope."
+    },
+    "PluginCommandSuccessEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "updatedAt"],
+      "properties": {
+        "ok": {
+          "const": true,
+          "description": "Success discriminator always set to true on fulfilled plugin commands."
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Optional structured JSON response payload; pure acknowledgement commands may omit it or return an empty object."
+        },
+        "updatedAt": {
+          "$ref": "../protocol/bridge-envelope.schema.json#/$defs/TimestampMs",
+          "description": "Unix epoch millisecond timestamp when the plugin command completed."
+        }
+      },
+      "description": "Standard success response envelope returned by Rust plugin on_command via ctx.ok_response(...)."
+    },
+    "PluginStandardCommandName": {
+      "type": "string",
+      "enum": ["refresh"],
+      "description": "Reserved standard read-only command name convention supported by interactive Rust plugins to trigger an immediate tick."
+    },
+    "WidgetScaffoldSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scaffoldVersion",
+        "kind",
+        "id",
+        "title",
+        "sizeHint",
+        "storageSchemaVersion",
+        "layoutSlots",
+        "capabilities"
+      ],
+      "properties": {
+        "scaffoldVersion": {
+          "const": 1,
+          "description": "Version of the unified widget scaffold specification."
+        },
+        "kind": {
+          "$ref": "#/$defs/WidgetScaffoldKind"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{1,31}$",
+          "description": "Canonical lowercase widget scaffold identifier."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable display title rendered in the widget header slot."
+        },
+        "sizeHint": {
+          "$ref": "./widget-spec.schema.json#/$defs/SizeHint"
+        },
+        "storageSchemaVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Declared schemaVersion used by WidgetStorageEnvelope and PluginKVEnvelope."
+        },
+        "layoutSlots": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/WidgetScaffoldSlotClass"
+          },
+          "description": "Canonical layout and state slot classes declared and rendered by this widget scaffold."
+        },
+        "capabilities": {
+          "$ref": "./capabilities.schema.json#/$defs/WidgetCapabilities"
+        },
+        "plugin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pluginId", "intervalMs", "topics", "permissions", "commands"],
+          "properties": {
+            "pluginId": {
+              "$ref": "./capabilities.schema.json#/$defs/PluginId"
+            },
+            "intervalMs": {
+              "type": "integer",
+              "minimum": 500,
+              "maximum": 3600000,
+              "description": "Plugin sampling tick interval in milliseconds (500 ms to 1 hour)."
+            },
+            "topics": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "./capabilities.schema.json#/$defs/PluginSignalTopic"
+              },
+              "description": "Canonical plugin.<pluginId>.<metric> signal topics emitted by the backing Rust plugin."
+            },
+            "permissions": {
+              "$ref": "./capabilities.schema.json#/$defs/PluginPermissions"
+            },
+            "commands": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "./capabilities.schema.json#/$defs/PluginCommandName"
+              },
+              "description": "Allowlisted bidirectional commands handled by the Rust plugin on_command dispatcher."
+            }
+          },
+          "description": "Optional Rust plugin binding declaration required when kind is rust_plugin."
+        }
+      },
+      "description": "Top-level declarative manifest for scaffolding and validating SmartDesktop widgets and Rust plugins."
+    }
+  }
+}

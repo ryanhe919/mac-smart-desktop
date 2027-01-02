@@ -7,6 +7,7 @@ readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)" # 仓库根目录路径
 readonly STANDARDS_SCRIPT="${SCRIPT_DIR}/check-standards.sh" # 静态规范巡检脚本路径
 readonly CONTRACT_DIR="${REPO_ROOT}/tests/contract" # 跨端共享契约与门禁测试目录路径
 readonly CONTRACT_VALIDATOR="${CONTRACT_DIR}/validate_contracts.py" # 跨端共享契约校验脚本路径
+readonly RUST_SDK_MANIFEST="${REPO_ROOT}/tools/sd-plugin-sdk/Cargo.toml" # Rust 插件微 SDK Cargo 清单路径
 readonly MACOS_DIR="${REPO_ROOT}/macos" # macOS Swift 工程目录路径
 readonly CANVAS_DIR="${REPO_ROOT}/canvas" # Web 画布工程目录路径
 
@@ -24,6 +25,20 @@ run_contract_validation() {
     python3 -m unittest discover -s "${CONTRACT_DIR}" -p "test_*.py" -v
   else
     echo "[INFO] ${CONTRACT_DIR} 暂无 test_*.py 门禁自测用例，跳过。"
+  fi
+}
+
+# 在本机具备 Cargo 且 SDK 清单存在时执行 sd-plugin-sdk 极速纯 std 单元测试。
+run_rust_sdk_tests() {
+  if [[ ! -f "${RUST_SDK_MANIFEST}" ]]; then
+    echo "[INFO] 尚未发现 ${RUST_SDK_MANIFEST}，跳过 sd-plugin-sdk 单元测试。"
+    return 0
+  fi
+
+  if command -v cargo >/dev/null 2>&1; then
+    cargo test --manifest-path "${RUST_SDK_MANIFEST}"
+  else
+    echo "[INFO] 本机未安装 cargo，跳过 sd-plugin-sdk 单元测试。"
   fi
 }
 
@@ -49,6 +64,7 @@ run_canvas_fast_tests() {
 main() {
   "${STANDARDS_SCRIPT}"
   run_contract_validation
+  run_rust_sdk_tests
   run_swift_fast_tests
   run_canvas_fast_tests
   echo "[PASS] 快速验证流水线全部通过。"
