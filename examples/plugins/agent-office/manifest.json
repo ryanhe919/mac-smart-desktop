@@ -1,8 +1,8 @@
 {
   "id": "agent-office",
-  "name": "AI Agent Office",
-  "description": "Monitors local AI Agent sessions (Orca, Antigravity, Claude Code, Codex) and renders each task as an animated office room with subagent workstations.",
-  "version": "1.0.0",
+  "name": "AI Agent Town",
+  "description": "Monitors local AI Agent sessions (Orca, Antigravity, Claude Code, Codex) and renders each task as an animated 2.5D Agent Town room with Lead Office, Workstation Zone, Interactive Lounge, live inter-agent interactions, and AI-named worker roles.",
+  "version": "1.1.0",
   "buildKind": "rustc_single",
   "source": "local",
   "topics": [
@@ -24,11 +24,13 @@
     {
       "name": "refresh_now",
       "label": "刷新房间",
+      "description": "Trigger an immediate scan and emit the latest agent office rooms snapshot.",
       "mutating": false
     },
     {
       "name": "inspect_room",
       "label": "查看房间详情",
+      "description": "Return detailed information for a specific room by roomId.",
       "mutating": false
     }
   ],
@@ -37,7 +39,7 @@
       "rooms": [
         {
           "id": "orca:smartdesktop-sprint",
-          "title": "SmartDesktop Agent Office Sprint",
+          "title": "SmartDesktop Agent Town Sprint",
           "repo": "SmartDesktop",
           "source": "orca",
           "status": "working",
@@ -46,39 +48,164 @@
           "agents": [
             {
               "id": "orca:smartdesktop-sprint:main",
-              "name": "Lead Coordinator",
+              "name": "项目总控",
               "role": "lead",
               "status": "working",
-              "activity": "Coordinating native & canvas builds",
-              "isSubagent": false
+              "activity": "Coordinating native collector & 2.5D town UI",
+              "isSubagent": false,
+              "actionKind": "messaging",
+              "tool": "invoke_subagent"
             },
             {
-              "id": "sub:native-dev",
-              "name": "Native Dev",
+              "id": "agy:native01",
+              "name": "后端开发",
               "role": "native-dev",
               "status": "working",
-              "activity": "Compiling Rust agent-office collector",
-              "isSubagent": true
+              "activity": "Upgrading Rust agent-office collector & namer",
+              "isSubagent": true,
+              "actionKind": "coding",
+              "tool": "edit_file"
             },
             {
-              "id": "sub:canvas-dev",
-              "name": "Canvas Dev",
+              "id": "agy:canvas02",
+              "name": "前端设计师",
               "role": "canvas-dev",
               "status": "thinking",
-              "activity": "Styling Liquid Glass office rooms",
-              "isSubagent": true
+              "activity": "Designing 2.5D Lead Office & Interactive Lounge",
+              "isSubagent": true,
+              "actionKind": "planning",
+              "tool": "read_file"
+            },
+            {
+              "id": "agy:design03",
+              "name": "UI 设计师",
+              "role": "designer",
+              "status": "idle",
+              "activity": "Standing by with Liquid Glass tokens ready",
+              "isSubagent": true,
+              "actionKind": "idle",
+              "tool": ""
+            },
+            {
+              "id": "agy:qa04",
+              "name": "测试工程师",
+              "role": "qa",
+              "status": "done",
+              "activity": "Verified RustCodeAuditor & CrossContract checks",
+              "isSubagent": true,
+              "actionKind": "done",
+              "tool": "run_command"
+            }
+          ],
+          "interactions": [
+            {
+              "fromId": "orca:smartdesktop-sprint:main",
+              "toId": "agy:native01",
+              "kind": "dispatch",
+              "label": "Upgrade Rust collector",
+              "ageSec": 4
+            },
+            {
+              "fromId": "orca:smartdesktop-sprint:main",
+              "toId": "agy:canvas02",
+              "kind": "dispatch",
+              "label": "Build 2.5D Agent Town UI",
+              "ageSec": 9
+            },
+            {
+              "fromId": "agy:qa04",
+              "toId": "orca:smartdesktop-sprint:main",
+              "kind": "report",
+              "label": "All 3 auditors passed",
+              "ageSec": 18
+            },
+            {
+              "fromId": "agy:canvas02",
+              "toId": "agy:design03",
+              "kind": "message",
+              "label": "Sync Liquid Glass tokens",
+              "ageSec": 26
             }
           ]
+        },
+        {
+          "id": "claude:canvas-refactor",
+          "title": "canvas-liquid-glass (main)",
+          "repo": "SmartDesktop",
+          "source": "claude",
+          "status": "working",
+          "workspace": "~/Documents/Projects/SmartDesktop/canvas",
+          "updatedAgoSec": 11,
+          "agents": [
+            {
+              "id": "claude:canvas-refactor:main",
+              "name": "Claude 主管",
+              "role": "lead",
+              "status": "working",
+              "activity": "Refactoring GlassSurface & sandbox bridge",
+              "isSubagent": false,
+              "actionKind": "coding",
+              "tool": "Edit"
+            },
+            {
+              "id": "claude:qa9821",
+              "name": "代码审查员",
+              "role": "qa",
+              "status": "working",
+              "activity": "Reviewing WCAG contrast & reducedMotion rules",
+              "isSubagent": true,
+              "actionKind": "reviewing",
+              "tool": "Read"
+            }
+          ],
+          "interactions": [
+            {
+              "fromId": "claude:canvas-refactor:main",
+              "toId": "claude:qa9821",
+              "kind": "dispatch",
+              "label": "Audit Liquid Glass contrast",
+              "ageSec": 11
+            },
+            {
+              "fromId": "claude:qa9821",
+              "toId": "claude:canvas-refactor:main",
+              "kind": "review",
+              "label": "Contrast checks verified",
+              "ageSec": 15
+            }
+          ]
+        },
+        {
+          "id": "codex:cli94f2a",
+          "title": "Codex · sd-plugin-sdk",
+          "repo": "sd-plugin-sdk",
+          "source": "codex",
+          "status": "idle",
+          "workspace": "~/Documents/Projects/SmartDesktop/tools/sd-plugin-sdk",
+          "updatedAgoSec": 240,
+          "agents": [
+            {
+              "id": "codex:cli94f2a:main",
+              "name": "Codex 开发",
+              "role": "coder",
+              "status": "idle",
+              "activity": "NDJSON-RPC v2 framing patch complete",
+              "isSubagent": false,
+              "actionKind": "idle",
+              "tool": "apply_patch"
+            }
+          ],
+          "interactions": []
         }
       ],
-      "totalRooms": 1,
-      "activeRooms": 1,
-      "totalAgents": 3,
-      "workingAgents": 2,
+      "totalRooms": 3,
+      "activeRooms": 2,
+      "totalAgents": 8,
+      "workingAgents": 4,
       "sources": {
         "orca": 1,
-        "claude": 0,
-        "codex": 0
+        "claude": 1,
+        "codex": 1
       },
       "scannedAtMs": 1735689600000
     }
