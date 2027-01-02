@@ -454,56 +454,38 @@ fn scan_orca_and_agy(ctx: &Context, home: &str, now_sec: i64) -> Vec<OfficeRoom>
   rooms
 }
 
-fn build_orca_name_index(ctx: &Context, root: &Path, parsed: Option<&JsonValue>) -> OrcaNameIndex {
+fn build_orca_name_index(_ctx: &Context, root: &Path, parsed: Option<&JsonValue>) -> OrcaNameIndex {
   let mut idx = OrcaNameIndex::default();
   if let Some(v) = parsed { index_json(&mut idx, v, 0, 5); }
   if !root.is_dir() { return idx; }
-  let (mut jsons, mut dbs) = (Vec::new(), Vec::new());
-  collect_orca_files(root, 0, &mut jsons, &mut dbs);
+  let mut jsons = Vec::new();
+  collect_orca_files(root, 0, &mut jsons);
   jsons.sort_by(|a, b| b.1.cmp(&a.1));
   for (p, _) in jsons.into_iter().take(20) {
     if let Some(raw) = read_limited(&p, 524_288) {
       if let Ok(v) = JsonValue::parse(raw.trim()) { index_json(&mut idx, &v, 0, 5); }
     }
   }
-  dbs.sort_by(|a, b| b.1.cmp(&a.1));
-  for (db, _) in dbs.into_iter().take(4) { index_sqlite(ctx, &db, &mut idx); }
   idx
 }
 
-fn collect_orca_files(dir: &Path, depth: u8, jsons: &mut Vec<(PathBuf, i64)>, dbs: &mut Vec<(PathBuf, i64)>) {
+fn collect_orca_files(dir: &Path, depth: u8, jsons: &mut Vec<(PathBuf, i64)>) {
   let Ok(entries) = fs::read_dir(dir) else { return };
   for e in entries.flatten() {
     let p = e.path();
     let Some(f) = p.file_name().and_then(|n| n.to_str()) else { continue };
     if p.is_dir() {
       if depth < 1 && !matches!(f, "agy-sessions" | "Cache" | "GPUCache" | "Code Cache" | "Local Storage" | "Session Storage" | "IndexedDB" | "blob_storage" | "DawnCache" | "Crashpad" | "logs" | "Partitions" | "Dictionaries") {
-        collect_orca_files(&p, depth + 1, jsons, dbs);
+        collect_orca_files(&p, depth + 1, jsons);
       }
       continue;
     }
     if !p.is_file() { continue; }
     let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
-    let m = file_mtime(&p);
-    if ext == "json" { jsons.push((p, m)); }
-    else if matches!(ext.as_str(), "db" | "sqlite" | "sqlite3") { dbs.push((p, m)); }
-  }
-}
-
-fn index_sqlite(ctx: &Context, db_path: &Path, idx: &mut OrcaNameIndex) {
-  let Some(db) = db_path.to_str() else { return };
-  let Ok(tables) = ctx.run_cmd_readonly("sqlite3", &["-readonly", db, "SELECT name FROM sqlite_master WHERE type='table';"]) else { return };
-  let mut q = 0usize;
-  for raw in tables.lines() {
-    let t = raw.trim();
-    let safe = !t.is_empty() && t.len() <= 64 && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-    if !safe || !contains_any(&t.to_ascii_lowercase(), &["agent", "worker", "dispatch", "session", "task", "subagent", "swarm", "worktree", "terminal", "conv", "pane", "run"]) { continue; }
-    let sql = format!("SELECT * FROM \"{}\" ORDER BY rowid DESC LIMIT 64;", t);
-    if let Ok(out) = ctx.run_cmd_readonly("sqlite3", &["-readonly", "-json", db, &sql]) {
-      if let Ok(v) = JsonValue::parse(out.trim()) { index_json(idx, &v, 0, 6); }
+    if ext == "json" {
+      let m = file_mtime(&p);
+      jsons.push((p, m));
     }
-    q += 1;
-    if q >= 6 { break; }
   }
 }
 

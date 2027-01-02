@@ -15,6 +15,27 @@ public struct ProcessOutput: Sendable, Equatable {
         self.stderr = stderr
         self.timedOut = timedOut
     }
+
+    /// 优先按严格 UTF-8 解码字节序列并在遇到非法字节时以标准替换字符容错解码。
+    public static func decodeUTF8Lossy(_ bytes: some Sequence<UInt8>) -> String {
+        if let valid = String(bytes: bytes, encoding: .utf8) {
+            return valid
+        }
+        var iterator = bytes.makeIterator()
+        var codec = UTF8()
+        var scalars = String.UnicodeScalarView()
+        let replacement = Unicode.UTF8.decode(Unicode.UTF8.encodedReplacementCharacter)
+        while true {
+            switch codec.decode(&iterator) {
+            case let .scalarValue(scalar):
+                scalars.append(scalar)
+            case .emptyInput:
+                return String(scalars)
+            case .error:
+                scalars.append(replacement)
+            }
+        }
+    }
 }
 
 /// 抽象异步带超时直接执行系统二进制文件的外部进程依赖接口。
@@ -113,7 +134,7 @@ public extension ProcessRunnerProtocol {
             let trimmed = segment.last == CoreConstants.processCarriageReturnByte
                 ? segment.dropLast()
                 : segment
-            onStdoutLine(String(decoding: trimmed, as: UTF8.self))
+            onStdoutLine(ProcessOutput.decodeUTF8Lossy(trimmed))
         }
         return output
     }

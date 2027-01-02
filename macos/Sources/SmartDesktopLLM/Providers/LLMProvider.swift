@@ -219,7 +219,7 @@ public extension HTTPTransportProtocol {
             let trimmed = segment.last == LLMConstants.httpCarriageReturnByte
                 ? segment.dropLast()
                 : segment
-            onLine(String(decoding: trimmed, as: UTF8.self))
+            onLine(ProcessOutput.decodeUTF8Lossy(trimmed))
         }
         return response
     }
@@ -306,7 +306,7 @@ public struct URLSessionHTTPTransport: HTTPTransportProtocol {
     /// 剥离行尾回车字节后按 UTF-8 容错解码并派发给流式行处理器。
     private func emitDecodedHTTPLine(_ raw: Data, onLine: @Sendable (String) -> Void) {
         let trimmed = raw.last == LLMConstants.httpCarriageReturnByte ? raw.dropLast() : raw
-        onLine(String(decoding: trimmed, as: UTF8.self))
+        onLine(ProcessOutput.decodeUTF8Lossy(trimmed))
     }
 
     /// 创建支持长耗时无硬限 HTTP 请求的默认生产级 URLSession 实例。

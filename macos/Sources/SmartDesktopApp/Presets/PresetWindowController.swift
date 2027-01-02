@@ -107,10 +107,11 @@ public final class PresetWindowController: NSObject, NSWindowDelegate {
                 session: session,
                 preselectedWidgetIds: preselectedWidgetIds,
                 defaultName: defaultName,
-                hostWindowProvider: { [weak self] in self?.activeWindow }
-            ) { [weak self] in
-                self?.closeActiveWindow()
-            }
+                hostWindowProvider: { [weak self] in self?.activeWindow },
+                onDismiss: { [weak self] in
+                    self?.closeActiveWindow()
+                }
+            )
             presentFloatingWindow(
                 title: AppConstants.presetExportWindowTitle,
                 session: session,

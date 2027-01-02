@@ -54,7 +54,7 @@ struct PresetMiniGridPreview: View {
                 : PresetSettingsText.miniPreviewWallpaperLightScrim
             Image(nsImage: nsImage)
                 .resizable()
-                .aspectRatio(contentMode: .fill)
+                .scaledToFill()
                 .overlay(Color.black.opacity(scrimOpacity))
         } else {
             SettingsTheme.wallpaperGradient(for: theme.wallpaperTone)

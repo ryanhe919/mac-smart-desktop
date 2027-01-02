@@ -273,7 +273,7 @@ public struct LocalProcessRunner: ProcessRunnerProtocol {
         } else {
             trimmed = rawLine
         }
-        onLine(String(decoding: trimmed, as: UTF8.self))
+        onLine(ProcessOutput.decodeUTF8Lossy(trimmed))
     }
 }
 
@@ -355,8 +355,8 @@ private final class ProcessExecutionState: @unchecked Sendable {
     /// 根据收集到的管道缓冲与终止状态容错按 UTF-8 解码构造最终进程输出模型。
     func buildOutput(exitCode: Int32) -> ProcessOutput {
         lock.withLock {
-            let stdoutText = String(decoding: stdoutData, as: UTF8.self)
-            let stderrText = String(decoding: stderrData, as: UTF8.self)
+            let stdoutText = ProcessOutput.decodeUTF8Lossy(stdoutData)
+            let stderrText = ProcessOutput.decodeUTF8Lossy(stderrData)
             let effectiveCode = timedOut ? CoreConstants.processTimedOutExitCode : exitCode
             return ProcessOutput(exitCode: effectiveCode, stdout: stdoutText, stderr: stderrText, timedOut: timedOut)
         }

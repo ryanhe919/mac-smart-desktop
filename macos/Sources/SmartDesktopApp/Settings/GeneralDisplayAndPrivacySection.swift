@@ -154,10 +154,11 @@ struct GeneralDisplayAndPrivacySection: View {
             options: StealthHotKeyPreset.allCases,
             selection: viewModel.preferences.stealthHotKeyPreset,
             displayName: \.displayName,
-            onSelect: { viewModel.setStealthHotKeyPreset($0) }
-        ) { preset in
-            stealthPresetPreview(for: preset)
-        }
+            onSelect: { viewModel.setStealthHotKeyPreset($0) },
+            preview: { preset in
+                stealthPresetPreview(for: preset)
+            }
+        )
     }
 
     /// 根据隐身热键是否关闭渲染物理键帽或淡灰状态胶囊预览。

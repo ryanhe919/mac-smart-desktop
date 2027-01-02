@@ -180,10 +180,11 @@ struct GeneralSettingsView: View {
             options: HUDHotKeyPreset.allCases,
             selection: viewModel.preferences.hudHotKeyPreset,
             displayName: \.displayName,
-            onSelect: { viewModel.setHotKeyPreset($0) }
-        ) { preset in
-            HotKeyKeycapView(preset: preset)
-        }
+            onSelect: { viewModel.setHotKeyPreset($0) },
+            preview: { preset in
+                HotKeyKeycapView(preset: preset)
+            }
+        )
     }
 
     /// 创建绑定至用户默认代码编辑器标识的双向绑定。

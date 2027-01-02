@@ -15,7 +15,7 @@ examples/plugins/agent-office/
 └── README.md       # 本文档
 ```
 
-- **后端采集器 (`src/main.rs`)**：通过 `sd_plugin_sdk`（`rustc_single`）以 `2500ms` 间隔只读巡检本机 Orca/Antigravity、Claude Code、Codex 会话；内置活跃房间与 Subagent **稳定排序** (`room_order` / `agent_order`)、Orca 元数据与只读 SQLite 名称索引 (`OrcaNameIndex`)、实时 `actionKind` / `tool` 推断、真实 `interactions[]` 提取，以及基于本机 `agy` CLI 的**非阻塞中文职位命名**（持久化缓存至 `ctx.kv_get`/`ctx.kv_set("ai_worker_names")`，并用 `[agent-town-namer]` 标记防自循环）。
+- **后端采集器 (`src/main.rs`)**：通过 `sd_plugin_sdk`（`rustc_single`）以 `2500ms` 间隔只读巡检本机 Orca/Antigravity、Claude Code、Codex 会话；内置活跃房间与 Subagent **稳定排序** (`room_order` / `agent_order`)、Orca JSON 元数据名称索引 (`OrcaNameIndex`)、实时 `actionKind` / `tool` 推断、真实 `interactions[]` 提取，以及基于本机 `agy` CLI 的**非阻塞中文职位命名**（持久化缓存至 `ctx.kv_get`/`ctx.kv_set("ai_worker_names")`，并用 `[agent-town-namer]` 标记防自循环）。
 - **前端微组件 (`widget.html`)**：运行在 SmartDesktop 严格隔离的 `iframe` 沙箱中，100% 复用注入的 `--sd-*` Liquid Glass 语义 Token（零嵌套 `backdrop-filter`、零外部资源、零溢出），自适应浅色/深色外观、降低透明度与减弱动态效果。
 
 ---
@@ -24,7 +24,7 @@ examples/plugins/agent-office/
 
 | 数据源 | 只读路径 / 来源 | 识别内容 |
 | :--- | :--- | :--- |
-| **Orca / Antigravity** (`orca`) | `~/Library/Application Support/orca`（`agy-sessions`、只读 JSON/SQLite 元数据与 `orca agent list --json`） | 主控房间、Subagent 工位、工具调用、派单/`send_message` 互动边与语义职位名 |
+| **Orca / Antigravity** (`orca`) | `~/Library/Application Support/orca`（`agy-sessions`、只读 JSON 元数据与 `orca agent list --json`） | 主控房间、Subagent 工位、工具调用、派单/`send_message` 互动边与语义职位名 |
 | **Claude Code** (`claude`) | `~/.claude` | 本地项目会话、Subagent 文件、工具调用 (`Edit`/`Read` 等) 与协作关系 |
 | **Codex** (`codex`) | `~/.codex` | 本地 `rollout-*.jsonl` 会话、工具调用 (`apply_patch` 等) 与完工状态 |
 
@@ -32,7 +32,7 @@ examples/plugins/agent-office/
 - `readSystemMetrics`: `true`
 - `readFilesystemPaths`: `["~/.claude", "~/.codex", "~/Library/Application Support/orca"]`（仅只读，零写入）
 - `networkLocalhost`: `false`（纯本地零外网）
-- `spawnSubprocess`: `true`（只读调用 `orca`、`sqlite3 -readonly` 与非阻塞 `agy --sandbox --print` 职位命名）
+- `spawnSubprocess`: `true`（只读调用 `orca` 与非阻塞 `agy --sandbox --print` 职位命名）
 
 ---
 
