@@ -14,7 +14,10 @@ struct WindowFocusAndGlassOrderingTests {
     func desktopWindowControllerPassesEscapeThroughWhenCanvasReadyAndFallsBackWhenNotReady() throws {
         _ = NSApplication.shared
         let controller = makeWindowController()
-        defer { controller.stopMonitoring() }
+        defer {
+            controller.stopMonitoring()
+            CoverageViewsRenderSupport.teardownOffscreenWindow(controller.window)
+        }
 
         controller.enterHUDMode()
         #expect(controller.windowMode == .hud)
@@ -33,7 +36,10 @@ struct WindowFocusAndGlassOrderingTests {
     func desktopWindowControllerAcquiresAndReleasesFocusForAllEightDesktopOverlays() {
         _ = NSApplication.shared
         let controller = makeWindowController()
-        defer { controller.stopMonitoring() }
+        defer {
+            controller.stopMonitoring()
+            CoverageViewsRenderSupport.teardownOffscreenWindow(controller.window)
+        }
 
         #expect(AppConstants.desktopFocusableOverlayHitRegionIds.count == AppUITestConstants.auditExpectedFocusableOverlayCount)
         let baseWidget = HitRegion(
@@ -63,7 +69,10 @@ struct WindowFocusAndGlassOrderingTests {
     func prepareForDesktopEditModeAntiRaceAndDismissHUDBeforeNativeWindow() {
         _ = NSApplication.shared
         let controller = makeWindowController()
-        defer { controller.stopMonitoring() }
+        defer {
+            controller.stopMonitoring()
+            CoverageViewsRenderSupport.teardownOffscreenWindow(controller.window)
+        }
 
         let promptRegion = HitRegion(
             x: 320, y: 780, width: 680, height: 48,
@@ -229,6 +238,7 @@ struct WindowFocusAndGlassOrderingTests {
                 )
             )
         )
+        controller.window.animationBehavior = .none
         controller.screensProvider = { [screen] }
         controller.mouseLocationProvider = { NSPoint(x: 10, y: 10) }
         return controller

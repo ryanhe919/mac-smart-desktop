@@ -225,6 +225,7 @@ struct SettingsAILocalModelFlowTests {
         let host = NSHostingView(rootView: SettingsRootView(viewModel: viewModel))
         host.frame = NSRect(origin: .zero, size: hostSize)
         host.layoutSubtreeIfNeeded()
+        CoverageViewsRenderSupport.stopProgressIndicators(in: host)
         #expect(host.frame.width == AppConstants.settingsWindowWidth)
         #expect(host.frame.height == AppConstants.settingsWindowHeight)
     }

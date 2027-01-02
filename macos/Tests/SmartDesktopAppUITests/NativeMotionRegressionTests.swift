@@ -308,6 +308,7 @@ struct NativeMotionRegressionTests {
     private func makeController(env: MotionDisplayBox) -> DesktopWindowController {
         _ = NSApplication.shared
         let controller = DesktopWindowController(contentView: NSView())
+        controller.window.animationBehavior = .none
         controller.screensProvider = { env.screens }
         controller.mouseLocationProvider = { env.mouse }
         return controller
@@ -316,7 +317,7 @@ struct NativeMotionRegressionTests {
     /// 停止监听并隐藏窗口以彻底清理测试窗口控制器资源。
     private func teardownController(_ controller: DesktopWindowController) {
         controller.stopMonitoring()
-        controller.window.orderOut(nil)
+        CoverageViewsRenderSupport.teardownOffscreenWindow(controller.window)
     }
 
     /// 构造主显示器或镜像状态测试屏幕描述符模型。

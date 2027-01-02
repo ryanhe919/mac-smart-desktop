@@ -79,8 +79,7 @@ struct SettingsPreviewExportTests {
         let viewModel = makeFixtureViewModel(tab: tab, isDark: isDark, reducedTransparency: reducedTransparency)
         let window = makeOffscreenSettingsWindow(viewModel: viewModel, isDark: isDark, height: height)
         defer {
-            window.orderOut(nil)
-            window.close()
+            CoverageViewsRenderSupport.teardownOffscreenWindow(window)
         }
         window.orderFront(nil)
         window.layoutIfNeeded()
@@ -118,6 +117,7 @@ struct SettingsPreviewExportTests {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
+        window.animationBehavior = .none
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
         let rootView = SettingsRootView(viewModel: viewModel).preferredColorScheme(isDark ? .dark : .light)

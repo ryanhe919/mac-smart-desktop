@@ -273,6 +273,7 @@ struct PermissionsPersistenceAndSigningBannerTests {
         let host = NSHostingView(rootView: rootView)
         host.frame = NSRect(origin: .zero, size: hostSize)
         host.layoutSubtreeIfNeeded()
+        CoverageViewsRenderSupport.stopProgressIndicators(in: host)
         #expect(host.frame.width == AppUITestConstants.permPersistBannerHostWidth)
         #expect(host.frame.height == AppUITestConstants.permPersistBannerHostHeight)
     }

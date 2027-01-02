@@ -182,10 +182,10 @@ struct SettingsThemeAndOnboardingUITests {
                     && $0.title == AppConstants.settingsWindowTitle
             }
         )
+        window.animationBehavior = .none
         defer {
             controller.teardown()
-            window.orderOut(nil)
-            window.close()
+            CoverageViewsRenderSupport.teardownOffscreenWindow(window)
         }
 
         window.layoutIfNeeded()
@@ -284,6 +284,7 @@ struct SettingsThemeAndOnboardingUITests {
         )
         host.frame = NSRect(origin: .zero, size: expectedSize)
         host.layoutSubtreeIfNeeded()
+        CoverageViewsRenderSupport.stopProgressIndicators(in: host)
         #expect(host.frame.size == expectedSize)
     }
 
@@ -301,6 +302,7 @@ struct SettingsThemeAndOnboardingUITests {
         )
         host.frame = NSRect(origin: .zero, size: expectedSize)
         host.layoutSubtreeIfNeeded()
+        CoverageViewsRenderSupport.stopProgressIndicators(in: host)
         #expect(host.frame.size == expectedSize)
     }
 

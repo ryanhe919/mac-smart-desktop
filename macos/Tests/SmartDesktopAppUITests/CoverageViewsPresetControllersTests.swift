@@ -53,12 +53,19 @@ extension CoverageViewsRoot {
                 destinationURL: archiveURL
             )
 
+            let existingWindows = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
             let controller = PresetWindowController(
                 coordinator: coordinator,
                 theme: CoverageViewsRenderSupport.makeTheme(appearance: .dark)
             )
             defer {
+                for window in NSApplication.shared.windows where !existingWindows.contains(ObjectIdentifier(window)) {
+                    window.animationBehavior = .none
+                }
                 controller.closeActiveWindow()
+                for window in NSApplication.shared.windows where !existingWindows.contains(ObjectIdentifier(window)) {
+                    CoverageViewsRenderSupport.teardownOffscreenWindow(window)
+                }
             }
 
             controller.updateTheme(CoverageViewsRenderSupport.makeTheme(appearance: .light))
@@ -67,6 +74,7 @@ extension CoverageViewsRoot {
             let exportWindow = NSApplication.shared.windows.first {
                 $0.title == AppConstants.presetExportWindowTitle && $0.isVisible
             }
+            exportWindow?.animationBehavior = .none
             #expect(exportWindow != nil)
 
             controller.presentImportPreview(from: archiveURL, isFromLocalLibrary: true)
@@ -76,6 +84,12 @@ extension CoverageViewsRoot {
                 }
             }
             #expect(importAppeared)
+            for window in NSApplication.shared.windows where !existingWindows.contains(ObjectIdentifier(window)) {
+                window.animationBehavior = .none
+                if let contentView = window.contentView {
+                    CoverageViewsRenderSupport.stopProgressIndicators(in: contentView)
+                }
+            }
             controller.closeActiveWindow()
             controller.closeActiveWindow()
             let stillVisible = NSApplication.shared.windows.contains {

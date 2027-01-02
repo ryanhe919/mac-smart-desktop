@@ -254,9 +254,9 @@ extension CoverageViewsRoot {
                     !existing.contains(ObjectIdentifier($0)) && $0.title == AppConstants.settingsWindowTitle
                 }
             )
+            window.animationBehavior = .none
             defer {
-                window.orderOut(nil)
-                window.close()
+                CoverageViewsRenderSupport.teardownOffscreenWindow(window)
             }
             let beforeRefreshCount = mock.recordedRefreshes().count
             NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApplication.shared)

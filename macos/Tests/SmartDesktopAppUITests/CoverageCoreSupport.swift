@@ -415,8 +415,9 @@ enum CoverageCoreSupport {
     static func teardown(_ delegate: AppDelegate) {
         delegate.rustPluginHost = nil
         delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
-        delegate.windowController?.window.orderOut(nil)
-        delegate.windowController?.window.close()
+        if let window = delegate.windowController?.window {
+            CoverageViewsRenderSupport.teardownOffscreenWindow(window)
+        }
         delegate.onboardingWindowController?.closeWindow()
     }
 

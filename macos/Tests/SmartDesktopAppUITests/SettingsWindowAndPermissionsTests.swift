@@ -122,10 +122,10 @@ struct SettingsWindowAndPermissionsTests {
                     && $0.title == AppConstants.settingsWindowTitle
             }
         )
+        window.animationBehavior = .none
         defer {
             controller.teardown()
-            window.orderOut(nil)
-            window.close()
+            CoverageViewsRenderSupport.teardownOffscreenWindow(window)
         }
 
         assertSettingsWindowGeometryAndStyle(window)
@@ -204,11 +204,13 @@ struct SettingsWindowAndPermissionsTests {
         try fm.createDirectory(at: sentinelURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try AppUITestConstants.permFDASentinelBody.write(to: sentinelURL, atomically: true, encoding: .utf8)
 
-        let service = SystemPermissionService(homeDirectoryPath: fakeHome.path)
-        let snapshot = service.refreshSnapshot(probedFolderStates: [
-            .folderDownloads: .denied,
-            .folderDesktop: .notDetermined,
-        ])
+        let service = SystemPermissionService(
+            homeDirectoryPath: fakeHome.path,
+            automationIO: AutomationProbeRecorder().makeIO()
+        )
+        let snapshot = service.refreshSnapshot(
+            probedFolderStates: [.folderDownloads: .denied, .folderDesktop: .notDetermined]
+        )
         #expect(snapshot.state(for: .fullDiskAccess) == .granted)
         #expect(snapshot.state(for: .folderDownloads) == .coveredByFullDiskAccess)
         #expect(snapshot.state(for: .folderDesktop) == .coveredByFullDiskAccess)
@@ -390,10 +392,7 @@ struct SettingsWindowAndPermissionsTests {
 
     /// 断言原生设置窗口满足默认尺寸、最小尺寸与全高透明标题栏样式契约。
     private func assertSettingsWindowGeometryAndStyle(_ window: NSWindow) {
-        let expectedSize = NSSize(
-            width: AppConstants.settingsWindowWidth,
-            height: AppConstants.settingsWindowHeight
-        )
+        let expectedSize = NSSize(width: AppConstants.settingsWindowWidth, height: AppConstants.settingsWindowHeight)
         let expectedMinSize = NSSize(
             width: SettingsMetrics.windowMinSize.width,
             height: SettingsMetrics.windowMinSize.height
@@ -418,6 +417,7 @@ struct SettingsWindowAndPermissionsTests {
             let host = NSHostingView(rootView: SettingsRootView(viewModel: viewModel))
             host.frame = NSRect(origin: .zero, size: hostSize)
             host.layoutSubtreeIfNeeded()
+            CoverageViewsRenderSupport.stopProgressIndicators(in: host)
             #expect(host.frame.width == AppConstants.settingsWindowWidth)
             #expect(host.frame.height == AppConstants.settingsWindowHeight)
         }
@@ -427,15 +427,13 @@ struct SettingsWindowAndPermissionsTests {
             preferences: UserPreferences(workspaceRoots: [AppUITestConstants.settingsWorkspaceOne]),
             permissionService: onboardingMock
         )
-        let onboardingSize = NSSize(
-            width: AppConstants.onboardingWindowWidth,
-            height: AppConstants.onboardingWindowHeight
-        )
+        let onboardingSize = NSSize(width: AppConstants.onboardingWindowWidth, height: AppConstants.onboardingWindowHeight)
         for step in OnboardingStep.allCases {
             onboardingVM.currentStep = step
             let host = NSHostingView(rootView: OnboardingView(viewModel: onboardingVM))
             host.frame = NSRect(origin: .zero, size: onboardingSize)
             host.layoutSubtreeIfNeeded()
+            CoverageViewsRenderSupport.stopProgressIndicators(in: host)
             #expect(host.frame.width == AppConstants.onboardingWindowWidth)
             #expect(host.frame.height == AppConstants.onboardingWindowHeight)
         }

@@ -256,6 +256,7 @@ struct HotKeyAndDisplayWindowTests {
     /// 构造注入可变测试显示环境的 DesktopWindowController 实例。
     private func makeDisplayController(env: DisplayEnvironmentBox) -> DesktopWindowController {
         let controller = DesktopWindowController(contentView: NSView())
+        controller.window.animationBehavior = .none
         controller.screensProvider = { env.screens }
         controller.mouseLocationProvider = { env.mouse }
         return controller
@@ -264,7 +265,7 @@ struct HotKeyAndDisplayWindowTests {
     /// 停止监听并安全隐藏测试创建的桌面窗口控制器。
     private func teardownController(_ controller: DesktopWindowController) {
         controller.stopMonitoring()
-        controller.window.orderOut(nil)
+        CoverageViewsRenderSupport.teardownOffscreenWindow(controller.window)
     }
 
     /// 构造测试使用的主显示器无头描述符。

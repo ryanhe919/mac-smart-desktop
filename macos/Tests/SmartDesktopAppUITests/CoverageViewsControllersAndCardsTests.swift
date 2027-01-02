@@ -18,14 +18,18 @@ extension CoverageViewsRoot {
         func onboardingViewModelAndWindowControllerCompleteFullLifecycle() async {
             _ = NSApplication.shared
             CoverageViewsRenderSupport.preventAutomaticTermination()
-            let defaultOnboardingVM = OnboardingViewModel(preferences: UserPreferences(workspaceRoots: []))
+            let permMock = MockSystemPermissionService(baseStates: MockSystemPermissionService.allGrantedStates())
+            let defaultOnboardingVM = OnboardingViewModel(
+                preferences: UserPreferences(workspaceRoots: []),
+                permissionService: permMock
+            )
             #expect(defaultOnboardingVM.currentStep == .workspace)
             defaultOnboardingVM.runConnectionTests()
             defaultOnboardingVM.runConnectionTests()
             _ = await CoverageViewsRenderSupport.waitUntil { !defaultOnboardingVM.isCheckingHealth }
 
             let initialPrefs = UserPreferences(workspaceRoots: [AppUITestConstants.settingsWorkspaceOne])
-            let controller = OnboardingWindowController(preferences: initialPrefs)
+            let controller = OnboardingWindowController(preferences: initialPrefs, permissionService: permMock)
             let vm = controller.viewModel
 
             var completedPrefs: UserPreferences?
@@ -76,10 +80,12 @@ extension CoverageViewsRoot {
             let onboardingWin = NSApplication.shared.windows.first {
                 !existingWindows.contains(ObjectIdentifier($0)) && $0.title == AppConstants.onboardingWindowTitle
             }
+            onboardingWin?.animationBehavior = .none
             defer {
                 controller.closeWindow()
-                onboardingWin?.orderOut(nil)
-                onboardingWin?.close()
+                if let onboardingWin {
+                    CoverageViewsRenderSupport.teardownOffscreenWindow(onboardingWin)
+                }
             }
             #expect(onboardingWin != nil)
             #expect(vm.currentStep == .workspace)

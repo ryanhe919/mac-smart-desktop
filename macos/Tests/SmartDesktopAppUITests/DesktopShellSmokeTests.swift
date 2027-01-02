@@ -203,9 +203,10 @@ struct DesktopShellSmokeTests {
     func desktopWindowControllerSmokeTestsDualModeAndClickThrough() {
         _ = NSApplication.shared
         let controller = DesktopWindowController(contentView: NSView())
+        controller.window.animationBehavior = .none
         defer {
             controller.stopMonitoring()
-            controller.window.orderOut(nil)
+            CoverageViewsRenderSupport.teardownOffscreenWindow(controller.window)
         }
 
         var emittedModes: [WindowMode] = []

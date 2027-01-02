@@ -127,6 +127,7 @@ struct NativeHapticFeedbackTests {
             for tab in SettingsTab.allCases {
                 viewModel.selectedTab = tab
                 rootHost.layoutSubtreeIfNeeded()
+                CoverageViewsRenderSupport.stopProgressIndicators(in: rootHost)
                 #expect(rootHost.frame.width == AppConstants.settingsWindowWidth)
             }
             mock.setBaseStates(
@@ -135,6 +136,7 @@ struct NativeHapticFeedbackTests {
             viewModel.refreshPermissions()
             permHost.rootView = PermissionsSettingsView(viewModel: viewModel)
             permHost.layoutSubtreeIfNeeded()
+            CoverageViewsRenderSupport.stopProgressIndicators(in: permHost)
             #expect(permHost.frame.height == AppUITestConstants.hapticPermissionHostHeight)
         }
     }

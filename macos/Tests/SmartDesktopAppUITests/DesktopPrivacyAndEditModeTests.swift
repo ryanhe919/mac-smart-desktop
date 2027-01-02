@@ -212,6 +212,7 @@ struct DesktopPrivacyAndEditModeTests {
     /// 构造带可聚焦前景视图与注入屏幕环境的桌面窗口控制器。
     private func makeController(env: PrivacyDisplayEnv) -> DesktopWindowController {
         let controller = DesktopWindowController(contentView: FocusableForegroundView())
+        controller.window.animationBehavior = .none
         controller.screensProvider = { env.screens }
         controller.mouseLocationProvider = {
             NSPoint(x: AppUITestConstants.cursorOnPrimaryX, y: AppUITestConstants.cursorOnPrimaryY)
@@ -240,7 +241,7 @@ struct DesktopPrivacyAndEditModeTests {
     /// 停止全部监听器并将测试窗口撤出屏幕。
     private func teardownController(_ controller: DesktopWindowController) {
         controller.stopMonitoring()
-        controller.window.orderOut(nil)
+        CoverageViewsRenderSupport.teardownOffscreenWindow(controller.window)
     }
 
     /// 构造标准主显示器无头描述符。

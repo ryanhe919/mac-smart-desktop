@@ -319,10 +319,10 @@ extension CoverageCoreRoot {
                 height: AppUITestConstants.covCoreWindowFrameHeight
             ))
             let winCtrl = DesktopWindowController(contentView: winContent, screen: nil)
+            winCtrl.window.animationBehavior = .none
             defer {
                 winCtrl.stopMonitoring()
-                winCtrl.window.orderOut(nil)
-                winCtrl.window.close()
+                CoverageViewsRenderSupport.teardownOffscreenWindow(winCtrl.window)
             }
             winCtrl.prepareForDesktopEditMode()
             winCtrl.updateHitRegions(

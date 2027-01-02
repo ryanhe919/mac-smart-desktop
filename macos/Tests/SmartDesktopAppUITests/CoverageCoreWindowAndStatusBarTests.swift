@@ -24,10 +24,10 @@ extension CoverageCoreRoot {
                 height: AppUITestConstants.covCoreWindowFrameHeight
             ))
             let controller = DesktopWindowController(contentView: content, screen: nil)
+            controller.window.animationBehavior = .none
             defer {
                 controller.stopMonitoring()
-                controller.window.orderOut(nil)
-                controller.window.close()
+                CoverageViewsRenderSupport.teardownOffscreenWindow(controller.window)
             }
             let primaryRect = ScreenRect(
                 minX: 0,

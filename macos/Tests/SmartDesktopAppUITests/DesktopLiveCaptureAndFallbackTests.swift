@@ -49,6 +49,7 @@ extension CoverageCoreRoot {
         func windowControllerHasActiveOverlayClassifiesWidgetsOverlaysDraggingAndPromptFocus() {
             _ = NSApplication.shared
             let controller = DesktopWindowController(contentView: NSView())
+            controller.window.animationBehavior = .none
             defer { teardownController(controller) }
 
             let customRegion = makeHitRegion(id: AppUITestConstants.customWidgetHitRegionId)
@@ -82,6 +83,7 @@ extension CoverageCoreRoot {
             let primary = makePrimaryScreenDescriptor(displayId: AppUITestConstants.primaryScreenId)
             let external = makeExternalScreenDescriptor(displayId: AppUITestConstants.externalScreenId)
             let controller = DesktopWindowController(contentView: NSView())
+            controller.window.animationBehavior = .none
             defer { teardownController(controller) }
 
             controller.window.setFrameOrigin(
@@ -373,7 +375,7 @@ extension CoverageCoreRoot {
         /// 停止窗口监听并撤出测试窗口。
         private func teardownController(_ controller: DesktopWindowController) {
             controller.stopMonitoring()
-            controller.window.orderOut(nil)
+            CoverageViewsRenderSupport.teardownOffscreenWindow(controller.window)
         }
 
         /// 从共享契约夹具解码标准五组件桌面状态快照。

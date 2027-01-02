@@ -121,13 +121,15 @@ struct DesktopPromptFocusTests {
     /// 初始化共享应用上下文并创建绑定空白内容视图的窗口控制器实例。
     private func makeController() -> DesktopWindowController {
         _ = NSApplication.shared
-        return DesktopWindowController(contentView: NSView())
+        let controller = DesktopWindowController(contentView: NSView())
+        controller.window.animationBehavior = .none
+        return controller
     }
 
     /// 停止全部事件监听器并将测试窗口撤出屏幕。
     private func cleanupController(_ controller: DesktopWindowController) {
         controller.stopMonitoring()
-        controller.window.orderOut(nil)
+        CoverageViewsRenderSupport.teardownOffscreenWindow(controller.window)
     }
 
     /// 构造普通小组件测试热区对象。

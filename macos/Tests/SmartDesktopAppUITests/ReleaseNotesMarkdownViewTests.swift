@@ -222,6 +222,7 @@ struct ReleaseNotesMarkdownViewTests {
         host.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
         host.frame = NSRect(origin: .zero, size: size)
         host.layoutSubtreeIfNeeded()
+        CoverageViewsRenderSupport.stopProgressIndicators(in: host)
         let fittingSize = host.fittingSize
         #expect(host.frame.size == size)
         #expect(fittingSize.width >= 0)
