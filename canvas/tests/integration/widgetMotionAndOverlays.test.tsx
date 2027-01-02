@@ -113,17 +113,18 @@ function closeOpenHistoryDrawer(container: HTMLElement): void {
   }
 }
 
-/** 验证历史收纳抽屉关闭瞬间剥离 dialog 与背板并在 140ms 后自动卸载。 */
+/** 验证历史收纳抽屉关闭瞬间保留同标签容器维持滚动位置、剥离无障碍标签与热区并在 140ms 后卸载。 */
 function assertDrawerSymmetricExit(container: HTMLElement): void {
   enterEditModeFromContextMenu();
   advanceAndExpectNoExitingOverlay(container, LAYOUT_CONSTANTS.OVERLAY_EXIT_CONTEXT_MENU_MS);
   fireEvent.click(screen.getByRole("button", { name: CANVAS_CONSTANTS.EDIT_DRAWER_ARIA_LABEL }));
   expect(container.querySelector(MC.DRAWER_SCRIM_SELECTOR)).not.toBeNull();
   closeOpenHistoryDrawer(container);
-  expect(container.querySelector("dialog")).toBeNull();
+  expect(screen.queryByRole("dialog", { name: DRAWER_CONSTANTS.DRAWER_ARIA_LABEL })).toBeNull();
   expect(container.querySelector(MC.DRAWER_SCRIM_SELECTOR)).toBeNull();
   expectExitingOverlayContract(container, LAYOUT_CONSTANTS.OVERLAY_EXIT_KIND_DRAWER);
   advanceAndExpectNoExitingOverlay(container, LAYOUT_CONSTANTS.OVERLAY_EXIT_DRAWER_MS);
+  expect(container.querySelector("dialog")).toBeNull();
 }
 
 /** 验证底部轻提示与悬浮对话助手面板关闭时的对称退场契约及定时卸载。 */

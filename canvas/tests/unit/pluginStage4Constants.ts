@@ -3,7 +3,7 @@
 /** Stage 4 跨端入站校验单元测试统一夹具与断言常量集合。 */
 export const PLUGIN_STAGE4_VALIDATOR_CONSTANTS = {
   EXPECTED_ERROR_CODE_COUNT: 21, // 含 ADR-0013 方案包错误码在内的跨端共享机器可读错误码总数
-  EXPECTED_RPC_METHOD_COUNT: 28, // 含 preset.exportWidgets 在内的 Web 到 Native RPC 方法总数
+  EXPECTED_RPC_METHOD_COUNT: 30, // 含 canvas.enterHUD 与 canvas.clearPlannerStatus 在内的 Web 到 Native RPC 方法总数
   ALL_BRIDGE_ERROR_CODES: [
     "INVALID_PARAMS",
     "UNKNOWN_METHOD",

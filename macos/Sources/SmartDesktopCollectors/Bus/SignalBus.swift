@@ -61,10 +61,11 @@ public final class SignalBus: @unchecked Sendable {
         }
     }
 
-    /// 将单条采集信号广播至全部活跃订阅者，总线暂停时直接丢弃。
+    /// 将单条采集信号广播至全部活跃订阅者，总线暂停期间仅放行插件生命周期控制状态变更事件。
     public func publish(_ signal: CollectorSignal) {
+        let bypassPause = isPauseExemptControlSignal(signal)
         let snapshot = lock.withLock { () -> [AsyncStream<CollectorSignal>.Continuation] in
-            guard !paused else {
+            guard !paused || bypassPause else {
                 return []
             }
             return Array(continuations.values)
@@ -72,6 +73,14 @@ public final class SignalBus: @unchecked Sendable {
         for continuation in snapshot {
             continuation.yield(signal)
         }
+    }
+
+    /// 判断信号是否为不受感知暂停阻塞的插件生命周期状态控制事件。
+    private func isPauseExemptControlSignal(_ signal: CollectorSignal) -> Bool {
+        if case .pluginStateChanged = signal {
+            return true
+        }
+        return false
     }
 
     /// 关闭并清理全部活跃事件流订阅以配合应用安全退出。

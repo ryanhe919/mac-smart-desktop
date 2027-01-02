@@ -74,7 +74,6 @@ extension BridgeRouter {
                 applyToAll: params.applyToAll ?? false,
                 setAsDefault: params.setAsDefault ?? false
             )
-            pushStateSnapshot(mutation.snapshot)
             scheduleOrphanAssetCleanup()
             let result = WidgetUpdateAppearanceResult(widget: mutation.widget, snapshot: mutation.snapshot)
             try sendResponse(BridgeResponse.success(id: requestId, payload: result), methodName: methodName, startMs: startMs)
@@ -116,11 +115,11 @@ extension BridgeRouter {
         return appearance
     }
 
-    /// 在单一信任边界解码校验 widget.pickBackdropAsset 参数并异步调度选图或生图流程。
+    /// 在单一信任边界解码校验 widget.pickBackdropAsset 参数并异步调度选图、拖图或生图流程。
     private func dispatchPickBackdropAssetRPC(_ request: BridgeRequest, startMs: Int64) {
-        let params: WidgetPickBackdropAssetParams
+        let validated: ValidatedPickBackdropRequest
         do {
-            params = try decodeAndValidatePickBackdrop(request.params)
+            validated = try decodeAndValidatePickBackdrop(request.params)
         } catch let domainError as SmartDesktopError {
             sendResponse(.failure(id: request.id, error: domainError.bridgeError), methodName: request.method, startMs: startMs)
             return
@@ -133,17 +132,23 @@ extension BridgeRouter {
             guard let self else {
                 return
             }
-            await runPickBackdropAssetTask(requestId: request.id, methodName: request.method, startMs: startMs, params: params)
+            await runPickBackdropAssetTask(
+                requestId: request.id,
+                methodName: request.method,
+                startMs: startMs,
+                validated: validated
+            )
         }
     }
 
-    /// 执行受控本地选图或 AI 氛围图生成、预烘焙落盘、更新目标组件并广播最新快照。
+    /// 执行受控本地选图、拖图直传或 AI 氛围图生成、预烘焙落盘并更新目标组件返回结果。
     private func runPickBackdropAssetTask(
         requestId: String,
         methodName: String,
         startMs: Int64,
-        params: WidgetPickBackdropAssetParams
+        validated: ValidatedPickBackdropRequest
     ) async {
+        let params = validated.params
         do {
             guard let target = store.widget(id: params.widgetId) else {
                 throw SmartDesktopError.widgetNotFound("Widget '\(params.widgetId)' not found")
@@ -152,7 +157,12 @@ extension BridgeRouter {
                 throw SmartDesktopError.internalError(AppConstants.widgetAssetStoreUnavailableMessage)
             }
             let blur = params.blurRadiusPx ?? CoreConstants.widgetBackdropDefaultBlurRadiusPx
-            let ingested = try await ingestBackdropAsset(params: params, target: target, blur: blur, assetStore: assetStore)
+            let ingested = try await ingestBackdropAsset(
+                validated: validated,
+                target: target,
+                blur: blur,
+                assetStore: assetStore
+            )
             guard let ingested else {
                 let cancelledResult = WidgetPickBackdropAssetResult(cancelled: true)
                 try sendResponse(
@@ -173,7 +183,7 @@ extension BridgeRouter {
         }
     }
 
-    /// 持久化选图或生图得到的背景图外观、广播快照、触发孤儿清理并组装结果。
+    /// 持久化选图、拖图或生图得到的背景图外观、触发孤儿清理并组装结果。
     private func commitPickedBackdropAsset(
         target: WidgetInstance,
         ingested: IngestedBackdropAsset,
@@ -192,7 +202,6 @@ extension BridgeRouter {
             applyToAll: false,
             setAsDefault: false
         )
-        pushStateSnapshot(mutation.snapshot)
         scheduleOrphanAssetCleanup()
         return WidgetPickBackdropAssetResult(
             cancelled: false,
@@ -205,40 +214,64 @@ extension BridgeRouter {
         )
     }
 
-    /// 按模式执行原生 NSOpenPanel 选图或三通道 AI 生图并经资产库预烘焙落盘。
+    /// 按模式执行原生 NSOpenPanel 选图、拖图直传或三通道 AI 生图并经资产库预烘焙落盘。
     private func ingestBackdropAsset(
-        params: WidgetPickBackdropAssetParams,
+        validated: ValidatedPickBackdropRequest,
         target: WidgetInstance,
         blur: Double,
         assetStore: any WidgetAssetStoring
     ) async throws -> IngestedBackdropAsset? {
+        let params = validated.params
         switch params.mode {
         case .filePicker:
-            guard let stored = try await assetStore.pickLocalBackdropImage(blurRadiusPx: blur) else {
+            let stored = try await assetStore.pickLocalBackdropImage(blurRadiusPx: blur)
+            onRestoreCanvasFocus?()
+            guard let stored else {
                 return nil
             }
             return IngestedBackdropAsset(stored: stored, source: .userFile, prompt: nil)
-        case .aiGenerate:
-            guard let gateway = llmGateway else {
-                throw SmartDesktopError.llmUnavailable(AppConstants.widgetAssetAIUnavailableMessage)
+        case .inlineData:
+            guard let inlineData = validated.inlineImageData else {
+                throw SmartDesktopError.invalidParams("inline_data mode requires valid imageDataBase64")
             }
-            let theme = store.currentSnapshot().theme
-            let rawPrompt = params.prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let basePrompt = rawPrompt.isEmpty ? "Calm atmospheric frosted backdrop for \(target.title)" : rawPrompt
-            let redacted = PrivacyRedactor().redactText(basePrompt)
-            let aspectRatio = AgentToolExecutor.aspectRatio(for: target.grid)
-            let request = LLMImageGenerationRequest(
-                prompt: "\(redacted). \(LLMConstants.styleBackdropPromptGuardSuffix)",
-                aspectRatio: aspectRatio,
-                appearance: theme.appearance,
-                accentColor: target.appearance?.accentOverride ?? theme.accentColor,
-                timeoutSeconds: LLMConstants.wallpaperImageGenTimeoutSeconds
+            let stored = try await assetStore.storeBackdropImage(data: inlineData, blurRadiusPx: blur)
+            return IngestedBackdropAsset(stored: stored, source: .userFile, prompt: nil)
+        case .aiGenerate:
+            return try await generateAIBackdropAsset(
+                params: params,
+                target: target,
+                blur: blur,
+                assetStore: assetStore
             )
-            let generated = try await gateway.generateImage(request)
-            let stored = try await assetStore.storeBackdropImage(data: generated.imageData, blurRadiusPx: blur)
-            let savedPrompt = rawPrompt.isEmpty ? nil : String(redacted.prefix(CoreConstants.widgetAssetMaxPromptLength))
-            return IngestedBackdropAsset(stored: stored, source: .aiGenerated, prompt: savedPrompt)
         }
+    }
+
+    /// 调用三通道生图网关生成氛围图并经资产库预烘焙为受控 WebP 资产。
+    private func generateAIBackdropAsset(
+        params: WidgetPickBackdropAssetParams,
+        target: WidgetInstance,
+        blur: Double,
+        assetStore: any WidgetAssetStoring
+    ) async throws -> IngestedBackdropAsset {
+        guard let gateway = llmGateway else {
+            throw SmartDesktopError.llmUnavailable(AppConstants.widgetAssetAIUnavailableMessage)
+        }
+        let theme = store.currentSnapshot().theme
+        let rawPrompt = params.prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let basePrompt = rawPrompt.isEmpty ? "Calm atmospheric frosted backdrop for \(target.title)" : rawPrompt
+        let redacted = PrivacyRedactor().redactText(basePrompt)
+        let aspectRatio = AgentToolExecutor.aspectRatio(for: target.grid)
+        let request = LLMImageGenerationRequest(
+            prompt: "\(redacted). \(LLMConstants.styleBackdropPromptGuardSuffix)",
+            aspectRatio: aspectRatio,
+            appearance: theme.appearance,
+            accentColor: target.appearance?.accentOverride ?? theme.accentColor,
+            timeoutSeconds: LLMConstants.wallpaperImageGenTimeoutSeconds
+        )
+        let generated = try await gateway.generateImage(request)
+        let stored = try await assetStore.storeBackdropImage(data: generated.imageData, blurRadiusPx: blur)
+        let savedPrompt = rawPrompt.isEmpty ? nil : String(redacted.prefix(CoreConstants.widgetAssetMaxPromptLength))
+        return IngestedBackdropAsset(stored: stored, source: .aiGenerated, prompt: savedPrompt)
     }
 
     /// 将新摄取的预烘焙背景图与光学元数据合并为完整的朦胧氛围图外观配置。
@@ -283,8 +316,8 @@ extension BridgeRouter {
         )
     }
 
-    /// 解码并校验 widget.pickBackdropAsset 入参标识、模糊半径与提示词长度约束。
-    private func decodeAndValidatePickBackdrop(_ rawParams: JSONObject?) throws -> WidgetPickBackdropAssetParams {
+    /// 在单一信任边界解码并校验 widget.pickBackdropAsset 入参标识、模糊半径、提示词与直传字节载荷。
+    private func decodeAndValidatePickBackdrop(_ rawParams: JSONObject?) throws -> ValidatedPickBackdropRequest {
         let params: WidgetPickBackdropAssetParams = try decodeRequiredParams(rawParams)
         try validateWidgetId(params.widgetId)
         if let blur = params.blurRadiusPx,
@@ -298,8 +331,46 @@ extension BridgeRouter {
         if let prompt = params.prompt, prompt.count > CoreConstants.widgetAssetMaxPromptLength {
             throw SmartDesktopError.invalidParams("prompt exceeds maximum length of 400 characters")
         }
-        return params
+        if let fileName = params.fileName, fileName.count > CoreConstants.widgetAssetMaxFileNameLength {
+            throw SmartDesktopError.invalidParams("fileName exceeds maximum length of 256 characters")
+        }
+        if let rawBase64 = params.imageDataBase64,
+           rawBase64.count > CoreConstants.widgetAssetInlineMaxBase64Length {
+            throw SmartDesktopError.invalidParams("imageDataBase64 exceeds maximum length")
+        }
+        let inlineData = params.mode == .inlineData
+            ? try decodeAndValidateInlineImageData(params.imageDataBase64)
+            : nil
+        return ValidatedPickBackdropRequest(params: params, inlineImageData: inlineData)
     }
+
+    /// 在单一信任边界校验拖图直传的 Base64 文本长度、解码合法性与 1KB 至 10MB 字节体积区间。
+    private func decodeAndValidateInlineImageData(_ rawBase64: String?) throws -> Data {
+        guard let rawBase64 else {
+            throw SmartDesktopError.invalidParams("inline_data mode requires imageDataBase64")
+        }
+        let trimmed = rawBase64.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= CoreConstants.widgetAssetInlineMaxBase64Length else {
+            throw SmartDesktopError.invalidParams("imageDataBase64 length out of bounds")
+        }
+        guard let decoded = Data(base64Encoded: trimmed) else {
+            throw SmartDesktopError.invalidParams("imageDataBase64 is not valid Base64")
+        }
+        let minBytes = CoreConstants.widgetAssetInlineMinBytes
+        let maxBytes = CoreConstants.widgetAssetInlineMaxBytes
+        guard decoded.count >= minBytes, decoded.count <= maxBytes else {
+            throw SmartDesktopError.invalidParams(
+                "inline_data image size \(decoded.count) bytes is outside \(minBytes)...\(maxBytes)"
+            )
+        }
+        return decoded
+    }
+}
+
+/// 暂存已通过单信任边界校验的选图或拖图直传请求及解码后图像字节。
+private struct ValidatedPickBackdropRequest {
+    let params: WidgetPickBackdropAssetParams
+    let inlineImageData: Data?
 }
 
 /// 暂存单次背景图资产摄取完成后的落盘资产、来源与留存提示词。

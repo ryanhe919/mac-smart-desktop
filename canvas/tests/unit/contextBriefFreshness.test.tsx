@@ -68,7 +68,7 @@ describe("ContextBrief freshness labels and compact workstream cap", () => {
     expect(formatBriefFreshnessLabel(multiDayMs, nowMs)).toBe(BC.EXPECTED_MULTIDAY_LABEL);
   });
 
-  it("caps 4x2 compact card to two workstream chips, reports 2 条主线, and avoids duplicate React keys", () => {
+  it("caps 4x2 compact card to two workstream chips, reports total 3 条主线, and avoids duplicate React keys", () => {
     const nowMs = new Date(
       BC.NOW_LOCAL_YEAR,
       BC.NOW_LOCAL_MONTH,

@@ -18,6 +18,7 @@ export interface AssistantToolChipStep {
 export interface AssistantToolChipsProps {
   steps: readonly AssistantToolChipStep[];
   isLive?: boolean;
+  reducedMotion?: boolean;
 }
 
 /** 根据工具步骤状态渲染对应的圆点或琥珀锁图标指示器。 */
@@ -68,9 +69,15 @@ function formatStepSummary(summary: string, toolLabel: string): string | null {
 }
 
 /** 渲染单条工具执行步骤明细胶囊项，Rust 插件锻造运行中附带 5 阶段名称与实时秒表。 */
-function ToolStepChipItem({ step }: { step: AssistantToolChipStep }) {
+function ToolStepChipItem({
+  step,
+  reducedMotion,
+}: {
+  step: AssistantToolChipStep;
+  reducedMotion: boolean;
+}) {
   const isRustForging = isRustPluginForgeTool(step.tool) && step.status === "running";
-  const elapsedLabel = useForgeStopwatch(isRustForging, false);
+  const elapsedLabel = useForgeStopwatch(isRustForging, reducedMotion);
   const label = ASSISTANT_TOOL_LABELS[step.tool];
   const forgeStep = isRustForging ? resolveRustForgeStep(step.summary) : null;
   const forgeMeta = forgeStep !== null ? RUST_FORGE_STAGES[forgeStep - 1] : undefined;
@@ -131,7 +138,11 @@ function CompletedStepsSummaryPill({
 }
 
 /** 渲染零二次模糊的 20px 高工具步骤轨迹胶囊集合，执行中全展开、终态自动收束多项完成步骤并外显警示项。 */
-export function AssistantToolChips({ steps, isLive = false }: AssistantToolChipsProps) {
+export function AssistantToolChips({
+  steps,
+  isLive = false,
+  reducedMotion = false,
+}: AssistantToolChipsProps) {
   const [expanded, setExpanded] = useState<boolean>(false);
   if (steps.length === 0) {
     return null;
@@ -156,7 +167,7 @@ export function AssistantToolChips({ steps, isLive = false }: AssistantToolChips
         />
       ) : null}
       {visibleSteps.map((step) => (
-        <ToolStepChipItem key={step.callId} step={step} />
+        <ToolStepChipItem key={step.callId} step={step} reducedMotion={reducedMotion} />
       ))}
     </ul>
   );

@@ -31,6 +31,7 @@ export interface WidgetGridLayerProps {
   onCloseCardBack: () => void;
   onToggleCollapse: (widgetId: string) => void;
   onDiagnosePluginWithAI: (widgetId: string, plugin: RustPluginSummary) => void;
+  onOpenPromptForWidget?: (widgetId: string) => void;
   onDropBackdropImage: (widgetId: string, file: File) => void;
   onSnapPreviewChange: (preview: GridRect | null) => void;
   onHoverChange: (widgetId: string, isHovered: boolean) => void;
@@ -90,7 +91,7 @@ export function WidgetGridLayer(props: WidgetGridLayerProps) {
   return (
     <main
       ref={props.gridContainerRef}
-      className="pointer-events-none relative z-20 h-full w-full"
+      className="pointer-events-none relative h-full w-full"
       style={buildGridStyle(snapshot)}
     >
       <SnapPreviewGhost preview={snapPreview} reducedMotion={snapshot.theme.reducedMotion} />
@@ -141,6 +142,9 @@ export function WidgetGridLayer(props: WidgetGridLayerProps) {
             onUpdatePluginConfig={state.updatePluginConfig}
             onGetPluginLogs={state.getPluginLogs}
             onRollbackPlugin={state.rollbackPlugin}
+            {...(props.onOpenPromptForWidget === undefined
+              ? {}
+              : { onTweakPrompt: props.onOpenPromptForWidget })}
             onOpenContextMenu={props.onOpenMenu}
             onInvokeAction={state.invokeAction}
             onUpdateState={state.updateWidgetState}

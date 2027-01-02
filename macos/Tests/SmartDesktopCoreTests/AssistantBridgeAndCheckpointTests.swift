@@ -6,10 +6,12 @@ import Testing
 /// 覆盖对话助手 Bridge 模型编解码契约、枚举完整性与双存储检查点原子回滚的测试套件。
 @MainActor
 struct AssistantBridgeAndCheckpointTests {
-    /// 验证二十七个 RPC 方法、九个事件主题与十七个对话工具及枚举总数与契约完全一致。
+    /// 验证三十个 RPC 方法、九个事件主题与十七个对话工具及枚举总数与契约完全一致。
     @Test
     func assistantProtocolEnumsMatchSharedContractCounts() throws {
         #expect(BridgeMethod.allCases.count == CoreTestConstants.expectedRPCMethodCount)
+        #expect(BridgeMethod.canvasEnterHUD.rawValue == "canvas.enterHUD")
+        #expect(BridgeMethod.canvasClearPlannerStatus.rawValue == "canvas.clearPlannerStatus")
         #expect(BridgeEventTopic.allCases.count == CoreTestConstants.expectedEventTopicCount)
         #expect(AssistantToolName.allCases.count == CoreTestConstants.expectedAssistantToolCount)
         #expect(AssistantProgressPhase.allCases.count == CoreTestConstants.expectedAssistantPhaseCount)

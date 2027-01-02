@@ -61,10 +61,8 @@ LOCAL_PLUGIN_STATE_CHANGED_REF: str = "#/$defs/PluginStateChangedPayload"  # 事
 LOCAL_PLUGIN_SIGNALS_MAP_REF: str = "#/$defs/PluginSignalsMap"  # 事件 Schema 内部复用插件信号映射表的本地指针
 
 EXPECTED_RPC_METHODS: frozenset[str] = frozenset({
-    "canvas.ready",
-    "canvas.updateHitRegions",
-    "canvas.dismissHUD",
-    "canvas.reportLog",
+    "canvas.ready", "canvas.updateHitRegions", "canvas.enterHUD",
+    "canvas.dismissHUD", "canvas.clearPlannerStatus", "canvas.reportLog",
     "widget.submitPrompt",
     "widget.updatePlacement",
     "widget.setLocked",
@@ -89,7 +87,7 @@ EXPECTED_RPC_METHODS: frozenset[str] = frozenset({
     "plugin.getLogs",
     "plugin.rollback",
     "preset.exportWidgets",
-})  # Web 到 Native 契约必须闭合的全部 28 个 RPC 方法名称集合
+})  # Web 到 Native 契约必须闭合的全部 30 个 RPC 方法名称集合
 
 EXPECTED_EVENT_TOPICS: frozenset[str] = frozenset({
     "state.snapshot",

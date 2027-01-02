@@ -407,13 +407,16 @@ extension AppDelegate {
         contextBriefService = aiRuntime.contextBriefService
     }
 
-    /// 保存已装配的外观监控、双向 Bridge、WebView 与双态窗口控制器引用。
+    /// 保存已装配的外观监控、双向 Bridge、WebView 与双态窗口控制器引用并绑定目标屏幕采样。
     func storeShellModules(
         monitor: AppearanceMonitor,
         router: BridgeRouter,
         host: WKWebViewHost,
         controller: DesktopWindowController
     ) {
+        monitor.targetScreenProvider = { [weak controller] in
+            controller?.desktopTargetScreen()
+        }
         appearanceMonitor = monitor
         bridgeRouter = router
         webViewHost = host

@@ -64,15 +64,26 @@ public struct HitRegionEvaluator: Sendable {
         )
     }
 
-    /// 判断视口坐标点是否落在单个非空交互热区矩形内部或边界上。
+    /// 判断视口坐标点是否落在单个非空交互热区矩形（悬浮态含 1.02 倍外扩与滞回边距）内部或边界上。
     public func contains(_ point: ViewportPoint, in region: HitRegion) -> Bool {
         guard region.width > 0, region.height > 0 else {
             return false
         }
-        return point.x >= region.x
-            && point.x <= region.x + region.width
-            && point.y >= region.y
-            && point.y <= region.y + region.height
+        let expandX: Double
+        let expandY: Double
+        if region.isHovered == true {
+            expandX = region.width * CoreConstants.hitRegionHoverHalfExpansionRatio
+                + CoreConstants.hitRegionHoverHysteresisPt
+            expandY = region.height * CoreConstants.hitRegionHoverHalfExpansionRatio
+                + CoreConstants.hitRegionHoverHysteresisPt
+        } else {
+            expandX = 0
+            expandY = 0
+        }
+        return point.x >= region.x - expandX
+            && point.x <= region.x + region.width + expandX
+            && point.y >= region.y - expandY
+            && point.y <= region.y + region.height + expandY
     }
 
     /// 判断指定视口坐标点在当前热区集合与拖拽状态下是否应捕获鼠标。

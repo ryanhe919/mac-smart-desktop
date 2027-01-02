@@ -6,7 +6,9 @@
   "oneOf": [
     { "$ref": "#/$defs/CanvasReadyRequest" },
     { "$ref": "#/$defs/CanvasUpdateHitRegionsRequest" },
+    { "$ref": "#/$defs/CanvasEnterHUDRequest" },
     { "$ref": "#/$defs/CanvasDismissHUDRequest" },
+    { "$ref": "#/$defs/CanvasClearPlannerStatusRequest" },
     { "$ref": "#/$defs/CanvasReportLogRequest" },
     { "$ref": "#/$defs/WidgetSubmitPromptRequest" },
     { "$ref": "#/$defs/WidgetUpdatePlacementRequest" },
@@ -39,7 +41,9 @@
       "enum": [
         "canvas.ready",
         "canvas.updateHitRegions",
+        "canvas.enterHUD",
         "canvas.dismissHUD",
+        "canvas.clearPlannerStatus",
         "canvas.reportLog",
         "widget.submitPrompt",
         "widget.updatePlacement",
@@ -66,7 +70,7 @@
         "plugin.rollback",
         "preset.exportWidgets"
       ],
-      "description": "Closed allowlist of all 28 Web -> Native RPC method names."
+      "description": "Closed allowlist of all 30 Web -> Native RPC method names."
     },
     "EmptyObject": {
       "type": "object",
@@ -149,6 +153,20 @@
         "params": { "$ref": "#/$defs/CanvasUpdateHitRegionsParams" }
       }
     },
+    "CanvasEnterHUDParams": { "$ref": "#/$defs/EmptyObject" },
+    "CanvasEnterHUDResult": { "$ref": "#/$defs/EmptyObject" },
+    "CanvasEnterHUDRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "canvas.enterHUD" },
+        "params": { "$ref": "#/$defs/CanvasEnterHUDParams" }
+      },
+      "description": "Requests Native to transition smoothly from Desktop mode into HUD mode when clicking interactive desktop AI status/confirmation pills or empty-desktop recovery entries."
+    },
     "CanvasDismissHUDParams": { "$ref": "#/$defs/EmptyObject" },
     "CanvasDismissHUDResult": { "$ref": "#/$defs/EmptyObject" },
     "CanvasDismissHUDRequest": {
@@ -161,6 +179,20 @@
         "method": { "const": "canvas.dismissHUD" },
         "params": { "$ref": "#/$defs/CanvasDismissHUDParams" }
       }
+    },
+    "CanvasClearPlannerStatusParams": { "$ref": "#/$defs/EmptyObject" },
+    "CanvasClearPlannerStatusResult": { "$ref": "#/$defs/EmptyObject" },
+    "CanvasClearPlannerStatusRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "method"],
+      "properties": {
+        "kind": { "const": "request" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "method": { "const": "canvas.clearPlannerStatus" },
+        "params": { "$ref": "#/$defs/CanvasClearPlannerStatusParams" }
+      },
+      "description": "Resets the authoritative Native DesktopStateService plannerStatus to idle when the user dismisses a planner error or visual score banner so subsequent state.snapshot pushes do not revive stale banners."
     },
     "CanvasReportLogLevel": {
       "type": "string",
@@ -366,8 +398,8 @@
         "widgetId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "mode": {
           "type": "string",
-          "enum": ["file_picker", "ai_generate"],
-          "description": "Controlled native asset ingestion path: macOS NSOpenPanel or tri-channel AI backdrop generation."
+          "enum": ["file_picker", "ai_generate", "inline_data"],
+          "description": "Controlled native asset ingestion path: macOS NSOpenPanel, tri-channel AI backdrop generation, or direct inline_data upload from Finder drag-and-drop."
         },
         "prompt": {
           "type": ["string", "null"],
@@ -379,6 +411,16 @@
           "minimum": 0,
           "maximum": 40,
           "description": "Optional CoreImage pre-bake Gaussian blur radius in px (default 22)."
+        },
+        "imageDataBase64": {
+          "type": ["string", "null"],
+          "maxLength": 14000000,
+          "description": "Optional Base64-encoded image bytes (PNG/JPEG/WebP/HEIC up to ~10MB) submitted when mode is inline_data via Finder drag-and-drop; validated once at the Native bridge trust boundary."
+        },
+        "fileName": {
+          "type": ["string", "null"],
+          "maxLength": 256,
+          "description": "Optional original filename hint for inline_data backdrop ingestion."
         }
       }
     },

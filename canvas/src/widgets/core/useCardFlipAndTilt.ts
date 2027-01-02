@@ -20,7 +20,22 @@ export interface CardTiltHandle {
   handlePointerTilt: (payload: PointerTiltPayload) => void;
 }
 
-/** 控制 M6 360ms 正反面 Fluid Flip 两段切换与减弱动效 120ms 淡切的状态机 Hook。 */
+/** 清理卡片翻转状态机尚未触发的两段动画定时器。 */
+function clearFlipTimers(
+  halfTimerRef: RefObject<number | null>,
+  endTimerRef: RefObject<number | null>,
+): void {
+  if (halfTimerRef.current !== null) {
+    window.clearTimeout(halfTimerRef.current);
+    halfTimerRef.current = null;
+  }
+  if (endTimerRef.current !== null) {
+    window.clearTimeout(endTimerRef.current);
+    endTimerRef.current = null;
+  }
+}
+
+/** 控制 M6 360ms 正反面 Fluid Flip 两段切换、快速双击折返防卡滞与减弱动效 120ms 淡切的状态机 Hook。 */
 export function useCardFlipTransition(
   wantBackFace: boolean,
   reducedMotion: boolean,
@@ -28,42 +43,41 @@ export function useCardFlipTransition(
 ): CardFlipHandle {
   const [showBackFace, setShowBackFace] = useState<boolean>(wantBackFace);
   const [flipStage, setFlipStage] = useState<CardFlipStage>(wantBackFace ? "back" : "front");
+  const showBackFaceRef = useRef<boolean>(wantBackFace);
+  showBackFaceRef.current = showBackFace;
   const halfTimerRef = useRef<number | null>(null);
   const endTimerRef = useRef<number | null>(null);
   const prevWantRef = useRef<boolean>(wantBackFace);
 
-  useEffect(() => {
-    return () => {
-      if (halfTimerRef.current !== null) {
-        window.clearTimeout(halfTimerRef.current);
-      }
-      if (endTimerRef.current !== null) {
-        window.clearTimeout(endTimerRef.current);
-      }
-    };
-  }, []);
+  useEffect(() => () => clearFlipTimers(halfTimerRef, endTimerRef), []);
 
   useEffect(() => {
     if (prevWantRef.current === wantBackFace) {
       return;
     }
     prevWantRef.current = wantBackFace;
-    if (halfTimerRef.current !== null) {
-      window.clearTimeout(halfTimerRef.current);
-    }
-    if (endTimerRef.current !== null) {
-      window.clearTimeout(endTimerRef.current);
-    }
+    clearFlipTimers(halfTimerRef, endTimerRef);
     const halfMs = reducedMotion
       ? Math.round(PLUGIN_INSPECTOR_CONSTANTS.CARD_FLIP_REDUCED_MS / 2)
       : PLUGIN_INSPECTOR_CONSTANTS.CARD_FLIP_HALF_MS;
     const totalMs = reducedMotion
       ? PLUGIN_INSPECTOR_CONSTANTS.CARD_FLIP_REDUCED_MS
       : PLUGIN_INSPECTOR_CONSTANTS.CARD_FLIP_TOTAL_MS;
+    if (showBackFaceRef.current === wantBackFace) {
+      setFlipStage("in");
+      onSyncHitRegions();
+      endTimerRef.current = window.setTimeout(() => {
+        endTimerRef.current = null;
+        setFlipStage(wantBackFace ? "back" : "front");
+        onSyncHitRegions();
+      }, halfMs);
+      return;
+    }
     setFlipStage("out");
     onSyncHitRegions();
     halfTimerRef.current = window.setTimeout(() => {
       halfTimerRef.current = null;
+      showBackFaceRef.current = wantBackFace;
       setShowBackFace(wantBackFace);
       setFlipStage("in");
     }, halfMs);

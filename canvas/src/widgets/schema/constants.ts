@@ -103,6 +103,10 @@ export const SCHEMA_WIDGET_CONSTANTS = {
   BENTO_GRID_THREE_ITEMS: 3, // 水平声明式积木栈自动切换三列等宽 Bento 网格的子项数
   DEFAULT_FRAMEWORK_BADGE_MODIFIER: "default", // 未命中已知框架关键词时使用的翡翠绿默认徽章样式后缀
   WORKSTREAM_INDEX_PATTERN: /^\d+$/, // 校验上下文简报右键行项索引为非负整数字符串的正则
+  COMPACT_S_GRID_W: 2, // S 档位窄卡片隐藏次级修饰徽标以保护右侧操作按钮的最大网格列宽阈值
+  ACTION_FAILED_TOAST: "操作执行失败，请稍后重试", // 安全动作执行失败时的底部轻提示文案
+  COPY_FAILED_TOAST: "复制失败，请稍后重试", // 一键复制动作失败时的底部轻提示文案
+  NOTE_SAVE_FAILED_TOAST: "便签保存失败，请重试", // 便签内容落盘失败时的底部轻提示文案
 } as const;
 
 /** 六类内置 Apple Tinted Liquid Glass 模块的官方六位十六进制微染主色板。 */

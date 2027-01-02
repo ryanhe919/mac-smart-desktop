@@ -180,20 +180,23 @@ struct SchemeAndBridgeAppearanceTests {
 
         let updateReq = #"{"kind":"request","id":"\#(AppUITestConstants.bridgeAppearanceReqUpdate)","method":"widget.updateAppearance","params":{"widgetId":"\#(widgetId)","appearance":{"preset":"frosted_photo","backdrop":{"kind":"image","image":{"source":"user_file","assetRef":"\#(seeded.assetRef)","blurRadiusPx":22}}}}}"#
         router.handleIncomingJSON(updateReq)
-        await sink.waitForCount(2)
-        let updateResp = try decodeResponse(sink.rawMessages[1])
+        await sink.waitForCount(1)
+        try #require(sink.rawMessages.count == 1)
+        let updateResp = try decodeResponse(sink.rawMessages[0])
         if case let .success(id, result) = updateResp {
             #expect(id == AppUITestConstants.bridgeAppearanceReqUpdate)
             let parsed = try JSONValue.decodeObject(WidgetUpdateAppearanceResult.self, from: result)
             #expect(parsed.widget.appearance?.preset == .frostedPhoto)
+            #expect(parsed.snapshot.widgets.contains { $0.id == widgetId })
         } else {
             Issue.record("Expected widget.updateAppearance success")
         }
 
         let reblurReq = #"{"kind":"request","id":"\#(AppUITestConstants.bridgeAppearanceReqReblur)","method":"widget.updateAppearance","params":{"widgetId":"\#(widgetId)","appearance":{"preset":"frosted_photo","backdrop":{"kind":"image","image":{"source":"user_file","assetRef":"\#(seeded.assetRef)","blurRadiusPx":8}}}}}"#
         router.handleIncomingJSON(reblurReq)
-        await sink.waitForCount(4)
-        let reblurResp = try decodeResponse(sink.rawMessages[3])
+        await sink.waitForCount(2)
+        try #require(sink.rawMessages.count == 2)
+        let reblurResp = try decodeResponse(sink.rawMessages[1])
         if case let .success(_, result) = reblurResp {
             let parsed = try JSONValue.decodeObject(WidgetUpdateAppearanceResult.self, from: result)
             let newRef = parsed.widget.appearance?.backdrop?.image?.assetRef ?? ""
@@ -204,8 +207,8 @@ struct SchemeAndBridgeAppearanceTests {
 
         let invalidReq = #"{"kind":"request","id":"\#(AppUITestConstants.bridgeAppearanceReqInvalid)","method":"widget.updateAppearance","params":{"widgetId":"\#(widgetId)","appearance":{"preset":"frosted_photo","backdrop":{"kind":"image","image":{"source":"user_file","assetRef":"\#(seeded.assetRef)","scrimOpacityFloor":0.1}}}}}"#
         router.handleIncomingJSON(invalidReq)
-        #expect(sink.rawMessages.count == 5)
-        let invalidResp = try decodeResponse(sink.rawMessages[4])
+        #expect(sink.rawMessages.count == 3)
+        let invalidResp = try decodeResponse(sink.rawMessages[2])
         if case let .failure(_, error) = invalidResp {
             #expect(error.code == .invalidParams)
         } else {
@@ -249,12 +252,14 @@ struct SchemeAndBridgeAppearanceTests {
         pickerRouter.handleIncomingJSON(
             #"{"kind":"request","id":"\#(AppUITestConstants.bridgeAppearanceReqPickFile)","method":"widget.pickBackdropAsset","params":{"widgetId":"\#(widgetId)","mode":"file_picker","blurRadiusPx":16}}"#
         )
-        await pickerSink.waitForCount(2)
-        if case let .success(_, result) = try decodeResponse(pickerSink.rawMessages[1]) {
+        await pickerSink.waitForCount(1)
+        try #require(pickerSink.rawMessages.count == 1)
+        if case let .success(_, result) = try decodeResponse(pickerSink.rawMessages[0]) {
             let parsed = try JSONValue.decodeObject(WidgetPickBackdropAssetResult.self, from: result)
             #expect(!parsed.cancelled)
             #expect(parsed.assetRef != nil)
             #expect(parsed.widget?.appearance?.backdrop?.image?.source == .userFile)
+            #expect(parsed.snapshot != nil)
         } else {
             Issue.record("Expected file_picker success")
         }
@@ -288,15 +293,16 @@ struct SchemeAndBridgeAppearanceTests {
         router.handleIncomingJSON(
             #"{"kind":"request","id":"\#(AppUITestConstants.bridgeAppearanceReqPickAI)","method":"widget.pickBackdropAsset","params":{"widgetId":"\#(widgetId)","mode":"ai_generate","prompt":"\#(AppUITestConstants.bridgeAppearanceAIPrompt)"}}"#
         )
-        await sink.waitForCount(2)
-        try #require(sink.rawMessages.count >= 2)
-        if case let .success(_, result) = try decodeResponse(sink.rawMessages[1]) {
+        await sink.waitForCount(1)
+        try #require(sink.rawMessages.count == 1)
+        if case let .success(_, result) = try decodeResponse(sink.rawMessages[0]) {
             let parsed = try JSONValue.decodeObject(WidgetPickBackdropAssetResult.self, from: result)
             #expect(!parsed.cancelled)
             #expect(parsed.assetRef != nil)
             #expect(parsed.widget?.appearance?.preset == .frostedPhoto)
             #expect(parsed.widget?.appearance?.backdrop?.image?.source == .aiGenerated)
             #expect(parsed.widget?.appearance?.backdrop?.image?.prompt == AppUITestConstants.bridgeAppearanceAIPrompt)
+            #expect(parsed.snapshot != nil)
         } else {
             Issue.record("Expected ai_generate success")
         }

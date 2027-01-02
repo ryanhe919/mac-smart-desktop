@@ -1,11 +1,11 @@
 // 渲染 Smart Prompt Bar 底部无变换热区外层容器、液态玻璃输入胶囊与退场态惰性镜像。
 import type { WidgetInstance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
-import { SparklesIcon } from "@design-system/Icons";
+import { ArchiveIcon, SparklesIcon } from "@design-system/Icons";
 import { OverlayHitShell } from "@layout/OverlayHitShell";
 import type { RefObject } from "react";
+import { CANVAS_CONSTANTS } from "../../constants";
 import {
-  ExitingPromptTrailingMirror,
   PromptBarTrailingControls,
   PromptInputForm,
   resolvePromptPlaceholder,
@@ -36,6 +36,48 @@ export interface PromptBarDockPillProps {
   onToggleDrawer: () => void;
   onDismissHUD: () => void;
   onSubmitPrompt: () => void;
+}
+
+/** 渲染输入条退场期间与激活态右侧按钮对齐的无障碍惰性图标与标签镜像。 */
+function ExitingPromptTrailingMirror({
+  isHudMode,
+  archivedCount,
+  isDrawerOpen,
+}: {
+  isHudMode: boolean;
+  archivedCount: number;
+  isDrawerOpen: boolean;
+}) {
+  const pillBase =
+    "sd-glass-pill inline-flex min-h-[32px] shrink-0 items-center justify-center gap-1.5 px-3 text-[12px] leading-[16px] font-medium";
+  const drawerClass = isDrawerOpen ? `${pillBase} sd-pill-accent-tint` : pillBase;
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <span className="sd-glass-pill sd-pill-accent-solid sd-prompt-submit-btn inline-flex min-h-[32px] shrink-0 items-center justify-center px-3.5 text-[12px] leading-[16px] font-semibold opacity-45">
+        {PROMPT_BAR_CONSTANTS.SUBMIT_CREATE_LABEL}
+      </span>
+      {isHudMode ? (
+        <>
+          <span className={drawerClass}>
+            <ArchiveIcon size={13} />
+            <span>{CANVAS_CONSTANTS.HUD_DRAWER_LABEL}</span>
+            {archivedCount > 0 ? (
+              <span className="sd-mono-tabular text-[11px] opacity-80">({archivedCount})</span>
+            ) : null}
+          </span>
+          <span className={pillBase}>
+            <span>{CANVAS_CONSTANTS.HUD_DISMISS_LABEL}</span>
+            <span className="sd-mono-tabular text-[11px] opacity-80">Esc</span>
+          </span>
+        </>
+      ) : (
+        <span className={pillBase}>
+          <span>{PROMPT_BAR_CONSTANTS.CANCEL_LABEL}</span>
+          <span className="sd-mono-tabular text-[11px] opacity-80">Esc</span>
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** 渲染输入条退场期间的无障碍惰性文案预览与右侧按钮镜像内容。 */

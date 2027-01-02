@@ -80,18 +80,20 @@ function makeMixedToolSteps(): AssistantToolChipStep[] {
   ];
 }
 
-/** 断言指定复制按钮点击后进入 1000ms 翡翠对勾态并在到期后自动复原。 */
-function assertTransientCopyFeedback(button: HTMLElement, copiedClassName: string): void {
+/** 断言指定复制按钮点击并在异步复制结算后进入 1000ms 翡翠对勾态并在到期后自动复原。 */
+async function assertTransientCopyFeedback(
+  button: HTMLElement,
+  copiedClassName: string,
+): Promise<void> {
   expect(button.getAttribute("data-copied")).toBeNull();
   fireEvent.click(button);
+  await act(async () => Promise.resolve());
   expect(button.getAttribute("data-copied")).toBe("true");
   expect(button.classList.contains(copiedClassName)).toBe(true);
-
   act(() => {
     vi.advanceTimersByTime(VISUAL_POLISH_TEST_CONSTANTS.FEEDBACK_BEFORE_RESET_MS);
   });
   expect(button.getAttribute("data-copied")).toBe("true");
-
   act(() => {
     vi.advanceTimersByTime(VISUAL_POLISH_TEST_CONSTANTS.FEEDBACK_RESET_STEP_MS);
   });
@@ -213,7 +215,7 @@ describe("P1/P2 visual polish and live micro-feedback", () => {
     assertPointerSpecularDisabledForFlag(surface, "reducedTransparency");
   });
 
-  it("renders QuickNoteWidget full-bleed with p-0 and resets copy checkmark after 1000ms", () => {
+  it("renders QuickNoteWidget full-bleed with p-0 and resets copy checkmark after 1000ms", async () => {
     vi.useFakeTimers();
     const snapshot = cloneFixtureSnapshot();
     const noteWidget = snapshot.widgets.find((item) => item.id === "w-quick-note");
@@ -231,14 +233,14 @@ describe("P1/P2 visual polish and live micro-feedback", () => {
     expect(container.querySelector(".sd-note-header-band")).not.toBeNull();
 
     const copyBtn = screen.getByRole("button", { name: SCHEMA_WIDGET_CONSTANTS.MENU_COPY_NOTE });
-    assertTransientCopyFeedback(copyBtn, "sd-note-copy-btn--copied");
+    await assertTransientCopyFeedback(copyBtn, "sd-note-copy-btn--copied");
     expect(onInvokeAction).toHaveBeenCalledWith(
       noteWidget.id,
       expect.objectContaining({ type: "copy_text" }),
     );
   });
 
-  it("shows 1000ms emerald checkmark feedback for DevPortsWidget and InboxDockWidget copy actions", () => {
+  it("shows 1000ms emerald checkmark feedback for DevPortsWidget and InboxDockWidget copy actions", async () => {
     vi.useFakeTimers();
     const snapshot = cloneFixtureSnapshot();
     const portsWidget = snapshot.widgets.find((item) => item.id === "w-dev-ports");
@@ -253,14 +255,14 @@ describe("P1/P2 visual polish and live micro-feedback", () => {
     const portCopyBtn = screen.getByRole("button", {
       name: VISUAL_POLISH_TEST_CONSTANTS.DEV_PORT_COPY_ARIA,
     });
-    assertTransientCopyFeedback(portCopyBtn, "sd-quick-btn--copied");
+    await assertTransientCopyFeedback(portCopyBtn, "sd-quick-btn--copied");
     portsView.unmount();
 
     renderSingleWidgetHost(inboxWidget, snapshot);
     const inboxCopyBtn = screen.getByRole("button", {
       name: VISUAL_POLISH_TEST_CONSTANTS.INBOX_COPY_ARIA,
     });
-    assertTransientCopyFeedback(inboxCopyBtn, "sd-quick-btn--copied");
+    await assertTransientCopyFeedback(inboxCopyBtn, "sd-quick-btn--copied");
   });
 
   it("renders ContextBriefWidget meta row and toggles sd-brief-bar--ai between AI and rule modes", () => {

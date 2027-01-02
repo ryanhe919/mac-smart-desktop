@@ -128,6 +128,86 @@ export function useClampedMenuPosition(
   return position;
 }
 
+/** 按方向键、Home 与 End 在右键菜单项按钮列表中循环移动键盘焦点。 */
+function navigateContextMenuFocus(event: KeyboardEvent, items: readonly HTMLButtonElement[]): void {
+  const activeIdx = items.findIndex((item) => item === document.activeElement);
+  if (event.key === CONTEXT_MENU_CONSTANTS.ARROW_DOWN_KEY) {
+    event.preventDefault();
+    items[(activeIdx + 1 + items.length) % items.length]?.focus();
+  } else if (event.key === CONTEXT_MENU_CONSTANTS.ARROW_UP_KEY) {
+    event.preventDefault();
+    items[(activeIdx - 1 + items.length) % items.length]?.focus();
+  } else if (event.key === CONTEXT_MENU_CONSTANTS.HOME_KEY) {
+    event.preventDefault();
+    items[0]?.focus();
+  } else if (event.key === CONTEXT_MENU_CONSTANTS.END_KEY) {
+    event.preventDefault();
+    items[items.length - 1]?.focus();
+  }
+}
+
+/** 查询当前菜单容器内全部参与键盘导航的菜单项按钮列表。 */
+function queryContextMenuItems(menuEl: HTMLDivElement | null): HTMLButtonElement[] {
+  if (menuEl === null) {
+    return [];
+  }
+  return Array.from(
+    menuEl.querySelectorAll<HTMLButtonElement>(CONTEXT_MENU_CONSTANTS.MENU_ITEM_SELECTOR),
+  );
+}
+
+/** 立即将焦点拉回宿主窗口并聚焦菜单首项按钮。 */
+function focusFirstContextMenuItem(menuEl: HTMLDivElement | null): void {
+  window.focus();
+  queryContextMenuItems(menuEl)[0]?.focus();
+}
+
+/** 在菜单激活时同步拉回焦点并监听方向键导航、IME 守卫 Escape 与窗口失焦关闭。 */
+export function useMenuKeyboardAndDismiss(
+  menuRef: { readonly current: HTMLDivElement | null },
+  onClose: () => void,
+  enabled: boolean,
+): void {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useLayoutEffect(() => {
+    if (!enabled) {
+      return undefined;
+    }
+    focusFirstContextMenuItem(menuRef.current);
+    const frameId = window.requestAnimationFrame(() => {
+      const menuEl = menuRef.current;
+      if (menuEl !== null && !menuEl.contains(document.activeElement)) {
+        focusFirstContextMenuItem(menuEl);
+      }
+    });
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.isComposing || event.keyCode === CONTEXT_MENU_CONSTANTS.IME_COMPOSING_KEY_CODE) {
+        return;
+      }
+      if (event.key === CONTEXT_MENU_CONSTANTS.CLOSE_KEY) {
+        event.stopImmediatePropagation();
+        event.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+      const items = queryContextMenuItems(menuRef.current);
+      if (items.length > 0) {
+        navigateContextMenuFocus(event, items);
+      }
+    };
+    const handleBlur = (): void => onCloseRef.current();
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("blur", handleBlur);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("blur", handleBlur);
+    };
+  }, [menuRef, enabled]);
+}
+
 /** 组装右键菜单容器在激活态与退场态下的无障碍及逆变换热区属性对象。 */
 export function buildContextMenuContainerProps(isExiting: boolean, position: ClampedMenuPosition) {
   return {
@@ -143,8 +223,8 @@ export function buildContextMenuContainerProps(isExiting: boolean, position: Cla
       : String(CONTEXT_MENU_CONSTANTS.MENU_CORNER_RADIUS_PX),
     "data-glass-style": isExiting ? undefined : CONTEXT_MENU_CONSTANTS.GLASS_STYLE,
     className: isExiting
-      ? "sd-glass-card sd-glass-regular sd-context-menu sd-context-menu--exiting pointer-events-none fixed z-50"
-      : "sd-glass-card sd-glass-regular sd-context-menu pointer-events-auto fixed z-50",
+      ? "sd-glass-card sd-glass-regular sd-context-menu sd-context-menu--exiting pointer-events-none fixed z-[55]"
+      : "sd-glass-card sd-glass-regular sd-context-menu pointer-events-auto fixed z-[55]",
     style: {
       left: `${position.left}px`,
       top: `${position.top}px`,

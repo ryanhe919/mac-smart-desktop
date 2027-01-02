@@ -31,6 +31,12 @@ import {
 import { type WidgetAppearanceActions, useWidgetAppearanceMutations } from "./appearanceMutations";
 import { type AssistantSessionHandle, useAssistantSession } from "./assistantState";
 import { subscribeBridgeEvents } from "./bridgeEventSync";
+import {
+  type EnterHUDOptions,
+  clearNativePlannerStatusSilently,
+  clearStalePlannerError,
+  useCanvasRpcActions,
+} from "./canvasRpcActions";
 import { EMPTY_PLUGINS, EMPTY_PLUGIN_SIGNALS, STORE_CONSTANTS } from "./constants";
 import { type PluginLifecycleActions, usePluginLifecycleMutations } from "./pluginMutations";
 import {
@@ -53,6 +59,7 @@ export type {
   LockedConfirmationResolution,
   SendAssistantMessageOptions,
 } from "./assistantState";
+export type { EnterHUDOptions } from "./canvasRpcActions";
 
 /** 画布核心状态与强类型操作动作返回契约。 */
 export interface DesktopStateHandle
@@ -74,6 +81,7 @@ export interface DesktopStateHandle
   isDrawerOpen: boolean;
   setDrawerOpen(open: boolean): void;
   canvasCommandSeq: number;
+  modeTransitionSeq: number;
   tweakTargetWidgetId: string | null;
   isSubmittingPrompt: boolean;
   promptErrorMessage: string | null;
@@ -83,12 +91,13 @@ export interface DesktopStateHandle
   submitPrompt(prompt: string, targetWidgetId?: string): Promise<boolean>;
   toggleWidgetLock(widgetId: string): Promise<void>;
   updateWidgetPlacement(widgetId: string, grid: GridRect, locked: boolean): Promise<void>;
-  updateWidgetState(widgetId: string, state: Record<string, unknown>): Promise<void>;
+  updateWidgetState(widgetId: string, state: Record<string, unknown>): Promise<boolean>;
   archiveWidget(widgetId: string): Promise<void>;
   restoreWidget(widgetId: string, locked: boolean): Promise<void>;
   deleteWidget(widgetId: string): Promise<void>;
   exportWidgetPreset(widgetId: string, onOpened?: () => void): Promise<void>;
-  invokeAction(widgetId: string, action: SafeAction): Promise<void>;
+  invokeAction(widgetId: string, action: SafeAction): Promise<boolean>;
+  enterHUD(options?: EnterHUDOptions): Promise<void>;
   dismissHUD(): Promise<void>;
   refreshSignals(topics?: SignalTopic[]): Promise<void>;
   reportHitRegions(payload: CanvasUpdateHitRegionsParams): void;
@@ -136,97 +145,30 @@ function useBridgeSnapshotLifecycle(
   }, [client, setSnapshot, setErrorMessage, setIsLoading, onCanvasCommand]);
 }
 
-/** 将快照中已确认关闭的规划器错误态归位为空闲态避免下次打开重现旧报错。 */
-function clearStalePlannerError(prev: StateSnapshot | null): StateSnapshot | null {
-  if (prev === null || prev.plannerStatus.state !== "error") {
-    return prev;
-  }
-  return {
-    ...prev,
-    plannerStatus: {
-      state: "idle",
-      requestId: null,
-      targetWidgetId: null,
-      message: null,
-      errorCode: null,
-    },
-  };
-}
-
-/** 构造退出 HUD、刷新信号与上报点击穿透热区三个高频 RPC 动作回调。 */
-function useCanvasRpcActions(
-  client: BridgeClient,
-  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
-  setIsRefreshingSignals: Dispatch<SetStateAction<boolean>>,
-  setIsDrawerOpen: Dispatch<SetStateAction<boolean>>,
-  setTweakTargetWidgetId: Dispatch<SetStateAction<string | null>>,
-  setPromptErrorMessage: Dispatch<SetStateAction<string | null>>,
-  collapseAssistant: () => void,
-) {
-  const dismissHUD = useCallback(async (): Promise<void> => {
-    setIsDrawerOpen(false);
-    setTweakTargetWidgetId(null);
-    setPromptErrorMessage(null);
-    collapseAssistant();
-    setSnapshot(clearStalePlannerError);
-    try {
-      await client.request(BRIDGE_METHODS.CANVAS_DISMISS_HUD, {});
-    } catch (error: unknown) {
-      const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
-      canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message);
-    }
-  }, [
-    client,
-    setSnapshot,
-    setIsDrawerOpen,
-    setTweakTargetWidgetId,
-    setPromptErrorMessage,
-    collapseAssistant,
-  ]);
-
-  const refreshSignals = useCallback(
-    async (topics?: SignalTopic[]): Promise<void> => {
-      setIsRefreshingSignals(true);
-      try {
-        await client.request(BRIDGE_METHODS.SIGNAL_REFRESH, topics === undefined ? {} : { topics });
-      } catch (error: unknown) {
-        const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
-        canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message);
-      } finally {
-        setIsRefreshingSignals(false);
-      }
-    },
-    [client, setIsRefreshingSignals],
-  );
-
-  const reportHitRegions = useCallback(
-    (payload: CanvasUpdateHitRegionsParams): void => {
-      client.request(BRIDGE_METHODS.CANVAS_UPDATE_HIT_REGIONS, payload).catch((error: unknown) => {
-        const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
-        canvasLogger.warn(STORE_CONSTANTS.LOG_SCOPE, message);
-      });
-    },
-    [client],
-  );
-
-  return { dismissHUD, refreshSignals, reportHitRegions };
-}
-
-/** 在窗口模式切换进入或退出 HUD 时联动清理编辑态、历史抽屉、微调状态并折叠对话面板。 */
+/** 在窗口模式切换进入或退出 HUD 时清场编辑态、抽屉、微调与次级浮层并保护主动展开的对话流。 */
 function useWindowModeTransitions(
   windowMode: WindowMode | undefined,
-  setIsEditMode: Dispatch<SetStateAction<boolean>>,
+  setEditMode: (editing: boolean) => void,
   setIsDrawerOpen: Dispatch<SetStateAction<boolean>>,
   setTweakTargetWidgetId: Dispatch<SetStateAction<string | null>>,
   setPromptErrorMessage: Dispatch<SetStateAction<string | null>>,
+  setModeTransitionSeq: Dispatch<SetStateAction<number>>,
   collapseAssistant: () => void,
+  preserveAssistantExpandRef: { current: boolean },
 ): void {
   const prevWindowModeRef = useRef<WindowMode | undefined>(windowMode);
   useEffect(() => {
     const prev = prevWindowModeRef.current;
     prevWindowModeRef.current = windowMode;
+    if (prev !== undefined && windowMode !== undefined && prev !== windowMode) {
+      setModeTransitionSeq((seq) => seq + 1);
+    }
     if (windowMode === "hud") {
-      setIsEditMode(false);
+      setEditMode(false);
+      setIsDrawerOpen(false);
+      if (preserveAssistantExpandRef.current) {
+        preserveAssistantExpandRef.current = false;
+      }
     }
     if (prev === "hud" && windowMode !== "hud") {
       setIsDrawerOpen(false);
@@ -236,11 +178,13 @@ function useWindowModeTransitions(
     }
   }, [
     windowMode,
-    setIsEditMode,
+    setEditMode,
     setIsDrawerOpen,
     setTweakTargetWidgetId,
     setPromptErrorMessage,
+    setModeTransitionSeq,
     collapseAssistant,
+    preserveAssistantExpandRef,
   ]);
 }
 
@@ -255,9 +199,11 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
   const [canvasCommandSeq, setCanvasCommandSeq] = useState<number>(0);
+  const [modeTransitionSeq, setModeTransitionSeq] = useState<number>(0);
   const [tweakTargetWidgetId, setTweakTargetWidgetId] = useState<string | null>(null);
   const [isSubmittingPrompt, setIsSubmittingPrompt] = useState<boolean>(false);
   const [promptErrorMessage, setPromptErrorMessage] = useState<string | null>(null);
+  const preserveAssistantExpandRef = useRef<boolean>(false);
   const assistant = useAssistantSession(client, setSnapshot);
   const collapseAssistant = useCallback((): void => {
     assistant.setAssistantExpanded(false);
@@ -268,10 +214,18 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
   isEditModeRef.current = isEditMode;
   const windowModeRef = useRef<WindowMode | undefined>(snapshot?.windowMode);
   windowModeRef.current = snapshot?.windowMode;
+  const hasPendingErrorRef = useRef<boolean>(false);
+  hasPendingErrorRef.current =
+    snapshot?.plannerStatus.state === "error" ||
+    promptErrorMessage !== null ||
+    assistant.assistantErrorMessage !== null;
 
   const setEditMode = useCallback((editing: boolean): void => {
-    if (isEditModeRef.current && !editing) {
+    if (isEditModeRef.current !== editing) {
       setIsDrawerOpen(false);
+      if (editing) {
+        setTweakTargetWidgetId(null);
+      }
     }
     setIsEditMode(editing);
   }, []);
@@ -319,24 +273,29 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
 
   useWindowModeTransitions(
     snapshot?.windowMode,
-    setIsEditMode,
+    setEditMode,
     setIsDrawerOpen,
     setTweakTargetWidgetId,
     setPromptErrorMessage,
+    setModeTransitionSeq,
     collapseAssistant,
+    preserveAssistantExpandRef,
   );
 
   const openPromptForWidget = useCallback(
     (widgetId: string): void => {
+      setEditMode(false);
+      setIsDrawerOpen(false);
       setTweakTargetWidgetId(widgetId);
       setPromptErrorMessage(null);
       assistant.clearAssistantError();
       setSnapshot(clearStalePlannerError);
     },
-    [assistant.clearAssistantError],
+    [setEditMode, assistant.clearAssistantError],
   );
 
   const closePromptTweak = useCallback((): void => {
+    const hadError = hasPendingErrorRef.current;
     setTweakTargetWidgetId(null);
     setPromptErrorMessage(null);
     assistant.clearAssistantError();
@@ -344,13 +303,17 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
       assistant.setAssistantExpanded(false);
     }
     setSnapshot(clearStalePlannerError);
-  }, [assistant.clearAssistantError, assistant.setAssistantExpanded]);
+    if (hadError) {
+      clearNativePlannerStatusSilently(client);
+    }
+  }, [client, assistant.clearAssistantError, assistant.setAssistantExpanded]);
 
   const clearPromptError = useCallback((): void => {
     setPromptErrorMessage(null);
     assistant.clearAssistantError();
     setSnapshot(clearStalePlannerError);
-  }, [assistant.clearAssistantError]);
+    clearNativePlannerStatusSilently(client);
+  }, [client, assistant.clearAssistantError]);
 
   const layoutMutations = useWidgetLayoutMutations({
     client,
@@ -370,15 +333,18 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     setPromptErrorMessage,
   );
   const exportWidgetPreset = usePresetExportAction(client, setErrorMessage, setPromptErrorMessage);
-  const { dismissHUD, refreshSignals, reportHitRegions } = useCanvasRpcActions(
+  const { enterHUD, dismissHUD, refreshSignals, reportHitRegions } = useCanvasRpcActions({
     client,
     setSnapshot,
     setIsRefreshingSignals,
     setIsDrawerOpen,
     setTweakTargetWidgetId,
     setPromptErrorMessage,
+    setAssistantExpanded: assistant.setAssistantExpanded,
     collapseAssistant,
-  );
+    preserveAssistantExpandRef,
+    hasPendingErrorRef,
+  });
 
   const baseHandle: DesktopStateHandle = {
     snapshot,
@@ -395,6 +361,7 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     isDrawerOpen,
     setDrawerOpen,
     canvasCommandSeq,
+    modeTransitionSeq,
     tweakTargetWidgetId,
     isSubmittingPrompt,
     promptErrorMessage,
@@ -408,6 +375,7 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     ...layoutMutations,
     ...interactionActions,
     exportWidgetPreset,
+    enterHUD,
     dismissHUD,
     refreshSignals,
     reportHitRegions,

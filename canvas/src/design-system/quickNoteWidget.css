@@ -29,6 +29,7 @@
 [data-edit-mode="true"] .sd-note-header-band,
 :is(.sd-widget-editing, .sd-widget-editing--locked) .sd-note-header-band {
   padding-left: 24px;
+  padding-right: 24px;
 }
 
 [data-appearance="light"] .sd-note-header-band {
@@ -97,6 +98,20 @@
 
 [data-reduced-transparency="true"][data-appearance="light"] .sd-note-body-inset {
   background: #fffbf0;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-note-header-band {
+  background: rgba(12, 16, 24, 0.48);
+  border-bottom-color: rgba(255, 214, 102, 0.34);
+  color: #ffe8b0;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-note-band-icon {
+  color: #ffd875;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-note-body-inset {
+  background: rgba(12, 16, 24, 0.34);
 }
 
 [data-reduced-motion="true"] .sd-note-copy-btn {

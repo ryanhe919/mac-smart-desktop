@@ -35,27 +35,30 @@ public extension SystemPermissionProviding {
     }
 }
 
-/// 封装自动化权限探测依赖的外部系统进程、应用查询与轮询休眠闭包集合。
+/// 封装自动化权限与受保护目录探测依赖的外部系统进程、文件系统、应用查询与轮询休眠闭包集合。
 struct AutomationProbeIO: Sendable {
     let isAppRunning: @Sendable (String) -> Bool
     let resolveAppURL: @Sendable (SystemPermissionID, String) -> URL?
     let launchBackgroundApp: @Sendable (URL) async -> Bool
     let determineAutomation: @Sendable (String, Bool) -> SystemPermissionState
     let pollSleepNanoseconds: @Sendable (UInt64) async -> Void
+    let probeDecidedFolder: @Sendable (String) -> SystemPermissionState?
 
-    /// 使用真实 macOS 生产默认实现或可替换闭包初始化自动化探测外部 I/O 边界。
+    /// 使用真实 macOS 生产默认实现或可替换闭包初始化自动化与目录探测外部 I/O 边界。
     init(
         isAppRunning: @escaping @Sendable (String) -> Bool = SystemPermissionService.defaultIsAppRunning,
         resolveAppURL: @escaping @Sendable (SystemPermissionID, String) -> URL? = SystemPermissionService.defaultResolveAppURL,
         launchBackgroundApp: @escaping @Sendable (URL) async -> Bool = SystemPermissionService.defaultLaunchBackgroundApp,
         determineAutomation: @escaping @Sendable (String, Bool) -> SystemPermissionState = SystemPermissionService.determineAutomationStatus,
-        pollSleepNanoseconds: @escaping @Sendable (UInt64) async -> Void = SystemPermissionService.defaultPollSleepNanoseconds
+        pollSleepNanoseconds: @escaping @Sendable (UInt64) async -> Void = SystemPermissionService.defaultPollSleepNanoseconds,
+        probeDecidedFolder: @escaping @Sendable (String) -> SystemPermissionState? = SystemPermissionService.defaultProbeDecidedFolder
     ) {
         self.isAppRunning = isAppRunning
         self.resolveAppURL = resolveAppURL
         self.launchBackgroundApp = launchBackgroundApp
         self.determineAutomation = determineAutomation
         self.pollSleepNanoseconds = pollSleepNanoseconds
+        self.probeDecidedFolder = probeDecidedFolder
     }
 }
 
@@ -92,9 +95,11 @@ public final class SystemPermissionService: SystemPermissionProviding {
         let fullDiskState = probeFullDiskAccessPassively()
         states[.fullDiskAccess] = fullDiskState
         for id in SystemPermissionID.allCases where id.isProtectedFolder {
-            states[id] = fullDiskState == .granted
-                ? .coveredByFullDiskAccess
-                : (probedFolderStates[id] ?? .notDetermined)
+            states[id] = resolveProtectedFolderState(
+                for: id,
+                fullDiskState: fullDiskState,
+                previousState: probedFolderStates[id]
+            )
         }
         return SystemPermissionSnapshot(states: states, refreshedAtMs: SystemClock().nowTimestampMs())
     }
@@ -199,7 +204,11 @@ public final class SystemPermissionService: SystemPermissionProviding {
             guard launched else {
                 return .targetNotRunning
             }
-            _ = await pollPassiveAutomationStatus(bundleId: bundleId)
+            _ = await pollPassiveAutomationStatus(
+                bundleId: bundleId,
+                intervalMs: PermissionConstants.interactiveLaunchPollIntervalMs,
+                maxAttempts: PermissionConstants.interactiveLaunchMaxPollAttempts
+            )
         }
         let determine = automationIO.determineAutomation
         return await Task.detached(priority: .userInitiated) {
@@ -207,11 +216,14 @@ public final class SystemPermissionService: SystemPermissionProviding {
         }.value
     }
 
-    /// 在后台线程按固定间隔被动轮询已唤醒目标的自动化权限直至进程就绪或达到最大尝试次数。
-    private func pollPassiveAutomationStatus(bundleId: String) async -> SystemPermissionState {
+    /// 在后台线程按指定间隔与次数被动轮询已唤醒目标的自动化权限直至进程就绪或超时。
+    private func pollPassiveAutomationStatus(
+        bundleId: String,
+        intervalMs: UInt64 = SettingsMetrics.backgroundLaunchPollIntervalMs,
+        maxAttempts: Int = SettingsMetrics.backgroundLaunchMaxPollAttempts
+    ) async -> SystemPermissionState {
         let determine = automationIO.determineAutomation
-        let sleepNanos = SettingsMetrics.backgroundLaunchPollIntervalMs * AppConstants.nanosecondsPerMillisecond
-        let maxAttempts = SettingsMetrics.backgroundLaunchMaxPollAttempts
+        let sleepNanos = intervalMs * AppConstants.nanosecondsPerMillisecond
         for attempt in 0 ..< maxAttempts {
             if Task.isCancelled {
                 return .targetNotRunning
@@ -265,6 +277,58 @@ public final class SystemPermissionService: SystemPermissionProviding {
         try? await Task.sleep(nanoseconds: nanoseconds)
     }
 
+    /// 以 O(1) 轻量目录描述符探活已决策受保护目录的可读性，仅对真实存在的目录返回授权或拒绝状态。
+    static func defaultProbeDecidedFolder(atPath path: String) -> SystemPermissionState? {
+        errno = 0
+        guard let dir = Darwin.opendir(path) else {
+            let code = errno
+            if code == EPERM || code == EACCES {
+                return .denied
+            }
+            return nil
+        }
+        defer {
+            Darwin.closedir(dir)
+        }
+        errno = 0
+        _ = Darwin.readdir(dir)
+        let readErr = errno
+        if readErr == EPERM || readErr == EACCES {
+            return .denied
+        }
+        return .granted
+    }
+
+    /// 结合完全磁盘访问覆盖规则与已决策目录无弹窗真实可达性复检解析单项目录权限状态。
+    private func resolveProtectedFolderState(
+        for id: SystemPermissionID,
+        fullDiskState: SystemPermissionState,
+        previousState: SystemPermissionState?
+    ) -> SystemPermissionState {
+        if fullDiskState == .granted {
+            return .coveredByFullDiskAccess
+        }
+        guard let previousState else {
+            return .notDetermined
+        }
+        guard previousState == .denied || previousState == .granted,
+              let targetPath = protectedFolderPath(for: id),
+              let probed = automationIO.probeDecidedFolder(targetPath) else {
+            return previousState
+        }
+        return probed
+    }
+
+    /// 构造受保护目录在当前用户主目录下的规范绝对路径。
+    private func protectedFolderPath(for id: SystemPermissionID) -> String? {
+        guard let relativeName = id.folderRelativeName else {
+            return nil
+        }
+        return URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
+            .appendingPathComponent(relativeName, isDirectory: true)
+            .path
+    }
+
     /// 使用低层只读文件描述符探测受保护系统哨兵文件以零弹窗判定完全磁盘访问权限。
     private func probeFullDiskAccessPassively() -> SystemPermissionState {
         let homeURL = URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
@@ -289,16 +353,16 @@ public final class SystemPermissionService: SystemPermissionProviding {
         if currentState.isSatisfied {
             return currentState
         }
+        guard let targetPath = protectedFolderPath(for: id) else {
+            return .notDetermined
+        }
         if currentState == .denied {
+            if automationIO.probeDecidedFolder(targetPath) == .granted {
+                return .granted
+            }
             openSystemSettings(for: id)
             return .denied
         }
-        guard let relativeName = id.folderRelativeName else {
-            return .notDetermined
-        }
-        let targetPath = URL(fileURLWithPath: homeDirectoryPath, isDirectory: true)
-            .appendingPathComponent(relativeName, isDirectory: true)
-            .path
         do {
             _ = try FileManager.default.contentsOfDirectory(atPath: targetPath)
             return .granted

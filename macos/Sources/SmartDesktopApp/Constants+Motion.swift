@@ -15,6 +15,73 @@ public extension AppConstants {
     static let editBeautifyHitRegionId: String = "sd-edit-beautify" // 编辑模式 AI 美化布局顶部胶囊热区标识
     static let editDoneHitRegionId: String = "sd-edit-done" // 编辑模式完成顶部胶囊热区标识
     static let editDrawerHitRegionId: String = "sd-edit-drawer" // 编辑模式历史抽屉顶部胶囊热区标识
+    static let editScrimHitRegionId: String = "sd-edit-scrim" // 编辑模式透明空白退出层热区标识
+    static let editBarHitRegionId: String = "sd-edit-bar" // 编辑模式顶部控制条热区标识
+    static let hudBarHitRegionId: String = "sd-hud-bar" // HUD 底部控制栏热区标识
+    static let promptStatusHitRegionId: String = "sd-prompt-status" // 规划进度与审校状态胶囊热区标识
+    static let promptErrorHitRegionId: String = "sd-prompt-error" // 错误反馈与重试胶囊热区标识
+    static let assistantExpandHitRegionId: String = "sd-assistant-expand" // 对话收起态快捷重展胶囊热区标识
+    static let styleStudioHitRegionId: String = "sd-style-studio" // 样式工坊侧边浮层稳定热区标识
+    static let pluginInspectorHitRegionId: String = "sd-plugin-inspector" // 插件参数检查器侧边浮层稳定热区标识
+    static let pluginReviewHitRegionId: String = "sd-plugin-review" // 插件安全审查侧边浮层稳定热区标识
+    static let styleUndoToastHitRegionId: String = "sd-style-undo-toast" // 全桌换装撤销轻提示热区标识
+    static let mockPreviewBarHitRegionId: String = "sd-mock-preview-bar" // 预览控制条热区标识
+    static let editHitRegionPrefix: String = "sd-edit-" // 编辑模式衍生胶囊热区标识前缀
+    static let promptHitRegionPrefix: String = "sd-prompt-" // 底部提示与建议胶囊热区标识前缀
+    static let suggestionHitRegionPrefix: String = "sd-suggestion-" // 创意建议芯片热区标识前缀
+    static let emptyDesktopHitRegionPrefix: String = "sd-empty-" // 空桌面引导恢复胶囊热区标识前缀
+    static let desktopOverlayPillPrefix: String = "sd-desktop-" // 桌面态顶部状态胶囊热区标识前缀
+    static let desktopFocusableOverlayHitRegionIds: Set<String> = [
+        promptBarHitRegionId,
+        editScrimHitRegionId,
+        styleStudioHitRegionId,
+        pluginInspectorHitRegionId,
+        pluginReviewHitRegionId,
+        historyDrawerHitRegionId,
+        contextMenuHitRegionId,
+        assistantThreadHitRegionId,
+    ] // 桌面态需要画布自动获取与释放键盘焦点的交互浮层热区标识集合
+    static let sidePopoverHitRegionIds: Set<String> = [
+        styleStudioHitRegionId,
+        pluginInspectorHitRegionId,
+        pluginReviewHitRegionId,
+    ] // 归属侧边检查器与审查浮层语义层级的稳定热区标识集合
+    static let dockAndPillHitRegionIds: Set<String> = [
+        promptBarHitRegionId,
+        assistantThreadHitRegionId,
+        assistantExpandHitRegionId,
+        promptStatusHitRegionId,
+        promptErrorHitRegionId,
+        editBeautifyHitRegionId,
+        editDoneHitRegionId,
+        editDrawerHitRegionId,
+        editBarHitRegionId,
+        hudBarHitRegionId,
+        styleUndoToastHitRegionId,
+        mockPreviewBarHitRegionId,
+    ] // 归属底部 Dock 与顶部状态编辑胶囊语义层级的稳定热区标识集合
+    static let positionAwarePillHitRegionIds: Set<String> = [
+        promptStatusHitRegionId,
+        promptErrorHitRegionId,
+    ] // 按视口上下半区自动判定进退场位移方向的状态与错误胶囊标识集合
+    static let instantExitHitRegionIds: Set<String> = [
+        promptStatusHitRegionId,
+        promptErrorHitRegionId,
+        assistantExpandHitRegionId,
+        mockPreviewBarHitRegionId,
+    ] // 前端零毫秒瞬时卸载时需即时移除原生玻璃避免空玻璃鬼影的热区标识集合
+    static let glassZLayerExitingClear: Int = 10 // 退场中清玻璃小组件底座语义分层权重
+    static let glassZLayerActiveClear: Int = 20 // 活跃桌面清玻璃小组件底座语义分层权重
+    static let glassZLayerDockAndPill: Int = 30 // 底部 Dock 与顶部状态或编辑胶囊语义分层权重
+    static let glassZLayerDraggingWidget: Int = 35 // 拖拽提升态小组件底座语义分层权重
+    static let glassZLayerHistoryDrawer: Int = 42 // 历史收纳抽屉底座语义分层权重
+    static let glassZLayerSidePopover: Int = 48 // 样式工坊与插件侧边浮层底座语义分层权重
+    static let glassZLayerContextMenu: Int = 55 // 右键上下文菜单绝对顶层语义分层权重
+    static let sidePopoverEnterDuration: TimeInterval = 0.16 // 侧边样式工坊与插件浮层入场动画时长秒数
+    static let sidePopoverExitDuration: TimeInterval = 0.12 // 侧边样式工坊与插件浮层退场动画时长秒数
+    static let sidePopoverEnterScale: CGFloat = 0.95 // 侧边浮层入场起始原位缩放比例
+    static let sidePopoverExitScale: CGFloat = 0.96 // 侧边浮层退场目标原位缩放比例
+    static let mousePassthroughDeferNanos: UInt64 = 16_000_000 // 本地鼠标离界延后切回穿透以送达 mouseleave 的缓冲纳秒
     static let contextMenuEnterDuration: TimeInterval = 0.13 // 右键菜单玻璃底座入场动画时长秒数
     static let contextMenuExitDuration: TimeInterval = 0.09 // 右键菜单玻璃底座退场动画时长秒数
     static let contextMenuEnterScale: CGFloat = 0.96 // 右键菜单入场起始中心缩放比例

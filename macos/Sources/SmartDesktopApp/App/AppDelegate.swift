@@ -59,9 +59,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         super.init()
     }
 
-    /// 完成无 Dock 常驻策略设置并启动全部原生持久化、采集器、规划器与桌面模块。
+    /// 完成无 Dock 常驻策略设置、装配应用主菜单并启动全部原生持久化、采集器、规划器与桌面模块。
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
+        installMainMenu()
         assembleModules()
         bindInteractions()
         startRuntimeServices()
@@ -138,8 +139,21 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         bridgeRouter?.onUpdateHitRegions = { [weak self] regions, isDragging in
             self?.windowController?.updateHitRegions(regions, isDragging: isDragging)
         }
+        bridgeRouter?.onEnterHUD = { [weak self] in
+            self?.windowController?.enterHUDMode()
+        }
         bridgeRouter?.onDismissHUD = { [weak self] in
             self?.windowController?.exitHUDMode()
+        }
+        bridgeRouter?.onCanvasReady = { [weak self] in
+            self?.windowController?.markCanvasReady(true)
+            self?.webViewHost?.markBridgeReady()
+        }
+        bridgeRouter?.onRestoreCanvasFocus = { [weak self] in
+            self?.windowController?.restoreCanvasFocusIfNeeded()
+        }
+        webViewHost?.onWebContentTerminated = { [weak self] in
+            self?.windowController?.markCanvasReady(false)
         }
         bridgeRouter?.onRefreshSignals = { [weak self] topics in
             self?.handleSignalRefreshRequest(topics: topics) ?? []
@@ -168,7 +182,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         windowController?.onCanvasVisibilityChanged = { [weak self] visible in
             self?.isCanvasVisible = visible
-            self?.statusBarController?.updateCanvasVisibility(visible)
+            self?.syncStatusBarVisibilityState()
         }
         windowController?.onScreensChanged = { [weak self] screens in
             self?.settingsWindowController?.updateAvailableDisplays(screens)
@@ -190,45 +204,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 绑定系统菜单栏各操作项到窗口控制、画布指令、采集暂停、设置面板与退出动作。
-    private func bindStatusBarActions() {
-        statusBarController?.onToggleHUD = { [weak self] in
-            self?.windowController?.toggleHUD()
-        }
-        statusBarController?.onToggleVisibility = { [weak self] in
-            self?.windowController?.toggleVisibility()
-        }
-        statusBarController?.onOpenDrawer = { [weak self] in
-            self?.windowController?.enterHUDMode()
-            self?.bridgeRouter?.pushCanvasCommand(.openDrawer)
-        }
-        statusBarController?.onEnterEditMode = { [weak self] in
-            self?.windowController?.prepareForDesktopEditMode()
-            self?.bridgeRouter?.pushCanvasCommand(.enterEditMode)
-        }
-        statusBarController?.onToggleSensingPaused = { [weak self] paused in
-            self?.isSensingPaused = paused
-            self?.settingsWindowController?.updateSensingPaused(paused)
-            Task { [weak self] in
-                await self?.collectorCoordinator?.setPaused(paused)
-                await self?.rustPluginHost?.setPaused(paused)
-            }
-        }
-        statusBarController?.onOpenSettings = { [weak self] in
-            self?.settingsWindowController?.showWindow()
-        }
-        statusBarController?.onQuit = {
-            NSApplication.shared.terminate(nil)
-        }
-    }
-
     /// 启动系统监听、按持久化偏好注册双全局热键、拉起实时采集流并加载画布。
     private func startRuntimeServices() {
         let preferences = stateService?.currentPreferences() ?? .defaultPreferences()
         appearanceMonitor?.startMonitoring()
         windowController?.startMonitoring()
-        hotKeyController?.registerHotKey(preset: preferences.hudHotKeyPreset)
-        hotKeyController?.registerStealthHotKey(preset: preferences.stealthHotKeyPreset)
+        applyGlobalHotKeys(preferences: preferences)
         windowController?.showInitialDesktop()
         webViewHost?.loadCanvas()
         startSignalConsumer()
@@ -361,17 +342,20 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         noteInitialOrSignificantSignal(hasMajorShift: !afterFreshIds.subtracting(beforeFreshIds).isEmpty)
     }
 
-    /// 响应画布主动刷新请求并异步驱动对应已启用采集器刷新，含简报主题时强制刷新 AI 简报。
+    /// 响应画布主动刷新请求并异步驱动对应已启用采集器刷新，暂停感知态直接跳过并返回空列表。
     private func handleSignalRefreshRequest(topics: [SignalTopic]?) -> [SignalTopic] {
-        guard let coordinator = collectorCoordinator else {
+        guard !isSensingPaused, let coordinator = collectorCoordinator else {
             return []
         }
         let scheduled = coordinator.scheduledTopics(for: topics)
         let wantsBrief = topics == nil || (topics?.contains(.contextBrief) ?? false)
         Task { @MainActor [weak self] in
+            guard let self, !self.isSensingPaused else {
+                return
+            }
             _ = await coordinator.refreshAllNow(topics: topics)
-            if wantsBrief {
-                self?.scheduleAIContextBriefRefresh(force: true)
+            if wantsBrief, !self.isSensingPaused {
+                self.scheduleAIContextBriefRefresh(force: true)
             }
         }
         return scheduled
@@ -389,8 +373,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             actionExecutor?.reuseITerm2Tabs = persisted.enableITerm2
             actionExecutor?.reuseChromeTabs = persisted.enableChrome
             bridgeRouter?.updateActionGuard(makeActionGuard(for: persisted))
-            hotKeyController?.registerHotKey(preset: persisted.hudHotKeyPreset)
-            hotKeyController?.registerStealthHotKey(preset: persisted.stealthHotKeyPreset)
+            applyGlobalHotKeys(preferences: persisted)
             statusBarController?.updateHotKeyDisplay(persisted.hudHotKeyPreset.displayName)
             statusBarController?.updateStealthHotKeyPreset(persisted.stealthHotKeyPreset)
             windowController?.applyDisplayPreferences(
@@ -398,6 +381,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 hudFollowsMouseScreen: persisted.hudFollowsMouseScreen,
                 autoHideOnMirroring: persisted.autoHideOnMirroring
             )
+            if previous.preferredDisplayId != persisted.preferredDisplayId {
+                appearanceMonitor?.refreshAndEmitIfNeeded()
+            }
             settingsWindowController?.updatePreferences(persisted)
             hotReloadLLMGateway(with: persisted.ai)
             let shouldRefreshBrief = previous.workspaceRoots != persisted.workspaceRoots
@@ -419,6 +405,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handleWindowModeChanged(_ mode: WindowMode) {
         stateService?.updateWindowMode(mode)
         statusBarController?.updateWindowMode(mode)
+        syncStatusBarVisibilityState()
         settingsWindowController?.updateWindowMode(mode)
         bridgeRouter?.pushWindowModeChanged(mode)
     }

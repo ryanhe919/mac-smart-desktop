@@ -64,7 +64,11 @@ export class BlocksWidget extends BaseWidgetTemplate {
     return (
       <div className="sd-widget-scroll h-full min-h-0 overflow-y-auto overflow-x-hidden">
         {renderBlockNode(context.widget.spec.root, context.widget.id, (action) => {
-          void context.invokeAction(action);
+          void context.invokeAction(action).then((ok) => {
+            if (ok === false) {
+              context.onNotifyToast?.(SCHEMA_WIDGET_CONSTANTS.ACTION_FAILED_TOAST);
+            }
+          });
         })}
       </div>
     );
@@ -193,7 +197,32 @@ function renderDisplayBlock(
   );
 }
 
-/** 渲染柔和内衬行卡风格的声明式列表积木节点。 */
+/** 渲染声明式列表积木单行内部文案与可选状态胶囊。 */
+function renderListRowInner(
+  item: Extract<BlockNode, { type: "list" }>["items"][number],
+): ReactNode {
+  return (
+    <>
+      <div className="min-w-0 flex-1">
+        <div className="sd-truncate text-[12.5px] leading-[16px] font-medium sd-text-primary">
+          {item.title}
+        </div>
+        {item.subtitle !== undefined ? (
+          <div className="sd-truncate text-[11px] leading-[14px] sd-text-secondary">
+            {item.subtitle}
+          </div>
+        ) : null}
+      </div>
+      {item.badge !== undefined ? (
+        <GlassPill size="sm" tone={mapToneToPillTone(item.badgeTone)} className="sd-mono-tabular">
+          {item.badge}
+        </GlassPill>
+      ) : null}
+    </>
+  );
+}
+
+/** 渲染柔和内衬行卡风格的声明式列表积木节点，仅在声明动作时渲染为可点击按钮。 */
 function renderListBlock(
   node: Extract<BlockNode, { type: "list" }>,
   key: string,
@@ -209,53 +238,41 @@ function renderListBlock(
   }
   return (
     <ul key={key} className="m-0 flex list-none flex-col gap-1 p-0">
-      {items.map((item) => (
-        <li key={item.id}>
-          <button
-            type="button"
-            className="sd-block-list-row sd-focus-ring"
-            onClick={() => {
-              if (item.action !== undefined) {
-                onAction(item.action);
-              }
-            }}
-          >
-            <div className="min-w-0 flex-1">
-              <div className="sd-truncate text-[12.5px] leading-[16px] font-medium sd-text-primary">
-                {item.title}
-              </div>
-              {item.subtitle !== undefined ? (
-                <div className="sd-truncate text-[11px] leading-[14px] sd-text-secondary">
-                  {item.subtitle}
-                </div>
-              ) : null}
-            </div>
-            {item.badge !== undefined ? (
-              <GlassPill
-                size="sm"
-                tone={mapToneToPillTone(item.badgeTone)}
-                className="sd-mono-tabular"
+      {items.map((item) => {
+        const action = item.action;
+        return (
+          <li key={item.id}>
+            {action !== undefined ? (
+              <button
+                type="button"
+                className="sd-block-list-row sd-focus-ring"
+                onClick={() => onAction(action)}
               >
-                {item.badge}
-              </GlassPill>
-            ) : null}
-          </button>
-        </li>
-      ))}
+                {renderListRowInner(item)}
+              </button>
+            ) : (
+              <div className="sd-block-list-row sd-block-list-row--static">
+                {renderListRowInner(item)}
+              </div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-/** 渲染 6px 流光渐变轨道样式的声明式进度条积木节点。 */
+/** 渲染 6px 流光渐变轨道样式的声明式进度条积木节点，安全防护非正上限除零。 */
 function renderProgressBlock(
   node: Extract<BlockNode, { type: "progress" }>,
   key: string,
 ): ReactNode {
   const max = node.max ?? SCHEMA_WIDGET_CONSTANTS.PROGRESS_DEFAULT_MAX;
-  const pct = Math.min(
-    SCHEMA_WIDGET_CONSTANTS.PROGRESS_MAX_PCT,
-    Math.max(0, (node.value / max) * SCHEMA_WIDGET_CONSTANTS.PROGRESS_MAX_PCT),
-  );
+  const rawPct =
+    max > 0 && Number.isFinite(max) && Number.isFinite(node.value)
+      ? (node.value / max) * SCHEMA_WIDGET_CONSTANTS.PROGRESS_MAX_PCT
+      : 0;
+  const pct = Math.min(SCHEMA_WIDGET_CONSTANTS.PROGRESS_MAX_PCT, Math.max(0, rawPct));
   const fillToneClass =
     node.tone === "success" || node.tone === "warning" || node.tone === "danger"
       ? `sd-block-progress-fill sd-block-progress-fill--${node.tone}`

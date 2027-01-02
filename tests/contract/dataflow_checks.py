@@ -22,6 +22,10 @@ from canvas_log_checks import (
     validate_canvas_report_log_positive_cases,
 )
 import constants
+from interaction_contract_checks import (
+    build_interaction_rpc_negative_cases,
+    validate_interaction_rpc_positive_cases,
+)
 from plugin_checks import (
     build_plugin_negative_cases,
     check_plugin_contract_refs,
@@ -161,11 +165,13 @@ def validate_negative_contracts(registry: SchemaRegistry, repo_root: Path) -> li
     cases.extend(build_appearance_negative_cases(registry, repo_root))
     cases.extend(build_canvas_report_log_negative_cases(registry, repo_root))
     cases.extend(build_widget_size_negative_cases(registry, repo_root, fixture))
+    cases.extend(build_interaction_rpc_negative_cases(registry, repo_root))
     errors.extend(validate_plugin_positive_cases(registry, repo_root, fixture))
     errors.extend(validate_assistant_positive_cases(registry, repo_root, fixture))
     errors.extend(validate_appearance_positive_cases(registry, repo_root, fixture))
     errors.extend(validate_canvas_report_log_positive_cases(registry, repo_root))
     errors.extend(validate_widget_size_positive_cases(registry, repo_root, fixture))
+    errors.extend(validate_interaction_rpc_positive_cases(registry, repo_root))
     for label, schema, base_path, payload in cases:
         if not validate_instance(registry, schema, base_path, payload, label):
             errors.append(f"负例校验失效（本应拒绝却通过）: {label}")

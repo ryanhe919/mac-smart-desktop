@@ -14,7 +14,7 @@ extension AppUITestConstants {
     static let assistantUndoReplyText: String = "已撤销上一轮改动" // 桥接模拟助手返回的撤销文案
     static let assistantOverlongSessionLen: Int = 129 // 超出 128 字符上限的非法会话标识长度
     static let assistantExpectedSendEnvelopes: Int = 4 // 两条进度事件、一条快照事件加一条响应的封包总数
-    static let assistantExpectedUndoEnvelopes: Int = 2 // 一条快照推送加一条撤销响应的封包总数
+    static let assistantExpectedUndoEnvelopes: Int = 1 // 仅回传直接携带 snapshot 的单条撤销响应封包总数
     static let cropViewportWidth: CGFloat = 1280.0 // 离屏单组件裁剪测试基准视口宽度
     static let cropViewportHeight: CGFloat = 800.0 // 离屏单组件裁剪测试基准视口高度
     static let cropPaddingPx: CGFloat = 16.0 // 离屏单组件特写裁剪四周留白像素

@@ -381,6 +381,8 @@ export function createNativeBridge(
     request,
     subscribe,
     reportLog: (params) => request(BRIDGE_METHODS.CANVAS_REPORT_LOG, params),
+    enterHUD: () => request(BRIDGE_METHODS.CANVAS_ENTER_HUD, {}),
+    clearPlannerStatus: () => request(BRIDGE_METHODS.CANVAS_CLEAR_PLANNER_STATUS, {}),
     listPlugins: () => request(BRIDGE_METHODS.PLUGIN_LIST, {}),
     approvePlugin: (pluginId) => request(BRIDGE_METHODS.PLUGIN_APPROVE, { pluginId }),
     setPluginEnabled: (pluginId, enabled) =>

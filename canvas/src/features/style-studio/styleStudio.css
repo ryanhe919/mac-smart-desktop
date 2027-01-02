@@ -624,3 +624,11 @@
   animation: none;
   transform: none;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-glass-card.sd-style-studio,
+  .sd-glass-card.sd-style-studio--exiting {
+    animation: none;
+    transform: none;
+  }
+}

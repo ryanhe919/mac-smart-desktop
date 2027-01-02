@@ -179,7 +179,7 @@ function AssistantMessageTraceSection({
     );
   }
   if (message.toolCalls !== undefined && message.toolCalls.length > 0) {
-    return <AssistantToolChips steps={message.toolCalls} />;
+    return <AssistantToolChips steps={message.toolCalls} reducedMotion={reducedMotion} />;
   }
   return null;
 }
@@ -301,7 +301,11 @@ function LiveAssistantProgressBubble({
       ) : (
         <>
           {liveToolProgress.length > 0 ? (
-            <AssistantToolChips steps={liveToolProgress} isLive={true} />
+            <AssistantToolChips
+              steps={liveToolProgress}
+              isLive={true}
+              reducedMotion={reducedMotion}
+            />
           ) : null}
           <p className="sd-assistant-live-text">{statusText}</p>
         </>

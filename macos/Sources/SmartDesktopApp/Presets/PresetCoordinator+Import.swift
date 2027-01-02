@@ -6,65 +6,47 @@ import SmartDesktopLLM
 
 /// 为 PresetCoordinator 扩展零信任归档安检、代码重审与导入执行编排入口。
 public extension PresetCoordinator {
-    /// 从磁盘文件 URL 读取受限字节并执行 Step 1–3 零信任归档安检与代码重审。
+    /// 在后台线程读取磁盘受限字节并执行 Step 1–3 零信任归档安检、SHA-256 核对与静态代码重审。
     func inspectArchive(at url: URL) async throws -> PresetImportInspection {
-        let canonical = url.resolvingSymlinksInPath().standardizedFileURL
-        let values = try? canonical.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-        guard values?.isRegularFile == true else {
-            throw SmartDesktopError.presetInvalidArchive(PresetSettingsText.importNotRegularFileError)
-        }
-        guard let size = values?.fileSize, size > 0, size <= CoreConstants.presetMaxArchiveBytes else {
-            throw SmartDesktopError.presetInvalidArchive(PresetSettingsText.importOversizedArchiveError)
-        }
-        let data: Data
-        do {
-            data = try Data(contentsOf: canonical)
-        } catch {
-            throw SmartDesktopError.presetInvalidArchive(
-                "\(PresetSettingsText.importReadArchiveFailedPrefix)\(error.localizedDescription)"
-            )
-        }
+        let (canonical, data) = try await Task.detached(priority: .userInitiated) {
+            try Self.readBoundedArchiveFile(at: url)
+        }.value
         return try await inspectArchive(data: data, sourceURL: canonical)
     }
 
-    /// 对内存中的 .sdpreset 归档字节执行 Step 1–3 零信任安检、代码重审与本地冲突探测。
+    /// 对内存中的 .sdpreset 归档字节在后台线程执行 Step 1–3 零信任安检、代码重审与本地冲突探测。
     func inspectArchive(data: Data, sourceURL: URL? = nil) async throws -> PresetImportInspection {
-        let entries = try PresetZipArchive.read(data: data)
-        let validated = try PresetBundleValidator.validate(entries: entries, auditCargoManifests: false)
-        let bundle = validated.bundle
         let localPlugins = await rustPluginHost?.listPlugins() ?? []
         let toolchainStatus = await rustPluginHost?.currentToolchainStatus() ?? .unavailable()
-        let inspectedPlugins = inspectPlugins(bundle.plugins, entries: entries, localPlugins: localPlugins)
-        let blockedPluginIds = Set(inspectedPlugins.filter { !$0.auditStatus.isPassed }.map(\.entry.id))
-        let inspectedWidgets = inspectWidgets(
-            bundle.widgets,
-            blockedPluginIds: blockedPluginIds,
-            nowMs: clock.nowTimestampMs()
-        )
-        guard inspectedWidgets.contains(where: \.isSelectable) else {
-            throw SmartDesktopError.presetAuditFailed(PresetSettingsText.importAllWidgetsBlockedError)
-        }
+        let nowMs = clock.nowTimestampMs()
+        let analyzed = try await Task.detached(priority: .userInitiated) {
+            try Self.analyzeArchiveOffMainThread(
+                data: data,
+                localPlugins: localPlugins,
+                nowMs: nowMs
+            )
+        }.value
         let snapshot = stateService.currentSnapshot()
         let lockedCount = snapshot.widgets.filter(\.locked).count
-        let wallpaperData = bundle.wallpaper.flatMap { entries[$0.archivePath] }
         return PresetImportInspection(
             sourceURL: sourceURL,
             archiveData: data,
-            bundle: bundle,
-            widgets: inspectedWidgets,
-            plugins: inspectedPlugins,
+            bundle: analyzed.bundle,
+            widgets: analyzed.widgets,
+            plugins: analyzed.plugins,
             toolchainAvailable: toolchainStatus.available,
             currentLockedWidgetCount: lockedCount,
             currentActiveWidgetCount: snapshot.widgets.count,
-            wallpaperImageData: wallpaperData
+            wallpaperImageData: analyzed.wallpaperData
         )
     }
 
-    /// 按用户在导入预览中的决策执行 Step 5：提交核心状态后立即落盘撤销点并同步画布，再执行可选壁纸与入库。
+    /// 按用户在导入预览中的决策执行 Step 5：提交核心状态后立即落盘撤销点并同步画布，再执行非致命后置步骤。
     func applyImport(
         inspection: PresetImportInspection,
         request: PresetImportRequest
     ) async throws -> PresetImportApplyResult {
+        recordImportWarnings([])
         let selectedWidgets = inspection.widgets.filter {
             $0.isSelectable && request.selectedWidgetKeys.contains($0.entry.presetWidgetKey)
         }
@@ -94,7 +76,7 @@ public extension PresetCoordinator {
             didReplaceWallpaper: false,
             overwrittenPluginSnapshots: core.pluginOutcome.overwrittenSnapshots
         )
-        return try await completeImportPostSteps(
+        return await completeImportPostSteps(
             undoBase: undoBase,
             inspection: inspection,
             request: request,
@@ -142,7 +124,7 @@ public extension PresetCoordinator {
         return (importedAssetCount, pluginOutcome, layoutPlan)
     }
 
-    /// 核心变更落盘后先记录内存撤销点并广播画布，再依次执行可选壁纸与入库以防部分失败丢失撤销能力。
+    /// 核心变更落盘后先记录内存撤销点并广播画布，再独立捕获可选壁纸与入库异常为非致命提醒。
     private func completeImportPostSteps(
         undoBase: PresetUndoSnapshot,
         inspection: PresetImportInspection,
@@ -151,20 +133,30 @@ public extension PresetCoordinator {
         importedAssetCount: Int,
         layoutPlan: PresetAdaptedLayoutPlan,
         pluginOutcome: PluginImportOutcome
-    ) async throws -> PresetImportApplyResult {
+    ) async -> PresetImportApplyResult {
         recordUndoSnapshot(undoBase)
         onPreferencesUpdated?(stateService.currentPreferences())
         onSnapshotUpdated?(stateService.currentSnapshot())
         onLibraryStateChanged?()
 
-        let appliedWallpaper = try await applyWallpaperIfRequested(inspection: inspection, request: request)
+        var warnings: [String] = []
+        let appliedWallpaper = await applyWallpaperNonFatally(
+            inspection: inspection,
+            request: request,
+            warnings: &warnings
+        )
         if appliedWallpaper {
             recordUndoSnapshot(withWallpaperReplaced(undoBase))
         }
-        let savedPresetId = try saveImportedArchiveToLibraryIfRequested(inspection: inspection, request: request)
+        let savedPresetId = saveImportedArchiveNonFatally(
+            inspection: inspection,
+            request: request,
+            warnings: &warnings
+        )
         if savedPresetId != nil {
             onLibraryStateChanged?()
         }
+        recordImportWarnings(warnings)
         return PresetImportApplyResult(
             importedWidgetCount: selectedWidgetCount,
             archivedPreviousCount: layoutPlan.archivedPreviousCount,
@@ -177,6 +169,91 @@ public extension PresetCoordinator {
             savedLibraryPresetId: savedPresetId,
             snapshot: stateService.currentSnapshot()
         )
+    }
+
+    /// 独立捕获可选壁纸应用错误并汇总为非致命提醒，绝不令已生效的核心桌面导入回退失败。
+    private func applyWallpaperNonFatally(
+        inspection: PresetImportInspection,
+        request: PresetImportRequest,
+        warnings: inout [String]
+    ) async -> Bool {
+        do {
+            return try await applyWallpaperIfRequested(inspection: inspection, request: request)
+        } catch let domainError as SmartDesktopError {
+            warnings.append("\(PresetSettingsText.importWallpaperWarningPrefix)\(domainError.userMessage)")
+            logger.warning("Non-fatal wallpaper failure after preset import: \(domainError.userMessage, privacy: .public)")
+            return false
+        } catch {
+            warnings.append("\(PresetSettingsText.importWallpaperWarningPrefix)\(error.localizedDescription)")
+            logger.warning("Non-fatal wallpaper failure after preset import: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// 独立捕获同步入库错误并汇总为非致命提醒，绝不掩盖已完成的组件导入与撤销能力。
+    private func saveImportedArchiveNonFatally(
+        inspection: PresetImportInspection,
+        request: PresetImportRequest,
+        warnings: inout [String]
+    ) -> String? {
+        do {
+            return try saveImportedArchiveToLibraryIfRequested(inspection: inspection, request: request)
+        } catch let domainError as SmartDesktopError {
+            warnings.append("\(PresetSettingsText.importLibrarySaveWarningPrefix)\(domainError.userMessage)")
+            logger.warning("Non-fatal preset library save failure: \(domainError.userMessage, privacy: .public)")
+            return nil
+        } catch {
+            warnings.append("\(PresetSettingsText.importLibrarySaveWarningPrefix)\(error.localizedDescription)")
+            logger.warning("Non-fatal preset library save failure: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    /// 在后台线程校验磁盘归档文件类型与体积上限并读取原始压缩字节。
+    private nonisolated static func readBoundedArchiveFile(at url: URL) throws -> (URL, Data) {
+        let canonical = url.resolvingSymlinksInPath().standardizedFileURL
+        let values = try? canonical.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values?.isRegularFile == true else {
+            throw SmartDesktopError.presetInvalidArchive(PresetSettingsText.importNotRegularFileError)
+        }
+        guard let size = values?.fileSize, size > 0, size <= CoreConstants.presetMaxArchiveBytes else {
+            throw SmartDesktopError.presetInvalidArchive(PresetSettingsText.importOversizedArchiveError)
+        }
+        do {
+            return try (canonical, Data(contentsOf: canonical))
+        } catch {
+            throw SmartDesktopError.presetInvalidArchive(
+                "\(PresetSettingsText.importReadArchiveFailedPrefix)\(error.localizedDescription)"
+            )
+        }
+    }
+
+    /// 在后台线程完成 ZIP 解压、归档结构校验、SHA-256 核对与 Rust/沙箱全量静态代码审计。
+    private nonisolated static func analyzeArchiveOffMainThread(
+        data: Data,
+        localPlugins: [RustPluginSummary],
+        nowMs: Int64
+    ) throws -> (
+        bundle: PresetBundle,
+        widgets: [PresetInspectedWidget],
+        plugins: [PresetInspectedPlugin],
+        wallpaperData: Data?
+    ) {
+        let entries = try PresetZipArchive.read(data: data)
+        let validated = try PresetBundleValidator.validate(entries: entries, auditCargoManifests: false)
+        let bundle = validated.bundle
+        let inspectedPlugins = inspectPlugins(bundle.plugins, entries: entries, localPlugins: localPlugins)
+        let blockedPluginIds = Set(inspectedPlugins.filter { !$0.auditStatus.isPassed }.map(\.entry.id))
+        let inspectedWidgets = inspectWidgets(
+            bundle.widgets,
+            blockedPluginIds: blockedPluginIds,
+            nowMs: nowMs
+        )
+        guard inspectedWidgets.contains(where: \.isSelectable) else {
+            throw SmartDesktopError.presetAuditFailed(PresetSettingsText.importAllWidgetsBlockedError)
+        }
+        let wallpaperData = bundle.wallpaper.flatMap { entries[$0.archivePath] }
+        return (bundle, inspectedWidgets, inspectedPlugins, wallpaperData)
     }
 
     /// 返回标记壁纸已替换的撤销快照副本以便后续步骤失败时仍能还原旧壁纸。
@@ -222,7 +299,7 @@ public extension PresetCoordinator {
     }
 
     /// 对方案包内全部 Rust 插件源码与 Cargo.toml 逐项执行静态安全审计并比对本机同名插件哈希状态。
-    private func inspectPlugins(
+    private nonisolated static func inspectPlugins(
         _ plugins: [PresetPluginEntry],
         entries: [String: Data],
         localPlugins: [RustPluginSummary]
@@ -246,7 +323,7 @@ public extension PresetCoordinator {
     }
 
     /// 对 Cargo 插件的 Cargo.toml 执行构建脚本与依赖白名单审计以便在导入预览弹窗标红展示。
-    private func auditCargoPluginManifestIfNeeded(
+    private nonisolated static func auditCargoPluginManifestIfNeeded(
         _ plugin: PresetPluginEntry,
         entries: [String: Data]
     ) -> [String] {
@@ -263,7 +340,7 @@ public extension PresetCoordinator {
     }
 
     /// 遍历插件全部 .rs 纯文本源码执行 RustCodeAuditor 词法全审并确认 Cargo 插件至少含一份源码。
-    private func auditRustPluginSources(
+    private nonisolated static func auditRustPluginSources(
         _ plugin: PresetPluginEntry,
         entries: [String: Data],
         auditor: RustCodeAuditor
@@ -288,7 +365,7 @@ public extension PresetCoordinator {
     }
 
     /// 对方案包内全部小组件执行本地零信任重审（沙箱强制重跑 SandboxCodeAuditor 并重算哈希）。
-    private func inspectWidgets(
+    private nonisolated static func inspectWidgets(
         _ widgets: [PresetWidgetEntry],
         blockedPluginIds: Set<String>,
         nowMs: Int64

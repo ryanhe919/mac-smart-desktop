@@ -187,6 +187,7 @@ function useSnapPulsePhase(preview: GridRect | null, reducedMotion: boolean): nu
   useEffect(() => {
     if (nextKey === null) {
       prevKeyRef.current = null;
+      setPulsePhase(0);
       return;
     }
     if (prevKeyRef.current !== null && prevKeyRef.current !== nextKey && !reducedMotion) {

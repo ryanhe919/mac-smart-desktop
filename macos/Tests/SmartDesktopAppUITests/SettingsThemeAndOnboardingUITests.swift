@@ -259,9 +259,13 @@ struct SettingsThemeAndOnboardingUITests {
         )
     }
 
-    /// 构造携带可选工作区路径与连通性夹具的首次启动引导视图模型实例。
+    /// 构造携带可选工作区路径、权限测试桩与连通性夹具的首次启动引导视图模型实例。
     private func makeOnboardingViewModel(workspaces: [String]) -> OnboardingViewModel {
-        let vm = OnboardingViewModel(preferences: UserPreferences(workspaceRoots: workspaces))
+        let mock = MockSystemPermissionService(baseStates: MockSystemPermissionService.allGrantedStates())
+        let vm = OnboardingViewModel(
+            preferences: UserPreferences(workspaceRoots: workspaces),
+            permissionService: mock
+        )
         vm.resolvedAntigravityPath = AppUITestConstants.settingsAntigravityPath
         return vm
     }

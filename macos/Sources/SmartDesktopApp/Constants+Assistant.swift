@@ -16,4 +16,5 @@ public extension AppConstants {
     """ // 安全查询目标数据标识小组件离屏边界矩形的异步脚本
     static let bridgeAssistantUnavailableMessage: String =
         "对话式桌面助手服务尚未就绪，请在设置中配置模型通道。" // 未注入对话助手服务时的统一错误提示文案
+    static let maxBufferedCanvasCommands: Int = 16 // 画布就绪前最多缓冲的早到 canvas.command 事件条数上限
 }

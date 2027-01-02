@@ -114,6 +114,7 @@ export class DevPortsWidget extends BaseWidgetTemplate {
       return null;
     }
     const { maxItems, showFramework, showProjectLink } = context.widget.spec.config;
+    const isCompactWidth = context.widget.grid.w <= SCHEMA_WIDGET_CONSTANTS.COMPACT_S_GRID_W;
     const ports = context.signals["ports.listening"].items.slice(0, maxItems);
     if (ports.length === 0) {
       return (
@@ -131,14 +132,14 @@ export class DevPortsWidget extends BaseWidgetTemplate {
             key={formatDevPortItemId(entry)}
             entry={entry}
             showFramework={showFramework}
-            showProjectLink={showProjectLink}
+            showProjectLink={showProjectLink && !isCompactWidth}
+            isCompactWidth={isCompactWidth}
             isEditing={context.isEditing}
-            onOpenChrome={(url) => {
-              void context.invokeAction({ type: "open_in_chrome", url });
-            }}
-            onCopyUrl={(url) => {
-              void context.invokeAction({ type: "copy_text", text: url });
-            }}
+            onOpenChrome={(url) => context.invokeAction({ type: "open_in_chrome", url })}
+            onCopyUrl={(url) => context.invokeAction({ type: "copy_text", text: url })}
+            {...(context.onNotifyToast === undefined
+              ? {}
+              : { onNotifyToast: context.onNotifyToast })}
           />
         ))}
       </ul>
@@ -181,16 +182,20 @@ function DevPortRow({
   entry,
   showFramework,
   showProjectLink,
+  isCompactWidth,
   isEditing,
   onOpenChrome,
   onCopyUrl,
+  onNotifyToast,
 }: {
   entry: DevPortSignalItem;
   showFramework: boolean;
   showProjectLink: boolean;
+  isCompactWidth: boolean;
   isEditing: boolean;
-  onOpenChrome: (url: string) => void;
-  onCopyUrl: (url: string) => void;
+  onOpenChrome: (url: string) => Promise<unknown>;
+  onCopyUrl: (url: string) => Promise<unknown>;
+  onNotifyToast?: (message: string) => void;
 }) {
   const { active: copied, trigger: triggerCopied } = useTransientFeedback();
   const frameworkLabel = entry.framework ?? entry.processName;
@@ -198,6 +203,24 @@ function DevPortRow({
   const copyBtnClass = copied
     ? "sd-quick-btn sd-quick-btn--copied sd-quick-btn--compact sd-focus-ring"
     : "sd-quick-btn sd-quick-btn--neutral sd-quick-btn--compact sd-focus-ring";
+
+  const handleOpenChrome = (): void => {
+    void onOpenChrome(entry.url).then((ok) => {
+      if (ok === false) {
+        onNotifyToast?.(SCHEMA_WIDGET_CONSTANTS.ACTION_FAILED_TOAST);
+      }
+    });
+  };
+
+  const handleCopy = (): void => {
+    void onCopyUrl(entry.url).then((ok) => {
+      if (ok === false) {
+        onNotifyToast?.(SCHEMA_WIDGET_CONSTANTS.COPY_FAILED_TOAST);
+        return;
+      }
+      triggerCopied();
+    });
+  };
 
   return (
     <li
@@ -209,16 +232,16 @@ function DevPortRow({
           return;
         }
         event.stopPropagation();
-        onOpenChrome(entry.url);
+        handleOpenChrome();
       }}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="sd-mono-tabular min-w-[48px] shrink-0 text-[13.5px] leading-[18px] font-semibold sd-text-primary">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="sd-mono-tabular min-w-[44px] shrink-0 text-[13.5px] leading-[18px] font-semibold sd-text-primary">
           :{entry.port}
         </span>
         {showFramework ? (
           <span
-            className={`sd-port-framework-badge sd-port-framework-badge--${frameworkModifier} sd-mono-tabular sd-truncate max-w-[84px]`}
+            className={`sd-port-framework-badge sd-port-framework-badge--${frameworkModifier} sd-mono-tabular sd-truncate ${isCompactWidth ? "max-w-[56px]" : "max-w-[84px]"}`}
           >
             {frameworkLabel}
           </span>
@@ -237,7 +260,7 @@ function DevPortRow({
           aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_ARIA} ${entry.url}`}
           onClick={(event) => {
             event.stopPropagation();
-            onOpenChrome(entry.url);
+            handleOpenChrome();
           }}
           onDoubleClick={(event) => event.stopPropagation()}
         >
@@ -251,8 +274,7 @@ function DevPortRow({
           aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA} ${entry.url}`}
           onClick={(event) => {
             event.stopPropagation();
-            onCopyUrl(entry.url);
-            triggerCopied();
+            handleCopy();
           }}
           onDoubleClick={(event) => event.stopPropagation()}
         >

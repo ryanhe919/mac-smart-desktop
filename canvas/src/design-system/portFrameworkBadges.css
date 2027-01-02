@@ -140,3 +140,45 @@
 [data-reduced-transparency="true"][data-appearance="light"] .sd-port-framework-badge--python {
   background: #f8edd6;
 }
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-port-framework-badge {
+  background: rgba(12, 16, 24, 0.48);
+  border-color: rgba(123, 240, 154, 0.42);
+  color: #9af5b3;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-port-framework-badge--vite {
+  background: rgba(12, 16, 24, 0.48);
+  border-color: rgba(196, 172, 255, 0.44);
+  color: #e4d4ff;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-port-framework-badge--node {
+  background: rgba(12, 16, 24, 0.48);
+  border-color: rgba(203, 213, 225, 0.4);
+  color: #e8eff7;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-port-framework-badge--fastapi {
+  background: rgba(12, 16, 24, 0.48);
+  border-color: rgba(103, 232, 217, 0.42);
+  color: #9ef8ee;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-port-framework-badge--react {
+  background: rgba(12, 16, 24, 0.48);
+  border-color: rgba(125, 211, 252, 0.42);
+  color: #b8ecff;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-port-framework-badge--postgres {
+  background: rgba(12, 16, 24, 0.48);
+  border-color: rgba(147, 197, 253, 0.42);
+  color: #c9e2ff;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-port-framework-badge--python {
+  background: rgba(12, 16, 24, 0.48);
+  border-color: rgba(253, 224, 141, 0.44);
+  color: #ffe8a8;
+}

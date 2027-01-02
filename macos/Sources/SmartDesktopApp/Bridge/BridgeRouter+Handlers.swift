@@ -13,8 +13,12 @@ extension BridgeRouter {
             try handleCanvasReady(request)
         case BridgeMethod.canvasUpdateHitRegions.rawValue:
             try handleUpdateHitRegions(request)
+        case BridgeMethod.canvasEnterHUD.rawValue:
+            try handleEnterHUD(request)
         case BridgeMethod.canvasDismissHUD.rawValue:
             try handleDismissHUD(request)
+        case BridgeMethod.canvasClearPlannerStatus.rawValue:
+            try handleClearPlannerStatus(request)
         case BridgeMethod.canvasReportLog.rawValue:
             try handleCanvasReportLog(request)
         case BridgeMethod.signalRefresh.rawValue:
@@ -125,10 +129,24 @@ extension BridgeRouter {
         return try .success(id: request.id, payload: EmptyObject())
     }
 
+    /// 处理 canvas.enterHUD 请求并通知窗口控制器平滑切入 HUD 浮现态。
+    private func handleEnterHUD(_ request: BridgeRequest) throws -> BridgeResponse {
+        try validateEmptyParams(request.params)
+        onEnterHUD?()
+        return try .success(id: request.id, payload: EmptyObject())
+    }
+
     /// 处理 canvas.dismissHUD 请求并通知窗口控制器退回桌面层。
     private func handleDismissHUD(_ request: BridgeRequest) throws -> BridgeResponse {
         try validateEmptyParams(request.params)
         onDismissHUD?()
+        return try .success(id: request.id, payload: EmptyObject())
+    }
+
+    /// 处理 canvas.clearPlannerStatus 请求并重置权威规划器状态为空闲以防旧横幅复活。
+    private func handleClearPlannerStatus(_ request: BridgeRequest) throws -> BridgeResponse {
+        try validateEmptyParams(request.params)
+        _ = store.clearPlannerStatus()
         return try .success(id: request.id, payload: EmptyObject())
     }
 

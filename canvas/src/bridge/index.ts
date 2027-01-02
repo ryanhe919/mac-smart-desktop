@@ -74,6 +74,7 @@ export {
   isWidgetBackdropImageConfig,
   isWidgetBackdropMeshConfig,
   isWidgetDecorationsConfig,
+  isWidgetPickBackdropAssetParams,
   parseBridgeEvent,
   validateCanvasReportLogResult,
   validateMethodResult,

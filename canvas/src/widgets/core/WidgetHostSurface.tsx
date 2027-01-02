@@ -83,19 +83,54 @@ function resolveZenPillBadgeText(
     : WIDGET_CORE_CONSTANTS.ZEN_PILL_ACTIVE_BADGE;
 }
 
-/** 渲染 42px 高的迷你胶囊折叠态液态玻璃卡片，单击还原完整尺寸。 */
+/** 构造迷你胶囊折叠态液态玻璃外层的编辑态、悬浮态与拖拽态组合样式类名。 */
+function buildZenPillClassName(
+  isEditing: boolean,
+  locked: boolean,
+  isInteracting: boolean,
+  isDesktopHovered: boolean,
+): string {
+  return [
+    "sd-zen-pill-card pointer-events-auto",
+    isDesktopHovered ? "sd-widget-hovered" : "",
+    isEditing ? (locked ? "sd-widget-editing--locked" : "sd-widget-editing") : "",
+    isInteracting ? "sd-widget-dragging" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** 渲染 42px 高的迷你胶囊折叠态液态玻璃卡片，继承单卡外观底衬并支持编辑态拖拽锁定。 */
 export function ZenPillCollapsedSurface({
   props,
   template,
   boundPlugin,
   resolvedAppearance,
+  resolvedTheme,
+  isBlurPreviewing,
+  surfaceEnterStyle,
+  gestures,
+  isDesktopHovered,
 }: {
   props: WidgetHostProps;
   template: BaseWidgetTemplate | undefined;
   boundPlugin: RustPluginSummary | undefined;
   resolvedAppearance: ResolvedWidgetAppearance;
+  resolvedTheme: ThemeState;
+  isBlurPreviewing: boolean;
+  surfaceEnterStyle: WidgetSurfaceStyle;
+  gestures: WidgetGestureHandle;
+  isDesktopHovered: boolean;
 }) {
-  const { widget, onToggleCollapse, onOpenContextMenu } = props;
+  const {
+    widget,
+    isEditing,
+    isPending,
+    onToggleCollapse,
+    onOpenContextMenu,
+    onOpenStyleStudio,
+    onOpenPluginInspector,
+  } = props;
   const iconNode =
     template !== undefined ? (
       template.renderEyebrowIcon()
@@ -103,33 +138,82 @@ export function ZenPillCollapsedSurface({
       <CubeIcon size={13} className="sd-eyebrow-icon-sandbox shrink-0" />
     );
   const badgeText = resolveZenPillBadgeText(widget, boundPlugin);
+  const appearanceAttrs = resolvedAppearance.hasExplicitAppearance
+    ? {
+        widgetPreset: resolvedAppearance.preset,
+        cardInk: resolvedAppearance.cardInk,
+        hasBackdrop: resolvedAppearance.hasBackdrop,
+        density: resolvedAppearance.density,
+        borderStyle: resolvedAppearance.borderStyle,
+      }
+    : {};
 
   return (
-    <GlassSurface
-      tier="subtle"
-      tintColor={resolvedAppearance.hitTintColor}
-      accentColor={resolvedAppearance.accentColor}
-      hitRegion={false}
-      ariaLabel={`${WIDGET_CORE_CONSTANTS.ZEN_PILL_EXPAND_ARIA_PREFIX}${widget.title}`}
-      className="sd-zen-pill-card pointer-events-auto"
-      onContextMenu={buildContextMenuHandler(widget.id, onOpenContextMenu)}
-    >
-      <button
-        type="button"
-        data-zen-pill-expand={widget.id}
-        className="flex h-full w-full min-w-0 items-center justify-between gap-2 border-0 bg-transparent p-0 text-left sd-focus-ring"
-        onClick={() => onToggleCollapse?.(widget.id)}
+    <div className="relative h-full w-full">
+      <GlassSurface
+        tier={gestures.isInteracting ? "regular" : "subtle"}
+        tintColor={resolvedAppearance.hitTintColor}
+        accentColor={resolvedAppearance.accentColor}
+        hitRegion={false}
+        {...appearanceAttrs}
+        cursorSpecularDisabled={!resolvedAppearance.cursorSpecular}
+        backdropNode={
+          <WidgetBackdropLayer
+            resolved={resolvedAppearance}
+            isBlurPreviewing={isBlurPreviewing}
+            reducedMotion={resolvedTheme.reducedMotion}
+            reducedTransparency={resolvedTheme.reducedTransparency}
+          />
+        }
+        ariaLabel={`${WIDGET_CORE_CONSTANTS.ZEN_PILL_EXPAND_ARIA_PREFIX}${widget.title}`}
+        style={surfaceEnterStyle}
+        className={buildZenPillClassName(
+          isEditing,
+          widget.locked,
+          gestures.isInteracting,
+          isDesktopHovered,
+        )}
+        onPointerDown={gestures.handleCardPointerDown}
+        onContextMenu={buildContextMenuHandler(widget.id, onOpenContextMenu)}
       >
-        <span className="sd-zen-pill-lead">
-          {iconNode}
-          <span className="sd-zen-pill-title sd-truncate">{widget.title}</span>
-        </span>
-        <span className="sd-zen-pill-badge">
-          {widget.locked ? <LockIcon locked={true} size={10} /> : null}
-          <span>{badgeText}</span>
-        </span>
-      </button>
-    </GlassSurface>
+        <button
+          type="button"
+          data-zen-pill-expand={widget.id}
+          disabled={isEditing}
+          className="relative z-[1] flex h-full w-full min-w-0 items-center justify-between gap-2 border-0 bg-transparent p-0 text-left sd-focus-ring"
+          onClick={() => {
+            if (!isEditing) {
+              onToggleCollapse?.(widget.id);
+            }
+          }}
+        >
+          <span className="sd-zen-pill-lead">
+            {iconNode}
+            <span className="sd-zen-pill-title sd-truncate">{widget.title}</span>
+          </span>
+          <span className="sd-zen-pill-badge">
+            {widget.locked ? <LockIcon locked={true} size={10} /> : null}
+            <span>{badgeText}</span>
+          </span>
+        </button>
+      </GlassSurface>
+      <WidgetEditControls
+        title={widget.title}
+        locked={widget.locked}
+        isEditing={isEditing}
+        isPending={isPending}
+        isResizing={gestures.isResizing}
+        hideResizeHandle={true}
+        onToggleLock={() => props.onToggleLock(widget.id)}
+        {...(onOpenStyleStudio === undefined
+          ? {}
+          : { onOpenStyleStudio: () => onOpenStyleStudio(widget.id) })}
+        {...(boundPlugin === undefined || onOpenPluginInspector === undefined
+          ? {}
+          : { onOpenPluginInspector: () => onOpenPluginInspector(widget.id) })}
+        onResizePointerDown={gestures.handleResizePointerDown}
+      />
+    </div>
   );
 }
 

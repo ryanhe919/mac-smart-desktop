@@ -1,4 +1,4 @@
-// 封装样式工坊滑块 60fps 预览、250ms 防抖持久化落盘、选图/AI 生图与批量应用动作 Hook。
+// 封装样式工坊滑块 60fps 预览、250ms 防抖落盘、统一 closeWithFlush 结算与批量应用 Hook。
 import type {
   WidgetAppearance,
   WidgetInstance,
@@ -14,6 +14,7 @@ import { STYLE_STUDIO_CONSTANTS as C, STYLE_PRESET_CARDS } from "./constants";
 export interface StyleStudioControllerDeps {
   readonly widget: WidgetInstance;
   readonly widgets: readonly WidgetInstance[];
+  readonly isExiting?: boolean;
   readonly onSetPreview: (
     widgetId: string,
     appearance: WidgetAppearance | null,
@@ -35,14 +36,43 @@ export interface StyleStudioControllerDeps {
   readonly onClose: () => void;
 }
 
-/** 构造防抖落盘与瞬态预览调度句柄，组件切换或关闭时自动冲刷未落盘更改。 */
+/** 提交外观更新并在 RPC 结算后清理预览态，失败时回退预览并弹出提示。 */
+function dispatchAppearanceCommit(
+  widgetId: string,
+  appearance: WidgetAppearance | null,
+  inFlightRef: { current: number },
+  onUpdateAppearance: StyleStudioControllerDeps["onUpdateAppearance"],
+  onClearPreview: StyleStudioControllerDeps["onClearPreview"],
+  onNotifyToast: StyleStudioControllerDeps["onNotifyToast"],
+): void {
+  inFlightRef.current += 1;
+  void onUpdateAppearance({ widgetId, appearance })
+    .then((result) => {
+      if (result === null) {
+        onClearPreview(widgetId);
+        onNotifyToast(C.UPDATE_FAILED_TOAST);
+      }
+    })
+    .finally(() => {
+      inFlightRef.current = Math.max(0, inFlightRef.current - 1);
+      if (inFlightRef.current === 0) {
+        onClearPreview(widgetId);
+      }
+    });
+}
+
+/** 构造防抖落盘、统一退场冲刷与无闪回预览清理调度句柄 Hook。 */
 function useDebouncedAppearanceCommit(
   widgetId: string,
+  isExiting: boolean,
   onSetPreview: StyleStudioControllerDeps["onSetPreview"],
+  onClearPreview: StyleStudioControllerDeps["onClearPreview"],
   onUpdateAppearance: StyleStudioControllerDeps["onUpdateAppearance"],
+  onNotifyToast: StyleStudioControllerDeps["onNotifyToast"],
 ) {
   const timerRef = useRef<number | null>(null);
   const pendingRef = useRef<WidgetAppearance | null | undefined>(undefined);
+  const inFlightRef = useRef<number>(0);
   const widgetIdRef = useRef<string>(widgetId);
   widgetIdRef.current = widgetId;
 
@@ -53,16 +83,34 @@ function useDebouncedAppearanceCommit(
     }
   }, []);
 
-  const flushPendingCommit = useCallback((): void => {
+  const flushAndSettlePreview = useCallback((): void => {
     cancelDebounce();
+    const targetId = widgetIdRef.current;
     if (pendingRef.current !== undefined) {
       const next = pendingRef.current;
       pendingRef.current = undefined;
-      void onUpdateAppearance({ widgetId: widgetIdRef.current, appearance: next });
+      dispatchAppearanceCommit(
+        targetId,
+        next,
+        inFlightRef,
+        onUpdateAppearance,
+        onClearPreview,
+        onNotifyToast,
+      );
+      return;
     }
-  }, [cancelDebounce, onUpdateAppearance]);
+    if (inFlightRef.current === 0) {
+      onClearPreview(targetId);
+    }
+  }, [cancelDebounce, onUpdateAppearance, onClearPreview, onNotifyToast]);
 
-  useEffect(() => () => flushPendingCommit(), [flushPendingCommit]);
+  useEffect(() => {
+    if (isExiting) {
+      flushAndSettlePreview();
+    }
+  }, [isExiting, flushAndSettlePreview]);
+
+  useEffect(() => () => flushAndSettlePreview(), [flushAndSettlePreview]);
 
   const handlePreviewSlider = useCallback(
     (next: WidgetAppearance, isBlurPreviewing: boolean): void => {
@@ -74,11 +122,18 @@ function useDebouncedAppearanceCommit(
         const committed = pendingRef.current;
         pendingRef.current = undefined;
         if (committed !== undefined) {
-          void onUpdateAppearance({ widgetId, appearance: committed });
+          dispatchAppearanceCommit(
+            widgetId,
+            committed,
+            inFlightRef,
+            onUpdateAppearance,
+            onClearPreview,
+            onNotifyToast,
+          );
         }
       }, C.SLIDER_DEBOUNCE_MS);
     },
-    [widgetId, onSetPreview, onUpdateAppearance, cancelDebounce],
+    [widgetId, onSetPreview, onUpdateAppearance, onClearPreview, onNotifyToast, cancelDebounce],
   );
 
   const handleCommitChange = useCallback(
@@ -86,12 +141,19 @@ function useDebouncedAppearanceCommit(
       cancelDebounce();
       pendingRef.current = undefined;
       onSetPreview(widgetId, next, false);
-      void onUpdateAppearance({ widgetId, appearance: next });
+      dispatchAppearanceCommit(
+        widgetId,
+        next,
+        inFlightRef,
+        onUpdateAppearance,
+        onClearPreview,
+        onNotifyToast,
+      );
     },
-    [widgetId, onSetPreview, onUpdateAppearance, cancelDebounce],
+    [widgetId, onSetPreview, onUpdateAppearance, onClearPreview, onNotifyToast, cancelDebounce],
   );
 
-  return { handlePreviewSlider, handleCommitChange, flushPendingCommit };
+  return { handlePreviewSlider, handleCommitChange, flushAndSettlePreview };
 }
 
 /** 构造本地选图与一句话 AI 生成氛围图异步调用及加载态控制 Hook。 */
@@ -129,14 +191,21 @@ function useBackdropPickActions(
   return { isPickingFile, isGeneratingAi, handlePickLocalFile, handleGenerateAiBackdrop };
 }
 
-/** 聚合样式工坊全部预览、落盘、选图、批量应用、设为默认与关闭逻辑 Hook。 */
+/** 聚合样式工坊全部预览、落盘、选图、批量应用、设为默认与统一 closeWithFlush 逻辑 Hook。 */
 export function useStyleStudioController(
   deps: StyleStudioControllerDeps,
   currentAppearance: WidgetAppearance,
   resolvedPresetId: string,
 ) {
   const { widget, widgets, onUpdateAppearance, onBatchApplied, onNotifyToast } = deps;
-  const commit = useDebouncedAppearanceCommit(widget.id, deps.onSetPreview, onUpdateAppearance);
+  const commit = useDebouncedAppearanceCommit(
+    widget.id,
+    deps.isExiting === true,
+    deps.onSetPreview,
+    deps.onClearPreview,
+    onUpdateAppearance,
+    onNotifyToast,
+  );
   const pick = useBackdropPickActions(widget.id, deps.onPickBackdropAsset);
 
   const handleApplyAll = useCallback((): void => {
@@ -152,9 +221,19 @@ export function useStyleStudioController(
     }).then((res) => {
       if (res !== null) {
         onBatchApplied(presetMeta?.label ?? resolvedPresetId, widgets.length, previousMap);
+      } else {
+        onNotifyToast(C.UPDATE_FAILED_TOAST);
       }
     });
-  }, [widget.id, widgets, currentAppearance, resolvedPresetId, onUpdateAppearance, onBatchApplied]);
+  }, [
+    widget.id,
+    widgets,
+    currentAppearance,
+    resolvedPresetId,
+    onUpdateAppearance,
+    onBatchApplied,
+    onNotifyToast,
+  ]);
 
   const handleSetDefault = useCallback((): void => {
     void onUpdateAppearance({
@@ -162,17 +241,20 @@ export function useStyleStudioController(
       appearance: currentAppearance,
       setAsDefault: true,
     }).then((res) => {
-      if (res !== null) {
-        onNotifyToast(C.APPLIED_DEFAULT_TOAST);
-      }
+      onNotifyToast(res !== null ? C.APPLIED_DEFAULT_TOAST : C.UPDATE_FAILED_TOAST);
     });
   }, [widget.id, currentAppearance, onUpdateAppearance, onNotifyToast]);
 
-  const handleDone = useCallback((): void => {
-    commit.flushPendingCommit();
-    deps.onClearPreview(widget.id);
+  const handleCloseWithFlush = useCallback((): void => {
+    commit.flushAndSettlePreview();
     deps.onClose();
-  }, [commit.flushPendingCommit, deps.onClearPreview, deps.onClose, widget.id]);
+  }, [commit.flushAndSettlePreview, deps.onClose]);
 
-  return { ...commit, ...pick, handleApplyAll, handleSetDefault, handleDone };
+  return {
+    ...commit,
+    ...pick,
+    handleApplyAll,
+    handleSetDefault,
+    handleDone: handleCloseWithFlush,
+  };
 }

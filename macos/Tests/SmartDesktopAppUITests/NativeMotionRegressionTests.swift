@@ -53,7 +53,7 @@ struct NativeMotionRegressionTests {
         #expect(exitDrawer.layer?.animation(forKey: AppConstants.widgetLifecycleAnimationKey) != nil)
         #expect(v3.layer?.animation(forKey: AppConstants.widgetLifecycleAnimationKey) != nil)
         #expect(v1.layer?.animation(forKey: AppConstants.frameTransitionAnimationKey) != nil)
-        try assertSubviewOrder(backdrop, expected: [v3, v2, v1, exitMenu, exitDrawer])
+        try assertSubviewOrder(backdrop, expected: [v3, v2, v1, exitDrawer, exitMenu])
     }
 
     /// 验证多个清玻璃底座同时退场时按退场先后次序稳定排列在全部活跃底座下方。

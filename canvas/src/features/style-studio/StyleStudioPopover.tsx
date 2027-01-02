@@ -150,7 +150,27 @@ function StudioFooter({
   );
 }
 
-/** 渲染单个目标小组件的活跃样式工坊内容主体（支持对称退场动画）。 */
+/** 渲染样式工坊展开态点击外部或右键外部关闭的透明捕获背板层。 */
+function StyleStudioBackdropScrim({ onClose }: { onClose: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={C.SCRIM_ARIA_LABEL}
+      data-hit-region={LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
+      data-hit-id={C.SCRIM_HIT_REGION_ID}
+      data-corner-radius={String(C.SCRIM_CORNER_RADIUS_PX)}
+      data-glass-style={C.SCRIM_GLASS_STYLE}
+      className="fixed inset-0 z-[46] cursor-default border-0 bg-transparent p-0"
+      onClick={onClose}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    />
+  );
+}
+
+/** 渲染单个目标小组件的活跃样式工坊内容主体（支持对称退场动画与点击外部 closeWithFlush）。 */
 function StyleStudioPanelContent({
   widget,
   initialTab,
@@ -187,64 +207,75 @@ function StyleStudioPanelContent({
       }),
     [currentAppearance, props.theme],
   );
-  const ctrl = useStyleStudioController({ ...props, widget }, currentAppearance, resolved.preset);
+  const ctrl = useStyleStudioController(
+    { ...props, widget, isExiting },
+    currentAppearance,
+    resolved.preset,
+  );
 
   return (
-    <div
-      ref={popoverRef}
-      role={isExiting ? undefined : "dialog"}
-      aria-label={isExiting ? undefined : C.PANEL_ARIA_LABEL}
-      aria-hidden={isExiting ? true : undefined}
-      data-style-studio="true"
-      data-hit-region={isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-      data-hit-untransformed={isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-      data-hit-id={isExiting ? undefined : C.HIT_REGION_ID}
-      data-corner-radius={isExiting ? undefined : String(C.CORNER_RADIUS_PX)}
-      data-glass-style={isExiting ? undefined : C.GLASS_STYLE}
-      className={
-        isExiting
-          ? "sd-glass-card sd-glass-regular sd-style-studio sd-style-studio--exiting pointer-events-none"
-          : "sd-glass-card sd-glass-regular sd-style-studio pointer-events-auto"
-      }
-      style={{
-        left: `${position.left}px`,
-        top: `${position.top}px`,
-        transformOrigin: position.transformOrigin,
-      }}
-    >
-      <StudioHeader
-        widgetTitle={widget.title}
-        onReset={() => ctrl.handleCommitChange(null)}
-        onClose={ctrl.handleDone}
-      />
-      <StudioTabBar activeTab={activeTab} onSelectTab={setActiveTab} />
-      <div className="sd-studio-scroll sd-widget-scroll">
-        {activeTab === "style" ? (
-          <StylePresetTab appearance={currentAppearance} onCommitChange={ctrl.handleCommitChange} />
-        ) : activeTab === "backdrop" ? (
-          <StyleBackdropTab
-            appearance={currentAppearance}
-            scrimGuardrailActive={resolved.scrimGuardrailActive}
-            isPickingFile={ctrl.isPickingFile}
-            isGeneratingAi={ctrl.isGeneratingAi}
-            onPreviewSlider={ctrl.handlePreviewSlider}
-            onCommitChange={ctrl.handleCommitChange}
-            onPickLocalFile={(blur) => void ctrl.handlePickLocalFile(blur)}
-            onGenerateAiBackdrop={(p, blur) => void ctrl.handleGenerateAiBackdrop(p, blur)}
-          />
-        ) : (
-          <StyleEffectsTab
-            appearance={currentAppearance}
-            onCommitChange={ctrl.handleCommitChange}
-          />
-        )}
+    <>
+      {!isExiting ? <StyleStudioBackdropScrim onClose={ctrl.handleDone} /> : null}
+      <div
+        ref={popoverRef}
+        role={isExiting ? undefined : "dialog"}
+        aria-label={isExiting ? undefined : C.PANEL_ARIA_LABEL}
+        aria-hidden={isExiting ? true : undefined}
+        inert={isExiting ? true : undefined}
+        data-style-studio="true"
+        data-hit-region={isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
+        data-hit-untransformed={isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
+        data-hit-id={isExiting ? undefined : C.HIT_REGION_ID}
+        data-corner-radius={isExiting ? undefined : String(C.CORNER_RADIUS_PX)}
+        data-glass-style={isExiting ? undefined : C.GLASS_STYLE}
+        className={
+          isExiting
+            ? "sd-glass-card sd-glass-regular sd-style-studio sd-style-studio--exiting pointer-events-none"
+            : "sd-glass-card sd-glass-regular sd-style-studio pointer-events-auto"
+        }
+        style={{
+          left: `${position.left}px`,
+          top: `${position.top}px`,
+          transformOrigin: position.transformOrigin,
+        }}
+      >
+        <StudioHeader
+          widgetTitle={widget.title}
+          onReset={() => ctrl.handleCommitChange(null)}
+          onClose={ctrl.handleDone}
+        />
+        <StudioTabBar activeTab={activeTab} onSelectTab={setActiveTab} />
+        <div className="sd-studio-scroll sd-widget-scroll">
+          {activeTab === "style" ? (
+            <StylePresetTab
+              appearance={currentAppearance}
+              onCommitChange={ctrl.handleCommitChange}
+            />
+          ) : activeTab === "backdrop" ? (
+            <StyleBackdropTab
+              appearance={currentAppearance}
+              scrimGuardrailActive={resolved.scrimGuardrailActive}
+              isPickingFile={ctrl.isPickingFile}
+              isGeneratingAi={ctrl.isGeneratingAi}
+              onPreviewSlider={ctrl.handlePreviewSlider}
+              onCommitChange={ctrl.handleCommitChange}
+              onPickLocalFile={(blur) => void ctrl.handlePickLocalFile(blur)}
+              onGenerateAiBackdrop={(p, blur) => void ctrl.handleGenerateAiBackdrop(p, blur)}
+            />
+          ) : (
+            <StyleEffectsTab
+              appearance={currentAppearance}
+              onCommitChange={ctrl.handleCommitChange}
+            />
+          )}
+        </div>
+        <StudioFooter
+          onApplyAll={ctrl.handleApplyAll}
+          onSetDefault={ctrl.handleSetDefault}
+          onDone={ctrl.handleDone}
+        />
       </div>
-      <StudioFooter
-        onApplyAll={ctrl.handleApplyAll}
-        onSetDefault={ctrl.handleSetDefault}
-        onDone={ctrl.handleDone}
-      />
-    </div>
+    </>
   );
 }
 

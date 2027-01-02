@@ -75,7 +75,7 @@ describe("ADR-0013 preset.exportWidgets validators and bridges", () => {
     }
   });
 
-  it("exposes all 21 BRIDGE_ERROR_CODES including preset codes and 28 RPC methods", () => {
+  it("exposes all 21 BRIDGE_ERROR_CODES including preset codes and 30 RPC methods", () => {
     expect(BRIDGE_ERROR_CODES).toHaveLength(C.EXPECTED_ERROR_CODE_COUNT);
     expect(Object.values(BRIDGE_METHODS)).toHaveLength(C.EXPECTED_RPC_METHOD_COUNT);
     expect(BRIDGE_ERROR_CODES).toContain(C.PRESET_INVALID_ARCHIVE_CODE);

@@ -82,6 +82,10 @@ public protocol SnapshotStoring: AnyObject, Sendable {
     @discardableResult
     func updatePlannerStatus(_ status: PlannerStatusPayload) -> PlannerStatusPayload
 
+    /// 将权威状态快照中的规划器状态重置为空闲并返回最新状态负载。
+    @discardableResult
+    func clearPlannerStatus() -> PlannerStatusPayload
+
     /// 重新生成并写入最新系统时间信号负载。
     @discardableResult
     func refreshSystemTime() -> SystemTimeData
@@ -153,6 +157,20 @@ public extension SnapshotStoring {
             archiveWidgetIds: [],
             allowMovingLocked: allowMovingLocked,
             updatedAtMs: updatedAtMs
+        )
+    }
+
+    /// 默认通过将规划器状态更新为空闲实现状态清空以兼容内存存储与测试替身。
+    @discardableResult
+    func clearPlannerStatus() -> PlannerStatusPayload {
+        updatePlannerStatus(
+            PlannerStatusPayload(
+                state: .idle,
+                requestId: nil,
+                targetWidgetId: nil,
+                message: nil,
+                errorCode: nil
+            )
         )
     }
 

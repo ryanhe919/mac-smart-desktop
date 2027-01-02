@@ -18,6 +18,7 @@ export const PROMPT_BAR_CONSTANTS = {
   HIT_REGION_ID: "sd-prompt-bar", // 智能需求输入条同步原生玻璃背板池的稳定热区标识
   STATUS_HIT_REGION_ID: "sd-prompt-status", // 规划进度与可视化审校提示胶囊的稳定热区标识
   ERROR_HIT_REGION_ID: "sd-prompt-error", // 错误反馈与重试条的稳定热区标识
+  SUGGESTION_HIT_PREFIX: "sd-prompt-suggestion-", // 动态创意建议芯片热区标识前缀
   CORNER_RADIUS_PX: 9999, // 全胶囊悬浮输入条同步给原生层的圆角像素值
   ERROR_CORNER_RADIUS_PX: 14, // 错误反馈条同步给原生层的同心圆角像素值
   GLASS_STYLE: "regular", // 悬浮输入条挂载的原生液态玻璃风格
@@ -39,6 +40,7 @@ export const PROMPT_BAR_CONSTANTS = {
   CANCEL_ARIA_LABEL: "取消微调并关闭输入条", // 桌面态取消微调按钮的无障碍标签
   RETRY_LABEL: "重试", // 规划出错后错误反馈条内的重试按钮文案
   RETRY_ARIA_LABEL: "重试提交上次小组件需求", // 错误反馈重试按钮无障碍标签
+  DISMISS_ERROR_ARIA_LABEL: "关闭错误提示", // 错误反馈条右侧关闭按钮的无障碍标签
   STATUS_THINKING_FALLBACK: "正在构思 4-4-4 Bento 版式…", // planner.status 处于 thinking 时的兜底文案
   STATUS_GENERATING_FALLBACK: "正在离屏渲染并执行可视化美学审校…", // planner.status 处于 generating 时的兜底文案
   STATUS_READY_FALLBACK: "美学验证通过", // 审校完成态缺少文案时的兜底展示文案
@@ -88,7 +90,12 @@ export const ASSISTANT_THREAD_CONSTANTS = {
   COLLAPSE_ARIA_LABEL: "收起对话流面板", // 收起按钮的无障碍标签
   EXPAND_LABEL_PREFIX: "对话 (", // 对话面板折叠后重展轻胶囊的计数前缀
   EXPAND_LABEL_SUFFIX: ")", // 对话面板折叠后重展轻胶囊的计数后缀
+  EXPAND_PENDING_PREFIX: "待确认 · ", // 存在未处理涉锁二次确认卡时重展胶囊的前置提醒文案
+  EXPAND_CARET_SYMBOL: "▴", // 重展对话胶囊右侧的展开方向指示符
+  EXPAND_STATUS_HINT: "查看对话 ▴", // 收起态执行中或审校中进度胶囊右侧的可点击展开提示
+  EXPAND_BUSY_LABEL: "查看对话", // 尚无完整气泡但助手后台运行中时的重展胶囊文案
   EXPAND_ARIA_LABEL: "展开 AI 桌面助手对话流", // 折叠态重展轻胶囊的无障碍标签
+  EXPAND_PENDING_ARIA_LABEL: "存在待确认的锁定组件操作，点击展开对话流", // 存在待确认锁定项时重展胶囊的无障碍标签
   CONFIRM_LOCKED_LABEL: "确认一并处理", // 锁定组件二次确认卡实心主按钮文案
   KEEP_LOCKED_LABEL: "保持锁定", // 锁定组件二次确认卡次操作按钮文案
   LOCKED_CONFIRMED_STATUS: "已确认一并处理", // 锁定组件二次确认卡确认执行后的收敛状态文案
@@ -116,6 +123,7 @@ export const ASSISTANT_THREAD_CONSTANTS = {
   PROPOSAL_CHIP_ARIA_PREFIX: "一键执行建议：", // 单枚一键创意提案胶囊按钮的无障碍标签前缀
   PROPOSAL_ICON_SIZE_PX: 11, // 一键创意提案胶囊前置微型星光图标像素尺寸
   AUTO_SCROLL_NEAR_BOTTOM_PX: 32, // 高频流式自动滚底判定用户仍停留在底部的像素容差阈值
+  AUTO_SCROLL_PROGRAMMATIC_GUARD_MS: 280, // 程序触发平滑滚底期间屏蔽中间下降滚动事件的保护窗口毫秒数
   RUST_FORGE_FALLBACK_STAGE_LABEL: "编译中", // Rust 插件锻造阶段未命中关键词时的默认展示文案
   RUST_FORGE_META_SEPARATOR: " · ", // Rust 插件锻造阶段文案与实时秒表之间的分隔符
 } as const;

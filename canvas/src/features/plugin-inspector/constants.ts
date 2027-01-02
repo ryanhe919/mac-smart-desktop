@@ -23,6 +23,12 @@ export const PLUGIN_INSPECTOR_CONSTANTS = {
   VIEWPORT_MARGIN_PX: 16, // 侧边浮层距视口四边保留的最小安全边距像素值
   INSPECTOR_HIT_ID: "sd-plugin-inspector", // 侧边插件参数浮层稳定热区标识
   REVIEW_HIT_ID: "sd-plugin-review", // 侧边安全审查浮层稳定热区标识
+  INSPECTOR_SCRIM_HIT_ID: "sd-plugin-inspector-scrim", // 侧边插件参数浮层外部透明捕获背板热区标识
+  REVIEW_SCRIM_HIT_ID: "sd-plugin-review-scrim", // 侧边安全审查浮层外部透明捕获背板热区标识
+  SCRIM_CORNER_RADIUS_PX: 0, // 点击外部透明捕获背板圆角像素值
+  SCRIM_GLASS_STYLE: "none", // 点击外部透明捕获背板不绑定原生玻璃样式
+  SCRIM_ARIA_LABEL: "点击空白关闭插件浮层", // 侧边插件浮层外部透明捕获背板无障碍标签
+  EXIT_DURATION_MS: 120, // 侧边插件浮层对称退场动效时长毫秒数
   GLASS_STYLE: "regular", // 侧边浮层挂载的原生液态玻璃风格
   CONFIG_DEBOUNCE_MS: 300, // 插件参数修改后触发 plugin.updateConfig 热更新的防抖毫秒数
   CARD_FLIP_TOTAL_MS: 360, // M6 卡片正反面 3D Fluid Flip 总时长毫秒数

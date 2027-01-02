@@ -109,7 +109,6 @@ extension BridgeRouter {
             let payload = store.updatePluginState(plugins: allPlugins, rustToolchain: toolchain)
             let snapshot = store.currentSnapshot()
             pushPluginStateChanged(payload)
-            pushStateSnapshot(snapshot)
             performHapticFeedback(.generic)
             return PluginRemoveResult(snapshot: snapshot)
         }

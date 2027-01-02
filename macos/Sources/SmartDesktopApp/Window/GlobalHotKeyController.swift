@@ -9,6 +9,20 @@ import SmartDesktopCore
 public final class GlobalHotKeyController {
     public var onHotKeyTriggered: (() -> Void)?
     public var onStealthHotKeyTriggered: (() -> Void)?
+    public private(set) var hudHotKeyConflictDisplay: String?
+    public private(set) var stealthHotKeyConflictDisplay: String?
+
+    /// 返回当前全部处于系统占用冲突状态的全局热键描述列表。
+    public var activeConflictDescriptions: [String] {
+        var conflicts: [String] = []
+        if let hudConflict = hudHotKeyConflictDisplay {
+            conflicts.append(String(format: AppConstants.hotKeyLabelHUDFormat, hudConflict))
+        }
+        if let stealthConflict = stealthHotKeyConflictDisplay {
+            conflicts.append(String(format: AppConstants.hotKeyLabelStealthFormat, stealthConflict))
+        }
+        return conflicts
+    }
 
     private let logger = AppLogger.logger(for: .window)
     private nonisolated(unsafe) var hudHotKeyRef: EventHotKeyRef?
@@ -61,9 +75,11 @@ public final class GlobalHotKeyController {
             modifiers: modifiers,
             displayName: displayName
         ) else {
+            hudHotKeyConflictDisplay = displayName
             removeEventHandlerIfUnused()
             return false
         }
+        hudHotKeyConflictDisplay = nil
         hudHotKeyRef = ref
         return true
     }
@@ -75,6 +91,7 @@ public final class GlobalHotKeyController {
         guard let keyCode = preset.carbonKeyCode,
               let modifiers = preset.carbonModifiers
         else {
+            stealthHotKeyConflictDisplay = nil
             logger.info("Disabled global stealth hotkey")
             return true
         }
@@ -84,9 +101,11 @@ public final class GlobalHotKeyController {
             modifiers: modifiers,
             displayName: preset.displayName
         ) else {
+            stealthHotKeyConflictDisplay = preset.displayName
             removeEventHandlerIfUnused()
             return false
         }
+        stealthHotKeyConflictDisplay = nil
         stealthHotKeyRef = ref
         return true
     }
@@ -97,6 +116,7 @@ public final class GlobalHotKeyController {
             UnregisterEventHotKey(existing)
             hudHotKeyRef = nil
         }
+        hudHotKeyConflictDisplay = nil
         removeEventHandlerIfUnused()
     }
 
@@ -106,6 +126,7 @@ public final class GlobalHotKeyController {
             UnregisterEventHotKey(existing)
             stealthHotKeyRef = nil
         }
+        stealthHotKeyConflictDisplay = nil
         removeEventHandlerIfUnused()
     }
 
@@ -119,6 +140,8 @@ public final class GlobalHotKeyController {
             UnregisterEventHotKey(existingStealth)
             stealthHotKeyRef = nil
         }
+        hudHotKeyConflictDisplay = nil
+        stealthHotKeyConflictDisplay = nil
         removeEventHandlerIfUnused()
     }
 
@@ -155,7 +178,11 @@ public final class GlobalHotKeyController {
             &createdRef
         )
         guard status == noErr, let createdRef else {
-            logger.error("Failed to register global hotkey \(displayName, privacy: .public): \(status)")
+            AppLogger.warning(
+                category: .window,
+                "Failed registering global hotkey \(displayName)",
+                detail: "OSStatus=\(status)"
+            )
             return nil
         }
         logger.info("Registered global hotkey \(displayName, privacy: .public)")

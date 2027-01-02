@@ -243,7 +243,7 @@ export function useWidgetInteractionActions(
   setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
 ) {
   const updateWidgetState = useCallback(
-    async (widgetId: string, state: Record<string, unknown>): Promise<void> => {
+    async (widgetId: string, state: Record<string, unknown>): Promise<boolean> => {
       try {
         const res = await client.request(BRIDGE_METHODS.WIDGET_UPDATE_STATE, { widgetId, state });
         setSnapshot((prev) =>
@@ -259,24 +259,28 @@ export function useWidgetInteractionActions(
                 ),
               },
         );
+        return true;
       } catch (error: unknown) {
         const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
         canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, { widgetId });
+        return false;
       }
     },
     [client, setSnapshot],
   );
 
   const invokeAction = useCallback(
-    async (widgetId: string, action: SafeAction): Promise<void> => {
+    async (widgetId: string, action: SafeAction): Promise<boolean> => {
       try {
         await client.request(BRIDGE_METHODS.ACTION_INVOKE, { widgetId, action });
+        return true;
       } catch (error: unknown) {
         const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
         canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, {
           widgetId,
           actionType: action.type,
         });
+        return false;
       }
     },
     [client],

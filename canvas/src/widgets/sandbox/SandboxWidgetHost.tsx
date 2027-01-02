@@ -11,6 +11,7 @@ import type {
 import { isPluginSignalTopic, isRecord, isSignalTopic } from "@bridge/validators";
 import type { SandboxAppearanceSyncPayload } from "@design-system/widgetAppearance";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SandboxFallbackOverlay } from "./SandboxFallbackOverlay";
 import {
   EMPTY_SANDBOX_PLUGIN_SIGNALS,
   SANDBOX_CONSTANTS,
@@ -38,11 +39,41 @@ export interface SandboxWidgetHostProps {
   appearanceSync?: SandboxAppearanceSyncPayload;
   isEditing: boolean;
   isInteracting: boolean;
-  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<void>;
-  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<void>;
+  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<unknown>;
+  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<unknown>;
   onInvokePluginCommand?: (params: PluginInvokeCommandParams) => Promise<PluginInvokeCommandResult>;
   onSandboxPointer?: (pointer: SandboxPointerEvent) => void;
+  onSandboxContextMenu?: (anchor: { x: number; y: number }) => void;
+  onTweakPrompt?: (widgetId: string) => void;
   onReportHealth?: (health: SandboxHealthReport) => void;
+}
+
+/** 将沙箱 iframe 局部指针坐标换算到外层液态玻璃卡片坐标系以消除微标偏移跳变。 */
+function translateSandboxPointerToCard(
+  iframe: HTMLIFrameElement | null,
+  pointer: SandboxPointerEvent,
+): SandboxPointerEvent {
+  if (!pointer.active || iframe === null || pointer.rx === undefined || pointer.ry === undefined) {
+    return pointer;
+  }
+  const cardEl = iframe.closest<HTMLElement>(SANDBOX_CONSTANTS.GLASS_CARD_SELECTOR);
+  if (cardEl === null) {
+    return pointer;
+  }
+  const iframeRect = iframe.getBoundingClientRect();
+  const cardRect = cardEl.getBoundingClientRect();
+  if (cardRect.width <= 0 || cardRect.height <= 0) {
+    return pointer;
+  }
+  const rx = Math.round(pointer.rx + (iframeRect.left - cardRect.left));
+  const ry = Math.round(pointer.ry + (iframeRect.top - cardRect.top));
+  return {
+    active: true,
+    rx,
+    ry,
+    ratioX: Math.max(0, Math.min(1, rx / cardRect.width)),
+    ratioY: Math.max(0, Math.min(1, ry / cardRect.height)),
+  };
 }
 
 /** 为单个沙箱微组件实例生成不可预测的 postMessage 信道令牌。 */
@@ -217,6 +248,7 @@ function useSandboxHostSync(
 /** 维护供沙箱消息边界处理器读取的最新组件与回调引用集合。 */
 function useSandboxBoundaryRef(
   props: SandboxWidgetHostProps,
+  iframeRef: RefObject<HTMLIFrameElement | null>,
   resolvedPluginSignals: PluginSignalsMap,
   subscribedTopicsRef: RefObject<Set<string>>,
   lastPushedSignalsRef: RefObject<Record<string, unknown>>,
@@ -228,34 +260,43 @@ function useSandboxBoundaryRef(
     props.isInteracting ||
     props.theme.reducedMotion ||
     props.theme.reducedTransparency;
-  const ctxRef = useRef<SandboxBoundaryContext>({
+  const translatedPointer = useCallback(
+    (pointer: SandboxPointerEvent): void => {
+      props.onSandboxPointer?.(translateSandboxPointerToCard(iframeRef.current, pointer));
+    },
+    [iframeRef, props.onSandboxPointer],
+  );
+  const translatedContextMenu = useCallback(
+    (pos: { clientX: number; clientY: number }): void => {
+      if (props.onSandboxContextMenu === undefined) {
+        return;
+      }
+      const rect = iframeRef.current?.getBoundingClientRect();
+      const x = Math.round((rect?.left ?? 0) + pos.clientX);
+      const y = Math.round((rect?.top ?? 0) + pos.clientY);
+      props.onSandboxContextMenu({ x, y });
+    },
+    [iframeRef, props.onSandboxContextMenu],
+  );
+  const nextCtx: SandboxBoundaryContext = {
     widget: props.widget,
     signals: props.signals,
     pluginSignals: resolvedPluginSignals,
     subscribedTopics: subscribedTopicsRef.current,
     lastPushedSignals: lastPushedSignalsRef.current,
     loggedRuntimeErrors: loggedRuntimeErrorsRef.current,
+    iframeRef,
     isPointerRelayBlocked,
     onInvokeAction: props.onInvokeAction,
     onUpdateState: props.onUpdateState,
     onInvokePluginCommand: props.onInvokePluginCommand,
-    onSandboxPointer: props.onSandboxPointer,
-    onReportHealth,
-  });
-  ctxRef.current = {
-    widget: props.widget,
-    signals: props.signals,
-    pluginSignals: resolvedPluginSignals,
-    subscribedTopics: subscribedTopicsRef.current,
-    lastPushedSignals: lastPushedSignalsRef.current,
-    loggedRuntimeErrors: loggedRuntimeErrorsRef.current,
-    isPointerRelayBlocked,
-    onInvokeAction: props.onInvokeAction,
-    onUpdateState: props.onUpdateState,
-    onInvokePluginCommand: props.onInvokePluginCommand,
-    onSandboxPointer: props.onSandboxPointer,
+    onSandboxPointer: props.onSandboxPointer === undefined ? undefined : translatedPointer,
+    onSandboxContextMenu:
+      props.onSandboxContextMenu === undefined ? undefined : translatedContextMenu,
     onReportHealth,
   };
+  const ctxRef = useRef<SandboxBoundaryContext>(nextCtx);
+  ctxRef.current = nextCtx;
   return ctxRef;
 }
 
@@ -304,6 +345,7 @@ function useSandboxHostController(props: SandboxWidgetHostProps) {
   const { health, reportHealth } = useSandboxHealthState(channelToken, onReportHealth);
   const boundaryCtxRef = useSandboxBoundaryRef(
     props,
+    iframeRef,
     resolvedPluginSignals,
     subscribedTopicsRef,
     lastPushedSignalsRef,
@@ -346,6 +388,10 @@ function useSandboxHostController(props: SandboxWidgetHostProps) {
       latestThemeRef.current,
       latestAppearanceRef.current,
     );
+    postToSandboxWindow(iframeRef.current?.contentWindow, channelToken, {
+      type: SANDBOX_MESSAGE_TYPES.STORAGE_SYNC,
+      state: latestStateRef.current,
+    });
     if (latestPluginConfigRef.current !== undefined) {
       postToSandboxWindow(iframeRef.current?.contentWindow, channelToken, {
         type: SANDBOX_MESSAGE_TYPES.PLUGIN_CONFIG,
@@ -358,13 +404,15 @@ function useSandboxHostController(props: SandboxWidgetHostProps) {
 
 /** 渲染零网络权限隔离 iframe 并实时同步主题、已授权只读信号、健康遥测与受控状态回写。 */
 export function SandboxWidgetHost(props: SandboxWidgetHostProps) {
-  const { widget, isEditing, isInteracting } = props;
+  const { widget, isEditing, isInteracting, onTweakPrompt } = props;
   const { iframeRef, srcDoc, health, handleIframeLoad } = useSandboxHostController(props);
   const activeAttr = SANDBOX_CONSTANTS.HEALTH_ACTIVE_ATTR_VALUE;
   const frameClass =
     isEditing || isInteracting
       ? SANDBOX_CONSTANTS.FRAME_EDITING_CLASS
       : SANDBOX_CONSTANTS.FRAME_CLASS;
+  const showFallback =
+    !isEditing && health !== null && (health.runtimeError !== null || health.isBlank);
 
   return (
     <div
@@ -382,6 +430,12 @@ export function SandboxWidgetHost(props: SandboxWidgetHostProps) {
         onLoad={handleIframeLoad}
         className={frameClass}
       />
+      {showFallback ? (
+        <SandboxFallbackOverlay
+          health={health}
+          {...(onTweakPrompt === undefined ? {} : { onAiFix: () => onTweakPrompt(widget.id) })}
+        />
+      ) : null}
     </div>
   );
 }

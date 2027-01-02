@@ -6,7 +6,7 @@ import SwiftUI
 struct AppearanceWallpaperCard: View {
     let viewModel: SettingsViewModel
 
-    /// 排布分组标题、自动生图换壁纸开关行及条件展示的恢复上一张壁纸操作与提示行。
+    /// 排布分组标题、自动生图换壁纸开关行、条件恢复操作行与语义化恢复状态反馈行。
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsSectionHeader(WallpaperSettingsText.sectionHeader)
@@ -15,9 +15,10 @@ struct AppearanceWallpaperCard: View {
                 if viewModel.canRestorePreviousWallpaper {
                     SettingsInsetDivider(hasIcon: true)
                     restorePreviousWallpaperRow
-                } else if let notice = viewModel.wallpaperNotice {
+                }
+                if let notice = viewModel.wallpaperNotice, !notice.isEmpty {
                     SettingsInsetDivider(hasIcon: false)
-                    wallpaperNoticeRow(notice)
+                    wallpaperNoticeRow(notice, isError: viewModel.wallpaperNoticeIsError)
                 }
             }
         }
@@ -31,8 +32,9 @@ struct AppearanceWallpaperCard: View {
             title: WallpaperSettingsText.autoReplaceTitle,
             subtitle: WallpaperSettingsText.autoReplaceSubtitle
         ) {
-            Toggle("", isOn: autoReplaceBinding)
+            Toggle(WallpaperSettingsText.autoReplaceTitle, isOn: autoReplaceBinding)
                 .toggleStyle(.switch)
+                .controlSize(.small)
                 .labelsHidden()
         }
     }
@@ -43,7 +45,7 @@ struct AppearanceWallpaperCard: View {
             iconSymbol: "arrow.uturn.backward.circle.fill",
             iconGradient: SettingsBadgeGradient(SettingsColors.grads.appear),
             title: WallpaperSettingsText.restoreTitle,
-            subtitle: viewModel.wallpaperNotice ?? WallpaperSettingsText.restoreSubtitle
+            subtitle: WallpaperSettingsText.restoreSubtitle
         ) {
             Button {
                 viewModel.restorePreviousWallpaper()
@@ -64,14 +66,23 @@ struct AppearanceWallpaperCard: View {
         }
     }
 
-    /// 渲染恢复壁纸完成后展示的轻量状态反馈文案行。
-    private func wallpaperNoticeRow(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: SettingsMetrics.font.mono))
-            .foregroundStyle(SettingsTheme.detail)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, SettingsMetrics.row.hPad)
-            .padding(.vertical, SettingsMetrics.row.vPad)
+    /// 渲染恢复壁纸成功或失败后的语义化内联状态反馈行。
+    private func wallpaperNoticeRow(_ text: String, isError: Bool) -> some View {
+        let iconColor = isError ? SettingsTheme.dangerCoral : SettingsTheme.safeEmerald
+        let symbol = isError ? PresetSettingsText.symbolWarningTriangle : PresetSettingsText.symbolCheckCircle
+        return HStack(alignment: .top, spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
+                .foregroundStyle(iconColor)
+                .padding(.top, 1)
+            Text(text)
+                .font(.system(size: SettingsMetrics.font.mono))
+                .foregroundStyle(isError ? SettingsTheme.dangerCoral : SettingsTheme.detail)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, SettingsMetrics.row.hPad)
+        .padding(.vertical, SettingsMetrics.row.vPad)
     }
 
     /// 创建绑定至用户偏好 autoReplaceWallpaperOnBeautify 字段的即时提交双向绑定。

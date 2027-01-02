@@ -23,6 +23,7 @@ extension AppDelegate {
             return
         }
         if let firstURL = presetURLs.first {
+            dismissHUDForNativeWindowIfNeeded()
             controller.presentImportPreview(from: firstURL, isFromLocalLibrary: false)
         }
     }
@@ -65,12 +66,15 @@ extension AppDelegate {
             self?.syncPresetsStateToSettings()
         }
         statusBarController?.onExportPreset = { [weak self] in
+            self?.dismissHUDForNativeWindowIfNeeded()
             self?.presetWindowController?.presentExportSheet()
         }
         statusBarController?.onImportPreset = { [weak self] in
+            self?.dismissHUDForNativeWindowIfNeeded()
             self?.presetWindowController?.presentImportOpenPanel()
         }
         bridgeRouter?.onExportPresetWidgets = { [weak self] widgetIds in
+            self?.dismissHUDForNativeWindowIfNeeded()
             self?.presetWindowController?.presentExportSheet(preselectedWidgetIds: widgetIds)
         }
         bindSettingsPresetCallbacks(controller: controller, coordinator: coordinator)
@@ -84,6 +88,7 @@ extension AppDelegate {
             return
         }
         pendingOpenedPresetURLs.removeAll()
+        dismissHUDForNativeWindowIfNeeded()
         controller.presentImportPreview(from: firstURL, isFromLocalLibrary: false)
     }
 
@@ -115,13 +120,16 @@ extension AppDelegate {
                     coordinator.lastImportedPresetName
                 )
             },
-            onOpenExport: { [weak controller] defaultName in
+            onOpenExport: { [weak self, weak controller] defaultName in
+                self?.dismissHUDForNativeWindowIfNeeded()
                 controller?.presentExportSheet(preselectedWidgetIds: nil, defaultName: defaultName)
             },
-            onOpenImport: { [weak controller] in
+            onOpenImport: { [weak self, weak controller] in
+                self?.dismissHUDForNativeWindowIfNeeded()
                 controller?.presentImportOpenPanel()
             },
-            onApply: { [weak controller] summary in
+            onApply: { [weak self, weak controller] summary in
+                self?.dismissHUDForNativeWindowIfNeeded()
                 controller?.presentImportPreview(from: summary.fileURL, isFromLocalLibrary: true)
             },
             onRename: { [weak coordinator] presetId, newName in

@@ -6,8 +6,9 @@ import SwiftUI
 struct GeneralSettingsView: View {
     let viewModel: SettingsViewModel
     @State private var isHotKeyPopoverPresented: Bool = false
+    @State private var pendingRemoveWorkspacePath: String?
 
-    /// 纵向排布通用分页全部 OhMyMac 风格分组卡片。
+    /// 纵向排布通用分页全部 OhMyMac 风格分组卡片并挂载工作区移除二次确认与更新滚动锚点。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             heroBrandCard
@@ -15,6 +16,30 @@ struct GeneralSettingsView: View {
             efficiencySection
             GeneralDisplayAndPrivacySection(viewModel: viewModel)
             GeneralSoftwareUpdateSection(viewModel: viewModel)
+                .id(SettingsMetrics.softwareUpdateSectionAnchorId)
+        }
+        .alert(
+            SettingsText.workspaceRemoveAlertTitle,
+            isPresented: Binding(
+                get: { pendingRemoveWorkspacePath != nil },
+                set: { if !$0 { pendingRemoveWorkspacePath = nil } }
+            ),
+            presenting: pendingRemoveWorkspacePath
+        ) { targetPath in
+            Button(SettingsText.cancelButton, role: .cancel) {
+                pendingRemoveWorkspacePath = nil
+            }
+            Button(SettingsText.workspaceRemoveConfirmButton, role: .destructive) {
+                viewModel.removeWorkspacePath(targetPath)
+                pendingRemoveWorkspacePath = nil
+            }
+        } message: { targetPath in
+            Text(
+                String(
+                    format: SettingsText.workspaceRemoveAlertMessageFormat,
+                    URL(fileURLWithPath: targetPath).lastPathComponent
+                )
+            )
         }
     }
 
@@ -87,7 +112,7 @@ struct GeneralSettingsView: View {
                             folderName: URL(fileURLWithPath: path).lastPathComponent,
                             shortPath: viewModel.abbreviatedHomePath(path)
                         ) {
-                            viewModel.removeWorkspacePath(path)
+                            pendingRemoveWorkspacePath = path
                         }
                     }
                 }
@@ -250,10 +275,21 @@ struct SensingSettingsView: View {
 
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
-    /// 纵向排布感知总状态 Hero 卡、核心本地感知分组与可选自动化联动分组卡片。
+    /// 纵向排布感知总状态 Hero 卡、可选刷新反馈、核心本地感知与可选自动化联动分组卡片。
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
             summaryCard
+            if let notice = viewModel.sensingRefreshNotice, !notice.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(SettingsTheme.safeEmerald)
+                    Text(notice)
+                        .font(.system(size: SettingsMetrics.font.mono))
+                        .foregroundStyle(SettingsTheme.detail)
+                }
+                .padding(.horizontal, SettingsMetrics.section.headerLead)
+            }
             coreCollectorsSection
             optionalAutomationSection
         }

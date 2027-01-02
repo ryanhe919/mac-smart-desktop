@@ -5,6 +5,7 @@ import {
   isWidgetBackdropImageConfig,
   isWidgetBackdropMeshConfig,
   isWidgetDecorationsConfig,
+  isWidgetPickBackdropAssetParams,
   isWidgetPickBackdropAssetResult,
   isWidgetUpdateAppearanceResult,
 } from "./appearanceValidators";
@@ -133,6 +134,7 @@ export {
   isWidgetBackdropMeshConfig,
   isWidgetDecorationsConfig,
   isWidgetInstance,
+  isWidgetPickBackdropAssetParams,
   isWindowModeChangedPayload,
 };
 
@@ -382,7 +384,9 @@ type MethodResultValidatorMap = {
 const METHOD_RESULT_VALIDATORS: MethodResultValidatorMap = {
   [BRIDGE_METHODS.CANVAS_READY]: isStateSnapshot,
   [BRIDGE_METHODS.CANVAS_UPDATE_HIT_REGIONS]: isEmptyObject,
+  [BRIDGE_METHODS.CANVAS_ENTER_HUD]: isEmptyObject,
   [BRIDGE_METHODS.CANVAS_DISMISS_HUD]: isEmptyObject,
+  [BRIDGE_METHODS.CANVAS_CLEAR_PLANNER_STATUS]: isEmptyObject,
   [BRIDGE_METHODS.CANVAS_REPORT_LOG]: validateCanvasReportLogResult,
   [BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT]: isWidgetIdSnapshotResult,
   [BRIDGE_METHODS.WIDGET_UPDATE_PLACEMENT]: isWidgetResult,

@@ -5,16 +5,38 @@ import SmartDesktopLLM
 
 /// 为 SettingsViewModel 扩展全部业务交互命令与外部回调调度方法。
 public extension SettingsViewModel {
-    /// 触发本地信号采集器立即刷新并同步更新最新诊断快照。
+    /// 触发本地信号采集器立即刷新、同步最新诊断快照并提供轻量加载与完成反馈。
     func refreshSignalsNow() {
+        isRefreshingSignals = true
+        sensingRefreshNotice = SettingsText.sensingRefreshedNotice
         onRefreshSignals?()
         refreshDiagnostics()
+        signalsRefreshPulseTask?.cancel()
+        let pulseNanos = SettingsMetrics.toolbarRefreshPulseMs * AppConstants.nanosecondsPerMillisecond
+        signalsRefreshPulseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: pulseNanos)
+            guard !Task.isCancelled, let self else {
+                return
+            }
+            self.isRefreshingSignals = false
+        }
     }
 
-    /// 触发原生外观监听器立即重采样系统主题、壁纸与无障碍状态。
+    /// 触发原生外观监听器立即重采样系统主题、壁纸与无障碍状态并提供轻量加载反馈。
     func refreshAppearanceNow() {
+        isRefreshingAppearance = true
+        appearanceRefreshNotice = SettingsText.appearanceRefreshedNotice
         onRefreshAppearance?()
         refreshWallpaperRestoreState()
+        appearanceRefreshPulseTask?.cancel()
+        let pulseNanos = SettingsMetrics.toolbarRefreshPulseMs * AppConstants.nanosecondsPerMillisecond
+        appearanceRefreshPulseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: pulseNanos)
+            guard !Task.isCancelled, let self else {
+                return
+            }
+            self.isRefreshingAppearance = false
+        }
     }
 
     /// 更新美化终检不搭配时自动生图替换壁纸开关并立即提交偏好变更。
@@ -34,25 +56,29 @@ public extension SettingsViewModel {
         }
     }
 
-    /// 异步触发恢复上一张桌面壁纸并更新轻提示文案与可恢复按钮可用态。
+    /// 异步触发恢复上一张桌面壁纸并更新轻提示文案、语义错误标记与可恢复按钮可用态。
     func restorePreviousWallpaper() {
         guard !isRestoringWallpaper else {
             return
         }
         isRestoringWallpaper = true
         wallpaperNotice = nil
+        wallpaperNoticeIsError = false
         Task { @MainActor [weak self] in
             guard let self else {
                 return
             }
             do {
                 let restored = try await self.onRestorePreviousWallpaper?() ?? false
+                self.wallpaperNoticeIsError = false
                 self.wallpaperNotice = restored
                     ? WallpaperSettingsText.restoredNotice
                     : WallpaperSettingsText.restoreEmptyNotice
             } catch let error as SmartDesktopError {
+                self.wallpaperNoticeIsError = true
                 self.wallpaperNotice = error.userMessage
             } catch {
+                self.wallpaperNoticeIsError = true
                 self.wallpaperNotice = error.localizedDescription
             }
             self.canRestorePreviousWallpaper = await self.onCheckPreviousWallpaper?() ?? false
@@ -191,6 +217,14 @@ public extension SettingsViewModel {
         onVersionSkipped?(versionText)
     }
 
+    /// 清除已跳过版本标记并立即发起一次手动版本检查以恢复新版本提醒。
+    func restoreSkippedUpdateVersion() {
+        var next = preferences
+        next.skippedUpdateVersion = nil
+        commitPreferences(next)
+        checkForUpdatesNow()
+    }
+
     /// 触发手动立即检查 GitHub Releases 最新正式版本。
     func checkForUpdatesNow() {
         onCheckForUpdates?()
@@ -199,6 +233,11 @@ public extension SettingsViewModel {
     /// 触发下载并校验准备当前发现的新版本安装包。
     func downloadUpdateNow() {
         onDownloadUpdate?()
+    }
+
+    /// 取消当前正在进行的更新压缩包下载任务。
+    func cancelUpdateDownload() {
+        onCancelUpdateDownload?()
     }
 
     /// 触发原地替换应用包并重启至已校验就绪的新版本。
@@ -211,11 +250,27 @@ public extension SettingsViewModel {
         onOpenReleasePage?()
     }
 
-    /// 更新单项本地采集器开关并立即提交偏好变更。
+    /// 更新单项本地采集器开关、提交偏好并立即刷新诊断在线数。
     func setCollectorFlag(_ keyPath: WritableKeyPath<UserPreferences, Bool>, enabled: Bool) {
         var next = preferences
         next[keyPath: keyPath] = enabled
         commitPreferences(next)
+        refreshDiagnostics()
+    }
+
+    /// 切换本地模型接口协议，清空过期待选模型列表并在地址为默认占位值时同步切换。
+    func setLocalProtocol(_ nextProtocol: LocalLLMProtocol) {
+        availableLocalModels = []
+        localModelNotice = nil
+        localModelNoticeIsError = false
+        let defaultEndpoints = Set(LocalLLMProtocol.allCases.map(\.endpointPlaceholder))
+        updateAIPreferences { ai in
+            let trimmedURL = ai.localBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedURL.isEmpty || defaultEndpoints.contains(trimmedURL) {
+                ai.localBaseURL = nextProtocol.endpointPlaceholder
+            }
+            ai.localProtocol = nextProtocol
+        }
     }
 
     /// 更新 AI 路由偏好字段、刷新 CLI 路径探测并立即提交持久化与网关热重载。
@@ -226,7 +281,7 @@ public extension SettingsViewModel {
         refreshDetectedCLIPaths()
     }
 
-    /// 将用户输入的新 API Key 写入 macOS Keychain 并更新非明文就绪状态提示。
+    /// 将用户输入的新 API Key 写入 macOS Keychain 并同步更新全局与钥匙串就近状态提示。
     func saveGeminiAPIKey(_ rawKey: String) -> Bool {
         let trimmed = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -236,21 +291,29 @@ public extension SettingsViewModel {
             try onSaveGeminiAPIKey?(trimmed)
             hasGeminiAPIKey = true
             aiStatusNotice = AppConstants.settingsAIKeySavedNotice
+            cloudKeyNotice = AppConstants.settingsAIKeySavedNotice
+            cloudKeyNoticeIsError = false
             return true
         } catch {
             aiStatusNotice = error.localizedDescription
+            cloudKeyNotice = error.localizedDescription
+            cloudKeyNoticeIsError = true
             return false
         }
     }
 
-    /// 从 macOS Keychain 清除已保存的 Google AI Studio API Key 并刷新状态提示。
+    /// 从 macOS Keychain 清除已保存的 Google AI Studio API Key 并刷新就近与全局状态提示。
     func deleteGeminiAPIKey() {
         do {
             try onDeleteGeminiAPIKey?()
             hasGeminiAPIKey = false
             aiStatusNotice = AppConstants.settingsAIKeyClearedNotice
+            cloudKeyNotice = AppConstants.settingsAIKeyClearedNotice
+            cloudKeyNoticeIsError = false
         } catch {
             aiStatusNotice = error.localizedDescription
+            cloudKeyNotice = error.localizedDescription
+            cloudKeyNoticeIsError = true
         }
     }
 
@@ -272,13 +335,15 @@ public extension SettingsViewModel {
         }
     }
 
-    /// 异步从当前配置的本地模型端点拉取已安装模型列表供用户点选。
+    /// 异步从当前配置的本地模型端点拉取已安装模型列表并就近更新成功或错误反馈。
     func fetchLocalModels() {
         guard !isLoadingLocalModels else {
             return
         }
         isLoadingLocalModels = true
         aiStatusNotice = nil
+        localModelNotice = nil
+        localModelNoticeIsError = false
         let currentAI = preferences.ai
         Task { @MainActor [weak self] in
             guard let self else {
@@ -287,13 +352,20 @@ public extension SettingsViewModel {
             do {
                 let models = try await onFetchLocalModels?(currentAI) ?? []
                 availableLocalModels = models
-                aiStatusNotice = models.isEmpty
+                let message = models.isEmpty
                     ? AppConstants.settingsAILocalModelsEmptyNotice
                     : String(format: AppConstants.settingsAILocalModelsLoadedFormat, models.count)
+                aiStatusNotice = message
+                localModelNotice = message
+                localModelNoticeIsError = false
             } catch let error as SmartDesktopError {
                 self.aiStatusNotice = error.userMessage
+                self.localModelNotice = error.userMessage
+                self.localModelNoticeIsError = true
             } catch {
                 aiStatusNotice = error.localizedDescription
+                localModelNotice = error.localizedDescription
+                localModelNoticeIsError = true
             }
             isLoadingLocalModels = false
         }
@@ -327,12 +399,16 @@ public extension SettingsViewModel {
         }
     }
 
-    /// 应用最新偏好配置到观察状态并通知外部持久化与网关热更新回调。
+    /// 应用最新偏好配置到观察状态、广播偏好同步通知并通知外部持久化与网关热更新回调。
     private func commitPreferences(_ next: UserPreferences) {
         guard next != preferences else {
             return
         }
         preferences = next
         onCommitPreferences?(next)
+        NotificationCenter.default.post(
+            name: Notification.Name(SettingsMetrics.preferencesSyncedNotificationName),
+            object: next
+        )
     }
 }

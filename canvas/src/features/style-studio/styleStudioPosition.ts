@@ -76,7 +76,7 @@ export function computeNonOccludingPosition(
   };
 }
 
-/** 根据目标 widgetId 测量卡片位置并同步刷新样式工坊防遮挡坐标的辅助 Hook。 */
+/** 根据目标 widgetId 与面板实际高度变化持续测量并同步刷新样式工坊防遮挡坐标的 Hook。 */
 export function useStyleStudioPosition(
   widgetId: string,
   popoverRef: { readonly current: HTMLDivElement | null },
@@ -111,7 +111,21 @@ export function useStyleStudioPosition(
     };
     measure();
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver === "function") {
+      observer = new ResizeObserver(measure);
+      if (popoverRef.current !== null) {
+        observer.observe(popoverRef.current);
+      }
+      const targetEl = document.querySelector<HTMLElement>(`[data-widget-id="${widgetId}"]`);
+      if (targetEl !== null) {
+        observer.observe(targetEl);
+      }
+    }
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
   }, [widgetId, popoverRef]);
 
   useLayoutEffect(() => {

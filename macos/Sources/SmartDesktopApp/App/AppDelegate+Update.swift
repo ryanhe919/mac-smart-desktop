@@ -20,7 +20,12 @@ extension AppDelegate {
             return
         }
         let canSelfInstall = service.canSelfInstallUpdate
-        settingsWindowController?.updateAppUpdateStatus(service.status, canSelfInstall: canSelfInstall)
+        settingsWindowController?.updateAppUpdateStatus(
+            service.status,
+            canSelfInstall: canSelfInstall,
+            failureStage: service.lastFailureStage,
+            failedRelease: service.lastFailedRelease
+        )
         service.onStatusChanged = { [weak self] nextStatus in
             self?.handleUpdateStatusChanged(nextStatus)
         }
@@ -34,9 +39,10 @@ extension AppDelegate {
             self?.triggerManualUpdateCheck()
         }
         settingsWindowController?.onDownloadUpdate = { [weak self] in
-            Task { @MainActor [weak self] in
-                await self?.updateService?.downloadAndPrepareUpdate()
-            }
+            self?.updateService?.startDownloadAndPrepare()
+        }
+        settingsWindowController?.onCancelUpdateDownload = { [weak self] in
+            self?.updateService?.cancelDownload()
         }
         settingsWindowController?.onInstallUpdate = { [weak self] in
             _ = self?.updateService?.installPreparedUpdateAndRelaunch()
@@ -72,13 +78,19 @@ extension AppDelegate {
     /// 将最新更新状态同步至设置窗口并按新版本可用状态刷新菜单栏条目文案。
     private func handleUpdateStatusChanged(_ status: AppUpdateStatus) {
         let canSelfInstall = updateService?.canSelfInstallUpdate ?? false
-        settingsWindowController?.updateAppUpdateStatus(status, canSelfInstall: canSelfInstall)
+        settingsWindowController?.updateAppUpdateStatus(
+            status,
+            canSelfInstall: canSelfInstall,
+            failureStage: updateService?.lastFailureStage,
+            failedRelease: updateService?.lastFailedRelease
+        )
         statusBarController?.updateAvailableVersion(menuBarAvailableVersion(for: status))
     }
 
-    /// 响应菜单栏点击检查更新条目，前置打开通用设置页并触发一次手动版本检查。
+    /// 响应菜单栏点击检查更新条目，先退出 HUD 态再前置打开通用设置页并滚至更新区后触发手动检查。
     private func handleStatusBarCheckForUpdates() {
-        settingsWindowController?.showWindow(tab: .general)
+        dismissHUDForNativeWindowIfNeeded()
+        settingsWindowController?.showWindow(tab: .general, scrollToUpdate: true)
         triggerManualUpdateCheck()
     }
 

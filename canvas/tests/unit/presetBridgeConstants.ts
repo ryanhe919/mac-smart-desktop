@@ -3,7 +3,7 @@
 /** 桌面方案导出桥接与校验器单元测试常量集合。 */
 export const PRESET_BRIDGE_TEST_CONSTANTS = {
   EXPECTED_ERROR_CODE_COUNT: 21, // 跨端桥接协议闭合的全部机器可读错误码总数
-  EXPECTED_RPC_METHOD_COUNT: 28, // 跨端桥接协议闭合的全部 RPC 方法总数
+  EXPECTED_RPC_METHOD_COUNT: 30, // 跨端桥接协议闭合的全部 30 个 RPC 方法总数
   PRESET_INVALID_ARCHIVE_CODE: "PRESET_INVALID_ARCHIVE", // 方案包归档结构或哈希违约错误码
   PRESET_AUDIT_FAILED_CODE: "PRESET_AUDIT_FAILED", // 方案包全量代码重审未通过错误码
   INVALID_PARAMS_CODE: "INVALID_PARAMS", // 方案导出参数边界违约错误码

@@ -8,6 +8,7 @@ import {
   WIDGET_CORNER_STYLES,
   WIDGET_DENSITIES,
   WIDGET_INK_MODES,
+  WIDGET_PICK_BACKDROP_MODES,
   WIDGET_STYLE_PRESETS,
 } from "./constants";
 import type {
@@ -19,6 +20,7 @@ import type {
   WidgetBackdropMeshConfig,
   WidgetDecorationsConfig,
   WidgetInstance,
+  WidgetPickBackdropAssetParams,
   WidgetPickBackdropAssetResult,
   WidgetUpdateAppearanceResult,
 } from "./types";
@@ -291,4 +293,42 @@ export function isWidgetPickBackdropAssetResult(
   const validSnapshot =
     value.snapshot === undefined || value.snapshot === null || isSnapshot(value.snapshot);
   return validRef && validDom && validAvg && validP90 && validWidget && validSnapshot;
+}
+
+/** 校验 widget.pickBackdropAsset RPC 请求参数是否满足选图、生图或拖图直达契约。 */
+export function isWidgetPickBackdropAssetParams(
+  value: unknown,
+): value is WidgetPickBackdropAssetParams {
+  const allowedKeys = ["widgetId", "mode", "prompt", "blurRadiusPx", "imageDataBase64", "fileName"];
+  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, allowedKeys)) {
+    return false;
+  }
+  const validWidgetId =
+    typeof value.widgetId === "string" &&
+    value.widgetId.length >= 1 &&
+    value.widgetId.length <= BRIDGE_CONSTANTS.MAX_ID_LENGTH;
+  const validMode = isEnumMember(value.mode, WIDGET_PICK_BACKDROP_MODES);
+  const validPrompt =
+    value.prompt === undefined ||
+    value.prompt === null ||
+    (typeof value.prompt === "string" &&
+      value.prompt.length <= BRIDGE_CONSTANTS.MAX_BACKDROP_PROMPT_LENGTH);
+  const validBlur =
+    value.blurRadiusPx === undefined ||
+    isNumberInRange(
+      value.blurRadiusPx,
+      BRIDGE_CONSTANTS.MIN_BLUR_RADIUS_PX,
+      BRIDGE_CONSTANTS.MAX_BLUR_RADIUS_PX,
+    );
+  const validInline =
+    value.imageDataBase64 === undefined ||
+    value.imageDataBase64 === null ||
+    (typeof value.imageDataBase64 === "string" &&
+      value.imageDataBase64.length <= BRIDGE_CONSTANTS.MAX_INLINE_IMAGE_BASE64_LENGTH);
+  const validFileName =
+    value.fileName === undefined ||
+    value.fileName === null ||
+    (typeof value.fileName === "string" &&
+      value.fileName.length <= BRIDGE_CONSTANTS.MAX_BACKDROP_FILE_NAME_LENGTH);
+  return validWidgetId && validMode && validPrompt && validBlur && validInline && validFileName;
 }

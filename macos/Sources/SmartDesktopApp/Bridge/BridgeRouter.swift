@@ -18,7 +18,10 @@ public protocol BridgeMessageSink: AnyObject {
 public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     public weak var messageSink: (any BridgeMessageSink)?
     public var onUpdateHitRegions: (([HitRegion], Bool) -> Void)?
+    public var onEnterHUD: (() -> Void)?
     public var onDismissHUD: (() -> Void)?
+    public var onCanvasReady: (() -> Void)?
+    public var onRestoreCanvasFocus: (() -> Void)?
     public var onRefreshSignals: (([SignalTopic]?) -> [SignalTopic])?
     public var onActionExecuted: ((String, SafeAction) -> Void)?
     public var onExportPresetWidgets: (([String]?) -> Void)?
@@ -144,6 +147,9 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         }
         let response = route(request)
         sendResponse(response, methodName: request.method, startMs: startMs)
+        if request.method == BridgeMethod.canvasReady.rawValue, case .success = response {
+            onCanvasReady?()
+        }
     }
 
     /// 向画布推送全量桌面状态快照事件。

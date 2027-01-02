@@ -266,6 +266,37 @@
   background: linear-gradient(160deg, #56a8ff 0%, #0064d9 58%, #004ea9 100%);
 }
 
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"]
+  :is(.sd-eyebrow-pill--projects, .sd-eyebrow-pill--inbox, .sd-project-link-badge) {
+  background: rgba(12, 16, 24, 0.46);
+  border-color: rgba(168, 212, 255, 0.42);
+  color: #c8e4ff;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"]
+  :is(.sd-eyebrow-pill--ports, .sd-project-port-badge) {
+  background: rgba(12, 16, 24, 0.46);
+  border-color: rgba(134, 242, 188, 0.42);
+  color: #b5f8d6;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"]
+  :is(.sd-eyebrow-pill--ports-empty, .sd-eyebrow-pill--brief-rule) {
+  background: rgba(12, 16, 24, 0.44);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: rgba(235, 241, 252, 0.9);
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-eyebrow-pill--brief-ai {
+  background: rgba(12, 16, 24, 0.48);
+  border-color: rgba(212, 186, 255, 0.44);
+  color: #ebdcff;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-eyebrow-dot {
+  background-color: #7bf0b2;
+}
+
 [data-reduced-motion="true"] .sd-eyebrow-dot::after {
   animation: none;
   opacity: 0;

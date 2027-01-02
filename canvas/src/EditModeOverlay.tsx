@@ -47,7 +47,7 @@ interface EditModePillsRowProps {
   onExit: () => void;
 }
 
-/** 渲染编辑态透明空白点击退出热区背板按钮。 */
+/** 渲染编辑态透明空白点击与右键退出热区背板按钮。 */
 function EditModeBackdropScrim({ onExit }: { onExit: () => void }) {
   return (
     <button
@@ -59,6 +59,10 @@ function EditModeBackdropScrim({ onExit }: { onExit: () => void }) {
       data-glass-style="none"
       className="fixed inset-0 z-10 cursor-default border-0 bg-transparent p-0"
       onClick={onExit}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onExit();
+      }}
     />
   );
 }
@@ -189,6 +193,7 @@ export function EditModeOverlay(props: EditModeOverlayProps) {
           <PromptStatusPill
             plannerStatus={props.plannerStatus}
             isSubmitting={props.isSubmittingPrompt}
+            reducedMotion={props.reducedMotion ?? false}
           />
         ) : null}
       </div>

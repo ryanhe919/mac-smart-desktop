@@ -105,14 +105,16 @@ export interface WidgetUpdateAppearanceResult {
 }
 
 /** 原生受控获取小组件背景图资产的采集路径模式。 */
-export type WidgetPickBackdropMode = "file_picker" | "ai_generate";
+export type WidgetPickBackdropMode = "file_picker" | "ai_generate" | "inline_data";
 
-/** 唤起本地选图或 AI 生成氛围背景图的 RPC 请求参数。 */
+/** 唤起本地选图、AI 生成或拖图直达背景图的 RPC 请求参数。 */
 export interface WidgetPickBackdropAssetParams {
   widgetId: string;
   mode: WidgetPickBackdropMode;
   prompt?: string | null;
   blurRadiusPx?: number;
+  imageDataBase64?: string | null;
+  fileName?: string | null;
 }
 
 /** 原生采集或生成背景图资产后返回的光学元数据与可选更新快照。 */

@@ -156,7 +156,7 @@ struct PresetSecurityAndImportRegressionTests {
         try await assertFailedSingleFileImportCompilesOnlyOnce(in: tempDir)
     }
 
-    /// 验证核心组件落盘后若壁纸应用失败，仍已记录 lastUndoSnapshot 并推送最新快照，且 undoLastImport 可完整回滚。
+    /// 验证核心组件落盘后若后置壁纸失败则记为非致命警告，仍成功返回、保留撤销快照且 undoLastImport 可完整回滚。
     @Test
     func preservesUndoSnapshotAndPushesSnapshotOnPartialImportFailure() async throws {
         let tempDir = try PresetUITestSupport.makeTempDirectory()
@@ -183,21 +183,18 @@ struct PresetSecurityAndImportRegressionTests {
         }
 
         let inspection = try await coordinator.inspectArchive(data: archive)
-        do {
-            _ = try await coordinator.applyImport(
-                inspection: inspection,
-                request: PresetImportRequest(
-                    selectedWidgetKeys: Set(inspection.widgets.map(\.id)),
-                    importMode: .replaceArchiveExisting,
-                    applyDefaultAppearance: true,
-                    applyWallpaper: true
-                )
+        let summary = try await coordinator.applyImport(
+            inspection: inspection,
+            request: PresetImportRequest(
+                selectedWidgetKeys: Set(inspection.widgets.map(\.id)),
+                importMode: .replaceArchiveExisting,
+                applyDefaultAppearance: true,
+                applyWallpaper: true
             )
-            Issue.record("Expected simulated wallpaper failure during partial import")
-        } catch let error as SmartDesktopError {
-            #expect(error.code == .actionFailed)
-        }
+        )
 
+        #expect(summary.importedWidgetCount > 0 && !summary.appliedWallpaper)
+        #expect(!coordinator.lastImportWarnings.isEmpty)
         #expect(coordinator.canUndoLastImport && coordinator.lastUndoSnapshot?.didReplaceWallpaper == false)
         #expect(!pushedSnapshots.isEmpty && Set(service.currentSnapshot().widgets.map(\.id)) != originalWidgetIds)
         let restored = try await coordinator.undoLastImport()

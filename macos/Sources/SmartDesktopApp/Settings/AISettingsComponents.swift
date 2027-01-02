@@ -125,12 +125,16 @@ struct CLIDetectionStatusRow: View {
 }
 
 /// 渲染展开高级折叠区后显示的单个订阅 CLI 自定义路径与模型覆写输入块。
-struct CLIAdvancedFieldsBlock: View {
+struct CLIAdvancedFieldsBlock<FocusValue: Hashable>: View {
     let name: String
     @Binding var pathText: String
     @Binding var modelText: String
+    let focusedField: FocusState<FocusValue?>.Binding
+    let pathFocus: FocusValue
+    let modelFocus: FocusValue
+    let onCommit: () -> Void
 
-    /// 排布 CLI 名称标题与自定义可执行路径、模型覆写两行等宽输入框。
+    /// 排布 CLI 名称标题与自定义可执行路径、模型覆写两行失焦或回车提交的等宽输入框。
     var body: some View {
         VStack(alignment: .leading, spacing: AppConstants.settingsAISmallSpacing) {
             Text(name)
@@ -139,18 +143,25 @@ struct CLIAdvancedFieldsBlock: View {
             TextField(SettingsText.aiCopy.customPath, text: $pathText)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
+                .focused(focusedField, equals: pathFocus)
+                .onSubmit(onCommit)
             TextField(SettingsText.aiCopy.customModel, text: $modelText)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
+                .focused(focusedField, equals: modelFocus)
+                .onSubmit(onCommit)
         }
     }
 }
 
-/// 渲染左侧定宽标签与右侧等宽文本框的 AI 设置表单输入行。
-struct AILabeledTextField: View {
+/// 渲染左侧定宽标签与右侧失焦或回车提交等宽文本框的 AI 设置表单输入行。
+struct AILabeledTextField<FocusValue: Hashable>: View {
     let label: String
     let placeholder: String
     @Binding var text: String
+    let focusedField: FocusState<FocusValue?>.Binding
+    let focusValue: FocusValue
+    let onCommit: () -> Void
 
     /// 排布左侧定宽标签与右侧圆角边框等宽文本输入控件。
     var body: some View {
@@ -162,6 +173,28 @@ struct AILabeledTextField: View {
             TextField(placeholder, text: $text)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
+                .focused(focusedField, equals: focusValue)
+                .onSubmit(onCommit)
+        }
+    }
+}
+
+/// 渲染就近展示于本地模型区或云端钥匙串区的语义化操作结果内联提示行。
+struct AIInlineNoticeRow: View {
+    let text: String
+    let isError: Bool
+
+    /// 按成功翡翠绿或错误珊瑚红渲染带图标的单行或折行操作反馈提示。
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: isError ? PresetSettingsText.symbolWarningTriangle : PresetSettingsText.symbolCheckCircle)
+                .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
+                .foregroundStyle(isError ? SettingsTheme.dangerCoral : SettingsTheme.safeEmerald)
+                .padding(.top, 1)
+            Text(text)
+                .font(.system(size: SettingsMetrics.font.mono))
+                .foregroundStyle(isError ? SettingsTheme.dangerCoral : SettingsTheme.detail)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

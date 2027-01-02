@@ -11,6 +11,10 @@ public extension CoreConstants {
     static let widgetAssetMaxPromptLength: Int = 400 // 组件背景图 AI 生图提示词允许的最大字符长度
     static let widgetAssetMinBytes: Int = 64 // 组件背景图字节魔数校验允许的最小文件字节数
     static let widgetAssetMaxBytes: Int = 25_165_824 // 组件背景图字节校验允许的最大体积上限（24MB）
+    static let widgetAssetInlineMaxBase64Length: Int = 14_000_000 // 拖图直传 Base64 文本允许的最大字符长度
+    static let widgetAssetInlineMinBytes: Int = 1_024 // 拖图直传图片解码字节允许的最小体积下限（1KB）
+    static let widgetAssetInlineMaxBytes: Int = 10_485_760 // 拖图直传图片解码字节允许的最大体积上限（10MB）
+    static let widgetAssetMaxFileNameLength: Int = 256 // 拖图直传可选原始文件名允许的最大字符长度
     static let widgetBackdropDefaultBlurRadiusPx: Double = 22.0 // 组件背景图预烘焙默认高斯模糊半径像素
     static let widgetBackdropMinBlurRadiusPx: Double = 0.0 // 组件背景图模糊半径允许的最小值像素
     static let widgetBackdropMaxBlurRadiusPx: Double = 40.0 // 组件背景图模糊半径允许的最大值像素

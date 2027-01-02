@@ -160,6 +160,9 @@ export const BRIDGE_CONSTANTS = {
   BACKDROP_PICK_RPC_TIMEOUT_MS: 120_000, // 本地选图或 AI 生成氛围背景图 RPC 专用超时毫秒数
   MAX_ASSET_REF_LENGTH: 256, // 背景图资产引用标识最大字符长度上限
   MAX_BACKDROP_PROMPT_LENGTH: 400, // AI 生成背景图提示词最大字符长度上限
+  MAX_INLINE_IMAGE_BASE64_LENGTH: 14_000_000, // 拖图直达 inline_data 的 Base64 字符串最大字符长度上限
+  MAX_INLINE_IMAGE_BYTES: 10_485_760, // 拖图直达允许的单个本地图片文件最大字节数上限（10MB）
+  MAX_BACKDROP_FILE_NAME_LENGTH: 256, // 拖图直达 inline_data 可选原始文件名最大字符长度上限
   MIN_BLUR_RADIUS_PX: 0, // 背景图预模糊半径最小像素下限
   MAX_BLUR_RADIUS_PX: 40, // 背景图预模糊半径最大像素上限
   DEFAULT_BLUR_RADIUS_PX: 22, // 背景图预模糊默认高斯半径像素值
@@ -190,7 +193,9 @@ export const BRIDGE_ENVELOPE_KINDS = {
 export const BRIDGE_METHODS = {
   CANVAS_READY: "canvas.ready", // 画布初始化完成并拉取全量状态快照
   CANVAS_UPDATE_HIT_REGIONS: "canvas.updateHitRegions", // 同步画布交互热区与拖拽状态
+  CANVAS_ENTER_HUD: "canvas.enterHUD", // 请求原生平滑从桌面常态切入 HUD 浮现态
   CANVAS_DISMISS_HUD: "canvas.dismissHUD", // 请求退出 HUD 态回归桌面层
+  CANVAS_CLEAR_PLANNER_STATUS: "canvas.clearPlannerStatus", // 请求原生将规划器权威状态重置为空闲态防止旧报错复活
   CANVAS_REPORT_LOG: "canvas.reportLog", // 将画布警告、未捕获异常与沙箱崩溃诊断日志上报至原生日志文件
   WIDGET_SUBMIT_PROMPT: "widget.submitPrompt", // 提交用户自然语言新建或微调组件请求
   WIDGET_UPDATE_PLACEMENT: "widget.updatePlacement", // 提交组件网格坐标与锁定状态变更
@@ -380,7 +385,7 @@ export const WIDGET_CORNER_STYLES = ["default", "compact", "sharp"] as const; //
 export const WIDGET_DENSITIES = ["compact", "comfortable", "spacious"] as const; // 与 widget-spec.schema.json 对齐的内容密度集合
 
 /** 原生受控获取小组件背景图资产模式白名单列表。 */
-export const WIDGET_PICK_BACKDROP_MODES = ["file_picker", "ai_generate"] as const; // 与 methods.schema.json 对齐的选图与生图模式集合
+export const WIDGET_PICK_BACKDROP_MODES = ["file_picker", "ai_generate", "inline_data"] as const; // 与 methods.schema.json 对齐的选图、AI 生图与拖图直达模式集合
 
 /** Bridge 诊断与异常提示文案常量集合。 */
 export const BRIDGE_ERROR_MESSAGES = {

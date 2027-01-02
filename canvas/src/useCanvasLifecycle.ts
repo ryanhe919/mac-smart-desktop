@@ -6,7 +6,7 @@ import type { DesktopStateHandle } from "@store/useDesktopState";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CANVAS_CONSTANTS, type VisualPresetConfig } from "./constants";
 
-/** Escape 快捷键七级分层退出状态与回调配置。 */
+/** Escape 快捷键九级分层退出状态与回调配置（Level 0 输入法/原生下拉由事件守卫优先放行）。 */
 export interface CanvasEscapeConfig {
   hasOpenMenu: boolean;
   isStyleStudioOpen: boolean;
@@ -38,7 +38,19 @@ export interface FloatingToastPayload {
   readonly action?: ToastActionConfig;
 }
 
-/** 按七级优先级分派一次 Escape 快捷键退出动作。 */
+/** 判断当前按键事件是否应由 Level 0 输入法组合框、原生下拉控件或已消费监听器优先处理。 */
+function isEscapeInterceptedByLevel0(event: KeyboardEvent): boolean {
+  if (
+    event.isComposing ||
+    event.keyCode === CANVAS_CONSTANTS.IME_COMPOSING_KEY_CODE ||
+    event.defaultPrevented
+  ) {
+    return true;
+  }
+  return event.target instanceof HTMLSelectElement;
+}
+
+/** 按 Level 1–8 九级退出优先级分派一次 Escape 快捷键关闭动作。 */
 function dispatchCanvasEscape(current: CanvasEscapeConfig): void {
   if (current.hasOpenMenu) {
     current.closeMenu();
@@ -64,7 +76,7 @@ export function useCanvasErrorReporting(bridge: CanvasLogReporter): void {
   useEffect(() => installCanvasErrorReporting(bridge), [bridge]);
 }
 
-/** 统一监听 Escape 键并按右键菜单、样式工坊、历史抽屉、对话流、微调、编辑模式、HUD 顺序依次退出。 */
+/** 统一监听 Escape 键并按 9 级优先级（IME/select→菜单→样式工坊→插件浮层→抽屉→对话流→微调→编辑→HUD）退出。 */
 export function useCanvasEscapeKey(config: CanvasEscapeConfig): void {
   const latestRef = useRef(config);
   latestRef.current = config;
@@ -83,9 +95,10 @@ export function useCanvasEscapeKey(config: CanvasEscapeConfig): void {
       return undefined;
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === CANVAS_CONSTANTS.HUD_DISMISS_KEY) {
-        dispatchCanvasEscape(latestRef.current);
+      if (event.key !== CANVAS_CONSTANTS.HUD_DISMISS_KEY || isEscapeInterceptedByLevel0(event)) {
+        return;
       }
+      dispatchCanvasEscape(latestRef.current);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);

@@ -24,6 +24,7 @@ public final class SettingsWindowController {
     public var onFetchAvailableDisplays: (() -> [(id: UInt32, name: String)])?
     public var onCheckForUpdates: (() -> Void)?
     public var onDownloadUpdate: (() -> Void)?
+    public var onCancelUpdateDownload: (() -> Void)?
     public var onInstallUpdate: (() -> Void)?
     public var onOpenReleasePage: (() -> Void)?
     public var onVersionSkipped: ((String) -> Void)?
@@ -41,6 +42,7 @@ public final class SettingsWindowController {
 
     private var window: NSWindow?
     private var hasPositionedWindow: Bool = false
+    private nonisolated(unsafe) var openTabObserver: (any NSObjectProtocol)?
     private nonisolated(unsafe) var activationObservers: [any NSObjectProtocol] = []
     private nonisolated(unsafe) var reactivationDebounceTask: Task<Void, Never>?
 
@@ -70,11 +72,15 @@ public final class SettingsWindowController {
             persistedFolderDefaults: persistedFolderDefaults
         )
         bindViewModelCallbacks()
+        installOpenTabObserver()
     }
 
-    /// 销毁控制器前移除全部窗口激活通知观察者并取消未执行的防抖任务。
+    /// 销毁控制器前移除全部窗口激活与跨窗导航观察者并取消未执行的防抖任务。
     deinit {
         reactivationDebounceTask?.cancel()
+        if let openTabObserver {
+            NotificationCenter.default.removeObserver(openTabObserver)
+        }
         for observer in activationObservers {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -84,14 +90,15 @@ public final class SettingsWindowController {
     public func teardown() {
         reactivationDebounceTask?.cancel()
         reactivationDebounceTask = nil
-        for observer in activationObservers {
-            NotificationCenter.default.removeObserver(observer)
+        if let openTabObserver {
+            NotificationCenter.default.removeObserver(openTabObserver)
+            self.openTabObserver = nil
         }
-        activationObservers.removeAll()
+        removeActivationObservers()
     }
 
-    /// 刷新 CLI、诊断、开机自启、可选显示器与系统权限状态并前置展示原生设置窗口。
-    public func showWindow(tab: SettingsTab? = nil) {
+    /// 刷新 CLI、诊断、开机自启、可选显示器与系统权限状态，恢复最小化窗并前置展示设置窗口。
+    public func showWindow(tab: SettingsTab? = nil, scrollToUpdate: Bool = false) {
         if let tab {
             viewModel.selectedTab = tab
         }
@@ -107,12 +114,18 @@ public final class SettingsWindowController {
             viewModel.updateAvailableDisplays(displays)
         }
         let targetWindow = ensureWindow()
-        NSApplication.shared.activate()
+        NSApplication.shared.activate(ignoringOtherApps: true)
         if !hasPositionedWindow {
             targetWindow.center()
             hasPositionedWindow = true
         }
+        if targetWindow.isMiniaturized {
+            targetWindow.deminiaturize(nil)
+        }
         targetWindow.makeKeyAndOrderFront(nil)
+        if scrollToUpdate {
+            viewModel.scrollToUpdateTrigger += 1
+        }
     }
 
     /// 同步最新已连接显示器描述符列表至设置窗口视图模型。
@@ -146,10 +159,17 @@ public final class SettingsWindowController {
         viewModel.hasGeminiAPIKey = hasKey
     }
 
-    /// 同步软件更新状态机与当前环境是否支持原地替换安装的能力标记。
-    public func updateAppUpdateStatus(_ status: AppUpdateStatus, canSelfInstall: Bool) {
+    /// 同步软件更新状态机、失败阶段与失败版本元数据及当前环境自替换能力标记。
+    public func updateAppUpdateStatus(
+        _ status: AppUpdateStatus,
+        canSelfInstall: Bool,
+        failureStage: AppUpdateFailureStage? = nil,
+        failedRelease: AppReleaseInfo? = nil
+    ) {
         viewModel.updateStatus = status
         viewModel.canSelfInstallUpdate = canSelfInstall
+        viewModel.updateFailureStage = failureStage
+        viewModel.updateFailedRelease = failedRelease
     }
 
     /// 同步最新 Rust 插件摘要列表、本机工具链状态与可选托管缓存占用到原生设置视图模型。
@@ -190,133 +210,6 @@ public final class SettingsWindowController {
         }
     }
 
-    /// 将内部视图模型的偏好、工作区与 AI 通道回调转发至控制器对外闭包。
-    private func bindViewModelCallbacks() {
-        viewModel.onCommitPreferences = { [weak self] updated in
-            self?.onPreferencesChanged?(updated)
-        }
-        viewModel.onPickWorkspaceDirectories = { [weak self] in
-            self?.presentWorkspaceOpenPanel()
-        }
-        viewModel.onSaveGeminiAPIKey = { [weak self] key in
-            try self?.onSaveGeminiAPIKey?(key)
-        }
-        viewModel.onDeleteGeminiAPIKey = { [weak self] in
-            try self?.onDeleteGeminiAPIKey?()
-        }
-        viewModel.onTestConnections = { [weak self] in
-            await self?.onTestConnections?() ?? []
-        }
-        viewModel.onFetchLocalModels = { [weak self] prefs in
-            try await self?.onFetchLocalModels?(prefs) ?? []
-        }
-        bindRuntimeCallbacks()
-    }
-
-    /// 将诊断导出、剪贴板、向导重开、感知刷新与外观刷新回调转发至外部闭包。
-    private func bindRuntimeCallbacks() {
-        viewModel.onFetchDiagnostics = { [weak self] in
-            self?.onFetchDiagnostics?() ?? .empty
-        }
-        viewModel.onExportDiagnosticsSummary = { [weak self] in
-            self?.onExportDiagnosticsSummary?() ?? ""
-        }
-        viewModel.onOpenLogsDirectory = { [weak self] in
-            self?.onOpenLogsDirectory?()
-        }
-        viewModel.onCopyToClipboard = { text in
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        }
-        viewModel.onReopenOnboarding = { [weak self] in
-            self?.onReopenOnboarding?()
-        }
-        viewModel.onRefreshSignals = { [weak self] in
-            self?.onRefreshSignals?()
-        }
-        viewModel.onRefreshAppearance = { [weak self] in
-            self?.onRefreshAppearance?()
-        }
-        viewModel.onRestorePreviousWallpaper = { [weak self] in
-            try await self?.onRestorePreviousWallpaper?() ?? false
-        }
-        viewModel.onCheckPreviousWallpaper = { [weak self] in
-            await self?.onCheckPreviousWallpaper?() ?? false
-        }
-        bindUpdateCallbacks()
-    }
-
-    /// 将软件更新检查、下载、重启安装、跳过版本与打开发布页回调转发至外部闭包。
-    private func bindUpdateCallbacks() {
-        viewModel.onCheckForUpdates = { [weak self] in
-            self?.onCheckForUpdates?()
-        }
-        viewModel.onDownloadUpdate = { [weak self] in
-            self?.onDownloadUpdate?()
-        }
-        viewModel.onInstallUpdate = { [weak self] in
-            self?.onInstallUpdate?()
-        }
-        viewModel.onOpenReleasePage = { [weak self] in
-            self?.onOpenReleasePage?()
-        }
-        viewModel.onVersionSkipped = { [weak self] version in
-            self?.onVersionSkipped?(version)
-        }
-        bindPluginCallbacks()
-    }
-
-    /// 将 Rust 插件扫描、工具链探测与托管缓存清理及生命周期操作回调转发至外部闭包。
-    private func bindPluginCallbacks() {
-        viewModel.onScanLocalPlugins = { [weak self] in
-            await self?.onScanLocalPlugins?() ?? ([], .unavailable())
-        }
-        viewModel.onRedetectToolchain = { [weak self] in
-            await self?.onRedetectToolchain?() ?? (.unavailable(), 0)
-        }
-        viewModel.onCleanManagedToolchain = { [weak self] in
-            guard let handler = self?.onCleanManagedToolchain else {
-                throw SmartDesktopError.internalError(AppConstants.bridgePluginHostUnavailableMessage)
-            }
-            return try await handler()
-        }
-        viewModel.onFetchManagedToolchainDiskUsage = { [weak self] in
-            await self?.onFetchManagedToolchainDiskUsage?() ?? 0
-        }
-        viewModel.onApprovePlugin = { [weak self] id in
-            guard let handler = self?.onApprovePlugin else {
-                throw SmartDesktopError.internalError(AppConstants.bridgePluginHostUnavailableMessage)
-            }
-            return try await handler(id)
-        }
-        viewModel.onSetPluginEnabled = { [weak self] id, enabled in
-            guard let handler = self?.onSetPluginEnabled else {
-                throw SmartDesktopError.internalError(AppConstants.bridgePluginHostUnavailableMessage)
-            }
-            return try await handler(id, enabled)
-        }
-        viewModel.onRemovePlugin = { [weak self] id in
-            try await self?.onRemovePlugin?(id)
-        }
-        viewModel.onOpenPluginsDirectory = { [weak self] in
-            self?.onOpenPluginsDirectory?()
-        }
-        bindMemoryCallbacks()
-    }
-
-    /// 将 AI 偏好记忆读取、单条删除与一键清空回调转发至外部状态服务闭包。
-    private func bindMemoryCallbacks() {
-        viewModel.onFetchUserMemories = { [weak self] in
-            self?.onFetchUserMemories?() ?? []
-        }
-        viewModel.onDeleteUserMemory = { [weak self] key in
-            try self?.onDeleteUserMemory?(key) ?? []
-        }
-        viewModel.onClearUserMemories = { [weak self] in
-            try self?.onClearUserMemories?() ?? []
-        }
-    }
-
     /// 懒加载并配置采用透明全高双栏风格的原生设置窗口并挂载重激活监听器。
     private func ensureWindow() -> NSWindow {
         if let existing = window {
@@ -348,7 +241,9 @@ public final class SettingsWindowController {
             width: SettingsMetrics.windowMinSize.width,
             height: SettingsMetrics.windowMinSize.height
         )
+        let restoredSavedFrame = newWindow.setFrameUsingName(AppConstants.settingsWindowAutosaveName)
         newWindow.setFrameAutosaveName(AppConstants.settingsWindowAutosaveName)
+        hasPositionedWindow = restoredSavedFrame
         let containerView = NSView(frame: rect)
         let hostingView = NSHostingView(rootView: SettingsRootView(viewModel: viewModel))
         hostingView.sizingOptions = []
@@ -361,9 +256,34 @@ public final class SettingsWindowController {
         return newWindow
     }
 
+    /// 订阅跨原生窗口发出的打开指定设置分页通知以便引导窗与方案导入窗一键跳转。
+    private func installOpenTabObserver() {
+        openTabObserver = NotificationCenter.default.addObserver(
+            forName: Notification.Name(SettingsMetrics.openSettingsTabNotificationName),
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let rawTab = notification.userInfo?[SettingsMetrics.openSettingsTabUserInfoKey] as? String
+            Task { @MainActor [weak self] in
+                guard let self, let rawTab, let tab = SettingsTab(rawValue: rawTab) else {
+                    return
+                }
+                self.showWindow(tab: tab)
+            }
+        }
+    }
+
+    /// 仅移除窗口重激活通知监听并保留跨窗口分页导航监听。
+    private func removeActivationObservers() {
+        for observer in activationObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        activationObservers.removeAll()
+    }
+
     /// 订阅应用激活与窗口重获焦点事件以在从系统设置切回时自动静默刷新权限状态。
     private func installReactivationObservers(for targetWindow: NSWindow) {
-        teardown()
+        removeActivationObservers()
         let center = NotificationCenter.default
         let appObserver = center.addObserver(
             forName: NSApplication.didBecomeActiveNotification,

@@ -53,7 +53,7 @@ export const BRIEF_FRESHNESS_TEST_CONSTANTS = {
   EXPECTED_MULTIDAY_LABEL: "12/25 09:15", // 多日前生成简报预期的月日时刻文案
   COMPACT_GRID: { x: 0, y: 3, w: 4, h: 2 } satisfies GridRect, // 4x2 紧凑上下文简报网格尺寸
   EXPECTED_COMPACT_CHIP_COUNT: 2, // 4x2 紧凑卡片下最多渲染的工作主线芯片数量
-  EXPECTED_COMPACT_META_TEXT: "2 条主线", // 4x2 紧凑卡片元信息区预期展示的主线计数文本
+  EXPECTED_COMPACT_META_TEXT: "3 条主线", // 4x2 紧凑卡片元信息区准确展示的总主线计数文本
   DUPLICATE_STREAM_TITLE: "SmartDesktop", // 验证无 React Key 冲突使用的重复主线标题
   REACT_KEY_WARNING_PATTERN: /same key|unique "key"/i, // 检测 React 列表重复 Key 报错的匹配正则
 } as const;

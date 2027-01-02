@@ -51,6 +51,97 @@
   height: 22px;
 }
 
+.sd-status-action-hint {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--sd-accent) 18%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--sd-accent) 36%, transparent);
+  color: var(--sd-text-primary);
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+.sd-desktop-confirm-pill {
+  padding: 0 8px 0 12px;
+  background: color-mix(in srgb, rgba(255, 159, 10, 0.22) 100%, var(--sd-rt-overlay-pill-bg));
+  border: 0.5px solid rgba(255, 196, 119, 0.42);
+  color: #ffe2a8;
+}
+
+[data-appearance="light"] .sd-desktop-confirm-pill {
+  background: color-mix(in srgb, rgba(255, 159, 10, 0.16) 100%, var(--sd-rt-overlay-pill-bg));
+  border-color: rgba(178, 96, 0, 0.34);
+  color: #6e3500;
+}
+
+[data-reduced-transparency="true"] .sd-desktop-confirm-pill {
+  background: #3a2e1b;
+  border-color: rgba(255, 196, 119, 0.46);
+  color: #ffe2a8;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-desktop-confirm-pill {
+  background: #fcefd6;
+  border-color: rgba(147, 80, 0, 0.42);
+  color: #6e3500;
+}
+
+.sd-desktop-confirm-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+.sd-expand-pending-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--sd-warning);
+  animation: sd-prompt-dot-pulse 1800ms ease-in-out infinite;
+}
+
+.sd-assistant-expand-pill--pending {
+  border: 0.5px solid rgba(255, 196, 119, 0.4);
+  color: #ffe2a8;
+}
+
+[data-appearance="light"] .sd-assistant-expand-pill--pending {
+  border-color: rgba(178, 96, 0, 0.34);
+  color: #6e3500;
+}
+
+[data-reduced-transparency="true"] .sd-assistant-expand-pill--pending {
+  background: #3a2e1b;
+  border-color: rgba(255, 196, 119, 0.46);
+  color: #ffe2a8;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-assistant-expand-pill--pending {
+  background: #fcefd6;
+  border-color: rgba(147, 80, 0, 0.42);
+  color: #6e3500;
+}
+
 .sd-review-score-badge {
   display: inline-flex;
   flex-shrink: 0;
@@ -203,6 +294,7 @@
 
 [data-reduced-motion="true"] .sd-review-dot--active,
 [data-reduced-motion="true"] .sd-review-dot--refine,
+[data-reduced-motion="true"] .sd-expand-pending-dot,
 [data-reduced-motion="true"] .sd-prompt-status-pill,
 [data-reduced-motion="true"] .sd-edit-beautify-pill,
 [data-reduced-motion="true"] .sd-prompt-retry-btn:active {
@@ -221,6 +313,7 @@
 @media (prefers-reduced-motion: reduce) {
   .sd-review-dot--active,
   .sd-review-dot--refine,
+  .sd-expand-pending-dot,
   .sd-prompt-status-pill,
   .sd-edit-beautify-pill,
   .sd-prompt-retry-btn:active {

@@ -1,4 +1,5 @@
 // 渲染纯净双态 Apple Liquid Glass 桌面画布并协调编辑模式、右键菜单、历史抽屉与点击穿透热区同步。
+import { BRIDGE_CONSTANTS } from "@bridge/constants";
 import { getBridgeClient } from "@bridge/index";
 import type { BridgeClient, GridRect, StateSnapshot, WidgetAppearance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
@@ -15,6 +16,7 @@ import { useHitRegionSync } from "@layout/hitRegionSync";
 import { type DesktopStateHandle, useDesktopState } from "@store/useDesktopState";
 import type { ContextMenuAnchor } from "@widgets/core/WidgetHost";
 import { WIDGET_CORE_CONSTANTS } from "@widgets/core/constants";
+import { readImageFileAsBase64 } from "@widgets/core/useWidgetImageDrop";
 import { type CSSProperties, type RefObject, useCallback, useMemo, useRef } from "react";
 import {
   ActiveWidgetContextMenu,
@@ -58,6 +60,7 @@ interface DesktopCanvasContentProps {
   onCloseMenu: () => void;
   onOpenStyleStudio: (widgetId: string, initialTab?: StyleStudioTab) => void;
   onCloseStyleStudio: () => void;
+  onOpenPromptForWidget: (widgetId: string) => void;
   onDropBackdropImage: (widgetId: string, file: File) => void;
   onBatchApplied: (
     presetLabel: string,
@@ -144,13 +147,14 @@ function DesktopSecondaryOverlays(props: DesktopCanvasContentProps) {
         onCommitPlacement={(id, grid, locked) => void state.updateWidgetPlacement(id, grid, locked)}
         onOpenStyleStudio={(id) => props.onOpenStyleStudio(id, "style")}
         onOpenPluginInspector={props.stage4.openPluginInspector}
-        onTweakPrompt={state.openPromptForWidget}
+        onTweakPrompt={props.onOpenPromptForWidget}
         onExportWidget={props.onExportWidget}
         onArchiveWidget={(id) => void state.archiveWidget(id)}
         onOpenDrawer={() => props.onSetDrawerOpen(true)}
         onInvokeAction={state.invokeAction}
         onUpdateState={state.updateWidgetState}
         onRefreshSignals={() => state.refreshSignals()}
+        onNotifyToast={props.onNotifyToast}
         onSyncHitRegions={props.onSyncHitRegions}
         onClose={props.onCloseMenu}
       />
@@ -172,9 +176,11 @@ function DesktopSecondaryOverlays(props: DesktopCanvasContentProps) {
         inspectorState={props.stage4.pluginInspectorState}
         plugins={state.plugins}
         pendingPluginIds={state.pendingPluginIds}
+        reducedMotion={snapshot.theme.reducedMotion}
         onUpdatePluginConfig={state.updatePluginConfig}
         onGetPluginLogs={state.getPluginLogs}
         onRollbackPlugin={state.rollbackPlugin}
+        onNotifyToast={props.onNotifyToast}
         onSyncHitRegions={props.onSyncHitRegions}
         onClose={props.stage4.closePluginOverlays}
       />
@@ -182,9 +188,11 @@ function DesktopSecondaryOverlays(props: DesktopCanvasContentProps) {
         reviewState={props.stage4.pluginReviewState}
         plugins={state.plugins}
         pendingPluginIds={state.pendingPluginIds}
+        reducedMotion={snapshot.theme.reducedMotion}
         onApprovePlugin={state.approvePlugin}
         onRemovePlugin={state.removePlugin}
         onRollbackPlugin={state.rollbackPlugin}
+        onNotifyToast={props.onNotifyToast}
         onSyncHitRegions={props.onSyncHitRegions}
         onClose={props.stage4.closePluginOverlays}
       />
@@ -192,9 +200,13 @@ function DesktopSecondaryOverlays(props: DesktopCanvasContentProps) {
         snapshot={snapshot}
         state={state}
         hideMockBar={props.hideMockBar}
+        isOverlayBlockingPrompt={
+          state.isDrawerOpen || props.styleStudioState !== null || props.stage4.hasOpenPluginOverlay
+        }
         toastPayload={props.toastPayload}
         tweakTargetWidget={tweakTargetWidget}
         prefillDraft={props.stage4.prefillDraft}
+        onConsumePrefillDraft={props.stage4.consumePrefillDraft}
         onDismissToast={props.onDismissToast}
         onToggleDrawer={() => props.onSetDrawerOpen(!state.isDrawerOpen)}
         onDismissHUD={() => void state.dismissHUD()}
@@ -228,6 +240,7 @@ function DesktopCanvasContent(props: DesktopCanvasContentProps) {
         onOpenStyleStudio={(id) => props.onOpenStyleStudio(id, "style")}
         onOpenPluginInspector={props.stage4.openPluginInspector}
         onOpenSecurityReview={props.stage4.openSecurityReview}
+        onOpenPromptForWidget={props.onOpenPromptForWidget}
         onCloseCardBack={props.stage4.closeCardBack}
         onToggleCollapse={props.stage4.toggleCollapseWidget}
         onDiagnosePluginWithAI={props.stage4.diagnosePluginWithAI}
@@ -290,9 +303,27 @@ export function App({ bridgeClient }: AppProps) {
     visualPreset === null ? undefined : { backgroundImage: visualPreset.wallpaperBackground };
 
   const handleDropBackdropImage = useCallback(
-    (widgetId: string, _file: File): void => {
-      void state.pickBackdropAsset({ widgetId, mode: "file_picker" }).then((result) => {
-        if (result !== null && !result.cancelled) {
+    (widgetId: string, file: File): void => {
+      if (file.size > BRIDGE_CONSTANTS.MAX_INLINE_IMAGE_BYTES) {
+        showToast(WIDGET_CORE_CONSTANTS.DROP_IMAGE_TOO_LARGE_TOAST);
+        return;
+      }
+      void readImageFileAsBase64(file).then(async (imageDataBase64) => {
+        if (imageDataBase64 === null || imageDataBase64.length === 0) {
+          showToast(WIDGET_CORE_CONSTANTS.DROP_IMAGE_FAILED_TOAST);
+          return;
+        }
+        const result = await state.pickBackdropAsset({
+          widgetId,
+          mode: "inline_data",
+          imageDataBase64,
+          fileName: file.name,
+        });
+        if (result === null) {
+          showToast(WIDGET_CORE_CONSTANTS.DROP_IMAGE_FAILED_TOAST);
+          return;
+        }
+        if (!result.cancelled) {
           showToast(WIDGET_CORE_CONSTANTS.DROP_IMAGE_APPLIED_TOAST);
           overlay.handleOpenStyleStudio(widgetId, "backdrop");
         }
@@ -358,10 +389,11 @@ export function App({ bridgeClient }: AppProps) {
           gridContainerRef={gridContainerRef}
           onSetEditMode={overlay.handleSetEditMode}
           onSetDrawerOpen={overlay.handleSetDrawerOpen}
-          onOpenMenu={(widgetId, anchor) => overlay.setMenuState({ widgetId, anchor })}
-          onCloseMenu={() => overlay.setMenuState(null)}
+          onOpenMenu={overlay.handleOpenMenu}
+          onCloseMenu={overlay.closeMenu}
           onOpenStyleStudio={overlay.handleOpenStyleStudio}
-          onCloseStyleStudio={() => overlay.setStyleStudioState(null)}
+          onCloseStyleStudio={overlay.closeStyleStudio}
+          onOpenPromptForWidget={overlay.handleOpenPromptForWidget}
           onDropBackdropImage={handleDropBackdropImage}
           onBatchApplied={handleBatchApplied}
           onDismissToast={dismissToast}

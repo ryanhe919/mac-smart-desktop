@@ -248,22 +248,13 @@ describe("Conversational AssistantThreadPanel integration", () => {
     }
   });
 
-  it("closes overlays in 6-layer Escape order: menu, drawer, assistant thread, tweak bar, edit mode, then HUD", async () => {
+  it("closes overlays in strict Escape order: menu, drawer, assistant thread, tweak bar, edit mode, then HUD", async () => {
     const { client, controls, calls } = createRecordingBridge();
     try {
       const { container } = render(<App bridgeClient={client} />);
       const projectCard = await screen.findByRole("region", {
         name: BRIDGE_INTEGRATION_CONSTANTS.PROJECT_WIDGET_ARIA_LABEL,
       });
-      fireEvent.contextMenu(projectCard, {
-        clientX: BRIDGE_INTEGRATION_CONSTANTS.CONTEXT_MENU_ANCHOR_X,
-        clientY: BRIDGE_INTEGRATION_CONSTANTS.CONTEXT_MENU_ANCHOR_Y,
-      });
-      fireEvent.click(
-        within(await screen.findByRole("menu")).getByRole("menuitem", {
-          name: CONTEXT_MENU_CONSTANTS.EDIT_DESKTOP_LABEL,
-        }),
-      );
       const noteCard = await screen.findByRole("region", {
         name: BRIDGE_INTEGRATION_CONSTANTS.QUICK_NOTE_ARIA_LABEL,
       });
@@ -278,8 +269,14 @@ describe("Conversational AssistantThreadPanel integration", () => {
       );
       await sendChatMessage(C.INSPECT_LAYOUT_PROMPT);
       await screen.findByLabelText(ASSISTANT_THREAD_CONSTANTS.PANEL_ARIA_LABEL);
+      fireEvent.contextMenu(projectCard, {
+        clientX: BRIDGE_INTEGRATION_CONSTANTS.CONTEXT_MENU_ANCHOR_X,
+        clientY: BRIDGE_INTEGRATION_CONSTANTS.CONTEXT_MENU_ANCHOR_Y,
+      });
       fireEvent.click(
-        await screen.findByRole("button", { name: CANVAS_CONSTANTS.EDIT_DRAWER_ARIA_LABEL }),
+        within(await screen.findByRole("menu")).getByRole("menuitem", {
+          name: new RegExp(CONTEXT_MENU_CONSTANTS.VIEW_DRAWER_LABEL_PREFIX),
+        }),
       );
       fireEvent.contextMenu(projectCard, {
         clientX: BRIDGE_INTEGRATION_CONSTANTS.CONTEXT_MENU_ANCHOR_X,
@@ -307,8 +304,17 @@ describe("Conversational AssistantThreadPanel integration", () => {
       await waitFor(() =>
         expect(screen.queryByLabelText(PROMPT_BAR_CONSTANTS.BAR_ARIA_LABEL)).toBeNull(),
       );
-      expect(container.querySelector('[data-edit-mode="true"]')).not.toBeNull();
 
+      fireEvent.contextMenu(projectCard, {
+        clientX: BRIDGE_INTEGRATION_CONSTANTS.CONTEXT_MENU_ANCHOR_X,
+        clientY: BRIDGE_INTEGRATION_CONSTANTS.CONTEXT_MENU_ANCHOR_Y,
+      });
+      fireEvent.click(
+        within(await screen.findByRole("menu")).getByRole("menuitem", {
+          name: CONTEXT_MENU_CONSTANTS.EDIT_DESKTOP_LABEL,
+        }),
+      );
+      expect(container.querySelector('[data-edit-mode="true"]')).not.toBeNull();
       fireEvent.keyDown(window, { key: CANVAS_CONSTANTS.HUD_DISMISS_KEY });
       await waitFor(() =>
         expect(container.querySelector('[data-edit-mode="false"]')).not.toBeNull(),

@@ -1,4 +1,4 @@
-// 渲染对齐 OhMyMac macSheetSurface 的三步原生首次启动引导向导视图。
+// 渲染对齐 OhMyMac macSheetSurface 的三步原生首次启动引导向导主框架与步骤切换。
 import SmartDesktopCore
 import SmartDesktopLLM
 import SwiftUI
@@ -63,14 +63,14 @@ public enum OnboardingStep: Int, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// 渲染采用 macSheetSurface 26pt 容器、玻璃气泡 Hero 徽章与 MacGroup 卡片的三步引导界面。
+/// 渲染采用 macSheetSurface 26pt 容器、精确顶部安全区与三步向导交互的首次启动界面。
 struct OnboardingView: View {
     let viewModel: OnboardingViewModel
 
     @Environment(\.accessibilityReduceTransparency) private var systemReducedTransparency
     @Environment(\.accessibilityReduceMotion) private var systemReducedMotion
 
-    /// 排布 26pt 大圆角引导壳、胶囊步骤指示条、步骤 Hero 头部、MacGroup 内容区与胶囊底栏。
+    /// 排布 26pt 大圆角引导壳、胶囊步骤指示条、步骤 Hero 头部、步骤内容区与含跳过按钮的底栏。
     var body: some View {
         let shellShape = RoundedRectangle(cornerRadius: SettingsMetrics.onboardingCornerRadius, style: .continuous)
         VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
@@ -82,7 +82,9 @@ struct OnboardingView: View {
             .settingsSoftScrollEdge()
             footerSection
         }
-        .padding(SettingsMetrics.onboardingOuterPadding)
+        .padding(.horizontal, SettingsMetrics.onboardingOuterPadding)
+        .padding(.top, SettingsMetrics.onboardingTopSafePadding)
+        .padding(.bottom, SettingsMetrics.onboardingOuterPadding)
         .font(.system(size: SettingsMetrics.font.body))
         .foregroundStyle(SettingsTheme.ink)
         .frame(
@@ -91,16 +93,18 @@ struct OnboardingView: View {
             alignment: .topLeading
         )
         .background(SettingsTheme.panel, in: shellShape)
+        .ignoresSafeArea(.container, edges: .top)
         .environment(\.sdReducedTransparency, systemReducedTransparency)
         .environment(\.sdReducedMotion, systemReducedMotion)
         .onAppear {
             viewModel.refreshDetectedCLIPaths()
+            viewModel.refreshPermissions()
         }
     }
 
     /// 渲染顶部拉长胶囊步骤指示条、步数等宽胶囊与 44pt 微染玻璃气泡 Hero 头部。
     private var stepHeader: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             stepIndicatorRow
             HStack(alignment: .center, spacing: 12) {
                 SettingsHeroIconTile(
@@ -180,162 +184,18 @@ struct OnboardingView: View {
         }
     }
 
-    /// 渲染第一步工作区目录授权与默认代码编辑器 MacGroup 配置卡片组。
-    private var workspaceStepContent: some View {
-        VStack(alignment: .leading, spacing: SettingsMetrics.section.gap) {
-            SettingsGroupCard {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Text(AppConstants.settingsSectionWorkspace)
-                            .font(.system(size: SettingsMetrics.sectionTitleSize, weight: .semibold))
-                            .foregroundStyle(SettingsTheme.ink)
-                        Spacer()
-                        Button(AppConstants.settingsWorkspaceAddButton) {
-                            viewModel.onPickWorkspaceDirectories?()
-                        }
-                        .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactProminent))
-                    }
-                    .padding(.horizontal, SettingsMetrics.row.hPad)
-                    .padding(.vertical, SettingsMetrics.cardPad.compactV)
-                    SettingsInsetDivider(hasIcon: false)
-                    workspaceListContent
-                }
-            }
-
-            SettingsGroupCard {
-                HStack(spacing: SettingsMetrics.row.iconGap) {
-                    Text(AppConstants.settingsSectionEditor)
-                        .font(.system(size: SettingsMetrics.font.body, weight: .medium))
-                        .foregroundStyle(SettingsTheme.ink)
-                    Spacer()
-                    Picker(AppConstants.settingsSectionEditor, selection: editorBinding) {
-                        ForEach(AppConstants.settingsEditorOptions, id: \.id) { option in
-                            Text(option.label).tag(option.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: SettingsMetrics.ctrl.editorW)
-                }
-                .padding(.horizontal, SettingsMetrics.row.hPad)
-                .padding(.vertical, SettingsMetrics.cardPad.compactV)
-            }
-        }
-    }
-
-    /// 渲染已授权工作区列表或空态提示行。
-    @ViewBuilder
-    private var workspaceListContent: some View {
-        if viewModel.preferences.workspaceRoots.isEmpty {
-            Text(AppConstants.settingsWorkspaceEmptyHint)
-                .font(.system(size: SettingsMetrics.font.sub))
-                .foregroundStyle(SettingsTheme.detail)
-                .padding(.horizontal, SettingsMetrics.row.hPad)
-                .padding(.vertical, SettingsMetrics.cardPad.compactV)
-        } else {
-            ForEach(Array(viewModel.preferences.workspaceRoots.enumerated()), id: \.element) { idx, path in
-                if idx > 0 {
-                    SettingsInsetDivider(hasIcon: false)
-                }
-                workspaceRow(path: path)
-            }
-        }
-    }
-
-    /// 渲染第二步本机订阅 CLI 路径探测结果与实时通道一键检测 MacGroup 卡片。
-    private var aiStepContent: some View {
-        SettingsGroupCard {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(AppConstants.settingsAISectionHealth)
-                        .font(.system(size: SettingsMetrics.sectionTitleSize, weight: .semibold))
-                        .foregroundStyle(SettingsTheme.ink)
-                    Spacer()
-                    Button(
-                        viewModel.isCheckingHealth
-                            ? AppConstants.onboardingCheckingAIButton
-                            : AppConstants.onboardingCheckAIButton
-                    ) {
-                        viewModel.runConnectionTests()
-                    }
-                    .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
-                    .disabled(viewModel.isCheckingHealth)
-                }
-                .padding(.horizontal, SettingsMetrics.row.hPad)
-                .padding(.vertical, SettingsMetrics.cardPad.compactV)
-                SettingsInsetDivider(hasIcon: false)
-                VStack(alignment: .leading, spacing: 10) {
-                    detectedCLIRow(name: AppConstants.settingsAICLIAntigravity, path: viewModel.resolvedAntigravityPath)
-                    detectedCLIRow(name: AppConstants.settingsAICLICodex, path: viewModel.resolvedCodexPath)
-                    if !viewModel.providerHealths.isEmpty {
-                        SettingsInsetDivider(hasIcon: false)
-                        ForEach(viewModel.providerHealths) { health in
-                            AIProviderHealthRow(health: health)
-                        }
-                    }
-                }
-                .padding(.horizontal, SettingsMetrics.row.hPad)
-                .padding(.vertical, SettingsMetrics.cardPad.compactV)
-            }
-        }
-    }
-
-    /// 渲染第三步权限与隐私边界说明及按需勾选的采集器开关 MacGroup 卡片。
-    private var privacyStepContent: some View {
-        SettingsGroupCard {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(AppConstants.settingsSectionCollectors)
-                    .font(.system(size: SettingsMetrics.sectionTitleSize, weight: .semibold))
-                    .foregroundStyle(SettingsTheme.ink)
-                    .padding(.horizontal, SettingsMetrics.row.hPad)
-                    .padding(.vertical, SettingsMetrics.cardPad.compactV)
-                SettingsInsetDivider(hasIcon: false)
-                privacyToggleRow(AppConstants.settingsToggleDevPorts, keyPath: \.enableDevPorts)
-                SettingsInsetDivider(hasIcon: false)
-                privacyToggleRow(AppConstants.settingsToggleInbox, keyPath: \.enableInbox)
-                SettingsInsetDivider(hasIcon: false)
-                privacyToggleRow(AppConstants.settingsToggleITerm2, keyPath: \.enableITerm2)
-                SettingsInsetDivider(hasIcon: false)
-                privacyToggleRow(AppConstants.settingsToggleChrome, keyPath: \.enableChrome)
-                SettingsInsetDivider(hasIcon: false)
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.shield.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(SettingsTheme.safeEmerald)
-                    Text(AppConstants.onboardingPrivacyNote)
-                        .font(.system(size: SettingsMetrics.font.mono))
-                        .foregroundStyle(SettingsTheme.detail)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, SettingsMetrics.row.hPad)
-                .padding(.vertical, SettingsMetrics.row.vPad)
-            }
-        }
-    }
-
-    /// 渲染第三步引导中的单条采集器小型开关设置行。
-    private func privacyToggleRow(_ title: String, keyPath: WritableKeyPath<UserPreferences, Bool>) -> some View {
-        HStack(spacing: SettingsMetrics.row.iconGap) {
-            Text(title)
-                .font(.system(size: SettingsMetrics.font.body, weight: .medium))
-                .foregroundStyle(SettingsTheme.ink)
-            Spacer(minLength: 8)
-            Toggle(title, isOn: collectorBinding(keyPath))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .labelsHidden()
-        }
-        .padding(.horizontal, SettingsMetrics.row.hPad)
-        .padding(.vertical, 9)
-    }
-
-    /// 渲染带顶部细分割线、次级磨砂上一步胶囊与蓝宝石渐变主胶囊按钮的底部操作栏。
+    /// 渲染带顶部细分割线、跳过按钮、上一步胶囊与蓝宝石渐变主胶囊按钮的底部操作栏。
     private var footerSection: some View {
         VStack(spacing: 12) {
             Rectangle()
                 .fill(SettingsTheme.line)
                 .frame(height: SettingsMetrics.divider.thickness)
                 .accessibilityHidden(true)
-            HStack {
+            HStack(spacing: 8) {
+                Button(SettingsText.onboardingSkipButton) {
+                    viewModel.skipOnboarding()
+                }
+                .buttonStyle(SettingsGlassPillButtonStyle(variant: .quiet))
                 if viewModel.currentStep != .workspace {
                     Button(AppConstants.onboardingBackButton) {
                         viewModel.goBack()
@@ -356,64 +216,5 @@ struct OnboardingView: View {
                 }
             }
         }
-    }
-
-    /// 渲染单条已添加工作区绝对路径与移除图标按钮。
-    private func workspaceRow(path: String) -> some View {
-        HStack(spacing: SettingsMetrics.row.iconGap) {
-            Image(systemName: "folder.fill")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(SettingsTheme.accentBlue)
-            Text(path)
-                .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
-                .foregroundStyle(SettingsTheme.ink)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer()
-            Button {
-                viewModel.removeWorkspacePath(path)
-            } label: {
-                Image(systemName: AppConstants.settingsWorkspaceRemoveSymbol)
-                    .foregroundStyle(SettingsTheme.detail)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, SettingsMetrics.row.hPad)
-        .padding(.vertical, 9)
-    }
-
-    /// 渲染单条本机 CLI 工具自动探测状态胶囊与等宽路径行。
-    private func detectedCLIRow(name: String, path: String?) -> some View {
-        HStack(spacing: 8) {
-            Text(name)
-                .font(.system(size: SettingsMetrics.font.body, weight: .medium))
-                .foregroundStyle(SettingsTheme.ink)
-            StatusPillBadge(
-                text: path == nil ? SettingsText.aiCopy.cliMiss : SettingsText.aiCopy.cliFound,
-                tone: path == nil ? .neutral : .granted
-            )
-            Spacer(minLength: 8)
-            Text(path ?? AppConstants.settingsAIDetectedMissing)
-                .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
-                .foregroundStyle(path == nil ? SettingsTheme.detail : SettingsTheme.safeEmerald)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-    }
-
-    /// 创建绑定至默认编辑器选择器的双向绑定。
-    private var editorBinding: Binding<String> {
-        Binding(
-            get: { viewModel.preferences.preferredEditorId ?? AppConstants.settingsEditorAutoTag },
-            set: { viewModel.setPreferredEditorTag($0) }
-        )
-    }
-
-    /// 为指定采集器开关属性键路径创建向导内局部双向绑定。
-    private func collectorBinding(_ keyPath: WritableKeyPath<UserPreferences, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { viewModel.preferences[keyPath: keyPath] },
-            set: { viewModel.setCollectorFlag(keyPath, enabled: $0) }
-        )
     }
 }

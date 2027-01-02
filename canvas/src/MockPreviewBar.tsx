@@ -79,48 +79,49 @@ export function MockPreviewBar({ theme, windowMode, controls }: MockPreviewBarPr
   const actions = createMockToggleHandlers(theme, windowMode, controls);
 
   return (
-    <GlassPill
-      size="md"
-      hitRegion={true}
-      hitId={CANVAS_CONSTANTS.MOCK_BAR_HIT_ID}
-      cornerRadius={CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX}
-      glassStyle="regular"
-      ariaLabel={CANVAS_CONSTANTS.MOCK_PREVIEW_BADGE}
-      className="pointer-events-auto flex-wrap gap-1.5 px-2.5 py-1.5"
-    >
-      <span className="px-1.5 text-[11px] leading-[14px] font-medium tracking-[0.02em] sd-text-secondary">
-        {CANVAS_CONSTANTS.MOCK_PREVIEW_BADGE}
-      </span>
-      <GlassPill size="sm" tone="default" onClick={actions.toggleAppearance}>
-        {APPEARANCE_LABELS[theme.appearance]}
-      </GlassPill>
-      <GlassPill size="sm" tone="default" onClick={actions.cycleWallpaper}>
-        {WALLPAPER_TONE_LABELS[theme.wallpaperTone]}
-      </GlassPill>
+    <div role="toolbar" aria-label={CANVAS_CONSTANTS.MOCK_PREVIEW_BADGE} className="inline-flex">
       <GlassPill
-        size="sm"
-        tone={theme.reducedTransparency ? "accent-solid" : "default"}
-        ariaPressed={theme.reducedTransparency}
-        onClick={actions.toggleReducedTransparency}
+        size="md"
+        hitRegion={true}
+        hitId={CANVAS_CONSTANTS.MOCK_BAR_HIT_ID}
+        cornerRadius={CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX}
+        glassStyle="regular"
+        className="pointer-events-auto flex-nowrap gap-1.5 whitespace-nowrap px-2.5 py-1.5"
       >
-        {CANVAS_CONSTANTS.REDUCED_TRANSPARENCY_LABEL}
+        <span className="shrink-0 px-1.5 text-[11px] leading-[14px] font-medium tracking-[0.02em] sd-text-secondary">
+          {CANVAS_CONSTANTS.MOCK_PREVIEW_BADGE}
+        </span>
+        <GlassPill size="sm" tone="default" onClick={actions.toggleAppearance}>
+          {APPEARANCE_LABELS[theme.appearance]}
+        </GlassPill>
+        <GlassPill size="sm" tone="default" onClick={actions.cycleWallpaper}>
+          {WALLPAPER_TONE_LABELS[theme.wallpaperTone]}
+        </GlassPill>
+        <GlassPill
+          size="sm"
+          tone={theme.reducedTransparency ? "accent-solid" : "default"}
+          ariaPressed={theme.reducedTransparency}
+          onClick={actions.toggleReducedTransparency}
+        >
+          {CANVAS_CONSTANTS.REDUCED_TRANSPARENCY_LABEL}
+        </GlassPill>
+        <GlassPill
+          size="sm"
+          tone={theme.reducedMotion ? "accent-solid" : "default"}
+          ariaPressed={theme.reducedMotion}
+          onClick={actions.toggleReducedMotion}
+        >
+          {CANVAS_CONSTANTS.REDUCED_MOTION_LABEL}
+        </GlassPill>
+        <GlassPill
+          size="sm"
+          tone={windowMode === "hud" ? "accent" : "default"}
+          ariaPressed={windowMode === "hud"}
+          onClick={actions.toggleWindowMode}
+        >
+          {WINDOW_MODE_LABELS[windowMode]}
+        </GlassPill>
       </GlassPill>
-      <GlassPill
-        size="sm"
-        tone={theme.reducedMotion ? "accent-solid" : "default"}
-        ariaPressed={theme.reducedMotion}
-        onClick={actions.toggleReducedMotion}
-      >
-        {CANVAS_CONSTANTS.REDUCED_MOTION_LABEL}
-      </GlassPill>
-      <GlassPill
-        size="sm"
-        tone={windowMode === "hud" ? "accent" : "default"}
-        ariaPressed={windowMode === "hud"}
-        onClick={actions.toggleWindowMode}
-      >
-        {WINDOW_MODE_LABELS[windowMode]}
-      </GlassPill>
-    </GlassPill>
+    </div>
   );
 }

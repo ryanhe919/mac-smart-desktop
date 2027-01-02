@@ -15,6 +15,12 @@ export const CONTEXT_MENU_CONSTANTS = {
   SCRIM_GLASS_STYLE: "none", // 菜单透明点击拦截背板的无玻璃样式
   SCRIM_CORNER_RADIUS_PX: 0, // 透明点击拦截背板的零圆角值
   CLOSE_KEY: "Escape", // 关闭右键上下文菜单的快捷键名称
+  ARROW_DOWN_KEY: "ArrowDown", // 右键菜单向下移动聚焦菜单项的方向键名称
+  ARROW_UP_KEY: "ArrowUp", // 右键菜单向上移动聚焦菜单项的方向键名称
+  HOME_KEY: "Home", // 右键菜单跳转到首条菜单项的快捷键名称
+  END_KEY: "End", // 右键菜单跳转到末条菜单项的快捷键名称
+  IME_COMPOSING_KEY_CODE: 229, // 输入法组合态按键码，防止组合输入期间误关菜单
+  MENU_ITEM_SELECTOR: 'button[role="menuitem"], button[role="menuitemradio"]', // 右键菜单内参与键盘上下导航的可聚焦菜单项选择器
   MENU_ARIA_LABEL: "小组件上下文菜单", // 右键菜单容器无障碍标签
   DISMISS_BACKDROP_ARIA: "关闭上下文菜单", // 点击外部空白关闭菜单的无障碍标签
   EDIT_DESKTOP_LABEL: "编辑桌面…", // 进入桌面编辑模式的菜单项文案

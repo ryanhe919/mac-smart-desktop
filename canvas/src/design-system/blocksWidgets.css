@@ -135,6 +135,20 @@
   border-color: rgba(174, 177, 255, 0.3);
 }
 
+.sd-block-list-row--static {
+  cursor: default;
+}
+
+.sd-block-list-row--static:hover {
+  background: rgba(242, 247, 255, 0.045);
+  border-color: rgba(242, 247, 255, 0.09);
+}
+
+[data-appearance="light"] .sd-block-list-row--static:hover {
+  background: rgba(252, 252, 253, 0.5);
+  border-color: rgba(34, 47, 78, 0.09);
+}
+
 [data-appearance="light"] .sd-block-list-row {
   background: rgba(252, 252, 253, 0.5);
   border-color: rgba(34, 47, 78, 0.09);
@@ -208,6 +222,39 @@
 
 [data-reduced-transparency="true"] .sd-block-progress-fill--danger {
   background: var(--sd-danger);
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-eyebrow-icon-blocks {
+  color: #c7c9ff;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-eyebrow-icon-sandbox {
+  color: #9dd0ff;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-block-header-icon {
+  background: rgba(12, 16, 24, 0.42);
+  border-color: rgba(199, 201, 255, 0.36);
+  color: #c7c9ff;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"]
+  :is(.sd-block-metric-tile, .sd-block-list-row) {
+  background: rgba(12, 16, 24, 0.34);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"]
+  .sd-block-list-row:not(.sd-block-list-row--static):hover {
+  background: rgba(12, 16, 24, 0.5);
+  border-color: rgba(199, 201, 255, 0.36);
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-block-progress-track {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 [data-reduced-motion="true"] .sd-block-progress-fill {

@@ -6,7 +6,20 @@ import { PLUGIN_INSPECTOR_CONSTANTS as C, PLUGIN_INTERVAL_PRESETS } from "./cons
 /** 插件声明式配置表单属性契约。 */
 export interface PluginConfigFormProps {
   plugin: RustPluginSummary;
+  isExiting?: boolean;
   onUpdatePluginConfig: (params: PluginUpdateConfigParams) => Promise<boolean>;
+}
+
+/** 挂起尚未提交的插件参数防抖载荷结构。 */
+interface PendingPluginConfigSave {
+  readonly pluginId: string;
+  readonly config: Record<string, unknown>;
+  readonly intervalMs: number;
+}
+
+/** 生成用于稳定比对插件远端配置值是否发生变化的序列化指纹。 */
+function buildPluginConfigSyncKey(plugin: RustPluginSummary): string {
+  return `${plugin.id}|${plugin.intervalMs}|${JSON.stringify(plugin.config ?? {})}`;
 }
 
 /** 构造初始化本地编辑草稿的配置映射对象。 */
@@ -134,6 +147,60 @@ function RangeFieldControl({
   );
 }
 
+/** 渲染允许清空与输入负号的数值插件配置输入框。 */
+function NumericFieldControl({
+  field,
+  value,
+  onChange,
+}: {
+  field: PluginFieldSpec;
+  value: unknown;
+  onChange: (nextVal: number) => void;
+}) {
+  const normalizedExternal =
+    typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+  const [rawText, setRawText] = useState<string>(normalizedExternal);
+
+  useEffect(() => {
+    setRawText((prev) => {
+      const parsedPrev = Number(prev.trim());
+      if (
+        prev.trim() !== "" &&
+        Number.isFinite(parsedPrev) &&
+        String(parsedPrev) === normalizedExternal
+      ) {
+        return prev;
+      }
+      return normalizedExternal;
+    });
+  }, [normalizedExternal]);
+
+  return (
+    <label className="sd-plugin-field">
+      <span className="sd-plugin-field-label">{field.label}</span>
+      <input
+        type="text"
+        inputMode={field.type === "integer" ? "numeric" : "decimal"}
+        aria-label={field.label}
+        value={rawText}
+        className="sd-plugin-input sd-mono-tabular sd-focus-ring"
+        onChange={(event) => {
+          const nextRaw = event.target.value;
+          setRawText(nextRaw);
+          const trimmed = nextRaw.trim();
+          if (trimmed === "" || trimmed === "-" || trimmed === "." || trimmed === "-.") {
+            return;
+          }
+          const parsed = Number(trimmed);
+          if (Number.isFinite(parsed)) {
+            onChange(field.type === "integer" ? Math.trunc(parsed) : parsed);
+          }
+        }}
+      />
+    </label>
+  );
+}
+
 /** 渲染枚举下拉或文本、路径、数值输入框插件配置控件。 */
 function TextOrEnumFieldControl({
   field,
@@ -164,13 +231,15 @@ function TextOrEnumFieldControl({
       </label>
     );
   }
+  if (field.type === "integer" || field.type === "number") {
+    return <NumericFieldControl field={field} value={value} onChange={onChange} />;
+  }
   const textVal = value === undefined || value === null ? "" : String(value);
-  const isNumeric = field.type === "integer" || field.type === "number";
   return (
     <label className="sd-plugin-field">
       <span className="sd-plugin-field-label">{field.label}</span>
       <input
-        type={isNumeric ? "number" : "text"}
+        type="text"
         aria-label={field.label}
         value={textVal}
         className={
@@ -178,16 +247,7 @@ function TextOrEnumFieldControl({
             ? "sd-plugin-input sd-mono-tabular sd-focus-ring"
             : "sd-plugin-input sd-focus-ring"
         }
-        onChange={(event) => {
-          if (isNumeric) {
-            const parsed = Number(event.target.value);
-            if (Number.isFinite(parsed)) {
-              onChange(parsed);
-            }
-            return;
-          }
-          onChange(event.target.value);
-        }}
+        onChange={(event) => onChange(event.target.value)}
       />
     </label>
   );
@@ -224,46 +284,100 @@ function ConfigFieldControl({
   return <TextOrEnumFieldControl field={field} value={value} onChange={onChange} />;
 }
 
-/** 渲染带 300ms 防抖热更新能力的声明式插件参数表单。 */
-export function PluginConfigForm({ plugin, onUpdatePluginConfig }: PluginConfigFormProps) {
+/** 管理插件配置挂起防抖提交在退场与卸载瞬间自动冲刷的辅助 Hook。 */
+function usePendingPluginConfigFlush(
+  isExiting: boolean,
+  timerRef: { current: number | null },
+  pendingRef: { current: PendingPluginConfigSave | null },
+  onUpdateRef: { current: (params: PluginUpdateConfigParams) => Promise<boolean> },
+): void {
+  const flushPending = useCallback((): void => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const pending = pendingRef.current;
+    if (pending === null) {
+      return;
+    }
+    pendingRef.current = null;
+    void onUpdateRef.current(pending);
+  }, [timerRef, pendingRef, onUpdateRef]);
+
+  useEffect(() => {
+    if (isExiting) {
+      flushPending();
+    }
+  }, [isExiting, flushPending]);
+
+  useEffect(() => flushPending, [flushPending]);
+}
+
+/** 管理插件参数草稿同步与 300ms 防抖热更新的 Hook。 */
+function usePluginConfigDraft(
+  plugin: RustPluginSummary,
+  isExiting: boolean,
+  onUpdatePluginConfig: (params: PluginUpdateConfigParams) => Promise<boolean>,
+) {
   const [draft, setDraft] = useState<Record<string, unknown>>(() => buildInitialDraft(plugin));
   const [intervalMs, setIntervalMs] = useState<number>(plugin.intervalMs);
   const [syncBadge, setSyncBadge] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
+  const pendingRef = useRef<PendingPluginConfigSave | null>(null);
+  const pluginRef = useRef<RustPluginSummary>(plugin);
+  pluginRef.current = plugin;
+  const onUpdateRef = useRef(onUpdatePluginConfig);
+  onUpdateRef.current = onUpdatePluginConfig;
+  const syncKey = buildPluginConfigSyncKey(plugin);
+  const lastSyncKeyRef = useRef<string>(syncKey);
+
+  usePendingPluginConfigFlush(isExiting, timerRef, pendingRef, onUpdateRef);
 
   useEffect(() => {
-    setDraft(buildInitialDraft(plugin));
-    setIntervalMs(plugin.intervalMs);
-  }, [plugin]);
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
+    if (lastSyncKeyRef.current === syncKey) {
+      return;
+    }
+    lastSyncKeyRef.current = syncKey;
+    if (pendingRef.current === null) {
+      setDraft(buildInitialDraft(pluginRef.current));
+      setIntervalMs(pluginRef.current.intervalMs);
+    }
+  }, [syncKey]);
 
   const scheduleUpdate = useCallback(
     (nextConfig: Record<string, unknown>, nextIntervalMs: number): void => {
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
       }
+      const payload: PendingPluginConfigSave = {
+        pluginId: plugin.id,
+        config: nextConfig,
+        intervalMs: nextIntervalMs,
+      };
+      pendingRef.current = payload;
       setSyncBadge(C.SAVING_STATUS_TEXT);
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
-        void onUpdatePluginConfig({
-          pluginId: plugin.id,
-          config: nextConfig,
-          intervalMs: nextIntervalMs,
-        }).then((ok) => {
+        pendingRef.current = null;
+        void onUpdateRef.current(payload).then((ok) => {
           setSyncBadge(ok ? C.SAVED_STATUS_TEXT : null);
         });
       }, C.CONFIG_DEBOUNCE_MS);
     },
-    [plugin.id, onUpdatePluginConfig],
+    [plugin.id],
   );
 
+  return { draft, setDraft, intervalMs, setIntervalMs, syncBadge, scheduleUpdate };
+}
+
+/** 渲染带 300ms 防抖热更新能力的声明式插件参数表单。 */
+export function PluginConfigForm({
+  plugin,
+  isExiting = false,
+  onUpdatePluginConfig,
+}: PluginConfigFormProps) {
+  const { draft, setDraft, intervalMs, setIntervalMs, syncBadge, scheduleUpdate } =
+    usePluginConfigDraft(plugin, isExiting, onUpdatePluginConfig);
   const fields = plugin.configSchema ?? [];
   return (
     <div className="sd-plugin-config-form">

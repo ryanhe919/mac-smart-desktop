@@ -33,8 +33,14 @@ export const WIDGET_CORE_CONSTANTS = {
   STYLE_BUTTON_ARIA_PREFIX: "定制小组件外观：", // 编辑态右上角调色盘微标无障碍标签前缀
   DROP_IMAGE_HINT_TEXT: "松手设为模糊背景图", // 拖入本地图片悬停卡片时的底部轻浮提示文案
   DROP_IMAGE_INVALID_TOAST: "仅支持拖入 PNG、JPG、WebP 或 HEIC 图片文件", // 拖入非图片文件时的轻提示文案
+  DROP_IMAGE_TOO_LARGE_TOAST: "图片体积超过 10MB 上限，请压缩后再拖入", // 拖入超大图片文件时的轻提示文案
+  DROP_IMAGE_FAILED_TOAST: "读取拖入图片失败，请重试", // 拖入图片编码或应用失败时的轻提示文案
   DROP_IMAGE_APPLIED_TOAST: "已设为模糊背景图", // 拖入图片成功应用后的轻提示文案
   DROP_IMAGE_EXTENSIONS: [".png", ".jpg", ".jpeg", ".webp", ".heic"] as const, // 允许拖入卡片设为背景图的图片后缀白名单
+  DROP_IMAGE_MIMES: ["image/png", "image/jpeg", "image/webp", "image/heic", "image/heif"] as const, // 允许拖入卡片设为背景图的图片 MIME 白名单
+  DATA_TRANSFER_FILES_TYPE: "Files", // 拖拽事件载荷包含本地文件的标准类型标识
+  DATA_URL_BASE64_MARKER: ";base64,", // FileReader DataURL 中 Base64 正文前的标准分隔标记
+  COMPACT_CARD_MAX_GRID_W: 2, // 窄卡片单列紧凑布局的最大网格宽度阈值
   PLUGIN_SETTINGS_BUTTON_ARIA_PREFIX: "打开插件参数设置：", // 编辑态插件参数微标无障碍标签前缀
   ZEN_PILL_CORNER_RADIUS_PX: 21, // 42px 高迷你胶囊折叠态同步原生玻璃底座的圆角像素值
   ZEN_PILL_EXPAND_ARIA_PREFIX: "展开小组件卡片：", // 单击迷你胶囊还原完整卡片的无障碍标签前缀

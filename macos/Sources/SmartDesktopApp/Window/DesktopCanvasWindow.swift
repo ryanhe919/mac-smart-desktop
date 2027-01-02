@@ -45,7 +45,7 @@ public final class DesktopCanvasWindow: NSWindow {
         frameRect
     }
 
-    /// 仅在控制器确认需要原生消费取消操作（如 HUD 态）时拦截，其余交由默认响应链透传。
+    /// 仅在控制器确认需要原生兜底消费取消操作（如未就绪 HUD 态）时拦截，其余透传给 WebView。
     override public func cancelOperation(_ sender: Any?) {
         if onEscapePressed?() == true {
             return
@@ -53,9 +53,11 @@ public final class DesktopCanvasWindow: NSWindow {
         super.cancelOperation(sender)
     }
 
-    /// 仅在 Escape 按键由原生消费（如 HUD 态）时拦截，桌面编辑态交由默认响应链透传。
+    /// 仅在 Escape 按键归属本窗口且由原生兜底消费时拦截，其余一律交由响应链透传给 WebView。
     override public func keyDown(with event: NSEvent) {
-        if event.keyCode == AppConstants.escapeKeyCode, onEscapePressed?() == true {
+        if event.keyCode == AppConstants.escapeKeyCode,
+           event.window == nil || event.window === self,
+           onEscapePressed?() == true {
             return
         }
         super.keyDown(with: event)

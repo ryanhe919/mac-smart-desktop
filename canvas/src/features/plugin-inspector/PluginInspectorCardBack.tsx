@@ -18,6 +18,7 @@ export interface PluginInspectorCardBackProps {
   onUpdatePluginConfig: (params: PluginUpdateConfigParams) => Promise<boolean>;
   onGetPluginLogs: (params: PluginGetLogsParams) => Promise<PluginGetLogsResult | null>;
   onRollbackPlugin: (params: PluginRollbackParams) => Promise<boolean>;
+  onNotifyToast?: (message: string) => void;
   onFlipBack: () => void;
 }
 
@@ -28,6 +29,7 @@ export function PluginInspectorCardBack({
   onUpdatePluginConfig,
   onGetPluginLogs,
   onRollbackPlugin,
+  onNotifyToast,
   onFlipBack,
 }: PluginInspectorCardBackProps) {
   return (
@@ -47,13 +49,19 @@ export function PluginInspectorCardBack({
         </button>
       </div>
       <div className="sd-plugin-back-scroll sd-widget-scroll">
-        <PluginConfigForm plugin={plugin} onUpdatePluginConfig={onUpdatePluginConfig} />
+        <PluginConfigForm
+          key={plugin.id}
+          plugin={plugin}
+          onUpdatePluginConfig={onUpdatePluginConfig}
+        />
       </div>
       <PluginInspectorFooter
+        key={plugin.id}
         plugin={plugin}
         isBusy={isBusy}
         onGetPluginLogs={onGetPluginLogs}
         onRollbackPlugin={onRollbackPlugin}
+        {...(onNotifyToast === undefined ? {} : { onNotifyToast })}
       />
     </div>
   );

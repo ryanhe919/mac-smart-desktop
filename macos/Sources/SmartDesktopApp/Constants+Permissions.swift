@@ -14,6 +14,11 @@ public extension PermissionConstants {
     static let signingIdentityTopPadding: CGFloat = 3 // 固定签名身份标识距离副标题的顶部留白点数
     static let automationHintSpacing: CGFloat = 6 // 自动化未运行提示条图标与文案的横向间距点数
     static let automationHintVerticalPadding: CGFloat = 10 // 自动化未运行提示条的上下内边距点数
+    static let interactiveLaunchPollIntervalMs: UInt64 = 100 // 主动授权唤醒目标应用时的轮询间隔毫秒数
+    static let interactiveLaunchMaxPollAttempts: Int = 25 // 主动授权唤醒目标应用时的最大轮询次数
+    static let refreshIndicatorPulseMs: UInt64 = 240 // 全部权限同步探活完成时保持刷新旋转反馈的最短毫秒数
+    static let automationLaunchTimeoutFormat: String =
+        "「%@」启动耗时较长，暂未响应授权请求。请等待应用完全打开后再次点击「立即授权」或「重新检测」。" // 自动化目标应用冷启动轮询超时后的友好引导文案模板
     static let signing = (
         warningSymbol: "exclamationmark.triangle.fill",
         fixedSealSymbol: "checkmark.seal.fill",

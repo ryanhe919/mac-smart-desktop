@@ -35,6 +35,31 @@ extension DesktopWindowController {
         screensProvider().map { (id: $0.displayId, name: $0.name) }
     }
 
+    /// 解析当前桌面画布所绑定的物理显示器供壁纸亮度与色调采样优先使用。
+    public func desktopTargetScreen() -> NSScreen? {
+        let numberKey = NSDeviceDescriptionKey(AppConstants.screenNumberDeviceDescriptionKey)
+        if let preferredDisplayId,
+           let matched = NSScreen.screens.first(where: {
+               ($0.deviceDescription[numberKey] as? NSNumber)?.uint32Value == preferredDisplayId
+           }) {
+            return matched
+        }
+        if windowMode == .desktop, let windowScreen = window.screen {
+            return windowScreen
+        }
+        if let resolvedId = DisplaySelectionResolver.resolveDesktopScreen(
+               screens: screensProvider(),
+               preferredDisplayId: preferredDisplayId
+           )?.displayId,
+           resolvedId != 0,
+           let matched = NSScreen.screens.first(where: {
+               ($0.deviceDescription[numberKey] as? NSNumber)?.uint32Value == resolvedId
+           }) {
+            return matched
+        }
+        return window.screen ?? NSScreen.screens.first
+    }
+
     /// 同步多屏与镜像自动隐身偏好设置并立即重算窗口屏幕位置与可见性。
     public func applyDisplayPreferences(
         preferredDisplayId: UInt32?,
@@ -144,12 +169,13 @@ extension DesktopWindowController {
             window.orderFront(nil)
             refreshMouseCapture(forScreenPoint: mouseLocationProvider())
         } else {
+            cancelDeferredMousePassthrough()
             removeHUDEnterTransition()
             layeredContentView.glassBackdropView.clearTransientAnimations()
             if windowMode == .hud {
                 exitHUDMode()
-            } else if isDesktopPromptFocused {
-                dismissDesktopPromptFocus()
+            } else if isDesktopOverlayFocused || window.allowsKeyFocus || window.isKeyWindow {
+                dismissDesktopOverlayFocus()
             } else {
                 window.allowsKeyFocus = false
             }

@@ -131,12 +131,12 @@ export class ContextBriefWidget extends BaseWidgetTemplate {
     const visibleWorkstreams = brief.workstreams.slice(0, chipLimit);
 
     return (
-      <div className="flex h-full min-h-0 flex-col justify-between">
+      <div className="sd-widget-scroll flex h-full min-h-0 flex-col justify-between gap-2 overflow-y-auto overflow-x-hidden">
         <ContextBriefSummaryLead
           summary={brief.summary}
           generatedAt={brief.generatedAt}
           nowMs={context.signals["system.time"].now}
-          workstreamCount={visibleWorkstreams.length}
+          workstreamCount={brief.workstreams.length}
           isAiFocused={brief.sourceMode !== "rule"}
           isLarge={isLarge}
         />
@@ -148,7 +148,11 @@ export class ContextBriefWidget extends BaseWidgetTemplate {
           isLarge={isLarge}
           isEditing={context.isEditing}
           onSelectAction={(action) => {
-            void context.invokeAction(action);
+            void context.invokeAction(action).then((ok) => {
+              if (ok === false) {
+                context.onNotifyToast?.(SCHEMA_WIDGET_CONSTANTS.ACTION_FAILED_TOAST);
+              }
+            });
           }}
         />
       </div>

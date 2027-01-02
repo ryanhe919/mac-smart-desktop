@@ -290,6 +290,47 @@
   background-color: #7541bc;
 }
 
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"]
+  :is(.sd-eyebrow-icon-projects, .sd-eyebrow-icon-inbox) {
+  color: #a8d4ff;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-eyebrow-icon-ports {
+  color: #8af2bd;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-eyebrow-icon-brief {
+  color: #dec8ff;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-note-eyebrow-icon {
+  color: #ffd875;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-quick-btn {
+  background: rgba(12, 16, 24, 0.44);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: rgba(242, 247, 255, 0.92);
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"]
+  :is(.sd-quick-btn--editor, .sd-quick-btn--inbox) {
+  background: rgba(12, 16, 24, 0.48);
+  border-color: rgba(168, 212, 255, 0.4);
+  color: #b8dcff;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-quick-btn--iterm {
+  background: rgba(12, 16, 24, 0.48);
+  border-color: rgba(134, 242, 188, 0.4);
+  color: #9bf2c7;
+}
+
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"]
+  :is(.sd-port-dot, .sd-iterm-active-dot) {
+  background-color: #7bf0b2;
+}
+
 @keyframes sd-port-pulse {
   0% {
     transform: scale(1);
