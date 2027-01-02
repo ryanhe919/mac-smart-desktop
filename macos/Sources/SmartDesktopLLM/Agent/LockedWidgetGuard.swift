@@ -6,13 +6,7 @@ import SmartDesktopCore
 public struct LockedGuardDecision: Sendable, Equatable {
     public let allowedIds: [String]
     public let skippedLockedIds: [String]
-    public let skippedLockedTitles: [String]
     public let confirmation: AssistantLockedConfirmation?
-
-    /// 返回是否存在因未确认而被拦截跳过的已锁定组件。
-    public var hasSkippedLocked: Bool {
-        !skippedLockedIds.isEmpty
-    }
 }
 
 /// 持有单轮初始锁定快照与经校验的跨轮确认白名单，强制拦截未确认及同轮解锁绕过。
@@ -90,7 +84,6 @@ public struct LockedWidgetGuard: Sendable, Equatable {
         return LockedGuardDecision(
             allowedIds: allowedIds,
             skippedLockedIds: skippedIds,
-            skippedLockedTitles: skippedTitles,
             confirmation: confirmation
         )
     }

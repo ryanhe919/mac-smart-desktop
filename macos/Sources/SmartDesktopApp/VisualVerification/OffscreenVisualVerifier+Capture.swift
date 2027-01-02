@@ -29,13 +29,16 @@ extension OffscreenVisualVerifier {
             webView: webView,
             startMs: startMs
         ) else {
-            return makeDegradedResult(stage: "prepare", startMs: startMs)
+            return makeDegradedResult(stage: Task.isCancelled ? "cancelled" : "prepare", startMs: startMs)
         }
         guard await enforceMockSurface(on: webView, startMs: startMs) else {
-            return makeDegradedResult(stage: "surface", startMs: startMs)
+            return makeDegradedResult(stage: Task.isCancelled ? "cancelled" : "surface", startMs: startMs)
         }
         guard let allDOMIssues = await inspectDOMIssues(on: webView, startMs: startMs) else {
-            return makeDegradedResult(stage: "dom_inspect", startMs: startMs)
+            return makeDegradedResult(stage: Task.isCancelled ? "cancelled" : "dom_inspect", startMs: startMs)
+        }
+        guard !Task.isCancelled else {
+            return makeDegradedResult(stage: "cancelled", startMs: startMs)
         }
         let domIssues = Self.filterDOMIssues(allDOMIssues, for: targetWidgetId)
         let effectiveBackdrop = Self.resolveEffectiveBackdrop(
@@ -265,7 +268,7 @@ extension OffscreenVisualVerifier {
                 let resized = image
                     .flatMap { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
                     .flatMap { Self.resizeCGImage($0, to: targetSize) }
-                    .map(OffscreenCGImageBox.init(image:))
+                    .map(SendableCGImageBox.init(image:))
                 Task { @MainActor [weak self] in
                     if let reason {
                         self?.logger.warning("Offscreen WKWebView snapshot failed: \(reason, privacy: .public)")
@@ -371,9 +374,4 @@ extension OffscreenVisualVerifier {
             (false, error.localizedDescription)
         }
     }
-}
-
-/// 封装离屏快照重采样后的不可变 CGImage 以便在严格并发回调中传递。
-private struct OffscreenCGImageBox: @unchecked Sendable {
-    let image: CGImage
 }

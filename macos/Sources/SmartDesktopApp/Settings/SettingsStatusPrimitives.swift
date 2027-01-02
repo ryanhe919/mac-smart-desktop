@@ -214,7 +214,7 @@ struct HotKeyKeycapView: View {
     /// 解析当前外观与降透模式下的物理键帽外描边颜色。
     private var keycapBorderColor: Color {
         if reducedTransparency {
-            return Color(rgbHex: colorScheme == .dark ? SettingsColors.keycapD.brd : SettingsColors.keycapL.brd)
+            return Color(rgbHex: colorScheme == .dark ? SettingsColors.keycapDarkBorder : SettingsColors.keycapL.brd)
         }
         return colorScheme == .dark ? Color.white.opacity(0.18) : SettingsTheme.edge
     }
@@ -273,5 +273,96 @@ struct SettingsFlowLayout: Layout {
             totalWidth = max(totalWidth, cursorX - spacing)
         }
         return (origins, CGSize(width: totalWidth, height: cursorY + rowHeight))
+    }
+}
+
+/// 渲染以物理键帽为触发器并弹出预设选择列表的通用全局快捷键 Popover 选择器。
+struct SettingsHotKeyPopoverPicker<Option: Identifiable & Equatable, Preview: View>: View {
+    let title: String
+    let options: [Option]
+    let selection: Option
+    let displayName: (Option) -> String
+    let onSelect: (Option) -> Void
+    @ViewBuilder let preview: (Option) -> Preview
+
+    @State private var isPresented: Bool = false
+
+    /// 排布当前预设预览与上下箭头触发按钮，点击后弹出完整预设选择面板。
+    var body: some View {
+        Button {
+            isPresented.toggle()
+        } label: {
+            HStack(spacing: AppConstants.settingsAISmallSpacing) {
+                preview(selection)
+                Image(systemName: ConvenienceSettingsText.symbolChevronUpDown)
+                    .font(.system(size: SettingsMetrics.font.micro, weight: .semibold))
+                    .foregroundStyle(SettingsTheme.detail)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title)，\(displayName(selection))")
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+            popoverList
+        }
+    }
+
+    /// 渲染列出全部快捷键预设及蓝色选中对勾的弹出选择列表。
+    private var popoverList: some View {
+        VStack(alignment: .leading, spacing: SettingsMetrics.section.headerLead) {
+            ForEach(options) { option in
+                let isSelected = option == selection
+                Button {
+                    onSelect(option)
+                    isPresented = false
+                } label: {
+                    HStack(spacing: SettingsMetrics.row.iconGap) {
+                        preview(option)
+                        Spacer(minLength: AppConstants.settingsRowSpacing)
+                        Image(systemName: ConvenienceSettingsText.symbolCheckmark)
+                            .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
+                            .foregroundStyle(SettingsTheme.accentBlue)
+                            .opacity(isSelected ? 1 : 0)
+                    }
+                    .padding(.horizontal, SettingsMetrics.row.vPad)
+                    .padding(.vertical, AppConstants.settingsAISmallSpacing)
+                    .background(
+                        isSelected ? SettingsTheme.selection : Color.clear,
+                        in: RoundedRectangle(cornerRadius: SettingsMetrics.keycap.r, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(
+                    "\(displayName(option))\(isSelected ? ConvenienceSettingsText.stealthSelectedSuffix : "")"
+                )
+            }
+        }
+        .padding(AppConstants.settingsRowSpacing)
+        .frame(minWidth: ConvenienceSettingsText.stealthPopoverMinWidth)
+    }
+}
+
+/// 为 PluginPermissions 扩展面向原生设置与方案导入界面的中文权限微标签列表。
+extension PluginPermissions {
+    /// 返回当前插件声明权限对应的中文展示微标签数组。
+    var displayLabels: [String] {
+        var labels: [String] = []
+        if readSystemMetrics {
+            labels.append(RustPluginSettingsText.permMetrics)
+        }
+        if !readFilesystemPaths.isEmpty {
+            labels.append("\(RustPluginSettingsText.permFilesystem) (\(readFilesystemPaths.count))")
+        }
+        if networkLocalhost {
+            labels.append(RustPluginSettingsText.permLocalhost)
+        }
+        if spawnSubprocess {
+            labels.append(RustPluginSettingsText.permSubprocess)
+        }
+        if labels.isEmpty {
+            labels.append(RustPluginSettingsText.permNone)
+        }
+        return labels
     }
 }

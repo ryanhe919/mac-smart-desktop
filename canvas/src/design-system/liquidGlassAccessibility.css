@@ -1,0 +1,65 @@
+/* 定义 Apple Liquid Glass 降低透明度与减弱动态效果系统无障碍降级样式。 */
+
+[data-reduced-transparency="true"]
+  :is(.sd-glass-subtle, .sd-glass-regular, .sd-glass-pill, .sd-hud-backdrop),
+[data-reduced-transparency="true"]
+  .sd-glass-card:is(.sd-context-menu, .sd-history-drawer, .sd-assistant-thread) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  text-shadow: none;
+}
+
+[data-reduced-transparency="true"] .sd-glass-subtle {
+  background-color: var(--sd-glass-bg-subtle);
+}
+
+[data-reduced-transparency="true"] .sd-glass-subtle.sd-glass-tinted {
+  --sd-specular-gradient: var(--sd-rt-subtle-specular);
+  background-color: color-mix(in srgb, var(--sd-widget-tint) 6%, var(--sd-glass-bg-subtle));
+  background-image: none;
+}
+
+[data-reduced-transparency="true"] .sd-glass-regular.sd-glass-tinted {
+  --sd-specular-gradient: var(--sd-rt-regular-specular);
+  background-color: color-mix(in srgb, var(--sd-widget-tint) 6%, var(--sd-glass-bg));
+  background-image: none;
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-glass-subtle.sd-glass-tinted {
+  background-color: color-mix(in srgb, var(--sd-widget-tint) 5%, var(--sd-glass-bg-subtle));
+}
+
+[data-reduced-transparency="true"][data-appearance="light"] .sd-glass-regular.sd-glass-tinted {
+  background-color: color-mix(in srgb, var(--sd-widget-tint) 5%, var(--sd-glass-bg));
+}
+
+[data-reduced-motion="true"]
+  :is(.sd-glass-card.sd-widget-enter, .sd-hud-backdrop, .sd-hud-bar--visible) {
+  animation: none;
+}
+
+[data-reduced-motion="true"] :is(.sd-glass-card, .sd-glass-pill, .sd-glass-inset),
+[data-reduced-motion="true"]
+  :is(.sd-hud-backdrop, .sd-hud-backdrop--exiting, .sd-hud-bar, .sd-hud-bar--hidden) {
+  transition: opacity 120ms linear;
+}
+
+[data-reduced-motion="true"]
+  :is(.sd-hud-bar--hidden, .sd-glass-pill--interactive:active:not(:disabled)) {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.sd-glass-card.sd-widget-enter, .sd-hud-backdrop, .sd-hud-bar--visible) {
+    animation: none;
+  }
+
+  :is(.sd-glass-card, .sd-glass-pill, .sd-glass-inset),
+  :is(.sd-hud-backdrop, .sd-hud-backdrop--exiting, .sd-hud-bar, .sd-hud-bar--hidden) {
+    transition: opacity 120ms linear;
+  }
+
+  :is(.sd-hud-bar--hidden, .sd-glass-pill--interactive:active:not(:disabled)) {
+    transform: none;
+  }
+}

@@ -35,12 +35,11 @@ extension Color {
     }
 }
 
-/// 标识 Apple 彩色圆角方标图标徽章的四档标准几何尺寸。
+/// 标识 Apple 彩色圆角方标图标徽章的三档标准几何尺寸。
 public enum SettingsBadgeSize: Sendable {
     case sidebar
     case row
     case header
-    case hero
 
     /// 返回当前档位对应的方标边长点数。
     var sideLength: CGFloat {
@@ -48,7 +47,6 @@ public enum SettingsBadgeSize: Sendable {
         case .sidebar: SettingsMetrics.badgeSize.sidebar
         case .row: SettingsMetrics.badgeSize.row
         case .header: SettingsMetrics.badgeSize.header
-        case .hero: SettingsMetrics.badgeSize.hero
         }
     }
 
@@ -63,7 +61,6 @@ public enum SettingsBadgeSize: Sendable {
         case .sidebar: SettingsMetrics.badgeSym.sidebar
         case .row: SettingsMetrics.badgeSym.row
         case .header: SettingsMetrics.badgeSym.header
-        case .hero: SettingsMetrics.badgeSym.hero
         }
     }
 }
@@ -91,7 +88,6 @@ struct SettingsIconBadge: View {
     let symbol: String
     let gradient: SettingsBadgeGradient
     let size: SettingsBadgeSize
-    var isSelectedOnAccent: Bool = false
 
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
@@ -116,8 +112,8 @@ struct SettingsIconBadge: View {
             shape.strokeBorder(
                 LinearGradient(
                     colors: [
-                        Color.white.opacity(isSelectedOnAccent ? 0.45 : 0.42),
-                        Color.white.opacity(isSelectedOnAccent ? 0.35 : 0.08),
+                        Color.white.opacity(0.42),
+                        Color.white.opacity(0.08),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -160,7 +156,6 @@ struct SettingsHeroIconTile: View {
 
 /// 渲染对齐 OhMyMac MacGroup 美学的 18pt 连续圆角双镜面材质分组卡片容器。
 struct SettingsGroupCard<Content: View>: View {
-    var heroTintColors: [Color]?
     @ViewBuilder let content: () -> Content
 
     @Environment(\.colorScheme) private var colorScheme
@@ -174,7 +169,6 @@ struct SettingsGroupCard<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { groupBackground(shape: shape) }
-        .overlay { optionalHeroTint(shape: shape) }
         .overlay { groupBorder(shape: shape) }
     }
 
@@ -194,15 +188,6 @@ struct SettingsGroupCard<Content: View>: View {
                     )
                 )
             }
-        }
-    }
-
-    /// 在非降透态按需叠加可选顶部极轻 Hero 微染渐变。
-    @ViewBuilder
-    private func optionalHeroTint(shape: RoundedRectangle) -> some View {
-        if let heroTintColors, !reducedTransparency {
-            shape.fill(LinearGradient(colors: heroTintColors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                .allowsHitTesting(false)
         }
     }
 

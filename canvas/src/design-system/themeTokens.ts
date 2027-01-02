@@ -52,6 +52,11 @@ function computeAdaptiveAlpha(theme: ThemeState, baseAlpha: number): number {
   return Math.min(DESIGN_SYSTEM_CONSTANTS.LIGHT_MAX_ALPHA, baseAlpha + rule.deltaAlpha + extra);
 }
 
+/** 计算桌面底层 Subtle 清玻璃在当前主题与壁纸下的自适应基准不透明度。 */
+export function computeAdaptiveSubtleAlpha(theme: ThemeState): number {
+  return computeAdaptiveAlpha(theme, GLASS_BASE_FILLS[theme.appearance].subtle.alpha);
+}
+
 /** 计算给定材质层级在当前主题下的饱和度百分比数值。 */
 function computeAdaptiveSaturate(theme: ThemeState, baseSaturate: number): number {
   if (theme.reducedTransparency) {
@@ -147,7 +152,7 @@ export function resolveLiquidGlassTokens(theme: ThemeState): LiquidGlassTokenMap
 }
 
 /** 计算单个 sRGB 通道值对应的 WCAG 线性亮度分量。 */
-function linearizeSrgbChannel(channelByte: number): number {
+export function linearizeSrgbChannel(channelByte: number): number {
   const normalized = channelByte / DESIGN_SYSTEM_CONSTANTS.RGB_CHANNEL_MAX;
   if (normalized <= DESIGN_SYSTEM_CONSTANTS.SRGB_LINEAR_THRESHOLD) {
     return normalized / DESIGN_SYSTEM_CONSTANTS.SRGB_LINEAR_DIVISOR;
@@ -159,15 +164,21 @@ function linearizeSrgbChannel(channelByte: number): number {
   );
 }
 
-/** 依据六位十六进制强调色的 WCAG 相对亮度选择高对比度前景文字色。 */
-export function resolveAccentInkColor(hexColor: string): string {
+/** 根据六位十六进制颜色字符串计算 WCAG 2.1 相对亮度值（0 到 1）。 */
+export function computeHexRelativeLuminance(hexColor: string): number {
   const red = Number.parseInt(hexColor.slice(1, 3), 16);
   const green = Number.parseInt(hexColor.slice(3, 5), 16);
   const blue = Number.parseInt(hexColor.slice(5, 7), 16);
-  const luminance =
+  return (
     DESIGN_SYSTEM_CONSTANTS.LUMINANCE_RED_WEIGHT * linearizeSrgbChannel(red) +
     DESIGN_SYSTEM_CONSTANTS.LUMINANCE_GREEN_WEIGHT * linearizeSrgbChannel(green) +
-    DESIGN_SYSTEM_CONSTANTS.LUMINANCE_BLUE_WEIGHT * linearizeSrgbChannel(blue);
+    DESIGN_SYSTEM_CONSTANTS.LUMINANCE_BLUE_WEIGHT * linearizeSrgbChannel(blue)
+  );
+}
+
+/** 依据六位十六进制强调色的 WCAG 相对亮度选择高对比度前景文字色。 */
+export function resolveAccentInkColor(hexColor: string): string {
+  const luminance = computeHexRelativeLuminance(hexColor);
   return luminance > DESIGN_SYSTEM_CONSTANTS.ACCENT_INK_LUMINANCE_THRESHOLD
     ? DESIGN_SYSTEM_CONSTANTS.ACCENT_INK_DARK
     : DESIGN_SYSTEM_CONSTANTS.ACCENT_INK_LIGHT;

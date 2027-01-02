@@ -52,14 +52,24 @@ extension DesktopStateService {
         return result
     }
 
-    /// 按最长目录前缀将实时监听端口的工作目录归属到已知代码项目。
+    /// 按最长目录前缀将实时监听端口的工作目录归属到已知代码项目，已精准匹配项直接跳过重复扫描。
     static func correlatePorts(
         _ ports: [DevPortSignalItem],
         with projects: [ProjectSignalItem]
     ) -> [DevPortSignalItem] {
-        ports.map { port in
+        guard !ports.isEmpty, !projects.isEmpty else {
+            return ports
+        }
+        let projectsById = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0) })
+        return ports.map { port in
+            if isPortCleanlyMatched(port, projectsById: projectsById) {
+                return port
+            }
             guard let cwd = port.cwd,
                   let matched = bestMatchingProject(forPath: cwd, in: projects) else {
+                return port
+            }
+            if port.projectId == matched.id, port.projectName == matched.name {
                 return port
             }
             return DevPortSignalItem(
@@ -73,6 +83,23 @@ extension DesktopStateService {
                 projectName: matched.name
             )
         }
+    }
+
+    /// 判断端口记录是否已经与已知项目标识、名称及根目录精准匹配无需重新扫描。
+    private static func isPortCleanlyMatched(
+        _ port: DevPortSignalItem,
+        projectsById: [String: ProjectSignalItem]
+    ) -> Bool {
+        guard let projectId = port.projectId,
+              let projectName = port.projectName,
+              let matched = projectsById[projectId],
+              matched.name == projectName else {
+            return false
+        }
+        guard let cwd = port.cwd else {
+            return true
+        }
+        return pathMatchesRoot(cwd, rootPath: matched.rootPath)
     }
 
     /// 按已关联 URL 或本地监听端口反查对应代码项目。

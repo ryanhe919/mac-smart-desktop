@@ -96,27 +96,18 @@ final class DirectoryWatcher: @unchecked Sendable {
 
     /// 判断事件批次中的路径是否包含至少一条非忽略业务文件变更。
     static func containsRelevantPath(_ paths: [String], ignoredSegments: [String]) -> Bool {
-        paths.contains { path in
-            !ignoredSegments.contains { segment in
-                path.contains("/\(segment)/") || path.hasSuffix("/\(segment)")
-            }
-        }
+        paths.contains { isRelevantPath($0, ignoredSegments: ignoredSegments) }
     }
 
     /// 处理 FSEvents 底层投递的一批变更路径并在有效变更时通知路径回调与重置去抖定时器。
     fileprivate func handleEventPaths(_ paths: [String]) {
-        guard !isStopped else {
+        guard !isStopped, Self.containsRelevantPath(paths, ignoredSegments: ignoredSegments) else {
             return
         }
-        let relevantPaths = paths.filter { path in
-            !ignoredSegments.contains { segment in
-                path.contains("/\(segment)/") || path.hasSuffix("/\(segment)")
-            }
+        if let onChangedPaths {
+            let relevantPaths = paths.filter { Self.isRelevantPath($0, ignoredSegments: ignoredSegments) }
+            onChangedPaths(relevantPaths)
         }
-        guard !relevantPaths.isEmpty else {
-            return
-        }
-        onChangedPaths?(relevantPaths)
         pendingWorkItem?.cancel()
         let callback = onChange
         let workItem = DispatchWorkItem { [weak self] in
@@ -127,6 +118,13 @@ final class DirectoryWatcher: @unchecked Sendable {
         }
         pendingWorkItem = workItem
         queue.asyncAfter(deadline: .now() + debounceSeconds, execute: workItem)
+    }
+
+    /// 判断单条路径是否未命中任一高噪忽略目录片段。
+    private static func isRelevantPath(_ path: String, ignoredSegments: [String]) -> Bool {
+        !ignoredSegments.contains { segment in
+            path.contains("/\(segment)/") || path.hasSuffix("/\(segment)")
+        }
     }
 
     /// 在串行队列内安全取消去抖定时器并销毁底层 FSEventStream 句柄。

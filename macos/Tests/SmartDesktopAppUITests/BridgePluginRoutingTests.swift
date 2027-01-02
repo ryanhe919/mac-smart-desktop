@@ -157,8 +157,9 @@ struct BridgePluginRoutingTests {
         router.handleIncomingJSON(
             #"{"kind":"request","id":"\#(AppUITestConstants.pluginRouteReqScan)","method":"plugin.scanLocal","params":{}}"#
         )
-        await sink.waitForCount(7)
-        let scanResp = try decodeResponse(sink.rawMessages[6])
+        await sink.waitForCount(6)
+        try #require(sink.rawMessages.count == 6)
+        let scanResp = try decodeResponse(sink.rawMessages[5])
         if case let .success(_, result) = scanResp {
             let parsed = try JSONValue.decodeObject(PluginScanLocalResult.self, from: result)
             #expect(parsed.plugins.count == 1)
@@ -170,9 +171,11 @@ struct BridgePluginRoutingTests {
         router.handleIncomingJSON(
             #"{"kind":"request","id":"\#(AppUITestConstants.pluginRouteReqRemove)","method":"plugin.remove","params":{"pluginId":"\#(AppUITestConstants.pluginRouteSampleId)"}}"#
         )
-        await sink.waitForCount(9)
-        try #require(sink.rawMessages.count == 9)
-        let removeResp = try decodeResponse(sink.rawMessages[8])
+        await sink.waitForCount(8)
+        try #require(sink.rawMessages.count == 8)
+        let removeEvent = try JSONDecoder().decode(BridgeEvent.self, from: Data(sink.rawMessages[6].utf8))
+        #expect(removeEvent.topic == BridgeEventTopic.pluginStateChanged.rawValue)
+        let removeResp = try decodeResponse(sink.rawMessages[7])
         if case let .success(_, result) = removeResp {
             let parsed = try JSONValue.decodeObject(PluginRemoveResult.self, from: result)
             #expect(parsed.snapshot.plugins.isEmpty)

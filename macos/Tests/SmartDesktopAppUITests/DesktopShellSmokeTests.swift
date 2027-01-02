@@ -285,7 +285,7 @@ struct DesktopShellSmokeTests {
         sink: RecordingBridgeSink
     ) throws {
         let lockParams = try JSONValue.encodeToObject(
-            WidgetSetLockedParams(widgetId: M0SeedConstants.quickNoteWidgetId, locked: true)
+            WidgetSetLockedParams(widgetId: M1SeedConstants.quickNoteId, locked: true)
         )
         try sendRequest(router, id: AppUITestConstants.reqSetLockedId, method: .widgetSetLocked, params: lockParams)
         try assertSuccessResponse(sink, expectedId: AppUITestConstants.reqSetLockedId) { result in
@@ -300,7 +300,7 @@ struct DesktopShellSmokeTests {
             h: AppUITestConstants.movedGridH
         )
         let placementParams = try JSONValue.encodeToObject(
-            WidgetUpdatePlacementParams(widgetId: M0SeedConstants.quickNoteWidgetId, grid: grid, locked: true)
+            WidgetUpdatePlacementParams(widgetId: M1SeedConstants.quickNoteId, grid: grid, locked: true)
         )
         try sendRequest(router, id: AppUITestConstants.reqPlacementId, method: .widgetUpdatePlacement, params: placementParams)
         try assertSuccessResponse(sink, expectedId: AppUITestConstants.reqPlacementId) { result in
@@ -347,10 +347,14 @@ struct DesktopShellSmokeTests {
     }
 
     /// 构造连接内存消息出口与固定时钟存储的 BridgeRouter 测试夹具。
-    private func makeRouterHarness() throws -> (BridgeRouter, RecordingBridgeSink, M0SnapshotStore) {
+    private func makeRouterHarness() throws -> (BridgeRouter, RecordingBridgeSink, DesktopStateService) {
         let fixedDate = Date(timeIntervalSince1970: AppUITestConstants.clockSeconds)
         let utc = try #require(TimeZone(identifier: AppUITestConstants.utcTimeZoneIdentifier))
-        let store = M0SnapshotStore(nowProvider: { fixedDate }, timeZoneProvider: { utc })
+        let store = try DesktopStateService(
+            database: SQLiteDatabase.inMemory(),
+            clock: PresetFixedClock(timestampMs: SystemClock.timestampMs(from: fixedDate)),
+            timeZoneProvider: { utc }
+        )
         let router = BridgeRouter(store: store, nowProvider: { fixedDate })
         let sink = RecordingBridgeSink()
         router.messageSink = sink

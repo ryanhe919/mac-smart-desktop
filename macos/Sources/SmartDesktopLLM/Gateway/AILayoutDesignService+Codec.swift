@@ -5,14 +5,15 @@ import SmartDesktopCore
 
 /// 为 AILayoutDesignService 扩展脱敏提示词拼装、单边界坐标解码与状态仿真能力。
 extension AILayoutDesignService {
-    /// 向大模型请求结构化布局与收纳方案并在单一信任边界完成解码、越界与零重叠校验。
+    /// 向大模型请求结构化布局与收纳方案并在单一信任边界完成校验，任务取消时直接向外传播。
     func requestModelProposal(
         prompt: String,
         snapshot: StateSnapshot,
         allowMovingLocked: Bool,
         previousProposal: AILayoutProposal?,
         critiqueFeedback: String?
-    ) async -> AILayoutProposal? {
+    ) async throws -> AILayoutProposal? {
+        try Task.checkCancellation()
         let userPrompt = buildLayoutUserPrompt(
             prompt: prompt,
             snapshot: snapshot,
@@ -29,12 +30,16 @@ extension AILayoutDesignService {
         )
         do {
             let response = try await gateway.complete(request)
+            try Task.checkCancellation()
             return decodeAndValidateProposal(
                 from: response.content,
                 snapshot: snapshot,
                 allowMovingLocked: allowMovingLocked
             )
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
+            try Task.checkCancellation()
             let reason = error.localizedDescription
             logger.warning("AI layout plan unavailable, using Bento fallback: \(reason, privacy: .public)")
             return nil
@@ -157,16 +162,7 @@ extension AILayoutDesignService {
         guard case let .schema(spec) = widget.payload else {
             return ""
         }
-        let templateName: String
-        switch spec {
-        case .projectPods: templateName = SchemaTemplateKind.projectPods.rawValue
-        case .devPorts: templateName = SchemaTemplateKind.devPorts.rawValue
-        case .contextBrief: templateName = SchemaTemplateKind.contextBrief.rawValue
-        case .inboxDock: templateName = SchemaTemplateKind.inboxDock.rawValue
-        case .quickNote: templateName = SchemaTemplateKind.quickNote.rawValue
-        case .blocks: templateName = SchemaTemplateKind.blocks.rawValue
-        }
-        return " template=\(templateName)"
+        return " template=\(PromptFormattingSupport.schemaTemplateName(spec))"
     }
 
     /// 将组件来源用户提示词脱敏、折叠换行并精简截断为单行摘要文本。

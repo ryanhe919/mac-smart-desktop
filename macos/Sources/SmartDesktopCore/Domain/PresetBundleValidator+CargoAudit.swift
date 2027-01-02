@@ -22,6 +22,10 @@ public extension PresetBundleValidator {
             guard !line.isEmpty else {
                 continue
             }
+            if line.contains(CoreConstants.presetCargoBackslash) {
+                violations.append("Backslash escapes are forbidden in Cargo.toml")
+                continue
+            }
             if let section = parseCargoSectionHeader(line) {
                 currentSection = section
                 if section == CoreConstants.presetCargoSectionPackage {
@@ -79,7 +83,7 @@ public extension PresetBundleValidator {
         switch section {
         case CoreConstants.presetCargoSectionPackage:
             if segments.count > 1
-                || CoreConstants.presetCargoPackageForbiddenKeys.contains(joinedKey)
+                || !CoreConstants.presetCargoPackageAllowedKeys.contains(joinedKey)
                 || value.hasPrefix("{") {
                 return ["Disallowed key '\(joinedKey)' in [package]"]
             }
@@ -93,17 +97,16 @@ public extension PresetBundleValidator {
             return []
         case CoreConstants.presetCargoSectionBin:
             return auditBinEntry(segments: segments, value: value)
-        case "":
-            return ["Top-level key '\(joinedKey)' outside allowed Cargo.toml section"]
-        default:
-            if !CoreConstants.presetCargoAllowedSections.contains(section) {
-                return []
-            }
-            if segments.contains(CoreConstants.presetCargoKeyPath)
-                || segments.contains(CoreConstants.presetCargoSectionPackage)
+        case CoreConstants.presetCargoSectionProfileRelease, CoreConstants.presetCargoSectionProfileDev:
+            if segments.count > 1
+                || !CoreConstants.presetCargoProfileAllowedKeys.contains(joinedKey)
                 || value.hasPrefix("{") {
                 return ["Disallowed key '\(joinedKey)' in [\(section)]"]
             }
+            return []
+        case "":
+            return ["Top-level key '\(joinedKey)' outside allowed Cargo.toml section"]
+        default:
             return []
         }
     }

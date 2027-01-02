@@ -1,0 +1,63 @@
+name: Web, Contracts & Standards Gate
+description: Run pnpm/Node setup, strict static standards check, shared contract validation, sd-plugin-sdk Rust tests, and Canvas build/unit tests.
+
+inputs:
+  node-version:
+    description: Node.js version to configure
+    required: false
+    default: "24"
+  pnpm-version:
+    description: pnpm version to configure
+    required: false
+    default: "10"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v6
+      with:
+        version: ${{ inputs.pnpm-version }}
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: "pnpm"
+        cache-dependency-path: canvas/pnpm-lock.yaml
+
+    - name: Install canvas dependencies
+      shell: bash
+      run: pnpm --dir canvas install --frozen-lockfile
+
+    - name: Run static standards check (strict tools)
+      shell: bash
+      env:
+        STRICT_STANDARDS_TOOLS: "1"
+      run: ./scripts/check-standards.sh
+
+    - name: Run contract validation and standards self-tests
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 tests/contract/validate_contracts.py
+        python3 -m unittest discover -s tests/contract -p "test_*.py" -v
+
+    - name: Run sd-plugin-sdk Rust unit tests
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -d "${HOME}/.cargo/bin" ]]; then
+          export PATH="${HOME}/.cargo/bin:${PATH}"
+        fi
+        cargo test --manifest-path tools/sd-plugin-sdk/Cargo.toml
+
+    - name: Typecheck and build canvas production bundle
+      shell: bash
+      run: pnpm --dir canvas build
+
+    - name: Run canvas unit and integration tests
+      shell: bash
+      env:
+        CI: "true"
+      run: pnpm --dir canvas test

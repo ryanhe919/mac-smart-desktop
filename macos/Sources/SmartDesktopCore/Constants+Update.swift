@@ -3,8 +3,6 @@ import Foundation
 
 /// 扩展 CoreConstants 统一管理 GitHub Releases 检查、安装包签名校验与发布说明 Markdown 解析常量。
 public extension CoreConstants {
-    static let updateGitHubOwner: String = "ryanhe919" // GitHub 发布仓库所属组织或用户标识
-    static let updateGitHubRepo: String = "mac-smart-desktop" // GitHub 发布仓库名称
     static let updateLatestReleaseURL: String =
         "https://api.github.com/repos/ryanhe919/mac-smart-desktop/releases/latest" // GitHub 最新正式版本查询接口地址
     static let updateReleasesPageURL: String =

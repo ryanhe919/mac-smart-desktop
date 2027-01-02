@@ -104,12 +104,9 @@ extension PresetExportSheetView {
         .padding(.horizontal, SettingsMetrics.row.hPad)
     }
 
-    /// 渲染历史抽屉、默认外观、私有数据（含实时隐私告警）与壁纸打包开关卡片。
+    /// 渲染历史抽屉、默认外观、私有数据（含缓存隐私告警）与壁纸打包开关卡片。
     var optionsSection: some View {
         let archivedCount = currentSnapshot.archivedWidgets.count
-        let stateWarnings = includeWidgetState
-            ? coordinator.scanPrivateStateWarnings(for: Array(selectedWidgetIds), includeArchived: includeArchived)
-            : []
         return VStack(alignment: .leading, spacing: 8) {
             SettingsSectionHeader(PresetSettingsText.exportOptionsSection)
             SettingsGroupCard {
@@ -139,10 +136,13 @@ extension PresetExportSheetView {
                     isOn: $includeWallpaper
                 )
             }
-            if !stateWarnings.isEmpty {
-                privacyWarningCard(warnings: stateWarnings)
+            if !privateStateWarnings.isEmpty {
+                privacyWarningCard(warnings: privateStateWarnings)
             }
         }
+        .onChange(of: includeWidgetState) { _, _ in refreshPrivateStateWarnings() }
+        .onChange(of: includeArchived) { _, _ in refreshPrivateStateWarnings() }
+        .onChange(of: selectedWidgetIds) { _, _ in refreshPrivateStateWarnings() }
     }
 
     /// 渲染底部隐私保护边界承诺说明条。
@@ -191,24 +191,6 @@ extension PresetExportSheetView {
                     }
                     .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactAccentOutline))
                 }
-            }
-        }
-    }
-
-    /// 渲染导出失败时的珊瑚红诊断错误提示卡。
-    func errorBanner(message: String) -> some View {
-        SettingsGlassSurfaceCard(
-            padding: 12,
-            cornerRadius: SettingsMetrics.glassSurfaceCardRadius,
-            tint: SettingsTheme.dangerCoral,
-            isHighlighted: true
-        ) {
-            HStack(spacing: 8) {
-                Image(systemName: PresetSettingsText.symbolErrorOctagon)
-                    .foregroundStyle(SettingsTheme.dangerCoral)
-                Text(message)
-                    .font(.system(size: SettingsMetrics.font.sub))
-                    .foregroundStyle(SettingsTheme.ink)
             }
         }
     }

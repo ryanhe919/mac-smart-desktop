@@ -44,7 +44,7 @@ public struct LocalPresetLibraryStore: Sendable {
         let fm = FileManager.default
         guard let urls = try? fm.contentsOfDirectory(
             at: directoryURL,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
+            includingPropertiesForKeys: nil,
             options: [.skipsHiddenFiles]
         ) else {
             return []
@@ -189,14 +189,6 @@ public struct LocalPresetLibraryStore: Sendable {
 
     /// 轻量解压并读取单个本地方案文件的 preset.json 构建列表摘要，损坏文件记录告警并跳过。
     private func loadSummaryIfValid(at url: URL) -> LocalPresetSummary? {
-        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-        guard values?.isRegularFile == true,
-              values?.isSymbolicLink != true,
-              let fileSize = values?.fileSize,
-              fileSize > 0,
-              fileSize <= CoreConstants.presetMaxArchiveBytes else {
-            return nil
-        }
         let stem = url.deletingPathExtension().lastPathComponent
         guard let safeURL = try? presetFileURL(for: stem) else {
             return nil

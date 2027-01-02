@@ -1,5 +1,4 @@
 // 渲染纯净双态 Apple Liquid Glass 桌面画布并协调编辑模式、右键菜单、历史抽屉与点击穿透热区同步。
-import { BRIDGE_CONSTANTS } from "@bridge/constants";
 import { getBridgeClient } from "@bridge/index";
 import type { BridgeClient, GridRect, StateSnapshot, WidgetAppearance } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
@@ -10,14 +9,12 @@ import {
   type OpenStyleStudioState,
   StyleStudioPopover,
 } from "@features/style-studio/StyleStudioPopover";
-import { STYLE_STUDIO_CONSTANTS, type StyleStudioTab } from "@features/style-studio/constants";
+import type { StyleStudioTab } from "@features/style-studio/constants";
 import { WidgetGridLayer } from "@layout/WidgetGridLayer";
 import { useHitRegionSync } from "@layout/hitRegionSync";
 import { type DesktopStateHandle, useDesktopState } from "@store/useDesktopState";
 import type { ContextMenuAnchor } from "@widgets/core/WidgetHost";
-import { WIDGET_CORE_CONSTANTS } from "@widgets/core/constants";
-import { readImageFileAsBase64 } from "@widgets/core/useWidgetImageDrop";
-import { type CSSProperties, type RefObject, useCallback, useMemo, useRef } from "react";
+import { type CSSProperties, type RefObject, useMemo, useRef } from "react";
 import {
   ActiveWidgetContextMenu,
   BottomFloatingDock,
@@ -29,9 +26,10 @@ import {
 import { CANVAS_CONSTANTS } from "./constants";
 import {
   type FloatingToastPayload,
-  buildCanvasSyncKey,
+  useAppCanvasActions,
   useAutoDismissToast,
   useCanvasErrorReporting,
+  useCanvasSyncKey,
   useMockVisualPresetSync,
 } from "./useCanvasLifecycle";
 import { useCanvasOverlayController } from "./useCanvasOverlayController";
@@ -116,26 +114,11 @@ function DesktopTopOverlays(props: DesktopCanvasContentProps) {
   );
 }
 
-/** 渲染历史收纳抽屉、右键上下文菜单与底部悬浮输入条组合层。 */
-function DesktopSecondaryOverlays(props: DesktopCanvasContentProps) {
+/** 渲染右键上下文菜单与样式工坊 Popover 浮层组。 */
+function DesktopMenuAndStyleOverlays(props: DesktopCanvasContentProps) {
   const { snapshot, state } = props;
-  const tweakTargetWidget =
-    state.tweakTargetWidgetId === null
-      ? null
-      : (snapshot.widgets.find((item) => item.id === state.tweakTargetWidgetId) ?? null);
   return (
     <>
-      <HistoryDrawer
-        isOpen={state.isDrawerOpen}
-        reducedMotion={snapshot.theme.reducedMotion}
-        archivedWidgets={snapshot.archivedWidgets}
-        pendingWidgetIds={state.pendingWidgetIds}
-        errorMessage={state.errorMessage}
-        onRestore={(id, locked) => void state.restoreWidget(id, locked)}
-        onDelete={(id) => void state.deleteWidget(id)}
-        onClose={() => props.onSetDrawerOpen(false)}
-        onSyncHitRegions={props.onSyncHitRegions}
-      />
       <ActiveWidgetContextMenu
         menuState={props.menuState}
         snapshot={snapshot}
@@ -172,6 +155,15 @@ function DesktopSecondaryOverlays(props: DesktopCanvasContentProps) {
         onSyncHitRegions={props.onSyncHitRegions}
         onClose={props.onCloseStyleStudio}
       />
+    </>
+  );
+}
+
+/** 渲染插件侧边参数浮层与安全审查浮层组。 */
+function DesktopPluginPopovers(props: DesktopCanvasContentProps) {
+  const { snapshot, state } = props;
+  return (
+    <>
       <PluginInspectorPopover
         inspectorState={props.stage4.pluginInspectorState}
         plugins={state.plugins}
@@ -196,6 +188,32 @@ function DesktopSecondaryOverlays(props: DesktopCanvasContentProps) {
         onSyncHitRegions={props.onSyncHitRegions}
         onClose={props.stage4.closePluginOverlays}
       />
+    </>
+  );
+}
+
+/** 渲染历史收纳抽屉、右键上下文菜单、样式与插件浮层及底部悬浮输入条组合层。 */
+function DesktopSecondaryOverlays(props: DesktopCanvasContentProps) {
+  const { snapshot, state } = props;
+  const tweakTargetWidget =
+    state.tweakTargetWidgetId === null
+      ? null
+      : (snapshot.widgets.find((item) => item.id === state.tweakTargetWidgetId) ?? null);
+  return (
+    <>
+      <HistoryDrawer
+        isOpen={state.isDrawerOpen}
+        reducedMotion={snapshot.theme.reducedMotion}
+        archivedWidgets={snapshot.archivedWidgets}
+        pendingWidgetIds={state.pendingWidgetIds}
+        errorMessage={state.errorMessage}
+        onRestore={(id, locked) => void state.restoreWidget(id, locked)}
+        onDelete={(id) => void state.deleteWidget(id)}
+        onClose={() => props.onSetDrawerOpen(false)}
+        onSyncHitRegions={props.onSyncHitRegions}
+      />
+      <DesktopMenuAndStyleOverlays {...props} />
+      <DesktopPluginPopovers {...props} />
       <BottomFloatingDock
         snapshot={snapshot}
         state={state}
@@ -275,6 +293,46 @@ function resolveCanvasFallbackText(state: DesktopStateHandle): string {
   );
 }
 
+/** 组装已就绪桌面快照对应的主画布内容层全部状态与事件回调属性。 */
+function buildDesktopContentProps(
+  snapshot: StateSnapshot,
+  state: DesktopStateHandle,
+  hideMockBar: boolean,
+  overlay: ReturnType<typeof useCanvasOverlayController>,
+  toast: ReturnType<typeof useAutoDismissToast>,
+  actions: ReturnType<typeof useAppCanvasActions>,
+  hitRegionSync: ReturnType<typeof useHitRegionSync>,
+  gridContainerRef: RefObject<HTMLElement | null>,
+): DesktopCanvasContentProps {
+  return {
+    snapshot,
+    state,
+    hideMockBar,
+    snapPreview: overlay.snapPreview,
+    toastPayload: toast.toastPayload,
+    menuState: overlay.menuState,
+    styleStudioState: overlay.styleStudioState,
+    stage4: overlay.stage4,
+    gridContainerRef,
+    onSetEditMode: overlay.handleSetEditMode,
+    onSetDrawerOpen: overlay.handleSetDrawerOpen,
+    onOpenMenu: overlay.handleOpenMenu,
+    onCloseMenu: overlay.closeMenu,
+    onOpenStyleStudio: overlay.handleOpenStyleStudio,
+    onCloseStyleStudio: overlay.closeStyleStudio,
+    onOpenPromptForWidget: overlay.handleOpenPromptForWidget,
+    onDropBackdropImage: actions.handleDropBackdropImage,
+    onBatchApplied: actions.handleBatchApplied,
+    onDismissToast: toast.dismissToast,
+    onSnapPreviewChange: overlay.setSnapPreview,
+    onHoverChange: hitRegionSync.syncNow,
+    onSyncHitRegions: hitRegionSync.syncNow,
+    onSetDragging: hitRegionSync.setDragging,
+    onNotifyToast: toast.showToast,
+    onExportWidget: actions.handleExportWidget,
+  };
+}
+
 /** SmartDesktop Web 画布顶层应用组件，保持唯一常驻容器以稳定绑定热区监听器。 */
 export function App({ bridgeClient }: AppProps) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
@@ -283,87 +341,20 @@ export function App({ bridgeClient }: AppProps) {
   useCanvasErrorReporting(resolvedBridge);
   const state = useDesktopState(resolvedBridge);
   const overlay = useCanvasOverlayController(state);
-  const { toastPayload, showToast, dismissToast } = useAutoDismissToast();
+  const toast = useAutoDismissToast();
   const visualPreset = useMemo(() => resolveMockVisualPreset(state.bridgeMode), [state.bridgeMode]);
   useMockVisualPresetSync(visualPreset, state.snapshot !== null, state.mockControls);
-  const extraOverlayKey = `${overlay.stage4.flippedWidgetId ?? ""}:${overlay.stage4.pluginInspectorState?.widgetId ?? ""}:${overlay.stage4.pluginReviewState?.widgetId ?? ""}:${[...overlay.stage4.collapsedWidgetIds].sort().join(",")}`;
-  const syncKey = useMemo(
-    () =>
-      buildCanvasSyncKey(
-        state,
-        overlay.menuState !== null,
-        overlay.styleStudioState?.widgetId ?? null,
-        toastPayload?.action !== undefined,
-        extraOverlayKey,
-      ),
-    [state, overlay.menuState, overlay.styleStudioState, toastPayload?.action, extraOverlayKey],
+  const syncKey = useCanvasSyncKey(
+    state,
+    overlay.menuState !== null,
+    overlay.styleStudioState?.widgetId ?? null,
+    toast.toastPayload?.action !== undefined,
+    overlay.stage4,
   );
   const hitRegionSync = useHitRegionSync(canvasRef, state.reportHitRegions, syncKey);
+  const actions = useAppCanvasActions(state, overlay.handleOpenStyleStudio, toast.showToast);
   const rootStyle: CSSProperties | undefined =
     visualPreset === null ? undefined : { backgroundImage: visualPreset.wallpaperBackground };
-
-  const handleDropBackdropImage = useCallback(
-    (widgetId: string, file: File): void => {
-      if (file.size > BRIDGE_CONSTANTS.MAX_INLINE_IMAGE_BYTES) {
-        showToast(WIDGET_CORE_CONSTANTS.DROP_IMAGE_TOO_LARGE_TOAST);
-        return;
-      }
-      void readImageFileAsBase64(file).then(async (imageDataBase64) => {
-        if (imageDataBase64 === null || imageDataBase64.length === 0) {
-          showToast(WIDGET_CORE_CONSTANTS.DROP_IMAGE_FAILED_TOAST);
-          return;
-        }
-        const result = await state.pickBackdropAsset({
-          widgetId,
-          mode: "inline_data",
-          imageDataBase64,
-          fileName: file.name,
-        });
-        if (result === null) {
-          showToast(WIDGET_CORE_CONSTANTS.DROP_IMAGE_FAILED_TOAST);
-          return;
-        }
-        if (!result.cancelled) {
-          showToast(WIDGET_CORE_CONSTANTS.DROP_IMAGE_APPLIED_TOAST);
-          overlay.handleOpenStyleStudio(widgetId, "backdrop");
-        }
-      });
-    },
-    [state.pickBackdropAsset, showToast, overlay.handleOpenStyleStudio],
-  );
-
-  const handleBatchApplied = useCallback(
-    (
-      presetLabel: string,
-      count: number,
-      previousByWidgetId: Readonly<Record<string, WidgetAppearance | null>>,
-    ): void => {
-      showToast(
-        `已将「${presetLabel}」应用至 ${count} 个组件`,
-        {
-          label: STYLE_STUDIO_CONSTANTS.UNDO_BUTTON_LABEL,
-          onAction: () => {
-            void state.restoreBatchAppearances(previousByWidgetId).then(() => {
-              showToast(STYLE_STUDIO_CONSTANTS.UNDO_RESTORED_TOAST);
-            });
-          },
-        },
-        STYLE_STUDIO_CONSTANTS.UNDO_TOAST_DURATION_MS,
-      );
-    },
-    [showToast, state.restoreBatchAppearances],
-  );
-
-  const handleExportWidget = useCallback(
-    (widgetId: string): void => {
-      const notifyOpened =
-        state.bridgeMode === "mock"
-          ? () => showToast(CANVAS_CONSTANTS.PRESET_EXPORT_OPENED_TOAST)
-          : undefined;
-      void state.exportWidgetPreset(widgetId, notifyOpened);
-    },
-    [state.exportWidgetPreset, state.bridgeMode, showToast],
-  );
 
   return (
     <div
@@ -378,31 +369,16 @@ export function App({ bridgeClient }: AppProps) {
         <LoadingFallbackView text={resolveCanvasFallbackText(state)} />
       ) : (
         <DesktopCanvasContent
-          snapshot={state.snapshot}
-          state={state}
-          hideMockBar={visualPreset !== null}
-          snapPreview={overlay.snapPreview}
-          toastPayload={toastPayload}
-          menuState={overlay.menuState}
-          styleStudioState={overlay.styleStudioState}
-          stage4={overlay.stage4}
-          gridContainerRef={gridContainerRef}
-          onSetEditMode={overlay.handleSetEditMode}
-          onSetDrawerOpen={overlay.handleSetDrawerOpen}
-          onOpenMenu={overlay.handleOpenMenu}
-          onCloseMenu={overlay.closeMenu}
-          onOpenStyleStudio={overlay.handleOpenStyleStudio}
-          onCloseStyleStudio={overlay.closeStyleStudio}
-          onOpenPromptForWidget={overlay.handleOpenPromptForWidget}
-          onDropBackdropImage={handleDropBackdropImage}
-          onBatchApplied={handleBatchApplied}
-          onDismissToast={dismissToast}
-          onSnapPreviewChange={overlay.setSnapPreview}
-          onHoverChange={hitRegionSync.syncNow}
-          onSyncHitRegions={hitRegionSync.syncNow}
-          onSetDragging={hitRegionSync.setDragging}
-          onNotifyToast={showToast}
-          onExportWidget={handleExportWidget}
+          {...buildDesktopContentProps(
+            state.snapshot,
+            state,
+            visualPreset !== null,
+            overlay,
+            toast,
+            actions,
+            hitRegionSync,
+            gridContainerRef,
+          )}
         />
       )}
     </div>

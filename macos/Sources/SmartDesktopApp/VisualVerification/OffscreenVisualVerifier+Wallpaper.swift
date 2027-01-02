@@ -5,7 +5,6 @@ import Foundation
 import ImageIO
 import OSLog
 import SmartDesktopCore
-import UniformTypeIdentifiers
 import WebKit
 
 /// 封装离屏画布表面着底结果，区分着底是否成功与是否实际应用了真实壁纸贴图。
@@ -28,7 +27,9 @@ extension OffscreenVisualVerifier {
            await applyOffscreenWallpaperImage(jpegData: jpegData, to: webView, startMs: startMs) {
             return SurfaceBackdropResult(succeeded: true, usedRealBackdrop: true)
         }
-        let fallbackApplied = if backdrop != nil {
+        let shouldUseGradientFallback = backdrop != nil
+            || (backdropCapturer != nil && wallpaperImageDataProvider == nil)
+        let fallbackApplied = if shouldUseGradientFallback {
             await applyOffscreenGradient(theme: theme, to: webView, startMs: startMs)
         } else {
             await applyOffscreenWallpaper(theme: theme, to: webView, startMs: startMs)
@@ -166,7 +167,7 @@ extension OffscreenVisualVerifier {
                 Self.encodeWallpaperThumbnailJPEG(fromData: rawData, appearance: appearance)
             }.value
         }
-        guard !AppDelegate.isRunningInHeadlessTestEnvironment(),
+        guard !NativeHapticFeedback.isHeadlessOrTestingEnvironment(),
               let screen = NSScreen.main ?? NSScreen.screens.first,
               let url = NSWorkspace.shared.desktopImageURL(for: screen)
         else {
@@ -213,25 +214,6 @@ extension OffscreenVisualVerifier {
         ) else {
             return nil
         }
-        return encodeJPEGData(from: thumbnail, quality: quality)
-    }
-
-    /// 使用 ImageIO 将离屏缩略位图编码为指定压缩质量的 JPEG 字节流。
-    private nonisolated static func encodeJPEGData(from cgImage: CGImage, quality: CGFloat) -> Data? {
-        let buffer = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(
-            buffer as CFMutableData,
-            UTType.jpeg.identifier as CFString,
-            1,
-            nil
-        ) else {
-            return nil
-        }
-        let props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
-        CGImageDestinationAddImage(destination, cgImage, props as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else {
-            return nil
-        }
-        return buffer as Data
+        return encodeJPEG(from: thumbnail, quality: quality)
     }
 }

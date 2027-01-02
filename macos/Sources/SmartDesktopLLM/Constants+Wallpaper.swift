@@ -49,9 +49,9 @@ public extension LLMConstants {
     static let wallpaperAgentToolRunningMessage: String =
         "正在生成适配液态玻璃小组件的桌面壁纸并替换…" // 第十三工具运行前推送给前端的中文进度提示
     static let agentErrorKindWallpaperUnavailable: String =
-        "wallpaper_unavailable" // 未注入壁纸管理器或全生图通道不可用的熔断错误类别
+        "wallpaper_unavailable" // 未注入壁纸管理器或全生图通道不可用的工具错误类别
     static let agentErrorKindWallpaperApplyFailed: String =
-        "wallpaper_apply_failed" // 落盘或调用系统壁纸接口失败的熔断错误类别
+        "wallpaper_apply_failed" // 落盘或调用系统壁纸接口失败的工具错误类别
 
     static let wallpaperCLIOutputJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["imagePath","summary"],\

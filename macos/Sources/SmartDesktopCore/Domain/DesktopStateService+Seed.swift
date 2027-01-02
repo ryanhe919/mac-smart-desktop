@@ -21,7 +21,7 @@ extension DesktopStateService {
             activityRepository: activityRepository,
             timestampMs: timestampMs
         )
-        let systemTime = M0SnapshotStore.makeSystemTimeData(nowDate: nowDate, timeZone: timeZone)
+        let systemTime = SystemTimeData.makeCurrent(nowDate: nowDate, timeZone: timeZone)
         let brief = resolveBootstrapBrief(
             loaded: try? activityRepository.fetchLatestContextSnapshot(),
             projects: persistedProjects,
@@ -312,7 +312,7 @@ extension DesktopStateService {
             priorityScore: M1SeedConstants.quickNotePriority,
             userPrompt: M1SeedConstants.quickNotePrompt,
             capabilities: WidgetCapabilities(subscriptions: [], actions: [.copyText], storage: true),
-            state: [M0SeedConstants.quickNoteStateKey: .string(M1SeedConstants.quickNoteInitialContent)],
+            state: [CoreConstants.quickNoteStateKey: .string(M1SeedConstants.quickNoteInitialContent)],
             version: M1SeedConstants.initialVersion,
             createdAt: timestampMs,
             updatedAt: timestampMs,

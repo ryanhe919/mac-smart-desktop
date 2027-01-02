@@ -46,9 +46,9 @@ function IntervalSegmentedField({
       <div className="sd-plugin-field-head">
         <span className="sd-plugin-field-label">{C.INTERVAL_LABEL}</span>
         <span className="sd-plugin-field-value sd-mono-tabular">
-          {intervalMs >= 60_000
-            ? `${Math.round(intervalMs / 60_000)}m`
-            : `${Math.round(intervalMs / 1000)}s`}
+          {intervalMs >= C.MS_PER_MINUTE
+            ? `${Math.round(intervalMs / C.MS_PER_MINUTE)}${C.MINUTE_UNIT_SUFFIX}`
+            : `${Math.round(intervalMs / C.MS_PER_SECOND)}${C.SECOND_UNIT_SUFFIX}`}
         </span>
       </div>
       <fieldset className="sd-plugin-segmented m-0 border-0" aria-label={C.INTERVAL_LABEL}>

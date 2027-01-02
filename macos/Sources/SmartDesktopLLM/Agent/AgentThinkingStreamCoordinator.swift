@@ -18,10 +18,11 @@ final class AgentThinkingStreamCoordinator: @unchecked Sendable {
     private let clock: any ClockProtocol
     private let onProgress: @MainActor @Sendable (AssistantProgressPayload) -> Void
     private var rawPendingBuffer = ""
-    private var accumulatedRawThinking = ""
+    private var accumulatedRawThinking = BoundedThinkingBuffer()
     private var emittedThinkingChars = 0
     private var lastFlushMs: Int64
     private var receivedNativeThinking = false
+    private var inRedactedSecretToken = false
     private var cancelled = false
     private var lastEmitTask: Task<Void, Never>?
 
@@ -41,7 +42,7 @@ final class AgentThinkingStreamCoordinator: @unchecked Sendable {
     ) {
         self.sessionId = sessionId
         self.turnId = turnId
-        self.stepIndex = min(max(0, stepIndex), CoreConstants.assistantMaxStepIndex)
+        self.stepIndex = stepIndex
         self.redactor = redactor
         self.clock = clock
         self.onProgress = onProgress
@@ -63,13 +64,14 @@ final class AgentThinkingStreamCoordinator: @unchecked Sendable {
     /// 冲刷剩余思考尾部、全量二次脱敏收敛思考文本并等待全部主线程推送按序落稳。
     func finishAndCollect() async -> AgentStreamedThinkingResult {
         let (finalTask, result) = lock.withLock { () -> (Task<Void, Never>?, AgentStreamedThinkingResult) in
+            inRedactedSecretToken = false
             if !cancelled, !rawPendingBuffer.isEmpty {
                 let rawTail = rawPendingBuffer
                 rawPendingBuffer = ""
                 let redactedTail = redactor.redactText(rawTail)
                 enqueueBoundedThinkingDeltaLocked(redactedTail)
             }
-            let redactedFull = redactor.redactText(accumulatedRawThinking)
+            let redactedFull = redactor.redactText(accumulatedRawThinking.text)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let bounded = redactedFull.isEmpty
                 ? nil
@@ -85,6 +87,7 @@ final class AgentThinkingStreamCoordinator: @unchecked Sendable {
     func cancelAndDrain() async {
         let pendingTask = lock.withLock { () -> Task<Void, Never>? in
             cancelled = true
+            inRedactedSecretToken = false
             rawPendingBuffer = ""
             let task = lastEmitTask
             lastEmitTask = nil
@@ -106,12 +109,16 @@ final class AgentThinkingStreamCoordinator: @unchecked Sendable {
             if !rawDelta.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 receivedNativeThinking = true
             }
-            appendBoundedRawThinkingLocked(rawDelta)
+            accumulatedRawThinking.append(rawDelta)
             guard emittedThinkingChars < CoreConstants.assistantMaxThinkingLength else {
                 rawPendingBuffer = ""
                 return
             }
-            rawPendingBuffer.append(rawDelta)
+            let safeDelta = consumeRedactedSecretContinuationLocked(rawDelta)
+            guard !safeDelta.isEmpty else {
+                return
+            }
+            rawPendingBuffer.append(safeDelta)
             let elapsed = nowMs - lastFlushMs
             let reachedWindow = elapsed >= LLMConstants.thinkingStreamThrottleIntervalMs
             let reachedSize = rawPendingBuffer.count >= LLMConstants.thinkingStreamFlushCharThreshold
@@ -146,24 +153,43 @@ final class AgentThinkingStreamCoordinator: @unchecked Sendable {
         }
     }
 
-    /// 在锁内截取不含未闭合敏感尾部的安全前缀批次、执行脱敏并按总长预算入队。
+    /// 在锁内截取不含未闭合敏感尾部的安全前缀批次、执行脱敏并在强制冲刷超长密文时置位续尾脱敏态。
     private func flushSafePrefixLocked(nowMs: Int64) {
         guard !rawPendingBuffer.isEmpty, emittedThinkingChars < CoreConstants.assistantMaxThinkingLength else {
             return
         }
-        let splitIndex = safeRedactionSplitIndex(in: rawPendingBuffer)
-        guard splitIndex > rawPendingBuffer.startIndex else {
+        let split = safeRedactionSplit(in: rawPendingBuffer)
+        guard split.index > rawPendingBuffer.startIndex else {
             return
         }
-        let rawBatch = String(rawPendingBuffer[..<splitIndex])
-        rawPendingBuffer.removeSubrange(..<splitIndex)
+        let rawBatch = String(rawPendingBuffer[..<split.index])
+        rawPendingBuffer.removeSubrange(..<split.index)
         lastFlushMs = nowMs
         let redactedBatch = redactor.redactText(rawBatch)
+        if split.forcedLongTokenFlush,
+           shouldEnterRedactedSecretToken(rawBatch: rawBatch, redactedBatch: redactedBatch) {
+            inRedactedSecretToken = true
+        }
         enqueueBoundedThinkingDeltaLocked(redactedBatch)
     }
 
-    /// 计算原始缓冲中可安全脱敏下发的前缀切分位置，暂留尾部可能跨分片截断的敏感令牌。
-    private func safeRedactionSplitIndex(in buffer: String) -> String.Index {
+    /// 在处于超长敏感令牌续尾脱敏态时吞弃后续分片直至首个非令牌边界字符，防止密文尾段明文泄露。
+    private func consumeRedactedSecretContinuationLocked(_ chunk: String) -> String {
+        guard inRedactedSecretToken else {
+            return chunk
+        }
+        var cursor = chunk.startIndex
+        while cursor < chunk.endIndex, Self.isPotentialSecretTokenChar(chunk[cursor]) {
+            cursor = chunk.index(after: cursor)
+        }
+        if cursor < chunk.endIndex {
+            inRedactedSecretToken = false
+        }
+        return String(chunk[cursor...])
+    }
+
+    /// 计算原始缓冲中可安全脱敏下发的前缀切分位置及是否触发了超长连续令牌强制冲刷。
+    private func safeRedactionSplit(in buffer: String) -> (index: String.Index, forcedLongTokenFlush: Bool) {
         var tokenStart = buffer.endIndex
         var trailingCount = 0
         while tokenStart > buffer.startIndex {
@@ -175,9 +201,54 @@ final class AgentThinkingStreamCoordinator: @unchecked Sendable {
             trailingCount += 1
         }
         if trailingCount > LLMConstants.thinkingStreamRedactionTailHoldbackChars {
-            return buffer.endIndex
+            return (buffer.endIndex, true)
         }
-        return rewindPastSecretIntroducer(in: buffer, before: tokenStart, currentTailCount: trailingCount)
+        let rewound = rewindPastSecretIntroducer(in: buffer, before: tokenStart, currentTailCount: trailingCount)
+        return (rewound, false)
+    }
+
+    /// 判断被强制冲刷的超长末尾连续令牌是否已触发脱敏或包含敏感凭据/链接引导前缀。
+    private func shouldEnterRedactedSecretToken(rawBatch: String, redactedBatch: String) -> Bool {
+        if LLMConstants.redactionPlaceholderTokens.contains(where: { redactedBatch.hasSuffix($0) }) {
+            return true
+        }
+        var tokenStart = rawBatch.endIndex
+        while tokenStart > rawBatch.startIndex {
+            let prev = rawBatch.index(before: tokenStart)
+            guard Self.isPotentialSecretTokenChar(rawBatch[prev]) else {
+                break
+            }
+            tokenStart = prev
+        }
+        let introducerStart = rewindPastSecretIntroducerUnbounded(in: rawBatch, before: tokenStart)
+        let candidate = rawBatch[introducerStart...].lowercased()
+        return LLMConstants.thinkingStreamLongSecretTokenPrefixes.contains { candidate.contains($0) }
+    }
+
+    /// 向前回溯跳过紧邻超长令牌前的敏感键值引导词与分隔符，用于识别跨空白敏感前缀。
+    private func rewindPastSecretIntroducerUnbounded(in buffer: String, before splitIndex: String.Index) -> String.Index {
+        var cursor = splitIndex
+        while cursor > buffer.startIndex {
+            let prev = buffer.index(before: cursor)
+            let char = buffer[prev]
+            guard char.isWhitespace || LLMConstants.thinkingStreamIntroducerSeparators.contains(char) else {
+                break
+            }
+            cursor = prev
+        }
+        guard cursor < splitIndex else {
+            return splitIndex
+        }
+        var wordStart = cursor
+        while wordStart > buffer.startIndex {
+            let prev = buffer.index(before: wordStart)
+            guard Self.isPotentialSecretTokenChar(buffer[prev]) else {
+                break
+            }
+            wordStart = prev
+        }
+        let word = buffer[wordStart ..< cursor].lowercased()
+        return LLMConstants.thinkingStreamSecretIntroducers.contains(word) ? wordStart : splitIndex
     }
 
     /// 若安全前缀末尾恰以敏感键值引导词及分隔空白结尾，则一并纳入暂留尾部以防跨分片漏脱敏。
@@ -218,15 +289,6 @@ final class AgentThinkingStreamCoordinator: @unchecked Sendable {
     /// 判断字符是否可能属于 API Key、路径、域名或凭据令牌的连续非空白 ASCII 组成部分。
     private static func isPotentialSecretTokenChar(_ character: Character) -> Bool {
         character.isASCII && !character.isWhitespace
-    }
-
-    /// 将原始思考片段截断追加至内存上限保护的完整思考缓冲以供终态统一脱敏。
-    private func appendBoundedRawThinkingLocked(_ chunk: String) {
-        let remaining = LLMConstants.thinkingStreamMaxBufferChars - accumulatedRawThinking.count
-        guard remaining > 0 else {
-            return
-        }
-        accumulatedRawThinking.append(contentsOf: chunk.prefix(remaining))
     }
 
     /// 在锁内按单步 4000 字符总下发预算截断思考增量并构造 thinking_delta 进度负载入队。

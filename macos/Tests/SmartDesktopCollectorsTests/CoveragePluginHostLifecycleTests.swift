@@ -9,6 +9,7 @@ private actor StubPluginCompiler: RustPluginCompiling {
     private var toolchain: RustToolchainStatus
     private var failingIds: Set<String>
     private let pluginsRoot: URL
+    private(set) var compileCount: Int = 0
 
     /// 使用预设工具链状态、插件根目录与失败插件集合初始化模拟编译器。
     init(toolchain: RustToolchainStatus, pluginsRoot: URL, failingIds: Set<String> = []) {
@@ -33,6 +34,7 @@ private actor StubPluginCompiler: RustPluginCompiling {
 
     /// 按失败集合抛出编译错误或在磁盘写入可执行占位脚本与哈希模拟编译成功。
     func compile(_ request: RustPluginCompileRequest) async throws -> RustPluginCompileOutput {
+        compileCount += 1
         let id = request.manifest.id
         if failingIds.contains(id) {
             throw SmartDesktopError.pluginCompileFailed(CoveragePluginTestConstants.compileErrorMessage)
@@ -67,9 +69,10 @@ struct CoveragePluginHostLifecycleTests {
         let rootDir = try makeTempPluginsRoot()
         defer { try? FileManager.default.removeItem(at: rootDir) }
 
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
-            clock: FixedPluginClock(seconds: CoveragePluginTestConstants.clockBaseSeconds)
+            clock: FixedPluginClock(seconds: CoveragePluginTestConstants.clockBaseSeconds),
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         let status = await host.currentToolchainStatus()
         #expect(!status.available)
@@ -143,9 +146,17 @@ struct CoveragePluginHostLifecycleTests {
         let scan1 = await host.scanLocalPlugins()
         let byId = Dictionary(uniqueKeysWithValues: scan1.plugins.map { ($0.id, $0) })
         #expect(byId.count == 2)
+        #expect(await compiler.compileCount == 0)
         #expect(byId[CoveragePluginTestConstants.singlePluginId]?.status == .pendingApproval)
-        #expect(byId[CoveragePluginTestConstants.failSinglePluginId]?.status == .compileError)
-        #expect(byId[CoveragePluginTestConstants.failSinglePluginId]?.lastError?.contains(CoveragePluginTestConstants.compileErrorMessage) == true)
+        #expect(byId[CoveragePluginTestConstants.failSinglePluginId]?.status == .pendingApproval)
+
+        await #expect(throws: SmartDesktopError.self) {
+            _ = try await host.approvePlugin(id: CoveragePluginTestConstants.failSinglePluginId)
+        }
+        #expect(await compiler.compileCount == 1)
+        let failedSummary = await host.listPlugins().first { $0.id == CoveragePluginTestConstants.failSinglePluginId }
+        #expect(failedSummary?.status == .compileError)
+        #expect(failedSummary?.lastError?.contains(CoveragePluginTestConstants.compileErrorMessage) == true)
 
         try FileManager.default.removeItem(at: rootDir.appendingPathComponent(CoveragePluginTestConstants.failSinglePluginId))
         let scan2 = await host.scanLocalPlugins()
@@ -173,10 +184,11 @@ struct CoveragePluginHostLifecycleTests {
             topic: CoveragePluginTestConstants.cargoTopic
         )
         let compiler = StubPluginCompiler(toolchain: .unavailable(), pluginsRoot: rootDir, failingIds: [cargoId])
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
             compiler: compiler,
-            clock: FixedPluginClock(seconds: CoveragePluginTestConstants.clockBaseSeconds)
+            clock: FixedPluginClock(seconds: CoveragePluginTestConstants.clockBaseSeconds),
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
 
         let scanned = await host.scanLocalPlugins()
@@ -296,9 +308,10 @@ struct CoveragePluginHostLifecycleTests {
 
         try Data([0x00, 0x01, 0x02, 0x03]).write(to: output.binaryURL)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: output.binaryURL.path)
-        let failHost = RustPluginHost(
+        let failHost = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
-            clock: FixedPluginClock(seconds: CoveragePluginTestConstants.clockBaseSeconds)
+            clock: FixedPluginClock(seconds: CoveragePluginTestConstants.clockBaseSeconds),
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         await #expect(throws: SmartDesktopError.self) {
             _ = try await failHost.registerCompiledPlugin(output, autoApprove: true)

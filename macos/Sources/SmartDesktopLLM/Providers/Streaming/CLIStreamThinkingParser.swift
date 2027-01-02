@@ -7,7 +7,7 @@ public final class AntigravityStreamParser: @unchecked Sendable {
     private let lock = NSLock()
     private let onEvent: (@Sendable (LLMStreamEvent) -> Void)?
     private var splitter = StreamingThinkTagSplitter()
-    private var thinkingBuffer = ""
+    private var thinkingBuffer = BoundedThinkingBuffer()
     private var contentBuffer = ""
     private var resultStatus: String?
     private var resultError: String?
@@ -96,7 +96,7 @@ public final class AntigravityStreamParser: @unchecked Sendable {
         var events: [LLMStreamEvent] = []
         let stepType = (dict[LLMConstants.streamKeyStepType] as? String)?.lowercased() ?? ""
         if let thinking = extractAgyThinkingText(from: dict, stepType: stepType), !thinking.isEmpty {
-            appendBoundedThinking(thinking)
+            thinkingBuffer.append(thinking)
             events.append(.thinkingDelta(thinking))
         }
         if stepType == LLMConstants.agyEventAgentResponse {
@@ -118,7 +118,7 @@ public final class AntigravityStreamParser: @unchecked Sendable {
         var events: [LLMStreamEvent] = []
         let split = splitter.ingest(text)
         if !split.thinking.isEmpty {
-            appendBoundedThinking(split.thinking)
+            thinkingBuffer.append(split.thinking)
             events.append(.thinkingDelta(split.thinking))
         }
         if !split.content.isEmpty {
@@ -141,7 +141,7 @@ public final class AntigravityStreamParser: @unchecked Sendable {
         guard thinkingBuffer.isEmpty else {
             return []
         }
-        appendBoundedThinking(thinking)
+        thinkingBuffer.append(thinking)
         return [.thinkingDelta(thinking)]
     }
 
@@ -150,7 +150,7 @@ public final class AntigravityStreamParser: @unchecked Sendable {
         var events: [LLMStreamEvent] = []
         let tail = splitter.finish()
         if !tail.thinking.isEmpty {
-            appendBoundedThinking(tail.thinking)
+            thinkingBuffer.append(tail.thinking)
             events.append(.thinkingDelta(tail.thinking))
         }
         if !tail.content.isEmpty {
@@ -163,19 +163,10 @@ public final class AntigravityStreamParser: @unchecked Sendable {
             structuredJSON: resultStructuredJSON,
             response: resultResponse,
             resultThinking: resultThinking,
-            thinking: thinkingBuffer,
+            thinking: thinkingBuffer.text,
             content: contentBuffer,
             flushedEvents: events
         )
-    }
-
-    /// 按单步流式思考缓冲上限截断追加思考增量以防超长推理耗尽内存。
-    private func appendBoundedThinking(_ chunk: String) {
-        let remaining = LLMConstants.thinkingStreamMaxBufferChars - thinkingBuffer.count
-        guard remaining > 0 else {
-            return
-        }
-        thinkingBuffer.append(contentsOf: chunk.prefix(remaining))
     }
 
     /// 从 step_update 字典中按优先顺序提取思考文本增量或 thinking 步骤文本。
@@ -250,7 +241,7 @@ private struct AntigravityFinalSnapshot {
 public final class CodexStreamParser: @unchecked Sendable {
     private let lock = NSLock()
     private let onEvent: (@Sendable (LLMStreamEvent) -> Void)?
-    private var thinkingBuffer = ""
+    private var thinkingBuffer = BoundedThinkingBuffer()
     private var emittedReasoningByItemId: [String: String] = [:]
     private var latestAgentMessage: String?
 
@@ -275,7 +266,7 @@ public final class CodexStreamParser: @unchecked Sendable {
 
     /// 结合 -o 输出文件或 JSONL agent_message 兜底生成最终净正文与合并后的思考内容，未流式输出时补发思考增量。
     public func finalize(outputFileContent: String?) -> ParsedThinkingContent? {
-        let (streamedThinking, fallbackMessage) = lock.withLock { (thinkingBuffer, latestAgentMessage) }
+        let (streamedThinking, fallbackMessage) = lock.withLock { (thinkingBuffer.text, latestAgentMessage) }
         let rawContent: String
         if let fileText = outputFileContent?.trimmingCharacters(in: .whitespacesAndNewlines), !fileText.isEmpty {
             rawContent = fileText
@@ -295,7 +286,7 @@ public final class CodexStreamParser: @unchecked Sendable {
             guard thinkingBuffer.isEmpty, !splitThinking.isEmpty else {
                 return false
             }
-            appendBoundedThinking(splitThinking)
+            thinkingBuffer.append(splitThinking)
             return true
         }
         if shouldEmitFallbackThinking {
@@ -315,7 +306,7 @@ public final class CodexStreamParser: @unchecked Sendable {
             guard !delta.isEmpty else {
                 return []
             }
-            appendBoundedThinking(delta)
+            thinkingBuffer.append(delta)
             return [.thinkingDelta(delta)]
         }
         guard LLMConstants.codexItemEvents.contains(eventType),
@@ -375,17 +366,8 @@ public final class CodexStreamParser: @unchecked Sendable {
         guard !delta.isEmpty else {
             return []
         }
-        appendBoundedThinking(delta)
+        thinkingBuffer.append(delta)
         return [.thinkingDelta(delta)]
-    }
-
-    /// 按单步流式思考缓冲上限截断追加推理文本以防超长推理耗尽内存。
-    private func appendBoundedThinking(_ chunk: String) {
-        let remaining = LLMConstants.thinkingStreamMaxBufferChars - thinkingBuffer.count
-        guard remaining > 0 else {
-            return
-        }
-        thinkingBuffer.append(contentsOf: chunk.prefix(remaining))
     }
 
     /// 从 Codex 命令执行、MCP 调用或网页搜索条目中提取简短工具活动标签。

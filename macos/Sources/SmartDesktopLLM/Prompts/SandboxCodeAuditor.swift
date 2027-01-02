@@ -1,5 +1,4 @@
 // 对 AI 生成的沙箱 HTML/CSS/JS 执行静态安全审计并计算 SHA-256 完整性摘要。
-import CryptoKit
 import Foundation
 import SmartDesktopCore
 
@@ -34,6 +33,38 @@ public struct SandboxAuditResult: Sendable, Equatable {
     }
 }
 
+/// 预编译沙箱静态安全审计使用的全部正则表达式以消除逐次审计的重复编译开销。
+private enum SandboxAuditRegex {
+    static let forbiddenRules: [(rule: String, regex: NSRegularExpression, message: String)] =
+        LLMConstants.sandboxForbiddenRules.compactMap { entry in
+            guard let regex = try? NSRegularExpression(pattern: entry.pattern) else {
+                return nil
+            }
+            return (entry.rule, regex, entry.message)
+        }
+
+    static let styleBlock = try? NSRegularExpression(pattern: LLMConstants.sandboxStyleBlockPattern)
+    static let inlineStyleDoubleQuote = try? NSRegularExpression(pattern: LLMConstants.sandboxInlineStyleDoubleQuotePattern)
+    static let inlineStyleSingleQuote = try? NSRegularExpression(pattern: LLMConstants.sandboxInlineStyleSingleQuotePattern)
+    static let cssComment = try? NSRegularExpression(pattern: LLMConstants.sandboxCSSCommentPattern)
+    static let backdropFilterDecl = try? NSRegularExpression(pattern: LLMConstants.sandboxBackdropFilterDeclPattern)
+    static let cssImportant = try? NSRegularExpression(pattern: LLMConstants.sandboxCSSImportantPattern)
+    static let actionCall = try? NSRegularExpression(pattern: LLMConstants.sandboxActionCallPattern)
+    static let actionObject = try? NSRegularExpression(pattern: LLMConstants.sandboxActionObjectPattern)
+    static let contextActionCall = try? NSRegularExpression(pattern: LLMConstants.sandboxContextActionCallPattern)
+    static let contextActionObject = try? NSRegularExpression(pattern: LLMConstants.sandboxContextActionObjectPattern)
+    static let dataActionAttr = try? NSRegularExpression(pattern: LLMConstants.sandboxDataActionAttrPattern)
+    static let subscribeCall = try? NSRegularExpression(pattern: LLMConstants.sandboxSubscribeCallPattern)
+    static let defineWidgetCall = try? NSRegularExpression(pattern: LLMConstants.sandboxDefineWidgetCallPattern)
+    static let defineWidgetTopicsArray = try? NSRegularExpression(
+        pattern: LLMConstants.sandboxDefineWidgetTopicsArrayPattern
+    )
+    static let quotedTopicToken = try? NSRegularExpression(pattern: LLMConstants.sandboxQuotedTopicTokenPattern)
+    static let pluginInvoke = try? NSRegularExpression(pattern: LLMConstants.crossContractPluginInvokePattern)
+    static let contextInvoke = try? NSRegularExpression(pattern: LLMConstants.crossContractContextInvokePattern)
+    static let dataCommandAttr = try? NSRegularExpression(pattern: LLMConstants.crossContractDataCommandAttrPattern)
+}
+
 /// 严格拦截外链、网络、动态执行、宿主逃逸与越权动作并产出 SHA-256 沙箱元数据的审计器。
 public struct SandboxCodeAuditor: Sendable {
     /// 初始化沙箱微组件静态安全审计器。
@@ -58,6 +89,9 @@ public struct SandboxCodeAuditor: Sendable {
         violations.append(contentsOf: checkNestedBackdropFilter(in: html))
         violations.append(contentsOf: checkUndeclaredActions(in: html, allowed: Set(capabilities.actions)))
         violations.append(
+            contentsOf: checkUndeclaredPluginCommands(in: html, allowed: Set(capabilities.pluginCommands))
+        )
+        violations.append(
             contentsOf: checkUndeclaredSubscriptions(
                 in: html,
                 allowed: Set(capabilities.subscriptions),
@@ -80,48 +114,36 @@ public struct SandboxCodeAuditor: Sendable {
 
     /// 计算输入 UTF-8 字符串的 64 位小写十六进制 SHA-256 哈希摘要。
     public static func sha256Hex(of content: String) -> String {
-        let digest = SHA256.hash(data: Data(content.utf8))
-        return digest.map { String(format: LLMConstants.sha256ByteHexFormat, $0) }.joined()
+        CoreHashing.sha256Hex(of: Data(content.utf8))
     }
 
     /// 提取沙箱 HTML 中通过 SmartDesktop.subscribe 与 defineWidget.topics 声明的全部唯一主题名。
     public static func extractSubscribedTopics(from html: String) -> [String] {
-        let directTopics = extractCaptureGroup(pattern: LLMConstants.sandboxSubscribeCallPattern, in: html)
+        let directTopics = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.subscribeCall, in: html)
         let defineWidgetTopics = extractDefineWidgetTopics(in: html)
         return Set(directTopics + defineWidgetTopics).sorted()
     }
 
-    /// 扫描全部禁用的外链标签、网络接口、动态求值、宿主逃逸与 shell 动作模式。
+    /// 扫描全部禁用的外链标签、导航跳转、网络接口、动态求值、宿主逃逸与 shell 动作模式。
     private func checkForbiddenPatterns(in html: String) -> [SandboxAuditViolation] {
         var found: [SandboxAuditViolation] = []
-        for entry in LLMConstants.sandboxForbiddenRules {
-            if matches(pattern: entry.pattern, in: html) {
-                found.append(SandboxAuditViolation(rule: entry.rule, message: entry.message))
-            }
+        for entry in SandboxAuditRegex.forbiddenRules where RegexMatchSupport.matches(entry.regex, in: html) {
+            found.append(SandboxAuditViolation(rule: entry.rule, message: entry.message))
         }
         return found
     }
 
     /// 拦截样式块与内联样式中所有非 none 的 backdrop-filter 声明以守卫 Liquid Glass 单层模糊红线。
     private func checkNestedBackdropFilter(in html: String) -> [SandboxAuditViolation] {
-        let styleBlocks = extractCaptureGroup(pattern: LLMConstants.sandboxStyleBlockPattern, in: html)
-        let doubleInline = extractCaptureGroup(pattern: LLMConstants.sandboxInlineStyleDoubleQuotePattern, in: html)
-        let singleInline = extractCaptureGroup(pattern: LLMConstants.sandboxInlineStyleSingleQuotePattern, in: html)
+        let styleBlocks = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.styleBlock, in: html)
+        let doubleInline = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.inlineStyleDoubleQuote, in: html)
+        let singleInline = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.inlineStyleSingleQuote, in: html)
         var found: [SandboxAuditViolation] = []
         for rawCSS in styleBlocks + doubleInline + singleInline {
-            let uncommented = rawCSS.replacingOccurrences(
-                of: LLMConstants.sandboxCSSCommentPattern,
-                with: " ",
-                options: .regularExpression
-            )
-            let values = extractCaptureGroup(pattern: LLMConstants.sandboxBackdropFilterDeclPattern, in: uncommented)
+            let uncommented = RegexMatchSupport.replace(SandboxAuditRegex.cssComment, in: rawCSS, with: " ")
+            let values = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.backdropFilterDecl, in: uncommented)
             for rawValue in values {
-                let normalized = rawValue
-                    .replacingOccurrences(
-                        of: LLMConstants.sandboxCSSImportantPattern,
-                        with: "",
-                        options: .regularExpression
-                    )
+                let normalized = RegexMatchSupport.replace(SandboxAuditRegex.cssImportant, in: rawValue, with: "")
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                     .lowercased()
                 if normalized != LLMConstants.sandboxBackdropFilterAllowedValue {
@@ -139,11 +161,11 @@ public struct SandboxCodeAuditor: Sendable {
 
     /// 校验脚本与声明式属性调用的每一项安全动作均属于合法白名单且已声明在能力列表中。
     private func checkUndeclaredActions(in html: String, allowed: Set<ActionType>) -> [SandboxAuditViolation] {
-        let directCalls = Self.extractCaptureGroup(pattern: LLMConstants.sandboxActionCallPattern, in: html)
-        let objectCalls = Self.extractCaptureGroup(pattern: LLMConstants.sandboxActionObjectPattern, in: html)
-        let ctxCalls = Self.extractCaptureGroup(pattern: LLMConstants.sandboxContextActionCallPattern, in: html)
-        let ctxObjectCalls = Self.extractCaptureGroup(pattern: LLMConstants.sandboxContextActionObjectPattern, in: html)
-        let attrCalls = Self.extractCaptureGroup(pattern: LLMConstants.sandboxDataActionAttrPattern, in: html)
+        let directCalls = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.actionCall, in: html)
+        let objectCalls = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.actionObject, in: html)
+        let ctxCalls = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.contextActionCall, in: html)
+        let ctxObjectCalls = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.contextActionObject, in: html)
+        let attrCalls = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.dataActionAttr, in: html)
         let uniqueActions = Set(directCalls + objectCalls + ctxCalls + ctxObjectCalls + attrCalls).sorted()
         var found: [SandboxAuditViolation] = []
         for rawAction in uniqueActions {
@@ -159,6 +181,34 @@ public struct SandboxCodeAuditor: Sendable {
             if !allowed.contains(actionType) {
                 let message = "Action '\(rawAction)' is invoked in sandboxHtml but missing from capabilities.actions"
                 found.append(SandboxAuditViolation(rule: "undeclared_action", message: message))
+            }
+        }
+        return found
+    }
+
+    /// 校验沙箱中通过 plugin.invoke、ctx.invoke 与 data-sd-command 调用的插件指令均已声明在能力白名单内。
+    private func checkUndeclaredPluginCommands(
+        in html: String,
+        allowed: Set<String>
+    ) -> [SandboxAuditViolation] {
+        let directInvoked = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.pluginInvoke, in: html)
+        let ctxInvoked = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.contextInvoke, in: html)
+        let attrInvoked = RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.dataCommandAttr, in: html)
+        let uniqueCommands = Set(directInvoked + ctxInvoked + attrInvoked).sorted()
+        var found: [SandboxAuditViolation] = []
+        for rawCommand in uniqueCommands {
+            guard PluginSignalTopicValidator.isValidPluginCommandName(rawCommand) else {
+                found.append(
+                    SandboxAuditViolation(
+                        rule: "invalid_plugin_command",
+                        message: "Plugin command '\(rawCommand)' is not a valid command identifier"
+                    )
+                )
+                continue
+            }
+            if !allowed.contains(rawCommand) {
+                let message = "Plugin command '\(rawCommand)' is invoked in sandboxHtml but missing from capabilities.pluginCommands"
+                found.append(SandboxAuditViolation(rule: "undeclared_plugin_command", message: message))
             }
         }
         return found
@@ -199,7 +249,7 @@ public struct SandboxCodeAuditor: Sendable {
 
     /// 提取沙箱 HTML 中所有 SmartDesktop.defineWidget({ topics: [...] }) 声明的主题字符串列表。
     private static func extractDefineWidgetTopics(in html: String) -> [String] {
-        guard let callRegex = try? NSRegularExpression(pattern: LLMConstants.sandboxDefineWidgetCallPattern) else {
+        guard let callRegex = SandboxAuditRegex.defineWidgetCall else {
             return []
         }
         let fullRange = NSRange(html.startIndex ..< html.endIndex, in: html)
@@ -209,12 +259,14 @@ public struct SandboxCodeAuditor: Sendable {
                   let configBody = extractBalancedJSObject(from: swiftRange.upperBound, in: html) else {
                 continue
             }
-            let arrayBodies = extractCaptureGroup(
-                pattern: LLMConstants.sandboxDefineWidgetTopicsArrayPattern,
+            let arrayBodies = RegexMatchSupport.extractCaptureGroup(
+                SandboxAuditRegex.defineWidgetTopicsArray,
                 in: configBody
             )
             for body in arrayBodies {
-                topics.append(contentsOf: extractCaptureGroup(pattern: LLMConstants.sandboxQuotedTopicTokenPattern, in: body))
+                topics.append(
+                    contentsOf: RegexMatchSupport.extractCaptureGroup(SandboxAuditRegex.quotedTopicToken, in: body)
+                )
             }
         }
         return topics
@@ -255,35 +307,6 @@ public struct SandboxCodeAuditor: Sendable {
             escaped = true
         } else if ch == activeQuote {
             activeQuote = nil
-        }
-    }
-
-    /// 判断源码是否命中指定正则表达式模式。
-    private func matches(pattern: String, in text: String) -> Bool {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return false
-        }
-        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
-        return regex.firstMatch(in: text, range: range) != nil
-    }
-
-    /// 从源码提取指定正则表达式全部匹配项的第一捕获组字符串列表。
-    private func extractCaptureGroup(pattern: String, in text: String) -> [String] {
-        Self.extractCaptureGroup(pattern: pattern, in: text)
-    }
-
-    /// 静态提取文本中指定正则表达式全部匹配项的第一捕获组字符串列表。
-    private static func extractCaptureGroup(pattern: String, in text: String) -> [String] {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return []
-        }
-        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
-        return regex.matches(in: text, range: range).compactMap { match in
-            guard match.numberOfRanges > 1,
-                  let swiftRange = Range(match.range(at: 1), in: text) else {
-                return nil
-            }
-            return String(text[swiftRange])
         }
     }
 }

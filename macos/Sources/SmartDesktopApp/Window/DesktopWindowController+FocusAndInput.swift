@@ -73,11 +73,8 @@ extension DesktopWindowController {
         ]
         if globalMouseMonitor == nil {
             globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: globalMask) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    guard let self else {
-                        return
-                    }
-                    refreshMouseCapture(forScreenPoint: mouseLocationProvider())
+                MainActor.assumeIsolated {
+                    self?.handleGlobalMouseEvent()
                 }
             }
         }
@@ -91,6 +88,17 @@ extension DesktopWindowController {
         }
     }
 
+    /// 在桌面可见态同步全局鼠标点击穿透，处于 HUD、不可见或空热区穿透态时直接短路返回。
+    private func handleGlobalMouseEvent() {
+        guard windowMode == .desktop, isCanvasVisible else {
+            return
+        }
+        if hitRegions.isEmpty, !isDraggingWidget, window.ignoresMouseEvents {
+            return
+        }
+        refreshMouseCapture(forScreenPoint: mouseLocationProvider())
+    }
+
     /// 处理本地鼠标事件：离界移动延后切穿透保 mouseleave 送达，桌面态左右键命中画布时强制聚焦。
     func handleLocalMouseEvent(_ event: NSEvent) {
         let screenPoint = mouseLocationProvider()
@@ -98,11 +106,11 @@ extension DesktopWindowController {
             handleDesktopLocalMouseMoved(at: screenPoint)
             return
         }
-        refreshMouseCapture(forScreenPoint: screenPoint)
+        let shouldCapture = refreshMouseCapture(forScreenPoint: screenPoint)
         guard windowMode == .desktop,
               event.type == .leftMouseDown || event.type == .rightMouseDown,
               event.window === window,
-              shouldCaptureMouse(forScreenPoint: screenPoint)
+              shouldCapture
         else {
             return
         }

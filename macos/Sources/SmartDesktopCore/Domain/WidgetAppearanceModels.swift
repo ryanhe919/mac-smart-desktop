@@ -168,7 +168,8 @@ public struct WidgetBackdropImageConfig: Codable, Sendable, Equatable {
             prompt: container.decodeIfPresent(String.self, forKey: .prompt)
         )
         do {
-            self = try WidgetAppearanceValidator.validatedImage(candidate)
+            try WidgetAppearanceValidator.validateOwnFields(candidate)
+            self = candidate
         } catch {
             throw DecodingError.dataCorruptedError(
                 forKey: .assetRef,
@@ -246,7 +247,8 @@ public struct WidgetBackdropConfig: Codable, Sendable, Equatable {
             solidColor: container.decodeIfPresent(String.self, forKey: .solidColor)
         )
         do {
-            self = try WidgetAppearanceValidator.validatedBackdrop(candidate)
+            try WidgetAppearanceValidator.validateOwnFields(candidate)
+            self = candidate
         } catch {
             throw DecodingError.dataCorruptedError(
                 forKey: .kind,
@@ -328,7 +330,8 @@ public struct WidgetAppearance: Codable, Sendable, Equatable {
             decorations: container.decodeIfPresent(WidgetDecorationsConfig.self, forKey: .decorations)
         )
         do {
-            self = try WidgetAppearanceValidator.validated(candidate)
+            try WidgetAppearanceValidator.validateOwnFields(candidate)
+            self = candidate
         } catch {
             throw DecodingError.dataCorruptedError(
                 forKey: .preset,

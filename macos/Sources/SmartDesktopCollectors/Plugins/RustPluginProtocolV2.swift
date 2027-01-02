@@ -31,24 +31,16 @@ public enum PluginOutboundFrame: Sendable {
     private func toJSONValue() -> JSONValue {
         switch self {
         case let .initFrame(pluginId, intervalMs, config, kv):
-            return .object([
-                "v": .int(Int64(CollectorsConstants.pluginProtocolVersionV2)),
-                "type": .string("init"),
+            return Self.makeFrameObject(type: "init", fields: [
                 "pluginId": .string(pluginId),
                 "intervalMs": .int(Int64(intervalMs)),
                 "config": .object(config),
                 "kv": .object(kv),
             ])
         case let .tick(ts):
-            return .object([
-                "v": .int(Int64(CollectorsConstants.pluginProtocolVersionV2)),
-                "type": .string("tick"),
-                "ts": .int(ts),
-            ])
+            return Self.makeFrameObject(type: "tick", fields: ["ts": .int(ts)])
         case let .command(reqId, command, params, timeoutMs, ts):
-            return .object([
-                "v": .int(Int64(CollectorsConstants.pluginProtocolVersionV2)),
-                "type": .string("command"),
+            return Self.makeFrameObject(type: "command", fields: [
                 "reqId": .string(reqId),
                 "command": .string(command),
                 "params": .object(params),
@@ -56,35 +48,26 @@ public enum PluginOutboundFrame: Sendable {
                 "ts": .int(ts),
             ])
         case let .cancel(reqId):
-            return .object([
-                "v": .int(Int64(CollectorsConstants.pluginProtocolVersionV2)),
-                "type": .string("cancel"),
-                "reqId": .string(reqId),
-            ])
+            return Self.makeFrameObject(type: "cancel", fields: ["reqId": .string(reqId)])
         case let .configUpdated(config, intervalMs):
-            var dict: JSONObject = [
-                "v": .int(Int64(CollectorsConstants.pluginProtocolVersionV2)),
-                "type": .string("config.updated"),
-                "config": .object(config),
-            ]
+            var fields: JSONObject = ["config": .object(config)]
             if let intervalMs {
-                dict["intervalMs"] = .int(Int64(intervalMs))
+                fields["intervalMs"] = .int(Int64(intervalMs))
             }
-            return .object(dict)
+            return Self.makeFrameObject(type: "config.updated", fields: fields)
         case let .ping(seq, ts):
-            return .object([
-                "v": .int(Int64(CollectorsConstants.pluginProtocolVersionV2)),
-                "type": .string("ping"),
-                "seq": .int(seq),
-                "ts": .int(ts),
-            ])
+            return Self.makeFrameObject(type: "ping", fields: ["seq": .int(seq), "ts": .int(ts)])
         case let .shutdown(reason):
-            return .object([
-                "v": .int(Int64(CollectorsConstants.pluginProtocolVersionV2)),
-                "type": .string("shutdown"),
-                "reason": .string(reason),
-            ])
+            return Self.makeFrameObject(type: "shutdown", fields: ["reason": .string(reason)])
         }
+    }
+
+    /// 构造附带统一 v2 协议版本与帧类型键的出站帧 JSON 对象。
+    private static func makeFrameObject(type: String, fields: JSONObject) -> JSONValue {
+        var object = fields
+        object["v"] = .int(Int64(CollectorsConstants.pluginProtocolVersionV2))
+        object["type"] = .string(type)
+        return .object(object)
     }
 }
 

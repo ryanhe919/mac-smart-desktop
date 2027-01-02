@@ -110,7 +110,7 @@ struct BridgeAssistantRoutingTests {
             AssistantSendMessageParams(
                 sessionId: AppUITestConstants.assistantSessionId,
                 message: AppUITestConstants.assistantValidMessage,
-                confirmLockedIds: [M0SeedConstants.projectsWidgetId, M0SeedConstants.projectsWidgetId]
+                confirmLockedIds: [M1SeedConstants.projectPodsId, M1SeedConstants.projectPodsId]
             )
         )
 
@@ -122,7 +122,7 @@ struct BridgeAssistantRoutingTests {
         )
         await sink.waitForMessageCount(AppUITestConstants.assistantExpectedSendEnvelopes)
         #expect(sink.rawMessages.count == AppUITestConstants.assistantExpectedSendEnvelopes)
-        #expect(handler.sendCalls().first?.confirmLockedIds == [M0SeedConstants.projectsWidgetId])
+        #expect(handler.sendCalls().first?.confirmLockedIds == [M1SeedConstants.projectPodsId])
 
         let events = try decodeEvents(Array(sink.rawMessages.prefix(3)))
         #expect(events.map(\.topic) == [
@@ -212,16 +212,20 @@ struct BridgeAssistantRoutingTests {
         ]
     }
 
-    /// 构造固定时钟与确定性时区的内存快照存储。
-    private func makeStore() throws -> M0SnapshotStore {
+    /// 构造固定时钟与确定性时区的内存 SQLite 状态服务。
+    private func makeStore() throws -> DesktopStateService {
         let fixedDate = Date(timeIntervalSince1970: AppUITestConstants.clockSeconds)
         let utc = try #require(TimeZone(identifier: AppUITestConstants.utcTimeZoneIdentifier))
-        return M0SnapshotStore(nowProvider: { fixedDate }, timeZoneProvider: { utc })
+        return try DesktopStateService(
+            database: SQLiteDatabase.inMemory(),
+            clock: PresetFixedClock(timestampMs: SystemClock.timestampMs(from: fixedDate)),
+            timeZoneProvider: { utc }
+        )
     }
 
     /// 构造绑定测试消息出口与可选对话助手处理器的 BridgeRouter。
     private func makeRouter(
-        store: M0SnapshotStore,
+        store: DesktopStateService,
         assistantHandler: (any DesktopAssistantHandling)?
     ) -> (BridgeRouter, AsyncAssistantBridgeSink) {
         let fixedDate = Date(timeIntervalSince1970: AppUITestConstants.clockSeconds)

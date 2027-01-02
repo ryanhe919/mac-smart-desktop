@@ -84,6 +84,11 @@ public final class AppLogStore: @unchecked Sendable {
         logsDirectoryURL.appendingPathComponent(CoreConstants.appLogFileName)
     }
 
+    /// 返回当前日志存储用于路径匿名化的用户主目录路径。
+    var configuredHomeDirectoryPath: String {
+        homeDirectoryPath
+    }
+
     /// 使用日志目录、单文件字节上限、轮转保留份数、内存上限、落盘开关与用户主目录初始化日志存储。
     public init(
         logsDirectoryURL: URL? = nil,
@@ -110,10 +115,29 @@ public final class AppLogStore: @unchecked Sendable {
         detail: String? = nil,
         timestampMs: Int64? = nil
     ) {
+        let redactedMessage = Self.redact(message, homeDirectoryPath: homeDirectoryPath)
+        let redactedDetail = detail.map { Self.redact($0, homeDirectoryPath: homeDirectoryPath) }
+        recordPreRedacted(
+            level: level,
+            category: category,
+            message: redactedMessage,
+            detail: redactedDetail,
+            timestampMs: timestampMs
+        )
+    }
+
+    /// 将调用方已执行过隐私脱敏的日志直接折叠截断并写入内存环形缓冲与异步落盘队列。
+    func recordPreRedacted(
+        level: AppLogLevel,
+        category: LogCategory,
+        message: String,
+        detail: String? = nil,
+        timestampMs: Int64? = nil
+    ) {
         let resolvedTs = timestampMs ?? SystemClock().nowTimestampMs()
-        let safeMessage = Self.sanitize(message, homePath: homeDirectoryPath, maxChars: CoreConstants.appLogMaxMessageChars)
+        let safeMessage = Self.collapseAndTruncate(message, maxChars: CoreConstants.appLogMaxMessageChars)
         let safeDetail = detail.flatMap { raw -> String? in
-            let cleaned = Self.sanitize(raw, homePath: homeDirectoryPath, maxChars: CoreConstants.appLogMaxDetailChars)
+            let cleaned = Self.collapseAndTruncate(raw, maxChars: CoreConstants.appLogMaxDetailChars)
             return cleaned.isEmpty ? nil : cleaned
         }
         let entry = AppLogEntry(
@@ -207,10 +231,9 @@ public final class AppLogStore: @unchecked Sendable {
         return date.formatted(style)
     }
 
-    /// 对输入文本执行脱敏、折叠换行空白与最大字符长度截断。
-    private static func sanitize(_ raw: String, homePath: String, maxChars: Int) -> String {
-        let redacted = redact(raw, homeDirectoryPath: homePath)
-        let singleLine = redacted
+    /// 对已脱敏文本执行换行空白折叠与最大字符长度截断。
+    private static func collapseAndTruncate(_ text: String, maxChars: Int) -> String {
+        let singleLine = text
             .replacingOccurrences(of: "\r\n", with: " ")
             .replacingOccurrences(of: "\n", with: " ")
             .replacingOccurrences(of: "\r", with: " ")

@@ -14,6 +14,7 @@ struct WidgetScaffoldContractTests {
         let fullCaps = WidgetCapabilities(
             subscriptions: [.systemTime],
             pluginSubscriptions: [LLMTestConstants.scaffoldPluginTopic],
+            pluginCommands: [LLMTestConstants.scaffoldRefreshCommand],
             actions: [.copyText],
             storage: true
         )

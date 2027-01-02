@@ -286,14 +286,15 @@ describe("pluginInspectorPosition 四向防遮挡定位与 resize 热区同步�
       expect(abovePos.transformOrigin).toBe("center bottom");
       expect(abovePos.top).toBe(520 - C.ANCHOR_GAP_PX - POPOVER_H);
 
-      const topClamped = computeSidePopoverPosition(
+      const clampedFallback = computeSidePopoverPosition(
         makeRect(160, 200, 1120, 620),
         POPOVER_W,
         POPOVER_H,
         POPOVER_MAX_H,
       );
-      expect(topClamped.transformOrigin).toBe("center bottom");
-      expect(topClamped.top).toBe(C.VIEWPORT_MARGIN_PX);
+      expect(clampedFallback.transformOrigin).toBe("left top");
+      expect(clampedFallback.top).toBe(200);
+      expect(clampedFallback.left).toBe(VIEWPORT_W - POPOVER_W - C.VIEWPORT_MARGIN_PX);
     } finally {
       restore();
     }

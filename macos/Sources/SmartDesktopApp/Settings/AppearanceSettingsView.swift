@@ -34,7 +34,7 @@ struct AppearanceSettingsView: View {
         let shape = RoundedRectangle(cornerRadius: SettingsMetrics.preview.r, style: .continuous)
         let accent = Color(hexString: theme.accentColor)
         return ZStack(alignment: .bottomLeading) {
-            wallpaperGradient(for: theme)
+            SettingsTheme.wallpaperGradient(for: theme.wallpaperTone)
             luminanceModulationLayer(for: theme)
             VStack(spacing: 8) {
                 miniMenuBar(for: theme)
@@ -69,20 +69,6 @@ struct AppearanceSettingsView: View {
             radius: reducedTransparency ? 0 : 10,
             y: reducedTransparency ? 0 : 3
         )
-    }
-
-    /// 根据实时壁纸色调与系统外观绘制多段渐变微缩桌面壁纸底图。
-    private func wallpaperGradient(for theme: ThemeState) -> LinearGradient {
-        let bg = SettingsColors.wallpaperBg
-        let colors: [Color] = switch theme.wallpaperTone {
-        case .vibrant:
-            [Color(rgbHex: bg.vibA), Color(rgbHex: bg.vibB), Color(rgbHex: bg.vibC)]
-        case .light:
-            [Color(rgbHex: bg.lightA), Color(rgbHex: bg.lightB)]
-        case .dark:
-            [Color(rgbHex: bg.darkA), Color(rgbHex: bg.darkB)]
-        }
-        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     /// 随实时壁纸相对亮度叠加极轻明暗调制层以直观体现亮度变化。
@@ -164,7 +150,7 @@ struct AppearanceSettingsView: View {
     /// 渲染右侧端口雷达卡与下方并排微缩最近文件及速记便签双联方砖轨道。
     private func rightMiniRail(for theme: ThemeState, accent: Color) -> some View {
         let ink = theme.appearance == .dark ? Color.white : Color(rgbHex: SettingsColors.slateInk)
-        let green = Color(rgbHex: SettingsColors.statusDot.green)
+        let green = Color(rgbHex: SettingsColors.statusDotGreen)
         return VStack(spacing: 6) {
             miniSurface(theme: theme, borderColor: accent.opacity(0.35), height: 46) {
                 VStack(alignment: .leading, spacing: 5) {

@@ -175,19 +175,16 @@ public struct PendingLockedAction: Sendable, Equatable {
     public let confirmation: AssistantLockedConfirmation
     public let pendingPlacements: [String: GridRect]
     public let pendingLayoutPrompt: String?
-    public let createdAtMs: Int64
 
-    /// 使用锁定确认载荷、可选挂起移动坐标、布局指令与时间戳初始化挂起锁定动作。
+    /// 使用锁定确认载荷、可选挂起移动坐标与布局指令初始化挂起锁定动作。
     public init(
         confirmation: AssistantLockedConfirmation,
         pendingPlacements: [String: GridRect] = [:],
-        pendingLayoutPrompt: String? = nil,
-        createdAtMs: Int64
+        pendingLayoutPrompt: String? = nil
     ) {
         self.confirmation = confirmation
         self.pendingPlacements = pendingPlacements
         self.pendingLayoutPrompt = pendingLayoutPrompt
-        self.createdAtMs = createdAtMs
     }
 }
 
@@ -233,7 +230,6 @@ public struct AgentToolExecutionOutput: Sendable, Equatable {
     public let observationForModel: String
     public let mutatedSnapshot: StateSnapshot?
     public let capturedImage: LLMImageAttachment?
-    public let capturedWidgetId: String?
     public let visualScore: Int?
     public let pendingLockedAction: PendingLockedAction?
     public let errorKind: String?
@@ -244,7 +240,6 @@ public struct AgentToolExecutionOutput: Sendable, Equatable {
         observationForModel: String,
         mutatedSnapshot: StateSnapshot? = nil,
         capturedImage: LLMImageAttachment? = nil,
-        capturedWidgetId: String? = nil,
         visualScore: Int? = nil,
         pendingLockedAction: PendingLockedAction? = nil,
         errorKind: String? = nil
@@ -253,7 +248,6 @@ public struct AgentToolExecutionOutput: Sendable, Equatable {
         self.observationForModel = observationForModel
         self.mutatedSnapshot = mutatedSnapshot
         self.capturedImage = capturedImage
-        self.capturedWidgetId = capturedWidgetId
         self.visualScore = visualScore
         self.pendingLockedAction = pendingLockedAction
         self.errorKind = errorKind

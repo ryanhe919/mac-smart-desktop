@@ -2,8 +2,43 @@
 import Foundation
 import SmartDesktopCore
 
-/// 为 SettingsViewModel 扩展系统权限静默探测、运行态签名评估与单步引导授权动作。
+/// 为 SettingsViewModel 扩展系统权限静默探测、运行态签名评估、任务清理与单步引导授权动作。
 public extension SettingsViewModel {
+    /// 取消并清空视图模型持有的全部异步签名评估、权限探活与界面反馈复位任务。
+    func cancelPendingTasks() {
+        signingEvaluationTask?.cancel()
+        signingEvaluationTask = nil
+        backgroundPermissionProbeTask?.cancel()
+        backgroundPermissionProbeTask = nil
+        permissionRefreshIndicatorTask?.cancel()
+        permissionRefreshIndicatorTask = nil
+        signalsRefreshPulseTask?.cancel()
+        signalsRefreshPulseTask = nil
+        appearanceRefreshPulseTask?.cancel()
+        appearanceRefreshPulseTask = nil
+        copyResetTask?.cancel()
+        copyResetTask = nil
+        installHintCopyResetTask?.cancel()
+        installHintCopyResetTask = nil
+        isRefreshingPermissions = false
+        isRefreshingSignals = false
+        isRefreshingAppearance = false
+    }
+
+    /// 标记当前展示的分页已由窗口打开流程完成首轮刷新，避免紧随其后的 onAppear 重复执行。
+    func markActiveTabRefreshedForPresentation() {
+        pendingPresentationRefreshTab = selectedTab
+    }
+
+    /// 消费指定分页的一次性展示刷新守卫，返回 true 表示本次 onAppear 应跳过重复刷新。
+    func consumeTabAppearRefreshGuard(for tab: SettingsTab) -> Bool {
+        guard pendingPresentationRefreshTab == tab else {
+            return false
+        }
+        pendingPresentationRefreshTab = nil
+        return true
+    }
+
     /// 执行零弹窗被动权限检测，同步已决策目录复检结果、签名健康与异步探活加载生命周期。
     func refreshPermissions() {
         permissionRefreshIndicatorTask?.cancel()
@@ -113,26 +148,59 @@ public extension SettingsViewModel {
         }
     }
 
-    /// 同步评估当前运行包的代码签名健康度，并在签名变更或失效时自动清空旧目录授权缓存。
+    /// 评估当前运行包代码签名健康度：自定义注入同步执行，默认主包走进程级后台单次缓存避免阻塞主线程。
     private func refreshSigningHealthAndFolderPersistence() {
-        let evaluated = signingInspector()
+        if let customInspector = signingInspector {
+            _ = applySigningEvaluation(customInspector())
+            return
+        }
+        if let cached = BundleSignatureVerifier.cachedMainBundleSigningHealth() {
+            _ = applySigningEvaluation(cached)
+            return
+        }
+        guard signingEvaluationTask == nil else {
+            return
+        }
+        signingEvaluationTask = Task { @MainActor [weak self] in
+            let evaluated = await BundleSignatureVerifier.evaluateMainBundleSigningHealthAsync()
+            guard !Task.isCancelled, let self else {
+                return
+            }
+            self.signingEvaluationTask = nil
+            let didRestoreFolders = self.applySigningEvaluation(evaluated)
+            if didRestoreFolders {
+                let refreshed = self.permissionService.refreshSnapshot(probedFolderStates: self.probedFolderStates)
+                self.syncReprobedFolderStates(from: refreshed)
+                self.permissions = refreshed
+                self.clearPermissionGuideNoticeIfAllReady()
+            }
+        }
+    }
+
+    /// 应用单次代码签名评估结果并在签名身份变化时同步加载或清空受保护目录授权持久化缓存。
+    @discardableResult
+    private func applySigningEvaluation(_ evaluated: (AppSigningHealth, BundleCodeSignature?)) -> Bool {
         signingHealth = evaluated.0
         bundleSignature = evaluated.1
         let currentKey = evaluated.1?.persistenceIdentityKey
         let identityChanged = hasEvaluatedSigningIdentity && lastSigningIdentityKey != currentKey
-        if identityChanged {
+        var didModifyFolders = false
+        if identityChanged, !probedFolderStates.isEmpty {
             probedFolderStates.removeAll()
+            didModifyFolders = true
         }
         if !hasEvaluatedSigningIdentity || identityChanged {
             let restored = folderPermissionStore.loadGrantedFolderStates(forIdentityKey: currentKey)
             for (id, state) in restored where probedFolderStates[id] == nil {
                 probedFolderStates[id] = state
+                didModifyFolders = true
             }
         } else if currentKey == nil {
             _ = folderPermissionStore.loadGrantedFolderStates(forIdentityKey: nil)
         }
         lastSigningIdentityKey = currentKey
         hasEvaluatedSigningIdentity = true
+        return didModifyFolders
     }
 
     /// 为未运行的无界面系统服务安排静默后台唤醒探测并在全部收敛后结束刷新加载态。

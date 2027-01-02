@@ -25,6 +25,8 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
     var isPageLoaded = false
     var loadFinishHandler: (@MainActor (Bool) -> Void)?
     var pendingCancelHandlers: [UUID: @MainActor () -> Void] = [:]
+    var isVerifying = false
+    var verifyWaiters: [(id: UUID, resume: @MainActor (Bool) -> Void)] = []
     var latestSnapshot: StateSnapshot?
 
     /// 使用自定义资源协议处理器、时钟、可选真实桌面背景捕获器与兼容壁纸数据提供器初始化视觉验证器。
@@ -39,7 +41,7 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         self.wallpaperImageDataProvider = wallpaperImageDataProvider
         if let backdropCapturer {
             self.backdropCapturer = backdropCapturer
-        } else if wallpaperImageDataProvider == nil, !AppDelegate.isRunningInHeadlessTestEnvironment() {
+        } else if wallpaperImageDataProvider == nil, !NativeHapticFeedback.isHeadlessOrTestingEnvironment() {
             self.backdropCapturer = SystemDesktopBackdropCapturer(clock: clock)
         } else {
             self.backdropCapturer = nil
@@ -57,15 +59,34 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         await verify(snapshot: snapshot, targetWidgetId: nil)
     }
 
-    /// 在严格总时长预算内按可选目标组件完成实景直截或真实桌面背景离屏合成与 DOM 体检。
+    /// 在严格总时长预算内串行执行实景直截或真实桌面背景离屏合成与 DOM 体检，任务取消时立即中止。
     public func verify(snapshot: StateSnapshot, targetWidgetId: String?) async -> VisualCaptureResult {
         let startMs = clock.nowTimestampMs()
+        guard await acquireVerifySlot() else {
+            return makeDegradedResult(stage: "cancelled", startMs: startMs)
+        }
+        defer { releaseVerifySlot() }
+        guard !Task.isCancelled else {
+            return makeDegradedResult(stage: "cancelled", startMs: startMs)
+        }
+        return await runSerializedVerify(snapshot: snapshot, targetWidgetId: targetWidgetId, startMs: startMs)
+    }
+
+    /// 在独占离屏验证槽位内顺序执行实景直截、背景采样、页面加载与离屏渲染捕获管线。
+    private func runSerializedVerify(
+        snapshot: StateSnapshot,
+        targetWidgetId: String?,
+        startMs: Int64
+    ) async -> VisualCaptureResult {
         if let liveResult = await tryCaptureLiveDesktop(
             snapshot: snapshot,
             targetWidgetId: targetWidgetId,
             startMs: startMs
         ) {
             return liveResult
+        }
+        guard !Task.isCancelled else {
+            return makeDegradedResult(stage: "cancelled", startMs: startMs)
         }
         guard let entryURL = resolveCanvasEntryURL(),
               case .success = schemeHandler.resolveAssetURL(for: entryURL) else {
@@ -75,6 +96,9 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         let staticSnapshot = makeStaticOffscreenSnapshot(from: snapshot)
         latestSnapshot = staticSnapshot
         let backdrop = await fetchCleanBackdropIfAvailable(theme: staticSnapshot.theme, startMs: startMs)
+        guard !Task.isCancelled else {
+            return makeDegradedResult(stage: "cancelled", startMs: startMs)
+        }
         let canvasSize = backdrop?.geometry.canvasRectInDesktop.size ?? defaultCanvasSize()
         let activeWebView = ensureWebView(size: canvasSize)
         resizeOffscreenSurfaceIfNeeded(webView: activeWebView, to: canvasSize)
@@ -82,7 +106,7 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         let loaded = await ensureLoaded(webView: activeWebView, url: entryURL, startMs: startMs)
         let loadMs = elapsedMs(since: loadStartMs)
         guard loaded else {
-            return makeDegradedResult(stage: "load", startMs: startMs)
+            return makeDegradedResult(stage: Task.isCancelled ? "cancelled" : "load", startMs: startMs)
         }
         return await executeCapturePipeline(
             snapshot: staticSnapshot,
@@ -95,8 +119,9 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         )
     }
 
-    /// 停止离屏页面加载、中止全部挂起超时任务、清空背景缓存、释放离屏窗口并注销消息通道。
+    /// 停止离屏页面加载、释放排队等待者、中止全部挂起超时任务、清空背景缓存并释放离屏窗口与通道。
     public func teardown() {
+        cancelAllVerifyWaiters()
         cancelAllPendingOperations()
         invalidateBackdropCache()
         webView?.stopLoading()
@@ -108,6 +133,44 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         webView = nil
         userContentController = nil
         isPageLoaded = false
+    }
+
+    /// 校验离屏画布脚本消息是否来自受信任的 smartdesktop://app 主框架源。
+    public nonisolated static func isAllowedBridgeOrigin(
+        isMainFrame: Bool,
+        protocol originProtocol: String,
+        host: String
+    ) -> Bool {
+        guard isMainFrame else {
+            return false
+        }
+        return originProtocol.lowercased() == CoreConstants.customSchemeName
+            && host.lowercased() == CoreConstants.customSchemeHost
+    }
+
+    /// 校验离屏验证 WKWebView 主框架与子框架导航目标是否命中安全白名单。
+    public nonisolated static func isAllowedNavigation(url: URL?, isMainFrame: Bool?) -> Bool {
+        WKWebViewHost.isAllowedNavigation(url: url, isMainFrame: isMainFrame)
+    }
+
+    /// 在离屏验证画布导航发生前执行白名单策略，拦截一切非受信任跳转及弹窗请求。
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+    ) {
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame
+        let allowed = Self.isAllowedNavigation(
+            url: navigationAction.request.url,
+            isMainFrame: isMainFrame
+        )
+        if !allowed {
+            let scheme = navigationAction.request.url?.scheme ?? ""
+            logger.warning(
+                "Blocked disallowed offscreen WebView navigation (mainFrame=\(String(describing: isMainFrame), privacy: .public), scheme=\(scheme, privacy: .public))"
+            )
+        }
+        decisionHandler(allowed ? .allow : .cancel)
     }
 
     /// 响应离屏画布主文档导航加载完成事件并唤醒等待中的校验流程。
@@ -159,56 +222,6 @@ public final class OffscreenVisualVerifier: NSObject, VisualVerifying, WKNavigat
         if request.method == BridgeMethod.canvasUpdateHitRegions.rawValue,
            let response = try? BridgeResponse.success(id: request.id, payload: EmptyObject()) {
             dispatchEncodable(response, to: activeWebView)
-        }
-    }
-
-    /// 在主线程以有限毫秒硬超时运行异步回调型原生操作，超时或销毁时立刻返回回退值。
-    func runWithTimeout<T: Sendable>(
-        timeoutMs: UInt64,
-        fallback: T,
-        operation: (@escaping @MainActor (T) -> Void) -> Void
-    ) async -> T {
-        let token = UUID()
-        return await withCheckedContinuation { continuation in
-            let box = OnceContinuationBox(continuation: continuation)
-            let finish: @MainActor (T) -> Void = { [weak self] value in
-                self?.pendingCancelHandlers.removeValue(forKey: token)
-                box.resolve(with: value)
-            }
-            pendingCancelHandlers[token] = {
-                finish(fallback)
-            }
-            box.armTimeout(milliseconds: timeoutMs) {
-                finish(fallback)
-            }
-            operation(finish)
-        }
-    }
-
-    /// 在主线程以有限毫秒硬超时运行异步协程并在超时或销毁时取消任务返回回退值。
-    func runAsyncWithTimeout<T: Sendable>(
-        timeoutMs: UInt64,
-        fallback: T,
-        _ operation: @escaping @MainActor () async -> T
-    ) async -> T {
-        let token = UUID()
-        return await withCheckedContinuation { continuation in
-            let box = OnceContinuationBox(continuation: continuation)
-            var worker: Task<Void, Never>?
-            let finish: @MainActor (T) -> Void = { [weak self] value in
-                self?.pendingCancelHandlers.removeValue(forKey: token)
-                box.resolve(with: value)
-            }
-            let cancelAndFinish: @MainActor () -> Void = {
-                worker?.cancel()
-                finish(fallback)
-            }
-            pendingCancelHandlers[token] = cancelAndFinish
-            box.armTimeout(milliseconds: timeoutMs, onTimeout: cancelAndFinish)
-            worker = Task { @MainActor in
-                let value = await operation()
-                finish(value)
-            }
         }
     }
 

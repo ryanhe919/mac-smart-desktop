@@ -35,6 +35,7 @@ public final class AppUpdateService {
     private let releasesPageURL: URL
     private var isCheckInProgress: Bool = false
     private var isDownloadInProgress: Bool = false
+    private var downloadGeneration: UInt64 = 0
     private var automaticCheckTask: Task<Void, Never>?
     private var activeDownloadTask: Task<Void, Never>?
     private let logger = AppLogger.logger(for: .core)
@@ -115,9 +116,13 @@ public final class AppUpdateService {
             return
         }
         activeDownloadTask?.cancel()
+        downloadGeneration &+= 1
+        let generation = downloadGeneration
         activeDownloadTask = Task { @MainActor [weak self] in
-            await self?.downloadAndPrepareUpdate()
-            self?.activeDownloadTask = nil
+            await self?.runDownloadAndPrepare(generation: generation)
+            if let self, self.downloadGeneration == generation {
+                self.activeDownloadTask = nil
+            }
         }
     }
 
@@ -126,6 +131,7 @@ public final class AppUpdateService {
         guard case let .downloading(release, _) = status else {
             return
         }
+        downloadGeneration &+= 1
         activeDownloadTask?.cancel()
         activeDownloadTask = nil
         isDownloadInProgress = false
@@ -136,50 +142,105 @@ public final class AppUpdateService {
 
     /// 从可用新版本或失败重试状态启动流式压缩包下载、SHA-256 完整性校验及解压就绪流程。
     public func downloadAndPrepareUpdate() async {
-        guard let release = resolveDownloadCandidateRelease(), !isDownloadInProgress else {
+        guard resolveDownloadCandidateRelease() != nil, !isDownloadInProgress else {
+            return
+        }
+        downloadGeneration &+= 1
+        await runDownloadAndPrepare(generation: downloadGeneration)
+    }
+
+    /// 按单调下载代际执行压缩包下载、校验与解压准备，过期或已取消任务仅清理自身临时文件绝不回写状态。
+    private func runDownloadAndPrepare(generation: UInt64) async {
+        guard generation == downloadGeneration,
+              let release = resolveDownloadCandidateRelease(),
+              !isDownloadInProgress else {
             return
         }
         isDownloadInProgress = true
         lastFailureStage = nil
         lastFailedRelease = nil
-        defer { isDownloadInProgress = false }
+        defer {
+            if downloadGeneration == generation {
+                isDownloadInProgress = false
+            }
+        }
         var downloadedZipURL: URL?
         var currentStage: AppUpdateFailureStage = .download
         do {
             updateStatus(.downloading(release: release, progress: 0))
-            let zipURL = try await downloadArchive(for: release)
+            let zipURL = try await downloadArchive(for: release, generation: generation)
             downloadedZipURL = zipURL
-            try Task.checkCancellation()
+            try ensureActiveDownloadGeneration(generation)
             currentStage = .verify
             updateStatus(.verifying(release: release))
             try await verifyChecksum(zipURL: zipURL, release: release)
-            try Task.checkCancellation()
-            guard installer.canSelfReplaceBundle(at: bundleURL) else {
-                removeTempFile(zipURL)
+            try ensureActiveDownloadGeneration(generation)
+            try await stageValidatedBundle(zipURL: zipURL, release: release, generation: generation)
+        } catch is CancellationError {
+            removeTempFile(downloadedZipURL)
+            if downloadGeneration == generation {
+                updateStatus(.available(release))
+            }
+        } catch {
+            removeTempFile(downloadedZipURL)
+            handleDownloadError(error, stage: currentStage, release: release, generation: generation)
+        }
+    }
+
+    /// 在校验通过后确认包可原地替换并解压验证暂存应用包，全程核对当前下载代际防竞态覆写。
+    private func stageValidatedBundle(
+        zipURL: URL,
+        release: AppReleaseInfo,
+        generation: UInt64
+    ) async throws {
+        guard installer.canSelfReplaceBundle(at: bundleURL) else {
+            removeTempFile(zipURL)
+            if downloadGeneration == generation {
                 lastFailureStage = .verify
                 lastFailedRelease = release
                 updateStatus(.failed(message: UpdateSettingsText.cannotSelfReplaceHint))
-                return
             }
-            let stagedAppURL = try await installer.extractAndValidateBundle(
-                zipURL: zipURL,
-                expectedVersion: release.version
-            )
-            removeTempFile(zipURL)
-            updateStatus(.readyToInstall(release: release, stagedAppPath: stagedAppURL.path))
-        } catch is CancellationError {
-            removeTempFile(downloadedZipURL)
-            updateStatus(.available(release))
-        } catch {
-            removeTempFile(downloadedZipURL)
-            if Task.isCancelled {
-                updateStatus(.available(release))
-                return
-            }
-            lastFailureStage = currentStage
-            lastFailedRelease = release
-            handlePreparationFailure(error)
+            return
         }
+        let stagedAppURL = try await installer.extractAndValidateBundle(
+            zipURL: zipURL,
+            expectedVersion: release.version
+        )
+        removeTempFile(zipURL)
+        try ensureActiveDownloadGeneration(generation)
+        updateStatus(.readyToInstall(release: release, stagedAppPath: stagedAppURL.path))
+    }
+
+    /// 处理单代下载准备流程抛出的异常，若代际已过期则静默忽略绝不覆盖新任务状态。
+    private func handleDownloadError(
+        _ error: any Error,
+        stage: AppUpdateFailureStage,
+        release: AppReleaseInfo,
+        generation: UInt64
+    ) {
+        guard downloadGeneration == generation else {
+            return
+        }
+        if Task.isCancelled {
+            updateStatus(.available(release))
+            return
+        }
+        lastFailureStage = stage
+        lastFailedRelease = release
+        handlePreparationFailure(error)
+    }
+
+    /// 校验当前下载任务既未被取消也仍属于最新活动代际，否则抛出取消错误中止后续状态推进。
+    private func ensureActiveDownloadGeneration(_ generation: UInt64) throws {
+        try Task.checkCancellation()
+        guard downloadGeneration == generation else {
+            throw CancellationError()
+        }
+    }
+
+    /// 返回给定下载代际标识是否仍与当前最新活动下载代际一致。
+    func isCurrentDownloadGeneration(_ generation: UInt64) -> Bool {
+        downloadGeneration == generation
     }
 
     /// 仅在校验就绪状态下调度原地替换脚本、切至重启态并触发宿主应用优雅退出。
@@ -234,8 +295,10 @@ public final class AppUpdateService {
     public func stopAutomaticChecks() {
         automaticCheckTask?.cancel()
         automaticCheckTask = nil
+        downloadGeneration &+= 1
         activeDownloadTask?.cancel()
         activeDownloadTask = nil
+        isDownloadInProgress = false
     }
 
     /// 将当前可用新版本标记为已跳过并回退展示至最新状态。

@@ -96,7 +96,6 @@ public final class DesktopWindowController {
         }
         isCanvasVisible = true
         window.orderFront(nil)
-        refreshMouseCapture(forScreenPoint: mouseLocationProvider())
         onCanvasVisibilityChanged?(true)
         logger.info("Desktop canvas window presented in desktop mode")
     }
@@ -202,7 +201,6 @@ public final class DesktopWindowController {
             wasVisible: wasVisible,
             shouldRestoreHidden: shouldRestoreHidden
         )
-        refreshMouseCapture(forScreenPoint: mouseLocationProvider())
         if restorePreviousApp {
             restorePreviousFrontmostApp()
         } else {
@@ -308,17 +306,19 @@ public final class DesktopWindowController {
         layeredContentView.glassBackdropView.setReducedTransparency(reduced)
     }
 
-    /// 根据指定屏幕鼠标坐标重算并同步窗口的鼠标事件穿透属性。
-    public func refreshMouseCapture(forScreenPoint point: NSPoint) {
+    /// 根据指定屏幕鼠标坐标重算并同步窗口的鼠标事件穿透属性，返回当前是否应捕获鼠标。
+    @discardableResult
+    public func refreshMouseCapture(forScreenPoint point: NSPoint) -> Bool {
         guard windowMode == .desktop else {
             cancelDeferredMousePassthrough()
             applyIgnoresMouseEvents(false)
-            return
+            return true
         }
         let shouldCapture = shouldCaptureMouse(forScreenPoint: point)
         if shouldCapture {
             cancelDeferredMousePassthrough()
         }
         applyIgnoresMouseEvents(!shouldCapture)
+        return shouldCapture
     }
 }

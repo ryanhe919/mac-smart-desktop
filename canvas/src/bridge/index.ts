@@ -41,6 +41,7 @@ export { createMockBridge } from "./mockBridge";
 export { BridgeRpcError, createNativeBridge, hasNativeWebKitBridge } from "./nativeBridge";
 export type * from "./types";
 export {
+  isActionType,
   isAssistantExecutionStep,
   isAssistantLockedConfirmation,
   isAssistantProgressPayload,
@@ -73,6 +74,7 @@ export {
   isWidgetBackdropConfig,
   isWidgetBackdropImageConfig,
   isWidgetBackdropMeshConfig,
+  isWidgetCapabilities,
   isWidgetDecorationsConfig,
   isWidgetPickBackdropAssetParams,
   parseBridgeEvent,

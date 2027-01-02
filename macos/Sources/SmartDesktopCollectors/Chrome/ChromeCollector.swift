@@ -11,20 +11,15 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
     private let processRunner: any ProcessRunnerProtocol
     private let isChromeRunningProvider: @Sendable () -> Bool
     private let clock: any ClockProtocol
-    private let pollIntervalSeconds: TimeInterval
+    private let loop: PeriodicCollectorLoop
     private let logger = AppLogger.logger(for: .collectors)
     private let lock = NSLock()
 
     private var knownProjects: [ProjectSignalItem]
     private var emitHandler: (@Sendable (CollectorSignal) -> Void)?
-    private var pollTask: Task<Void, Never>?
-    private var sleepObservers: [any NSObjectProtocol] = []
     private var visitedAtByURL: [String: Int64] = [:]
     private var lastFrontActiveURL: String?
     private var lastEmittedTabs: [ChromeTabSignalItem]?
-    private var isPaused: Bool = false
-    private var isScreenAsleep: Bool = false
-    private var isRunning: Bool = false
 
     /// 使用子进程执行器、Chrome 运行探测闭包、时钟、初始项目列表与轮询间隔初始化采集器。
     public init(
@@ -38,7 +33,9 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
         self.isChromeRunningProvider = isChromeRunningProvider
         self.clock = clock
         knownProjects = initialProjects
-        self.pollIntervalSeconds = max(CollectorsConstants.chromeMinIntervalSeconds, pollIntervalSeconds)
+        loop = PeriodicCollectorLoop(
+            pollIntervalSeconds: max(CollectorsConstants.chromeMinIntervalSeconds, pollIntervalSeconds)
+        )
     }
 
     /// 检测本机当前运行进程中是否存在活跃的 Google Chrome 应用实例。
@@ -54,14 +51,14 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
         guard !lowerHost.isEmpty else {
             return true
         }
-        let matchesBlacklist = CollectorsConstants.chromePrivacyDomainBlacklist.contains { blocked in
+        let matchesBlacklist = CoreConstants.privacyBlockedDomains.contains { blocked in
             lowerHost == blocked || lowerHost.hasSuffix(".\(blocked)")
         }
         if matchesBlacklist {
             return true
         }
         let labels = lowerHost.split(separator: ".").map(String.init)
-        return labels.contains { CollectorsConstants.chromePrivacyHostLabels.contains($0) }
+        return labels.contains { CoreConstants.privacyHostLabels.contains($0) }
     }
 
     /// 解析 AppleScript 返回的标签页文本，过滤非法协议与隐私域名并自动关联项目后去重截断。
@@ -77,30 +74,19 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
     public func start(emit: @escaping @Sendable (CollectorSignal) -> Void) async {
         lock.withLock {
             emitHandler = emit
-            isRunning = true
             lastEmittedTabs = nil
         }
-        installSleepObservers()
-        await refreshNow()
-        startPollingLoop()
+        await loop.start { [weak self] in
+            await self?.refreshNow()
+        }
     }
 
     /// 停止低频轮询协程、移除息屏休眠监听并清理回调句柄。
     public func stop() async {
-        let resources = lock.withLock { () -> (Task<Void, Never>?, [any NSObjectProtocol]) in
-            isRunning = false
+        loop.stop()
+        lock.withLock {
             emitHandler = nil
             lastEmittedTabs = nil
-            let task = pollTask
-            let observers = sleepObservers
-            pollTask = nil
-            sleepObservers = []
-            return (task, observers)
-        }
-        resources.0?.cancel()
-        let center = NSWorkspace.shared.notificationCenter
-        for observer in resources.1 {
-            center.removeObserver(observer)
         }
     }
 
@@ -111,15 +97,18 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
 
     /// 切换采集器暂停状态，暂停期间不发起任何 Chrome AppleScript 查询。
     public func setPaused(_ paused: Bool) {
-        lock.withLock { isPaused = paused }
+        loop.setPaused(paused)
     }
 
     /// 仅当 Chrome 运行且未息屏时读取标签、维护真实访问时间并在变化时发布至事件总线。
     public func refreshNow() async {
-        let context = lock.withLock { () -> ([ProjectSignalItem], (@Sendable (CollectorSignal) -> Void)?, Bool) in
-            (knownProjects, emitHandler, isRunning && !isPaused && !isScreenAsleep)
+        guard loop.isActive else {
+            return
         }
-        guard context.2, let emit = context.1 else {
+        let context = lock.withLock { () -> ([ProjectSignalItem], (@Sendable (CollectorSignal) -> Void)?) in
+            (knownProjects, emitHandler)
+        }
+        guard let emit = context.1 else {
             return
         }
         let items: [ChromeTabSignalItem]
@@ -210,61 +199,6 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
         }
         visitedAtByURL[url] = nowMs
         return nowMs
-    }
-
-    /// 启动按低频间隔执行 Chrome 标签采集的可取消后台轮询任务。
-    private func startPollingLoop() {
-        let sleepNanos = UInt64(pollIntervalSeconds * Double(CollectorsConstants.nanosecondsPerSecond))
-        let task = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: sleepNanos)
-                guard !Task.isCancelled, let self else {
-                    break
-                }
-                await refreshNow()
-            }
-        }
-        let previous = lock.withLock { () -> Task<Void, Never>? in
-            let old = pollTask
-            pollTask = task
-            return old
-        }
-        previous?.cancel()
-    }
-
-    /// 注册息屏、休眠与唤醒通知，在屏幕休眠期间自动暂停 Chrome 标签轮询。
-    private func installSleepObservers() {
-        let center = NSWorkspace.shared.notificationCenter
-        let sleepNames: [NSNotification.Name] = [
-            NSWorkspace.screensDidSleepNotification,
-            NSWorkspace.willSleepNotification,
-        ]
-        let wakeNames: [NSNotification.Name] = [
-            NSWorkspace.screensDidWakeNotification,
-            NSWorkspace.didWakeNotification,
-        ]
-        var created: [any NSObjectProtocol] = []
-        for name in sleepNames {
-            created.append(center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
-                self?.lock.withLock { self?.isScreenAsleep = true }
-            })
-        }
-        for name in wakeNames {
-            created.append(center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
-                self?.lock.withLock { self?.isScreenAsleep = false }
-                Task { [weak self] in
-                    await self?.refreshNow()
-                }
-            })
-        }
-        let previous = lock.withLock { () -> [any NSObjectProtocol] in
-            let old = sleepObservers
-            sleepObservers = created
-            return old
-        }
-        for observer in previous {
-            center.removeObserver(observer)
-        }
     }
 
     /// 解析 AppleScript 返回文本为附带前台激活标记的脱敏标签列表。
@@ -388,12 +322,7 @@ public final class ChromeCollector: SignalCollector, @unchecked Sendable {
 
     /// 基于规范化链接计算跨刷新稳定的 64 位 FNV-1a 标签唯一标识。
     private static func stableTabId(for normalizedURL: String) -> String {
-        var hash = CoreConstants.fnvOffsetBasis64
-        for byte in normalizedURL.utf8 {
-            hash ^= UInt64(byte)
-            hash = hash &* CoreConstants.fnvPrime64
-        }
-        return "\(CollectorsConstants.chromeTabIdPrefix)\(String(format: CoreConstants.projectIdHexFormat, hash))"
+        "\(CollectorsConstants.chromeTabIdPrefix)\(CoreHashing.fnv1a64Hex(normalizedURL))"
     }
 }
 

@@ -333,8 +333,3 @@ private struct TargetScreenInfo {
     let screenFrame: CGRect
     let visibleFrame: CGRect
 }
-
-/// 封装不可变 CoreGraphics 位图以在严格并发域之间安全传递。
-private struct SendableCGImageBox: @unchecked Sendable {
-    let image: CGImage
-}

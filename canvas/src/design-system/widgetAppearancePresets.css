@@ -1,9 +1,5 @@
 /* 定义小组件 7 套风格预设、五层模糊背景图光学合成、主色护盾与拖图高亮样式。 */
 
-:root {
-  --sd-inline-grain-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
-}
-
 .sd-glass-card[data-widget-preset] {
   border-radius: var(--sd-radius-outer);
 }
@@ -123,7 +119,7 @@
 .sd-card-grain {
   opacity: 0.035;
   mix-blend-mode: overlay;
-  background-image: var(--sd-inline-grain-svg);
+  background-image: var(--sd-glass-grain-uri);
 }
 
 .sd-card-top-bar {
@@ -168,18 +164,17 @@
 }
 
 .sd-glass-card[data-widget-preset="aurora_mesh"] {
-  background-color: rgba(16, 19, 28, 0.34);
+  background-color: var(--sd-card-surface-fill, rgba(16, 19, 28, 0.34));
 }
 
 [data-appearance="light"] .sd-glass-card[data-widget-preset="aurora_mesh"] {
-  background-color: rgba(252, 253, 255, 0.44);
+  background-color: var(--sd-card-surface-fill, rgba(252, 253, 255, 0.44));
 }
 
 .sd-glass-card[data-widget-preset="tinted_frost"] {
-  background-color: color-mix(
-    in srgb,
-    var(--sd-card-dominant, var(--sd-accent)) 24%,
-    rgba(18, 22, 30, 0.42)
+  background-color: var(
+    --sd-card-surface-fill,
+    color-mix(in srgb, var(--sd-card-dominant, var(--sd-accent)) 24%, rgba(18, 22, 30, 0.42))
   );
   background-image: linear-gradient(
     180deg,
@@ -189,10 +184,9 @@
 }
 
 [data-appearance="light"] .sd-glass-card[data-widget-preset="tinted_frost"] {
-  background-color: color-mix(
-    in srgb,
-    var(--sd-card-dominant, var(--sd-accent)) 16%,
-    rgba(252, 253, 255, 0.52)
+  background-color: var(
+    --sd-card-surface-fill,
+    color-mix(in srgb, var(--sd-card-dominant, var(--sd-accent)) 16%, rgba(252, 253, 255, 0.52))
   );
   background-image: linear-gradient(
     180deg,
@@ -202,7 +196,7 @@
 }
 
 .sd-glass-card[data-widget-preset="editorial_mono"] {
-  background-color: rgba(18, 19, 22, 0.4);
+  background-color: var(--sd-card-surface-fill, rgba(18, 19, 22, 0.4));
   background-image: none;
   --sd-specular-gradient: linear-gradient(
     135deg,
@@ -212,7 +206,7 @@
 }
 
 [data-appearance="light"] .sd-glass-card[data-widget-preset="editorial_mono"] {
-  background-color: rgba(252, 253, 254, 0.54);
+  background-color: var(--sd-card-surface-fill, rgba(252, 253, 254, 0.54));
   --sd-specular-gradient: linear-gradient(
     135deg,
     rgba(23, 26, 33, 0.16) 0%,
@@ -221,7 +215,7 @@
 }
 
 .sd-glass-card[data-widget-preset="warm_paper"] {
-  background-color: rgba(35, 32, 27, 0.92);
+  background-color: var(--sd-card-surface-fill, rgba(35, 32, 27, 0.92));
   background-image: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -235,7 +229,7 @@
 }
 
 [data-appearance="light"] .sd-glass-card[data-widget-preset="warm_paper"] {
-  background-color: rgba(250, 246, 238, 0.94);
+  background-color: var(--sd-card-surface-fill, rgba(250, 246, 238, 0.94));
   --sd-text-primary: #231c12;
   --sd-text-secondary: rgba(82, 65, 42, 0.84);
   --sd-specular-gradient: linear-gradient(
@@ -246,7 +240,7 @@
 }
 
 .sd-glass-card[data-widget-preset="neon_telemetry"] {
-  background-color: rgba(12, 15, 22, 0.58);
+  background-color: var(--sd-card-surface-fill, rgba(12, 15, 22, 0.58));
   background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 0);
   background-size: 16px 16px;
   --sd-specular-gradient: linear-gradient(
@@ -258,7 +252,7 @@
 }
 
 [data-appearance="light"] .sd-glass-card[data-widget-preset="neon_telemetry"] {
-  background-color: rgba(244, 247, 252, 0.72);
+  background-color: var(--sd-card-surface-fill, rgba(244, 247, 252, 0.72));
   background-image: radial-gradient(rgba(23, 30, 42, 0.07) 1px, transparent 0);
   background-size: 16px 16px;
 }

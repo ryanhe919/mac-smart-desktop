@@ -97,6 +97,41 @@ function ProjectExternalLinkBadge({
   );
 }
 
+/** 渲染单条项目旁侧可单击跳转本机活跃端口的微标按钮组。 */
+function ProjectPortBadges({
+  projectName,
+  ports,
+  onOpenChrome,
+}: {
+  projectName: string;
+  ports: readonly number[];
+  onOpenChrome: (url: string) => void;
+}) {
+  return (
+    <>
+      {ports.map((port) => {
+        const url = `${SCHEMA_WIDGET_CONSTANTS.LOCALHOST_URL_PREFIX}${port}`;
+        return (
+          <button
+            key={port}
+            type="button"
+            className="sd-project-port-badge sd-mono-tabular sd-focus-ring"
+            title={url}
+            aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_PORT_ARIA} ${projectName} :${port}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenChrome(url);
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
+            :{port}
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
 /** 渲染单条项目分支文本及其旁侧可单击跳转 Chrome 的活跃端口与外部域名微标组。 */
 function ProjectBranchMeta({
   project,
@@ -125,25 +160,11 @@ function ProjectBranchMeta({
       <span className={branchTextClass}>
         {project.gitBranch ?? SCHEMA_WIDGET_CONSTANTS.NO_BRANCH_FALLBACK}
       </span>
-      {visiblePorts.map((port) => {
-        const url = `${SCHEMA_WIDGET_CONSTANTS.LOCALHOST_URL_PREFIX}${port}`;
-        return (
-          <button
-            key={port}
-            type="button"
-            className="sd-project-port-badge sd-mono-tabular sd-focus-ring"
-            title={url}
-            aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_PORT_ARIA} ${project.name} :${port}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              onOpenChrome(url);
-            }}
-            onDoubleClick={(event) => event.stopPropagation()}
-          >
-            :{port}
-          </button>
-        );
-      })}
+      <ProjectPortBadges
+        projectName={project.name}
+        ports={visiblePorts}
+        onOpenChrome={onOpenChrome}
+      />
       {externalLink !== null ? (
         <ProjectExternalLinkBadge
           projectName={project.name}
@@ -233,24 +254,72 @@ function ProjectGitBadges({
   );
 }
 
+/** 渲染项目行左侧可直达 Finder 目录的图标按钮。 */
+function ProjectPodFolderButton({
+  project,
+  effectiveHero,
+  onOpenFinder,
+}: {
+  project: ProjectSignalItem;
+  effectiveHero: boolean;
+  onOpenFinder: (rootPath: string) => void;
+}) {
+  const folderClass = effectiveHero
+    ? "sd-folder-btn sd-folder-btn--hero sd-focus-ring"
+    : "sd-folder-btn sd-folder-btn--compact sd-focus-ring";
+  return (
+    <button
+      type="button"
+      className={folderClass}
+      title={SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_LABEL}
+      aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_FOLDER_ARIA} ${project.name}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpenFinder(project.rootPath);
+      }}
+      onDoubleClick={(event) => event.stopPropagation()}
+    >
+      <FinderIcon size={effectiveHero ? 15 : 13} />
+    </button>
+  );
+}
+
+/** 渲染项目名称、英雄态热度条与内联 Git 状态徽章主标题行。 */
+function ProjectPodTitleLine({
+  project,
+  effectiveHero,
+  showGitDiff,
+}: {
+  project: ProjectSignalItem;
+  effectiveHero: boolean;
+  showGitDiff: boolean;
+}) {
+  const titleClass = effectiveHero
+    ? "sd-truncate text-[14px] leading-[18px] font-semibold sd-text-primary"
+    : "sd-truncate text-[12.5px] leading-[16px] font-medium sd-text-primary";
+  return (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <span className={titleClass}>{project.name}</span>
+      {effectiveHero ? (
+        <span className="sd-heat-track" aria-hidden="true">
+          <span className="sd-heat-fill" style={{ width: computeHeatPercent(project.heatScore) }} />
+        </span>
+      ) : null}
+      {effectiveHero ? <ProjectGitBadges project={project} showGitDiff={showGitDiff} /> : null}
+    </div>
+  );
+}
+
 /** 渲染首条最热项目 Spotlight 英雄内衬卡或次级紧凑项目内衬行。 */
 export function ProjectPodRow(props: ProjectPodRowProps) {
   const { project, isHero, showGitDiff, showPorts, showITermBadge, isEditing } = props;
   const isCompactWidth = props.isCompactWidth === true;
   const effectiveHero = isHero && !isCompactWidth;
-  const rowClass = effectiveHero ? "sd-hero-pod" : "sd-pod-row";
-  const folderClass = effectiveHero
-    ? "sd-folder-btn sd-folder-btn--hero sd-focus-ring"
-    : "sd-folder-btn sd-folder-btn--compact sd-focus-ring";
-  const titleClass = effectiveHero
-    ? "sd-truncate text-[14px] leading-[18px] font-semibold sd-text-primary"
-    : "sd-truncate text-[12.5px] leading-[16px] font-medium sd-text-primary";
-
   return (
     <li
       data-project-id={project.id}
       data-menu-item-id={project.id}
-      className={rowClass}
+      className={effectiveHero ? "sd-hero-pod" : "sd-pod-row"}
       onDoubleClick={(event) => {
         if (isEditing) {
           return;
@@ -260,34 +329,17 @@ export function ProjectPodRow(props: ProjectPodRowProps) {
       }}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        <button
-          type="button"
-          className={folderClass}
-          title={SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_LABEL}
-          aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_OPEN_FOLDER_ARIA} ${project.name}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            props.onOpenFinder(project.rootPath);
-          }}
-          onDoubleClick={(event) => event.stopPropagation()}
-        >
-          <FinderIcon size={effectiveHero ? 15 : 13} />
-        </button>
+        <ProjectPodFolderButton
+          project={project}
+          effectiveHero={effectiveHero}
+          onOpenFinder={props.onOpenFinder}
+        />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className={titleClass}>{project.name}</span>
-            {effectiveHero ? (
-              <span className="sd-heat-track" aria-hidden="true">
-                <span
-                  className="sd-heat-fill"
-                  style={{ width: computeHeatPercent(project.heatScore) }}
-                />
-              </span>
-            ) : null}
-            {effectiveHero ? (
-              <ProjectGitBadges project={project} showGitDiff={showGitDiff} />
-            ) : null}
-          </div>
+          <ProjectPodTitleLine
+            project={project}
+            effectiveHero={effectiveHero}
+            showGitDiff={showGitDiff}
+          />
           <ProjectBranchMeta
             project={project}
             isHero={effectiveHero}

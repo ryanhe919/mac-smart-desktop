@@ -1,15 +1,7 @@
-// 作为 Rust 插件运行时唯一宿主管理插件注册、授权、启停、删除、休眠与 SQLite/分层持久化状态。
+// 作为 Rust 插件运行时唯一宿主管理插件注册、授权、启停、删除、休眠与 SQLite 持久化状态。
 import Foundation
 import OSLog
 import SmartDesktopCore
-
-/// 持久化在各插件目录 plugin-state.json 中的历史用户授权与启停状态模型。
-struct PersistedPluginState: Codable, Sendable {
-    var approvalState: PluginApprovalState
-    var enabled: Bool
-    var createdAt: Int64
-    var updatedAt: Int64
-}
 
 /// 实现 RustPluginHosting 协议并作为 Rust 插件全生命周期与单一信任边界的并发安全宿主。
 public actor RustPluginHost: RustPluginHosting {
@@ -20,7 +12,7 @@ public actor RustPluginHost: RustPluginHosting {
     let fileSystem: any FileSystemProtocol
     let clock: any ClockProtocol
     let homeDirectoryPath: String
-    let pluginRepository: PluginRepository?
+    let pluginRepository: PluginRepository
     let stableWindowMs: Int64
     let logger = AppLogger.logger(for: .collectors)
 
@@ -32,7 +24,8 @@ public actor RustPluginHost: RustPluginHosting {
     var restartTasksById: [String: Task<Void, Never>] = [:]
     var configJSONById: [String: String] = [:]
     var intervalOverrideById: [String: Int] = [:]
-    var activeSnapshotIdById: [String: String] = [:]
+    var approvedSourceHashById: [String: String] = [:]
+    var approvedArtifactHashById: [String: String] = [:]
     var protocolVersionById: [String: Int] = [:]
     var kvStoreById: [String: [String: JSONValue]] = [:]
     var kvFlushTasksById: [String: Task<Void, Never>] = [:]
@@ -40,7 +33,7 @@ public actor RustPluginHost: RustPluginHosting {
     var toolchainStatus: RustToolchainStatus = .unavailable()
     var isPaused: Bool = false
 
-    /// 使用插件目录、编译器、事件总线、文件系统、时钟与可选 SQLite 插件仓储初始化宿主。
+    /// 使用插件目录、编译器、事件总线、文件系统、时钟与必填 SQLite 插件仓储初始化宿主。
     public init(
         pluginsDirectoryURL: URL = RustPluginCompiler.defaultPluginsDirectoryURL(),
         compiler: (any RustPluginCompiling)? = nil,
@@ -48,7 +41,7 @@ public actor RustPluginHost: RustPluginHosting {
         fileSystem: any FileSystemProtocol = LocalFileSystem(),
         clock: any ClockProtocol = SystemClock(),
         homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path,
-        pluginRepository: PluginRepository? = nil,
+        pluginRepository: PluginRepository,
         stableWindowSeconds: TimeInterval = CollectorsConstants.pluginStableWindowSeconds
     ) {
         self.pluginsDirectoryURL = pluginsDirectoryURL
@@ -76,13 +69,11 @@ public actor RustPluginHost: RustPluginHosting {
         sortedSummaries()
     }
 
-    /// 扫描本地插件目录、迁移历史状态文件、探测工具链、校验源码哈希并按需编译发现的本地插件。
+    /// 扫描本地插件目录、迁移历史状态文件、探测工具链并校验已发现本地插件的源码与产物状态。
     public func scanLocalPlugins() async -> (plugins: [RustPluginSummary], toolchain: RustToolchainStatus) {
         toolchainStatus = await compiler.detectToolchain()
         try? fileSystem.createDirectory(at: pluginsDirectoryURL)
-        if let repository = pluginRepository {
-            _ = try? repository.migrateLegacyStateFiles(in: pluginsDirectoryURL)
-        }
+        _ = try? pluginRepository.migrateLegacyStateFiles(in: pluginsDirectoryURL)
         let entries = (try? fileSystem.contentsOfDirectory(at: pluginsDirectoryURL, includingHidden: false)) ?? []
         var discoveredIds: Set<String> = []
         for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
@@ -121,6 +112,15 @@ public actor RustPluginHost: RustPluginHosting {
         await stopPluginProcess(id: output.manifest.id, reason: CollectorsConstants.pluginShutdownReasonRestart)
         manifestsById[output.manifest.id] = output.manifest
         summariesById[output.manifest.id] = summary
+        if autoApprove {
+            try recordApprovedIntegrityHashes(
+                pluginId: output.manifest.id,
+                manifest: output.manifest,
+                sourceHash: output.sourceHash
+            )
+        } else {
+            clearApprovedIntegrityHashes(id: output.manifest.id)
+        }
         try persistSummaryState(summary)
         if autoApprove, !isPaused {
             try await startPluginProcess(id: output.manifest.id)
@@ -132,21 +132,20 @@ public actor RustPluginHost: RustPluginHosting {
         return finalSummary
     }
 
-    /// 启动前强校验源码哈希（未编译的 Cargo 插件在用户批准后首次编译），批准插件并立即拉起子进程采集。
+    /// 启动前强校验源码哈希并按需首次编译延迟插件，批准后记录防篡改基线并立即拉起采集。
     public func approvePlugin(id: String) async throws -> RustPluginSummary {
         guard var manifest = manifestsById[id], var summary = summariesById[id] else {
             throw SmartDesktopError.pluginNotFound("未找到插件 '\(id)'")
         }
-        try await compileDeferredCargoPluginIfNeeded(id: id, manifest: &manifest, summary: &summary)
+        try await compileDeferredPluginIfNeeded(id: id, manifest: &manifest, summary: &summary)
         try verifySourceIntegrityAndBinary(pluginId: id, manifest: manifest, summary: &summary)
         let nowMs = clock.nowTimestampMs()
-        if let snapshotId = try? RustPluginCompiler.createSnapshotIfExisting(
+        try recordApprovedIntegrityHashes(pluginId: id, manifest: manifest, sourceHash: summary.sourceHash)
+        let snapshotId = try? RustPluginCompiler.createSnapshotIfExisting(
             pluginDir: pluginDirectoryURL(for: id),
             pluginId: id,
             timestampMs: nowMs
-        ) {
-            activeSnapshotIdById[id] = snapshotId
-        }
+        )
         summary.approvalState = .approved
         summary.enabled = true
         summary.lastError = nil
@@ -154,7 +153,7 @@ public actor RustPluginHost: RustPluginHosting {
         enrichSummary(&summary, manifest: manifest)
         summariesById[id] = summary
         restartCountsById[id] = 0
-        try persistSummaryState(summary)
+        try persistSummaryState(summary, activeSnapshotId: snapshotId)
         if !isPaused {
             try await startPluginProcess(id: id)
         } else {
@@ -198,7 +197,7 @@ public actor RustPluginHost: RustPluginHosting {
         if fileSystem.directoryExists(atPath: dir.path) {
             try FileManager.default.removeItem(at: dir)
         }
-        try? pluginRepository?.delete(id: id)
+        try? pluginRepository.delete(id: id)
         broadcastStateChanged()
     }
 
@@ -252,29 +251,29 @@ public actor RustPluginHost: RustPluginHosting {
         restartCountsById.removeValue(forKey: id)
         configJSONById.removeValue(forKey: id)
         intervalOverrideById.removeValue(forKey: id)
-        activeSnapshotIdById.removeValue(forKey: id)
+        clearApprovedIntegrityHashes(id: id)
         protocolVersionById.removeValue(forKey: id)
         kvStoreById.removeValue(forKey: id)
         logRateById.removeValue(forKey: id)
     }
 
-    /// 为延迟至人工批准后才编译的 Cargo 插件执行防篡改校验并在批准瞬间触发首次构建。
-    private func compileDeferredCargoPluginIfNeeded(
+    /// 为延迟至人工批准后才编译的本地插件执行防篡改校验并在批准瞬间触发首次构建。
+    private func compileDeferredPluginIfNeeded(
         id: String,
         manifest: inout RustPluginManifest,
         summary: inout RustPluginSummary
     ) async throws {
-        guard manifest.buildKind == .cargo else {
-            return
-        }
         let dir = pluginDirectoryURL(for: id)
         let recorded = readRecordedSourceHash(in: dir)
-        let computed = try? RustPluginCompiler.computeSourceHash(pluginDir: dir, buildKind: .cargo)
-        if let recorded, let computed, recorded == computed, hasCompiledArtifact(for: id, manifest: manifest) {
+        let computed = try? RustPluginCompiler.computeSourceHash(pluginDir: dir, buildKind: manifest.buildKind)
+        if let recorded, let computed,
+           recorded == computed,
+           computed == summary.sourceHash,
+           hasCompiledArtifact(for: id, manifest: manifest) {
             return
         }
         guard let computed, computed == summary.sourceHash else {
-            resetTamperedDeferredCargoSummary(id: id, dir: dir, computedHash: computed, summary: &summary)
+            resetTamperedDeferredSummary(id: id, dir: dir, computedHash: computed, summary: &summary)
             throw SmartDesktopError.pluginAuditFailed("插件 '\(id)' 源码在审核后已变更，请重新核对源码后再批准")
         }
         do {
@@ -295,8 +294,8 @@ public actor RustPluginHost: RustPluginHosting {
         }
     }
 
-    /// 当延迟编译的 Cargo 插件源码在批准前被篡改时刷新哈希与源码预览并维持待批准状态。
-    private func resetTamperedDeferredCargoSummary(
+    /// 当延迟编译的插件源码在批准前被篡改时刷新哈希与源码预览并维持待批准状态。
+    private func resetTamperedDeferredSummary(
         id: String,
         dir: URL,
         computedHash: String?,
@@ -310,6 +309,7 @@ public actor RustPluginHost: RustPluginHosting {
         }
         summary.sourcePreview = RustPluginCompiler.readSourcePreview(pluginDir: dir)
         summary.updatedAt = clock.nowTimestampMs()
+        clearApprovedIntegrityHashes(id: id)
         summariesById[id] = summary
         try? persistSummaryState(summary)
         broadcastStateChanged()

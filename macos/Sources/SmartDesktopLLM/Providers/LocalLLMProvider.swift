@@ -160,17 +160,7 @@ public struct LocalLLMProvider: LLMProvider {
 
     /// 发送非流式 HTTP 请求并将底层传输错误包装为统一的通道不可用错误。
     private func sendRawRequest(_ request: URLRequest) async throws -> HTTPResponsePayload {
-        do {
-            return try await transport.send(request)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch let error as URLError where error.code == .cancelled && Task.isCancelled {
-            throw CancellationError()
-        } catch let error as SmartDesktopError {
-            throw error
-        } catch {
-            throw SmartDesktopError.llmUnavailable("Local LLM request failed: \(error.localizedDescription)")
-        }
+        try await transport.sendMapped(request, providerLabel: LLMConstants.localLLMLabel)
     }
 
     /// 发送流式 HTTP 请求并将底层传输错误包装为统一的通道不可用错误。
@@ -178,17 +168,7 @@ public struct LocalLLMProvider: LLMProvider {
         _ request: URLRequest,
         onLine: @escaping @Sendable (String) -> Void
     ) async throws -> HTTPResponsePayload {
-        do {
-            return try await transport.sendStreaming(request, onLine: onLine)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch let error as URLError where error.code == .cancelled && Task.isCancelled {
-            throw CancellationError()
-        } catch let error as SmartDesktopError {
-            throw error
-        } catch {
-            throw SmartDesktopError.llmUnavailable("Local LLM request failed: \(error.localizedDescription)")
-        }
+        try await transport.sendStreamingMapped(request, providerLabel: LLMConstants.localLLMLabel, onLine: onLine)
     }
 
     /// 校验 HTTP 响应属于 2xx 成功区间，否则提取截断错误详情并抛出通道不可用错误。
@@ -216,7 +196,7 @@ public struct LocalLLMProvider: LLMProvider {
         return models.contains(configuredModel + LLMConstants.localModelLatestSuffix)
     }
 
-    /// 从本地服务非 2xx 响应 JSON 中提取并截断可读的错误正文。
+    /// 从本地服务非 2xx 响应 JSON 中提取、脱敏并截断可读的错误正文。
     private func extractErrorDetail(from data: Data) -> String? {
         guard !data.isEmpty,
               let envelope = try? JSONDecoder().decode(LocalLLMErrorEnvelope.self, from: data),
@@ -227,7 +207,8 @@ public struct LocalLLMProvider: LLMProvider {
         guard !trimmed.isEmpty else {
             return nil
         }
-        return String(trimmed.prefix(LLMConstants.maxLocalErrorDetailLength))
+        let redacted = PrivacyRedactor().redactText(trimmed)
+        return String(redacted.prefix(LLMConstants.maxLocalErrorDetailLength))
     }
 
     /// 将本地协议枚举映射为统一 HTTP 流式与非流式思考解析器格式标识。

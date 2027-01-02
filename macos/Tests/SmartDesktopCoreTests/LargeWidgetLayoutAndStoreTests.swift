@@ -75,17 +75,12 @@ struct LargeWidgetLayoutAndStoreTests {
         #expect(autoPlan.overflowCount == 1)
     }
 
-    /// 验证 DesktopStateService 与 M0SnapshotStore 在 preferredGrid 为空时保留自定义大尺寸并安全钳位越界宽高。
+    /// 验证 DesktopStateService 在 preferredGrid 为空时保留自定义大尺寸并安全钳位越界宽高。
     @Test
     @MainActor
-    func storesPreserveCustomLargeGridAndClampOverflowWhenPreferredGridNil() throws {
+    func stateServicePreservesCustomLargeGridAndClampsOverflowWhenPreferredGridNil() throws {
         let stateService = try DesktopStateService(database: SQLiteDatabase.inMemory())
         try assertStoreLargeWidgetBehavior(stateService)
-
-        let snapshotStore = M0SnapshotStore(
-            nowProvider: { Date(timeIntervalSince1970: CoreTestConstants.initialClockSeconds) }
-        )
-        try assertStoreLargeWidgetBehavior(snapshotStore)
     }
 
     /// 验证聚焦美学评估对 6×4、居中 8×5、宽屏 12×2、竖屏 2×8 与满画布 12×8 豁免扣分并保留 4×2 扣分。
@@ -301,9 +296,9 @@ struct LargeWidgetLayoutAndStoreTests {
         #expect(centerReport.issues.contains { $0.contains(CoreTestConstants.focusedBreathingKeyword) })
     }
 
-    /// 针对任意 SnapshotStoring 实现验证 8×6、12×8 原样落位与 20×15 越界钳位至满画布边界。
+    /// 针对 DesktopStateService 验证 8×6、12×8 原样落位与 20×15 越界钳位至满画布边界。
     @MainActor
-    private func assertStoreLargeWidgetBehavior(_ store: any SnapshotStoring) throws {
+    private func assertStoreLargeWidgetBehavior(_ store: DesktopStateService) throws {
         let customEightBySix = makeWidget(
             id: CoreTestConstants.largeWidgetIdStoreCustom,
             rect: GridRect(x: 0, y: 0, w: CoreTestConstants.largeCustomW, h: CoreTestConstants.largeCustomH),

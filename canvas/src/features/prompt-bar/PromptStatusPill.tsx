@@ -121,6 +121,7 @@ function resolveVisualReviewStage(
 export function usePromptStatusVisible(
   plannerStatus: PlannerStatusPayload,
   isSubmitting: boolean,
+  enabled = true,
 ): boolean {
   const isBusy =
     isSubmitting || plannerStatus.state === "thinking" || plannerStatus.state === "generating";
@@ -136,7 +137,7 @@ export function usePromptStatusVisible(
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    if (feedbackKey === null || dismissedKey === feedbackKey) {
+    if (!enabled || feedbackKey === null || dismissedKey === feedbackKey) {
       return undefined;
     }
     timerRef.current = window.setTimeout(() => {
@@ -149,8 +150,11 @@ export function usePromptStatusVisible(
         timerRef.current = null;
       }
     };
-  }, [feedbackKey, dismissedKey]);
+  }, [enabled, feedbackKey, dismissedKey]);
 
+  if (!enabled) {
+    return false;
+  }
   return isBusy || (feedbackKey !== null && dismissedKey !== feedbackKey);
 }
 
@@ -180,13 +184,14 @@ function resolveScoreBadgeClass(score: number, stage: VisualReviewStageModel): s
 /** 判断当前状态文案是否处于 Rust 插件锻造编译流水线阶段。 */
 function isRustForgeMessage(message: string): boolean {
   const lowered = message.toLowerCase();
-  return lowered.includes("rust") || lowered.includes("插件") || lowered.includes("rustc");
+  return PROMPT_BAR_CONSTANTS.RUST_FORGE_DETECT_KEYWORDS.some((kw) => lowered.includes(kw));
 }
 
 /** 进度与评分胶囊组件属性契约，支持可选点击直达对话流与右侧微标提示。 */
 export interface PromptStatusPillProps {
   plannerStatus: PlannerStatusPayload;
   isSubmitting: boolean;
+  visible?: boolean;
   reducedMotion?: boolean;
   onClick?: () => void;
   actionHint?: string;
@@ -241,36 +246,54 @@ function PromptStatusPillContent({
   );
 }
 
+/** 构造状态胶囊与原生热区上报共享的 data-* 属性集合。 */
+function buildStatusPillAttrs(reviewStage: number) {
+  return {
+    "data-hit-region": LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    "data-hit-untransformed": LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    "data-hit-id": PROMPT_BAR_CONSTANTS.STATUS_HIT_REGION_ID,
+    "data-corner-radius": String(PROMPT_BAR_CONSTANTS.CORNER_RADIUS_PX),
+    "data-glass-style": PROMPT_BAR_CONSTANTS.GLASS_STYLE,
+    "data-review-stage": String(reviewStage),
+  };
+}
+
+/** 根据当前阶段与锻造状态拼接带 5 阶段前缀的胶囊展示文案与阶段序号。 */
+function resolveStatusDisplayInfo(
+  stage: VisualReviewStageModel,
+  isForgeActive: boolean,
+): { displayMessage: string; reviewStage: number } {
+  const forgeStep = isForgeActive ? resolveRustForgeStep(stage.message) : null;
+  const forgeStageMeta = forgeStep !== null ? RUST_FORGE_STAGES[forgeStep - 1] : undefined;
+  return {
+    displayMessage:
+      forgeStageMeta !== undefined
+        ? `[${forgeStageMeta.step}/5 ${forgeStageMeta.label}] ${stage.message}`
+        : stage.message,
+    reviewStage: forgeStep ?? stage.step,
+  };
+}
+
 /** 渲染四阶段可视化审校与 Rust 5 阶段锻造实时进度胶囊，支持点击直达展开对话流。 */
 export function PromptStatusPill({
   plannerStatus,
   isSubmitting,
+  visible,
   reducedMotion = false,
   onClick,
   actionHint,
   ariaLabel,
 }: PromptStatusPillProps) {
-  const isVisible = usePromptStatusVisible(plannerStatus, isSubmitting);
+  const autoVisible = usePromptStatusVisible(plannerStatus, isSubmitting, visible === undefined);
+  const isVisible = visible ?? autoVisible;
   const stage = resolveVisualReviewStage(plannerStatus, isSubmitting);
   const isForgeActive = isVisible && !stage.isDone && isRustForgeMessage(stage.message);
   const elapsedLabel = useForgeStopwatch(isForgeActive, reducedMotion);
   if (!isVisible) {
     return null;
   }
-  const forgeStep = isForgeActive ? resolveRustForgeStep(stage.message) : null;
-  const forgeStageMeta = forgeStep !== null ? RUST_FORGE_STAGES[forgeStep - 1] : undefined;
-  const displayMessage =
-    forgeStageMeta !== undefined
-      ? `[${forgeStageMeta.step}/5 ${forgeStageMeta.label}] ${stage.message}`
-      : stage.message;
-  const sharedAttrs = {
-    "data-hit-region": LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
-    "data-hit-untransformed": LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
-    "data-hit-id": PROMPT_BAR_CONSTANTS.STATUS_HIT_REGION_ID,
-    "data-corner-radius": String(PROMPT_BAR_CONSTANTS.CORNER_RADIUS_PX),
-    "data-glass-style": PROMPT_BAR_CONSTANTS.GLASS_STYLE,
-    "data-review-stage": String(forgeStep ?? stage.step),
-  };
+  const { displayMessage, reviewStage } = resolveStatusDisplayInfo(stage, isForgeActive);
+  const sharedAttrs = buildStatusPillAttrs(reviewStage);
   const inner = (
     <PromptStatusPillContent
       stage={stage}
@@ -280,7 +303,6 @@ export function PromptStatusPill({
       {...(actionHint === undefined ? {} : { actionHint })}
     />
   );
-
   if (onClick !== undefined) {
     return (
       <button
@@ -294,7 +316,6 @@ export function PromptStatusPill({
       </button>
     );
   }
-
   return (
     <output
       aria-live="polite"

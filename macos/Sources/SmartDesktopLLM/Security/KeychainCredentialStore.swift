@@ -78,7 +78,10 @@ public struct KeychainCredentialStore: CredentialStoring {
         }
         let encoded = Data(trimmed.utf8)
         let query = baseQuery(for: account)
-        let attributes: [String: Any] = [kSecValueData as String: encoded]
+        let attributes: [String: Any] = [
+            kSecValueData as String: encoded,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
         let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         if updateStatus == errSecSuccess {
             return
@@ -86,7 +89,7 @@ public struct KeychainCredentialStore: CredentialStoring {
         if updateStatus == errSecItemNotFound {
             var addQuery = query
             addQuery[kSecValueData as String] = encoded
-            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
             guard addStatus == errSecSuccess else {
                 throw SmartDesktopError.internalError("Keychain add failed with OSStatus \(addStatus)")

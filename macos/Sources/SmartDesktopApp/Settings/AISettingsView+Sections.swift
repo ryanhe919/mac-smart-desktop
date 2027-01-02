@@ -142,7 +142,7 @@ extension AISettingsView {
                         onCommit: commitDrafts
                     )
                     if let notice = viewModel.localModelNotice, !notice.isEmpty {
-                        AIInlineNoticeRow(text: notice, isError: viewModel.localModelNoticeIsError)
+                        SettingsNoticeRow(text: notice, isError: viewModel.localModelNoticeIsError)
                     }
                     if !viewModel.availableLocalModels.isEmpty {
                         LocalModelCapsulePicker(
@@ -214,7 +214,7 @@ extension AISettingsView {
                 VStack(alignment: .leading, spacing: 10) {
                     apiKeyInputRow
                     if let notice = viewModel.cloudKeyNotice, !notice.isEmpty {
-                        AIInlineNoticeRow(text: notice, isError: viewModel.cloudKeyNoticeIsError)
+                        SettingsNoticeRow(text: notice, isError: viewModel.cloudKeyNoticeIsError)
                     }
                     AILabeledTextField(
                         label: SettingsText.aiCopy.fast,

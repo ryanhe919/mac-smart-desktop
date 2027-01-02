@@ -318,7 +318,7 @@ private struct RawAgentToolCall: Decodable {
     let arguments: JSONValue?
 }
 
-/// 映射十六类原子工具参数并集的宽容解码载体。
+/// 映射十七类原子工具参数并集的宽容解码载体。
 struct RawToolArguments: Decodable {
     let widgetId: String?
     let widgetIds: [String]?

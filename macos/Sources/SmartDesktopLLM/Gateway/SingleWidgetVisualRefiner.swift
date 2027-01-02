@@ -27,11 +27,11 @@ struct SingleWidgetRefinementInput: Sendable {
     let allowMovingLocked: Bool
     let deadlineMs: Int64?
     let firstRoundVerifyingMessage: String?
-    let assembleWidget: @Sendable (VerifiedWidgetDraft) -> WidgetInstance
+    let assembleWidget: (@Sendable (VerifiedWidgetDraft) -> WidgetInstance)?
     let validateRefinedDraft: (@Sendable (VerifiedWidgetDraft) -> RefinedWidgetValidationResult)?
     let onProgress: (@Sendable (String) async -> Void)?
 
-    /// 使用单组件精修上下文、快照、组装回调及可选候选校验回调初始化精修输入配置。
+    /// 使用单组件精修上下文、快照、可选组装回调及可选候选校验回调初始化精修输入配置。
     init(
         initialWidget: WidgetInstance,
         genContext: WidgetPromptContext,
@@ -41,7 +41,7 @@ struct SingleWidgetRefinementInput: Sendable {
         allowMovingLocked: Bool,
         deadlineMs: Int64?,
         firstRoundVerifyingMessage: String?,
-        assembleWidget: @escaping @Sendable (VerifiedWidgetDraft) -> WidgetInstance,
+        assembleWidget: (@Sendable (VerifiedWidgetDraft) -> WidgetInstance)? = nil,
         validateRefinedDraft: (@Sendable (VerifiedWidgetDraft) -> RefinedWidgetValidationResult)? = nil,
         onProgress: (@Sendable (String) async -> Void)?
     ) {
@@ -104,8 +104,38 @@ public struct SingleWidgetVisualRefiner: Sendable {
         self.logger = logger
     }
 
-    /// 当注入离屏验证器时执行最多三轮带实渲染截图的自愈精修，未达准入底线时标记拒收。
+    /// 构造单组件经多轮视觉与运行期审校仍未达到严格准入底线时的规范领域错误。
+    static func makeVisualQualityRejectedError(for outcome: SingleWidgetRefinementOutcome) -> SmartDesktopError {
+        let score = outcome.report?.overallScore ?? 0
+        let rounds = max(1, outcome.executedRounds)
+        let summary = outcome.report?.summary ?? LLMConstants.visualCritiqueFallbackSummary
+        let message = String(
+            format: LLMConstants.widgetGenerationRejectedFormat,
+            rounds,
+            score,
+            CoreConstants.widgetQualityMinAcceptScore,
+            summary
+        )
+        return .llmInvalidOutput(message)
+    }
+
+    /// 当注入离屏验证器时执行最多三轮带实渲染截图的自愈精修，未达准入底线或任务取消时标记拒收。
     func refine(_ input: SingleWidgetRefinementInput) async -> SingleWidgetRefinementOutcome {
+        do {
+            return try await refineCancellable(input)
+        } catch {
+            return SingleWidgetRefinementOutcome(
+                widget: input.initialWidget,
+                report: nil,
+                accepted: false,
+                executedRounds: 0
+            )
+        }
+    }
+
+    /// 当注入离屏验证器时执行支持协作取消传播的最多三轮带实渲染截图自愈精修，未达准入底线时标记拒收。
+    func refineCancellable(_ input: SingleWidgetRefinementInput) async throws -> SingleWidgetRefinementOutcome {
+        try Task.checkCancellation()
         guard visualVerifier != nil else {
             return SingleWidgetRefinementOutcome(
                 widget: input.initialWidget,
@@ -120,12 +150,14 @@ public struct SingleWidgetVisualRefiner: Sendable {
             LLMConstants.widgetVisualMaxRounds
         )
         await input.onProgress?(round1Message)
-        let round1 = await critiqueCandidate(widget: input.initialWidget, input: input, round: 1)
-        let final = await runIterativeRefinement(
+        let round1 = try await critiqueCandidate(widget: input.initialWidget, input: input, round: 1)
+        try Task.checkCancellation()
+        let final = try await runIterativeRefinement(
             initialBest: round1,
             input: input,
             hardDeadlineMs: input.deadlineMs
         )
+        try Task.checkCancellation()
         recordVisualReview(widgetId: final.best.widget.id, report: final.best.report, rounds: final.executedRounds)
         let accepted = VisualCritiqueService.meetsWidgetAcceptanceGate(final.best.report)
         return SingleWidgetRefinementOutcome(
@@ -141,7 +173,7 @@ public struct SingleWidgetVisualRefiner: Sendable {
         initialBest: ReviewedWidgetCandidate,
         input: SingleWidgetRefinementInput,
         hardDeadlineMs: Int64?
-    ) async -> (best: ReviewedWidgetCandidate, executedRounds: Int) {
+    ) async throws -> (best: ReviewedWidgetCandidate, executedRounds: Int) {
         var best = initialBest
         var executedRounds = 1
         var consecutiveOverflows = VisualCritiqueService.hasOverflowDefect(in: best.report) ? 1 : 0
@@ -149,8 +181,8 @@ public struct SingleWidgetVisualRefiner: Sendable {
             return (best, executedRounds)
         }
         for nextRound in 2 ... LLMConstants.widgetVisualMaxRounds {
+            try Task.checkCancellation()
             if best.report.passed
-                || Task.isCancelled
                 || isExternalDeadlineExpired(
                     hardDeadlineMs: hardDeadlineMs,
                     bestReport: best.report,
@@ -158,7 +190,7 @@ public struct SingleWidgetVisualRefiner: Sendable {
                 ) {
                 break
             }
-            guard let candidate = await runRefinementRound(
+            guard let candidate = try await runRefinementRound(
                 nextRound: nextRound,
                 executedRounds: executedRounds,
                 consecutiveOverflows: consecutiveOverflows,
@@ -166,8 +198,10 @@ public struct SingleWidgetVisualRefiner: Sendable {
                 input: input,
                 hardDeadlineMs: hardDeadlineMs
             ) else {
+                try Task.checkCancellation()
                 break
             }
+            try Task.checkCancellation()
             executedRounds = nextRound
             consecutiveOverflows = VisualCritiqueService.hasOverflowDefect(in: candidate.report)
                 ? (consecutiveOverflows + 1)
@@ -187,7 +221,8 @@ public struct SingleWidgetVisualRefiner: Sendable {
         best: ReviewedWidgetCandidate,
         input: SingleWidgetRefinementInput,
         hardDeadlineMs: Int64?
-    ) async -> ReviewedWidgetCandidate? {
+    ) async throws -> ReviewedWidgetCandidate? {
+        try Task.checkCancellation()
         await input.onProgress?(formatRefiningProgressMessage(executedRounds: executedRounds, score: best.report.overallScore, nextRound: nextRound))
         let promotedSize = resolvePromotedSizeHint(
             nextRound: nextRound,
@@ -201,13 +236,13 @@ public struct SingleWidgetVisualRefiner: Sendable {
             genContext: input.genContext,
             promotedSize: promotedSize
         )
-        guard let verifiedDraft = await generateRefinedDraft(
+        guard let verifiedDraft = try await generateRefinedDraft(
                   context: refinedContext,
                   round: nextRound,
                   hardDeadlineMs: hardDeadlineMs,
                   onProgress: input.onProgress
               ),
-              let validated = await resolveValidatedWidget(
+              let validated = try await resolveValidatedWidget(
                   initialDraft: verifiedDraft,
                   refinedContext: refinedContext,
                   round: nextRound,
@@ -223,8 +258,9 @@ public struct SingleWidgetVisualRefiner: Sendable {
             input: input,
             promotedSize: promotedSize
         )
+        try Task.checkCancellation()
         await input.onProgress?(formatVerifyingProgressMessage(round: nextRound))
-        return await critiqueCandidate(widget: refinedWidget, input: input, round: nextRound)
+        return try await critiqueCandidate(widget: refinedWidget, input: input, round: nextRound)
     }
 
     /// 校验候选精修草稿并在可选契约复检失败时携带违规说明自动重修一次，返回通过校验的组件与最终草稿。
@@ -234,20 +270,24 @@ public struct SingleWidgetVisualRefiner: Sendable {
         round: Int,
         hardDeadlineMs: Int64?,
         input: SingleWidgetRefinementInput
-    ) async -> (widget: WidgetInstance, draft: VerifiedWidgetDraft)? {
+    ) async throws -> (widget: WidgetInstance, draft: VerifiedWidgetDraft)? {
         guard let validator = input.validateRefinedDraft else {
-            return (input.assembleWidget(initialDraft), initialDraft)
+            guard let assemble = input.assembleWidget else {
+                return nil
+            }
+            return (assemble(initialDraft), initialDraft)
         }
         switch validator(initialDraft) {
         case let .valid(widget):
             return (widget, initialDraft)
         case let .invalid(reason):
+            try Task.checkCancellation()
             logger.warning("Refined widget failed extra validation in round \(round): \(reason, privacy: .public)")
             let mergedFeedback = [refinedContext.retryFeedback, reason]
                 .compactMap(\.self)
                 .filter { !$0.isEmpty }
                 .joined(separator: "\n\n")
-            guard let retriedDraft = await generateRefinedDraft(
+            guard let retriedDraft = try await generateRefinedDraft(
                 context: refinedContext.withRetryFeedback(mergedFeedback),
                 round: round,
                 hardDeadlineMs: hardDeadlineMs,
@@ -262,12 +302,13 @@ public struct SingleWidgetVisualRefiner: Sendable {
         }
     }
 
-    /// 对指定候选组件构造仿真快照并调用 VisualCritiqueService 执行单组件特写审校。
+    /// 对指定候选组件构造仿真快照并调用 VisualCritiqueService 执行支持取消传播的单组件特写审校。
     private func critiqueCandidate(
         widget: WidgetInstance,
         input: SingleWidgetRefinementInput,
         round: Int
-    ) async -> ReviewedWidgetCandidate {
+    ) async throws -> ReviewedWidgetCandidate {
+        try Task.checkCancellation()
         let simulated = buildCandidateSnapshot(
             base: input.baseSnapshot,
             widget: widget,
@@ -275,11 +316,12 @@ public struct SingleWidgetVisualRefiner: Sendable {
             preferredGrid: input.preferredGrid,
             allowMovingLocked: input.allowMovingLocked
         )
-        let report = await critiqueService.critique(
+        let report = try await critiqueService.critiqueCancellable(
             snapshot: simulated.snapshot,
             focusWidgetId: widget.id,
             round: round
         )
+        try Task.checkCancellation()
         return ReviewedWidgetCandidate(widget: widget, report: report, placedRect: simulated.placedRect)
     }
 
@@ -310,13 +352,14 @@ public struct SingleWidgetVisualRefiner: Sendable {
         )
     }
 
-    /// 调用网关在可选外部截止时间内生成并审计精修草稿，透传重试进度并在失败时记录脱敏警告。
+    /// 调用网关在可选外部截止时间内生成并审计精修草稿，取消时向外传播，其余失败记录脱敏警告返回空值。
     private func generateRefinedDraft(
         context: WidgetPromptContext,
         round: Int,
         hardDeadlineMs: Int64?,
         onProgress: (@Sendable (String) async -> Void)?
-    ) async -> VerifiedWidgetDraft? {
+    ) async throws -> VerifiedWidgetDraft? {
+        try Task.checkCancellation()
         let gatewayDeadlineMs = await gateway.resolvedDeadlineMs(from: hardDeadlineMs, localClock: clock)
         do {
             return try await gateway.generateVerifiedDraft(
@@ -327,7 +370,10 @@ public struct SingleWidgetVisualRefiner: Sendable {
                 deadlineMs: gatewayDeadlineMs,
                 onProgress: onProgress
             )
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
+            try Task.checkCancellation()
             let reason = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
             logger.warning("Widget visual refinement round \(round) failed: \(reason, privacy: .public)")
             return nil

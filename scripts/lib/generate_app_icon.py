@@ -7,6 +7,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -33,10 +34,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-# 按命令行参数、环境变量与默认值的优先级解析目标模型名。
+# 按命令行参数、环境变量与默认值的优先级解析并校验目标模型名。
 def resolve_model(cli_model: str) -> str:
     candidate = cli_model.strip() or os.environ.get(const.ENV_MODEL, "").strip()
-    return candidate or const.DEFAULT_MODEL
+    model = candidate or const.DEFAULT_MODEL
+    if not re.fullmatch(const.MODEL_NAME_PATTERN, model):
+        raise ValueError(f"模型名包含非法字符（仅允许匹配 {const.MODEL_NAME_PATTERN}）：{model!r}")
+    return model
 
 
 # 按环境变量优先、macOS 钥匙串兜底的顺序解析 Gemini API 密钥。
@@ -221,12 +225,12 @@ def execute_generate_mode(args: argparse.Namespace, model: str, api_key: str) ->
 # 作为命令行主入口编排应用图标生成与打包任务。
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    model = resolve_model(args.model)
-    api_key, key_source = ("", const.KEY_SOURCE_MISSING) if args.from_image else resolve_api_key()
-    if args.dry_run:
-        print_dry_run_summary(args, model, key_source)
-        return const.EXIT_OK
     try:
+        model = resolve_model(args.model)
+        api_key, key_source = ("", const.KEY_SOURCE_MISSING) if args.from_image else resolve_api_key()
+        if args.dry_run:
+            print_dry_run_summary(args, model, key_source)
+            return const.EXIT_OK
         if args.from_image:
             execute_from_image_mode(Path(args.from_image).resolve(), Path(args.icns_output).resolve())
         else:

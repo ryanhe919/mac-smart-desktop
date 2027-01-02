@@ -152,13 +152,14 @@ public enum PresetLayoutAdapter {
             }
         for widget in importedActive {
             let adapted = adaptRect(widget.grid, from: sourceGrid, to: targetGrid)
-            if let placedRect = findNonOverlappingRect(
-                preferred: adapted,
+            if let placedRect = layoutSolver.findDirectOrBestRect(
+                w: adapted.w,
+                h: adapted.h,
+                preferredRect: adapted,
                 grid: targetGrid,
                 occupied: occupied,
                 preferences: preferences,
-                existingRects: active.map(\.grid),
-                layoutSolver: layoutSolver
+                existingRects: active.map(\.grid)
             ) {
                 var placed = widget
                 placed.grid = placedRect
@@ -178,29 +179,6 @@ public enum PresetLayoutAdapter {
             .map { makeArchivedCopy($0, timestampMs: timestampMs, incrementVersion: false) }
         archived.append(contentsOf: preArchived)
         return (active, archived, overflowCount)
-    }
-
-    /// 优先尝试适配原位，不可用时借助 LayoutSolver 视觉偏好矩阵在未占用区域中选取最优空位。
-    private static func findNonOverlappingRect(
-        preferred: GridRect,
-        grid: GridConfig,
-        occupied: [[Bool]],
-        preferences: [[Double]],
-        existingRects: [GridRect],
-        layoutSolver: LayoutSolver
-    ) -> GridRect? {
-        if let direct = layoutSolver.findDirectOrBestRect(
-            w: preferred.w,
-            h: preferred.h,
-            preferredRect: preferred,
-            grid: grid,
-            occupied: occupied,
-            preferences: preferences,
-            existingRects: existingRects
-        ) {
-            return direct
-        }
-        return nil
     }
 
     /// 将矩形坐标与宽高安全钳制在目标网格合法闭区间内。

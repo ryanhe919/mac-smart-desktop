@@ -40,10 +40,33 @@ export interface WidgetRenderContext extends WidgetActionContext {
 }
 
 /** 封装全部桌面小组件共享骨架、默认尺寸、微标与右键扩展钩子的抽象模板基类。 */
-export abstract class BaseWidgetTemplate {
-  abstract readonly templateId: SchemaSpec["template"];
+export abstract class BaseWidgetTemplate<TSpec extends SchemaSpec = SchemaSpec> {
+  abstract readonly templateId: TSpec["template"];
   readonly defaultSizeHint: SizeHint = "M";
   readonly supportedSizes: readonly SizeHint[] = SUPPORTED_SIZES_ALL;
+
+  /** 判断给定 Schema 规格是否匹配当前模板标识并收窄为具体规格类型。 */
+  private isMatchingSpec(spec: SchemaSpec): spec is TSpec {
+    return spec.template === this.templateId;
+  }
+
+  /** 校验并提取与当前模板匹配的强类型 Schema 规格，不匹配时返回 null。 */
+  protected matchSpec(widget: WidgetInstance): TSpec | null {
+    if (widget.renderMode !== "schema") {
+      return null;
+    }
+    return this.isMatchingSpec(widget.spec) ? widget.spec : null;
+  }
+
+  /** 在基类统一守卫下按强类型 Schema 规格分发渲染或扩展菜单逻辑。 */
+  protected dispatchWithSpec<TResult>(
+    widget: WidgetInstance,
+    fallback: TResult,
+    handler: (spec: TSpec) => TResult,
+  ): TResult {
+    const spec = this.matchSpec(widget);
+    return spec === null ? fallback : handler(spec);
+  }
 
   /** 渲染贴合液态玻璃的紧凑业务主体内容，由具体小组件子类实现。 */
   abstract renderBody(context: WidgetRenderContext): ReactNode;

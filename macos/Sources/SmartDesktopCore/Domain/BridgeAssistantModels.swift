@@ -65,26 +65,59 @@ public struct AssistantProgressPayload: Codable, Sendable, Equatable {
         self.tool = tool
         self.callId = callId
         self.message = message
-        self.thinking = (thinking?.isEmpty == false) ? thinking : nil
+        self.thinking = Self.normalizedOptionalThinking(thinking)
         self.errorCode = errorCode
     }
 
-    /// 将进度负载编码为显式保留必填可空键并按需省略空思考字段的严格契约 JSON 对象。
+    /// 从 JSON 容器解码进度负载并在入口边界单次完成步骤索引与思考文本钳制。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            sessionId: container.decode(String.self, forKey: .sessionId),
+            turnId: container.decode(String.self, forKey: .turnId),
+            phase: container.decode(AssistantProgressPhase.self, forKey: .phase),
+            stepIndex: container.decode(Int.self, forKey: .stepIndex),
+            tool: container.decodeIfPresent(AssistantToolName.self, forKey: .tool),
+            callId: container.decodeIfPresent(String.self, forKey: .callId),
+            message: container.decode(String.self, forKey: .message),
+            thinking: container.decodeIfPresent(String.self, forKey: .thinking),
+            errorCode: container.decodeIfPresent(BridgeErrorCode.self, forKey: .errorCode)
+        )
+    }
+
+    /// 将已钳制的进度负载编码为显式保留必填可空键并按需省略空思考字段的 JSON 对象。
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        let boundedStep = min(max(0, stepIndex), CoreConstants.assistantMaxStepIndex)
         try container.encode(sessionId, forKey: .sessionId)
         try container.encode(turnId, forKey: .turnId)
         try container.encode(phase, forKey: .phase)
-        try container.encode(boundedStep, forKey: .stepIndex)
+        try container.encode(stepIndex, forKey: .stepIndex)
         try container.encode(tool, forKey: .tool)
         try container.encode(callId, forKey: .callId)
         try container.encode(message, forKey: .message)
-        if let thinking, !thinking.isEmpty {
-            let bounded = String(thinking.prefix(CoreConstants.assistantMaxThinkingLength))
-            try container.encode(bounded, forKey: .thinking)
-        }
+        try container.encodeIfPresent(thinking, forKey: .thinking)
         try container.encode(errorCode, forKey: .errorCode)
+    }
+
+    /// 规范化可选非空思考文本并按协议最大字符上限截断，空串归约为空值。
+    private static func normalizedOptionalThinking(_ raw: String?) -> String? {
+        guard let raw, !raw.isEmpty else {
+            return nil
+        }
+        return String(raw.prefix(CoreConstants.assistantMaxThinkingLength))
+    }
+
+    /// 定义助手实时进度负载编解码使用的 JSON 字段键名。
+    private enum CodingKeys: String, CodingKey {
+        case sessionId
+        case turnId
+        case phase
+        case stepIndex
+        case tool
+        case callId
+        case message
+        case thinking
+        case errorCode
     }
 }
 
@@ -148,26 +181,29 @@ public struct AssistantExecutionStep: Codable, Sendable, Equatable {
         self.logs = Self.normalizedOptionalLogs(logs)
     }
 
-    /// 将步骤执行轨迹编码为按需省略空可选键与空日志数组的严格契约 JSON 对象。
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        let boundedStep = min(max(0, stepIndex), CoreConstants.assistantMaxStepIndex)
-        try container.encode(boundedStep, forKey: .stepIndex)
-        if let validTitle = Self.normalizedOptionalText(title, maxLength: CoreConstants.assistantMaxProgressMessageLength) {
-            try container.encode(validTitle, forKey: .title)
-        }
-        if let validThinking = Self.normalizedOptionalText(thinking, maxLength: CoreConstants.assistantMaxThinkingLength) {
-            try container.encode(validThinking, forKey: .thinking)
-        }
-        try container.encode(status, forKey: .status)
-        if let durationMs {
-            let boundedDuration = min(max(0, durationMs), CoreConstants.assistantMaxStepDurationMs)
-            try container.encode(boundedDuration, forKey: .durationMs)
-        }
-        try container.encode(toolCalls, forKey: .toolCalls)
-        if let validLogs = Self.normalizedOptionalLogs(logs) {
-            try container.encode(validLogs, forKey: .logs)
-        }
+    /// 从 JSON 容器解码步骤执行轨迹并在入口边界单次完成全字段范围与长度钳制。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            stepIndex: container.decode(Int.self, forKey: .stepIndex),
+            title: container.decodeIfPresent(String.self, forKey: .title),
+            thinking: container.decodeIfPresent(String.self, forKey: .thinking),
+            status: container.decode(AssistantToolCallStatus.self, forKey: .status),
+            durationMs: container.decodeIfPresent(Int.self, forKey: .durationMs),
+            toolCalls: container.decode([AssistantToolCallSummary].self, forKey: .toolCalls),
+            logs: container.decodeIfPresent([String].self, forKey: .logs)
+        )
+    }
+
+    /// 定义步骤执行轨迹编解码使用的 JSON 字段键名。
+    private enum CodingKeys: String, CodingKey {
+        case stepIndex
+        case title
+        case thinking
+        case status
+        case durationMs
+        case toolCalls
+        case logs
     }
 
     /// 规范化可选非空文本并按协议最大字符上限截断，空串归约为空值。

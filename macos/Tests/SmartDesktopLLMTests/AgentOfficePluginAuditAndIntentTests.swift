@@ -46,6 +46,7 @@ struct AgentOfficePluginAuditAndIntentTests {
         let capabilities = WidgetCapabilities(
             subscriptions: [],
             pluginSubscriptions: manifest.topics,
+            pluginCommands: manifest.commands?.map(\.name) ?? [],
             actions: [.copyText],
             storage: false
         )

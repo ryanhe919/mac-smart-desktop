@@ -50,6 +50,7 @@ function makeSandboxWidget(overrides?: Record<string, unknown>): Record<string, 
     sizeHint: "S",
     grid: { x: 0, y: 0, w: 2, h: 2 },
     priorityScore: 0.9,
+    userPrompt: null,
     capabilities: {
       subscriptions: ["system.time"],
       pluginSubscriptions: [TEST_PLUGIN_TOPIC],

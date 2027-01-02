@@ -1,5 +1,4 @@
 // 负责单文件 rustc 与本地 Cargo 插件的源码哈希计算、安全编译落盘与脱敏诊断报错。
-import CryptoKit
 import Foundation
 import SmartDesktopCore
 
@@ -110,31 +109,34 @@ public struct RustPluginCompiler: RustPluginCompiling, Sendable {
         )
     }
 
-    /// 确定性计算指定插件目录对应构建形态的源码 SHA-256 小写十六进制摘要。
+    /// 读取插件源码文件并委托统一边界算法确定性计算对应构建形态的 SHA-256 摘要。
     public static func computeSourceHash(pluginDir: URL, buildKind: PluginBuildKind) throws -> String {
+        let sourceFiles: [String: Data]
         switch buildKind {
         case .rustcSingle:
             let mainFile = pluginDir
                 .appendingPathComponent(CollectorsConstants.pluginSourceDirName, isDirectory: true)
                 .appendingPathComponent(CollectorsConstants.pluginMainSourceFileName, isDirectory: false)
-            let data = try Data(contentsOf: mainFile)
-            return sha256Hex(of: data)
+            sourceFiles = try [CoreConstants.presetPluginMainSourcePath: Data(contentsOf: mainFile)]
         case .cargo:
-            var hasher = SHA256()
             let files = try collectCargoSourceFiles(in: pluginDir)
             guard !files.isEmpty else {
                 throw SmartDesktopError.pluginCompileFailed("Cargo 插件目录缺少 Cargo.toml 或 src/*.rs 源码文件")
             }
+            var map: [String: Data] = [:]
             for relativePath in files {
                 let fileURL = pluginDir.appendingPathComponent(relativePath, isDirectory: false)
-                let fileData = try Data(contentsOf: fileURL)
-                hasher.update(data: Data(relativePath.utf8))
-                hasher.update(data: Data([0]))
-                hasher.update(data: fileData)
-                hasher.update(data: Data([0]))
+                map[relativePath] = try Data(contentsOf: fileURL)
             }
-            let digest = hasher.finalize()
-            return digest.map { String(format: CollectorsConstants.pluginSHA256ByteHexFormat, $0) }.joined()
+            sourceFiles = map
+        }
+        do {
+            return try PresetBundleValidator.computePluginSourceHash(
+                buildKind: buildKind,
+                sourceFilesByRelativePath: sourceFiles
+            )
+        } catch let domainError as SmartDesktopError {
+            throw SmartDesktopError.pluginCompileFailed(domainError.userMessage)
         }
     }
 
@@ -420,11 +422,5 @@ public struct RustPluginCompiler: RustPluginCompiling, Sendable {
             }
         }
         return relativePaths.sorted()
-    }
-
-    /// 计算字节缓冲区的 64 位小写十六进制 SHA-256 摘要。
-    private static func sha256Hex(of data: Data) -> String {
-        let digest = SHA256.hash(data: data)
-        return digest.map { String(format: CollectorsConstants.pluginSHA256ByteHexFormat, $0) }.joined()
     }
 }

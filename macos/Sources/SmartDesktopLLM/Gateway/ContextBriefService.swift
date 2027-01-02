@@ -207,18 +207,7 @@ public final class ContextBriefService: Sendable {
 
     /// 格式化提示词头部使用的当前 ISO 日期与二十四小时制时分字符串。
     private static func formatDateTimeHeader(systemTime: SystemTimeData?, nowDate: Date) -> String {
-        let timeZone = systemTime.flatMap { TimeZone(identifier: $0.timezone) } ?? .current
-        let dateFormatter = DateFormatter()
-        dateFormatter.locale = Locale(identifier: CoreConstants.posixLocaleIdentifier)
-        dateFormatter.timeZone = timeZone
-        dateFormatter.dateFormat = CoreConstants.isoDateFormat
-        let isoDate = systemTime?.isoDate ?? dateFormatter.string(from: nowDate)
-        let timeFormatter = DateFormatter()
-        timeFormatter.locale = Locale(identifier: CoreConstants.posixLocaleIdentifier)
-        timeFormatter.timeZone = timeZone
-        timeFormatter.dateFormat = LLMConstants.briefTimeOfDayFormat
-        let timeOfDay = timeFormatter.string(from: nowDate)
-        return "\(isoDate) \(timeOfDay)"
+        BriefDateFormatterCache.shared.formatHeader(systemTime: systemTime, nowDate: nowDate)
     }
 
     /// 将毫秒时间戳相对当前时刻格式化为紧凑的中文相对时间年龄文本。
@@ -252,7 +241,7 @@ public final class ContextBriefService: Sendable {
         inbox: [InboxSignalItem],
         generatedAt: Int64
     ) -> ContextBriefData? {
-        let cleaned = LLMProviderSupport.stripCodeFences(from: response.content)
+        let cleaned = LLMProviderSupport.extractJSONObject(from: response.content)
         guard let data = cleaned.data(using: .utf8),
               let draft = try? JSONDecoder().decode(ContextBriefDraft.self, from: data) else {
             return nil
@@ -327,4 +316,44 @@ private struct ContextBriefDraftWorkstream: Decodable {
 private struct ContextBriefDraft: Decodable {
     let summary: String
     let workstreams: [ContextBriefDraftWorkstream]
+}
+
+/// 线程安全缓存上下文简报使用的静态日期与时分格式化器以消除重复分配开销。
+private final class BriefDateFormatterCache: @unchecked Sendable {
+    static let shared = BriefDateFormatterCache()
+
+    private let lock = NSLock()
+    private let isoDateFormatter: DateFormatter
+    private let timeOfDayFormatter: DateFormatter
+
+    /// 初始化采用 POSIX 区域与标准 ISO 日期及 24 小时制时分模板的共享格式化器缓存。
+    private init() {
+        let posix = Locale(identifier: CoreConstants.posixLocaleIdentifier)
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = posix
+        dateFormatter.dateFormat = CoreConstants.isoDateFormat
+        isoDateFormatter = dateFormatter
+
+        let timeFormatter = DateFormatter()
+        timeFormatter.locale = posix
+        timeFormatter.dateFormat = LLMConstants.briefTimeOfDayFormat
+        timeOfDayFormatter = timeFormatter
+    }
+
+    /// 在锁保护下按目标时区格式化提示词头部 ISO 日期与二十四小时制时分字符串。
+    func formatHeader(systemTime: SystemTimeData?, nowDate: Date) -> String {
+        let timeZone = systemTime.flatMap { TimeZone(identifier: $0.timezone) } ?? .current
+        return lock.withLock {
+            let isoDate: String
+            if let provided = systemTime?.isoDate {
+                isoDate = provided
+            } else {
+                isoDateFormatter.timeZone = timeZone
+                isoDate = isoDateFormatter.string(from: nowDate)
+            }
+            timeOfDayFormatter.timeZone = timeZone
+            let timeOfDay = timeOfDayFormatter.string(from: nowDate)
+            return "\(isoDate) \(timeOfDay)"
+        }
+    }
 }

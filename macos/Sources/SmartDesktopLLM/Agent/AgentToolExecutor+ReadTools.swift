@@ -79,7 +79,6 @@ extension AgentToolExecutor {
         if let pluginBundle {
             detailText += "\n" + formatRedactedPluginSourceBundle(pluginBundle)
         }
-        let observation = pluginBundle == nil ? clampedObservation(detailText) : detailText
         let summaryText = pluginBundle == nil
             ? "已读取组件「\(widget.title)」的详细配置"
             : "已读取组件「\(widget.title)」的详细配置与绑定 Rust 插件源码"
@@ -91,7 +90,7 @@ extension AgentToolExecutor {
                 summary: summaryText,
                 affectedWidgetIds: [widget.id]
             ),
-            observationForModel: observation
+            observationForModel: detailText
         )
     }
 
@@ -145,8 +144,7 @@ extension AgentToolExecutor {
                 affectedWidgetIds: [widget.id]
             ),
             observationForModel: clampedObservation(observation),
-            capturedImage: attachment,
-            capturedWidgetId: widget.id
+            capturedImage: attachment
         )
     }
 
@@ -196,13 +194,13 @@ extension AgentToolExecutor {
     /// 组装单个组件的脱敏完整配置、能力白名单、状态与负载文本。
     private func formatRedactedWidgetDetail(_ widget: WidgetInstance) -> String {
         let encoder = JSONEncoder()
-        let capsJSON = encodeCompactJSON(widget.capabilities, using: encoder)
-        let stateJSON = redactor.redactText(encodeCompactJSON(widget.state, using: encoder))
+        let capsJSON = PromptFormattingSupport.encodeCompactJSON(widget.capabilities, using: encoder)
+        let stateJSON = redactor.redactText(PromptFormattingSupport.encodeCompactJSON(widget.state, using: encoder))
         let safePrompt = widget.userPrompt.map { redactor.redactText($0) } ?? "none"
         let payloadBody: String
         switch widget.payload {
         case let .schema(spec):
-            payloadBody = "spec=" + redactor.redactText(encodeCompactJSON(spec, using: encoder))
+            payloadBody = "spec=" + redactor.redactText(PromptFormattingSupport.encodeCompactJSON(spec, using: encoder))
         case let .sandbox(bundle):
             let redactedHTML = redactor.redactText(bundle.html)
             payloadBody = "sandboxHtml=" + String(redactedHTML.prefix(LLMConstants.agentMaxDetailHTMLChars))
@@ -225,7 +223,7 @@ extension AgentToolExecutor {
         let encoder = JSONEncoder()
         let manifest = bundle.manifest
         let commandsList = (manifest.commands ?? []).map(\.name).joined(separator: ",")
-        let permsJSON = encodeCompactJSON(manifest.permissions, using: encoder)
+        let permsJSON = PromptFormattingSupport.encodeCompactJSON(manifest.permissions, using: encoder)
         let redactedSource = redactor.redactText(bundle.rustSource)
         let boundedSource = String(redactedSource.prefix(LLMConstants.agentMaxDetailRustSourceChars))
         return """
@@ -242,14 +240,5 @@ extension AgentToolExecutor {
             return "none"
         }
         return issues.map { "\($0.widgetId):\($0.kind.rawValue)(\($0.detail))" }.joined(separator: "; ")
-    }
-
-    /// 将任意可编码对象序列化为紧凑 UTF-8 JSON 字符串。
-    private func encodeCompactJSON(_ value: some Encodable, using encoder: JSONEncoder) -> String {
-        guard let data = try? encoder.encode(value),
-              let text = String(data: data, encoding: .utf8) else {
-            return "{}"
-        }
-        return text
     }
 }

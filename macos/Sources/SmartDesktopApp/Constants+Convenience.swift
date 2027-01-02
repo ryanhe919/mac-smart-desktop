@@ -54,6 +54,5 @@ public enum ConvenienceSettingsText {
     public static let symbolCheckmark: String = "checkmark" // 快捷键弹出选择器选中对勾图标名
     public static let displayPickerWidth: CGFloat = 176 // 桌面画布显示器下拉选择器固定宽度
     public static let stealthPopoverMinWidth: CGFloat = 196 // 隐身快捷键预设弹出面板最小宽度
-    public static let popoverSelectedBackgroundOpacity: Double = 0.10 // 快捷键弹出菜单选中项背景高亮透明度
     public static let openLoginItemsButton: String = "打开登录项设置" // 登录项待批准提示行跳转系统设置按钮文案
 }

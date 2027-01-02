@@ -57,8 +57,8 @@ extension AppUpdateService {
         return domainError.userMessage
     }
 
-    /// 流式下载目标发布压缩包并将异步下载进度安全同步回主线程状态机。
-    func downloadArchive(for release: AppReleaseInfo) async throws -> URL {
+    /// 流式下载目标发布压缩包并将所属活动代际的异步下载进度安全同步回主线程状态机。
+    func downloadArchive(for release: AppReleaseInfo, generation: UInt64) async throws -> URL {
         let request = makeDownloadRequest(url: release.downloadURL, timeout: CoreConstants.updateDownloadTimeoutSeconds)
         return try await transport.downloadFile(
             from: request,
@@ -66,7 +66,9 @@ extension AppUpdateService {
         ) { [weak self] progress in
             let clamped = min(1.0, max(0.0, progress))
             Task { @MainActor [weak self] in
-                guard let self, case .downloading = self.status else {
+                guard let self,
+                      self.isCurrentDownloadGeneration(generation),
+                      case .downloading = self.status else {
                     return
                 }
                 self.updateStatus(.downloading(release: release, progress: clamped))

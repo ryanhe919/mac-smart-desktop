@@ -88,53 +88,14 @@ function useWindowDragReset(isDropActive: boolean, resetDropState: () => void): 
   }, [isDropActive, resetDropState]);
 }
 
-/** 管理单个小组件卡片拖入图片悬停反馈、窗口异常兜底清理与松手校验触发的 Hook。 */
-export function useWidgetImageDrop(
+/** 构造松手释放图片文件后的格式校验与回调派发处理器 Hook。 */
+function useImageDropHandler(
   widgetId: string,
   onDropImage: ((widgetId: string, file: File) => void) | undefined,
   onNotifyToast: (message: string) => void,
-): WidgetImageDropHandle {
-  const [isDropActive, setIsDropActive] = useState<boolean>(false);
-  const depthRef = useRef<number>(0);
-
-  const resetDropState = useCallback((): void => {
-    depthRef.current = 0;
-    setIsDropActive(false);
-  }, []);
-
-  useWindowDragReset(isDropActive, resetDropState);
-
-  const handleDragEnter: DragEventHandler<HTMLElement> = useCallback((event) => {
-    if (!hasPotentialImageFiles(event)) {
-      return;
-    }
-    event.preventDefault();
-    depthRef.current += 1;
-    setIsDropActive(true);
-  }, []);
-
-  const handleDragOver: DragEventHandler<HTMLElement> = useCallback((event) => {
-    if (!hasPotentialImageFiles(event)) {
-      return;
-    }
-    event.preventDefault();
-    if (event.dataTransfer !== null) {
-      event.dataTransfer.dropEffect = "copy";
-    }
-    setIsDropActive(true);
-  }, []);
-
-  const handleDragLeave: DragEventHandler<HTMLElement> = useCallback((event) => {
-    if (!hasPotentialImageFiles(event)) {
-      return;
-    }
-    depthRef.current = Math.max(0, depthRef.current - 1);
-    if (depthRef.current === 0) {
-      setIsDropActive(false);
-    }
-  }, []);
-
-  const handleDrop: DragEventHandler<HTMLElement> = useCallback(
+  resetDropState: () => void,
+): DragEventHandler<HTMLElement> {
+  return useCallback(
     (event) => {
       const types = event.dataTransfer?.types;
       if (
@@ -155,6 +116,48 @@ export function useWidgetImageDrop(
     },
     [widgetId, onDropImage, onNotifyToast, resetDropState],
   );
+}
 
+/** 管理单个小组件卡片拖入图片悬停反馈、窗口异常兜底清理与松手校验触发的 Hook。 */
+export function useWidgetImageDrop(
+  widgetId: string,
+  onDropImage: ((widgetId: string, file: File) => void) | undefined,
+  onNotifyToast: (message: string) => void,
+): WidgetImageDropHandle {
+  const [isDropActive, setIsDropActive] = useState<boolean>(false);
+  const depthRef = useRef<number>(0);
+  const resetDropState = useCallback((): void => {
+    depthRef.current = 0;
+    setIsDropActive(false);
+  }, []);
+  useWindowDragReset(isDropActive, resetDropState);
+  const handleDragEnter: DragEventHandler<HTMLElement> = useCallback((event) => {
+    if (!hasPotentialImageFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    depthRef.current += 1;
+    setIsDropActive(true);
+  }, []);
+  const handleDragOver: DragEventHandler<HTMLElement> = useCallback((event) => {
+    if (!hasPotentialImageFiles(event)) {
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer !== null) {
+      event.dataTransfer.dropEffect = "copy";
+    }
+    setIsDropActive(true);
+  }, []);
+  const handleDragLeave: DragEventHandler<HTMLElement> = useCallback((event) => {
+    if (!hasPotentialImageFiles(event)) {
+      return;
+    }
+    depthRef.current = Math.max(0, depthRef.current - 1);
+    if (depthRef.current === 0) {
+      setIsDropActive(false);
+    }
+  }, []);
+  const handleDrop = useImageDropHandler(widgetId, onDropImage, onNotifyToast, resetDropState);
   return { isDropActive, handleDragEnter, handleDragOver, handleDragLeave, handleDrop };
 }

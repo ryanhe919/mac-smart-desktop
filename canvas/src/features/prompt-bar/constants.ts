@@ -65,6 +65,7 @@ export const PROMPT_BAR_CONSTANTS = {
   FORGE_STOPWATCH_TICK_MS: 100, // 正常动效下锻造实时秒表刷新毫秒间隔
   FORGE_STOPWATCH_REDUCED_TICK_MS: 1000, // 减弱动效下锻造秒表降频刷新毫秒间隔
   FORGE_STOPWATCH_UNIT: "s", // 锻造秒表数值后缀单位
+  RUST_FORGE_DETECT_KEYWORDS: ["rust", "插件", "rustc"] as const, // 判定状态胶囊处于 Rust 插件锻造编译流水线的关键词集合
 } as const;
 
 /** Rust 插件 5 阶段精细锻造进度匹配关键词与展示文案表。 */

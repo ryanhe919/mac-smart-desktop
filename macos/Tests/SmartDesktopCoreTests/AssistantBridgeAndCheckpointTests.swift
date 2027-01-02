@@ -1,4 +1,4 @@
-// 验证对话助手跨端模型严格保留必填可空键及 DesktopStateService 与 M0SnapshotStore 的原子检查点恢复。
+// 验证对话助手跨端模型严格保留必填可空键及 DesktopStateService 磁盘与内存模式的原子检查点恢复。
 import Foundation
 import SmartDesktopCore
 import Testing
@@ -298,9 +298,9 @@ struct AssistantBridgeAndCheckpointTests {
         #expect(reopened.widget(id: M1SeedConstants.inboxDockId)?.status == .active)
     }
 
-    /// 验证 M0SnapshotStore.restoreCheckpoint 原子还原变更前活跃与历史组件并更新时间戳。
+    /// 验证内存 SQLite 模式下 DesktopStateService.restoreCheckpoint 原子还原变更前活跃与历史组件并更新时间戳。
     @Test
-    func m0SnapshotStoreRestoreCheckpointRevertsArchiveDeleteAndInsert() throws {
+    func inMemoryDesktopStateServiceRestoreCheckpointRevertsArchiveDeleteAndInsert() throws {
         let store = try makeMemoryStore()
         let before = store.currentSnapshot()
         let checkpoint = DesktopCheckpoint(
@@ -308,8 +308,8 @@ struct AssistantBridgeAndCheckpointTests {
             archivedWidgets: before.archivedWidgets,
             capturedAtMs: CoreTestConstants.initialClockMs
         )
-        _ = try store.archiveWidget(widgetId: M0SeedConstants.projectsWidgetId)
-        _ = try store.deleteWidget(widgetId: M0SeedConstants.quickNoteWidgetId)
+        _ = try store.archiveWidget(widgetId: M1SeedConstants.projectPodsId)
+        _ = try store.deleteWidget(widgetId: M1SeedConstants.quickNoteId)
         let created = makePostCheckpointWidget(timestampMs: CoreTestConstants.advancedClockMs)
         _ = try store.upsertGeneratedWidget(created, isNew: true)
         #expect(store.widget(id: CoreTestConstants.checkpointNewWidgetId) != nil)
@@ -416,11 +416,15 @@ struct AssistantBridgeAndCheckpointTests {
         )
     }
 
-    /// 构造带固定时钟的内存状态存储夹具。
-    private func makeMemoryStore() throws -> M0SnapshotStore {
-        let fixedDate = Date(timeIntervalSince1970: CoreTestConstants.initialClockSeconds)
+    /// 构造带固定时钟的内存 SQLite 状态服务夹具。
+    private func makeMemoryStore() throws -> DesktopStateService {
+        let clock = AutoPlanTestClock(initialMs: CoreTestConstants.initialClockMs)
         let timeZone = try #require(TimeZone(identifier: CoreTestConstants.testTimeZoneIdentifier))
-        return M0SnapshotStore(nowProvider: { fixedDate }, timeZoneProvider: { timeZone })
+        return try DesktopStateService(
+            database: SQLiteDatabase.inMemory(),
+            clock: clock,
+            timeZoneProvider: { timeZone }
+        )
     }
 
     /// 创建用于磁盘 SQLite 检查点回滚测试的独立临时目录。

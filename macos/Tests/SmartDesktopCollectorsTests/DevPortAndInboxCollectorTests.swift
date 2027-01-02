@@ -115,7 +115,7 @@ struct DevPortAndInboxCollectorTests {
         cPython\\x20Uvicorn
         n*:\(CollectorsTestConstants.lsofUvicornPort)
         """
-        let sockets = DevPortCollector.parseListeningSocketsOutput(lsofOutput)
+        let sockets = DevPortParser.parseListeningSocketsOutput(lsofOutput)
         #expect(sockets.map(\.port) == [
             CollectorsTestConstants.lsofVitePort,
             CollectorsTestConstants.lsofUvicornPort,
@@ -123,12 +123,12 @@ struct DevPortAndInboxCollectorTests {
         ])
         #expect(sockets[1].processName == "Python Uvicorn")
 
-        #expect(DevPortCollector.inferFramework(processName: "node", port: CollectorsTestConstants.lsofVitePort, cwd: nil) == CollectorsConstants.frameworkNameVite)
-        #expect(DevPortCollector.inferFramework(processName: "uvicorn", port: CollectorsTestConstants.lsofUvicornPort, cwd: nil) == CollectorsConstants.frameworkNameUvicorn)
-        #expect(DevPortCollector.inferFramework(processName: "ollama", port: CollectorsTestConstants.lsofOllamaPort, cwd: nil) == CollectorsConstants.frameworkNameOllama)
-        #expect(DevPortCollector.inferFramework(processName: "node", port: CollectorsTestConstants.lsofNodePort, cwd: nil) == CollectorsConstants.frameworkNameNode)
-        #expect(DevPortCollector.inferFramework(processName: "go", port: CollectorsTestConstants.lsofGoPort, cwd: nil) == CollectorsConstants.frameworkNameGo)
-        #expect(DevPortCollector.inferFramework(processName: "com.docker.backend", port: CollectorsTestConstants.lsofDockerPort, cwd: nil) == CollectorsConstants.frameworkNameDocker)
+        #expect(DevPortParser.inferFramework(processName: "node", port: CollectorsTestConstants.lsofVitePort, cwd: nil) == CollectorsConstants.frameworkNameVite)
+        #expect(DevPortParser.inferFramework(processName: "uvicorn", port: CollectorsTestConstants.lsofUvicornPort, cwd: nil) == CollectorsConstants.frameworkNameUvicorn)
+        #expect(DevPortParser.inferFramework(processName: "ollama", port: CollectorsTestConstants.lsofOllamaPort, cwd: nil) == CollectorsConstants.frameworkNameOllama)
+        #expect(DevPortParser.inferFramework(processName: "node", port: CollectorsTestConstants.lsofNodePort, cwd: nil) == CollectorsConstants.frameworkNameNode)
+        #expect(DevPortParser.inferFramework(processName: "go", port: CollectorsTestConstants.lsofGoPort, cwd: nil) == CollectorsConstants.frameworkNameGo)
+        #expect(DevPortParser.inferFramework(processName: "com.docker.backend", port: CollectorsTestConstants.lsofDockerPort, cwd: nil) == CollectorsConstants.frameworkNameDocker)
     }
 
     /// 验证 DevPortParser 按最长根目录前缀精确归属嵌套项目并防相似前缀兄弟目录误匹配。

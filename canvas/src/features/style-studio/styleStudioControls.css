@@ -1,0 +1,290 @@
+/* 定义样式工坊分段控件、背景图选图与生图、光学滑块、焦点九宫格、底栏与无障碍降级样式。 */
+
+.sd-studio-segment {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--sd-rt-inset-bg);
+  border: 0.5px solid var(--sd-rt-inset-border);
+}
+
+.sd-studio-segment-btn {
+  flex: 1 1 0;
+  height: 24px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sd-text-secondary);
+  font: 500 11px / 14px var(--sd-font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sd-studio-segment-btn--active {
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--sd-text-primary);
+  font-weight: 600;
+}
+
+[data-appearance="light"] .sd-studio-segment-btn--active {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.sd-studio-source-row {
+  display: flex;
+  gap: 6px;
+}
+
+.sd-studio-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 0.5px solid var(--sd-rt-inset-border);
+  background: var(--sd-rt-inset-bg);
+  color: var(--sd-text-primary);
+  font: 500 11.5px / 15px var(--sd-font-sans);
+  cursor: pointer;
+}
+
+.sd-studio-action-btn:hover:not(:disabled) {
+  background: var(--sd-rt-inset-bg-hover);
+}
+
+.sd-studio-ai-form {
+  display: flex;
+  gap: 5px;
+}
+
+.sd-studio-ai-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 0.75px solid var(--sd-rt-inset-border);
+  background: var(--sd-rt-inset-bg);
+  color: var(--sd-text-primary);
+  font: 400 11.5px / 15px var(--sd-font-sans);
+  outline: none;
+}
+
+.sd-studio-ai-input:focus {
+  border-color: var(--sd-accent);
+}
+
+.sd-studio-ai-submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: none;
+  background: var(--sd-accent);
+  color: var(--sd-rt-accent-ink);
+  font: 600 11px / 14px var(--sd-font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sd-studio-ai-submit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sd-studio-backdrop-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 3px;
+}
+
+.sd-studio-backdrop-thumb {
+  width: 48px;
+  height: 36px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--sd-rt-inset-border);
+  overflow: hidden;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sd-studio-backdrop-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sd-studio-backdrop-thumb--active {
+  border: 2px solid var(--sd-accent);
+}
+
+.sd-studio-sliders {
+  gap: 8px;
+}
+
+.sd-studio-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sd-studio-slider-head {
+  display: flex;
+  justify-content: space-between;
+  font: 500 11px / 14px var(--sd-font-sans);
+  color: var(--sd-text-primary);
+}
+
+.sd-studio-range {
+  width: 100%;
+  accent-color: var(--sd-accent);
+  cursor: pointer;
+}
+
+.sd-studio-guardrail-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--sd-success) 16%, transparent);
+  color: var(--sd-success);
+  font: 600 10px / 13px var(--sd-font-sans);
+}
+
+.sd-studio-dual-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sd-studio-focal-col {
+  flex: 0 0 auto;
+}
+
+.sd-studio-ink-col {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sd-studio-focal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 16px);
+  gap: 3px;
+  margin: 0;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--sd-rt-inset-bg);
+  border: 0.5px solid var(--sd-rt-inset-border);
+}
+
+.sd-studio-focal-cell {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 4px;
+  border: 0.5px solid var(--sd-rt-inset-border);
+  background: transparent;
+  cursor: pointer;
+}
+
+.sd-studio-focal-cell--active {
+  background: var(--sd-accent);
+  border-color: var(--sd-accent);
+}
+
+.sd-studio-toggle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sd-studio-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--sd-rt-inset-bg);
+  border: 0.5px solid var(--sd-rt-inset-border);
+  cursor: pointer;
+}
+
+.sd-studio-toggle-label {
+  font: 500 11.5px / 15px var(--sd-font-sans);
+  color: var(--sd-text-primary);
+}
+
+.sd-studio-switch {
+  accent-color: var(--sd-accent);
+  cursor: pointer;
+}
+
+.sd-studio-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 8px 12px 10px;
+  border-top: 0.5px solid var(--sd-rt-divider-color);
+}
+
+.sd-studio-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sd-studio-done-btn {
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 0.75px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(180deg, rgba(0, 102, 222, 0.92) 0%, #0066de 100%);
+  color: #ffffff;
+  font: 600 11.5px / 15px var(--sd-font-sans);
+  cursor: pointer;
+}
+
+.sd-undo-toast-btn {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 9999px;
+  border: 0.5px solid color-mix(in srgb, var(--sd-accent) 44%, transparent);
+  background: color-mix(in srgb, var(--sd-accent) 18%, transparent);
+  color: var(--sd-text-primary);
+  font: 600 11px / 15px var(--sd-font-sans);
+  cursor: pointer;
+}
+
+[data-reduced-transparency="true"] .sd-glass-card.sd-style-studio {
+  background-color: var(--sd-rt-overlay-surface-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-reduced-motion="true"] .sd-glass-card.sd-style-studio,
+[data-reduced-motion="true"] .sd-glass-card.sd-style-studio--exiting {
+  animation: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-glass-card.sd-style-studio,
+  .sd-glass-card.sd-style-studio--exiting {
+    animation: none;
+    transform: none;
+  }
+}

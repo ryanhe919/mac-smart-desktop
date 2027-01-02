@@ -22,10 +22,12 @@ public enum ValidatedSafeAction: Sendable, Equatable {
 /// 负责在动作执行边界一次性完成能力声明校验、路径越界拦截与安全协议检查。
 public struct ActionPathGuard: Sendable {
     private let authorizedRootPaths: [String]
+    private let allowUnrestrictedPaths: Bool
 
-    /// 使用可选授权工作区根目录列表初始化安全动作路径守卫。
-    public init(authorizedRoots: [URL] = []) {
+    /// 使用授权工作区根目录列表与显式无限制路径开关初始化安全动作路径守卫。
+    public init(authorizedRoots: [URL] = [], allowUnrestrictedPaths: Bool = false) {
         authorizedRootPaths = authorizedRoots.map { Self.canonicalPath(for: $0) }
+        self.allowUnrestrictedPaths = allowUnrestrictedPaths
     }
 
     /// 校验组件能力白名单及参数安全边界并返回强类型已验证安全动作。
@@ -75,8 +77,36 @@ public struct ActionPathGuard: Sendable {
         guard FileManager.default.fileExists(atPath: resolvedURL.path, isDirectory: &isDirectory) else {
             throw SmartDesktopError.actionFailed("Target path does not exist on disk")
         }
-        try verifyPathKind(isDirectory: isDirectory.boolValue, expectedKind: expectedKind)
-        return (resolvedURL, isDirectory.boolValue)
+        let isPackage = (try? resolvedURL.resourceValues(forKeys: [.isPackageKey]).isPackage) == true
+        let effectiveIsDirectory = isDirectory.boolValue && !isPackage
+        try verifyPathKind(isDirectory: effectiveIsDirectory, expectedKind: expectedKind)
+        return (resolvedURL, effectiveIsDirectory)
+    }
+
+    /// 校验编辑器标识仅允许预设白名单键名、预设应用包标识或显式附加标识并返回规范化包标识。
+    public func validateEditorId(
+        _ rawEditorId: String,
+        additionalAllowedIds: Set<String> = []
+    ) throws -> String {
+        let trimmed = rawEditorId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !containsForbiddenCharacters(trimmed) else {
+            throw SmartDesktopError.actionFailed("Editor identifier must not be empty or contain control characters")
+        }
+        if let mappedBundleId = ActionsConstants.editorBundleIdsByKey[trimmed.lowercased()] {
+            return mappedBundleId
+        }
+        if ActionsConstants.editorBundleIdsByKey.values.contains(trimmed) {
+            return trimmed
+        }
+        let normalizedAdditional = Set(
+            additionalAllowedIds
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        )
+        if normalizedAdditional.contains(trimmed) {
+            return trimmed
+        }
+        throw SmartDesktopError.actionFailed("Editor identifier is not in the allowed editor whitelist")
     }
 
     /// 校验浏览器跳转链接仅允许 HTTP 与 HTTPS 协议且长度在安全阈值内。
@@ -92,28 +122,6 @@ public struct ActionPathGuard: Sendable {
             throw SmartDesktopError.actionForbidden("Only valid http:// and https:// URLs are allowed")
         }
         return parsed
-    }
-
-    /// 将路径安全包裹为 POSIX 单引号字面量以杜绝 Shell 命令注入。
-    public static func posixShellSingleQuoted(_ value: String) -> String {
-        let escaped = value.replacingOccurrences(
-            of: ActionsConstants.shellSingleQuote,
-            with: ActionsConstants.shellEscapedSingleQuote
-        )
-        return "\(ActionsConstants.shellSingleQuote)\(escaped)\(ActionsConstants.shellSingleQuote)"
-    }
-
-    /// 转义字符串中的反斜杠与双引号以便安全嵌入 AppleScript 字符串字面量。
-    public static func appleScriptStringEscaped(_ value: String) -> String {
-        value
-            .replacingOccurrences(
-                of: ActionsConstants.appleScriptBackslash,
-                with: ActionsConstants.appleScriptEscapedBackslash
-            )
-            .replacingOccurrences(
-                of: ActionsConstants.appleScriptDoubleQuote,
-                with: ActionsConstants.appleScriptEscapedDoubleQuote
-            )
     }
 
     /// 校验写入剪贴板的文本非空且未超出协议长度上限。
@@ -140,10 +148,10 @@ public struct ActionPathGuard: Sendable {
         }
     }
 
-    /// 判断规范化后的路径是否落在已配置的授权根目录范围内。
+    /// 判断规范化后的路径是否落在已配置的授权根目录范围内，未配置根目录时默认拒绝。
     private func isWithinAuthorizedRoots(_ path: String) -> Bool {
         guard !authorizedRootPaths.isEmpty else {
-            return true
+            return allowUnrestrictedPaths
         }
         return authorizedRootPaths.contains { root in
             path == root || path.hasPrefix(root + ActionsConstants.pathRootPrefix)

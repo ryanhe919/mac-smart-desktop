@@ -12,6 +12,7 @@ public enum ActionsConstants {
     public static let iTerm2BundleId: String = "com.googlecode.iterm2" // iTerm2 终端应用包标识
     public static let terminalBundleId: String = "com.apple.Terminal" // iTerm2 未安装时的系统终端回退包标识
     public static let chromeBundleId: String = "com.google.Chrome" // Google Chrome 浏览器应用包标识
+    public static let finderBundleId: String = "com.apple.finder" // 系统访达应用包标识
     public static let editorBundleIdsByKey: [String: String] = [
         "cursor": "com.todesktop.230313mzl4w4u92",
         "vscode": "com.microsoft.VSCode",
@@ -26,12 +27,6 @@ public enum ActionsConstants {
         "dev.zed.Zed",
         "com.apple.dt.Xcode",
     ] // 未显式指定编辑器时按优先级探测本机应用的顺序
-    public static let shellSingleQuote: String = "'" // POSIX Shell 单引号转义目标字符
-    public static let shellEscapedSingleQuote: String = "'\\''" // POSIX Shell 单引号安全闭合转义序列
-    public static let appleScriptBackslash: String = "\\" // AppleScript 字符串中的反斜杠字符
-    public static let appleScriptEscapedBackslash: String = "\\\\" // AppleScript 字符串中转义后的反斜杠
-    public static let appleScriptDoubleQuote: String = "\"" // AppleScript 字符串中的双引号字符
-    public static let appleScriptEscapedDoubleQuote: String = "\\\"" // AppleScript 字符串中转义后的双引号
     public static let osascriptExecutablePath: String = "/usr/bin/osascript" // 系统 AppleScript 执行器绝对路径
     public static let osascriptScriptFlag: String = "-e" // osascript 传入静态脚本文本的参数标志
     public static let osascriptArgSeparator: String = "--" // osascript 分隔脚本选项与参数列表的边界标志

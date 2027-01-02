@@ -350,13 +350,15 @@ final class RustPluginProcessRunner: PluginExecutingRunner, @unchecked Sendable 
 
     /// 在每分钟最多三条的限流保护下同时向 AppLogger 与插件运行日志输出丢帧告警。
     private func emitRateLimitedDropWarning(_ message: String) {
-        let nowSeconds = Date().timeIntervalSince1970
-        let shouldWarn = lock.withLock { dropWarningLimiter.allow(at: nowSeconds) }
-        guard shouldWarn else {
-            return
+        PluginRunnerSupport.emitRateLimitedDropWarning(
+            pluginId: pluginId,
+            label: CollectorsConstants.pluginNativeLogLabel,
+            message: message,
+            logger: logger,
+            onDropWarning: onDropWarning
+        ) { nowSeconds in
+            lock.withLock { dropWarningLimiter.allow(at: nowSeconds) }
         }
-        logger.warning("Plugin '\(self.pluginId, privacy: .public)': \(message, privacy: .public)")
-        onDropWarning?(message)
     }
 
     /// 追加并截断保留最近 500 字符脱敏标准错误摘要供诊断与熔断展示。

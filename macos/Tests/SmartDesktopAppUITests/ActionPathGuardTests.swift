@@ -1,4 +1,4 @@
-// 验证 ActionPathGuard 的能力白名单、URL 协议拦截、路径越界守卫与脚本转义逻辑。
+// 验证 ActionPathGuard 的能力白名单、URL 协议拦截与路径越界守卫逻辑。
 import Foundation
 import SmartDesktopActions
 import SmartDesktopCore
@@ -68,16 +68,6 @@ struct ActionPathGuardTests {
 
         try verifyAllowedDirectoryAndFileActions(guardChecker: guardChecker, sandbox: sandbox, caps: allCaps)
         verifyBlockedPathActions(guardChecker: guardChecker, sandbox: sandbox, caps: allCaps)
-    }
-
-    /// 验证 POSIX 单引号包裹与 AppleScript 字符串转义彻底消除注入字符。
-    @Test
-    func escapesPosixSingleQuotesAndAppleScriptStringsSafely() {
-        let posixEscaped = ActionPathGuard.posixShellSingleQuoted(AppUITestConstants.shellQuoteRawPath)
-        #expect(posixEscaped == AppUITestConstants.shellQuoteExpected)
-
-        let scriptEscaped = ActionPathGuard.appleScriptStringEscaped(AppUITestConstants.appleScriptRawText)
-        #expect(scriptEscaped == AppUITestConstants.appleScriptExpected)
     }
 
     /// 核验授权根目录内的合法目录、常规文件与剪贴板文本全部转换为强类型已校验动作。

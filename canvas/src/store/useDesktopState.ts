@@ -1,6 +1,5 @@
 // 管理桌面权威状态快照同步、编辑模式、历史收纳抽屉、主题变量挂载与全部交互动作回写。
 import {
-  BRIDGE_METHODS,
   type BridgeClient,
   type BridgeMode,
   CANVAS_COMMANDS,
@@ -15,32 +14,21 @@ import {
   type SignalTopic,
   type StateSnapshot,
   type WindowMode,
-  canvasLogger,
   getBridgeClient,
 } from "@bridge/index";
-import { applyCircadianSpecularAngle, applyThemeTokensToRoot } from "@design-system/themeTokens";
-import {
-  type Dispatch,
-  type SetStateAction,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type Dispatch, type SetStateAction, useCallback, useMemo, useRef, useState } from "react";
 import { type WidgetAppearanceActions, useWidgetAppearanceMutations } from "./appearanceMutations";
 import { type AssistantSessionHandle, useAssistantSession } from "./assistantState";
-import { subscribeBridgeEvents } from "./bridgeEventSync";
+import { type EnterHUDOptions, useCanvasRpcActions } from "./canvasRpcActions";
+import { EMPTY_PLUGINS, EMPTY_PLUGIN_SIGNALS } from "./constants";
 import {
-  type EnterHUDOptions,
-  clearNativePlannerStatusSilently,
-  clearStalePlannerError,
-  useCanvasRpcActions,
-} from "./canvasRpcActions";
-import { EMPTY_PLUGINS, EMPTY_PLUGIN_SIGNALS, STORE_CONSTANTS } from "./constants";
+  useBridgeSnapshotLifecycle,
+  usePromptTweakControls,
+  useThemeAndCircadianEffects,
+  useWindowModeTransitions,
+} from "./desktopLifecycleHooks";
 import { type PluginLifecycleActions, usePluginLifecycleMutations } from "./pluginMutations";
 import {
-  resolveErrorMessage,
   usePresetExportAction,
   usePromptSubmissionAction,
   useWidgetInteractionActions,
@@ -103,94 +91,8 @@ export interface DesktopStateHandle
   reportHitRegions(payload: CanvasUpdateHitRegionsParams): void;
 }
 
-/** 负责挂载拉取初始快照与订阅 Bridge 增量事件生命周期的辅助 Hook。 */
-function useBridgeSnapshotLifecycle(
-  client: BridgeClient,
-  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
-  setErrorMessage: Dispatch<SetStateAction<string | null>>,
-  setIsLoading: Dispatch<SetStateAction<boolean>>,
-  onCanvasCommand: (command: CanvasCommandName) => void,
-): void {
-  useEffect(() => {
-    let active = true;
-    const unsubscribeAll = subscribeBridgeEvents(
-      client,
-      setSnapshot,
-      setErrorMessage,
-      onCanvasCommand,
-    );
-    client
-      .request(BRIDGE_METHODS.CANVAS_READY, {})
-      .then((initialSnapshot) => {
-        if (!active) {
-          return;
-        }
-        setSnapshot(initialSnapshot);
-        setErrorMessage(null);
-        setIsLoading(false);
-      })
-      .catch((error: unknown) => {
-        if (!active) {
-          return;
-        }
-        const message = resolveErrorMessage(error, STORE_CONSTANTS.SYNC_FAILED_MESSAGE);
-        canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message);
-        setErrorMessage(message);
-        setIsLoading(false);
-      });
-    return () => {
-      active = false;
-      unsubscribeAll();
-    };
-  }, [client, setSnapshot, setErrorMessage, setIsLoading, onCanvasCommand]);
-}
-
-/** 在窗口模式切换进入或退出 HUD 时清场编辑态、抽屉、微调与次级浮层并保护主动展开的对话流。 */
-function useWindowModeTransitions(
-  windowMode: WindowMode | undefined,
-  setEditMode: (editing: boolean) => void,
-  setIsDrawerOpen: Dispatch<SetStateAction<boolean>>,
-  setTweakTargetWidgetId: Dispatch<SetStateAction<string | null>>,
-  setPromptErrorMessage: Dispatch<SetStateAction<string | null>>,
-  setModeTransitionSeq: Dispatch<SetStateAction<number>>,
-  collapseAssistant: () => void,
-  preserveAssistantExpandRef: { current: boolean },
-): void {
-  const prevWindowModeRef = useRef<WindowMode | undefined>(windowMode);
-  useEffect(() => {
-    const prev = prevWindowModeRef.current;
-    prevWindowModeRef.current = windowMode;
-    if (prev !== undefined && windowMode !== undefined && prev !== windowMode) {
-      setModeTransitionSeq((seq) => seq + 1);
-    }
-    if (windowMode === "hud") {
-      setEditMode(false);
-      setIsDrawerOpen(false);
-      if (preserveAssistantExpandRef.current) {
-        preserveAssistantExpandRef.current = false;
-      }
-    }
-    if (prev === "hud" && windowMode !== "hud") {
-      setIsDrawerOpen(false);
-      setTweakTargetWidgetId(null);
-      setPromptErrorMessage(null);
-      collapseAssistant();
-    }
-  }, [
-    windowMode,
-    setEditMode,
-    setIsDrawerOpen,
-    setTweakTargetWidgetId,
-    setPromptErrorMessage,
-    setModeTransitionSeq,
-    collapseAssistant,
-    preserveAssistantExpandRef,
-  ]);
-}
-
-/** 挂载时拉取权威快照并持续响应全部原生 Bridge 增量事件的桌面状态 Hook。 */
-export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHandle {
-  const client = useMemo(() => injectedClient ?? getBridgeClient(), [injectedClient]);
+/** 聚合画布基础核心状态与只读快照引用，供生命周期与突变动作共享。 */
+function useDesktopCoreState(client: BridgeClient) {
   const [snapshot, setSnapshot] = useState<StateSnapshot | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -209,178 +111,237 @@ export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHand
     assistant.setAssistantExpanded(false);
     assistant.clearAssistantError();
   }, [assistant.setAssistantExpanded, assistant.clearAssistantError]);
+  return {
+    snapshot,
+    setSnapshot,
+    isLoading,
+    setIsLoading,
+    errorMessage,
+    setErrorMessage,
+    pendingWidgetIds,
+    setPendingWidgetIds,
+    isRefreshingSignals,
+    setIsRefreshingSignals,
+    isEditMode,
+    setIsEditMode,
+    isDrawerOpen,
+    setIsDrawerOpen,
+    canvasCommandSeq,
+    setCanvasCommandSeq,
+    modeTransitionSeq,
+    setModeTransitionSeq,
+    tweakTargetWidgetId,
+    setTweakTargetWidgetId,
+    isSubmittingPrompt,
+    setIsSubmittingPrompt,
+    promptErrorMessage,
+    setPromptErrorMessage,
+    preserveAssistantExpandRef,
+    assistant,
+    collapseAssistant,
+  };
+}
 
-  const isEditModeRef = useRef<boolean>(isEditMode);
-  isEditModeRef.current = isEditMode;
-  const windowModeRef = useRef<WindowMode | undefined>(snapshot?.windowMode);
-  windowModeRef.current = snapshot?.windowMode;
+/** 维护编辑态、窗口模式与待清理报错标记的最新同步引用。 */
+function useDesktopSyncRefs(core: ReturnType<typeof useDesktopCoreState>) {
+  const isEditModeRef = useRef<boolean>(core.isEditMode);
+  isEditModeRef.current = core.isEditMode;
+  const windowModeRef = useRef<WindowMode | undefined>(core.snapshot?.windowMode);
+  windowModeRef.current = core.snapshot?.windowMode;
   const hasPendingErrorRef = useRef<boolean>(false);
   hasPendingErrorRef.current =
-    snapshot?.plannerStatus.state === "error" ||
-    promptErrorMessage !== null ||
-    assistant.assistantErrorMessage !== null;
+    core.snapshot?.plannerStatus.state === "error" ||
+    core.promptErrorMessage !== null ||
+    core.assistant.assistantErrorMessage !== null;
+  return { isEditModeRef, windowModeRef, hasPendingErrorRef };
+}
 
-  const setEditMode = useCallback((editing: boolean): void => {
-    if (isEditModeRef.current !== editing) {
-      setIsDrawerOpen(false);
-      if (editing) {
-        setTweakTargetWidgetId(null);
+/** 聚合全部小组件、插件、外观、需求提交、导出与画布级 RPC 突变动作。 */
+function useDesktopMutations(
+  client: BridgeClient,
+  core: ReturnType<typeof useDesktopCoreState>,
+  hasPendingErrorRef: { readonly current: boolean },
+) {
+  const layoutMutations = useWidgetLayoutMutations({
+    client,
+    snapshot: core.snapshot,
+    setSnapshot: core.setSnapshot,
+    setPendingWidgetIds: core.setPendingWidgetIds,
+    setErrorMessage: core.setErrorMessage,
+  });
+  const pluginActions = usePluginLifecycleMutations(client, core.setSnapshot, core.setErrorMessage);
+  const appearanceActions = useWidgetAppearanceMutations(
+    client,
+    core.setSnapshot,
+    core.setErrorMessage,
+  );
+  const interactionActions = useWidgetInteractionActions(client, core.setSnapshot);
+  const submitPrompt = usePromptSubmissionAction(
+    client,
+    core.setSnapshot,
+    core.setTweakTargetWidgetId,
+    core.setIsSubmittingPrompt,
+    core.setPromptErrorMessage,
+  );
+  const exportWidgetPreset = usePresetExportAction(
+    client,
+    core.setErrorMessage,
+    core.setPromptErrorMessage,
+  );
+  const rpcActions = useCanvasRpcActions({
+    client,
+    setSnapshot: core.setSnapshot,
+    setIsRefreshingSignals: core.setIsRefreshingSignals,
+    setIsDrawerOpen: core.setIsDrawerOpen,
+    setTweakTargetWidgetId: core.setTweakTargetWidgetId,
+    setPromptErrorMessage: core.setPromptErrorMessage,
+    setAssistantExpanded: core.assistant.setAssistantExpanded,
+    collapseAssistant: core.collapseAssistant,
+    preserveAssistantExpandRef: core.preserveAssistantExpandRef,
+    hasPendingErrorRef,
+  });
+  return {
+    ...pluginActions,
+    ...appearanceActions,
+    ...layoutMutations,
+    ...interactionActions,
+    submitPrompt,
+    exportWidgetPreset,
+    ...rpcActions,
+  };
+}
+
+/** 将核心状态、命令分发、微调控制与全部 RPC 动作拼装为统一桌面状态句柄。 */
+function assembleDesktopStateHandle(
+  client: BridgeClient,
+  core: ReturnType<typeof useDesktopCoreState>,
+  commands: ReturnType<typeof useCanvasCommandHandlers>,
+  promptControls: ReturnType<typeof usePromptTweakControls>,
+  mutations: ReturnType<typeof useDesktopMutations>,
+): DesktopStateHandle {
+  const baseHandle: DesktopStateHandle = {
+    snapshot: core.snapshot,
+    plugins: core.snapshot?.plugins ?? EMPTY_PLUGINS,
+    pluginSignals: core.snapshot?.pluginSignals ?? EMPTY_PLUGIN_SIGNALS,
+    rustToolchain: core.snapshot?.rustToolchain ?? null,
+    bridgeMode: client.mode,
+    isLoading: core.isLoading,
+    errorMessage: core.errorMessage,
+    pendingWidgetIds: core.pendingWidgetIds,
+    isRefreshingSignals: core.isRefreshingSignals,
+    isEditMode: core.isEditMode,
+    setEditMode: commands.setEditMode,
+    isDrawerOpen: core.isDrawerOpen,
+    setDrawerOpen: commands.setDrawerOpen,
+    canvasCommandSeq: core.canvasCommandSeq,
+    modeTransitionSeq: core.modeTransitionSeq,
+    tweakTargetWidgetId: core.tweakTargetWidgetId,
+    isSubmittingPrompt: core.isSubmittingPrompt,
+    promptErrorMessage: core.promptErrorMessage,
+    ...promptControls,
+    ...core.assistant,
+    ...mutations,
+  };
+  return client.mockControls === undefined
+    ? baseHandle
+    : { ...baseHandle, mockControls: client.mockControls };
+}
+
+/** 构造编辑模式切换、历史抽屉显隐及原生菜单栏画布命令处理回调。 */
+function useCanvasCommandHandlers(
+  isEditModeRef: { readonly current: boolean },
+  setIsEditMode: Dispatch<SetStateAction<boolean>>,
+  setIsDrawerOpen: Dispatch<SetStateAction<boolean>>,
+  setTweakTargetWidgetId: Dispatch<SetStateAction<string | null>>,
+  setErrorMessage: Dispatch<SetStateAction<string | null>>,
+  setCanvasCommandSeq: Dispatch<SetStateAction<number>>,
+) {
+  const setEditMode = useCallback(
+    (editing: boolean): void => {
+      if (isEditModeRef.current !== editing) {
+        setIsDrawerOpen(false);
+        if (editing) {
+          setTweakTargetWidgetId(null);
+        }
       }
-    }
-    setIsEditMode(editing);
-  }, []);
-
-  const setDrawerOpen = useCallback((open: boolean): void => {
-    setIsDrawerOpen(open);
-    if (!open) {
-      setErrorMessage(null);
-    }
-  }, []);
-
+      setIsEditMode(editing);
+    },
+    [isEditModeRef, setIsDrawerOpen, setTweakTargetWidgetId, setIsEditMode],
+  );
+  const setDrawerOpen = useCallback(
+    (open: boolean): void => {
+      setIsDrawerOpen(open);
+      if (!open) {
+        setErrorMessage(null);
+      }
+    },
+    [setIsDrawerOpen, setErrorMessage],
+  );
   const onCanvasCommand = useCallback(
     (command: CanvasCommandName): void => {
       switch (command) {
         case CANVAS_COMMANDS.OPEN_DRAWER:
           setDrawerOpen(true);
-          setCanvasCommandSeq((seq) => seq + 1);
-          return;
+          break;
         case CANVAS_COMMANDS.ENTER_EDIT_MODE:
           setDrawerOpen(false);
           setTweakTargetWidgetId(null);
           setEditMode(true);
-          setCanvasCommandSeq((seq) => seq + 1);
-          return;
+          break;
       }
+      setCanvasCommandSeq((seq) => seq + 1);
     },
-    [setDrawerOpen, setEditMode],
+    [setDrawerOpen, setTweakTargetWidgetId, setEditMode, setCanvasCommandSeq],
   );
+  return { setEditMode, setDrawerOpen, onCanvasCommand };
+}
 
-  useBridgeSnapshotLifecycle(client, setSnapshot, setErrorMessage, setIsLoading, onCanvasCommand);
-
-  const currentTheme = snapshot?.theme;
-  useEffect(() => {
-    if (currentTheme !== undefined && typeof document !== "undefined") {
-      applyThemeTokensToRoot(currentTheme, document.documentElement, client.mode);
-    }
-  }, [currentTheme, client.mode]);
-
-  const systemTimeNow = snapshot?.signals["system.time"].now;
-  useEffect(() => {
-    if (systemTimeNow !== undefined && typeof document !== "undefined") {
-      applyCircadianSpecularAngle(systemTimeNow, document.documentElement);
-    }
-  }, [systemTimeNow]);
-
+/** 挂载时拉取权威快照并持续响应全部原生 Bridge 增量事件的桌面状态 Hook。 */
+export function useDesktopState(injectedClient?: BridgeClient): DesktopStateHandle {
+  const client = useMemo(() => injectedClient ?? getBridgeClient(), [injectedClient]);
+  const core = useDesktopCoreState(client);
+  const refs = useDesktopSyncRefs(core);
+  const commands = useCanvasCommandHandlers(
+    refs.isEditModeRef,
+    core.setIsEditMode,
+    core.setIsDrawerOpen,
+    core.setTweakTargetWidgetId,
+    core.setErrorMessage,
+    core.setCanvasCommandSeq,
+  );
+  useBridgeSnapshotLifecycle(
+    client,
+    core.setSnapshot,
+    core.setErrorMessage,
+    core.setIsLoading,
+    commands.onCanvasCommand,
+  );
+  useThemeAndCircadianEffects(
+    core.snapshot?.theme,
+    core.snapshot?.signals["system.time"].now,
+    client.mode,
+  );
   useWindowModeTransitions(
-    snapshot?.windowMode,
-    setEditMode,
-    setIsDrawerOpen,
-    setTweakTargetWidgetId,
-    setPromptErrorMessage,
-    setModeTransitionSeq,
-    collapseAssistant,
-    preserveAssistantExpandRef,
+    core.snapshot?.windowMode,
+    commands.setEditMode,
+    core.setIsDrawerOpen,
+    core.setTweakTargetWidgetId,
+    core.setPromptErrorMessage,
+    core.setModeTransitionSeq,
+    core.collapseAssistant,
+    core.preserveAssistantExpandRef,
   );
-
-  const openPromptForWidget = useCallback(
-    (widgetId: string): void => {
-      setEditMode(false);
-      setIsDrawerOpen(false);
-      setTweakTargetWidgetId(widgetId);
-      setPromptErrorMessage(null);
-      assistant.clearAssistantError();
-      setSnapshot(clearStalePlannerError);
-    },
-    [setEditMode, assistant.clearAssistantError],
+  const promptControls = usePromptTweakControls(
+    client,
+    core.setSnapshot,
+    commands.setEditMode,
+    core.setIsDrawerOpen,
+    core.setTweakTargetWidgetId,
+    core.setPromptErrorMessage,
+    refs.windowModeRef,
+    refs.hasPendingErrorRef,
+    core.assistant,
   );
-
-  const closePromptTweak = useCallback((): void => {
-    const hadError = hasPendingErrorRef.current;
-    setTweakTargetWidgetId(null);
-    setPromptErrorMessage(null);
-    assistant.clearAssistantError();
-    if (windowModeRef.current !== "hud") {
-      assistant.setAssistantExpanded(false);
-    }
-    setSnapshot(clearStalePlannerError);
-    if (hadError) {
-      clearNativePlannerStatusSilently(client);
-    }
-  }, [client, assistant.clearAssistantError, assistant.setAssistantExpanded]);
-
-  const clearPromptError = useCallback((): void => {
-    setPromptErrorMessage(null);
-    assistant.clearAssistantError();
-    setSnapshot(clearStalePlannerError);
-    clearNativePlannerStatusSilently(client);
-  }, [client, assistant.clearAssistantError]);
-
-  const layoutMutations = useWidgetLayoutMutations({
-    client,
-    snapshot,
-    setSnapshot,
-    setPendingWidgetIds,
-    setErrorMessage,
-  });
-  const pluginActions = usePluginLifecycleMutations(client, setSnapshot, setErrorMessage);
-  const appearanceActions = useWidgetAppearanceMutations(client, setSnapshot, setErrorMessage);
-  const interactionActions = useWidgetInteractionActions(client, setSnapshot);
-  const submitPrompt = usePromptSubmissionAction(
-    client,
-    setSnapshot,
-    setTweakTargetWidgetId,
-    setIsSubmittingPrompt,
-    setPromptErrorMessage,
-  );
-  const exportWidgetPreset = usePresetExportAction(client, setErrorMessage, setPromptErrorMessage);
-  const { enterHUD, dismissHUD, refreshSignals, reportHitRegions } = useCanvasRpcActions({
-    client,
-    setSnapshot,
-    setIsRefreshingSignals,
-    setIsDrawerOpen,
-    setTweakTargetWidgetId,
-    setPromptErrorMessage,
-    setAssistantExpanded: assistant.setAssistantExpanded,
-    collapseAssistant,
-    preserveAssistantExpandRef,
-    hasPendingErrorRef,
-  });
-
-  const baseHandle: DesktopStateHandle = {
-    snapshot,
-    plugins: snapshot?.plugins ?? EMPTY_PLUGINS,
-    pluginSignals: snapshot?.pluginSignals ?? EMPTY_PLUGIN_SIGNALS,
-    rustToolchain: snapshot?.rustToolchain ?? null,
-    bridgeMode: client.mode,
-    isLoading,
-    errorMessage,
-    pendingWidgetIds,
-    isRefreshingSignals,
-    isEditMode,
-    setEditMode,
-    isDrawerOpen,
-    setDrawerOpen,
-    canvasCommandSeq,
-    modeTransitionSeq,
-    tweakTargetWidgetId,
-    isSubmittingPrompt,
-    promptErrorMessage,
-    openPromptForWidget,
-    closePromptTweak,
-    clearPromptError,
-    submitPrompt,
-    ...assistant,
-    ...pluginActions,
-    ...appearanceActions,
-    ...layoutMutations,
-    ...interactionActions,
-    exportWidgetPreset,
-    enterHUD,
-    dismissHUD,
-    refreshSignals,
-    reportHitRegions,
-  };
-  return client.mockControls === undefined
-    ? baseHandle
-    : { ...baseHandle, mockControls: client.mockControls };
+  const mutations = useDesktopMutations(client, core, refs.hasPendingErrorRef);
+  return assembleDesktopStateHandle(client, core, commands, promptControls, mutations);
 }

@@ -26,34 +26,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 10
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          cache: "pnpm"
-          cache-dependency-path: canvas/pnpm-lock.yaml
-
-      - name: Install canvas dependencies
-        run: pnpm --dir canvas install --frozen-lockfile
-
-      - name: Run static standards check
-        run: ./scripts/check-standards.sh
-
-      - name: Run contract validation and standards self-tests
-        run: |
-          python3 tests/contract/validate_contracts.py
-          python3 -m unittest discover -s tests/contract -p "test_*.py" -v
-
-      - name: Typecheck and build canvas production bundle
-        run: pnpm --dir canvas build
-
-      - name: Run canvas unit and integration tests
-        run: CI=true pnpm --dir canvas test
+      - name: Run web, contracts and standards gate
+        uses: ./.github/actions/web-and-contracts-gate
 
   macos-swift-and-visual:
     name: Swift, E2E & Visual Regression (macOS)
@@ -130,8 +104,18 @@ jobs:
         if: runner.environment == 'self-hosted' || steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm --dir canvas exec playwright install chromium
 
-      - name: Run macOS static standards check
+      - name: Ensure macOS lint tools (swiftlint & swiftformat)
+        run: |
+          command -v swiftlint >/dev/null 2>&1 || brew install swiftlint
+          command -v swiftformat >/dev/null 2>&1 || brew install swiftformat
+
+      - name: Run macOS static standards check (strict tools)
+        env:
+          STRICT_STANDARDS_TOOLS: "1"
         run: ./scripts/check-standards.sh
+
+      - name: Run sd-plugin-sdk Rust unit tests
+        run: cargo test --manifest-path tools/sd-plugin-sdk/Cargo.toml
 
       - name: Build SwiftPM targets and tests
         timeout-minutes: 15

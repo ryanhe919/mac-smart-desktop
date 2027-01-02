@@ -132,7 +132,11 @@ struct CanvasReportLogAndDiagnosticsUITests {
     private func makeBridgeHarness() throws -> (BridgeRouter, CanvasLogBridgeSink) {
         let fixedDate = Date(timeIntervalSince1970: AppUITestConstants.clockSeconds)
         let utc = try #require(TimeZone(identifier: AppUITestConstants.utcTimeZoneIdentifier))
-        let store = M0SnapshotStore(nowProvider: { fixedDate }, timeZoneProvider: { utc })
+        let store = try DesktopStateService(
+            database: SQLiteDatabase.inMemory(),
+            clock: PresetFixedClock(timestampMs: SystemClock.timestampMs(from: fixedDate)),
+            timeZoneProvider: { utc }
+        )
         let router = BridgeRouter(
             store: store,
             actionGuard: ActionPathGuard(authorizedRoots: []),

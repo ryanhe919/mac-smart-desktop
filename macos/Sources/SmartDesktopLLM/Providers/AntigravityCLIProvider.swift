@@ -40,58 +40,14 @@ public struct AntigravityCLIProvider: LLMProvider {
 
     /// 探测本机 agy 二进制路径并通过版本子命令核验其可执行连通性。
     public func healthCheck() async -> ProviderHealth {
-        guard let binaryPath = binaryLocator.locate(
+        await CLIProviderSupport.probeHealth(
+            id: id,
+            displayName: displayName,
             binaryName: LLMConstants.antigravityBinaryName,
-            customPath: customBinaryPath
-        ) else {
-            return ProviderHealth(
-                id: id,
-                displayName: displayName,
-                status: .unavailable,
-                detail: LLMConstants.healthDetailBinaryMissing,
-                resolvedBinaryPath: nil
-            )
-        }
-        return await probeVersion(binaryPath: binaryPath)
-    }
-
-    /// 通过执行版本子命令核验已定位的 agy 可执行文件响应状态。
-    private func probeVersion(binaryPath: String) async -> ProviderHealth {
-        do {
-            let output = try await processRunner.run(
-                executablePath: binaryPath,
-                arguments: [LLMConstants.cliVersionFlag],
-                workingDirectory: nil,
-                stdinData: nil,
-                environment: binaryLocator.makeChildEnvironment(),
-                timeoutSeconds: LLMConstants.healthCheckTimeoutSeconds
-            )
-            guard !output.timedOut, output.exitCode == 0 else {
-                return ProviderHealth(
-                    id: id,
-                    displayName: displayName,
-                    status: .unavailable,
-                    detail: "agy 退出码 \(output.exitCode)",
-                    resolvedBinaryPath: binaryPath
-                )
-            }
-            let versionLine = firstNonEmptyLine(in: output.stdout) ?? LLMConstants.healthDetailReadyPrefix
-            return ProviderHealth(
-                id: id,
-                displayName: displayName,
-                status: .ready,
-                detail: "\(LLMConstants.healthDetailReadyPrefix) · \(versionLine)",
-                resolvedBinaryPath: binaryPath
-            )
-        } catch {
-            return ProviderHealth(
-                id: id,
-                displayName: displayName,
-                status: .unavailable,
-                detail: error.localizedDescription,
-                resolvedBinaryPath: binaryPath
-            )
-        }
+            customBinaryPath: customBinaryPath,
+            binaryLocator: binaryLocator,
+            processRunner: processRunner
+        )
     }
 
     /// 解析 agy JSON 封包、校验 SUCCESS 状态并优先提取 structured_output 回退 response。
@@ -139,7 +95,11 @@ public struct AntigravityCLIProvider: LLMProvider {
             LLMConstants.agyFlagDisableSlashCommands,
             LLMConstants.agyFlagSandbox,
             LLMConstants.agyFlagEffort,
-            effortLevel(for: request.taskKind),
+            CLIProviderSupport.effortLevel(
+                for: request.taskKind,
+                low: LLMConstants.agyEffortLow,
+                medium: LLMConstants.agyEffortMedium
+            ),
             LLMConstants.agyFlagPrintTimeout,
             printTimeoutArg,
         ])
@@ -171,32 +131,16 @@ public struct AntigravityCLIProvider: LLMProvider {
         workingDirectory: URL,
         timeoutSeconds: TimeInterval
     ) async throws -> ProcessOutput {
-        let output: ProcessOutput
-        do {
-            output = try await processRunner.run(
-                executablePath: binaryPath,
-                arguments: arguments,
-                workingDirectory: workingDirectory,
-                stdinData: nil,
-                environment: binaryLocator.makeChildEnvironment(),
-                timeoutSeconds: timeoutSeconds
-            )
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            try Task.checkCancellation()
-            AppLogger.error(category: .llm, "Failed launching agy CLI", detail: error.localizedDescription)
-            throw SmartDesktopError.llmUnavailable("Failed launching Antigravity CLI")
-        }
-        guard !output.timedOut else {
-            try Task.checkCancellation()
-            AppLogger.warning(
-                category: .llm,
-                "Antigravity CLI timed out",
-                detail: "timeout=\(Int(timeoutSeconds.rounded()))s"
-            )
-            throw SmartDesktopError.llmUnavailable("Antigravity CLI timed out")
-        }
+        let output = try await CLIProviderSupport.runProcess(
+            processRunner: processRunner,
+            binaryLocator: binaryLocator,
+            binaryName: LLMConstants.antigravityBinaryName,
+            cliLabel: LLMConstants.antigravityCLILabel,
+            binaryPath: binaryPath,
+            arguments: arguments,
+            workingDirectory: workingDirectory,
+            timeoutSeconds: timeoutSeconds
+        )
         guard output.exitCode == 0 else {
             try Task.checkCancellation()
             throw makeProcessFailureError(for: output)
@@ -204,23 +148,16 @@ public struct AntigravityCLIProvider: LLMProvider {
         return output
     }
 
-    /// 基于标准错误或封包 error 字段构造 Antigravity 通道失败错误并记录告警日志。
+    /// 基于脱敏后的标准错误或封包 error 字段构造 Antigravity 通道失败错误并记录告警日志。
     func makeProcessFailureError(for output: ProcessOutput) -> SmartDesktopError {
-        let reason = firstNonEmptyLine(in: output.stderr)
+        let rawReason = CLIProviderSupport.firstNonEmptyLine(in: output.stderr)
             ?? extractEnvelopeError(from: output.stdout)
             ?? "exit code \(output.exitCode)"
-        AppLogger.warning(category: .llm, "Antigravity CLI failed", detail: "exit=\(output.exitCode) \(reason)")
-        return .llmUnavailable("Antigravity CLI failed: \(reason)")
-    }
-
-    /// 按任务类型选择中等创造推理力度或低延迟确定性推理力度档位。
-    private func effortLevel(for taskKind: LLMTaskKind) -> String {
-        switch taskKind {
-        case .widgetSandboxCodeGen, .rustPluginCodeGen, .agentStep:
-            LLMConstants.agyEffortMedium
-        case .contextSummarize, .layoutPlan, .widgetSchemaGen, .visualReview, .wallpaperImageGen:
-            LLMConstants.agyEffortLow
-        }
+        return CLIProviderSupport.makeProcessFailureError(
+            cliLabel: LLMConstants.antigravityCLILabel,
+            exitCode: output.exitCode,
+            rawReason: rawReason
+        )
     }
 
     /// 从非零退出时的标准输出 JSON 封包中提取可选 error 字段文本。
@@ -228,7 +165,7 @@ public struct AntigravityCLIProvider: LLMProvider {
         let decoder = JSONDecoder()
         if let direct = try? decoder.decode(AntigravityErrorPayload.self, from: Data(stdout.utf8)),
            let message = direct.error {
-            return firstNonEmptyLine(in: message)
+            return CLIProviderSupport.firstNonEmptyLine(in: message)
         }
         guard let start = stdout.firstIndex(of: "{"),
               let end = stdout.lastIndex(of: "}"),
@@ -242,30 +179,17 @@ public struct AntigravityCLIProvider: LLMProvider {
         else {
             return nil
         }
-        return firstNonEmptyLine(in: message)
+        return CLIProviderSupport.firstNonEmptyLine(in: message)
     }
 
     /// 解析单次请求优先级覆盖后的有效模型名称。
     func resolvedModel(for request: LLMRequest) -> String? {
-        let candidate = (request.preferredModel ?? modelOverride)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (candidate?.isEmpty == false) ? candidate : nil
+        CLIProviderSupport.resolvedModel(preferred: request.preferredModel, override: modelOverride)
     }
 
     /// 创建每次调用独立使用的空临时工作目录。
     func createEmptyTempDirectory() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "\(LLMConstants.agyTempDirPrefix)\(UUID().uuidString)",
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
-    }
-
-    /// 提取多行文本中的第一行非空白内容用于状态展示。
-    private func firstNonEmptyLine(in text: String) -> String? {
-        text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty }
+        try CLIProviderSupport.createEmptyTempDirectory(prefix: LLMConstants.agyTempDirPrefix)
     }
 
     /// 将标准输出解码为 Antigravity JSON 封包，优先逆序扫描单行及 stream-json result 封包后再截断兜底。

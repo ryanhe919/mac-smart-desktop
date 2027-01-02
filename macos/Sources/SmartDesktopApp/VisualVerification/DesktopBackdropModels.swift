@@ -264,3 +264,8 @@ public protocol DesktopBackdropCapturing: Sendable {
     @MainActor
     func invalidateCache()
 }
+
+/// 封装不可变 CoreGraphics 位图以在严格并发域之间安全传递。
+struct SendableCGImageBox: @unchecked Sendable {
+    let image: CGImage
+}

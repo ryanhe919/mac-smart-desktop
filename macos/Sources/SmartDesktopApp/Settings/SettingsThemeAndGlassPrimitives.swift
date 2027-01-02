@@ -1,5 +1,6 @@
 // 定义对齐 OhMyMacTheme 的全仓自适应语义色板、玻璃协调容器与液态玻璃气泡表面修饰器。
 import AppKit
+import SmartDesktopCore
 import SwiftUI
 
 /// 定义与 OhMyMacTheme 1:1 对齐的全仓浅深色自适应语义色板。
@@ -41,6 +42,20 @@ public enum SettingsTheme {
     public static let line = adaptive(SettingsColors.ohMyMacLine).opacity(SettingsColors.ohMyMacLineOpacity) // 细分割线颜色
     public static let edge = adaptive(SettingsColors.ohMyMacEdge).opacity(SettingsColors.ohMyMacEdgeOpacity) // 外框描边颜色
     public static let veil = adaptive(SettingsColors.ohMyMacVeil) // 模态暗幕基色
+
+    /// 根据实时壁纸色调构造外观设置页与方案预览共用的暗、亮或鲜艳背景渐变。
+    static func wallpaperGradient(for tone: WallpaperTone) -> LinearGradient {
+        let bg = SettingsColors.wallpaperBg
+        let colors: [Color] = switch tone {
+        case .vibrant:
+            [Color(rgbHex: bg.vibA), Color(rgbHex: bg.vibB), Color(rgbHex: bg.vibC)]
+        case .light:
+            [Color(rgbHex: bg.lightA), Color(rgbHex: bg.lightB)]
+        case .dark:
+            [Color(rgbHex: bg.darkA), Color(rgbHex: bg.darkB)]
+        }
+        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
 }
 
 /// 将相邻玻璃控件纳入 macOS 26 以上统一光学反射协调容器。

@@ -275,10 +275,11 @@ struct RustPluginStage4BidirectionalTests {
             source: CollectorsTestConstants.pluginSourceBody,
             script: "#!/bin/sh\nsleep 2\n"
         )
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
             clock: FixedPluginClock(seconds: CollectorsTestConstants.pluginClockSeconds),
-            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir
+            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir,
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         _ = try await host.registerCompiledPlugin(output, autoApprove: false)
         return host

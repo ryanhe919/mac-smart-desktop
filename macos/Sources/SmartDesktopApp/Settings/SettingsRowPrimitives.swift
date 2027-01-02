@@ -87,6 +87,32 @@ struct SettingsRow<Accessory: View>: View {
     }
 }
 
+/// 渲染带翡翠绿成功或珊瑚红错误语义图标的统一内联操作反馈提示行。
+struct SettingsNoticeRow: View {
+    let text: String
+    let isError: Bool
+    var fontSize: CGFloat = SettingsMetrics.font.mono
+    var normalTextColor: Color = SettingsTheme.detail
+    var fillsWidth: Bool = false
+
+    /// 排布顶部对齐的语义图标与可自动折行的反馈说明文本。
+    var body: some View {
+        HStack(alignment: .top, spacing: AppConstants.settingsAISmallSpacing) {
+            Image(systemName: isError ? PresetSettingsText.symbolWarningTriangle : PresetSettingsText.symbolCheckCircle)
+                .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
+                .foregroundStyle(isError ? SettingsTheme.dangerCoral : SettingsTheme.safeEmerald)
+                .padding(.top, 1)
+            Text(text)
+                .font(.system(size: fontSize))
+                .foregroundStyle(isError ? SettingsTheme.dangerCoral : normalTextColor)
+                .fixedSize(horizontal: false, vertical: true)
+            if fillsWidth {
+                Spacer(minLength: 0)
+            }
+        }
+    }
+}
+
 /// 渲染精确对齐行内文字起点的 0.75pt MacRule 分组卡片细分割线。
 struct SettingsInsetDivider: View {
     var hasIcon: Bool = true

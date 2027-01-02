@@ -4,9 +4,6 @@ import Foundation
 /// 统一收口大模型网关与生成式组件管线的端点、参数、正则与文案常量集合。
 public enum LLMConstants {
     public static let geminiBaseURL: String = "https://generativelanguage.googleapis.com/v1beta/models" // Gemini 接口根地址
-    public static let defaultGeminiFastModel: String = "gemini-2.5-flash" // 默认轻量规划与摘要云端模型
-    public static let defaultGeminiProModel: String = "gemini-2.5-pro" // 默认高质量生成式组件云端模型
-    public static let defaultOllamaBaseURL: String = "http://127.0.0.1:11434" // 默认本机 Ollama 服务根地址
     public static let keychainServiceName: String = "com.smartdesktop.app.llm" // 存储模型凭据的 Keychain 服务名
     public static let geminiAPIKeyAccount: String = "google_ai_studio_api_key" // Google AI Studio API Key 的 Keychain 账户名
     public static let noTimeoutSeconds: TimeInterval = 0 // 禁用硬性超时限制时使用的哨兵秒数
@@ -19,11 +16,9 @@ public enum LLMConstants {
     public static let healthCheckTimeoutSeconds: TimeInterval = 5.0 // 通道连通性健康检查超时秒数
     public static let minPrintTimeoutSeconds: Int = 5 // Antigravity CLI 显式正数打印超时允许的最小整数秒数
     public static let agyNoPrintTimeoutValue: String = "0s" // Antigravity CLI 禁用打印超时、等待自然完成的参数值
-    public static let maxSchemaRetryCount: Int = 1 // Schema 结构化解析失败后的最大自修正次数
     public static let maxSandboxAuditRetryCount: Int = 2 // 沙箱静态安全审计未通过时的最大自修正轮次
     public static let maxWidgetTitleLength: Int = 80 // 生成小组件标题最大允许字符长度
     public static let maxSandboxHTMLBytes: Int = 65_536 // 沙箱微组件自包含 HTML 最大允许字节数
-    public static let sandboxTargetSoftBytesHint: Int = 16_384 // 沙箱微组件推荐软体积目标字节上限
     public static let maxContextProjectsInPrompt: Int = 5 // 注入提示词的近期活跃项目数量上限
     public static let maxContextPortsInPrompt: Int = 6 // 注入提示词的本地监听端口数量上限
     public static let maxContextInboxInPrompt: Int = 5 // 注入提示词的近期收件文件数量上限
@@ -44,6 +39,10 @@ public enum LLMConstants {
     public static let providerNameGemini: String = "Google AI Studio (Gemini)" // 云端 Gemini 通道展示名称
     public static let antigravityBinaryName: String = "agy" // Antigravity 订阅 CLI 可执行文件名
     public static let codexBinaryName: String = "codex" // Codex 订阅 CLI 可执行文件名
+    public static let antigravityCLILabel: String = "Antigravity CLI" // Antigravity CLI 日志与错误诊断名称
+    public static let codexCLILabel: String = "Codex CLI" // Codex CLI 日志与错误诊断名称
+    public static let geminiAPILabel: String = "Gemini API" // Gemini API 传输错误诊断名称
+    public static let localLLMLabel: String = "Local LLM" // 本地模型传输错误诊断名称
     public static let antigravityDefaultModelLabel: String = "agy-default" // 未覆盖模型时 Antigravity 响应记录名
     public static let codexDefaultModelLabel: String = "codex-default" // 未覆盖模型时 Codex 响应记录名
     public static let cliSearchRelativeLocalBin: String = ".local/bin" // 用户主目录下优先探测的 CLI 相对目录
@@ -82,7 +81,6 @@ public enum LLMConstants {
     public static let codexFlagEffort: String = "--effort" // Codex CLI 推理力度档位参数名
     public static let codexEffortLow: String = "low" // Codex CLI 确定性结构与视觉审校使用的低推理档位值
     public static let codexEffortMedium: String = "medium" // Codex CLI 高创意代码合成与多步规划使用的中等推理档位值
-    public static let codexUnsupportedFlagNeedle: String = "unexpected argument" // 旧版 Codex CLI 拒绝新隔离参数的错误特征片段
     public static let codexFlagOutputSchema: String = "--output-schema" // Codex CLI 输出 Schema 文件参数名
     public static let codexFlagOutputFile: String = "-o" // Codex CLI 结构化输出文件路径参数名
     public static let codexFlagImage: String = "-i" // Codex CLI 传入多模态图像附件路径参数名
@@ -161,62 +159,8 @@ public enum LLMConstants {
     public static let redactedValueToken: String = "[REDACTED]" // 脱敏后的敏感赋值占位符
     public static let redactedPrivateURLToken: String = "[REDACTED_PRIVATE_URL]" // 脱敏后的隐私黑名单链接占位符
     public static let redactedDomainToken: String = "[REDACTED_DOMAIN]" // 脱敏后的隐私黑名单域名占位符
-    public static let redactionPatterns: [(pattern: String, replacement: String)] = [
-        (#"AIza[0-9A-Za-z_\-]{20,}"#, redactedAPIKeyToken),
-        (#"\bsk-[A-Za-z0-9_\-]{16,}"#, redactedAPIKeyToken),
-        (#"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}"#, redactedSecretToken),
-        (#"\bgithub_pat_[A-Za-z0-9_]{20,}"#, redactedSecretToken),
-        (#"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{8,}"#, "$1\(redactedSecretToken)"),
-        (
-            #"(?i)\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)"#
-                + #"\s*([:=])\s*['\"]?[^\s'\",;}{]+['\"]?"#,
-            "$1$2\(redactedValueToken)"
-        ),
-    ] // 外发上下文敏感凭据与密钥赋值正则脱敏规则表
     public static let urlExtractionPattern: String = #"https?://[^\s<>'\"`]+"# // 提取文本中 HTTP 链接以便按黑名单域名脱敏的正则
-    public static let privacyBlockedDomains: [String] = [
-        "1password.com",
-        "bitwarden.com",
-        "lastpass.com",
-        "dashlane.com",
-        "icloud.com",
-        "accounts.google.com",
-        "mail.google.com",
-        "login.microsoftonline.com",
-        "chase.com",
-        "bankofamerica.com",
-        "wellsfargo.com",
-        "citibank.com",
-        "paypal.com",
-        "alipay.com",
-        "icbc.com.cn",
-        "cmbchina.com",
-    ] // 外发提示词默认屏蔽的银行、密码管理器与隐私认证黑名单域名列表
 
-    public static let sandboxForbiddenRules: [(rule: String, pattern: String, message: String)] = [
-        ("external_script", #"(?i)<\s*script\b[^>]*\bsrc\s*="#, "Forbidden external <script src=...> tag"),
-        ("external_link", #"(?i)<\s*link\b[^>]*\bhref\s*="#, "Forbidden external <link href=...> tag"),
-        ("forbidden_iframe", #"(?i)<\s*iframe\b"#, "Forbidden nested <iframe> tag"),
-        ("forbidden_object", #"(?i)<\s*object\b"#, "Forbidden <object> tag"),
-        ("forbidden_embed", #"(?i)<\s*embed\b"#, "Forbidden <embed> tag"),
-        ("forbidden_form", #"(?i)<\s*form\b"#, "Forbidden <form> tag"),
-        ("network_fetch", #"\bfetch\s*\("#, "Forbidden network API fetch()"),
-        ("network_xhr", #"\bXMLHttpRequest\b"#, "Forbidden network API XMLHttpRequest"),
-        ("network_websocket", #"\bWebSocket\b"#, "Forbidden network API WebSocket"),
-        ("network_eventsource", #"\bEventSource\b"#, "Forbidden network API EventSource"),
-        ("network_beacon", #"\bsendBeacon\b"#, "Forbidden network API sendBeacon"),
-        ("dynamic_eval", #"\beval\s*\("#, "Forbidden dynamic code execution eval()"),
-        ("dynamic_function", #"\bnew\s+Function\b"#, "Forbidden dynamic code execution new Function"),
-        ("dynamic_function_call", #"(?<![.\w])Function\s*\("#, "Forbidden dynamic code execution Function()"),
-        ("escape_window_top", #"\bwindow\s*\.\s*top\b"#, "Forbidden host escape window.top"),
-        ("escape_window_parent", #"\bwindow\s*\.\s*parent\b"#, "Forbidden host escape window.parent"),
-        ("escape_window_webkit", #"\bwindow\s*\.\s*webkit\b"#, "Forbidden native bridge access window.webkit"),
-        ("escape_cookie", #"\bdocument\s*\.\s*cookie\b"#, "Forbidden document.cookie access"),
-        ("escape_local_storage", #"\blocalStorage\b"#, "Forbidden localStorage access; use SmartDesktop.storage"),
-        ("escape_session_storage", #"\bsessionStorage\b"#, "Forbidden sessionStorage access; use SmartDesktop.storage"),
-        ("escape_indexed_db", #"\bindexedDB\b"#, "Forbidden indexedDB access; use SmartDesktop.storage"),
-        ("forbidden_run_shell", #"\brun_shell\b"#, "Forbidden arbitrary shell execution action run_shell"),
-    ] // 沙箱微组件静态安全审计拦截的危险标签、外网与越权规则表
     public static let sandboxActionCallPattern: String =
         #"SmartDesktop\s*\.\s*action\s*\(\s*['\"]([A-Za-z0-9_]+)['\"]"# // 提取沙箱脚本中通过字符串调用动作名的正则
     public static let sandboxActionObjectPattern: String =
@@ -258,7 +202,6 @@ public enum LLMConstants {
     public static let layoutStatusReadyPassedFormat: String = "布局已通过可视化验证（评分 %d/100）" // AI 布局达标提交提示模板
     public static let layoutStatusReadyBestFormat: String = "已应用最优 Bento 布局（评分 %d/100）" // AI 布局择优兜底提交提示模板
     public static let widgetStatusVisualVerifying: String = "正在离屏渲染并审校小组件视觉效果…" // 单组件可视化审校阶段文案
-    public static let widgetStatusVisualRefiningFormat: String = "组件视觉评分 %d/100，正在根据截图反馈自动精修…" // 单组件视觉精修文案模板
     public static let widgetStatusReadyWithScoreFormat: String = "桌面小组件已通过可视化验证（评分 %d/100）" // 单组件视觉验证通过文案模板
     public static let widgetStatusReadyUnpassedFormat: String = "桌面小组件已生成（视觉评分 %d/100）" // 单组件审校未达标但已择优落地文案模板
     public static let visualCritiqueGeometryWeight: Double = 0.45 // 双层视觉融合评分中确定性几何得分权重
@@ -306,20 +249,7 @@ public enum LLMConstants {
     public static let legacyHTMLDocTypeMarker: String = "<!doctype" // 检测旧版沙箱组件外层文档声明的小写标记
     public static let legacyHTMLTagMarker: String = "<html" // 检测旧版沙箱组件外层 html 文档壳的小写标记
 
-    public static let sha256ByteHexFormat: String = "%02x" // SHA-256 摘要单字节小写两位十六进制格式化模板
     public static let codeFencePrefix: String = "```" // Markdown 代码围栏起止标记
-    public static let visualCritiqueSystemPrompt: String = """
-    You are SmartDesktop's Apple Liquid Glass visual design critic. The attached PNG is a full macOS desktop
-    composite showing widgets over the real desktop wallpaper alongside the macOS menu bar and Dock (or a
-    widget close-up with surrounding real wallpaper context). Inspect the image and DOM metrics against the
-    5-dimension 100-point rubric: (1) Rail alignment & zero sawtooth (25), (2) Central wallpaper breathing
-    room & visual harmony with wallpaper focal areas (20), (3) Left-right visual balance & clean spacing from
-    the menu bar and Dock (20), (4) Bento cohesion & zero 1-cell slits (20), (5) Aspect ratio, text/icon
-    contrast & readability on translucent Liquid Glass against the real wallpaper, zero blank voids, zero
-    text clipping (15). Flag low-contrast illegible text over busy or bright wallpaper regions as concrete
-    defects. Return ONLY valid JSON matching the schema with overallScore (0..100), passed (overallScore>=82
-    and zero P0), concise Simplified Chinese summary (<=120 chars), and defects (severity "P0"|"P1"|"P2").
-    """ // 多模态可视化美学审校使用的系统提示词模板
     public static let visualCritiqueJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["overallScore","passed","summary","defects"],\
     "properties":{"overallScore":{"type":"integer"},"passed":{"type":"boolean"},"summary":{"type":"string"},\
@@ -437,7 +367,6 @@ public enum LLMConstants {
     "properties":{"type":{"type":"string","enum":["markdown"]},"content":{"type":"string"}}}]}}}
     """ // 供 agy 与 codex 强约束结构化输出的紧凑 JSON Schema 字符串
     public static let contextBriefTimeoutSeconds: TimeInterval = noTimeoutSeconds // 自动上下文简报生成默认无硬性超时
-    public static let maxContextChromeTabsInPrompt: Int = 6 // 注入上下文简报提示词的近期浏览器标签上限
     public static let contextBriefJSONSchema: String = """
     {"type":"object","additionalProperties":false,"required":["summary","workstreams"],"properties":{\
     "summary":{"type":"string"},"workstreams":{"type":"array","items":{"type":"object",\

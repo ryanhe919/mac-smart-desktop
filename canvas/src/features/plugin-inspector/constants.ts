@@ -72,6 +72,16 @@ export const PLUGIN_INSPECTOR_CONSTANTS = {
   STATUS_ERROR_LABEL: "异常", // 底栏异常态状态文案
   ENGINE_WASM_LABEL: "WASM 沙箱", // WASI 进程内硬沙箱执行引擎微标文案
   ENGINE_NATIVE_LABEL: "原生进程", // 原生 Mach-O 子进程执行引擎微标文案
+  MS_PER_SECOND: 1000, // 插件采样频率毫秒换算秒的进制基数
+  MS_PER_MINUTE: 60_000, // 插件采样频率毫秒换算分钟的进制基数
+  SECOND_UNIT_SUFFIX: "s", // 插件采样频率秒级展示单位后缀
+  MINUTE_UNIT_SUFFIX: "m", // 插件采样频率分钟级展示单位后缀
+  MUTATING_COMMAND_TAG: " · 写操作", // 双向插件命令具有副作用时附加在胶囊末尾的标注后缀
+  AI_FIX_ERROR_MAX_LENGTH: 260, // AI 一键诊断修复预填提示中摘录错误上下文的最大字符数
+  AI_FIX_PROMPT_PREFIX: "请诊断并修复 Rust 插件「", // AI 一键诊断修复预填指令的插件名称前缀
+  AI_FIX_PROMPT_ID_SEP: "」(pluginId: ", // AI 一键诊断修复预填指令的插件编号前缀分隔符
+  AI_FIX_PROMPT_STATUS_SEP: ", 状态: ", // AI 一键诊断修复预填指令的运行状态前缀分隔符
+  AI_FIX_PROMPT_ERROR_SEP: ") 的报错并重新编译运行。错误上下文：", // AI 一键诊断修复预填指令的错误上下文衔接后缀
 } as const;
 
 /** 插件参数面板提供的四档标准采样频率分段胶囊预设列表。 */

@@ -30,9 +30,6 @@ interface BackdropPaletteSeed {
   readonly bottomGlow: string;
 }
 
-const ASSET_SCHEME_PREFIX = "smartdesktop://assets/"; // 原生受控小组件背景资产协议前缀
-const INLINE_URL_PREFIXES = ["data:", "blob:"] as const; // 允许瞬态预览直接渲染的本地内存图前缀
-
 const BACKDROP_SEEDS: readonly BackdropPaletteSeed[] = [
   {
     id: "kyoto_rain",
@@ -219,10 +216,10 @@ export function resolveBackdropAssetUrl(
   if (source === "builtin" || builtin !== undefined) {
     return builtin?.dataUri ?? BUILTIN_BACKDROPS[0]?.dataUri ?? "";
   }
-  if (INLINE_URL_PREFIXES.some((prefix) => assetRef.startsWith(prefix))) {
+  if (C.INLINE_URL_PREFIXES.some((prefix) => assetRef.startsWith(prefix))) {
     return assetRef;
   }
-  return `${ASSET_SCHEME_PREFIX}${encodeURIComponent(assetRef)}`;
+  return `${C.ASSET_SCHEME_PREFIX}${encodeURIComponent(assetRef)}`;
 }
 
 /** 将数值裁剪至闭区间 [min, max]。 */
@@ -247,7 +244,7 @@ export function resolveScrimAlpha(
   scrimOpacityFloor: number,
   cardInk: "light" | "dark",
 ): { alpha: number; guardrailActive: boolean } {
-  const floor = clampAppearanceNumber(scrimOpacityFloor, C.SCRIM_HARD_FLOOR, 0.85);
+  const floor = clampAppearanceNumber(scrimOpacityFloor, C.SCRIM_HARD_FLOOR, C.SCRIM_HARD_CEILING);
   const alphaMin = computeDeterministicScrimAlphaMin(p90Luminance);
   let alpha = Math.max(alphaMin, floor);
   let guardrailActive = p90Luminance >= C.SCRIM_LIGHT_HIGH_P90_THRESHOLD;
@@ -264,11 +261,13 @@ export function resolveScrimAlpha(
   }
   if (cardInk === "dark") {
     return {
-      alpha: Number(Math.max(C.SCRIM_LIGHT_MODE_MIN_ALPHA, floor, alpha).toFixed(3)),
+      alpha: Number(
+        Math.max(C.SCRIM_LIGHT_MODE_MIN_ALPHA, floor, alpha).toFixed(C.SCRIM_ALPHA_DECIMALS),
+      ),
       guardrailActive: true,
     };
   }
-  return { alpha: Number(alpha.toFixed(3)), guardrailActive };
+  return { alpha: Number(alpha.toFixed(C.SCRIM_ALPHA_DECIMALS)), guardrailActive };
 }
 
 /** 构造 2 到 3 枚低频柔和径向渐变组成的极光柔光网背景 CSS 表达式。 */
@@ -279,7 +278,7 @@ export function buildAuroraMeshCss(
 ): string {
   const mesh = appearance?.backdrop?.mesh;
   const palette =
-    mesh?.colors !== undefined && mesh.colors.length >= 2
+    mesh?.colors !== undefined && mesh.colors.length >= C.MESH_MIN_COLORS
       ? mesh.colors
       : fallbackDominant !== null
         ? [fallbackDominant, C.DEFAULT_MESH_COLORS[1], C.DEFAULT_MESH_COLORS[2]]
@@ -289,8 +288,10 @@ export function buildAuroraMeshCss(
   const c2 = palette[2] ?? c0;
   const defaultInt =
     theme.appearance === "dark" ? C.DEFAULT_MESH_INTENSITY_DARK : C.DEFAULT_MESH_INTENSITY_LIGHT;
-  const pct = Math.round(clampAppearanceNumber(mesh?.intensity ?? defaultInt, 0, 1) * 100);
-  const pctSub = Math.max(8, Math.round(pct * 0.78));
+  const pct = Math.round(
+    clampAppearanceNumber(mesh?.intensity ?? defaultInt, 0, 1) * C.PERCENT_SCALE,
+  );
+  const pctSub = Math.max(C.MESH_SUB_MIN_PCT, Math.round(pct * C.MESH_SUB_RATIO));
   const angle = mesh?.angleDeg ?? C.DEFAULT_MESH_ANGLE_DEG;
   return [
     `radial-gradient(88% 82% at 16% 18%, color-mix(in srgb, ${c0} ${pct}%, transparent) 0%, transparent 72%)`,

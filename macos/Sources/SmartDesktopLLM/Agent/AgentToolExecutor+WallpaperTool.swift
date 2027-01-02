@@ -112,7 +112,7 @@ extension AgentToolExecutor {
             let refreshedSnapshot = await loadSnapshot()
             let engineLabel = WallpaperImageGenSupport.engineDisplayName(for: generated.providerId)
             let theme = refreshedSnapshot.theme
-            let lumText = String(format: "%.2f", theme.wallpaperLuminance)
+            let lumText = String(format: LLMConstants.wallpaperLuminanceFormat, theme.wallpaperLuminance)
             let summaryText = "已通过 \(engineLabel) 生成并替换桌面壁纸"
             let modelNote = generated.summary.map { " summary=\"\(redactor.redactText($0))\"" } ?? ""
             let observation = "[\(call.callId) generate_and_apply_wallpaper OK] "

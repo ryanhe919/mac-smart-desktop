@@ -12,7 +12,7 @@ extension SingleWidgetVisualRefiner {
         preferredGrid: GridRect?,
         allowMovingLocked: Bool
     ) -> (snapshot: StateSnapshot, placedRect: GridRect) {
-        let validPreferred = isValidPreferredGrid(preferredGrid, grid: base.grid) ? preferredGrid : nil
+        let validPreferred = PromptFormattingSupport.validatedGridRect(preferredGrid, in: base.grid)
         if !isNew {
             return buildEditedCandidateSnapshot(
                 base: base,
@@ -93,19 +93,6 @@ extension SingleWidgetVisualRefiner {
             return (copy, actualRect)
         }
         return (copy, widget.grid)
-    }
-
-    /// 校验候选网格矩形是否满足最小尺寸且完整位于当前桌面网格边界内。
-    private func isValidPreferredGrid(_ rect: GridRect?, grid: GridConfig) -> Bool {
-        guard let rect else {
-            return false
-        }
-        return rect.w >= CoreConstants.layoutMinWidgetDimension
-            && rect.h >= CoreConstants.layoutMinWidgetDimension
-            && rect.x >= 0
-            && rect.y >= 0
-            && rect.x + rect.w <= grid.columns
-            && rect.y + rect.h <= grid.rows
     }
 
     /// 依据可选晋升尺寸计算回传给精修提示词的目标网格尺寸矩形。

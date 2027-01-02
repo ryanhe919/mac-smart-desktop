@@ -114,7 +114,7 @@ struct CoverageGitCollectorTests {
     @Test
     func gitParserHandlesInitialOidRenameUnmergedMalformedAndLogErrors() {
         let initialDetached = "# branch.oid (initial)\n# branch.head (detached)\n# branch.ab -2\n"
-        let parsedInitial = ProjectGitCollector.parseGitStatusOutput(initialDetached)
+        let parsedInitial = ProjectGitParser.parseGitStatusOutput(initialDetached)
         #expect(parsedInitial.branch == nil)
         #expect(parsedInitial.aheadCount == 0)
         #expect(parsedInitial.dirtyCount == 0)
@@ -140,7 +140,7 @@ struct CoverageGitCollectorTests {
         let capped = ProjectGitParser.extractDirtyRelativePaths(from: complexStatus, limit: 3)
         #expect(capped == ["src/modified.swift", "new/name.swift", "conflict/file.swift"])
 
-        let emptyLog = ProjectGitCollector.parseGitLogOutput("   \n")
+        let emptyLog = ProjectGitParser.parseGitLogOutput("   \n")
         #expect(emptyLog.lastCommitAtMs == nil && emptyLog.lastCommitMsg == nil)
         let noSepLog = ProjectGitParser.parseGitLogOutput("not-a-timestamp")
         #expect(noSepLog.lastCommitAtMs == nil && noSepLog.lastCommitMsg == nil)

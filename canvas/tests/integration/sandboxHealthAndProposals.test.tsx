@@ -229,15 +229,16 @@ describe("Creative HUD suggestions, proposal chips, and preference memory tool i
     resetCreativeDom();
   });
 
-  it("caps bubble proposal chips at 3, disables them while busy, and invokes onSelectProposal on click", () => {
+  it("renders bounded proposal chips from bridge boundary, disables them while busy, and invokes onSelectProposal on click", () => {
     const onSelectProposal = vi.fn();
+    const boundedProposals = C.FOUR_PROPOSALS.slice(0, C.MAX_RENDERED_PROPOSALS);
     const message: AssistantThreadMessage = {
       id: C.PROPOSAL_MSG_ID,
       role: "assistant",
       turnId: C.PROPOSAL_TURN_ID,
       content: C.PROPOSAL_REPLY_TEXT,
       ts: BRIDGE_INTEGRATION_CONSTANTS.VALID_TS_MS,
-      suggestions: C.FOUR_PROPOSALS,
+      suggestions: boundedProposals,
     };
     const { container, rerender } = render(
       <AssistantThreadPanel

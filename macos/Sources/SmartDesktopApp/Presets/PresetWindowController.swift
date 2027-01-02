@@ -72,12 +72,18 @@ public final class PresetWindowController: NSObject, NSWindowDelegate {
     private var activeWindow: NSWindow?
     private var activeSession: PresetSheetSessionState?
     private var isInspectingArchive: Bool = false
+    private nonisolated(unsafe) var inspectionTask: Task<Void, Never>?
 
     /// 使用方案协调器与当前桌面主题状态初始化浮动方案窗口控制器。
     public init(coordinator: PresetCoordinator, theme: ThemeState = .defaultDark) {
         self.coordinator = coordinator
         themeBox = PresetThemeBox(theme: theme)
         super.init()
+    }
+
+    /// 销毁控制器前取消尚未完成的后台归档安检任务。
+    deinit {
+        inspectionTask?.cancel()
     }
 
     /// 实时同步最新系统外观、强调色与无障碍状态并即时刷新任何已打开的方案弹窗。
@@ -143,56 +149,87 @@ public final class PresetWindowController: NSObject, NSWindowDelegate {
             return
         }
         guardCanReplaceActiveWindow { [weak self] in
-            guard let self else {
-                return
-            }
-            isInspectingArchive = true
-            let loadingSession = PresetSheetSessionState()
-            loadingSession.isBusy = true
-            presentFloatingWindow(
-                title: AppConstants.presetImportWindowTitle,
-                session: loadingSession,
-                rootView: PresetInspectLoadingView(themeBox: themeBox)
-            )
-            Task { @MainActor [weak self] in
-                guard let self else {
-                    return
-                }
-                defer { isInspectingArchive = false }
-                do {
-                    let inspection = try await coordinator.inspectArchive(at: url)
-                    let session = PresetSheetSessionState()
-                    let rootView = PresetImportSheetView(
-                        coordinator: coordinator,
-                        inspection: inspection,
-                        isFromLocalLibrary: isFromLocalLibrary,
-                        themeBox: themeBox,
-                        session: session
-                    ) { [weak self] in
-                        self?.closeActiveWindow()
-                    }
-                    presentFloatingWindow(
-                        title: AppConstants.presetImportWindowTitle,
-                        session: session,
-                        rootView: rootView
-                    )
-                } catch let domainError as SmartDesktopError {
-                    closeActiveWindow()
-                    presentAlert(title: PresetSettingsText.importAlertTitle, message: domainError.userMessage)
-                } catch {
-                    closeActiveWindow()
-                    presentAlert(title: PresetSettingsText.importAlertTitle, message: error.localizedDescription)
-                }
-            }
+            self?.startImportInspection(url: url, isFromLocalLibrary: isFromLocalLibrary)
         }
     }
 
-    /// 显式关闭并彻底释放当前已打开的方案导出或导入浮动窗口及其关联会话内存。
+    /// 展示加载态浮动窗口并异步调度后台零信任归档安检与预览切换或错误弹窗反馈。
+    private func startImportInspection(url: URL, isFromLocalLibrary: Bool) {
+        isInspectingArchive = true
+        let loadingSession = PresetSheetSessionState()
+        loadingSession.isBusy = true
+        presentFloatingWindow(
+            title: AppConstants.presetImportWindowTitle,
+            session: loadingSession,
+            rootView: PresetInspectLoadingView(themeBox: themeBox)
+        )
+        inspectionTask?.cancel()
+        inspectionTask = Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+            defer {
+                isInspectingArchive = false
+                inspectionTask = nil
+            }
+            await runImportInspection(url: url, isFromLocalLibrary: isFromLocalLibrary)
+        }
+    }
+
+    /// 执行归档零信任安检并根据结果切入导入预览窗口或关闭加载态弹出诊断告警。
+    private func runImportInspection(url: URL, isFromLocalLibrary: Bool) async {
+        do {
+            let inspection = try await coordinator.inspectArchive(at: url)
+            guard !Task.isCancelled else {
+                return
+            }
+            presentImportInspectionSheet(inspection: inspection, isFromLocalLibrary: isFromLocalLibrary)
+        } catch is CancellationError {
+            return
+        } catch let domainError as SmartDesktopError {
+            guard !Task.isCancelled else {
+                return
+            }
+            closeActiveWindow()
+            presentAlert(title: PresetSettingsText.importAlertTitle, message: domainError.userMessage)
+        } catch {
+            guard !Task.isCancelled else {
+                return
+            }
+            closeActiveWindow()
+            presentAlert(title: PresetSettingsText.importAlertTitle, message: error.localizedDescription)
+        }
+    }
+
+    /// 在浮动窗口中承载已完成安检的方案导入预览与确认视图。
+    private func presentImportInspectionSheet(inspection: PresetImportInspection, isFromLocalLibrary: Bool) {
+        let session = PresetSheetSessionState()
+        let rootView = PresetImportSheetView(
+            coordinator: coordinator,
+            inspection: inspection,
+            isFromLocalLibrary: isFromLocalLibrary,
+            themeBox: themeBox,
+            session: session
+        ) { [weak self] in
+            self?.closeActiveWindow()
+        }
+        presentFloatingWindow(
+            title: AppConstants.presetImportWindowTitle,
+            session: session,
+            rootView: rootView
+        )
+    }
+
+    /// 显式关闭并彻底释放当前已打开的方案浮动窗口、后台安检任务及解压归档缓存。
     public func closeActiveWindow() {
+        inspectionTask?.cancel()
+        inspectionTask = nil
+        isInspectingArchive = false
         let closingWindow = activeWindow
         activeSession?.isBusy = false
         activeWindow = nil
         activeSession = nil
+        coordinator.clearCachedImportEntries()
         closingWindow?.delegate = nil
         closingWindow?.close()
     }
@@ -205,7 +242,7 @@ public final class PresetWindowController: NSObject, NSWindowDelegate {
         return !(activeSession?.isBusy ?? false) && !isInspectingArchive
     }
 
-    /// 响应用户点击红叉关闭窗口，彻底清空强引用以释放最高 32 MB 方案归档内存。
+    /// 响应用户点击红叉关闭窗口，彻底清空强引用与解压条目缓存以释放方案归档内存。
     public func windowWillClose(_ notification: Notification) {
         guard let closedWindow = notification.object as? NSWindow,
               closedWindow === activeWindow else {
@@ -213,6 +250,7 @@ public final class PresetWindowController: NSObject, NSWindowDelegate {
         }
         activeWindow = nil
         activeSession = nil
+        coordinator.clearCachedImportEntries()
     }
 
     /// 检查当前是否已有工作中或存在未提交草稿的方案弹窗，必要时激活原窗或二次确认后切换。

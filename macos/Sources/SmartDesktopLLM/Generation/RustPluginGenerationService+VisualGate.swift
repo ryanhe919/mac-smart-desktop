@@ -15,6 +15,7 @@ extension RustPluginGenerationService {
         allowMovingLocked: Bool = false,
         runContext: PluginGenerationRunContext
     ) async throws -> WidgetInstance {
+        try Task.checkCancellation()
         guard let visualRefiner else {
             return initialWidget
         }
@@ -23,6 +24,7 @@ extension RustPluginGenerationService {
             compileOutput: compileOutput,
             timestampMs: clock.nowTimestampMs()
         )
+        try Task.checkCancellation()
         let refinementInput = buildVisualRefinementInput(
             initialWidget: initialWidget,
             audited: audited,
@@ -34,9 +36,10 @@ extension RustPluginGenerationService {
             allowMovingLocked: allowMovingLocked,
             runContext: runContext
         )
-        let outcome = await visualRefiner.refine(refinementInput)
+        let outcome = try await visualRefiner.refineCancellable(refinementInput)
+        try Task.checkCancellation()
         guard outcome.accepted else {
-            throw makePluginVisualGateRejectedError(for: outcome)
+            throw SingleWidgetVisualRefiner.makeVisualQualityRejectedError(for: outcome)
         }
         return outcome.widget
     }
@@ -69,13 +72,6 @@ extension RustPluginGenerationService {
             allowMovingLocked: allowMovingLocked,
             deadlineMs: runContext.localDeadlineMs,
             firstRoundVerifyingMessage: LLMConstants.rustPluginVisualGateVerifying,
-            assembleWidget: { [clock] verifiedDraft in
-                Self.applyRefinedHTMLOnly(
-                    verifiedDraft: verifiedDraft,
-                    baseWidget: initialWidget,
-                    timestampMs: clock.nowTimestampMs()
-                )
-            },
             validateRefinedDraft: { [sandboxAuditor, crossContractVerifier, clock] verifiedDraft in
                 Self.validateRefinedPluginHTML(
                     verifiedDraft: verifiedDraft,
@@ -179,18 +175,6 @@ extension RustPluginGenerationService {
         return .valid(replaceWidgetHTML(baseWidget: baseWidget, metadata: auditedMetadata, timestampMs: timestampMs))
     }
 
-    /// 仅替换组件沙箱 HTML 负载与更新时间戳，严格锁定标识、插件绑定、能力声明与尺寸网格。
-    private static func applyRefinedHTMLOnly(
-        verifiedDraft: VerifiedWidgetDraft,
-        baseWidget: WidgetInstance,
-        timestampMs: Int64
-    ) -> WidgetInstance {
-        guard case let .sandbox(metadata) = verifiedDraft.payload else {
-            return baseWidget
-        }
-        return replaceWidgetHTML(baseWidget: baseWidget, metadata: metadata, timestampMs: timestampMs)
-    }
-
     /// 构造保留全部锁定字段仅替换已过审沙箱元数据的新小组件实例。
     private static func replaceWidgetHTML(
         baseWidget: WidgetInstance,
@@ -217,35 +201,6 @@ extension RustPluginGenerationService {
             lastInteractedAt: timestampMs,
             payload: .sandbox(metadata)
         )
-    }
-
-    /// 构造插件组件经多轮离屏视觉审校仍未满足严格准入底线时的领域拒收错误。
-    private func makePluginVisualGateRejectedError(for outcome: SingleWidgetRefinementOutcome) -> SmartDesktopError {
-        let score = outcome.report?.overallScore ?? 0
-        let rounds = max(1, outcome.executedRounds)
-        let summary = outcome.report?.summary ?? LLMConstants.visualCritiqueFallbackSummary
-        let message = String(
-            format: LLMConstants.widgetGenerationRejectedFormat,
-            rounds,
-            score,
-            CoreConstants.widgetQualityMinAcceptScore,
-            summary
-        )
-        return .llmInvalidOutput(message)
-    }
-
-    /// 校验可选首选网格边界与最小尺寸合法性，非法时返回空值交由默认求解器落位。
-    static func validatedPreferredGrid(_ rect: GridRect?, in grid: GridConfig) -> GridRect? {
-        guard let rect,
-              rect.x >= 0,
-              rect.y >= 0,
-              rect.w >= CoreConstants.layoutMinWidgetDimension,
-              rect.h >= CoreConstants.layoutMinWidgetDimension,
-              rect.x + rect.w <= grid.columns,
-              rect.y + rect.h <= grid.rows else {
-            return nil
-        }
-        return rect
     }
 
     /// 统一向规划器状态回调与助手文本进度回调同步发送当前阶段进度心跳。

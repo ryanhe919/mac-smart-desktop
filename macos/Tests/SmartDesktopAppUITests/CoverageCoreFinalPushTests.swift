@@ -38,7 +38,12 @@ extension CoverageCoreRoot {
             )
             let compiler = RustPluginCompiler(pluginsDirectoryURL: pluginsDir, detector: detector)
             let bus = SignalBus()
-            let host = RustPluginHost(pluginsDirectoryURL: pluginsDir, compiler: compiler, signalBus: bus)
+            let host = RustPluginHost(
+                pluginsDirectoryURL: pluginsDir,
+                compiler: compiler,
+                signalBus: bus,
+                pluginRepository: PluginRepository(database: database)
+            )
             let pluginRuntime = RustPluginRuntimeComponents(
                 signalBus: bus,
                 detector: detector,
@@ -90,8 +95,8 @@ extension CoverageCoreRoot {
             let domEval = await verifier.liveDOMScriptEvaluator?("String(2 + 2)")
             #expect(domEval == "4" || domEval == nil)
             delegate.credentialStore = nil
-            try delegate.settingsWindowController?.onSaveGeminiAPIKey?(AppUITestConstants.covCoreSampleAPIKey)
-            try delegate.settingsWindowController?.onDeleteGeminiAPIKey?()
+            try delegate.settingsWindowController?.viewModel.onSaveGeminiAPIKey?(AppUITestConstants.covCoreSampleAPIKey)
+            try delegate.settingsWindowController?.viewModel.onDeleteGeminiAPIKey?()
             #expect(delegate.settingsWindowController?.viewModel.hasGeminiAPIKey == false)
         }
 
@@ -291,7 +296,12 @@ extension CoverageCoreRoot {
                 isExecutable: { _ in false }
             )
             let compiler = RustPluginCompiler(pluginsDirectoryURL: pluginsDir, detector: detector)
-            let host = RustPluginHost(pluginsDirectoryURL: pluginsDir, compiler: compiler, signalBus: SignalBus())
+            let host = try RustPluginHost(
+                pluginsDirectoryURL: pluginsDir,
+                compiler: compiler,
+                signalBus: SignalBus(),
+                pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
+            )
             let sink = CoverageCoreBridgeSink()
             let router = BridgeRouter(store: service, pluginHost: host)
             router.messageSink = sink

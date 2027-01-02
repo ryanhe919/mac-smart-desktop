@@ -1,4 +1,4 @@
-// 覆盖 SettingsWindowController 全量状态同步、外部回调转发、未绑定插件错误处理与重激活防抖刷新。
+// 覆盖 SettingsWindowController 全量状态同步、视图模型回调接线、自有控制器回调与重激活防抖刷新。
 import AppKit
 import Foundation
 import SmartDesktopCore
@@ -8,11 +8,11 @@ import Testing
 
 /// 为 CoverageViewsRoot 扩展设置窗口控制器生命周期、回调接线与重激活权限防抖测试套件。
 extension CoverageViewsRoot {
-    /// 验证 SettingsWindowController 全量更新方法、外部闭包转发、缺省宿主报错与重激活刷新。
+    /// 验证 SettingsWindowController 全量更新方法、视图模型回调接线、控制器自有回调与重激活刷新。
     @Suite(.serialized)
     @MainActor
     struct SettingsWindowControllerTests {
-        /// 验证 SettingsWindowController 全量状态同步、外部回调转发、窗口复用与激活防抖刷新。
+        /// 验证 SettingsWindowController 全量状态同步、视图模型与自有控制器回调、窗口复用与激活防抖刷新。
         @Test
         func settingsWindowControllerForwardsAllCallbacksAndRefreshesOnReactivation() async throws {
             _ = NSApplication.shared
@@ -22,6 +22,9 @@ extension CoverageViewsRoot {
                 launchAtLoginService: CoverageStubLaunchAtLoginService()
             )
             defer { controller.teardown() }
+
+            #expect(controller.viewModel.onPickWorkspaceDirectories != nil)
+            #expect(controller.viewModel.onCopyToClipboard != nil)
 
             var flags = ControllerCallbackFlags()
             wireSettingsControllerCallbacks(controller, flags: &flags)
@@ -53,99 +56,74 @@ extension CoverageViewsRoot {
             try await exerciseSettingsWindowReactivation(controller, mock: mock)
         }
 
-        /// 验证 SettingsWindowController 在未注入插件宿主闭包时调用清理、批准、启停均返回明确内部错误。
-        @Test
-        func settingsWindowControllerThrowsWhenPluginHandlersUnbound() async {
-            let controller = SettingsWindowController(
-                permissionService: MockSystemPermissionService(baseStates: MockSystemPermissionService.allGrantedStates()),
-                launchAtLoginService: CoverageStubLaunchAtLoginService()
-            )
-            defer { controller.teardown() }
-
-            await #expect(throws: SmartDesktopError.self) {
-                _ = try await controller.viewModel.onCleanManagedToolchain?()
-            }
-            await #expect(throws: SmartDesktopError.self) {
-                _ = try await controller.viewModel.onApprovePlugin?("missing-plugin")
-            }
-            await #expect(throws: SmartDesktopError.self) {
-                _ = try await controller.viewModel.onSetPluginEnabled?("missing-plugin", true)
-            }
-            let scanResult = await controller.viewModel.onScanLocalPlugins?()
-            #expect(scanResult?.plugins.isEmpty == true)
-            let redetectResult = await controller.viewModel.onRedetectToolchain?()
-            #expect(redetectResult?.diskUsageBytes == 0)
-            let diskUsage = await controller.viewModel.onFetchManagedToolchainDiskUsage?()
-            #expect(diskUsage == 0)
-        }
-
-        /// 绑定 SettingsWindowController 的全部外部回调以记录转发命中计数。
+        /// 直接绑定 SettingsViewModel 与控制器显示列表回调以记录命中计数。
         private func wireSettingsControllerCallbacks(
             _ controller: SettingsWindowController,
             flags: inout ControllerCallbackFlags
         ) {
             let box = CallbackRecorderBox()
             flags.box = box
-            controller.onPreferencesChanged = { _ in box.prefsChanged += 1 }
-            controller.onSaveGeminiAPIKey = { _ in box.savedKey += 1 }
-            controller.onDeleteGeminiAPIKey = { box.deletedKey += 1 }
-            controller.onTestConnections = {
+            let vm = controller.viewModel
+            vm.onCommitPreferences = { _ in box.prefsChanged += 1 }
+            vm.onSaveGeminiAPIKey = { _ in box.savedKey += 1 }
+            vm.onDeleteGeminiAPIKey = { box.deletedKey += 1 }
+            vm.onTestConnections = {
                 box.testedConn += 1
                 return []
             }
-            controller.onFetchLocalModels = { _ in
+            vm.onFetchLocalModels = { _ in
                 box.fetchedModels += 1
                 return ["qwen2.5"]
             }
-            controller.onFetchDiagnostics = {
+            vm.onFetchDiagnostics = {
                 box.fetchedDiag += 1
                 return .empty
             }
-            controller.onExportDiagnosticsSummary = {
+            vm.onExportDiagnosticsSummary = {
                 box.exportedDiag += 1
                 return AppUITestConstants.covDiagSummaryText
             }
-            controller.onOpenLogsDirectory = { box.openedLogs += 1 }
-            controller.onReopenOnboarding = { box.reopenedOnboarding += 1 }
-            controller.onRefreshSignals = { box.refreshedSignals += 1 }
-            controller.onRefreshAppearance = { box.refreshedAppearance += 1 }
-            controller.onRestorePreviousWallpaper = {
+            vm.onOpenLogsDirectory = { box.openedLogs += 1 }
+            vm.onReopenOnboarding = { box.reopenedOnboarding += 1 }
+            vm.onRefreshSignals = { box.refreshedSignals += 1 }
+            vm.onRefreshAppearance = { box.refreshedAppearance += 1 }
+            vm.onRestorePreviousWallpaper = {
                 box.restoredWallpaper += 1
                 return true
             }
-            controller.onCheckPreviousWallpaper = {
+            vm.onCheckPreviousWallpaper = {
                 box.checkedWallpaper += 1
                 return true
             }
             controller.onFetchAvailableDisplays = {
                 [(id: AppUITestConstants.covDisplayPrimaryId, name: AppUITestConstants.covDisplayPrimaryName)]
             }
-            wireUpdatePluginAndMemoryCallbacks(controller, box: box)
+            wireUpdatePluginAndMemoryCallbacks(vm, box: box)
         }
 
-        /// 绑定更新、插件与 AI 记忆三类外部回调至共享计数器。
+        /// 绑定更新、插件与 AI 记忆三类回调至视图模型共享计数器。
         private func wireUpdatePluginAndMemoryCallbacks(
-            _ controller: SettingsWindowController,
+            _ vm: SettingsViewModel,
             box: CallbackRecorderBox
         ) {
-            controller.onCheckForUpdates = { box.checkedUpdates += 1 }
-            controller.onDownloadUpdate = { box.downloadedUpdate += 1 }
-            controller.onInstallUpdate = { box.installedUpdate += 1 }
-            controller.onOpenReleasePage = { box.openedRelease += 1 }
-            controller.onVersionSkipped = { _ in box.skippedVersion += 1 }
-            controller.onScanLocalPlugins = {
+            vm.onCheckForUpdates = { box.checkedUpdates += 1 }
+            vm.onDownloadUpdate = { box.downloadedUpdate += 1 }
+            vm.onInstallUpdate = { box.installedUpdate += 1 }
+            vm.onOpenReleasePage = { box.openedRelease += 1 }
+            vm.onVersionSkipped = { _ in box.skippedVersion += 1 }
+            vm.onScanLocalPlugins = {
                 box.scannedPlugins += 1
                 return ([], .unavailable())
             }
-            controller.onRedetectToolchain = {
+            vm.onRedetectToolchain = {
                 box.redetectedToolchain += 1
                 return (.unavailable(), 512)
             }
-            controller.onCleanManagedToolchain = {
+            vm.onCleanManagedToolchain = {
                 box.cleanedToolchain += 1
                 return (.unavailable(), 0)
             }
-            controller.onFetchManagedToolchainDiskUsage = {
+            vm.onFetchManagedToolchainDiskUsage = {
                 box.fetchedDiskUsage += 1
                 return 2_048
             }
@@ -156,25 +134,25 @@ extension CoverageViewsRoot {
                 approvalState: .approved,
                 enabled: true
             )
-            controller.onApprovePlugin = { _ in
+            vm.onApprovePlugin = { _ in
                 box.approvedPlugin += 1
                 return dummyPlugin
             }
-            controller.onSetPluginEnabled = { _, _ in
+            vm.onSetPluginEnabled = { _, _ in
                 box.toggledPlugin += 1
                 return dummyPlugin
             }
-            controller.onRemovePlugin = { _ in box.removedPlugin += 1 }
-            controller.onOpenPluginsDirectory = { box.openedPluginsDir += 1 }
-            controller.onFetchUserMemories = {
+            vm.onRemovePlugin = { _ in box.removedPlugin += 1 }
+            vm.onOpenPluginsDirectory = { box.openedPluginsDir += 1 }
+            vm.onFetchUserMemories = {
                 box.fetchedMemories += 1
                 return []
             }
-            controller.onDeleteUserMemory = { _ in
+            vm.onDeleteUserMemory = { _ in
                 box.deletedMemory += 1
                 return []
             }
-            controller.onClearUserMemories = {
+            vm.onClearUserMemories = {
                 box.clearedMemories += 1
                 return []
             }

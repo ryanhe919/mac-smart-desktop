@@ -124,11 +124,9 @@ public extension WidgetAssetStore {
 
     /// 校验目标单段文件名经软链解析后严格位于受控资产根目录前缀内。
     private func resolvedManagedAssetURL(filename: String) throws -> URL {
-        let resolvedRoot = storageDirectory.standardizedFileURL.resolvingSymlinksInPath()
-        let candidate = resolvedRoot.appendingPathComponent(filename, isDirectory: false)
-        let canonical = candidate.standardizedFileURL.resolvingSymlinksInPath()
-        let prefix = resolvedRoot.path.hasSuffix("/") ? resolvedRoot.path : "\(resolvedRoot.path)/"
-        guard canonical.path.hasPrefix(prefix), canonical.lastPathComponent == filename else {
+        let candidate = storageDirectory.appendingPathComponent(filename, isDirectory: false)
+        guard let canonical = PathContainmentGuard.canonicalURL(of: candidate, inside: storageDirectory),
+              canonical.lastPathComponent == filename else {
             throw SmartDesktopError.presetInvalidArchive("Backdrop asset path escapes storage directory")
         }
         return canonical

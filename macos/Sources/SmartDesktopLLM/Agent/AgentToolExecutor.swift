@@ -36,16 +36,16 @@ public struct AgentTurnExecutionContext: Sendable {
 
 /// 协调执行十七个正交原子工具并统一封装摘要、模型观测、快照变更与锁定挂起状态。
 public final class AgentToolExecutor: Sendable {
-    let store: any SnapshotStoring
+    let store: DesktopStateService
     let gateway: LLMGateway
     let sessionStore: AgentSessionStore
     let visualVerifier: (any VisualVerifying)?
     let critiqueService: VisualCritiqueService
+    let singleWidgetRefiner: SingleWidgetVisualRefiner
     let promptBuilder: PromptTemplateBuilder
     let auditor: SandboxCodeAuditor
     let layoutSolver: LayoutSolver
     let aestheticEvaluator: LayoutAestheticEvaluator
-    let layoutDesignService: AILayoutDesignService
     let wallpaperManager: (any WallpaperManaging)?
     let rustPluginGenerationService: RustPluginGenerationService?
     let assetStore: (any WidgetAssetStoring)?
@@ -54,17 +54,18 @@ public final class AgentToolExecutor: Sendable {
     let clock: any ClockProtocol
     let logger = AppLogger.logger(for: .llm)
 
-    /// 使用权威存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器、Rust 插件服务、背景图资产库与诊断记录器初始化工具执行器。
+    /// 使用权威存储、大模型网关、会话存储、可选离屏验证与视觉精修器、壁纸管理器、Rust 插件服务、背景图资产库与诊断记录器初始化工具执行器。
     public init(
-        store: any SnapshotStoring,
+        store: DesktopStateService,
         gateway: LLMGateway,
         sessionStore: AgentSessionStore,
         visualVerifier: (any VisualVerifying)? = nil,
+        visualCritiqueService: VisualCritiqueService? = nil,
+        singleWidgetRefiner: SingleWidgetVisualRefiner? = nil,
         promptBuilder: PromptTemplateBuilder = PromptTemplateBuilder(),
         auditor: SandboxCodeAuditor = SandboxCodeAuditor(),
         layoutSolver: LayoutSolver = LayoutSolver(),
         aestheticEvaluator: LayoutAestheticEvaluator = LayoutAestheticEvaluator(),
-        layoutDesignService: AILayoutDesignService? = nil,
         redactor: PrivacyRedactor = PrivacyRedactor(),
         clock: any ClockProtocol = SystemClock(),
         wallpaperManager: (any WallpaperManaging)? = nil,
@@ -76,8 +77,23 @@ public final class AgentToolExecutor: Sendable {
         self.gateway = gateway
         self.sessionStore = sessionStore
         self.visualVerifier = visualVerifier
-        let resolvedCritique = VisualCritiqueService(gateway: gateway, visualVerifier: visualVerifier)
+        let resolvedCritique = visualCritiqueService ?? VisualCritiqueService(
+            gateway: gateway,
+            visualVerifier: visualVerifier,
+            clock: clock,
+            redactor: redactor
+        )
         critiqueService = resolvedCritique
+        self.singleWidgetRefiner = singleWidgetRefiner ?? SingleWidgetVisualRefiner(
+            gateway: gateway,
+            visualVerifier: visualVerifier,
+            critiqueService: resolvedCritique,
+            promptBuilder: promptBuilder,
+            auditor: auditor,
+            layoutSolver: layoutSolver,
+            diagnosticsRecorder: diagnosticsRecorder,
+            clock: clock
+        )
         self.promptBuilder = promptBuilder
         self.auditor = auditor
         self.layoutSolver = layoutSolver
@@ -86,16 +102,6 @@ public final class AgentToolExecutor: Sendable {
         self.rustPluginGenerationService = rustPluginGenerationService
         self.assetStore = assetStore
         self.diagnosticsRecorder = diagnosticsRecorder
-        self.layoutDesignService = layoutDesignService ?? AILayoutDesignService(
-            store: store,
-            gateway: gateway,
-            critiqueService: resolvedCritique,
-            solver: layoutSolver,
-            diagnosticsRecorder: diagnosticsRecorder,
-            redactor: redactor,
-            clock: clock,
-            wallpaperManager: wallpaperManager
-        )
         self.redactor = redactor
         self.clock = clock
     }
@@ -147,6 +153,28 @@ public final class AgentToolExecutor: Sendable {
         guard !context.hasSavedCheckpoint else {
             return
         }
+        await pushWidgetCheckpoint(sessionId: context.sessionId, turnId: context.turnId)
+        context.hasSavedCheckpoint = true
+    }
+
+    /// 构造供异步落盘前钩子复用的延迟检查点保存闭包及认领状态，避免失败生成污染撤销栈。
+    func makeDeferredCheckpointAction(
+        for context: AgentTurnExecutionContext
+    ) -> (claim: DeferredCheckpointClaim, onBeforePersist: @Sendable () async -> Void) {
+        let claim = DeferredCheckpointClaim(alreadySaved: context.hasSavedCheckpoint)
+        let sessionId = context.sessionId
+        let turnId = context.turnId
+        let action: @Sendable () async -> Void = { [weak self] in
+            guard let self, claim.claimOnce() else {
+                return
+            }
+            await self.pushWidgetCheckpoint(sessionId: sessionId, turnId: turnId)
+        }
+        return (claim, action)
+    }
+
+    /// 采集当前桌面活跃组件与历史抽屉快照并压入指定会话撤销栈。
+    private func pushWidgetCheckpoint(sessionId: String, turnId: String) async {
         let snapshot = await loadSnapshot()
         let checkpoint = DesktopCheckpoint(
             activeWidgets: snapshot.widgets,
@@ -155,10 +183,9 @@ public final class AgentToolExecutor: Sendable {
             previousWallpaperPath: nil
         )
         await sessionStore.pushCheckpoint(
-            AgentTurnCheckpointRecord(turnId: context.turnId, checkpoint: checkpoint),
-            for: context.sessionId
+            AgentTurnCheckpointRecord(turnId: turnId, checkpoint: checkpoint),
+            for: sessionId
         )
-        context.hasSavedCheckpoint = true
     }
 
     /// 若本轮初始锁定组件在同轮被解锁后又遭拦截，强制恢复其锁定标记彻底阻断绕过。
@@ -218,7 +245,7 @@ public final class AgentToolExecutor: Sendable {
         )
     }
 
-    /// 构造工具执行失败时的标准化结果、可选视觉分、模型观测明细与熔断错误类别。
+    /// 构造工具执行失败时的标准化结果、可选视觉分、模型观测明细与工具错误类别。
     func makeFailedOutput(
         call: AgentPlannedToolCall,
         errorKind: String,
@@ -251,5 +278,34 @@ public final class AgentToolExecutor: Sendable {
     /// 将回传给下一推理步的工具观测文本裁剪至上限长度以内。
     func clampedObservation(_ text: String) -> String {
         String(text.prefix(LLMConstants.agentMaxToolResultChars))
+    }
+}
+
+/// 线程安全记录延迟检查点钩子是否已真正落盘以便调用方同步更新轮次上下文标记。
+final class DeferredCheckpointClaim: @unchecked Sendable {
+    private let lock = NSLock()
+    private var alreadySaved: Bool
+    private var savedDuringHook = false
+
+    /// 使用当前轮次是否已存在检查点的初始状态初始化延迟检查点认领器。
+    init(alreadySaved: Bool) {
+        self.alreadySaved = alreadySaved
+    }
+
+    /// 原子认领唯一一次检查点写入权，仅在尚未保存过检查点时返回 true。
+    func claimOnce() -> Bool {
+        lock.withLock {
+            guard !alreadySaved else {
+                return false
+            }
+            alreadySaved = true
+            savedDuringHook = true
+            return true
+        }
+    }
+
+    /// 返回本次延迟钩子是否实际向撤销栈写入了新检查点。
+    var didSave: Bool {
+        lock.withLock { savedDuringHook }
     }
 }

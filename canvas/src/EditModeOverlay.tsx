@@ -3,7 +3,7 @@ import type { PlannerStatusPayload } from "@bridge/types";
 import { GlassPill } from "@design-system/GlassPill";
 import { ArchiveIcon, CheckIcon, SparklesIcon } from "@design-system/Icons";
 import { PromptStatusPill } from "@features/prompt-bar/PromptStatusPill";
-import { OverlayHitShell } from "@layout/OverlayHitShell";
+import { OverlayDismissScrim, OverlayHitShell } from "@layout/OverlayHitShell";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import { useAnimatedPresence } from "@layout/useAnimatedPresence";
 import type { ReactNode } from "react";
@@ -45,26 +45,6 @@ interface EditModePillsRowProps {
   onBeautifyLayout: () => void;
   onToggleDrawer: () => void;
   onExit: () => void;
-}
-
-/** 渲染编辑态透明空白点击与右键退出热区背板按钮。 */
-function EditModeBackdropScrim({ onExit }: { onExit: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label={CANVAS_CONSTANTS.EDIT_EXIT_BACKDROP_ARIA}
-      data-hit-region={LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-      data-hit-id={CANVAS_CONSTANTS.EDIT_SCRIM_HIT_ID}
-      data-corner-radius={String(CANVAS_CONSTANTS.ZERO_CORNER_RADIUS_PX)}
-      data-glass-style="none"
-      className="fixed inset-0 z-10 cursor-default border-0 bg-transparent p-0"
-      onClick={onExit}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onExit();
-      }}
-    />
-  );
 }
 
 /** 渲染单枚附带无变换热区外层容器的编辑模式控制胶囊。 */
@@ -173,7 +153,15 @@ export function EditModeOverlay(props: EditModeOverlayProps) {
 
   return (
     <>
-      {!isExiting ? <EditModeBackdropScrim onExit={props.onExit} /> : null}
+      {!isExiting ? (
+        <OverlayDismissScrim
+          ariaLabel={CANVAS_CONSTANTS.EDIT_EXIT_BACKDROP_ARIA}
+          hitId={CANVAS_CONSTANTS.EDIT_SCRIM_HIT_ID}
+          cornerRadius={CANVAS_CONSTANTS.ZERO_CORNER_RADIUS_PX}
+          zIndexClass="z-10"
+          onDismiss={props.onExit}
+        />
+      ) : null}
       <div
         aria-hidden={isExiting ? true : undefined}
         data-overlay-exiting={isExiting ? LAYOUT_CONSTANTS.OVERLAY_EXIT_KIND_EDIT_BAR : undefined}

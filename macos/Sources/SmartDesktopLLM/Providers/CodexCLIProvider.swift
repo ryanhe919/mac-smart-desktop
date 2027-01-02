@@ -78,58 +78,14 @@ public struct CodexCLIProvider: LLMProvider {
 
     /// 探测本机 codex 二进制路径并通过版本子命令核验其可执行连通性。
     public func healthCheck() async -> ProviderHealth {
-        guard let binaryPath = binaryLocator.locate(
+        await CLIProviderSupport.probeHealth(
+            id: id,
+            displayName: displayName,
             binaryName: LLMConstants.codexBinaryName,
-            customPath: customBinaryPath
-        ) else {
-            return ProviderHealth(
-                id: id,
-                displayName: displayName,
-                status: .unavailable,
-                detail: LLMConstants.healthDetailBinaryMissing,
-                resolvedBinaryPath: nil
-            )
-        }
-        return await probeVersion(binaryPath: binaryPath)
-    }
-
-    /// 通过执行版本子命令核验已定位的 codex 可执行文件响应状态。
-    private func probeVersion(binaryPath: String) async -> ProviderHealth {
-        do {
-            let output = try await processRunner.run(
-                executablePath: binaryPath,
-                arguments: [LLMConstants.cliVersionFlag],
-                workingDirectory: nil,
-                stdinData: nil,
-                environment: binaryLocator.makeChildEnvironment(),
-                timeoutSeconds: LLMConstants.healthCheckTimeoutSeconds
-            )
-            guard !output.timedOut, output.exitCode == 0 else {
-                return ProviderHealth(
-                    id: id,
-                    displayName: displayName,
-                    status: .unavailable,
-                    detail: "codex 退出码 \(output.exitCode)",
-                    resolvedBinaryPath: binaryPath
-                )
-            }
-            let versionLine = firstNonEmptyLine(in: output.stdout) ?? LLMConstants.healthDetailReadyPrefix
-            return ProviderHealth(
-                id: id,
-                displayName: displayName,
-                status: .ready,
-                detail: "\(LLMConstants.healthDetailReadyPrefix) · \(versionLine)",
-                resolvedBinaryPath: binaryPath
-            )
-        } catch {
-            return ProviderHealth(
-                id: id,
-                displayName: displayName,
-                status: .unavailable,
-                detail: error.localizedDescription,
-                resolvedBinaryPath: binaryPath
-            )
-        }
+            customBinaryPath: customBinaryPath,
+            binaryLocator: binaryLocator,
+            processRunner: processRunner
+        )
     }
 
     /// 构造经实机验证的只读无痕 codex exec 参数数组并按任务档位注入配置隔离与流式推理参数。
@@ -160,7 +116,11 @@ public struct CodexCLIProvider: LLMProvider {
                 LLMConstants.codexFlagIgnoreRules,
                 LLMConstants.codexFlagNoSubagents,
                 LLMConstants.codexFlagEffort,
-                effortLevel(for: taskKind),
+                CLIProviderSupport.effortLevel(
+                    for: taskKind,
+                    low: LLMConstants.codexEffortLow,
+                    medium: LLMConstants.codexEffortMedium
+                ),
             ])
         }
         if includeJSON {
@@ -182,18 +142,8 @@ public struct CodexCLIProvider: LLMProvider {
         if let model, !model.isEmpty {
             args.append(contentsOf: [LLMConstants.codexFlagModel, model])
         }
-        args.append(prompt)
+        args.append(contentsOf: [LLMConstants.cliEndOfOptionsFlag, prompt])
         return args
-    }
-
-    /// 按任务类型选择中等创造推理力度或低延迟确定性推理力度档位。
-    private func effortLevel(for taskKind: LLMTaskKind) -> String {
-        switch taskKind {
-        case .widgetSandboxCodeGen, .rustPluginCodeGen, .agentStep:
-            LLMConstants.codexEffortMedium
-        case .contextSummarize, .layoutPlan, .widgetSchemaGen, .visualReview, .wallpaperImageGen:
-            LLMConstants.codexEffortLow
-        }
     }
 
     /// 优先以隔离参数执行 codex，若旧版二进制拒绝新参数则自动以非隔离模式优雅回退重试一次。
@@ -252,47 +202,35 @@ public struct CodexCLIProvider: LLMProvider {
         workingDirectory: URL,
         timeoutSeconds: TimeInterval
     ) async throws -> ProcessOutput {
-        let output: ProcessOutput
-        do {
-            output = try await processRunner.run(
-                executablePath: binaryPath,
-                arguments: arguments,
-                workingDirectory: workingDirectory,
-                stdinData: nil,
-                environment: binaryLocator.makeChildEnvironment(),
-                timeoutSeconds: timeoutSeconds
-            )
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            try Task.checkCancellation()
-            AppLogger.error(category: .llm, "Failed launching codex CLI", detail: error.localizedDescription)
-            throw SmartDesktopError.llmUnavailable("Failed launching Codex CLI")
-        }
-        guard !output.timedOut else {
-            try Task.checkCancellation()
-            AppLogger.warning(
-                category: .llm,
-                "Codex CLI timed out",
-                detail: "timeout=\(Int(timeoutSeconds.rounded()))s"
-            )
-            throw SmartDesktopError.llmUnavailable("Codex CLI timed out")
-        }
-        return output
+        try await CLIProviderSupport.runProcess(
+            processRunner: processRunner,
+            binaryLocator: binaryLocator,
+            binaryName: LLMConstants.codexBinaryName,
+            cliLabel: LLMConstants.codexCLILabel,
+            binaryPath: binaryPath,
+            arguments: arguments,
+            workingDirectory: workingDirectory,
+            timeoutSeconds: timeoutSeconds
+        )
     }
 
-    /// 判断非零退出结果是否由旧版 codex 不支持新增隔离参数所致。
+    /// 判断非零退出结果是否由旧版 codex 不支持扩展或隔离参数所致。
     func shouldRetryWithoutIsolation(_ output: ProcessOutput) -> Bool {
-        !output.timedOut
-            && output.exitCode != 0
-            && output.stderr.lowercased().contains(LLMConstants.codexUnsupportedFlagNeedle)
+        guard !output.timedOut, output.exitCode != 0 else {
+            return false
+        }
+        let lowerStderr = output.stderr.lowercased()
+        return LLMConstants.codexUnsupportedFlagNeedles.contains { lowerStderr.contains($0) }
     }
 
-    /// 基于非零退出码与标准错误首行构造通道不可用错误并记录告警日志。
+    /// 基于脱敏后的非零退出码与标准错误首行构造通道不可用错误并记录告警日志。
     func makeProcessFailureError(for output: ProcessOutput) -> SmartDesktopError {
-        let reason = firstNonEmptyLine(in: output.stderr) ?? "exit code \(output.exitCode)"
-        AppLogger.warning(category: .llm, "Codex CLI failed", detail: "exit=\(output.exitCode) \(reason)")
-        return .llmUnavailable("Codex CLI failed: \(reason)")
+        let rawReason = CLIProviderSupport.firstNonEmptyLine(in: output.stderr) ?? "exit code \(output.exitCode)"
+        return CLIProviderSupport.makeProcessFailureError(
+            cliLabel: LLMConstants.codexCLILabel,
+            exitCode: output.exitCode,
+            rawReason: rawReason
+        )
     }
 
     /// 当请求附带结构化 Schema 时将其写入临时目录并返回对应文件地址。
@@ -305,39 +243,21 @@ public struct CodexCLIProvider: LLMProvider {
         return fileURL
     }
 
-    /// 从 -o 输出文件读取 Codex 生成的结构化载荷并规避标准输出日志干扰。
+    /// 从 -o 输出文件读取 Codex 生成的原始文本载荷并规避标准输出日志干扰。
     private func readOutputFile(at url: URL) throws -> String {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SmartDesktopError.llmInvalidOutput("Codex CLI did not write output file")
         }
-        let raw = try String(contentsOf: url, encoding: .utf8)
-        let cleaned = LLMProviderSupport.stripCodeFences(from: raw)
-        guard !cleaned.isEmpty else {
-            throw SmartDesktopError.llmInvalidOutput("Codex CLI output file was empty")
-        }
-        return cleaned
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
     /// 创建单次调用隔离使用的空临时目录。
     func createEmptyTempDirectory() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "\(LLMConstants.codexTempDirPrefix)\(UUID().uuidString)",
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
+        try CLIProviderSupport.createEmptyTempDirectory(prefix: LLMConstants.codexTempDirPrefix)
     }
 
     /// 解析请求优先级覆盖后的有效 Codex 模型名称。
     func resolvedModel(for request: LLMRequest) -> String? {
-        let candidate = (request.preferredModel ?? modelOverride)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (candidate?.isEmpty == false) ? candidate : nil
-    }
-
-    /// 提取多行输出中的首条非空白文本行。
-    private func firstNonEmptyLine(in text: String) -> String? {
-        text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty }
+        CLIProviderSupport.resolvedModel(preferred: request.preferredModel, override: modelOverride)
     }
 }

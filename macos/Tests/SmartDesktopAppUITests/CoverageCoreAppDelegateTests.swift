@@ -39,7 +39,12 @@ extension CoverageCoreRoot {
                 isExecutable: { _ in false }
             )
             let compiler = RustPluginCompiler(pluginsDirectoryURL: tempRoot, detector: detector)
-            let host = RustPluginHost(pluginsDirectoryURL: tempRoot, compiler: compiler, signalBus: SignalBus())
+            let host = RustPluginHost(
+                pluginsDirectoryURL: tempRoot,
+                compiler: compiler,
+                signalBus: SignalBus(),
+                pluginRepository: PluginRepository(database: database)
+            )
             let runtimeWithPlugins = delegate.buildAIRuntime(
                 service: service,
                 preferences: .defaultPreferences,
@@ -63,9 +68,9 @@ extension CoverageCoreRoot {
                 key: AppUITestConstants.covCoreMemoryKey,
                 value: AppUITestConstants.covCoreMemoryValue
             )
-            let fetched = delegate.settingsWindowController?.onFetchUserMemories?() ?? []
+            let fetched = delegate.settingsWindowController?.viewModel.onFetchUserMemories?() ?? []
             #expect(fetched.contains(where: { $0.key == AppUITestConstants.covCoreMemoryKey }))
-            let afterDelete = try delegate.settingsWindowController?.onDeleteUserMemory?(
+            let afterDelete = try delegate.settingsWindowController?.viewModel.onDeleteUserMemory?(
                 AppUITestConstants.covCoreMemoryKey
             ) ?? []
             #expect(afterDelete.isEmpty)
@@ -73,15 +78,15 @@ extension CoverageCoreRoot {
                 key: AppUITestConstants.covCoreMemoryKey,
                 value: AppUITestConstants.covCoreMemoryValue
             )
-            let afterClear = try delegate.settingsWindowController?.onClearUserMemories?() ?? []
+            let afterClear = try delegate.settingsWindowController?.viewModel.onClearUserMemories?() ?? []
             #expect(afterClear.isEmpty)
             delegate.llmGateway = nil
-            let emptyChecks = await delegate.settingsWindowController?.onTestConnections?() ?? []
-            let emptyModels = try await delegate.settingsWindowController?.onFetchLocalModels?(.defaultPreferences) ?? []
+            let emptyChecks = await delegate.settingsWindowController?.viewModel.onTestConnections?() ?? []
+            let emptyModels = try await delegate.settingsWindowController?.viewModel.onFetchLocalModels?(.defaultPreferences) ?? []
             #expect(emptyChecks.isEmpty)
             #expect(emptyModels.isEmpty)
             delegate.stateService = nil
-            let afterNilState = delegate.settingsWindowController?.onFetchUserMemories?() ?? []
+            let afterNilState = delegate.settingsWindowController?.viewModel.onFetchUserMemories?() ?? []
             #expect(afterNilState.isEmpty)
         }
 
@@ -126,25 +131,25 @@ extension CoverageCoreRoot {
             )
             defer { CoverageCoreSupport.teardown(delegate) }
             delegate.bindM3Callbacks()
-            let diag = delegate.settingsWindowController?.onFetchDiagnostics?()
+            let diag = delegate.settingsWindowController?.viewModel.onFetchDiagnostics?()
             #expect(diag != nil)
-            let summary = delegate.settingsWindowController?.onExportDiagnosticsSummary?() ?? ""
+            let summary = delegate.settingsWindowController?.viewModel.onExportDiagnosticsSummary?() ?? ""
             #expect(!summary.isEmpty)
-            delegate.settingsWindowController?.onRefreshAppearance?()
-            delegate.settingsWindowController?.onRefreshSignals?()
+            delegate.settingsWindowController?.viewModel.onRefreshAppearance?()
+            delegate.settingsWindowController?.viewModel.onRefreshSignals?()
             delegate.presentOnboardingWindow()
             delegate.onboardingWindowController?.closeWindow()
-            let beforeHasPrev = await delegate.settingsWindowController?.onCheckPreviousWallpaper?() ?? true
+            let beforeHasPrev = await delegate.settingsWindowController?.viewModel.onCheckPreviousWallpaper?() ?? true
             #expect(!beforeHasPrev)
             let validated = ValidatedWallpaperImage(data: pngBytes, format: .png)
             _ = try await delegate.wallpaperManager?.applyGeneratedWallpaper(validated)
-            let afterHasPrev = await delegate.settingsWindowController?.onCheckPreviousWallpaper?() ?? false
+            let afterHasPrev = await delegate.settingsWindowController?.viewModel.onCheckPreviousWallpaper?() ?? false
             #expect(afterHasPrev)
-            let restored = try await delegate.settingsWindowController?.onRestorePreviousWallpaper?() ?? false
+            let restored = try await delegate.settingsWindowController?.viewModel.onRestorePreviousWallpaper?() ?? false
             #expect(restored)
             delegate.wallpaperManager = nil
-            #expect(await delegate.settingsWindowController?.onCheckPreviousWallpaper?() == false)
-            #expect(try await delegate.settingsWindowController?.onRestorePreviousWallpaper?() == false)
+            #expect(await delegate.settingsWindowController?.viewModel.onCheckPreviousWallpaper?() == false)
+            #expect(try await delegate.settingsWindowController?.viewModel.onRestorePreviousWallpaper?() == false)
             delegate.llmGateway = nil
             #expect(await delegate.onboardingWindowController?.onTestConnections?().isEmpty == true)
         }

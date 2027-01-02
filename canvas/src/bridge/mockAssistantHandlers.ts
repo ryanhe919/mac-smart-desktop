@@ -4,6 +4,7 @@ import {
   BRIDGE_CONSTANTS,
   MOCK_ASSISTANT_CLOCK_KEYWORDS,
   MOCK_ASSISTANT_MESSAGES,
+  SCHEMA_SPEC_CONSTANTS,
 } from "./constants";
 import { arrangeWidgetsRespectingLocks } from "./mockLayoutOps";
 import { allocateMockPromptSlot, archiveEvictedWidgets } from "./mockPromptOps";
@@ -128,14 +129,14 @@ export function createMockClockWidget(
     userPrompt: message,
     capabilities: { subscriptions: ["system.time"], actions: [], storage: false },
     state: {},
-    version: 1,
+    version: SCHEMA_SPEC_CONSTANTS.MIN_WIDGET_VERSION,
     createdAt: ctx.now,
     updatedAt: ctx.now,
     lastInteractedAt: ctx.now,
     sandbox: {
-      bundleVersion: 1,
+      bundleVersion: BRIDGE_CONSTANTS.SANDBOX_BUNDLE_VERSION,
       html,
-      cspProfile: "strict_no_network",
+      cspProfile: BRIDGE_CONSTANTS.SANDBOX_CSP_PROFILE,
       auditedAt: ctx.now,
       contentHash: computeDeterministicHex64(html),
     },

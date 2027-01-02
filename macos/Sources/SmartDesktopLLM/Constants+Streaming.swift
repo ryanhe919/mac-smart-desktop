@@ -12,6 +12,18 @@ public extension LLMConstants {
     static let headerAnthropicVersion: String = "anthropic-version" // Anthropic Messages 接口版本请求头键名
     static let anthropicAPIVersion: String = "2023-06-01" // Anthropic Messages 接口标准版本号值
     static let anthropicDefaultMaxTokens: Int = 4096 // Anthropic Messages 请求默认最大输出令牌上限
+    static let anthropicCodeGenMaxTokens: Int = 16_384 // Anthropic Messages 代码生成任务最大输出令牌上限
+
+    /// 按任务类型返回 Anthropic Messages 兼容请求对应的最大输出令牌上限。
+    static func anthropicMaxTokens(for taskKind: LLMTaskKind) -> Int {
+        switch taskKind {
+        case .widgetSandboxCodeGen, .rustPluginCodeGen:
+            anthropicCodeGenMaxTokens
+        case .contextSummarize, .layoutPlan, .widgetSchemaGen, .visualReview, .agentStep, .wallpaperImageGen:
+            anthropicDefaultMaxTokens
+        }
+    }
+
     static let anthropicContentTypeText: String = "text" // Anthropic 消息文本内容块类型标识
     static let anthropicContentTypeImage: String = "image" // Anthropic 消息图像内容块类型标识
     static let anthropicImageSourceBase64: String = "base64" // Anthropic 图像内联 Base64 来源类型标识
@@ -90,7 +102,6 @@ public extension LLMConstants {
     static let streamKeyQuery: String = "query" // Codex 网页检索活动查询词键名
     static let streamKeyTextDelta: String = "text_delta" // Antigravity 与 Anthropic 增量文本键名
     static let streamKeyThinkingDelta: String = "thinking_delta" // 思考增量事件类型或字段键名
-    static let streamKeyReasoningDelta: String = "reasoning_delta" // 推理增量字段键名
     static let streamKeyReasoningDetails: String = "reasoning_details" // OpenRouter 等端点推理详情数组键名
     static let openAIReasoningTextKeys: [String] = [
         "reasoning_content",
@@ -144,6 +155,10 @@ public extension LLMConstants {
         "passwd",
         "pwd",
         "secret",
+        "client_secret",
+        "client-secret",
+        "private_key",
+        "private-key",
         "api_key",
         "api-key",
         "apikey",
@@ -151,6 +166,9 @@ public extension LLMConstants {
         "access-token",
         "auth_token",
         "auth-token",
+        "refresh_token",
+        "refresh-token",
+        "token",
     ] // 思考流跨分片脱敏时需连同后缀空白一并暂留的敏感键值引导词集合
     static let thinkingStreamIntroducerSeparators: Set<Character> = [":", "="] // 敏感键值引导词与值之间可出现的分隔字符集合
     static let agentThinkingStreamMessage: String = "正在深度思考与推理…" // 推送流式思考增量时附带的简短状态文案

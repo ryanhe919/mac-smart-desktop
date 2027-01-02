@@ -28,15 +28,22 @@ extension LocalLLMProvider {
         return urlRequest
     }
 
-    /// 规范化基础服务地址并兼容裸根地址、/v1 前缀与完整路径拼接目标端点 URL。
+    /// 规范化基础服务地址、阻断非回环明文 HTTP 并拼接四类兼容协议目标端点 URL。
     func makeEndpointURL(forModels: Bool) throws -> URL {
         let trimmed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalized = trimmed.hasSuffix("/") ? String(trimmed.dropLast()) : trimmed
         let fullURLString = buildEndpointString(from: normalized, forModels: forModels)
         guard let url = URL(string: fullURLString),
               let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https" else {
+              scheme == LLMConstants.httpScheme || scheme == LLMConstants.httpsScheme,
+              let host = url.host?.lowercased(),
+              !host.isEmpty else {
             throw SmartDesktopError.llmUnavailable("Invalid local LLM base URL")
+        }
+        if scheme == LLMConstants.httpScheme, !LLMConstants.rustAuditLoopbackHosts.contains(host) {
+            throw SmartDesktopError.llmUnavailable(
+                "Plaintext HTTP local LLM endpoint requires a loopback host; use HTTPS for remote endpoints"
+            )
         }
         return url
     }
@@ -156,7 +163,7 @@ extension LocalLLMProvider {
         let system = request.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let payload = AnthropicMessagesRequest(
             model: model,
-            maxTokens: LLMConstants.anthropicDefaultMaxTokens,
+            maxTokens: LLMConstants.anthropicMaxTokens(for: request.taskKind),
             system: system.isEmpty ? nil : system,
             messages: [AnthropicMessage(role: LLMConstants.localRoleUser, content: content)],
             temperature: LLMConstants.temperature(for: request.taskKind),

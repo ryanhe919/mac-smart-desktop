@@ -4,6 +4,12 @@ import SmartDesktopCore
 
 /// 为 SettingsViewModel 扩展「方案管理」分页的全部响应式状态操作与格式化工具方法。
 public extension SettingsViewModel {
+    @MainActor private static let presetDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = PresetSettingsText.libraryDateFormat
+        return formatter
+    }()
+
     /// 同步最新本地方案库摘要列表与内存可撤销导入状态到设置视图模型。
     func updatePresetsState(
         presets: [LocalPresetSummary],
@@ -13,6 +19,7 @@ public extension SettingsViewModel {
         localPresets = presets
         canUndoLastPresetImport = canUndo
         lastImportedPresetName = lastImportedName
+        presetsStateGeneration &+= 1
     }
 
     /// 从外部协调器同步刷新本地方案库列表与撤销状态。
@@ -55,9 +62,12 @@ public extension SettingsViewModel {
             presetNoticeIsError = true
             return false
         }
+        let generationBefore = presetsStateGeneration
         do {
             try onRenameLocalPreset?(id, trimmed)
-            refreshLocalPresets()
+            if presetsStateGeneration == generationBefore {
+                refreshLocalPresets()
+            }
             presetNotice = String(format: PresetSettingsText.libraryRenameSuccessFormat, trimmed)
             presetNoticeIsError = false
             return true
@@ -102,9 +112,12 @@ public extension SettingsViewModel {
     func deleteLocalPreset(id: String) {
         presetNotice = nil
         presetNoticeIsError = false
+        let generationBefore = presetsStateGeneration
         do {
             try onDeleteLocalPreset?(id)
-            refreshLocalPresets()
+            if presetsStateGeneration == generationBefore {
+                refreshLocalPresets()
+            }
         } catch let domainError as SmartDesktopError {
             presetNotice = domainError.userMessage
             presetNoticeIsError = true
@@ -126,9 +139,12 @@ public extension SettingsViewModel {
             guard let self else {
                 return
             }
+            let generationBefore = presetsStateGeneration
             do {
                 try await onUndoLastPresetImport?()
-                refreshLocalPresets()
+                if presetsStateGeneration == generationBefore {
+                    refreshLocalPresets()
+                }
                 presetNotice = PresetSettingsText.undoBannerSuccessNotice
                 presetNoticeIsError = false
             } catch let domainError as SmartDesktopError {
@@ -144,20 +160,8 @@ public extension SettingsViewModel {
 
     /// 将本地方案的字节体积与更新时间戳格式化为紧凑的等宽展示文案。
     func formattedPresetSizeAndDate(_ summary: LocalPresetSummary) -> String {
-        let sizeText = Self.formattedPresetByteSize(summary.fileSizeBytes)
+        let sizeText = Self.formattedByteSize(summary.fileSizeBytes)
         let date = Date(timeIntervalSince1970: Double(summary.updatedAt) / CoreConstants.millisecondsPerSecond)
-        let formatter = DateFormatter()
-        formatter.dateFormat = PresetSettingsText.libraryDateFormat
-        return "\(sizeText) · \(formatter.string(from: date))"
-    }
-
-    /// 将字节数格式化为 KB 或 MB 字符串。
-    private static func formattedPresetByteSize(_ bytes: Int64) -> String {
-        let value = Double(max(0, bytes))
-        if value >= PresetSettingsText.fileSizeBytesPerMB {
-            return String(format: PresetSettingsText.fileSizeMBFormat, value / PresetSettingsText.fileSizeBytesPerMB)
-        }
-        let kilobytes = max(1.0, value / PresetSettingsText.fileSizeBytesPerKB)
-        return String(format: PresetSettingsText.fileSizeKBFormat, kilobytes)
+        return "\(sizeText) · \(Self.presetDateFormatter.string(from: date))"
     }
 }

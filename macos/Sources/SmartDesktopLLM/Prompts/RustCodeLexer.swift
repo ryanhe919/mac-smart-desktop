@@ -1,17 +1,25 @@
 // 提供剥离 Rust 注释与抽取普通及原始字符串字面量池的轻量词法预处理器。
 import Foundation
 
-/// 封装去注释代码视图、字符串字面量池、导入别名表与别名展开代码视图的词法分析结果。
+/// 封装去注释代码视图、字符串字面量池、导入路径清单、导入别名表与别名展开代码视图的词法分析结果。
 public struct RustLexedSource: Sendable, Equatable {
+    private static let singleStringTokenRegex = try? NSRegularExpression(
+        pattern: LLMConstants.rustLexSingleStringTokenPattern
+    )
+    private static let anyStringTokenRegex = try? NSRegularExpression(
+        pattern: LLMConstants.rustLexAnyStringTokenPattern
+    )
+
     public let codeView: String
     public let stringLiterals: [String]
+    public let importedPaths: [String]
     public let useAliases: [String: String]
     public let expandedCodeView: String
 
     /// 将去注释代码视图中的单一字符串占位符表达式还原为原始字符串字面量值。
     public func resolveSingleStringLiteral(_ expression: String) -> String? {
         let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let regex = try? NSRegularExpression(pattern: LLMConstants.rustLexSingleStringTokenPattern) else {
+        guard let regex = Self.singleStringTokenRegex else {
             return nil
         }
         let range = NSRange(trimmed.startIndex ..< trimmed.endIndex, in: trimmed)
@@ -27,7 +35,7 @@ public struct RustLexedSource: Sendable, Equatable {
 
     /// 按顺序解析任意去注释代码片段中出现的全部字符串占位符字面量内容。
     public func extractStringLiterals(in codeSlice: String) -> [String] {
-        guard let regex = try? NSRegularExpression(pattern: LLMConstants.rustLexAnyStringTokenPattern) else {
+        guard let regex = Self.anyStringTokenRegex else {
             return []
         }
         let range = NSRange(codeSlice.startIndex ..< codeSlice.endIndex, in: codeSlice)
@@ -71,12 +79,13 @@ public enum RustCodeLexer {
             codeOut.append(chars[idx])
             idx += 1
         }
-        let aliases = parseUseAliases(in: codeOut)
-        let expanded = expandAliases(aliases, in: codeOut)
+        let useAnalysis = parseUseStatements(in: codeOut)
+        let expanded = expandAliases(useAnalysis.aliases, in: codeOut)
         return RustLexedSource(
             codeView: codeOut,
             stringLiterals: literals,
-            useAliases: aliases,
+            importedPaths: useAnalysis.importedPaths,
+            useAliases: useAnalysis.aliases,
             expandedCodeView: expanded
         )
     }
@@ -193,8 +202,7 @@ public enum RustCodeLexer {
         while cursor < chars.count {
             let ch = chars[cursor]
             if ch == "\\", cursor + 1 < chars.count {
-                content.append(chars[cursor + 1])
-                cursor += 2
+                cursor = decodeStringEscape(chars: chars, at: cursor, into: &content)
                 continue
             }
             if ch == "\"" {
@@ -206,6 +214,99 @@ public enum RustCodeLexer {
         }
         appendStringToken(content, into: &out, literals: &literals)
         return cursor
+    }
+
+    /// 解码普通字符串中的反斜杠转义、行续接以及 \xNN 和 \u{...} 十六进制与 Unicode 转义。
+    private static func decodeStringEscape(chars: [Character], at idx: Int, into out: inout String) -> Int {
+        let next = chars[idx + 1]
+        if next == "\n" || next == "\r" {
+            return skipLineContinuation(chars: chars, from: idx + 1)
+        }
+        if next == "x", let decoded = decodeHexByteEscape(chars: chars, afterX: idx + 2) {
+            out.append(decoded.char)
+            return decoded.nextIdx
+        }
+        if next == "u", let decoded = decodeUnicodeEscape(chars: chars, afterU: idx + 2) {
+            out.append(decoded.char)
+            return decoded.nextIdx
+        }
+        out.append(decodeSimpleEscapeChar(next))
+        return idx + 2
+    }
+
+    /// 将标准单字符反斜杠转义映射为对应的真实控制或标点字符。
+    private static func decodeSimpleEscapeChar(_ escaped: Character) -> Character {
+        switch escaped {
+        case "n":
+            "\n"
+        case "r":
+            "\r"
+        case "t":
+            "\t"
+        case "0":
+            "\0"
+        default:
+            escaped
+        }
+    }
+
+    /// 跳过 Rust 字符串行尾反斜杠续接后的换行及所有前导空白字符。
+    private static func skipLineContinuation(chars: [Character], from start: Int) -> Int {
+        var cursor = start
+        while cursor < chars.count, chars[cursor].isWhitespace {
+            cursor += 1
+        }
+        return cursor
+    }
+
+    /// 解析 Rust 字符串中的两位十六进制字节转义序列 \xNN。
+    private static func decodeHexByteEscape(
+        chars: [Character],
+        afterX start: Int
+    ) -> (char: Character, nextIdx: Int)? {
+        let end = start + LLMConstants.rustLexHexByteEscapeDigits
+        guard end <= chars.count else {
+            return nil
+        }
+        let hex = String(chars[start ..< end])
+        guard hex.allSatisfy(\.isHexDigit),
+              let code = UInt32(hex, radix: 16),
+              let scalar = UnicodeScalar(code) else {
+            return nil
+        }
+        return (Character(scalar), end)
+    }
+
+    /// 解析 Rust 字符串中的 Unicode 码点转义序列 \u{...} 并忽略花括号内允许的下划线。
+    private static func decodeUnicodeEscape(
+        chars: [Character],
+        afterU start: Int
+    ) -> (char: Character, nextIdx: Int)? {
+        guard start < chars.count, chars[start] == "{" else {
+            return nil
+        }
+        let limit = min(chars.count, start + 1 + LLMConstants.rustLexMaxUnicodeEscapeScanLength)
+        var cursor = start + 1
+        var hexDigits = ""
+        while cursor < limit {
+            let ch = chars[cursor]
+            if ch == "}" {
+                guard !hexDigits.isEmpty,
+                      hexDigits.count <= LLMConstants.rustLexMaxUnicodeEscapeHexDigits,
+                      let code = UInt32(hexDigits, radix: 16),
+                      let scalar = UnicodeScalar(code) else {
+                    return nil
+                }
+                return (Character(scalar), cursor + 1)
+            }
+            if ch.isHexDigit {
+                hexDigits.append(ch)
+            } else if ch != "_" {
+                return nil
+            }
+            cursor += 1
+        }
+        return nil
     }
 
     /// 消费单字符字面量以避免引号误触字符串解析同时保留 Rust 生命周期标记。

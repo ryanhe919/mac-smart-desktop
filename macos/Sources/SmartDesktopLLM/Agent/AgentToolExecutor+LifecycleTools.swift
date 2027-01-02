@@ -235,7 +235,7 @@ extension AgentToolExecutor {
                 mutatedSnapshot: mutatedSnapshot
             )
         }
-        let pending = PendingLockedAction(confirmation: confirmation, createdAtMs: clock.nowTimestampMs())
+        let pending = PendingLockedAction(confirmation: confirmation)
         let summaryText = decision.allowedIds.isEmpty
             ? "已跳过 \(decision.skippedLockedIds.count) 个已锁定组件（需二次确认）"
             : "已\(verb) \(decision.allowedIds.count) 个未锁定组件，并跳过 \(decision.skippedLockedIds.count) 个已锁定组件待确认"

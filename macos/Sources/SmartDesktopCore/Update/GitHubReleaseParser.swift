@@ -66,14 +66,7 @@ public enum GitHubReleaseParser {
 
     /// 校验给定字符串是否为合法的 64 位十六进制 SHA-256 摘要。
     public static func isValidSHA256Hex(_ value: String) -> Bool {
-        guard value.count == CoreConstants.updateSHA256HexLength else {
-            return false
-        }
-        return value.unicodeScalars.allSatisfy { scalar in
-            (scalar >= "0" && scalar <= "9")
-                || (scalar >= "a" && scalar <= "f")
-                || (scalar >= "A" && scalar <= "F")
-        }
+        CoreHashing.isValidSHA256Hex(value, lowercaseOnly: false)
     }
 
     /// 解码原始 GitHub Release JSON 载荷并在格式不合法时抛出领域错误。

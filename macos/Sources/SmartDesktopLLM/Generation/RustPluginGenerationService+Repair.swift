@@ -2,38 +2,7 @@
 import Foundation
 import SmartDesktopCore
 
-/// 映射 rustc --error-format=json 输出的单条结构化编译诊断消息。
-private struct RustcJSONDiagnostic: Decodable {
-    let level: String?
-    let message: String?
-    let code: RustcDiagnosticCode?
-    let spans: [RustcDiagnosticSpan]?
-}
-
-/// 映射 rustc JSON 诊断中的错误码对象。
-private struct RustcDiagnosticCode: Decodable {
-    let code: String?
-}
-
-/// 映射 rustc JSON 诊断中的源码位置与可选自动替换建议。
-private struct RustcDiagnosticSpan: Decodable {
-    let fileName: String?
-    let lineStart: Int?
-    let columnStart: Int?
-    let isPrimary: Bool?
-    let suggestedReplacement: String?
-
-    /// 映射 rustc JSON 下划线键名。
-    private enum CodingKeys: String, CodingKey {
-        case fileName = "file_name"
-        case lineStart = "line_start"
-        case columnStart = "column_start"
-        case isPrimary = "is_primary"
-        case suggestedReplacement = "suggested_replacement"
-    }
-}
-
-/// 为 RustPluginGenerationService 扩展增量编译、锁 HTML 仅修 Rust 源码与结构化诊断提取能力。
+/// 为 RustPluginGenerationService 扩展增量编译与锁 HTML 仅修 Rust 源码自愈能力。
 extension RustPluginGenerationService {
     /// 执行初次双端草稿审校及最多两轮锁定 manifest/dataContract/html 仅修 Rust 源码的编译闭环。
     func generateAuditAndCompile(
@@ -62,6 +31,7 @@ extension RustPluginGenerationService {
         var lastCompileError = "Rust 插件编译失败"
 
         for compileAttempt in 0 ... maxCompileRetries {
+            try Task.checkCancellation()
             guard hasRemainingLocalCompileBudget(runContext: runContext) else {
                 AppLogger.warning(
                     category: .llm,
@@ -82,8 +52,12 @@ extension RustPluginGenerationService {
             )
             do {
                 let output = try await compiler.compile(compileRequest)
+                try Task.checkCancellation()
                 return (current, output)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch let error as SmartDesktopError where error.code == .pluginCompileFailed {
+                try Task.checkCancellation()
                 lastCompileError = error.userMessage
                 AppLogger.warning(category: .llm, "Rust plugin compile failed (attempt \(compileAttempt + 1))", detail: lastCompileError)
                 if compileAttempt < maxCompileRetries {
@@ -113,6 +87,7 @@ extension RustPluginGenerationService {
         var lastReason = "修复后的 Rust 源码未通过静态安全与跨端契约审计"
 
         for auditAttempt in 0 ... maxAuditRetries {
+            try Task.checkCancellation()
             if auditAttempt > 0 {
                 try await prepareAuditRetry(
                     attempt: auditAttempt,
@@ -126,6 +101,7 @@ extension RustPluginGenerationService {
                 auditFeedback: auditFeedback
             )
             let response = try await gateway.complete(request, deadlineMs: runContext.gatewayDeadlineMs)
+            try Task.checkCancellation()
             await emitProgress(
                 state: .generating,
                 message: LLMConstants.rustPluginStatusAuditing,
@@ -152,12 +128,11 @@ extension RustPluginGenerationService {
         auditFeedback: String?
     ) -> LLMRequest {
         let numberedSource = Self.formatNumberedRustSource(locked.draft.rustSource)
-        let diagnosticsText = Self.formatCompileDiagnostics(compileError)
         let lockedTopics = locked.manifest.topics.joined(separator: ", ")
         var sections = [
             "Locked pluginId: \(locked.manifest.id)\nLocked topics: [\(lockedTopics)]",
             "Current rustSource with line numbers:\n```rust\n\(numberedSource)\n```",
-            "rustc compiler diagnostics (fix ALL errors while keeping locked topics/fields/commands intact):\n\(diagnosticsText)",
+            "rustc compiler diagnostics (fix ALL errors while keeping locked topics/fields/commands intact):\n\(compileError)",
         ]
         if let auditFeedback, !auditFeedback.isEmpty {
             sections.append(auditFeedback)
@@ -189,11 +164,17 @@ extension RustPluginGenerationService {
             permissions: repairDraft.permissions
         )
         let mergedManifest = mergedDraft.makeManifest(preserving: locked.manifest)
-        let rustAudit = rustAuditor.audit(source: mergedDraft.rustSource, permissions: mergedManifest.permissions)
+        let lexed = RustCodeLexer.lex(mergedDraft.rustSource)
+        let rustAudit = rustAuditor.audit(
+            source: mergedDraft.rustSource,
+            permissions: mergedManifest.permissions,
+            preLexed: lexed
+        )
         let contractResult = crossContractVerifier.verify(
             draft: mergedDraft,
             manifest: mergedManifest,
-            capabilities: locked.capabilities
+            capabilities: locked.capabilities,
+            preLexed: lexed
         )
         var feedbackParts: [String] = []
         if !rustAudit.passed {
@@ -219,46 +200,5 @@ extension RustPluginGenerationService {
             .enumerated()
             .map { index, line in "\(index + 1) | \(line)" }
             .joined(separator: "\n")
-    }
-
-    /// 从 rustc JSON 诊断流提取最多 6 条结构化错误与替换建议，非 JSON 时原样返回 stderr 文本。
-    static func formatCompileDiagnostics(_ rawError: String) -> String {
-        let decoder = JSONDecoder()
-        var formatted: [String] = []
-        for rawLine in rawError.split(separator: "\n", omittingEmptySubsequences: true) {
-            let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard trimmed.hasPrefix("{"),
-                  let data = trimmed.data(using: .utf8),
-                  let diag = try? decoder.decode(RustcJSONDiagnostic.self, from: data),
-                  let level = diag.level,
-                  let message = diag.message,
-                  level == "error" || level == "warning" else {
-                continue
-            }
-            formatted.append(renderDiagnosticLine(level: level, message: message, diag: diag))
-            if formatted.count >= LLMConstants.rustCompileMaxDiagnostics {
-                break
-            }
-        }
-        return formatted.isEmpty ? rawError : formatted.joined(separator: "\n")
-    }
-
-    /// 将单条 rustc JSON 诊断格式化为包含级别、错误码、行列位置与建议替换的紧凑行。
-    private static func renderDiagnosticLine(
-        level: String,
-        message: String,
-        diag: RustcJSONDiagnostic
-    ) -> String {
-        let codePart = diag.code?.code.map { "[\($0)]" } ?? ""
-        let primary = diag.spans?.first(where: { $0.isPrimary == true }) ?? diag.spans?.first
-        let location = primary.flatMap { span -> String? in
-            guard let line = span.lineStart, let col = span.columnStart else {
-                return nil
-            }
-            return " at line \(line):\(col)"
-        } ?? ""
-        let suggestion = primary?.suggestedReplacement
-            .flatMap { $0.isEmpty ? nil : " -> suggestion: `\($0)`" } ?? ""
-        return "\(level)\(codePart)\(location): \(message)\(suggestion)"
     }
 }

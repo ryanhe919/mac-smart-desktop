@@ -273,12 +273,16 @@ public extension SettingsViewModel {
         }
     }
 
-    /// 更新 AI 路由偏好字段、刷新 CLI 路径探测并立即提交持久化与网关热重载。
+    /// 更新 AI 路由偏好字段，仅在 CLI 自定义路径变化时重扫可执行路径并立即提交持久化与网关热重载。
     func updateAIPreferences(_ mutate: (inout AIProviderPreferences) -> Void) {
         var next = preferences
         mutate(&next.ai)
+        let cliPathsChanged = next.ai.antigravityPath != preferences.ai.antigravityPath
+            || next.ai.codexPath != preferences.ai.codexPath
         commitPreferences(next)
-        refreshDetectedCLIPaths()
+        if cliPathsChanged {
+            refreshDetectedCLIPaths()
+        }
     }
 
     /// 将用户输入的新 API Key 写入 macOS Keychain 并同步更新全局与钥匙串就近状态提示。
@@ -400,7 +404,7 @@ public extension SettingsViewModel {
     }
 
     /// 应用最新偏好配置到观察状态、广播偏好同步通知并通知外部持久化与网关热更新回调。
-    private func commitPreferences(_ next: UserPreferences) {
+    func commitPreferences(_ next: UserPreferences) {
         guard next != preferences else {
             return
         }

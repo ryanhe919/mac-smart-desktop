@@ -6,12 +6,12 @@ export const STORE_CONSTANTS = {
   LOG_SCOPE: "store.desktop", // 画布状态管理模块日志作用域标识
   ASSISTANT_LOG_SCOPE: "store.assistant", // 桌面对话助手状态管理模块日志作用域标识
   PLUGIN_LOG_SCOPE: "store.plugin", // Rust 插件状态管理模块日志作用域标识
+  WIDGET_ID_LOG_KEY: "widgetId", // 组件突变错误日志中的目标组件标识字段名
+  PLUGIN_ID_LOG_KEY: "pluginId", // 插件突变错误日志中的目标插件标识字段名
   LAYOUT_PLAN_WIDGET_ID: "layout-plan", // 整桌 AI 布局美化结果使用的稳定哨兵组件标识
   SYNC_FAILED_MESSAGE: "同步桌面状态失败", // 初始化拉取快照失败时的兜底提示文案
   ACTION_FAILED_MESSAGE: "执行桌面操作失败", // 调用原生 RPC 动作失败时的兜底提示文案
   PLUGIN_ACTION_FAILED_MESSAGE: "执行 Rust 插件操作失败", // 调用插件生命周期 RPC 失败时的兜底提示文案
-  PLUGIN_CONFIG_FAILED_MESSAGE: "热更新 Rust 插件参数失败", // 调用 plugin.updateConfig 失败时的兜底提示文案
-  PLUGIN_ROLLBACK_FAILED_MESSAGE: "回滚 Rust 插件版本失败", // 调用 plugin.rollback 失败时的兜底提示文案
   PLUGIN_LOGS_FAILED_MESSAGE: "获取 Rust 插件运行日志失败", // 调用 plugin.getLogs 失败时的兜底提示文案
   PROMPT_SUBMIT_FAILED_MESSAGE: "生成或微调小组件失败，请稍后重试", // 提交自然语言组件需求失败时的兜底提示文案
   ASSISTANT_SESSION_PREFIX: "sd-session-", // 桌面对话助手默认会话标识前缀

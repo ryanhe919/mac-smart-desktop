@@ -10,17 +10,12 @@ public final class ITerm2Collector: SignalCollector, @unchecked Sendable {
 
     private let processRunner: any ProcessRunnerProtocol
     private let isITerm2RunningProvider: @Sendable () -> Bool
-    private let pollIntervalSeconds: TimeInterval
+    private let loop: PeriodicCollectorLoop
     private let logger = AppLogger.logger(for: .collectors)
     private let lock = NSLock()
 
     private var emitHandler: (@Sendable (CollectorSignal) -> Void)?
-    private var pollTask: Task<Void, Never>?
-    private var sleepObservers: [any NSObjectProtocol] = []
     private var lastEmittedPaths: Set<String>?
-    private var isPaused: Bool = false
-    private var isScreenAsleep: Bool = false
-    private var isRunning: Bool = false
 
     /// 使用子进程执行器、iTerm2 运行状态探测闭包与轮询间隔初始化采集器。
     public init(
@@ -30,7 +25,7 @@ public final class ITerm2Collector: SignalCollector, @unchecked Sendable {
     ) {
         self.processRunner = processRunner
         self.isITerm2RunningProvider = isITerm2RunningProvider
-        self.pollIntervalSeconds = max(5.0, pollIntervalSeconds)
+        loop = PeriodicCollectorLoop(pollIntervalSeconds: max(5.0, pollIntervalSeconds))
     }
 
     /// 检测本机当前进程列表中是否已有正在运行的 iTerm2 实例。
@@ -58,44 +53,30 @@ public final class ITerm2Collector: SignalCollector, @unchecked Sendable {
     public func start(emit: @escaping @Sendable (CollectorSignal) -> Void) async {
         lock.withLock {
             emitHandler = emit
-            isRunning = true
             lastEmittedPaths = nil
         }
-        installSleepObservers()
-        await refreshNow()
-        startPollingLoop()
+        await loop.start { [weak self] in
+            await self?.refreshNow()
+        }
     }
 
     /// 停止低频轮询任务、移除息屏休眠监听并清理信号回调句柄。
     public func stop() async {
-        let resources = lock.withLock { () -> (Task<Void, Never>?, [any NSObjectProtocol]) in
-            isRunning = false
+        loop.stop()
+        lock.withLock {
             emitHandler = nil
             lastEmittedPaths = nil
-            let task = pollTask
-            let observers = sleepObservers
-            pollTask = nil
-            sleepObservers = []
-            return (task, observers)
-        }
-        resources.0?.cancel()
-        let center = NSWorkspace.shared.notificationCenter
-        for observer in resources.1 {
-            center.removeObserver(observer)
         }
     }
 
     /// 切换采集器暂停状态，暂停期间不再发起任何 AppleScript 查询。
     public func setPaused(_ paused: Bool) {
-        lock.withLock { isPaused = paused }
+        loop.setPaused(paused)
     }
 
     /// 仅当 iTerm2 运行且未息屏时查询活跃会话目录并在路径集合变化时发布。
     public func refreshNow() async {
-        let context = lock.withLock { () -> (emit: (@Sendable (CollectorSignal) -> Void)?, active: Bool) in
-            (emitHandler, isRunning && !isPaused && !isScreenAsleep)
-        }
-        guard context.active, let emit = context.emit else {
+        guard loop.isActive, let emit = lock.withLock({ emitHandler }) else {
             return
         }
         let paths: Set<String> = isITerm2RunningProvider() ? await queryActiveSessionPaths() : []
@@ -127,61 +108,6 @@ public final class ITerm2Collector: SignalCollector, @unchecked Sendable {
         } catch {
             logger.debug("iTerm2 session query failed: \(error.localizedDescription, privacy: .public)")
             return []
-        }
-    }
-
-    /// 启动按低频间隔执行 iTerm2 会话查询的可取消后台轮询协程。
-    private func startPollingLoop() {
-        let sleepNanos = UInt64(pollIntervalSeconds * Double(CollectorsConstants.nanosecondsPerSecond))
-        let task = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: sleepNanos)
-                guard !Task.isCancelled, let self else {
-                    break
-                }
-                await refreshNow()
-            }
-        }
-        let previous = lock.withLock { () -> Task<Void, Never>? in
-            let old = pollTask
-            pollTask = task
-            return old
-        }
-        previous?.cancel()
-    }
-
-    /// 注册息屏、休眠与唤醒通知，在屏幕休眠期间自动暂停 iTerm2 轮询。
-    private func installSleepObservers() {
-        let center = NSWorkspace.shared.notificationCenter
-        let sleepNames: [NSNotification.Name] = [
-            NSWorkspace.screensDidSleepNotification,
-            NSWorkspace.willSleepNotification,
-        ]
-        let wakeNames: [NSNotification.Name] = [
-            NSWorkspace.screensDidWakeNotification,
-            NSWorkspace.didWakeNotification,
-        ]
-        var created: [any NSObjectProtocol] = []
-        for name in sleepNames {
-            created.append(center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
-                self?.lock.withLock { self?.isScreenAsleep = true }
-            })
-        }
-        for name in wakeNames {
-            created.append(center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
-                self?.lock.withLock { self?.isScreenAsleep = false }
-                Task { [weak self] in
-                    await self?.refreshNow()
-                }
-            })
-        }
-        let previous = lock.withLock { () -> [any NSObjectProtocol] in
-            let old = sleepObservers
-            sleepObservers = created
-            return old
-        }
-        for observer in previous {
-            center.removeObserver(observer)
         }
     }
 }

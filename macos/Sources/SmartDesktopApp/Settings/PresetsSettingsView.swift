@@ -25,6 +25,9 @@ struct PresetsSettingsView: View {
             localLibrarySection
         }
         .onAppear {
+            guard !viewModel.consumeTabAppearRefreshGuard(for: .presets) else {
+                return
+            }
             viewModel.refreshLocalPresets()
         }
         .sheet(item: $renamingPreset) { target in
@@ -297,48 +300,58 @@ struct PresetsSettingsView: View {
                 .onSubmit {
                     submitRename(for: summary)
                 }
-            HStack {
-                if let renameInlineError {
-                    Text(renameInlineError)
-                        .font(.system(size: SettingsMetrics.font.micro))
-                        .foregroundStyle(SettingsTheme.dangerCoral)
-                }
-                Spacer()
-                Text(
-                    String(
-                        format: PresetSettingsText.exportNameCounterFormat,
-                        trimmed.count,
-                        CoreConstants.presetMaxNameLength
-                    )
-                )
-                .font(.system(size: SettingsMetrics.font.micro, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(
-                    trimmed.count > CoreConstants.presetMaxNameLength
-                        ? SettingsTheme.dangerCoral
-                        : SettingsTheme.detail
-                )
-            }
-            HStack {
-                Spacer()
-                Button(PresetSettingsText.exportCancelBtn) {
-                    renamingPreset = nil
-                }
-                .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
-                .keyboardShortcut(.cancelAction)
-                Button(PresetSettingsText.libraryRenameConfirm) {
-                    submitRename(for: summary)
-                }
-                .buttonStyle(SettingsGlassPillButtonStyle(variant: .prominent))
-                .disabled(trimmed.isEmpty)
-                .keyboardShortcut(.defaultAction)
-            }
+            renamePresetCounterRow(trimmedCount: trimmed.count)
+            renamePresetButtonsRow(for: summary, isSubmitDisabled: trimmed.isEmpty)
         }
         .padding(PresetSettingsText.renameSheetPadding)
         .frame(width: PresetSettingsText.renameSheetWidth)
         .background(SettingsTheme.panel)
         .onAppear {
             isRenameFieldFocused = true
+        }
+    }
+
+    /// 渲染重命名弹窗中的可选内联错误提示与等宽 80 字实时计数行。
+    private func renamePresetCounterRow(trimmedCount: Int) -> some View {
+        HStack {
+            if let renameInlineError {
+                Text(renameInlineError)
+                    .font(.system(size: SettingsMetrics.font.micro))
+                    .foregroundStyle(SettingsTheme.dangerCoral)
+            }
+            Spacer()
+            Text(
+                String(
+                    format: PresetSettingsText.exportNameCounterFormat,
+                    trimmedCount,
+                    CoreConstants.presetMaxNameLength
+                )
+            )
+            .font(.system(size: SettingsMetrics.font.micro, design: .monospaced))
+            .monospacedDigit()
+            .foregroundStyle(
+                trimmedCount > CoreConstants.presetMaxNameLength
+                    ? SettingsTheme.dangerCoral
+                    : SettingsTheme.detail
+            )
+        }
+    }
+
+    /// 渲染重命名弹窗底部的取消与保存名称操作按钮行。
+    private func renamePresetButtonsRow(for summary: LocalPresetSummary, isSubmitDisabled: Bool) -> some View {
+        HStack {
+            Spacer()
+            Button(PresetSettingsText.exportCancelBtn) {
+                renamingPreset = nil
+            }
+            .buttonStyle(SettingsGlassPillButtonStyle(variant: .secondary))
+            .keyboardShortcut(.cancelAction)
+            Button(PresetSettingsText.libraryRenameConfirm) {
+                submitRename(for: summary)
+            }
+            .buttonStyle(SettingsGlassPillButtonStyle(variant: .prominent))
+            .disabled(isSubmitDisabled)
+            .keyboardShortcut(.defaultAction)
         }
     }
 

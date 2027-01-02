@@ -93,13 +93,13 @@ public final class SafeActionExecutor: SafeActionExecuting {
         }
     }
 
-    /// 使用指定、用户偏好或自动探测到的代码编辑器打开项目目录，未命中时回退系统默认打开。
+    /// 使用指定、用户偏好或自动探测到的受信任代码编辑器打开项目目录，未命中时回退系统默认打开。
     private func openProjectEditor(at directoryURL: URL, editorId: String?) throws {
         let effectiveId = Self.effectiveEditorId(
             actionEditorId: editorId,
             preferredEditorId: defaultPreferredEditorId
         )
-        if let appURL = resolveEditorAppURL(preferredId: effectiveId) {
+        if let appURL = try resolveEditorAppURL(preferredId: effectiveId) {
             guard openWithWorkspace(targetURL: directoryURL, applicationURL: appURL) else {
                 throw SmartDesktopError.actionFailed("Failed to open project in editor")
             }
@@ -199,14 +199,19 @@ public final class SafeActionExecutor: SafeActionExecuting {
         logger.info("Opened URL in browser")
     }
 
-    /// 目录直接用 Finder 打开进入，常规文件在 Finder 中高亮选中定位。
+    /// 目录显式交由访达打开进入，常规文件及应用包在访达中高亮选中定位。
     private func revealInFinder(at targetURL: URL, isDirectory: Bool) throws {
         if isDirectory {
-            guard openWithWorkspace(targetURL: targetURL, applicationURL: nil) else {
-                throw SmartDesktopError.actionFailed("Failed opening directory in Finder")
+            let finderURL = NSWorkspace.shared.urlForApplication(
+                withBundleIdentifier: ActionsConstants.finderBundleId
+            )
+            if finderURL != nil || workspaceOpener != nil {
+                guard openWithWorkspace(targetURL: targetURL, applicationURL: finderURL) else {
+                    throw SmartDesktopError.actionFailed("Failed opening directory in Finder")
+                }
+                logger.info("Opened directory in Finder")
+                return
             }
-            logger.info("Opened directory in Finder")
-            return
         }
         NSWorkspace.shared.activateFileViewerSelecting([targetURL])
         logger.info("Revealed file in Finder")
@@ -244,11 +249,14 @@ public final class SafeActionExecutor: SafeActionExecuting {
         return NSWorkspace.shared.open(targetURL)
     }
 
-    /// 按显式配置键、Bundle ID 与本机安装探测顺序解析编辑器应用路径。
-    private func resolveEditorAppURL(preferredId: String?) -> URL? {
+    /// 校验显式编辑器标识后按预设键、白名单包标识与本机安装探测顺序解析受信任编辑器应用路径。
+    private func resolveEditorAppURL(preferredId: String?) throws -> URL? {
         let workspace = NSWorkspace.shared
         if let preferredId {
-            let bundleId = ActionsConstants.editorBundleIdsByKey[preferredId.lowercased()] ?? preferredId
+            let bundleId = try actionGuard.validateEditorId(
+                preferredId,
+                additionalAllowedIds: allowedDefaultEditorIds()
+            )
             if let explicitURL = workspace.urlForApplication(withBundleIdentifier: bundleId) {
                 return explicitURL
             }
@@ -259,5 +267,14 @@ public final class SafeActionExecutor: SafeActionExecuting {
             }
         }
         return workspace.urlForApplication(withBundleIdentifier: ActionsConstants.defaultEditorBundleId)
+    }
+
+    /// 提取用户当前配置的默认编辑器标识作为附加允许集合供编辑器白名单校验使用。
+    private func allowedDefaultEditorIds() -> Set<String> {
+        guard let raw = defaultPreferredEditorId?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return []
+        }
+        return [raw]
     }
 }

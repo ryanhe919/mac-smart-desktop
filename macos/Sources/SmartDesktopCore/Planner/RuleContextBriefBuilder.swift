@@ -95,13 +95,12 @@ public struct RuleContextBriefBuilder: Sendable {
         workContextDescription: String? = nil,
         generatedAt: Int64
     ) -> ContextBriefData {
-        let trimmedWork = workContextDescription?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let effectiveWork = (trimmedWork?.isEmpty == false) ? trimmedWork : nil
-        if projects.isEmpty, ports.isEmpty, inbox.isEmpty, chromeTabs.isEmpty, effectiveWork == nil {
-            return ContextBriefData(
-                summary: CoreConstants.emptyBriefSummary,
-                workstreams: [],
-                sourceMode: .rule,
+        let hasAnySignals = !projects.isEmpty || !ports.isEmpty || !inbox.isEmpty || !chromeTabs.isEmpty
+        guard hasAnySignals else {
+            return build(
+                fresh: FreshBriefSignals(projects: [], ports: [], inbox: [], chromeTabs: []),
+                hasAnySignals: false,
+                workContextDescription: workContextDescription,
                 generatedAt: generatedAt
             )
         }
@@ -112,6 +111,31 @@ public struct RuleContextBriefBuilder: Sendable {
             chromeTabs: chromeTabs,
             nowMs: generatedAt
         )
+        return build(
+            fresh: fresh,
+            hasAnySignals: true,
+            workContextDescription: workContextDescription,
+            generatedAt: generatedAt
+        )
+    }
+
+    /// 直接基于已过滤的新鲜信号切片与工作态构建精炼规则上下文简报以避免重复过滤。
+    public func build(
+        fresh: FreshBriefSignals,
+        hasAnySignals: Bool,
+        workContextDescription: String? = nil,
+        generatedAt: Int64
+    ) -> ContextBriefData {
+        let trimmedWork = workContextDescription?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveWork = (trimmedWork?.isEmpty == false) ? trimmedWork : nil
+        if !hasAnySignals, effectiveWork == nil {
+            return ContextBriefData(
+                summary: CoreConstants.emptyBriefSummary,
+                workstreams: [],
+                sourceMode: .rule,
+                generatedAt: generatedAt
+            )
+        }
         let workstreams = buildWorkstreams(fresh: fresh)
         let summary = buildSummary(fresh: fresh, workContextDescription: effectiveWork)
         return ContextBriefData(

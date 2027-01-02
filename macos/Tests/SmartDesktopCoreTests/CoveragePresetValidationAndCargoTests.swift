@@ -20,7 +20,7 @@ private enum CoveragePresetValidatorConstants {
 struct CoveragePresetValidationAndCargoTests {
     /// 验证缺失清单、畸形 JSON、不支持版本、未声明文件、元数据与布局越界全部抛出 presetInvalidArchive。
     @Test
-    func validatorRejectsManifestMetadataLayoutAndUndeclaredEntryViolations() {
+    func validatorRejectsManifestMetadataLayoutAndUndeclaredEntryViolations() throws {
         #expect { try PresetBundleValidator.validate(entries: [:]) } throws: { ($0 as? SmartDesktopError)?.code == .presetInvalidArchive }
         #expect { try PresetBundleValidator.validate(entries: [CoreConstants.presetManifestEntryPath: Data("bad json".utf8)]) } throws: { ($0 as? SmartDesktopError)?.code == .presetInvalidArchive }
 
@@ -29,7 +29,9 @@ struct CoveragePresetValidationAndCargoTests {
 
         let base = makeBaseBundle()
         let badVersion = PresetBundle(schemaVersion: 99, scope: base.scope, metadata: base.metadata, layout: base.layout, widgets: base.widgets, plugins: [], assets: [], wallpaper: nil)
-        #expect { try PresetBundleValidator.validate(bundle: badVersion, entries: [CoreConstants.presetManifestEntryPath: Data()]) } throws: { ($0 as? SmartDesktopError)?.code == .presetInvalidArchive }
+        let badVersionData = try JSONEncoder().encode(badVersion)
+        #expect(throws: DecodingError.self) { _ = try JSONDecoder().decode(PresetBundle.self, from: badVersionData) }
+        #expect { try PresetBundleValidator.validate(entries: [CoreConstants.presetManifestEntryPath: badVersionData]) } throws: { ($0 as? SmartDesktopError)?.code == .presetInvalidArchive }
 
         let undeclaredEntries: [String: Data] = [CoreConstants.presetManifestEntryPath: Data(), "rogue.txt": Data("x".utf8)]
         #expect { try PresetBundleValidator.validate(bundle: base, entries: undeclaredEntries) } throws: { ($0 as? SmartDesktopError)?.code == .presetInvalidArchive }

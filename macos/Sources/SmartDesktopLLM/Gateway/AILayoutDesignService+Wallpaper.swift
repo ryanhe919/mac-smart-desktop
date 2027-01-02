@@ -121,6 +121,8 @@ extension AILayoutDesignService {
                 """
             )
             return true
+        } catch is CancellationError {
+            return false
         } catch {
             let reason = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
             logger.warning("Auto wallpaper replacement skipped after failure: \(reason, privacy: .public)")

@@ -94,8 +94,7 @@ extension AgentToolExecutor {
         if let confirmation = decision.confirmation {
             let pending = PendingLockedAction(
                 confirmation: confirmation,
-                pendingPlacements: skippedPlacements,
-                createdAtMs: clock.nowTimestampMs()
+                pendingPlacements: skippedPlacements
             )
             let summaryText = decision.allowedIds.isEmpty
                 ? "已跳过 \(decision.skippedLockedIds.count) 个已锁定组件的移动缩放（需二次确认）"
@@ -130,17 +129,13 @@ extension AgentToolExecutor {
 
     /// 校验全部待移动缩放矩形满足最小 2x2 尺寸且完整落在画布网格边界内。
     func validatePlacementBounds(_ placements: [AgentGridPlacement], grid: GridConfig) -> String? {
-        for item in placements {
+        for item in placements where !PromptFormattingSupport.isValidGridRect(item.rect, in: grid) {
             let rect = item.rect
             guard rect.w >= CoreConstants.layoutMinWidgetDimension,
                   rect.h >= CoreConstants.layoutMinWidgetDimension else {
                 return "组件 \(item.widgetId) 尺寸不得小于 2×2 网格"
             }
-            guard rect.x >= 0, rect.y >= 0,
-                  rect.x + rect.w <= grid.columns,
-                  rect.y + rect.h <= grid.rows else {
-                return "组件 \(item.widgetId) 目标坐标超出 \(grid.columns)×\(grid.rows) 画布边界"
-            }
+            return "组件 \(item.widgetId) 目标坐标超出 \(grid.columns)×\(grid.rows) 画布边界"
         }
         return nil
     }
@@ -158,24 +153,17 @@ extension AgentToolExecutor {
         )
     }
 
-    /// 在主线程通过权威状态存储原子提交经校验的网格坐标变更，并按需为二次确认移动的锁定项保留锁态。
+    /// 在主线程通过权威状态存储原子提交经校验的网格坐标变更。
     @MainActor
     func applyLayoutOnMain(
         placements: [String: GridRect],
-        allowMovingLocked: Bool,
-        preserveLockedIds: [String] = []
+        allowMovingLocked: Bool
     ) throws -> StateSnapshot {
-        let latest = try store.applyAILayout(
+        try store.applyAILayout(
             placements: placements,
+            archiveWidgetIds: [],
             allowMovingLocked: allowMovingLocked,
             updatedAtMs: clock.nowTimestampMs()
         )
-        guard !preserveLockedIds.isEmpty else {
-            return latest
-        }
-        for widgetId in preserveLockedIds {
-            _ = try store.setLocked(widgetId: widgetId, locked: true)
-        }
-        return store.currentSnapshot()
     }
 }

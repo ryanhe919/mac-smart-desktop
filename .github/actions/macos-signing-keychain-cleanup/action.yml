@@ -1,0 +1,48 @@
+name: Cleanup macOS Temporary Signing Keychain
+description: Restore the previous user Keychain search list and remove temporary signing Keychain and .p12 artifacts from RUNNER_TEMP.
+
+inputs:
+  keychain-prefix:
+    description: Filename prefix under RUNNER_TEMP matching macos-signing-keychain-setup
+    required: false
+    default: "smartdesktop-signing"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Clean up temporary macOS signing Keychain
+      shell: bash
+      env:
+        KEYCHAIN_PREFIX: ${{ inputs.keychain-prefix }}
+      run: |
+        set -euo pipefail
+        if [[ ! "${KEYCHAIN_PREFIX}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+          echo "[ERROR] 非法 keychain-prefix 参数：${KEYCHAIN_PREFIX}。" >&2
+          exit 1
+        fi
+
+        KEYCHAIN_PATH="${RUNNER_TEMP}/${KEYCHAIN_PREFIX}.keychain-db"
+        KEYCHAIN_BACKUP="${RUNNER_TEMP}/${KEYCHAIN_PREFIX}-keychain-list.txt"
+        P12_PATH="${RUNNER_TEMP}/${KEYCHAIN_PREFIX}-cert.p12"
+
+        if [[ -f "${KEYCHAIN_BACKUP}" ]]; then
+          RESTORED_KEYCHAINS=()
+          while IFS= read -r kc; do
+            [[ -n "${kc}" && "${kc}" != "${KEYCHAIN_PATH}" ]] && RESTORED_KEYCHAINS+=("${kc}")
+          done < "${KEYCHAIN_BACKUP}"
+          if [[ "${#RESTORED_KEYCHAINS[@]}" -gt 0 ]]; then
+            security list-keychains -d user -s "${RESTORED_KEYCHAINS[@]}" 2>/dev/null || true
+          fi
+          rm -f "${KEYCHAIN_BACKUP}"
+        fi
+
+        if [[ -f "${KEYCHAIN_PATH}" ]]; then
+          security delete-keychain "${KEYCHAIN_PATH}" 2>/dev/null || true
+          rm -f "${KEYCHAIN_PATH}"
+          echo "[INFO] 已清理临时签名钥匙串：${KEYCHAIN_PATH}"
+        fi
+
+        if [[ -f "${P12_PATH}" ]]; then
+          rm -f "${P12_PATH}"
+          echo "[INFO] 已清理残留 .p12 文件：${P12_PATH}"
+        fi

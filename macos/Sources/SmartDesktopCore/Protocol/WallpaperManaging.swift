@@ -71,8 +71,13 @@ public enum WallpaperImageValidator {
         return ValidatedWallpaperImage(data: data, format: format)
     }
 
+    /// 校验图像字节头识别出的栅格格式是否与声明的 MIME 类型一致。
+    public static func matches(_ data: Data, mimeType: String) -> Bool {
+        detectFormat(in: data)?.mimeType == mimeType
+    }
+
     /// 根据文件头魔数字节识别 PNG、JPEG 或 WebP 格式，未命中时返回空值。
-    private static func detectFormat(in data: Data) -> WallpaperImageFormat? {
+    public static func detectFormat(in data: Data) -> WallpaperImageFormat? {
         if matches(CoreConstants.wallpaperPNGMagicBytes, at: 0, in: data) {
             return .png
         }

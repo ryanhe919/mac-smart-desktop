@@ -37,16 +37,6 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
         self.clock = clock
     }
 
-    /// 代理调用纯函数解析 git status --porcelain=v2 --branch 输出便于单元测试复用。
-    public static func parseGitStatusOutput(_ output: String) -> GitStatusSummary {
-        ProjectGitParser.parseGitStatusOutput(output)
-    }
-
-    /// 代理调用纯函数解析 git log -1 输出便于单元测试复用。
-    public static func parseGitLogOutput(_ output: String) -> GitLogSummary {
-        ProjectGitParser.parseGitLogOutput(output)
-    }
-
     /// 启动目录监听流、休眠唤醒监听并立即执行一次全量 Git 仓库扫描。
     public func start(emit: @escaping @Sendable (CollectorSignal) -> Void) async {
         let rootsToWatch = lock.withLock { () -> [URL] in
@@ -353,12 +343,14 @@ public final class ProjectGitCollector: SignalCollector, @unchecked Sendable {
         }
     }
 
-    /// 直接通过二进制参数数组运行只读 git 子命令并在失败或超时时返回空值。
+    /// 直接通过二进制参数数组运行禁用 fsmonitor 与分页器的只读 git 子命令并在失败或超时时返回空值。
     private func runGitCommand(args: [String], repoPath: String) async -> String? {
         do {
             let output = try await processRunner.run(
                 executablePath: CollectorsConstants.gitExecutablePath,
-                arguments: ["-C", repoPath] + args,
+                arguments: [CollectorsConstants.gitDirectoryFlag, repoPath]
+                    + CollectorsConstants.gitSafeConfigArgs
+                    + args,
                 currentDirectoryURL: nil,
                 timeoutSeconds: CollectorsConstants.gitCommandTimeoutSeconds
             )

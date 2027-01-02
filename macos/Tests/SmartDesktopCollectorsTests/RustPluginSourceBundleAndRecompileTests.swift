@@ -14,7 +14,7 @@ struct RustPluginSourceBundleAndRecompileTests {
         let rootDir = try makeTempPluginsRoot()
         defer { try? FileManager.default.removeItem(at: rootDir) }
 
-        let host = makeTestHost(rootDir: rootDir, signalBus: SignalBus())
+        let host = try makeTestHost(rootDir: rootDir, signalBus: SignalBus())
         let output = try seedRunnableMockPlugin(in: rootDir)
         _ = try await host.registerCompiledPlugin(output, autoApprove: false)
 
@@ -43,7 +43,7 @@ struct RustPluginSourceBundleAndRecompileTests {
         let rootDir = try makeTempPluginsRoot()
         defer { try? FileManager.default.removeItem(at: rootDir) }
 
-        let host = makeTestHost(rootDir: rootDir, signalBus: SignalBus())
+        let host = try makeTestHost(rootDir: rootDir, signalBus: SignalBus())
         #expect(await host.readPluginSourceBundle(id: CollectorsTestConstants.pluginInvalidTraversalId) == nil)
         #expect(await host.readPluginSourceBundle(id: CollectorsTestConstants.pluginInvalidUppercaseId) == nil)
         #expect(await host.readPluginSourceBundle(id: CollectorsTestConstants.pluginId) == nil)
@@ -68,7 +68,7 @@ struct RustPluginSourceBundleAndRecompileTests {
         let rootDir = try makeTempPluginsRoot()
         defer { try? FileManager.default.removeItem(at: rootDir) }
 
-        let host = makeTestHost(rootDir: rootDir, signalBus: SignalBus())
+        let host = try makeTestHost(rootDir: rootDir, signalBus: SignalBus())
         let pid1File = rootDir.appendingPathComponent("\(CollectorsTestConstants.pluginPidFilePrefix)1")
         let v1Output = try writeRecompileMockPlugin(
             in: rootDir,
@@ -114,7 +114,7 @@ struct RustPluginSourceBundleAndRecompileTests {
             signalBus.finishAll()
         }
 
-        let host = makeTestHost(rootDir: rootDir, signalBus: signalBus)
+        let host = try makeTestHost(rootDir: rootDir, signalBus: signalBus)
         let pid1File = rootDir.appendingPathComponent("\(CollectorsTestConstants.pluginPidFilePrefix)1")
         let v1Output = try writeRecompileMockPlugin(
             in: rootDir,
@@ -151,12 +151,13 @@ struct RustPluginSourceBundleAndRecompileTests {
     }
 
     /// 构造使用固定测试时钟的隔离 RustPluginHost 实例。
-    private func makeTestHost(rootDir: URL, signalBus: SignalBus) -> RustPluginHost {
-        RustPluginHost(
+    private func makeTestHost(rootDir: URL, signalBus: SignalBus) throws -> RustPluginHost {
+        try RustPluginHost(
             pluginsDirectoryURL: rootDir,
             signalBus: signalBus,
             clock: FixedPluginClock(seconds: CollectorsTestConstants.pluginClockSeconds),
-            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir
+            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir,
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
     }
 

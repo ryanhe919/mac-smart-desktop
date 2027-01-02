@@ -18,7 +18,8 @@ import {
   resolveBackdropAssetUrl,
   resolveScrimAlpha,
 } from "./builtinBackdrops";
-import { WIDGET_APPEARANCE_CONSTANTS as C, DESIGN_SYSTEM_CONSTANTS } from "./constants";
+import { WIDGET_APPEARANCE_CONSTANTS as C, SURFACE_OPACITY_CONSTANTS } from "./constants";
+import { buildWidgetAppearanceCssTables, normalizeSurfaceOpacity } from "./surfaceOpacity";
 
 export { computeDeterministicScrimAlphaMin, resolveScrimAlpha };
 
@@ -42,6 +43,7 @@ export interface ResolvedWidgetAppearance {
   readonly hasBackdrop: boolean;
   readonly density: WidgetDensity;
   readonly borderStyle: WidgetBorderStyle;
+  readonly surfaceOpacity: number;
   readonly cornerRadiusPx: number;
   readonly innerRadiusPx: number;
   readonly dominantColor: string | null;
@@ -157,85 +159,6 @@ function resolveHitGlassStyle(
   return "clear";
 }
 
-/** 为指定预设附加专属展示字体与内嵌瓷砖语义变量。 */
-function applyPresetTypographyVars(
-  vars: Record<string, string>,
-  preset: WidgetStylePreset,
-  cardInk: ResolvedCardInk,
-  theme: ThemeState,
-): void {
-  if (preset === "editorial_mono") {
-    vars["--sd-card-surface-font-display"] = C.FONT_EDITORIAL_DISPLAY;
-    vars["--sd-card-tile-border"] =
-      cardInk === "light" ? "rgba(235, 240, 248, 0.20)" : "rgba(23, 26, 33, 0.16)";
-    return;
-  }
-  if (preset === "warm_paper") {
-    vars["--sd-card-surface-font-display"] = C.FONT_WARM_PAPER_DISPLAY;
-    vars["--sd-card-tile-bg"] =
-      theme.appearance === "dark" ? "rgba(255, 244, 224, 0.06)" : "rgba(120, 88, 42, 0.06)";
-    vars["--sd-card-tile-border"] =
-      theme.appearance === "dark" ? "rgba(255, 235, 205, 0.14)" : "rgba(120, 90, 45, 0.14)";
-    return;
-  }
-  vars["--sd-card-surface-font-display"] =
-    preset === "neon_telemetry"
-      ? DESIGN_SYSTEM_CONSTANTS.FONT_MONO
-      : DESIGN_SYSTEM_CONSTANTS.FONT_SANS;
-}
-
-/** 计算卡片与沙箱共享的内边距、圆角、瓷砖与前景墨水局部 CSS 变量表。 */
-function buildSharedCardVars(
-  preset: WidgetStylePreset,
-  cardInk: ResolvedCardInk,
-  hasBackdrop: boolean,
-  density: WidgetDensity,
-  cornerRadiusPx: number,
-  innerRadiusPx: number,
-  dominantColor: string | null,
-  accentOverride: string | null,
-  theme: ThemeState,
-): Record<string, string> {
-  const pad =
-    density === "compact"
-      ? `${C.PAD_COMPACT_PX}px`
-      : density === "spacious"
-        ? `${C.PAD_SPACIOUS_PX}px`
-        : `${C.PAD_COMFORTABLE_PX}px`;
-  const gap =
-    density === "compact"
-      ? `${C.GAP_COMPACT_PX}px`
-      : density === "spacious"
-        ? `${C.GAP_SPACIOUS_PX}px`
-        : `${C.GAP_COMFORTABLE_PX}px`;
-  const vars: Record<string, string> = {
-    "--sd-card-pad": pad,
-    "--sd-card-gap": gap,
-    "--sd-radius-outer": `${cornerRadiusPx}px`,
-    "--sd-radius-inner": `${innerRadiusPx}px`,
-  };
-  if (dominantColor !== null) {
-    vars["--sd-card-dominant"] = dominantColor;
-  }
-  if (accentOverride !== null) {
-    vars["--sd-accent"] = accentOverride;
-  }
-  applyPresetTypographyVars(vars, preset, cardInk, theme);
-  if (hasBackdrop && preset !== "warm_paper") {
-    vars["--sd-card-tile-bg"] =
-      cardInk === "light" ? "rgba(12, 16, 24, 0.34)" : "rgba(255, 255, 255, 0.62)";
-    vars["--sd-card-tile-border"] =
-      cardInk === "light" ? "rgba(255, 255, 255, 0.18)" : "rgba(23, 26, 33, 0.12)";
-  }
-  if (hasBackdrop) {
-    vars["--sd-text-primary"] =
-      cardInk === "light" ? "rgba(245, 248, 255, 0.96)" : "rgba(20, 23, 30, 0.95)";
-    vars["--sd-text-secondary"] =
-      cardInk === "light" ? "rgba(218, 226, 240, 0.86)" : "rgba(58, 68, 84, 0.88)";
-  }
-  return vars;
-}
-
 /** 解析单张小组件的图片资产、护盾透明度与五层光学合成参数。 */
 function resolveImageBackdropLayer(
   backdropKind: WidgetBackdropKind,
@@ -278,38 +201,11 @@ function resolveImageBackdropLayer(
   };
 }
 
-/** 构造卡片外层与底层护盾、饰条及表面透明度相关的完整 CSS 变量表。 */
-function buildCardRuntimeCssVars(
-  sharedVars: Record<string, string>,
-  scrimAlpha: number,
-  vignette: number,
-  accentOverride: string | null,
-  surfaceOpacity: number | undefined,
-  theme: ThemeState,
-): Record<string, string> {
-  const vars: Record<string, string> = {
-    ...sharedVars,
-    "--sd-card-scrim-alpha": String(scrimAlpha),
-    "--sd-card-vignette": String(vignette),
-    "--sd-card-top-bar-accent":
-      accentOverride ??
-      (theme.appearance === "dark" ? C.WARM_PAPER_ACCENT_DARK : C.WARM_PAPER_ACCENT_LIGHT),
-  };
-  if (surfaceOpacity !== undefined) {
-    vars["--sd-card-surface-opacity"] = String(surfaceOpacity);
-  }
-  return vars;
-}
-
-/** 依据组件外观配置、系统主题与模板默认微染计算完整的视觉合成与沙箱同步模型。 */
-export function resolveWidgetAppearance(
-  input: ResolveWidgetAppearanceInput,
-): ResolvedWidgetAppearance {
-  const { appearance, theme, templateDefaultTint, templateDefaultAccent, isDragging } = input;
+/** 解析小组件外观的基础预设、几何圆角、密度、边框风格与背景标记。 */
+function resolvePresetGeometry(appearance: WidgetAppearance | null | undefined, theme: ThemeState) {
   const preset: WidgetStylePreset = appearance?.preset ?? "liquid_glass";
   const backdropKind: WidgetBackdropKind =
     appearance?.backdrop?.kind ?? (preset === "aurora_mesh" ? "mesh" : "none");
-  const imageCfg = appearance?.backdrop?.image;
   const cardInk = resolveCardInk(preset, backdropKind, appearance?.inkMode, theme);
   const cornerRadiusPx = resolveCornerRadiusPx(preset, appearance?.cornerStyle);
   const innerRadiusPx = Math.max(C.MIN_INNER_RADIUS_PX, cornerRadiusPx - C.INNER_RADIUS_INSET_PX);
@@ -317,13 +213,6 @@ export function resolveWidgetAppearance(
   const borderStyle: WidgetBorderStyle =
     appearance?.borderStyle ??
     (preset === "editorial_mono" ? "hairline" : preset === "neon_telemetry" ? "glow" : "specular");
-  const { dominantColor, hitTintColor } = resolveDominantAndTint(
-    preset,
-    appearance,
-    imageCfg,
-    templateDefaultTint,
-  );
-  const imageLayer = resolveImageBackdropLayer(backdropKind, imageCfg, cardInk);
   const hasBackdrop =
     backdropKind !== "none" ||
     preset === "frosted_photo" ||
@@ -331,65 +220,97 @@ export function resolveWidgetAppearance(
     preset === "tinted_frost" ||
     preset === "warm_paper" ||
     preset === "neon_telemetry";
-  const accentOverride = appearance?.accentOverride ?? null;
-  const sharedVars = buildSharedCardVars(
+  return {
     preset,
+    backdropKind,
     cardInk,
-    hasBackdrop,
-    density,
     cornerRadiusPx,
     innerRadiusPx,
-    dominantColor,
-    accentOverride,
-    theme,
-  );
-  const cardCssVars = buildCardRuntimeCssVars(
-    sharedVars,
-    imageLayer.scrimAlpha,
-    imageLayer.vignette,
-    accentOverride,
-    appearance?.surfaceOpacity,
-    theme,
-  );
-  const solidFallback = theme.appearance === "dark" ? C.DEFAULT_SOLID_DARK : C.DEFAULT_SOLID_LIGHT;
-  return {
-    hasExplicitAppearance: appearance !== null && appearance !== undefined,
-    preset,
-    cardInk,
-    hasBackdrop,
     density,
     borderStyle,
-    cornerRadiusPx,
-    innerRadiusPx,
-    dominantColor,
-    accentColor: accentOverride ?? templateDefaultAccent,
-    hitTintColor,
-    hitGlassStyle: resolveHitGlassStyle(
-      preset,
-      backdropKind,
-      imageLayer.imageOpacity,
-      theme,
-      isDragging,
-    ),
-    scrimAlpha: imageLayer.scrimAlpha,
-    scrimGuardrailActive: imageLayer.scrimGuardrailActive,
-    vignette: imageLayer.vignette,
-    showEyebrow: appearance?.decorations?.showEyebrow ?? true,
-    topAccentBar: appearance?.decorations?.topAccentBar ?? preset === "warm_paper",
+    hasBackdrop,
+  };
+}
+
+/** 解析卡片表面细粒度装饰开关（顶标、顶部彩色饰条、胶片噪点与追光高光）。 */
+function resolveAppearanceDecorations(
+  appearance: WidgetAppearance | null | undefined,
+  preset: WidgetStylePreset,
+  backdropKind: WidgetBackdropKind,
+) {
+  const dec = appearance?.decorations;
+  return {
+    showEyebrow: dec?.showEyebrow ?? true,
+    topAccentBar: dec?.topAccentBar ?? preset === "warm_paper",
     grainOverlay:
-      appearance?.decorations?.grainOverlay ??
+      dec?.grainOverlay ??
       (backdropKind === "image" || preset === "aurora_mesh" || preset === "warm_paper"),
-    cursorSpecular: appearance?.decorations?.cursorSpecular ?? true,
-    backdropKind,
-    imageUrl: imageLayer.imageUrl,
-    imageBlurRadiusPx: imageLayer.imageBlurRadiusPx,
-    imageOpacity: imageLayer.imageOpacity,
-    imageObjectPosition: imageLayer.imageObjectPosition,
+    cursorSpecular: dec?.cursorSpecular ?? true,
+  };
+}
+
+/** 解析极光柔光网与实色背景两种非图片背景表面表达结果。 */
+function resolveNonImageBackdropSurfaces(
+  backdropKind: WidgetBackdropKind,
+  appearance: WidgetAppearance | null | undefined,
+  theme: ThemeState,
+  dominantColor: string | null,
+) {
+  const solidFallback = theme.appearance === "dark" ? C.DEFAULT_SOLID_DARK : C.DEFAULT_SOLID_LIGHT;
+  return {
     meshBackground:
       backdropKind === "mesh" ? buildAuroraMeshCss(appearance, theme, dominantColor) : null,
     solidColor:
       backdropKind === "solid" ? (appearance?.backdrop?.solidColor ?? solidFallback) : null,
+  };
+}
+
+/** 依据组件外观配置、系统主题与模板默认微染计算完整的视觉合成与沙箱同步模型。 */
+export function resolveWidgetAppearance(
+  input: ResolveWidgetAppearanceInput,
+): ResolvedWidgetAppearance {
+  const { appearance, theme, templateDefaultTint, templateDefaultAccent, isDragging } = input;
+  const base = resolvePresetGeometry(appearance, theme);
+  const imageCfg = appearance?.backdrop?.image;
+  const { dominantColor, hitTintColor } = resolveDominantAndTint(
+    base.preset,
+    appearance,
+    imageCfg,
+    templateDefaultTint,
+  );
+  const imageLayer = resolveImageBackdropLayer(base.backdropKind, imageCfg, base.cardInk);
+  const accentOverride = appearance?.accentOverride ?? null;
+  const surfaceOpacity =
+    normalizeSurfaceOpacity(appearance?.surfaceOpacity) ??
+    SURFACE_OPACITY_CONSTANTS.DEFAULT_MULTIPLIER;
+  const { sharedVars, cardCssVars } = buildWidgetAppearanceCssTables({
+    ...base,
+    dominantColor,
+    accentOverride,
+    scrimAlpha: imageLayer.scrimAlpha,
+    vignette: imageLayer.vignette,
+    surfaceOpacity: appearance?.surfaceOpacity,
+    theme,
+  });
+  const hitGlassStyle = resolveHitGlassStyle(
+    base.preset,
+    base.backdropKind,
+    imageLayer.imageOpacity,
+    theme,
+    isDragging,
+  );
+  return {
+    hasExplicitAppearance: appearance !== null && appearance !== undefined,
+    ...base,
+    ...resolveAppearanceDecorations(appearance, base.preset, base.backdropKind),
+    ...imageLayer,
+    ...resolveNonImageBackdropSurfaces(base.backdropKind, appearance, theme, dominantColor),
+    surfaceOpacity,
+    dominantColor,
+    accentColor: accentOverride ?? templateDefaultAccent,
+    hitTintColor,
+    hitGlassStyle,
     cardCssVars,
-    sandboxSync: { preset, cardInk, hasBackdrop, density, cssVars: sharedVars },
+    sandboxSync: { ...base, cssVars: sharedVars },
   };
 }

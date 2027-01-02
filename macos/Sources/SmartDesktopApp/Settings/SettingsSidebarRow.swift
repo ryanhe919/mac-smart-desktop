@@ -158,7 +158,7 @@ struct SettingsSidebarRow: View {
         if isCritical {
             return Color.white
         }
-        return colorScheme == .dark ? Color(rgbHex: SettingsColors.badgeAlert.ambTxt) : Color.white
+        return colorScheme == .dark ? Color(rgbHex: SettingsColors.badgeAlertAmberText) : Color.white
     }
 
     /// 构造导航行无障碍朗读标题，存在待授权项时附带精确计数提示。

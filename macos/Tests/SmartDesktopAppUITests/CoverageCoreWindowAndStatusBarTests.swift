@@ -210,10 +210,11 @@ extension CoverageCoreRoot {
             )
             let compiler = RustPluginCompiler(pluginsDirectoryURL: tempRoot, detector: detector)
             let delegate = AppDelegate()
-            delegate.rustPluginHost = RustPluginHost(
+            delegate.rustPluginHost = try RustPluginHost(
                 pluginsDirectoryURL: tempRoot,
                 compiler: compiler,
-                signalBus: SignalBus()
+                signalBus: SignalBus(),
+                pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
             )
             delegate.teardownPluginRuntime()
             delegate.rustPluginHost = nil

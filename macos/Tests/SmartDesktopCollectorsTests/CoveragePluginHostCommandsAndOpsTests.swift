@@ -20,10 +20,11 @@ struct CoveragePluginHostCommandsAndOpsTests {
             manifest: manifest,
             script: CoveragePluginTestConstants.v2ReadyAndEchoScript
         )
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
             clock: FixedPluginClock(seconds: CoveragePluginTestConstants.clockBaseSeconds),
-            homeDirectoryPath: CoveragePluginTestConstants.fakeHomeDir
+            homeDirectoryPath: CoveragePluginTestConstants.fakeHomeDir,
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
 
         await #expect(throws: SmartDesktopError.self) {
@@ -92,9 +93,10 @@ struct CoveragePluginHostCommandsAndOpsTests {
             manifest: manifest,
             script: CoveragePluginTestConstants.v2ReadyAndEchoScript
         )
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
-            clock: FixedPluginClock(seconds: CoveragePluginTestConstants.clockBaseSeconds)
+            clock: FixedPluginClock(seconds: CoveragePluginTestConstants.clockBaseSeconds),
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
 
         await #expect(throws: SmartDesktopError.self) {
@@ -161,9 +163,10 @@ struct CoveragePluginHostCommandsAndOpsTests {
             script: CoveragePluginTestConstants.sleepScript,
             includeCargoToml: true
         )
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
-            clock: FixedPluginClock(seconds: CoveragePluginTestConstants.clockBaseSeconds)
+            clock: FixedPluginClock(seconds: CoveragePluginTestConstants.clockBaseSeconds),
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         _ = try await host.registerCompiledPlugin(output, autoApprove: false)
 
@@ -222,10 +225,11 @@ struct CoveragePluginHostCommandsAndOpsTests {
         try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
         try Data("{corrupt-json".utf8).write(to: dataDir.appendingPathComponent(CollectorsConstants.pluginKVFileName))
 
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
             clock: FixedPluginClock(seconds: CoveragePluginTestConstants.clockBaseSeconds),
-            homeDirectoryPath: CoveragePluginTestConstants.fakeHomeDir
+            homeDirectoryPath: CoveragePluginTestConstants.fakeHomeDir,
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         _ = try await host.registerCompiledPlugin(output, autoApprove: true)
 

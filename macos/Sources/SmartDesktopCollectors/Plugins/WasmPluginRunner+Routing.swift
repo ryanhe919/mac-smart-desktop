@@ -119,13 +119,15 @@ extension WasmPluginRunner {
 
     /// 在每分钟最多三条的限流保护下同时向日志系统与插件日志输出丢帧告警。
     func emitRateLimitedDropWarning(_ message: String) {
-        let nowSeconds = Date().timeIntervalSince1970
-        let shouldWarn = lock.withLock { dropWarningLimiter.allow(at: nowSeconds) }
-        guard shouldWarn else {
-            return
+        PluginRunnerSupport.emitRateLimitedDropWarning(
+            pluginId: pluginId,
+            label: CollectorsConstants.pluginWasmLogLabel,
+            message: message,
+            logger: logger,
+            onDropWarning: onDropWarning
+        ) { nowSeconds in
+            lock.withLock { dropWarningLimiter.allow(at: nowSeconds) }
         }
-        logger.warning("WASM plugin '\(self.pluginId, privacy: .public)': \(message, privacy: .public)")
-        onDropWarning?(message)
     }
 
     /// 判断捕获错误是否源于 WasmKit Epoch 超时中断。
@@ -137,32 +139,6 @@ extension WasmPluginRunner {
     func describeTrap(_ error: Error) -> String {
         let raw = "WASM sandbox trap: \(error)"
         return RustPluginCompiler.sanitizeCompilerError(raw, homeDirectoryPath: homeDirectoryPath)
-    }
-
-    /// 将可选响应载荷统一规范为 JSON 对象字典。
-    func normalizeResponseObject(_ data: JSONValue?) -> JSONObject {
-        switch data {
-        case let .object(object)?:
-            return object
-        case nil, .null?:
-            return [:]
-        case let value?:
-            return ["value": value]
-        }
-    }
-
-    /// 格式化插件 response 帧返回的业务错误码与提示文案。
-    func formatCommandError(code: String?, message: String?) -> String {
-        switch (code, message) {
-        case let (code?, message?) where !code.isEmpty && !message.isEmpty:
-            return "\(code): \(message)"
-        case let (_, message?) where !message.isEmpty:
-            return message
-        case let (code?, _) where !code.isEmpty:
-            return code
-        default:
-            return "Plugin command failed"
-        }
     }
 
     /// 分派单条已过边界校验的入站帧，信号帧走按主题令牌桶限流，控制帧直通宿主。

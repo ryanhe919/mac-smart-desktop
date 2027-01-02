@@ -17,7 +17,7 @@ export const STAGE4_MOTION_TEST_CONSTANTS = {
   CALL_ID_ALLOWED: "sd-pc-1", // 白名单调用请求关联标识
   CALL_ID_DENIED: "sd-pc-2", // 越权调用请求关联标识
   EXPECTED_CSP:
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none';", // 严禁放宽的沙箱零网络 CSP 策略原文
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';", // 严禁放宽的沙箱零网络 CSP 策略原文
   SANDBOX_HTML: '<div class="sd-hero-value">52°C</div>', // 沙箱测试渲染主体片段
   SOURCE_PREVIEW: 'fn main() { let _ = std::fs::read_to_string("/proc/stat"); }', // 安全审查矩阵源码预览样本
   COMPILE_ERROR_DETAIL: "error[E0425]: cannot find value `temp` in this scope", // 异常态诊断修复原始报错样本

@@ -22,6 +22,9 @@ struct PermissionsSettingsView: View {
             privacyPromiseFooterCard
         }
         .onAppear {
+            guard !viewModel.consumeTabAppearRefreshGuard(for: .permissions) else {
+                return
+            }
             viewModel.refreshPermissions()
         }
     }

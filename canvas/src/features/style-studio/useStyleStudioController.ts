@@ -61,11 +61,10 @@ function dispatchAppearanceCommit(
     });
 }
 
-/** 构造防抖落盘、统一退场冲刷与无闪回预览清理调度句柄 Hook。 */
-function useDebouncedAppearanceCommit(
+/** 维护防抖定时器引用、待落盘快照以及退场和卸载时的冲刷结算 Hook。 */
+function useAppearanceCommitLifecycle(
   widgetId: string,
   isExiting: boolean,
-  onSetPreview: StyleStudioControllerDeps["onSetPreview"],
   onClearPreview: StyleStudioControllerDeps["onClearPreview"],
   onUpdateAppearance: StyleStudioControllerDeps["onUpdateAppearance"],
   onNotifyToast: StyleStudioControllerDeps["onNotifyToast"],
@@ -109,9 +108,39 @@ function useDebouncedAppearanceCommit(
       flushAndSettlePreview();
     }
   }, [isExiting, flushAndSettlePreview]);
-
   useEffect(() => () => flushAndSettlePreview(), [flushAndSettlePreview]);
+  return { timerRef, pendingRef, inFlightRef, cancelDebounce, flushAndSettlePreview };
+}
 
+/** 构造防抖落盘、统一退场冲刷与无闪回预览清理调度句柄 Hook。 */
+function useDebouncedAppearanceCommit(
+  widgetId: string,
+  isExiting: boolean,
+  onSetPreview: StyleStudioControllerDeps["onSetPreview"],
+  onClearPreview: StyleStudioControllerDeps["onClearPreview"],
+  onUpdateAppearance: StyleStudioControllerDeps["onUpdateAppearance"],
+  onNotifyToast: StyleStudioControllerDeps["onNotifyToast"],
+) {
+  const lifecycle = useAppearanceCommitLifecycle(
+    widgetId,
+    isExiting,
+    onClearPreview,
+    onUpdateAppearance,
+    onNotifyToast,
+  );
+  const { timerRef, pendingRef, inFlightRef, cancelDebounce, flushAndSettlePreview } = lifecycle;
+  const commitNow = useCallback(
+    (next: WidgetAppearance | null): void =>
+      dispatchAppearanceCommit(
+        widgetId,
+        next,
+        inFlightRef,
+        onUpdateAppearance,
+        onClearPreview,
+        onNotifyToast,
+      ),
+    [widgetId, inFlightRef, onUpdateAppearance, onClearPreview, onNotifyToast],
+  );
   const handlePreviewSlider = useCallback(
     (next: WidgetAppearance, isBlurPreviewing: boolean): void => {
       onSetPreview(widgetId, next, isBlurPreviewing);
@@ -122,37 +151,21 @@ function useDebouncedAppearanceCommit(
         const committed = pendingRef.current;
         pendingRef.current = undefined;
         if (committed !== undefined) {
-          dispatchAppearanceCommit(
-            widgetId,
-            committed,
-            inFlightRef,
-            onUpdateAppearance,
-            onClearPreview,
-            onNotifyToast,
-          );
+          commitNow(committed);
         }
       }, C.SLIDER_DEBOUNCE_MS);
     },
-    [widgetId, onSetPreview, onUpdateAppearance, onClearPreview, onNotifyToast, cancelDebounce],
+    [widgetId, onSetPreview, cancelDebounce, timerRef, pendingRef, commitNow],
   );
-
   const handleCommitChange = useCallback(
     (next: WidgetAppearance | null): void => {
       cancelDebounce();
       pendingRef.current = undefined;
       onSetPreview(widgetId, next, false);
-      dispatchAppearanceCommit(
-        widgetId,
-        next,
-        inFlightRef,
-        onUpdateAppearance,
-        onClearPreview,
-        onNotifyToast,
-      );
+      commitNow(next);
     },
-    [widgetId, onSetPreview, onUpdateAppearance, onClearPreview, onNotifyToast, cancelDebounce],
+    [widgetId, onSetPreview, cancelDebounce, pendingRef, commitNow],
   );
-
   return { handlePreviewSlider, handleCommitChange, flushAndSettlePreview };
 }
 
@@ -191,23 +204,13 @@ function useBackdropPickActions(
   return { isPickingFile, isGeneratingAi, handlePickLocalFile, handleGenerateAiBackdrop };
 }
 
-/** 聚合样式工坊全部预览、落盘、选图、批量应用、设为默认与统一 closeWithFlush 逻辑 Hook。 */
-export function useStyleStudioController(
+/** 构造批量应用至全部小组件与设为默认样式两项持久落盘动作 Hook。 */
+function useStyleStudioBatchActions(
   deps: StyleStudioControllerDeps,
   currentAppearance: WidgetAppearance,
   resolvedPresetId: string,
 ) {
   const { widget, widgets, onUpdateAppearance, onBatchApplied, onNotifyToast } = deps;
-  const commit = useDebouncedAppearanceCommit(
-    widget.id,
-    deps.isExiting === true,
-    deps.onSetPreview,
-    deps.onClearPreview,
-    onUpdateAppearance,
-    onNotifyToast,
-  );
-  const pick = useBackdropPickActions(widget.id, deps.onPickBackdropAsset);
-
   const handleApplyAll = useCallback((): void => {
     const previousMap: Record<string, WidgetAppearance | null> = {};
     for (const item of widgets) {
@@ -234,7 +237,6 @@ export function useStyleStudioController(
     onBatchApplied,
     onNotifyToast,
   ]);
-
   const handleSetDefault = useCallback((): void => {
     void onUpdateAppearance({
       widgetId: widget.id,
@@ -244,17 +246,28 @@ export function useStyleStudioController(
       onNotifyToast(res !== null ? C.APPLIED_DEFAULT_TOAST : C.UPDATE_FAILED_TOAST);
     });
   }, [widget.id, currentAppearance, onUpdateAppearance, onNotifyToast]);
+  return { handleApplyAll, handleSetDefault };
+}
 
+/** 聚合样式工坊全部预览、落盘、选图、批量应用、设为默认与统一 closeWithFlush 逻辑 Hook。 */
+export function useStyleStudioController(
+  deps: StyleStudioControllerDeps,
+  currentAppearance: WidgetAppearance,
+  resolvedPresetId: string,
+) {
+  const commit = useDebouncedAppearanceCommit(
+    deps.widget.id,
+    deps.isExiting === true,
+    deps.onSetPreview,
+    deps.onClearPreview,
+    deps.onUpdateAppearance,
+    deps.onNotifyToast,
+  );
+  const pick = useBackdropPickActions(deps.widget.id, deps.onPickBackdropAsset);
+  const batch = useStyleStudioBatchActions(deps, currentAppearance, resolvedPresetId);
   const handleCloseWithFlush = useCallback((): void => {
     commit.flushAndSettlePreview();
     deps.onClose();
   }, [commit.flushAndSettlePreview, deps.onClose]);
-
-  return {
-    ...commit,
-    ...pick,
-    handleApplyAll,
-    handleSetDefault,
-    handleDone: handleCloseWithFlush,
-  };
+  return { ...commit, ...pick, ...batch, handleDone: handleCloseWithFlush };
 }

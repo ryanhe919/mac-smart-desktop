@@ -213,7 +213,7 @@ function PluginDeclaredDetails({
             {commands.map((cmd) => (
               <span key={cmd.name} className="sd-plugin-cmd-pill sd-mono-tabular">
                 {cmd.name}
-                {cmd.mutating === true ? " · 写操作" : ""}
+                {cmd.mutating === true ? C.MUTATING_COMMAND_TAG : ""}
               </span>
             ))}
           </div>

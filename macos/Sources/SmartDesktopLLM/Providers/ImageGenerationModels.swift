@@ -142,14 +142,21 @@ enum WallpaperImageGenSupport {
         return raw.unicodeScalars.allSatisfy { LLMConstants.safeSingleSegmentCharset.contains($0) }
     }
 
+    /// 将以波浪号开头的路径字符串展开为指定用户主目录下的绝对路径字符串。
+    static func expandTildePathString(
+        _ raw: String,
+        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path
+    ) -> String {
+        guard raw == LLMConstants.homeTildePrefix
+            || raw.hasPrefix("\(LLMConstants.homeTildePrefix)\(LLMConstants.wallpaperPathSlash)") else {
+            return raw
+        }
+        return homeDirectoryPath + String(raw.dropFirst())
+    }
+
     /// 将以波浪号开头的路径展开为当前用户主目录下的本地文件地址。
     static func expandTildePath(_ raw: String, isDirectory: Bool = false) -> URL {
-        if raw == LLMConstants.homeTildePrefix
-            || raw.hasPrefix("\(LLMConstants.homeTildePrefix)\(LLMConstants.wallpaperPathSlash)") {
-            let home = FileManager.default.homeDirectoryForCurrentUser.path
-            return URL(fileURLWithPath: home + String(raw.dropFirst()), isDirectory: isDirectory)
-        }
-        return URL(fileURLWithPath: raw, isDirectory: isDirectory)
+        URL(fileURLWithPath: expandTildePathString(raw), isDirectory: isDirectory)
     }
 
     /// 判断已解析软链接与标准化的候选路径是否严格落于规范根目录路径前缀之内。

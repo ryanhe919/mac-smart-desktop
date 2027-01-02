@@ -1,29 +1,4 @@
-/* 定义桌面小组件无边框交互行、编辑态控件、右键上下文菜单与浮动轻提示样式。 */
-
-.sd-widget-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px;
-  margin-inline: -8px;
-  border-radius: 8px;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  transition: background-color 120ms ease-out, transform 80ms ease-out;
-}
-
-.sd-widget-row:hover,
-.sd-widget-row:focus-within {
-  background: var(--sd-rt-row-hover-bg);
-}
-
-.sd-widget-row:active:not(:has(button:active)) {
-  background: var(--sd-rt-row-active-bg);
-  transform: scale(0.985);
-}
+/* 定义桌面小组件交互行槽位、编辑态控件、右键上下文菜单与浮动轻提示样式。 */
 
 .sd-widget-row-meta {
   display: flex;
@@ -38,34 +13,6 @@
   align-items: center;
   gap: 4px;
   pointer-events: auto;
-}
-
-.sd-row-action-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 6px;
-  border: none;
-  border-radius: 6px;
-  background: var(--sd-rt-row-hover-bg);
-  color: var(--sd-text-secondary);
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 120ms ease-out, color 120ms ease-out, transform 80ms ease-out;
-}
-
-.sd-row-action-btn:hover {
-  background: var(--sd-rt-row-active-bg);
-  color: var(--sd-text-primary);
-}
-
-.sd-row-action-btn:active {
-  transform: scale(0.96);
 }
 
 .sd-note-textarea {
@@ -398,10 +345,8 @@
 }
 
 [data-reduced-motion="true"] .sd-glass-card.sd-widget-hovered,
-[data-reduced-motion="true"] .sd-widget-row,
 [data-reduced-motion="true"] .sd-widget-row-meta,
 [data-reduced-motion="true"] .sd-widget-row-actions,
-[data-reduced-motion="true"] .sd-row-action-btn,
 [data-reduced-motion="true"] .sd-edit-lock-badge,
 [data-reduced-motion="true"] .sd-edit-resize-handle,
 [data-reduced-motion="true"] .sd-edit-resize-arc {
@@ -417,18 +362,14 @@
 
 [data-reduced-motion="true"] .sd-glass-card.sd-widget-hovered,
 [data-reduced-motion="true"] .sd-glass-card.sd-widget-editing,
-[data-reduced-motion="true"] .sd-glass-card.sd-widget-editing--locked,
-[data-reduced-motion="true"] .sd-widget-row:active:not(:has(button:active)),
-[data-reduced-motion="true"] .sd-row-action-btn:active {
+[data-reduced-motion="true"] .sd-glass-card.sd-widget-editing--locked {
   transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sd-glass-card.sd-widget-hovered,
-  .sd-widget-row,
   .sd-widget-row-meta,
   .sd-widget-row-actions,
-  .sd-row-action-btn,
   .sd-edit-lock-badge,
   .sd-edit-resize-handle,
   .sd-edit-resize-arc {
@@ -444,9 +385,7 @@
 
   .sd-glass-card.sd-widget-hovered,
   .sd-glass-card.sd-widget-editing,
-  .sd-glass-card.sd-widget-editing--locked,
-  .sd-widget-row:active:not(:has(button:active)),
-  .sd-row-action-btn:active {
+  .sd-glass-card.sd-widget-editing--locked {
     transform: none;
   }
 }

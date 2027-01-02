@@ -94,8 +94,7 @@ extension DesktopStateService {
             preferredRect: preferredGrid
         )
         let evicted = buildEvictedActiveWidgets(ids: resolution.evictedWidgetIds, timestampMs: timestampMs)
-        var placed = makePlacedNewWidget(widget, rect: resolution.rect, timestampMs: timestampMs)
-        placed.sizeHint = LayoutSolver.inferredSizeHint(for: resolution.rect)
+        let placed = makePlacedNewWidget(widget, rect: resolution.rect, timestampMs: timestampMs)
         try widgetRepository.upsertBatch(evicted + [placed])
         applyInsertionToSnapshot(placed: placed, evicted: evicted, timestampMs: timestampMs)
         return snapshot

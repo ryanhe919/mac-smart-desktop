@@ -31,18 +31,31 @@ public struct CrossContractResult: Sendable, Equatable {
     }
 }
 
+/// 预编译跨端契约校验器使用的静态正则表达式集合以消除重复编译开销。
+private enum CrossContractRegex {
+    static let camelCase = try? NSRegularExpression(pattern: LLMConstants.crossContractCamelCasePattern)
+    static let commandName = try? NSRegularExpression(pattern: LLMConstants.crossContractCommandNamePattern)
+    static let pluginInvoke = try? NSRegularExpression(pattern: LLMConstants.crossContractPluginInvokePattern)
+    static let contextInvoke = try? NSRegularExpression(pattern: LLMConstants.crossContractContextInvokePattern)
+    static let dataCommandAttr = try? NSRegularExpression(pattern: LLMConstants.crossContractDataCommandAttrPattern)
+    static let topicExtract = try? NSRegularExpression(pattern: LLMConstants.crossContractTopicExtractPattern)
+    static let scriptBlock = try? NSRegularExpression(pattern: LLMConstants.crossContractScriptBlockPattern)
+    static let onCommandFn = try? NSRegularExpression(pattern: LLMConstants.crossContractOnCommandFnPattern)
+}
+
 /// 零 I/O 执行主题双向闭合、样本载荷验真、Rust/HTML 字段对齐与指令白名单对齐的跨端校验器。
 public struct CrossContractVerifier: Sendable {
     /// 初始化跨端契约确定性校验器。
     public init() {}
 
-    /// 对插件联合草稿、清单与组件能力执行全部六项确定性跨端校验并返回结构化结果。
+    /// 对插件联合草稿、清单与组件能力执行全部六项确定性跨端校验，支持复用预词法结果。
     public func verify(
         draft: RustPluginGenerationDraft,
         manifest: RustPluginManifest,
-        capabilities: WidgetCapabilities
+        capabilities: WidgetCapabilities,
+        preLexed: RustLexedSource? = nil
     ) -> CrossContractResult {
-        let lexed = RustCodeLexer.lex(draft.rustSource)
+        let lexed = preLexed ?? RustCodeLexer.lex(draft.rustSource)
         var violations: [CrossContractViolation] = []
         violations.append(
             contentsOf: verifyTopicClosure(
@@ -142,7 +155,7 @@ public struct CrossContractVerifier: Sendable {
     private func verifyFieldsAgainstSample(_ contract: RustPluginTopicContract) -> [CrossContractViolation] {
         var found: [CrossContractViolation] = []
         for field in contract.fields {
-            if !matches(pattern: LLMConstants.crossContractCamelCasePattern, in: field.name) {
+            if !RegexMatchSupport.matches(CrossContractRegex.camelCase, in: field.name) {
                 found.append(
                     CrossContractViolation(
                         rule: "invalid_field_name_case",
@@ -221,7 +234,7 @@ public struct CrossContractVerifier: Sendable {
         var found: [CrossContractViolation] = []
         let handlerLiterals = extractOnCommandLiterals(from: lexed)
         for command in commands {
-            if !matches(pattern: LLMConstants.crossContractCommandNamePattern, in: command.name) {
+            if !RegexMatchSupport.matches(CrossContractRegex.commandName, in: command.name) {
                 found.append(
                     CrossContractViolation(
                         rule: "invalid_command_name",
@@ -257,9 +270,9 @@ public struct CrossContractVerifier: Sendable {
         html: String
     ) -> [CrossContractViolation] {
         let allowed = Set(commands.map(\.name))
-        let directInvoked = extractCaptureGroup(pattern: LLMConstants.crossContractPluginInvokePattern, in: html)
-        let ctxInvoked = extractCaptureGroup(pattern: LLMConstants.crossContractContextInvokePattern, in: html)
-        let attrInvoked = extractCaptureGroup(pattern: LLMConstants.crossContractDataCommandAttrPattern, in: html)
+        let directInvoked = RegexMatchSupport.extractCaptureGroup(CrossContractRegex.pluginInvoke, in: html)
+        let ctxInvoked = RegexMatchSupport.extractCaptureGroup(CrossContractRegex.contextInvoke, in: html)
+        let attrInvoked = RegexMatchSupport.extractCaptureGroup(CrossContractRegex.dataCommandAttr, in: html)
         let invoked = Set(directInvoked + ctxInvoked + attrInvoked)
         var found: [CrossContractViolation] = []
         for commandName in invoked.sorted() where !allowed.contains(commandName) {
@@ -277,7 +290,7 @@ public struct CrossContractVerifier: Sendable {
     private func extractRustEmittedTopics(from lexed: RustLexedSource) -> Set<String> {
         var topics: Set<String> = []
         for literal in lexed.stringLiterals {
-            for candidate in extractFullMatches(pattern: LLMConstants.crossContractTopicExtractPattern, in: literal)
+            for candidate in RegexMatchSupport.extractFullMatches(CrossContractRegex.topicExtract, in: literal)
                 where PluginSignalTopicValidator.isValidPluginSignalTopic(candidate) {
                 topics.insert(candidate)
             }
@@ -301,7 +314,7 @@ public struct CrossContractVerifier: Sendable {
 
     /// 抽取 HTML 中全部 script 标签正文，若无独立 script 标签则回退至完整 HTML 文本。
     private func extractScriptContent(from html: String) -> String {
-        let scripts = extractCaptureGroup(pattern: LLMConstants.crossContractScriptBlockPattern, in: html)
+        let scripts = RegexMatchSupport.extractCaptureGroup(CrossContractRegex.scriptBlock, in: html)
         return scripts.isEmpty ? html : scripts.joined(separator: "\n")
     }
 
@@ -309,21 +322,21 @@ public struct CrossContractVerifier: Sendable {
     private func scriptConsumesField(_ fieldName: String, in script: String) -> Bool {
         let escaped = NSRegularExpression.escapedPattern(for: fieldName)
         let dotPattern = #"(?:\?\.|\.)\s*"# + escaped + #"\b"#
-        if matches(pattern: dotPattern, in: script) {
+        if RegexMatchSupport.matches(pattern: dotPattern, in: script) {
             return true
         }
         let bracketPattern = #"\[\s*['\"]"# + escaped + #"['\"]\s*\]"#
-        if matches(pattern: bracketPattern, in: script) {
+        if RegexMatchSupport.matches(pattern: bracketPattern, in: script) {
             return true
         }
         let destructurePattern = #"\{[^}]*\b"# + escaped + #"\b[^}]*\}"#
-        return matches(pattern: destructurePattern, in: script)
+        return RegexMatchSupport.matches(pattern: destructurePattern, in: script)
     }
 
     /// 定位 Rust 去注释代码视图中的 fn on_command 函数体并提取其中的全部字符串字面量。
     private func extractOnCommandLiterals(from lexed: RustLexedSource) -> Set<String>? {
         let code = lexed.codeView
-        guard let regex = try? NSRegularExpression(pattern: LLMConstants.crossContractOnCommandFnPattern) else {
+        guard let regex = CrossContractRegex.onCommandFn else {
             return nil
         }
         let fullRange = NSRange(code.startIndex ..< code.endIndex, in: code)
@@ -333,40 +346,5 @@ public struct CrossContractVerifier: Sendable {
             return nil
         }
         return Set(lexed.extractStringLiterals(in: body))
-    }
-
-    /// 判断文本是否命中指定正则表达式模式。
-    private func matches(pattern: String, in text: String) -> Bool {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return false
-        }
-        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
-        return regex.firstMatch(in: text, range: range) != nil
-    }
-
-    /// 提取文本中指定正则表达式的全部完整匹配字符串列表。
-    private func extractFullMatches(pattern: String, in text: String) -> [String] {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return []
-        }
-        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
-        return regex.matches(in: text, range: range).compactMap { match in
-            Range(match.range, in: text).map { String(text[$0]) }
-        }
-    }
-
-    /// 提取文本中指定正则表达式全部匹配项的第一捕获组字符串列表。
-    private func extractCaptureGroup(pattern: String, in text: String) -> [String] {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return []
-        }
-        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
-        return regex.matches(in: text, range: range).compactMap { match in
-            guard match.numberOfRanges > 1,
-                  let swiftRange = Range(match.range(at: 1), in: text) else {
-                return nil
-            }
-            return String(text[swiftRange])
-        }
     }
 }

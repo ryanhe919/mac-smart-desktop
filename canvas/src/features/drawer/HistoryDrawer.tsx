@@ -2,7 +2,7 @@
 import type { WidgetInstance } from "@bridge/types";
 import { ArchiveIcon, CloseIcon, LockIcon, RestoreIcon, TrashIcon } from "@design-system/Icons";
 import { InertOrButton } from "@design-system/InertOrButton";
-import { OverlayHitShell } from "@layout/OverlayHitShell";
+import { OverlayDismissScrim, OverlayHitShell } from "@layout/OverlayHitShell";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import { useAnimatedPresence } from "@layout/useAnimatedPresence";
 import { defaultWidgetRegistry } from "@widgets/schema/index";
@@ -241,26 +241,6 @@ function DrawerInnerContent({
   );
 }
 
-/** 渲染历史收纳抽屉展开态用于点击或右键空白关闭的透明全屏背板层。 */
-function DrawerBackdropScrim({ onClose }: { onClose: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label={DRAWER_CONSTANTS.CLOSE_ARIA_LABEL}
-      data-hit-region={LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-      data-hit-id={DRAWER_CONSTANTS.SCRIM_HIT_REGION_ID}
-      data-corner-radius={String(DRAWER_CONSTANTS.SCRIM_CORNER_RADIUS_PX)}
-      data-glass-style={DRAWER_CONSTANTS.SCRIM_GLASS_STYLE}
-      className="fixed inset-0 z-[40] cursor-default border-0 bg-transparent p-0"
-      onClick={onClose}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    />
-  );
-}
-
 /** 计算历史收纳抽屉在右侧固定锚定的内联几何定位样式。 */
 function buildDrawerPanelStyle(): CSSProperties {
   const edgeOffset = `${DRAWER_CONSTANTS.EDGE_OFFSET_PX}px`;
@@ -329,7 +309,16 @@ export function HistoryDrawer(props: HistoryDrawerProps) {
   }
   return (
     <>
-      {!isExiting ? <DrawerBackdropScrim onClose={props.onClose} /> : null}
+      {!isExiting ? (
+        <OverlayDismissScrim
+          ariaLabel={DRAWER_CONSTANTS.CLOSE_ARIA_LABEL}
+          hitId={DRAWER_CONSTANTS.SCRIM_HIT_REGION_ID}
+          cornerRadius={DRAWER_CONSTANTS.SCRIM_CORNER_RADIUS_PX}
+          glassStyle={DRAWER_CONSTANTS.SCRIM_GLASS_STYLE}
+          zIndexClass="z-[40]"
+          onDismiss={props.onClose}
+        />
+      ) : null}
       <DrawerPanelShell props={props} isExiting={isExiting} />
     </>
   );

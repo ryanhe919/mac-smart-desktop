@@ -22,6 +22,18 @@ struct AIRuntimeComponents {
     let contextBriefService: ContextBriefService
 }
 
+/// 封装构建 AI 布局设计、组件生成、插件生成与对话 Agent 服务共享的基础依赖上下文。
+private struct AIServiceBuildContext {
+    let service: DesktopStateService
+    let gateway: LLMGateway
+    let activeVerifier: (any VisualVerifying)?
+    let critiqueService: VisualCritiqueService
+    let singleWidgetRefiner: SingleWidgetVisualRefiner?
+    let wallpaperManager: (any WallpaperManaging)?
+    let assetStore: WidgetAssetStore
+    let diagnosticsRecorder: DiagnosticsRecorder?
+}
+
 /// 为 AppDelegate 扩展四通道 AI 网关装配、设置面板回调连接与配置热重载能力。
 extension AppDelegate {
     /// 构建隔离 Keychain 凭据存储、四通道 LLMGateway、离屏可视化审校、壁纸管理与组件及对话助手服务。
@@ -36,11 +48,7 @@ extension AppDelegate {
         pluginHost: (any RustPluginHosting)? = nil
     ) -> AIRuntimeComponents {
         let keyStore = KeychainCredentialStore()
-        let gateway = LLMGateway(
-            preferences: preferences,
-            credentialStore: keyStore,
-            diagnosticsRecorder: diagnosticsRecorder
-        )
+        let gateway = LLMGateway(preferences: preferences, credentialStore: keyStore, diagnosticsRecorder: diagnosticsRecorder)
         let assetStore = assetStoreOverride ?? WidgetAssetStore()
         let (ownedVerifier, activeVerifier) = resolveVisualVerifiers(
             override: visualVerifierOverride,
@@ -48,31 +56,26 @@ extension AppDelegate {
         )
         let activeWallpaperManager = resolveWallpaperManager(override: wallpaperManagerOverride)
         let critiqueService = VisualCritiqueService(gateway: gateway, visualVerifier: activeVerifier)
-        let rustPluginRefiner = activeVerifier.map { verifier in
+        let refiner = activeVerifier.map {
             SingleWidgetVisualRefiner(
                 gateway: gateway,
-                visualVerifier: verifier,
+                visualVerifier: $0,
                 critiqueService: critiqueService,
                 diagnosticsRecorder: diagnosticsRecorder
             )
         }
-        let rustPluginService = buildRustPluginGenerationService(
-            service: service,
-            gateway: gateway,
-            pluginCompiler: pluginCompiler,
-            pluginHost: pluginHost,
-            visualRefiner: rustPluginRefiner
-        )
-        let services = buildGenerationAndAgentServices(
+        let context = AIServiceBuildContext(
             service: service,
             gateway: gateway,
             activeVerifier: activeVerifier,
             critiqueService: critiqueService,
+            singleWidgetRefiner: refiner,
             wallpaperManager: activeWallpaperManager,
-            rustPluginGenerationService: rustPluginService,
             assetStore: assetStore,
             diagnosticsRecorder: diagnosticsRecorder
         )
+        let rustPlugin = buildRustPluginGenerationService(context: context, compiler: pluginCompiler, host: pluginHost)
+        let services = buildGenerationAndAgentServices(context: context, rustPlugin: rustPlugin)
         return AIRuntimeComponents(
             credentialStore: keyStore,
             gateway: gateway,
@@ -81,7 +84,7 @@ extension AppDelegate {
             assetStore: assetStore,
             critiqueService: critiqueService,
             layoutDesignService: services.layoutDesign,
-            rustPluginGenerationService: rustPluginService,
+            rustPluginGenerationService: rustPlugin,
             generationService: services.generation,
             agentService: services.agent,
             contextBriefService: ContextBriefService(gateway: gateway)
@@ -90,84 +93,74 @@ extension AppDelegate {
 
     /// 按可选插件编译、宿主与实景离屏视觉精修器依赖构建自主 Rust 插件生成服务实例。
     private func buildRustPluginGenerationService(
-        service: DesktopStateService,
-        gateway: LLMGateway,
-        pluginCompiler: (any RustPluginCompiling)?,
-        pluginHost: (any RustPluginHosting)?,
-        visualRefiner: SingleWidgetVisualRefiner?
+        context: AIServiceBuildContext,
+        compiler: (any RustPluginCompiling)?,
+        host: (any RustPluginHosting)?
     ) -> RustPluginGenerationService? {
-        guard let pluginCompiler, let pluginHost else {
+        guard let compiler, let host else {
             return nil
         }
+        let service = context.service
         let autoApprovePluginsEnabled: @Sendable () async -> Bool = { [weak service] in
-            await MainActor.run {
-                service?.currentPreferences().autoApproveAIPlugins ?? false
-            }
+            await MainActor.run { service?.currentPreferences().autoApproveAIPlugins ?? false }
         }
         return RustPluginGenerationService(
-            store: service,
-            gateway: gateway,
-            compiler: pluginCompiler,
-            host: pluginHost,
+            store: context.service,
+            gateway: context.gateway,
+            compiler: compiler,
+            host: host,
             autoApproveEnabled: autoApprovePluginsEnabled,
-            visualRefiner: visualRefiner
+            visualRefiner: context.singleWidgetRefiner
         )
     }
 
     /// 组装布局设计、传统单轮组件生成与对话式桌面 Agent 服务集合。
     private func buildGenerationAndAgentServices(
-        service: DesktopStateService,
-        gateway: LLMGateway,
-        activeVerifier: (any VisualVerifying)?,
-        critiqueService: VisualCritiqueService,
-        wallpaperManager: (any WallpaperManaging)?,
-        rustPluginGenerationService: RustPluginGenerationService?,
-        assetStore: WidgetAssetStore,
-        diagnosticsRecorder: DiagnosticsRecorder?
+        context: AIServiceBuildContext,
+        rustPlugin: RustPluginGenerationService?
     ) -> (
         layoutDesign: AILayoutDesignService,
         generation: WidgetGenerationService,
         agent: DesktopAgentService
     ) {
+        let service = context.service
         let autoReplaceEnabled: @Sendable () async -> Bool = { [weak service] in
-            await MainActor.run {
-                service?.currentPreferences().autoReplaceWallpaperOnBeautify ?? true
-            }
+            await MainActor.run { service?.currentPreferences().autoReplaceWallpaperOnBeautify ?? true }
         }
-        let layoutDesignService = AILayoutDesignService(
-            store: service,
-            gateway: gateway,
-            critiqueService: critiqueService,
-            diagnosticsRecorder: diagnosticsRecorder,
-            wallpaperManager: wallpaperManager,
+        let layoutDesign = AILayoutDesignService(
+            store: context.service,
+            gateway: context.gateway,
+            critiqueService: context.critiqueService,
+            diagnosticsRecorder: context.diagnosticsRecorder,
+            wallpaperManager: context.wallpaperManager,
             autoReplaceWallpaperEnabled: autoReplaceEnabled
         )
         let generation = WidgetGenerationService(
-            store: service,
-            gateway: gateway,
-            visualVerifier: activeVerifier,
-            critiqueService: critiqueService,
-            layoutDesignService: layoutDesignService,
-            rustPluginGenerationService: rustPluginGenerationService,
-            diagnosticsRecorder: diagnosticsRecorder
+            store: context.service,
+            gateway: context.gateway,
+            visualVerifier: context.activeVerifier,
+            critiqueService: context.critiqueService,
+            singleWidgetRefiner: context.singleWidgetRefiner,
+            layoutDesignService: layoutDesign,
+            rustPluginGenerationService: rustPlugin,
+            diagnosticsRecorder: context.diagnosticsRecorder
         )
         let agent = DesktopAgentService(
-            store: service,
-            gateway: gateway,
-            visualVerifier: activeVerifier,
-            layoutDesignService: layoutDesignService,
-            diagnosticsRecorder: diagnosticsRecorder,
-            wallpaperManager: wallpaperManager,
+            store: context.service,
+            gateway: context.gateway,
+            visualVerifier: context.activeVerifier,
+            visualCritiqueService: context.critiqueService,
+            singleWidgetRefiner: context.singleWidgetRefiner,
+            diagnosticsRecorder: context.diagnosticsRecorder,
+            wallpaperManager: context.wallpaperManager,
             autoReplaceWallpaperEnabled: autoReplaceEnabled,
             workContextProvider: { [weak service] in
-                await MainActor.run {
-                    service?.currentWorkContextSummary()
-                }
+                await MainActor.run { service?.currentWorkContextSummary() }
             },
-            rustPluginGenerationService: rustPluginGenerationService,
-            assetStore: assetStore
+            rustPluginGenerationService: rustPlugin,
+            assetStore: context.assetStore
         )
-        return (layoutDesignService, generation, agent)
+        return (layoutDesign, generation, agent)
     }
 
     /// 装配 Bridge、WebView、双态窗口及辅助控制器并将全部运行时模块保存至组合根。
@@ -227,7 +220,7 @@ extension AppDelegate {
         override: (any VisualVerifying)?,
         assetsRootDirectory: URL
     ) -> (owned: OffscreenVisualVerifier?, active: (any VisualVerifying)?) {
-        let owned: OffscreenVisualVerifier? = (override == nil && !Self.isRunningInHeadlessTestEnvironment())
+        let owned: OffscreenVisualVerifier? = (override == nil && !NativeHapticFeedback.isHeadlessOrTestingEnvironment())
             ? OffscreenVisualVerifier(
                 schemeHandler: SmartDesktopSchemeHandler(assetsRootDirectory: assetsRootDirectory),
                 backdropCapturer: SystemDesktopBackdropCapturer()
@@ -243,7 +236,7 @@ extension AppDelegate {
         if let override {
             return override
         }
-        guard !Self.isRunningInHeadlessTestEnvironment() else {
+        guard !NativeHapticFeedback.isHeadlessOrTestingEnvironment() else {
             return nil
         }
         return DesktopWallpaperManager()
@@ -267,53 +260,47 @@ extension AppDelegate {
         }
     }
 
-    /// 在在线桌面 WKWebView 中以硬超时守卫执行只读 DOM 查询脚本并返回字符串结果。
+    /// 在在线桌面 WKWebView 中执行只读 DOM 查询脚本并返回字符串结果。
     private static func evaluateLiveDOMScript(_ script: String, on webView: WKWebView) async -> String? {
         await withCheckedContinuation { continuation in
-            let box = OnceContinuationBox(continuation: continuation)
-            box.armTimeout(milliseconds: AppConstants.offscreenScriptTimeoutMs) {
-                box.resolve(with: nil)
-            }
             webView.evaluateJavaScript(script) { raw, error in
                 let text = error == nil ? (raw as? String) : nil
-                Task { @MainActor in
-                    box.resolve(with: text)
-                }
+                continuation.resume(returning: text)
             }
         }
     }
 
     /// 连接设置窗口中的 Keychain 密钥读写删、通道连通性检测与本地模型拉取回调。
     func bindAISettingsCallbacks() {
-        settingsWindowController?.onSaveGeminiAPIKey = { [weak self] apiKey in
+        settingsWindowController?.viewModel.onSaveGeminiAPIKey = { [weak self] apiKey in
             try self?.credentialStore?.saveGeminiAPIKey(apiKey)
             self?.settingsWindowController?.updateHasGeminiAPIKey(
                 self?.credentialStore?.hasGeminiAPIKey() ?? false
             )
         }
-        settingsWindowController?.onDeleteGeminiAPIKey = { [weak self] in
+        settingsWindowController?.viewModel.onDeleteGeminiAPIKey = { [weak self] in
             try self?.credentialStore?.deleteGeminiAPIKey()
             self?.settingsWindowController?.updateHasGeminiAPIKey(false)
         }
-        settingsWindowController?.onTestConnections = { [weak self] in
+        settingsWindowController?.viewModel.onTestConnections = { [weak self] in
             guard let gateway = self?.llmGateway else {
                 return []
             }
             return await gateway.healthCheckAll()
         }
-        settingsWindowController?.onFetchLocalModels = { [weak self] aiPrefs in
+        settingsWindowController?.viewModel.onFetchLocalModels = { [weak self] aiPrefs in
             guard let gateway = self?.llmGateway else {
                 return []
             }
             return try await gateway.listLocalModels(using: aiPrefs)
         }
-        settingsWindowController?.onFetchUserMemories = { [weak self] in
+        settingsWindowController?.viewModel.onFetchUserMemories = { [weak self] in
             self?.stateService?.currentUserMemories() ?? []
         }
-        settingsWindowController?.onDeleteUserMemory = { [weak self] key in
+        settingsWindowController?.viewModel.onDeleteUserMemory = { [weak self] key in
             try self?.stateService?.deleteUserMemory(key: key) ?? []
         }
-        settingsWindowController?.onClearUserMemories = { [weak self] in
+        settingsWindowController?.viewModel.onClearUserMemories = { [weak self] in
             try self?.stateService?.clearUserMemories() ?? []
         }
     }
@@ -355,7 +342,7 @@ extension AppDelegate {
         collectorCoordinator = coordinator
         hotKeyController = GlobalHotKeyController()
         statusBarController = statusBar
-        let folderDefaults: UserDefaults? = Self.isRunningInHeadlessTestEnvironment() ? nil : .standard
+        let folderDefaults: UserDefaults? = NativeHapticFeedback.isHeadlessOrTestingEnvironment() ? nil : .standard
         settingsWindowController = SettingsWindowController(
             theme: initialTheme,
             windowMode: .desktop,

@@ -28,7 +28,6 @@ public extension CoreConstants {
     static let rustToolchainDirectoryName: String = "Toolchain" // 应用数据目录下存放托管 Rust 工具链的子目录名称
     static let rustToolchainMissingCLTDiagnostic: String =
         "检测到系统 rustc，但缺少 Xcode 命令行链接器（clang/SDK）；请启用 SmartDesktop 内置托管工具链或安装 Xcode CLT。" // 仅检测到系统 rustc 但缺少真实 Xcode CLT 时的诊断提示
-    static let rustToolchainDiagnosticMaxLength: Int = 500 // 工具链诊断说明文本允许保留的最大字符长度
     static let pluginsDirectoryName: String = "Plugins" // 应用数据目录下存放 Rust 插件的子目录名称
     static let sqliteSchemaVersionV2: Int32 = 2 // SQLite 增量补充 widgets.plugin_id 列后的架构版本号
     static let sqliteSchemaVersionV4: Int32 = 4 // SQLite 新增 plugins 表与 widgets.appearance_json 列后的架构版本号
@@ -38,7 +37,6 @@ public extension CoreConstants {
     static let pluginCommandNameRegexPattern: String = "^[a-z][a-z0-9_-]{0,31}$" // 插件双向指令名称合法正则模式
     static let pluginCommandMinTimeoutMs: Int = 500 // 插件双向指令允许的最小超时毫秒下限
     static let pluginCommandMaxTimeoutMs: Int = 30_000 // 插件双向指令允许的最大超时毫秒硬上限
-    static let pluginCommandDefaultTimeoutMs: Int = 10_000 // 插件双向指令未显式指定时的默认超时毫秒数
     static let pluginLogsMinLimit: Int = 1 // plugin.getLogs 允许请求的最小日志行数下限
     static let pluginLogsMaxLimit: Int = 200 // plugin.getLogs 允许请求的最大日志行数上限
     static let pluginLogsDefaultLimit: Int = 50 // plugin.getLogs 未指定行数时的默认返回条数

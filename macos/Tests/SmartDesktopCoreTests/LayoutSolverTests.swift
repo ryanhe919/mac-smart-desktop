@@ -297,7 +297,7 @@ struct LayoutSolverTests {
             priorityScore: priority,
             userPrompt: nil,
             capabilities: WidgetCapabilities(subscriptions: [], actions: [], storage: true),
-            state: [M0SeedConstants.quickNoteStateKey: .string(content)],
+            state: [CoreConstants.quickNoteStateKey: .string(content)],
             version: 1,
             createdAt: CoreTestConstants.initialClockMs,
             updatedAt: CoreTestConstants.initialClockMs,

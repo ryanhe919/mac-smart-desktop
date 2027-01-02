@@ -1,5 +1,14 @@
 // 定义 Native 与 Web 桥接通信通道、RPC 方法、事件主题、插件契约与错误码常量。
 export {
+  ACTION_TYPES,
+  SCHEMA_SPEC_CONSTANTS,
+  SCHEMA_WIDGET_TEMPLATES,
+  WIDGET_CAPABILITIES_KEYS,
+  WIDGET_SIZE_HINTS,
+  WIDGET_SOURCES,
+  WIDGET_STATUSES,
+} from "./widgetSpecConstants";
+export {
   ASSISTANT_EXECUTION_STEP_KEYS,
   ASSISTANT_LOCKED_OPERATIONS,
   ASSISTANT_PROGRESS_PAYLOAD_KEYS,
@@ -129,7 +138,6 @@ export const BRIDGE_CONSTANTS = {
   MOCK_LAYOUT_READY_MSG: "布局已通过可视化验证（评分 94/100）", // Mock 布局美化 Stage 4 验证通过评分提示文案
   MOCK_BENTO_LEFT_RAIL_X: 0, // 4-4-4 黄金 Bento 左轨标准起始列索引
   MOCK_BENTO_RIGHT_RAIL_X: 8, // 4-4-4 黄金 Bento 右轨标准起始列索引
-  MOCK_BENTO_RIGHT_HALF_X: 10, // 4-4-4 黄金 Bento 右轨右半方砖起始列索引
   MAX_CALL_ID_LENGTH: 64, // 工具调用关联编号最大字符长度上限
   MAX_ASSISTANT_SUMMARY_LENGTH: 200, // 工具摘要与实时进度消息最大字符长度上限
   MAX_ASSISTANT_THINKING_LENGTH: 4000, // 单步思考过程文本或 thinking_delta 增量最大字符长度上限
@@ -406,7 +414,6 @@ export const BRIDGE_ERROR_MESSAGES = {
   INVALID_GRID_PLACEMENT: "组件网格坐标或尺寸超出画布合法边界", // 提交越界或非法网格落位时的参数错误说明
   LAYOUT_NO_SPACE: "当前桌面暂无可用空位，请先整理或收纳部分小组件", // 恢复小组件时桌面网格无非重叠空位的错误说明
   INVALID_PROMPT: "需求描述不能为空且长度不能超过 1000 字符", // 提交空需求或超长需求时的参数校验错误说明
-  METHOD_NOT_IMPLEMENTED: "当前 Mock Bridge 尚未实现该 RPC 方法", // 未覆盖方法在 Mock 下的提示文案
   INVALID_FIXTURE: "桌面初始夹具数据未通过 StateSnapshot 契约校验", // 测试夹具与协议不匹配时的错误说明
   INVALID_SESSION_ID: "会话标识不能为空且长度不能超过 128 字符", // 对话助手 sessionId 非法时的参数校验错误说明
   NO_UNDO_CHECKPOINT: "当前会话暂无可撤销的桌面变更记录", // 撤销栈为空或目标轮次不存在时的错误说明

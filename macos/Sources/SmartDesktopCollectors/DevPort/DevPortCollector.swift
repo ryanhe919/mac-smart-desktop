@@ -1,5 +1,4 @@
 // 定时轻量探测本机监听 TCP 开发端口、过滤系统噪声并经 diff 去重后推送给事件总线。
-import AppKit
 import Foundation
 import OSLog
 import SmartDesktopCore
@@ -9,18 +8,13 @@ public final class DevPortCollector: SignalCollector, @unchecked Sendable {
     public let collectorId: String = CollectorsConstants.collectorIdDevPort
 
     private let processRunner: any ProcessRunnerProtocol
-    private let pollIntervalSeconds: TimeInterval
+    private let loop: PeriodicCollectorLoop
     private let logger = AppLogger.logger(for: .collectors)
     private let lock = NSLock()
 
     private var knownProjects: [ProjectSignalItem]
     private var emitHandler: (@Sendable (CollectorSignal) -> Void)?
-    private var pollTask: Task<Void, Never>?
-    private var sleepObservers: [any NSObjectProtocol] = []
     private var lastEmittedPorts: [DevPortSignalItem]?
-    private var isPaused: Bool = false
-    private var isScreenAsleep: Bool = false
-    private var isRunning: Bool = false
 
     /// 使用子进程执行器、初始项目列表与轮询间隔秒数初始化端口雷达采集器。
     public init(
@@ -30,47 +24,26 @@ public final class DevPortCollector: SignalCollector, @unchecked Sendable {
     ) {
         self.processRunner = processRunner
         knownProjects = initialProjects
-        self.pollIntervalSeconds = max(1.0, pollIntervalSeconds)
-    }
-
-    /// 代理调用纯函数解析 lsof 监听端口输出便于单元测试直接验证。
-    public static func parseListeningSocketsOutput(_ output: String) -> [ListeningSocketRecord] {
-        DevPortParser.parseListeningSocketsOutput(output)
-    }
-
-    /// 代理调用纯函数根据进程名、端口与工作目录推断常见本地开发框架名称。
-    public static func inferFramework(processName: String, port: Int, cwd: String?) -> String? {
-        DevPortParser.inferFramework(processName: processName, port: port, cwd: cwd)
+        loop = PeriodicCollectorLoop(pollIntervalSeconds: max(1.0, pollIntervalSeconds))
     }
 
     /// 启动息屏感知监听与 8 秒周期端口轮询任务。
     public func start(emit: @escaping @Sendable (CollectorSignal) -> Void) async {
         lock.withLock {
             emitHandler = emit
-            isRunning = true
             lastEmittedPorts = nil
         }
-        installSleepObservers()
-        await refreshNow()
-        startPollingLoop()
+        await loop.start { [weak self] in
+            await self?.refreshNow()
+        }
     }
 
     /// 停止周期轮询任务并移除全部系统息屏与唤醒观察者。
     public func stop() async {
-        let resources = lock.withLock { () -> (Task<Void, Never>?, [any NSObjectProtocol]) in
-            isRunning = false
+        loop.stop()
+        lock.withLock {
             emitHandler = nil
             lastEmittedPorts = nil
-            let task = pollTask
-            let observers = sleepObservers
-            pollTask = nil
-            sleepObservers = []
-            return (task, observers)
-        }
-        resources.0?.cancel()
-        let center = NSWorkspace.shared.notificationCenter
-        for observer in resources.1 {
-            center.removeObserver(observer)
         }
     }
 
@@ -81,15 +54,18 @@ public final class DevPortCollector: SignalCollector, @unchecked Sendable {
 
     /// 切换采集器暂停状态，暂停期间自动跳过端口探测轮询。
     public func setPaused(_ paused: Bool) {
-        lock.withLock { isPaused = paused }
+        loop.setPaused(paused)
     }
 
     /// 立即采集一次本机监听 TCP 端口并在结果与上次发射不一致时向事件总线发布。
     public func refreshNow() async {
-        let context = lock.withLock { () -> ([ProjectSignalItem], (@Sendable (CollectorSignal) -> Void)?, Bool) in
-            (knownProjects, emitHandler, isRunning && !isPaused && !isScreenAsleep)
+        guard loop.isActive else {
+            return
         }
-        guard context.2, let emit = context.1 else {
+        let context = lock.withLock { () -> ([ProjectSignalItem], (@Sendable (CollectorSignal) -> Void)?) in
+            (knownProjects, emitHandler)
+        }
+        guard let emit = context.1 else {
             return
         }
         let items = await scanListeningPorts(knownProjects: context.0)
@@ -202,61 +178,6 @@ public final class DevPortCollector: SignalCollector, @unchecked Sendable {
         } catch {
             logger.debug("lsof execution failed: \(error.localizedDescription, privacy: .public)")
             return nil
-        }
-    }
-
-    /// 启动按固定间隔循环刷新的可取消后台轮询协程。
-    private func startPollingLoop() {
-        let sleepNanos = UInt64(pollIntervalSeconds * Double(CollectorsConstants.nanosecondsPerSecond))
-        let task = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: sleepNanos)
-                guard !Task.isCancelled, let self else {
-                    break
-                }
-                await refreshNow()
-            }
-        }
-        let previous = lock.withLock { () -> Task<Void, Never>? in
-            let old = pollTask
-            pollTask = task
-            return old
-        }
-        previous?.cancel()
-    }
-
-    /// 监听息屏、休眠与唤醒通知，在屏幕休眠时自动停跑端口轮询。
-    private func installSleepObservers() {
-        let center = NSWorkspace.shared.notificationCenter
-        let sleepNames: [NSNotification.Name] = [
-            NSWorkspace.screensDidSleepNotification,
-            NSWorkspace.willSleepNotification,
-        ]
-        let wakeNames: [NSNotification.Name] = [
-            NSWorkspace.screensDidWakeNotification,
-            NSWorkspace.didWakeNotification,
-        ]
-        var created: [any NSObjectProtocol] = []
-        for name in sleepNames {
-            created.append(center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
-                self?.lock.withLock { self?.isScreenAsleep = true }
-            })
-        }
-        for name in wakeNames {
-            created.append(center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
-                self?.lock.withLock { self?.isScreenAsleep = false }
-                Task { [weak self] in
-                    await self?.refreshNow()
-                }
-            })
-        }
-        let previous = lock.withLock { () -> [any NSObjectProtocol] in
-            let old = sleepObservers
-            sleepObservers = created
-            return old
-        }
-        for observer in previous {
-            center.removeObserver(observer)
         }
     }
 }

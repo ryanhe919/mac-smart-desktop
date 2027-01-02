@@ -318,12 +318,6 @@ public struct PresetExportWidgetsResult: Codable, Sendable, Equatable {
     public init(opened: Bool = true) {
         self.opened = opened
     }
-
-    /// 将方案导出确认结果编码为包含实际 opened 字段值的 JSON 对象。
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(opened, forKey: .opened)
-    }
 }
 
 /// 抽象异步处理一句话新建或微调桌面小组件请求并上报规划状态的领域服务协议。

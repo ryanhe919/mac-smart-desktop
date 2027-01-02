@@ -131,7 +131,6 @@ function executeMockBackdropPick(
   snapshot: StateSnapshot,
   params: WidgetPickBackdropAssetParams,
   pickIndex: number,
-  onSnapshotChanged: (next: StateSnapshot) => void,
 ): WidgetPickBackdropAssetResult {
   const target = requireActiveWidget(snapshot, params.widgetId);
   if (!isWidgetPickBackdropAssetParams(params)) {
@@ -146,7 +145,6 @@ function executeMockBackdropPick(
   applyAppearanceToWidget(target, nextAppearance, now);
   snapshot.generatedAt = now;
   const clonedSnapshot = structuredClone(snapshot);
-  onSnapshotChanged(clonedSnapshot);
   return {
     cancelled: false,
     assetRef: chosen.assetRef,
@@ -161,8 +159,9 @@ function executeMockBackdropPick(
 /** 创建维护 Mock 默认外观与背景资产采集计数器的外观控制器。 */
 export function createMockAppearanceController(
   snapshot: StateSnapshot,
-  onSnapshotChanged: (next: StateSnapshot) => void,
+  _onSnapshotChanged?: (next: StateSnapshot) => void,
 ): MockAppearanceController {
+  void _onSnapshotChanged;
   let defaultAppearance: WidgetAppearance | null = null;
   let pickSequence = 0;
 
@@ -184,7 +183,6 @@ export function createMockAppearanceController(
     }
     snapshot.generatedAt = now;
     const clonedSnapshot = structuredClone(snapshot);
-    onSnapshotChanged(clonedSnapshot);
     return { widget: structuredClone(target), snapshot: clonedSnapshot };
   };
 
@@ -193,7 +191,7 @@ export function createMockAppearanceController(
   ): WidgetPickBackdropAssetResult => {
     const index = pickSequence;
     pickSequence += 1;
-    return executeMockBackdropPick(snapshot, params, index, onSnapshotChanged);
+    return executeMockBackdropPick(snapshot, params, index);
   };
 
   return {

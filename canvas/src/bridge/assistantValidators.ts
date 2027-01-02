@@ -24,37 +24,17 @@ import type {
   AssistantUndoTurnResult,
   StateSnapshot,
 } from "./types";
+import {
+  hasExactKeys,
+  hasOnlyAllowedKeys,
+  isBoundedInt,
+  isBoundedString,
+  isOneOf,
+  isRecord,
+} from "./validatorPrimitives";
 
 /** 状态快照校验函数签名类型。 */
 export type SnapshotGuard = (value: unknown) => value is StateSnapshot;
-
-/** 校验任意值是否为非数组普通对象。 */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** 校验任意值是否为指定长度区间内的非空字符串。 */
-function isBoundedString(value: unknown, maxLength: number): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= maxLength;
-}
-
-/** 校验任意值是否为指定闭区间内的整数。 */
-function isBoundedInt(value: unknown, min: number, max: number): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
-}
-
-/** 校验任意值是否属于给定字符串字面量白名单。 */
-function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
-  return typeof value === "string" && allowed.some((item) => item === value);
-}
-
-/** 校验对象的所有自有键均位于允许白名单内且无多余未知属性。 */
-function hasOnlyAllowedKeys(
-  record: Record<string, unknown>,
-  allowedKeys: readonly string[],
-): boolean {
-  return Object.keys(record).every((key) => allowedKeys.includes(key));
-}
 
 /** 校验可选字符串字段缺省或满足指定长度区间。 */
 function isOptionalBoundedString(value: unknown, maxLength: number): boolean {
@@ -101,7 +81,7 @@ export function isAssistantProgressPhase(value: unknown): value is AssistantProg
 
 /** 校验任意值是否为合法的 assistant.progress 实时进度事件载荷。 */
 export function isAssistantProgressPayload(value: unknown): value is AssistantProgressPayload {
-  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, ASSISTANT_PROGRESS_PAYLOAD_KEYS)) {
+  if (!isRecord(value) || !hasOnlyAllowedKeys(value, ASSISTANT_PROGRESS_PAYLOAD_KEYS)) {
     return false;
   }
   const validIds =
@@ -125,7 +105,7 @@ export function isAssistantProgressPayload(value: unknown): value is AssistantPr
 
 /** 校验任意值是否为合法的单次桌面助手工具调用摘要。 */
 export function isAssistantToolCallSummary(value: unknown): value is AssistantToolCallSummary {
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
   return (
@@ -141,7 +121,7 @@ export function isAssistantToolCallSummary(value: unknown): value is AssistantTo
 export function isAssistantLockedConfirmation(
   value: unknown,
 ): value is AssistantLockedConfirmation {
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
   return (
@@ -159,18 +139,7 @@ export function isAssistantLockedConfirmation(
 
 /** 校验任意值是否为不含多余字段的合法一键创意提案条目。 */
 export function isAssistantSuggestedAction(value: unknown): value is AssistantSuggestedAction {
-  if (!isPlainObject(value)) {
-    return false;
-  }
-  const keys = Object.keys(value);
-  if (keys.length !== ASSISTANT_SUGGESTED_ACTION_KEYS.length) {
-    return false;
-  }
-  if (
-    !ASSISTANT_SUGGESTED_ACTION_KEYS.every((key) =>
-      Object.prototype.hasOwnProperty.call(value, key),
-    )
-  ) {
+  if (!isRecord(value) || !hasExactKeys(value, ASSISTANT_SUGGESTED_ACTION_KEYS)) {
     return false;
   }
   return (
@@ -205,7 +174,7 @@ function isValidStepLogs(value: unknown): boolean {
 
 /** 校验任意值是否为不含多余字段的合法单步思考与执行轨迹记录。 */
 export function isAssistantExecutionStep(value: unknown): value is AssistantExecutionStep {
-  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, ASSISTANT_EXECUTION_STEP_KEYS)) {
+  if (!isRecord(value) || !hasOnlyAllowedKeys(value, ASSISTANT_EXECUTION_STEP_KEYS)) {
     return false;
   }
   const validDuration =
@@ -241,7 +210,7 @@ export function isAssistantSendMessageResult(
   value: unknown,
   isSnapshot: SnapshotGuard,
 ): value is AssistantSendMessageResult {
-  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, ASSISTANT_SEND_MESSAGE_RESULT_KEYS)) {
+  if (!isRecord(value) || !hasOnlyAllowedKeys(value, ASSISTANT_SEND_MESSAGE_RESULT_KEYS)) {
     return false;
   }
   const validIds =
@@ -272,7 +241,7 @@ export function isAssistantUndoTurnResult(
   value: unknown,
   isSnapshot: SnapshotGuard,
 ): value is AssistantUndoTurnResult {
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
   return (
@@ -288,7 +257,7 @@ export function isAssistantUndoTurnResult(
 export function isAssistantResetSessionResult(
   value: unknown,
 ): value is AssistantResetSessionResult {
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
   return isBoundedString(value.sessionId, BRIDGE_CONSTANTS.MAX_ID_LENGTH) && value.cleared === true;

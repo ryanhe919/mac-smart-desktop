@@ -51,14 +51,13 @@ extension AgentToolExecutor {
             grid: snapshot.grid,
             context: context
         )
-        await ensureCheckpointSaved(context: &context)
         return try await runEditRustPluginAndBuildOutput(
             call: call,
             service: rustService,
             existing: existing,
             prompt: prompt,
             gridPlan: gridPlan,
-            context: context,
+            context: &context,
             onProgress: onProgress
         )
     }
@@ -110,16 +109,22 @@ extension AgentToolExecutor {
         )
     }
 
-    /// 执行增量修改重编并依据最终落位与锁定守卫状态构造标准化工具输出。
+    /// 执行增量修改重编、在落盘前延迟写入检查点并依据最终落位与锁定守卫状态构造标准化工具输出。
     private func runEditRustPluginAndBuildOutput(
         call: AgentPlannedToolCall,
         service: RustPluginGenerationService,
         existing: WidgetInstance,
         prompt: String,
         gridPlan: PluginEditGridPlan,
-        context: AgentTurnExecutionContext,
+        context: inout AgentTurnExecutionContext,
         onProgress: (@Sendable (String) async -> Void)?
     ) async throws -> AgentToolExecutionOutput {
+        let deferred = makeDeferredCheckpointAction(for: context)
+        defer {
+            if deferred.claim.didSave {
+                context.hasSavedCheckpoint = true
+            }
+        }
         do {
             let result = try await service.editExisting(
                 widgetId: existing.id,
@@ -129,7 +134,8 @@ extension AgentToolExecutor {
                 allowMovingLocked: gridPlan.allowMovingLocked,
                 deadlineMs: context.turnDeadlineMs,
                 onStatus: nil,
-                onProgress: onProgress
+                onProgress: onProgress,
+                onBeforePersist: deferred.onBeforePersist
             )
             return makeRustPluginEditOutput(call: call, existing: existing, result: result, gridPlan: gridPlan)
         } catch is CancellationError {
@@ -165,8 +171,7 @@ extension AgentToolExecutor {
         if let confirmation = gridPlan.lockedConfirmation, let skippedGrid = gridPlan.skippedGrid {
             let pending = PendingLockedAction(
                 confirmation: confirmation,
-                pendingPlacements: [existing.id: skippedGrid],
-                createdAtMs: clock.nowTimestampMs()
+                pendingPlacements: [existing.id: skippedGrid]
             )
             let summaryText = "已增量重编 Rust 插件「\(result.plugin.name)」（\(stateText)），但组件已锁定未调整尺寸（待确认）"
             let obs = "[\(call.callId) edit_rust_plugin_widget PARTIAL_LOCKED] pluginId=\(result.plugin.id) "

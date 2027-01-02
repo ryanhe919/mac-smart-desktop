@@ -1,5 +1,11 @@
-// 扩展 RustCodeLexer 提供 use 别名解析展开与平衡括号及语句切片辅助函数。
+// 扩展 RustCodeLexer 提供 use 导入路径提取、别名解析展开与平衡括号及语句切片辅助函数。
 import Foundation
+
+/// 预编译 Rust use 语句提取与别名拆分所需的共享正则表达式。
+private enum RustLexerAliasRegex {
+    static let useStatement = try? NSRegularExpression(pattern: LLMConstants.rustAuditUseStatementPattern)
+    static let useAlias = try? NSRegularExpression(pattern: LLMConstants.rustAuditUseAliasPattern)
+}
 
 /// 为 RustCodeLexer 扩展 use 别名映射展开与括号/语句块平衡切片能力。
 public extension RustCodeLexer {
@@ -102,25 +108,35 @@ public extension RustCodeLexer {
 
     /// 解析去注释代码视图中的全部 use ... as <Alias> 声明并展开嵌套花括号树。
     static func parseUseAliases(in codeView: String) -> [String: String] {
-        guard let regex = try? NSRegularExpression(pattern: LLMConstants.rustAuditUseStatementPattern) else {
-            return [:]
+        parseUseStatements(in: codeView).aliases
+    }
+
+    /// 解析去注释代码视图中的全部 use 导入树，同时返回别名映射与完整规范化导入路径列表。
+    static func parseUseStatements(in codeView: String) -> (aliases: [String: String], importedPaths: [String]) {
+        guard let regex = RustLexerAliasRegex.useStatement else {
+            return ([:], [])
         }
         let range = NSRange(codeView.startIndex ..< codeView.endIndex, in: codeView)
         var aliases: [String: String] = [:]
+        var importedPaths: [String] = []
         for match in regex.matches(in: codeView, range: range) {
             guard match.numberOfRanges > 1,
                   let bodyRange = Range(match.range(at: 1), in: codeView) else {
                 continue
             }
-            parseUseTree(prefix: "", body: String(codeView[bodyRange]), into: &aliases)
+            parseUseTree(
+                prefix: "",
+                body: String(codeView[bodyRange]),
+                into: &aliases,
+                importedPaths: &importedPaths
+            )
         }
-        return aliases
+        return (aliases, importedPaths)
     }
 
     /// 在非 use 导入语句的代码区间内将别名调用前缀展开为完整路径以阻断别名前缀逃逸。
     static func expandAliases(_ aliases: [String: String], in codeView: String) -> String {
-        guard !aliases.isEmpty,
-              let useRegex = try? NSRegularExpression(pattern: LLMConstants.rustAuditUseStatementPattern) else {
+        guard !aliases.isEmpty, let useRegex = RustLexerAliasRegex.useStatement else {
             return codeView
         }
         let fullRange = NSRange(codeView.startIndex ..< codeView.endIndex, in: codeView)
@@ -140,29 +156,53 @@ public extension RustCodeLexer {
         return result
     }
 
-    /// 递归拆解 Rust use 导入树中的嵌套花括号分组并记录每条 as 别名映射。
-    private static func parseUseTree(prefix: String, body: String, into aliases: inout [String: String]) {
+    /// 递归拆解 Rust use 导入树中的嵌套花括号分组并记录每条导入路径与 as 别名映射。
+    private static func parseUseTree(
+        prefix: String,
+        body: String,
+        into aliases: inout [String: String],
+        importedPaths: inout [String]
+    ) {
         for item in splitTopLevelArguments(body) {
             if let openBrace = item.firstIndex(of: "{"), let closeBrace = item.lastIndex(of: "}") {
                 let rawSub = String(item[..<openBrace]).trimmingCharacters(in: .whitespacesAndNewlines)
                 let cleanedSub = normalizeRustPath(rawSub.hasSuffix("::") ? String(rawSub.dropLast(2)) : rawSub)
                 let combinedPrefix = combinePath(prefix, cleanedSub)
                 let inner = String(item[item.index(after: openBrace) ..< closeBrace])
-                parseUseTree(prefix: combinedPrefix, body: inner, into: &aliases)
+                parseUseTree(prefix: combinedPrefix, body: inner, into: &aliases, importedPaths: &importedPaths)
                 continue
             }
             if let aliasPair = splitUseAlias(item) {
-                let fullTarget = combinePath(prefix, normalizeRustPath(aliasPair.target))
-                if !fullTarget.isEmpty, aliasPair.alias != "_" {
-                    aliases[aliasPair.alias] = fullTarget
-                }
+                recordAliasedImport(prefix: prefix, pair: aliasPair, into: &aliases, importedPaths: &importedPaths)
+                continue
             }
+            let fullTarget = combinePath(prefix, normalizeRustPath(item))
+            if !fullTarget.isEmpty {
+                importedPaths.append(fullTarget)
+            }
+        }
+    }
+
+    /// 记录单条带 as 别名的完整导入路径及其非丢弃别名映射。
+    private static func recordAliasedImport(
+        prefix: String,
+        pair: (target: String, alias: String),
+        into aliases: inout [String: String],
+        importedPaths: inout [String]
+    ) {
+        let fullTarget = combinePath(prefix, normalizeRustPath(pair.target))
+        guard !fullTarget.isEmpty else {
+            return
+        }
+        importedPaths.append(fullTarget)
+        if pair.alias != "_" {
+            aliases[pair.alias] = fullTarget
         }
     }
 
     /// 拆分单条导入项中的目标路径与 as 后的别名标识符。
     private static func splitUseAlias(_ item: String) -> (target: String, alias: String)? {
-        guard let regex = try? NSRegularExpression(pattern: LLMConstants.rustAuditUseAliasPattern) else {
+        guard let regex = RustLexerAliasRegex.useAlias else {
             return nil
         }
         let range = NSRange(item.startIndex ..< item.endIndex, in: item)

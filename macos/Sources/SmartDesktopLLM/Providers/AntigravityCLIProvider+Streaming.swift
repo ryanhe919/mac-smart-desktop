@@ -160,34 +160,17 @@ extension AntigravityCLIProvider {
         timeoutSeconds: TimeInterval,
         onStdoutLine: @escaping @Sendable (String) -> Void
     ) async throws -> ProcessOutput {
-        let output: ProcessOutput
-        do {
-            output = try await processRunner.runStreaming(
-                executablePath: binaryPath,
-                arguments: arguments,
-                workingDirectory: workingDirectory,
-                stdinData: nil,
-                environment: binaryLocator.makeChildEnvironment(),
-                timeoutSeconds: timeoutSeconds,
-                onStdoutLine: onStdoutLine
-            )
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            try Task.checkCancellation()
-            AppLogger.error(category: .llm, "Failed launching agy CLI", detail: error.localizedDescription)
-            throw SmartDesktopError.llmUnavailable("Failed launching Antigravity CLI")
-        }
-        guard !output.timedOut else {
-            try Task.checkCancellation()
-            AppLogger.warning(
-                category: .llm,
-                "Antigravity CLI timed out",
-                detail: "timeout=\(Int(timeoutSeconds.rounded()))s"
-            )
-            throw SmartDesktopError.llmUnavailable("Antigravity CLI timed out")
-        }
-        return output
+        try await CLIProviderSupport.runStreamingProcess(
+            processRunner: processRunner,
+            binaryLocator: binaryLocator,
+            binaryName: LLMConstants.antigravityBinaryName,
+            cliLabel: LLMConstants.antigravityCLILabel,
+            binaryPath: binaryPath,
+            arguments: arguments,
+            workingDirectory: workingDirectory,
+            timeoutSeconds: timeoutSeconds,
+            onStdoutLine: onStdoutLine
+        )
     }
 
     /// 判断非零退出是否由旧版 agy 不支持 stream-json 输出格式所致。

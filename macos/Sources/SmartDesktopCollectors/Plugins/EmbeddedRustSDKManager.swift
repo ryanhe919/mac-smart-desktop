@@ -1,5 +1,4 @@
 // 管理内置纯 std Rust 微 SDK 的源码定位、ABI 校验、按 rustc commit 缓存预编译 rlib 与源码镜像。
-import CryptoKit
 import Foundation
 import SmartDesktopCore
 
@@ -82,10 +81,11 @@ public actor EmbeddedRustSDKManager {
         if let preferredSourceURL, let preferredSourceData {
             try? mirrorSDKSourceIfNeeded(from: preferredSourceURL, sourceData: preferredSourceData)
         }
-        let expectedSDKHash = preferredSourceData.map { sha256Hex(of: $0) }
+        let expectedSDKHash = preferredSourceData.map { CoreHashing.sha256Hex(of: $0) }
         if let portable = portableToolchain,
-           let portablePrebuilt = verifiedPortablePrebuiltRlibURL(
-               from: portable,
+           let portablePrebuilt = verifiedPrebuiltRlib(
+               rlibURL: portable.sdkRlibURL,
+               abiURL: portable.abiURL,
                expectedCommit: commitHash,
                expectedSDKHash: expectedSDKHash
            ) {
@@ -94,32 +94,58 @@ public actor EmbeddedRustSDKManager {
         guard let sourceURL = preferredSourceURL, let sdkHash = expectedSDKHash else {
             throw SmartDesktopError.pluginCompileFailed("未找到内置 sd_plugin_sdk 源码文件")
         }
-        if let prebuilt = verifiedPrebuiltRlibURL(expectedCommit: commitHash, expectedSDKHash: sdkHash) {
+        let prebuiltDir = prebuiltDirectoryOverrideURL
+            ?? Bundle.main.resourceURL?.appendingPathComponent(
+                CollectorsConstants.rustSDKBundlePrebuiltSubpath,
+                isDirectory: true
+            )
+        if let prebuiltDir,
+           let prebuilt = verifiedPrebuiltRlib(
+               rlibURL: prebuiltDir.appendingPathComponent(CollectorsConstants.rustSDKRlibFileName),
+               abiURL: prebuiltDir.appendingPathComponent(CollectorsConstants.rustSDKABIMetadataFileName),
+               expectedCommit: commitHash,
+               expectedSDKHash: sdkHash
+           ) {
             return prebuilt
         }
         let rlibURL = cachedRlibURL(sdkHash: sdkHash, commitHash: commitHash)
         if fileSystem.fileExists(atPath: rlibURL.path) {
             return rlibURL
         }
-        try await compileRlib(
-            sourceURL: sourceURL,
+        try await compileAndInstallRlib(
             targetRlibURL: rlibURL,
             rustcPath: rustcPath,
-            environment: environment,
-            portableToolchain: portableToolchain
+            arguments: buildRlibCompileArguments(sourceURL: sourceURL, portableToolchain: portableToolchain),
+            environment: buildRlibCompileEnvironment(base: environment, portableToolchain: portableToolchain),
+            errorLabel: "编译内置 sd_plugin_sdk 失败"
         )
         return rlibURL
     }
 
     /// 返回按 (sdkHash8, rustcCommit8) 隔离的本地缓存 rlib 文件绝对地址。
     public func cachedRlibURL(sdkHash: String, commitHash: String) -> URL {
+        cachedRlibURL(
+            sdkHash: sdkHash,
+            commitHash: commitHash,
+            cacheSubdirName: CollectorsConstants.rustSDKCacheRlibDirName,
+            fileName: CollectorsConstants.rustSDKRlibFileName
+        )
+    }
+
+    /// 返回按 (sdkHash8, rustcCommit8) 隔离的指定目标子目录缓存 rlib 绝对地址。
+    func cachedRlibURL(
+        sdkHash: String,
+        commitHash: String,
+        cacheSubdirName: String,
+        fileName: String
+    ) -> URL {
         let sdkPrefix = String(sdkHash.prefix(CollectorsConstants.rustSDKHashPrefixLength))
         let commitPrefix = String(commitHash.prefix(CollectorsConstants.rustSDKHashPrefixLength))
         return pluginsDirectoryURL
             .appendingPathComponent(CollectorsConstants.rustSDKCacheDirName, isDirectory: true)
-            .appendingPathComponent(CollectorsConstants.rustSDKCacheRlibDirName, isDirectory: true)
+            .appendingPathComponent(cacheSubdirName, isDirectory: true)
             .appendingPathComponent("\(sdkPrefix)-\(commitPrefix)", isDirectory: true)
-            .appendingPathComponent(CollectorsConstants.rustSDKRlibFileName, isDirectory: false)
+            .appendingPathComponent(fileName, isDirectory: false)
     }
 
     /// 返回镜像至插件缓存目录的 Cargo 离线微 SDK 目录地址。
@@ -163,14 +189,15 @@ public actor EmbeddedRustSDKManager {
         return locateSDKSourceURL()
     }
 
-    /// 核验便携工具链随包预编译 libsd_plugin_sdk.rlib 与 abi.json 的编译器提交哈希一致性。
-    private func verifiedPortablePrebuiltRlibURL(
-        from portableToolchain: ResolvedRustToolchain,
+    /// 核验指定预编译 rlib 及其 abi.json 的编译器提交哈希与源码摘要是否匹配。
+    func verifiedPrebuiltRlib(
+        rlibURL: URL?,
+        abiURL: URL?,
         expectedCommit: String,
         expectedSDKHash: String?
     ) -> URL? {
-        guard let rlibURL = portableToolchain.sdkRlibURL,
-              let abiURL = portableToolchain.abiURL,
+        guard let rlibURL,
+              let abiURL,
               fileSystem.fileExists(atPath: rlibURL.path),
               let abiData = try? Data(contentsOf: abiURL),
               let abi = try? JSONDecoder().decode(EmbeddedRustSDKABIMetadata.self, from: abiData),
@@ -181,28 +208,6 @@ public actor EmbeddedRustSDKManager {
             return abi.sdkSha256 == expectedSDKHash ? rlibURL : nil
         }
         return PluginSignalTopicValidator.isValidSHA256Hex(abi.sdkSha256) ? rlibURL : nil
-    }
-
-    /// 核验随包预编译 rlib 及其 abi.json 与当前编译器 commit-hash 及源码摘要是否完全匹配。
-    private func verifiedPrebuiltRlibURL(expectedCommit: String, expectedSDKHash: String) -> URL? {
-        let prebuiltDir = prebuiltDirectoryOverrideURL
-            ?? Bundle.main.resourceURL?.appendingPathComponent(
-                CollectorsConstants.rustSDKBundlePrebuiltSubpath,
-                isDirectory: true
-            )
-        guard let prebuiltDir else {
-            return nil
-        }
-        let rlibURL = prebuiltDir.appendingPathComponent(CollectorsConstants.rustSDKRlibFileName)
-        let abiURL = prebuiltDir.appendingPathComponent(CollectorsConstants.rustSDKABIMetadataFileName)
-        guard fileSystem.fileExists(atPath: rlibURL.path),
-              let abiData = try? Data(contentsOf: abiURL),
-              let abi = try? JSONDecoder().decode(EmbeddedRustSDKABIMetadata.self, from: abiData),
-              abi.rustcCommitHash == expectedCommit,
-              abi.sdkSha256 == expectedSDKHash else {
-            return nil
-        }
-        return rlibURL
     }
 
     /// 执行 rustc -vV 获取当前工具链的精确 commit-hash。
@@ -224,16 +229,16 @@ public actor EmbeddedRustSDKManager {
         if let parsed = Self.parseRustcCommitHash(from: output.stdout) {
             return parsed
         }
-        return sha256Hex(of: Data(output.stdout.utf8))
+        return CoreHashing.sha256Hex(of: Data(output.stdout.utf8))
     }
 
-    /// 调用 rustc 将内置 SDK 编译为 rlib 并原子移动至缓存目录。
-    private func compileRlib(
-        sourceURL: URL,
+    /// 调用 rustc 编译内置微 SDK 为 rlib 至临时路径并原子移动至最终缓存目录。
+    func compileAndInstallRlib(
         targetRlibURL: URL,
         rustcPath: String,
+        arguments: [String],
         environment: [String: String],
-        portableToolchain: ResolvedRustToolchain?
+        errorLabel: String
     ) async throws {
         let cacheDir = targetRlibURL.deletingLastPathComponent()
         try fileSystem.createDirectory(at: cacheDir)
@@ -241,23 +246,18 @@ public actor EmbeddedRustSDKManager {
             String(CollectorsConstants.pluginTempBinarySuffix.dropFirst())
         )
         try? FileManager.default.removeItem(at: tempURL)
-        let args = buildRlibCompileArguments(
-            sourceURL: sourceURL,
-            tempURL: tempURL,
-            portableToolchain: portableToolchain
-        )
-        let effectiveEnv = buildRlibCompileEnvironment(base: environment, portableToolchain: portableToolchain)
         let output = try await processRunner.run(
             executablePath: rustcPath,
-            arguments: args,
+            arguments: arguments + [CollectorsConstants.rustcOutputFlag, tempURL.path],
             workingDirectory: cacheDir,
             stdinData: nil,
-            environment: effectiveEnv,
+            environment: environment,
             timeoutSeconds: CollectorsConstants.rustCompileTimeoutSeconds
         )
         guard !output.timedOut, output.exitCode == 0 else {
             try? FileManager.default.removeItem(at: tempURL)
-            throw SmartDesktopError.pluginCompileFailed("编译内置 sd_plugin_sdk 失败：\(output.stderr.prefix(300))")
+            let detail = output.stderr.prefix(CollectorsConstants.rustSDKCompileErrorPreviewLength)
+            throw SmartDesktopError.pluginCompileFailed("\(errorLabel)：\(detail)")
         }
         let fm = FileManager.default
         if fm.fileExists(atPath: targetRlibURL.path) {
@@ -284,7 +284,6 @@ public actor EmbeddedRustSDKManager {
     /// 构造编译内置微 SDK rlib 所需的 rustc 参数并在命中便携工具链时注入 sysroot 与链接器。
     private func buildRlibCompileArguments(
         sourceURL: URL,
-        tempURL: URL,
         portableToolchain: ResolvedRustToolchain?
     ) -> [String] {
         var args = [
@@ -307,11 +306,7 @@ public actor EmbeddedRustSDKManager {
                 "\(CollectorsConstants.rustcLinkerCodegenPrefix)\(linkerURL.path)",
             ])
         }
-        args.append(contentsOf: [
-            sourceURL.path,
-            CollectorsConstants.rustcOutputFlag,
-            tempURL.path,
-        ])
+        args.append(sourceURL.path)
         return args
     }
 
@@ -358,11 +353,5 @@ public actor EmbeddedRustSDKManager {
         name = "\(CollectorsConstants.rustSDKCrateName)"
         path = "\(CollectorsConstants.pluginSourceDirName)/\(CollectorsConstants.rustSDKLibSourceFileName)"
         """
-    }
-
-    /// 计算输入字节序列的 64 位小写十六进制 SHA-256 摘要。
-    func sha256Hex(of data: Data) -> String {
-        let digest = SHA256.hash(data: data)
-        return digest.map { String(format: CollectorsConstants.pluginSHA256ByteHexFormat, $0) }.joined()
     }
 }

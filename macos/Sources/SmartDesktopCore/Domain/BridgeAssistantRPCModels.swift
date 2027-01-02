@@ -76,7 +76,27 @@ public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
         self.snapshot = snapshot
     }
 
-    /// 将对话响应编码为显式保留必填可空键并按需省略空提案与空步骤数组的严格契约 JSON 对象。
+    /// 从 JSON 容器解码对话响应并在入口边界单次规范化可选建议与步骤数量上限。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            sessionId: container.decode(String.self, forKey: .sessionId),
+            turnId: container.decode(String.self, forKey: .turnId),
+            reply: container.decode(String.self, forKey: .reply),
+            toolCalls: container.decode([AssistantToolCallSummary].self, forKey: .toolCalls),
+            canUndo: container.decode(Bool.self, forKey: .canUndo),
+            visualScore: container.decodeIfPresent(Int.self, forKey: .visualScore),
+            pendingConfirmation: container.decodeIfPresent(
+                AssistantLockedConfirmation.self,
+                forKey: .pendingConfirmation
+            ),
+            suggestions: container.decodeIfPresent([AssistantSuggestedAction].self, forKey: .suggestions),
+            steps: container.decodeIfPresent([AssistantExecutionStep].self, forKey: .steps),
+            snapshot: container.decode(StateSnapshot.self, forKey: .snapshot)
+        )
+    }
+
+    /// 将已钳制的对话响应编码为显式保留必填可空键并按需省略空可选字段的 JSON 对象。
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(sessionId, forKey: .sessionId)
@@ -86,13 +106,23 @@ public struct AssistantSendMessageResult: Codable, Sendable, Equatable {
         try container.encode(canUndo, forKey: .canUndo)
         try container.encode(visualScore, forKey: .visualScore)
         try container.encode(pendingConfirmation, forKey: .pendingConfirmation)
-        if let suggestions, !suggestions.isEmpty {
-            try container.encodeIfPresent(suggestions, forKey: .suggestions)
-        }
-        if let steps, !steps.isEmpty {
-            try container.encode(Array(steps.prefix(CoreConstants.assistantMaxSteps)), forKey: .steps)
-        }
+        try container.encodeIfPresent(suggestions, forKey: .suggestions)
+        try container.encodeIfPresent(steps, forKey: .steps)
         try container.encode(snapshot, forKey: .snapshot)
+    }
+
+    /// 定义助手对话响应编解码使用的 JSON 字段键名。
+    private enum CodingKeys: String, CodingKey {
+        case sessionId
+        case turnId
+        case reply
+        case toolCalls
+        case canUndo
+        case visualScore
+        case pendingConfirmation
+        case suggestions
+        case steps
+        case snapshot
     }
 }
 

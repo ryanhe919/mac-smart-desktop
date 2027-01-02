@@ -25,6 +25,7 @@ public extension AppConstants {
         Data([0xBF, 0xBA, 0xFE, 0xCA]),
     ] // Mach-O 32/64 位及 FAT 通用二进制 4 字节文件头魔数集合
     static let updateStagingDirectoryPrefix: String = "SmartDesktopUpdate-" // 更新下载与解压使用的临时目录名前缀
+    static let updateGitHubAPIHost: String = "api.github.com" // GitHub Releases 元数据接口受信任主机名
     static let updateDownloadFileSuffix: String = ".zip" // 流式下载更新压缩包的临时文件后缀
     static let updateExtractedSubdirectory: String = "extracted" // 临时目录中存放解压后应用包的子目录名
     static let updateBackupSuffix: String = ".previous-backup" // 原地替换前旧版应用包备份目录名后缀
@@ -33,7 +34,6 @@ public extension AppConstants {
     static let updateShellExecutablePath: String = "/bin/sh" // 执行脱离进程原地替换脚本的系统 Shell 路径
     static let updateShellCommandFlag: String = "-c" // POSIX Shell 执行内联脚本参数标志
     static let updateShellPlaceholderArg: String = "_" // POSIX Shell 位置参数零号占位参数
-    static let updateDownloadBufferSize: Int = 65_536 // 流式下载写入磁盘使用的单次缓冲字节数
     static let updateCryptoChunkSize: Int = 65_536 // 计算文件 SHA-256 摘要单次读取的缓冲字节数
     static let updateProgressEmitStep: Double = 0.01 // 触发下载进度回调更新的最小百分比变化步长
     static let updateSHA256ByteHexFormat: String = "%02x" // SHA-256 字节转两位小写十六进制格式化模板
@@ -87,7 +87,6 @@ public extension AppConstants {
 /// 定义原生设置通用分页「软件更新」卡片与更新服务的中文文案、图标与几何常量。
 public enum UpdateSettingsText {
     public static let sectionHeader: String = "软件更新" // 通用设置分页软件更新分组标题
-    public static let currentVersionTitleFormat: String = "SmartDesktop v%@" // 当前运行版本主标题格式
     public static let autoCheckTitle: String = "自动检查更新" // 自动检查更新开关行标题
     public static let autoCheckSub: String = "启动后与每 24 小时在后台静默检查 GitHub Releases 新版本" // 自动检查副标题
     public static let checkNowButton: String = "检查更新" // 手动立即检查更新按钮文案
@@ -135,8 +134,6 @@ public enum UpdateSettingsText {
     public static let symbolAutoCheck: String = "clock.arrow.circlepath" // 自动检查更新行方标图标
     public static let symbolReleaseNotes: String = "doc.plaintext" // 更新说明预览区标题图标
     public static let checkedTimeFormat: String = "HH:mm" // 上次检查时间的时分格式化模板
-    public static let releaseNotesMaxHeight: CGFloat = 220 // 发布说明滚动预览框最大高度
-    public static let releaseNotesCornerRadius: CGFloat = 8 // 发布说明预览框圆角半径
     public static let releaseNotesPadding: CGFloat = 10 // 发布说明预览框内边距
     public static let markdownBlockSpacing: CGFloat = 7 // Markdown 块级元素之间的垂直间距
     public static let markdownHeadingTopSpacing: CGFloat = 5 // 非首块标题上方增加的柔和分隔留白
@@ -161,12 +158,7 @@ public enum UpdateSettingsText {
     public static let markdownCodeBlockHeaderGap: CGFloat = 4 // 代码块可选语言标签与代码正文之间的垂直间距
     public static let markdownDividerVerticalPadding: CGFloat = 3 // Markdown 水平分隔线上下留白间距
     public static let percentMultiplier: Double = 100.0 // 小数下载进度换算为整型百分比乘数
-    public static let bytesPerMegabyte: Double = 1_048_576.0 // 字节换算为兆字节的分母常数
-    public static let sizeMBFormat: String = "%.1f MB" // 安装包体积兆字节格式化模板
     public static let unknownSizeLabel: String = "未知大小" // 安装包体积缺失时的占位文本
-    public static let notesBoxLightOpacity: Double = 0.04 // 亮色模式下更新说明框背景透明度
-    public static let notesBoxDarkOpacity: Double = 0.05 // 暗色模式下更新说明框背景透明度
-    public static let notesBorderOpacity: Double = 0.10 // 更新说明框细边框透明度
     public static let cancelDownloadButton: String = "取消下载" // 下载更新安装包期间中止下载的次级按钮文案
     public static let pillDownloadFailed: String = "下载失败" // 下载安装包阶段失败红胶囊文案
     public static let pillVerifyFailed: String = "校验失败" // 摘要或签名校验阶段失败红胶囊文案

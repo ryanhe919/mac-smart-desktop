@@ -355,7 +355,7 @@ export function createAssistantMessageFromResult(
     message.confirmationResolution = "pending";
   }
   if (result.suggestions !== undefined && result.suggestions.length > 0) {
-    message.suggestions = result.suggestions.slice(0, BRIDGE_CONSTANTS.MAX_ASSISTANT_SUGGESTIONS);
+    message.suggestions = result.suggestions;
   }
   if (result.steps !== undefined && result.steps.length > 0) {
     message.steps = result.steps;

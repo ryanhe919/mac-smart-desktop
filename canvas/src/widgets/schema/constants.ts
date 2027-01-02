@@ -58,6 +58,7 @@ export const SCHEMA_WIDGET_CONSTANTS = {
   MENU_ID_BRIEF_OPEN_EDITOR: "context-brief-open-editor", // 上下文简报右键菜单在编辑器中打开项标识
   MENU_ID_BRIEF_OPEN_FINDER: "context-brief-open-finder", // 上下文简报右键菜单在 Finder 中打开项标识
   MENU_ID_BRIEF_REFRESH: "context-brief-refresh", // 上下文简报右键菜单刷新摘要项标识
+  MENU_ID_QUICK_NOTE_COPY: "quick-note-copy", // 速记便签右键菜单复制内容项标识
   ACTION_FINDER_LABEL: "Finder", // 项目行快捷打开 Finder 按钮文案与提示
   ACTION_EDITOR_LABEL: "在编辑器中打开", // 项目行右侧快捷在编辑器中打开按钮提示文案
   ACTION_EDITOR_ARIA: "在编辑器中打开", // 项目行右侧快捷在编辑器中打开按钮无障碍标签

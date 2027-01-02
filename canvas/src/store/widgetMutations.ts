@@ -2,7 +2,6 @@
 import {
   BRIDGE_METHODS,
   type BridgeClient,
-  BridgeRpcError,
   type GridRect,
   type SafeAction,
   type StateSnapshot,
@@ -11,6 +10,10 @@ import {
 } from "@bridge/index";
 import { type Dispatch, type SetStateAction, useCallback, useRef } from "react";
 import { STORE_CONSTANTS } from "./constants";
+import { deduplicateSnapshot, shouldSkipWidgetReplacement } from "./snapshotEquality";
+import { resolveErrorMessage, runPendingTask } from "./storeHelpers";
+
+export { resolveErrorMessage };
 
 /** 组件异步突变动作共享的状态写入依赖集合。 */
 export interface WidgetMutationDeps {
@@ -80,42 +83,24 @@ function mergeWidgetPersistedState(
   );
 }
 
-/** 提取未知异常对象的用户可读提示文案，并为缺失 Rust 工具链错误补全 rustup 安装指引。 */
-export function resolveErrorMessage(error: unknown, fallback: string): string {
-  if (
-    error instanceof BridgeRpcError &&
-    error.code === STORE_CONSTANTS.RUST_TOOLCHAIN_MISSING_CODE
-  ) {
-    if (error.message.toLowerCase().includes(STORE_CONSTANTS.RUSTUP_KEYWORD)) {
-      return error.message;
-    }
-    return STORE_CONSTANTS.RUST_TOOLCHAIN_MISSING_GUIDE;
-  }
-  return error instanceof Error && error.message.length > 0 ? error.message : fallback;
-}
-
 /** 包装单个组件的待处理标记、错误清除与异常日志记录执行器。 */
-async function runPendingWidgetTask(
+function runPendingWidgetTask(
   widgetId: string,
   setPendingWidgetIds: Dispatch<SetStateAction<ReadonlySet<string>>>,
   setErrorMessage: Dispatch<SetStateAction<string | null>>,
   task: () => Promise<void>,
 ): Promise<void> {
-  setPendingWidgetIds((prev) => new Set([...prev, widgetId]));
-  try {
-    await task();
-    setErrorMessage(null);
-  } catch (error: unknown) {
-    const message = resolveErrorMessage(error, STORE_CONSTANTS.ACTION_FAILED_MESSAGE);
-    canvasLogger.error(STORE_CONSTANTS.LOG_SCOPE, message, { widgetId });
-    setErrorMessage(message);
-  } finally {
-    setPendingWidgetIds((prev) => {
-      const next = new Set(prev);
-      next.delete(widgetId);
-      return next;
-    });
-  }
+  return runPendingTask(
+    {
+      id: widgetId,
+      idLogKey: STORE_CONSTANTS.WIDGET_ID_LOG_KEY,
+      logScope: STORE_CONSTANTS.LOG_SCOPE,
+      fallbackError: STORE_CONSTANTS.ACTION_FAILED_MESSAGE,
+      setPendingIds: setPendingWidgetIds,
+      setErrorMessage,
+    },
+    task,
+  );
 }
 
 /** 构造带并发乱序保护与局部回滚能力的乐观小组件位置更新回调。 */
@@ -149,11 +134,12 @@ function useOptimisticPlacementMutation(
           if (placementSeqRef.current.get(widgetId) !== seq) {
             return;
           }
-          setSnapshot((prev) =>
-            prev === null
-              ? null
-              : { ...prev, widgets: replaceActiveWidget(prev.widgets, result.widget) },
-          );
+          setSnapshot((prev) => {
+            if (prev === null || shouldSkipWidgetReplacement(prev.widgets, result.widget)) {
+              return prev;
+            }
+            return { ...prev, widgets: replaceActiveWidget(prev.widgets, result.widget) };
+          });
         } catch (error: unknown) {
           if (placementSeqRef.current.get(widgetId) !== seq) {
             return;
@@ -175,7 +161,7 @@ function useArchiveLifecycleMutations(deps: WidgetMutationDeps) {
     async (widgetId: string): Promise<void> => {
       await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
         const result = await client.request(BRIDGE_METHODS.WIDGET_ARCHIVE, { widgetId });
-        setSnapshot(result.snapshot);
+        setSnapshot((prev) => deduplicateSnapshot(prev, result.snapshot));
       });
     },
     [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
@@ -185,7 +171,7 @@ function useArchiveLifecycleMutations(deps: WidgetMutationDeps) {
     async (widgetId: string, locked: boolean): Promise<void> => {
       await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
         const result = await client.request(BRIDGE_METHODS.WIDGET_RESTORE, { widgetId, locked });
-        setSnapshot(result.snapshot);
+        setSnapshot((prev) => deduplicateSnapshot(prev, result.snapshot));
       });
     },
     [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
@@ -195,7 +181,7 @@ function useArchiveLifecycleMutations(deps: WidgetMutationDeps) {
     async (widgetId: string): Promise<void> => {
       await runPendingWidgetTask(widgetId, setPendingWidgetIds, setErrorMessage, async () => {
         const result = await client.request(BRIDGE_METHODS.WIDGET_DELETE, { widgetId });
-        setSnapshot(result.snapshot);
+        setSnapshot((prev) => deduplicateSnapshot(prev, result.snapshot));
       });
     },
     [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
@@ -221,11 +207,12 @@ export function useWidgetLayoutMutations(deps: WidgetMutationDeps) {
           widgetId,
           locked: !target.locked,
         });
-        setSnapshot((prev) =>
-          prev === null
-            ? null
-            : { ...prev, widgets: replaceActiveWidget(prev.widgets, result.widget) },
-        );
+        setSnapshot((prev) => {
+          if (prev === null || shouldSkipWidgetReplacement(prev.widgets, result.widget)) {
+            return prev;
+          }
+          return { ...prev, widgets: replaceActiveWidget(prev.widgets, result.widget) };
+        });
       });
     },
     [client, setSnapshot, setPendingWidgetIds, setErrorMessage],
@@ -335,7 +322,12 @@ export function usePromptSubmissionAction(
         const params =
           targetWidgetId === undefined ? { prompt: trimmed } : { prompt: trimmed, targetWidgetId };
         const result = await client.request(BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT, params);
-        setSnapshot((prev) => applyPromptResultSnapshot(prev, result.widgetId, result.snapshot));
+        setSnapshot((prev) =>
+          deduplicateSnapshot(
+            prev,
+            applyPromptResultSnapshot(prev, result.widgetId, result.snapshot),
+          ),
+        );
         setTweakTargetWidgetId(null);
         setPromptErrorMessage(null);
         return true;

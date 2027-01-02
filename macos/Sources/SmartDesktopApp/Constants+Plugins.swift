@@ -6,6 +6,7 @@ public extension AppConstants {
     static let bridgePluginHostUnavailableMessage: String =
         "Rust 插件宿主服务尚未初始化，请重启应用后重试。" // 未注入插件宿主时的 RPC 错误文案
     static let pluginTerminateWaitSeconds: TimeInterval = 2.5 // 应用退出时等待全部插件子进程优雅终止的最大阻塞秒数
+    static let collectorTerminateWaitSeconds: TimeInterval = 1.5 // 应用退出时等待本地信号采集协调器优雅停止的最大阻塞秒数
 }
 
 /// 定义原生设置窗口「Rust 插件」分页的全部标题、状态标签、安全提示与按钮文本常量。
@@ -36,10 +37,7 @@ public enum RustPluginSettingsText {
     public static let toolchainCacheCleanedNotice: String = "已清理本地托管 Rust 工具链及共享 Cargo 缓存。" // 清理成功反馈文案
     public static let toolchainRedetectedReadyNotice: String = "工具链重新探测完成，当前编译环境已就绪。" // 重新探测就绪提示
     public static let toolchainRedetectedMissingNotice: String = "工具链重新探测完成，当前未发现可用的 Rust 编译环境。" // 重新探测缺失提示
-    public static let toolchainDiskUsageMBFormat: String = "已占用 %.1f MB" // 托管工具链兆字节占用格式化模板
-    public static let toolchainDiskUsageKBFormat: String = "已占用 %.0f KB" // 托管工具链千字节占用格式化模板
-    public static let toolchainDiskUsageBytesPerKB: Double = 1_024.0 // 字节转千字节分母常数
-    public static let toolchainDiskUsageBytesPerMB: Double = 1_048_576.0 // 字节转兆字节分母常数
+    public static let toolchainDiskUsageFormat: String = "已占用 %@" // 托管工具链磁盘占用展示格式化模板
     public static let toolchainDiagnosticSymbol: String = "exclamationmark.triangle.fill" // 工具链诊断提示行警告图标名
     public static let toolchainMissingHint: String =
         "SmartDesktop 不会私自下载工具链。请在终端执行以下命令安装 rustup 后点击「重新探测」：" // 缺失说明

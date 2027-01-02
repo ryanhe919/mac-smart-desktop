@@ -18,7 +18,7 @@ extension CodexCLIProvider: ImageGeneratingProvider {
 
         let outFile = tempDir.appendingPathComponent(LLMConstants.codexOutputFileName)
         let schemaFile = try writeSchemaFileIfNeeded(LLMConstants.wallpaperCLIOutputJSONSchema, in: tempDir)
-        let selectedModel = resolvedImageModel(for: request)
+        let selectedModel = CLIProviderSupport.resolvedModel(preferred: request.preferredModel, override: modelOverride)
         let startMs = clock.nowTimestampMs()
         let output = try await runImageProcessWithFallback(
             binaryPath: binaryPath,
@@ -126,7 +126,7 @@ extension CodexCLIProvider: ImageGeneratingProvider {
         if let model, !model.isEmpty {
             args.append(contentsOf: [LLMConstants.codexFlagModel, model])
         }
-        args.append(prompt)
+        args.append(contentsOf: [LLMConstants.cliEndOfOptionsFlag, prompt])
         return args
     }
 
@@ -237,12 +237,6 @@ extension CodexCLIProvider: ImageGeneratingProvider {
         }
         let jsonText = LLMProviderSupport.extractJSONObject(from: raw)
         return try? JSONDecoder().decode(CLIWallpaperOutputPayload.self, from: Data(jsonText.utf8))
-    }
-
-    /// 解析生图请求优先级覆盖后的有效 Codex 模型名。
-    private func resolvedImageModel(for request: LLMImageGenerationRequest) -> String? {
-        let candidate = (request.preferredModel ?? modelOverride)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (candidate?.isEmpty == false) ? candidate : nil
     }
 
     /// 从 Codex --json 标准输出事件流中提取首个合法单段字符构成的 thread.started 线程标识。

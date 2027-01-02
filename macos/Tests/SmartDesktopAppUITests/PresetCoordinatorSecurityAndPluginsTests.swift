@@ -99,10 +99,14 @@ struct PresetCoordinatorSecurityAndPluginsTests {
             )
         )
         #expect(applied.installedPluginIds == [AppUITestConstants.presetPluginId])
-        #expect(await host.registeredAutoApproveFlags == [false])
-        let registered = try #require(await host.listPlugins().first)
-        #expect(registered.approvalState == .pending)
-        #expect(!registered.enabled)
+        #expect(await compiler.compileCount == 0)
+        #expect(await host.scanCount == 1)
+        #expect(await host.registeredAutoApproveFlags.isEmpty)
+
+        try await assertRealHostDefersSingleFileCompileUntilApproval(
+            in: tempDir,
+            archive: safeArchive
+        )
 
         let unsafeArchive = try buildPluginBundleArchive(rustSource: AppUITestConstants.presetMaliciousRustSource)
         do {
@@ -178,8 +182,9 @@ struct PresetCoordinatorSecurityAndPluginsTests {
             )
         )
         #expect(overwriteResult.installedPluginIds == [AppUITestConstants.presetPluginId])
-        #expect(await compiler.compileCount == 1)
-        #expect(await host.registeredAutoApproveFlags == [false])
+        #expect(await compiler.compileCount == 0)
+        #expect(await host.scanCount == 1)
+        #expect(await host.registeredAutoApproveFlags.isEmpty)
 
         let snapshotsDir = pluginsRoot
             .appendingPathComponent(AppUITestConstants.presetPluginId, isDirectory: true)
@@ -240,6 +245,52 @@ struct PresetCoordinatorSecurityAndPluginsTests {
             from: Data(contentsOf: pluginDir.appendingPathComponent(CoreConstants.presetPluginManifestFileName))
         )
         #expect(writtenManifest.samplePayloads?[AppUITestConstants.presetPluginTopic]?["tempC"] == .int(54))
+    }
+
+    /// 验证真实 RustPluginHost 在导入单文件插件时保持零编译待批准，仅在显式批准后触发唯一一次编译。
+    private func assertRealHostDefersSingleFileCompileUntilApproval(
+        in tempDir: URL,
+        archive: Data
+    ) async throws {
+        let pluginsRoot = tempDir.appendingPathComponent("real-single-defer-plugins", isDirectory: true)
+        let toolchain = PresetUITestSupport.makeToolchain(available: true)
+        let compiler = PresetStubPluginCompiler(pluginsDirectoryURL: pluginsRoot, toolchain: toolchain)
+        let host = try RustPluginHost(
+            pluginsDirectoryURL: pluginsRoot,
+            compiler: compiler,
+            clock: PresetFixedClock(timestampMs: AppUITestConstants.presetImportClockMs),
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
+        )
+        _ = await host.scanLocalPlugins()
+        await host.setPaused(true)
+
+        let service = try PresetUITestSupport.makeInMemoryStateService()
+        var prefs = service.currentPreferences()
+        prefs.autoApproveAIPlugins = true
+        _ = try service.updatePreferences(prefs)
+        let coordinator = PresetCoordinator(
+            stateService: service,
+            libraryStore: LocalPresetLibraryStore(directoryURL: tempDir.appendingPathComponent("PresetsReal", isDirectory: true)),
+            rustPluginHost: host,
+            rustPluginCompiler: compiler,
+            clock: PresetFixedClock(timestampMs: AppUITestConstants.presetImportClockMs)
+        )
+        let inspection = try await coordinator.inspectArchive(data: archive)
+        let applied = try await coordinator.applyImport(
+            inspection: inspection,
+            request: PresetImportRequest(
+                selectedWidgetKeys: Set(inspection.widgets.map(\.id)),
+                importMode: .mergeKeepExisting
+            )
+        )
+        #expect(applied.installedPluginIds == [AppUITestConstants.presetPluginId])
+        #expect(await compiler.compileCount == 0)
+        let pending = try #require(await host.listPlugins().first { $0.id == AppUITestConstants.presetPluginId })
+        #expect(pending.approvalState == .pending && !pending.enabled)
+
+        let approved = try await host.approvePlugin(id: AppUITestConstants.presetPluginId)
+        #expect(await compiler.compileCount == 1)
+        #expect(approved.approvalState == .approved && approved.enabled)
     }
 
     /// 构造仅包含自定义沙箱组件列表的合法 .sdpreset ZIP 字节数据。

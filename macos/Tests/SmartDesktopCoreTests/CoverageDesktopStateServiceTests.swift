@@ -42,9 +42,9 @@ private final class MutableTestClock: ClockProtocol, @unchecked Sendable {
 /// 覆盖 DesktopStateService 及其全部扩展文件的正向、降级与错误边界测试套件。
 @MainActor
 struct CoverageDesktopStateServiceTests {
-    /// 验证偏好读写、能力查询、生命周期错误处理、自动重排与删除活跃及归档组件。
+    /// 验证偏好读写、能力查询、生命周期错误处理与删除活跃及归档组件。
     @Test
-    func coreLifecyclePreferencesAutoLayoutAndErrorPathsWorkEndToEnd() throws {
+    func coreLifecyclePreferencesAndErrorPathsWorkEndToEnd() throws {
         let (service, _) = try makeService()
         var prefs = service.currentPreferences()
         prefs.defaultWidgetAppearance = WidgetAppearance(preset: .tintedFrost)
@@ -62,9 +62,6 @@ struct CoverageDesktopStateServiceTests {
 
         let firstId = try #require(service.currentSnapshot().widgets.first?.id)
         #expect(try service.capabilities(for: firstId) == service.widget(id: firstId)?.capabilities)
-
-        let autoSnap = try service.applyAutoLayout(newlyRequestedIds: [firstId])
-        #expect(!autoSnap.widgets.isEmpty)
 
         _ = try service.archiveWidget(widgetId: firstId)
         let restored = try service.restoreWidget(widgetId: firstId, locked: true)

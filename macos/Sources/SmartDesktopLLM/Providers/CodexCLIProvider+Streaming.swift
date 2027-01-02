@@ -97,7 +97,7 @@ extension CodexCLIProvider {
             try Task.checkCancellation()
             lastOutput = output
             let isLastProfile = index == profiles.count - 1
-            guard !isLastProfile, isUnsupportedStreamingFlag(output) else {
+            guard !isLastProfile, shouldRetryWithoutIsolation(output) else {
                 throw makeProcessFailureError(for: output)
             }
             AppLogger.warning(category: .llm, "Codex CLI rejected streaming/isolation flags; retrying with fallback profile")
@@ -113,42 +113,16 @@ extension CodexCLIProvider {
         timeoutSeconds: TimeInterval,
         onStdoutLine: @escaping @Sendable (String) -> Void
     ) async throws -> ProcessOutput {
-        let output: ProcessOutput
-        do {
-            output = try await processRunner.runStreaming(
-                executablePath: binaryPath,
-                arguments: arguments,
-                workingDirectory: workingDirectory,
-                stdinData: nil,
-                environment: binaryLocator.makeChildEnvironment(),
-                timeoutSeconds: timeoutSeconds,
-                onStdoutLine: onStdoutLine
-            )
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            try Task.checkCancellation()
-            AppLogger.error(category: .llm, "Failed launching codex CLI", detail: error.localizedDescription)
-            throw SmartDesktopError.llmUnavailable("Failed launching Codex CLI")
-        }
-        guard !output.timedOut else {
-            try Task.checkCancellation()
-            AppLogger.warning(
-                category: .llm,
-                "Codex CLI timed out",
-                detail: "timeout=\(Int(timeoutSeconds.rounded()))s"
-            )
-            throw SmartDesktopError.llmUnavailable("Codex CLI timed out")
-        }
-        return output
-    }
-
-    /// 判断非零退出是否由旧版 codex 不支持扩展参数所致。
-    private func isUnsupportedStreamingFlag(_ output: ProcessOutput) -> Bool {
-        guard !output.timedOut, output.exitCode != 0 else {
-            return false
-        }
-        let lowerStderr = output.stderr.lowercased()
-        return LLMConstants.codexUnsupportedFlagNeedles.contains { lowerStderr.contains($0) }
+        try await CLIProviderSupport.runStreamingProcess(
+            processRunner: processRunner,
+            binaryLocator: binaryLocator,
+            binaryName: LLMConstants.codexBinaryName,
+            cliLabel: LLMConstants.codexCLILabel,
+            binaryPath: binaryPath,
+            arguments: arguments,
+            workingDirectory: workingDirectory,
+            timeoutSeconds: timeoutSeconds,
+            onStdoutLine: onStdoutLine
+        )
     }
 }

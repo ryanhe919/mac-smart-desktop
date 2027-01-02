@@ -68,13 +68,17 @@ function formatStepSummary(summary: string, toolLabel: string): string | null {
   return trimmed.length > maxLen ? `${trimmed.slice(0, maxLen)}…` : trimmed;
 }
 
-/** 渲染单条工具执行步骤明细胶囊项，Rust 插件锻造运行中附带 5 阶段名称与实时秒表。 */
-function ToolStepChipItem({
+/** 渲染单条带状态点、语义图标与 Rust 锻造五阶段实时秒表的通用工具执行项。 */
+export function ToolExecutionStepItem({
   step,
   reducedMotion,
+  baseClassName,
+  formatSummary,
 }: {
   step: AssistantToolChipStep;
   reducedMotion: boolean;
+  baseClassName: string;
+  formatSummary: (summary: string, label: string) => string | null;
 }) {
   const isRustForging = isRustPluginForgeTool(step.tool) && step.status === "running";
   const elapsedLabel = useForgeStopwatch(isRustForging, reducedMotion);
@@ -83,13 +87,13 @@ function ToolStepChipItem({
   const forgeMeta = forgeStep !== null ? RUST_FORGE_STAGES[forgeStep - 1] : undefined;
   const detail = isRustForging
     ? `${forgeMeta?.label ?? ASSISTANT_THREAD_CONSTANTS.RUST_FORGE_FALLBACK_STAGE_LABEL}${ASSISTANT_THREAD_CONSTANTS.RUST_FORGE_META_SEPARATOR}${elapsedLabel}`
-    : formatStepSummary(step.summary, label);
+    : formatSummary(step.summary, label);
   return (
     <li
       data-tool-name={step.tool}
       data-tool-status={step.status}
       title={step.summary}
-      className={`sd-tool-chip sd-tool-chip--${step.status}`}
+      className={`${baseClassName} sd-tool-chip--${step.status}`}
     >
       <ToolStepIndicator status={step.status} />
       <ToolStepGlyph tool={step.tool} />
@@ -98,6 +102,24 @@ function ToolStepChipItem({
         <span className="sd-tool-chip-meta sd-mono-tabular sd-truncate">{detail}</span>
       ) : null}
     </li>
+  );
+}
+
+/** 渲染单条工具执行步骤明细胶囊项，Rust 插件锻造运行中附带 5 阶段名称与实时秒表。 */
+function ToolStepChipItem({
+  step,
+  reducedMotion,
+}: {
+  step: AssistantToolChipStep;
+  reducedMotion: boolean;
+}) {
+  return (
+    <ToolExecutionStepItem
+      step={step}
+      reducedMotion={reducedMotion}
+      baseClassName="sd-tool-chip"
+      formatSummary={formatStepSummary}
+    />
   );
 }
 

@@ -9,6 +9,10 @@ export const LAYOUT_CONSTANTS = {
   GLASS_STYLE_ATTR: "data-glass-style", // 标记原生玻璃背板材质风格的 DOM 属性名称
   TINT_COLOR_ATTR: "data-tint-color", // 标记原生彩色液态玻璃微染六位十六进制色值的 DOM 属性名称
   HOVERED_ATTR: "data-hovered", // 标记桌面常态指针悬浮同步状态的 DOM 属性名称
+  STYLE_ATTR: "style", // 标记元素内联样式的 DOM 属性名称
+  CLASS_ATTR: "class", // 标记元素样式类名的 DOM 属性名称
+  STYLE_DECLARATION_SEPARATOR: ";", // 内联样式属性声明列表的分号分隔符
+  STYLE_COLON_SEPARATOR: ":", // 内联样式属性名与取值的冒号分隔符
   HIT_UNTRANSFORMED_ATTR: "data-hit-untransformed", // 标记热区采集需通过逆变换剥离 CSS 动画偏移与缩放的属性名称
   HIT_REGION_ACTIVE_VALUE: "true", // 声明元素纳入点击穿透热区采集的属性值
   HOVERED_FALSE_VALUE: "false", // 声明热区当前处于非悬浮态的属性值
@@ -63,7 +67,6 @@ export const LAYOUT_CONSTANTS = {
   MOTION_CONTENT_OPACITY_EASING: "ease-out", // 缩放形变期间内部内容稳定过渡缓动函数
   MOTION_SAMPLED_EASING: "linear", // 预采样分段贝塞尔关键帧播放使用的线性缓动标识
   MOTION_SNAP_GHOST_GLIDE_MS: 160, // 编辑态吸附预览虚框跨格滑行动效时长毫秒数
-  MOTION_SNAP_PULSE_MS: 180, // M4 吸附预览虚框跨格脉冲微光持续时长毫秒数
   SNAP_SIZE_SEPARATOR: "×", // M4 吸附预览虚框右下角尺码角标宽高分隔符
   MOTION_WIDGET_EXIT_MS: 200, // 组件归档或删除后无交互退出幽灵保留时长毫秒数
   BEZIER_NEWTON_MAX_ITERATIONS: 8, // 三次贝塞尔曲线牛顿迭代求解最大步数
@@ -95,6 +98,19 @@ export const LAYOUT_CONSTANTS = {
   GHOST_FORGE_TITLE: "正在锻造 Rust 插件小组件…", // 桌面锻造骨架卡主标题文案
   GHOST_FORGE_AUTO_FIX_KEYWORD: "修复", // 判定当前锻造阶段为自动修复的关键词
   GHOST_FORGE_AUTO_FIX_LABEL: "自动修复", // 锻造第 4 步自动修复阶段的替换文案
+  GHOST_FORGE_AUTO_FIX_STEP: 4, // 锻造流程中触发自动修复文案替换的步骤序号
+  SCRIM_CORNER_RADIUS_PX: 0, // 全屏透明点击关闭背板热区的默认圆角像素值
+  SCRIM_GLASS_STYLE: "none", // 全屏透明点击关闭背板热区的默认无原生玻璃风格
+  POPOVER_FALLBACK_VIEWPORT_W_PX: 1440, // 无浏览器窗口环境下的默认视口宽度兜底像素值
+  POPOVER_FALLBACK_VIEWPORT_H_PX: 900, // 无浏览器窗口环境下的默认视口高度兜底像素值
+  POPOVER_WIDGET_SELECTOR_PREFIX: '[data-widget-id="', // 按小组件编号查询锚点 DOM 元素的选择器前缀
+  POPOVER_WIDGET_SELECTOR_SUFFIX: '"]', // 按小组件编号查询锚点 DOM 元素的选择器后缀
+  POPOVER_ORIGIN_CENTER: "center center", // 侧边浮层居中兜底时的缩放动画原点
+  POPOVER_ORIGIN_LEFT_TOP: "left top", // 侧边浮层位于锚点右侧时的缩放动画原点
+  POPOVER_ORIGIN_RIGHT_TOP: "right top", // 侧边浮层位于锚点左侧时的缩放动画原点
+  POPOVER_ORIGIN_CENTER_TOP: "center top", // 侧边浮层位于锚点下方时的缩放动画原点
+  POPOVER_ORIGIN_CENTER_BOTTOM: "center bottom", // 侧边浮层位于锚点上方时的缩放动画原点
+  RESIZE_EVENT_NAME: "resize", // 监听窗口尺寸变化以刷新侧边浮层定位的事件名
 } as const;
 
 /** 与原生 Core Animation 同频的三次贝塞尔缓动控制点常量集合。 */
@@ -113,6 +129,12 @@ export const HIT_REGION_OBSERVED_ATTRIBUTES = [
   LAYOUT_CONSTANTS.GLASS_STYLE_ATTR,
   LAYOUT_CONSTANTS.TINT_COLOR_ATTR,
   LAYOUT_CONSTANTS.HOVERED_ATTR,
-  "style",
-  "class",
+  LAYOUT_CONSTANTS.STYLE_ATTR,
+  LAYOUT_CONSTANTS.CLASS_ATTR,
 ] as const; // 影响热区几何尺寸、逆变换、原生玻璃风格、微染色或悬浮态的关键属性列表
+
+/** 不影响热区几何矩形的高频追光与微距倾斜 CSS 变量前缀列表。 */
+export const HIT_REGION_VOLATILE_STYLE_VAR_PREFIXES = [
+  "--sd-ptr-", // 60fps/30fps 镜面追光坐标与淡出变量前缀
+  "--sd-tilt-", // 60fps/30fps 内部微距 3D 倾斜变量前缀
+] as const;

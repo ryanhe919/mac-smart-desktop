@@ -20,4 +20,5 @@ extension AppUITestConstants {
     static let stage4ConfigIntervalMs: Int = 1_500 // plugin.updateConfig 测试采样间隔毫秒数
     static let stage4LogsLimit: Int = 25 // plugin.getLogs 测试行数上限
     static let stage4InvokeDurationMs: Int = 12 // plugin.invokeCommand 模拟执行耗时毫秒数
+    static let stage4RollbackTimestampDeltaMs: Int64 = 1_000 // plugin.rollback 模拟推进的插件更新时间毫秒增量
 }

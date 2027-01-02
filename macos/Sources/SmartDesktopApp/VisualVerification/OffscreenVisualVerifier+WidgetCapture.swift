@@ -124,6 +124,186 @@ extension OffscreenVisualVerifier {
         }
     }
 
+    /// 按先进先出顺序获取离屏验证独占执行槽位，任务取消或验证器销毁时立即唤醒并返回 false。
+    func acquireVerifySlot() async -> Bool {
+        if Task.isCancelled {
+            return false
+        }
+        if !isVerifying {
+            isVerifying = true
+            return true
+        }
+        let waiterId = UUID()
+        return await withTaskCancellationHandler {
+            await enqueueVerifyWaiter(id: waiterId)
+        } onCancel: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.cancelVerifyWaiter(id: waiterId)
+            }
+        }
+    }
+
+    /// 释放当前离屏验证独占槽位并按 FIFO 顺序将所有权直接移交给下一等待者。
+    func releaseVerifySlot() {
+        if !verifyWaiters.isEmpty {
+            let next = verifyWaiters.removeFirst()
+            next.resume(true)
+            return
+        }
+        isVerifying = false
+    }
+
+    /// 唤醒并清空全部在 FIFO 队列中等待离屏验证槽位的调用方。
+    func cancelAllVerifyWaiters() {
+        let waiters = verifyWaiters
+        verifyWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume(false)
+        }
+    }
+
+    /// 在主线程以有限毫秒硬超时与协作取消守卫运行异步回调型原生操作，超时、取消或销毁时立即返回回退值。
+    func runWithTimeout<T: Sendable>(
+        timeoutMs: UInt64,
+        fallback: T,
+        operation: (@escaping @MainActor (T) -> Void) -> Void
+    ) async -> T {
+        guard !Task.isCancelled else {
+            return fallback
+        }
+        let token = UUID()
+        return await withTaskCancellationHandler {
+            await runTimeoutContinuation(
+                token: token,
+                timeoutMs: timeoutMs,
+                fallback: fallback,
+                operation: operation
+            )
+        } onCancel: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.cancelPendingOperation(for: token)
+            }
+        }
+    }
+
+    /// 在主线程以有限毫秒硬超时与协作取消守卫运行异步协程，超时、取消或销毁时立即取消任务返回回退值。
+    func runAsyncWithTimeout<T: Sendable>(
+        timeoutMs: UInt64,
+        fallback: T,
+        _ operation: @escaping @MainActor () async -> T
+    ) async -> T {
+        guard !Task.isCancelled else {
+            return fallback
+        }
+        let token = UUID()
+        return await withTaskCancellationHandler {
+            await runAsyncTimeoutContinuation(
+                token: token,
+                timeoutMs: timeoutMs,
+                fallback: fallback,
+                operation: operation
+            )
+        } onCancel: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.cancelPendingOperation(for: token)
+            }
+        }
+    }
+
+    /// 将单次等待者挂入 FIFO 队列，若挂入前已释放槽位或任务已取消则立即兑现续体。
+    private func enqueueVerifyWaiter(id: UUID) async -> Bool {
+        await withCheckedContinuation { continuation in
+            let box = OnceContinuationBox(continuation: continuation)
+            if Task.isCancelled {
+                box.resolve(with: false)
+                return
+            }
+            if !isVerifying {
+                isVerifying = true
+                box.resolve(with: true)
+                return
+            }
+            verifyWaiters.append((id: id, resume: { acquired in
+                box.resolve(with: acquired)
+            }))
+        }
+    }
+
+    /// 从 FIFO 等待队列移除指定已取消等待者并立即以未获取标记唤醒其续体。
+    private func cancelVerifyWaiter(id: UUID) {
+        guard let index = verifyWaiters.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        let removed = verifyWaiters.remove(at: index)
+        removed.resume(false)
+    }
+
+    /// 在续体内挂载回调型原生操作、超时倒计时与取消句柄并保证结果至多兑现一次。
+    private func runTimeoutContinuation<T: Sendable>(
+        token: UUID,
+        timeoutMs: UInt64,
+        fallback: T,
+        operation: (@escaping @MainActor (T) -> Void) -> Void
+    ) async -> T {
+        await withCheckedContinuation { continuation in
+            let box = OnceContinuationBox(continuation: continuation)
+            let finish: @MainActor (T) -> Void = { [weak self] value in
+                self?.pendingCancelHandlers.removeValue(forKey: token)
+                box.resolve(with: value)
+            }
+            if Task.isCancelled {
+                finish(fallback)
+                return
+            }
+            pendingCancelHandlers[token] = {
+                finish(fallback)
+            }
+            box.armTimeout(milliseconds: timeoutMs) {
+                finish(fallback)
+            }
+            operation(finish)
+        }
+    }
+
+    /// 在续体内启动受超时与取消句柄托管的异步子任务并保证结果至多兑现一次。
+    private func runAsyncTimeoutContinuation<T: Sendable>(
+        token: UUID,
+        timeoutMs: UInt64,
+        fallback: T,
+        operation: @escaping @MainActor () async -> T
+    ) async -> T {
+        await withCheckedContinuation { continuation in
+            let box = OnceContinuationBox(continuation: continuation)
+            var worker: Task<Void, Never>?
+            let finish: @MainActor (T) -> Void = { [weak self] value in
+                self?.pendingCancelHandlers.removeValue(forKey: token)
+                box.resolve(with: value)
+            }
+            if Task.isCancelled {
+                finish(fallback)
+                return
+            }
+            let cancelAndFinish: @MainActor () -> Void = {
+                worker?.cancel()
+                finish(fallback)
+            }
+            pendingCancelHandlers[token] = cancelAndFinish
+            box.armTimeout(milliseconds: timeoutMs, onTimeout: cancelAndFinish)
+            worker = Task { @MainActor in
+                let value = await operation()
+                finish(value)
+            }
+        }
+    }
+
+    /// 按唯一令牌触发并移除单条挂起超时或回调操作的取消闭包。
+    private func cancelPendingOperation(for token: UUID) {
+        guard let cancel = pendingCancelHandlers.removeValue(forKey: token) else {
+            return
+        }
+        cancel()
+    }
+
     /// 从异步脚本结果中安全提取可选字符串值与可选失败原因文本。
     private nonisolated static func extractOptionalStringOutcome(
         _ result: Result<Any, any Error>
@@ -190,12 +370,17 @@ final class OffscreenBridgeMessageProxy: NSObject, WKScriptMessageHandler {
         super.init()
     }
 
-    /// 将离屏画布发来的文本消息安全转发至验证器处理。
+    /// 校验消息来源于 smartdesktop://app 主框架后再安全转发至离屏验证器处理。
     func userContentController(
         _ userContentController: WKUserContentController,
         didReceive message: WKScriptMessage
     ) {
-        guard let raw = message.body as? String else {
+        let origin = message.frameInfo.securityOrigin
+        guard OffscreenVisualVerifier.isAllowedBridgeOrigin(
+            isMainFrame: message.frameInfo.isMainFrame,
+            protocol: origin.protocol,
+            host: origin.host
+        ), let raw = message.body as? String else {
             return
         }
         owner?.handleBridgeScriptMessage(raw)

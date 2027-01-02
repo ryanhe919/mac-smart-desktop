@@ -1,14 +1,6 @@
-// 渲染 HUD 背景背板、桌面审校状态浮标与右键上下文菜单悬浮覆盖层。
-import type {
-  GridRect,
-  PlannerStatusPayload,
-  SafeAction,
-  SizeHint,
-  StateSnapshot,
-  WidgetInstance,
-} from "@bridge/types";
+// 渲染 HUD 背景背板、桌面审校状态浮标与右键上下文菜单悬浮覆盖层聚合导出。
+import type { PlannerStatusPayload } from "@bridge/types";
 import { CloseIcon, LockIcon } from "@design-system/Icons";
-import { WidgetContextMenu } from "@features/context-menu/WidgetContextMenu";
 import {
   PromptStatusPill,
   resolveAssistantStatusPayload,
@@ -16,48 +8,19 @@ import {
 } from "@features/prompt-bar/PromptStatusPill";
 import { PROMPT_BAR_CONSTANTS } from "@features/prompt-bar/constants";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
-import { areGridRectsEqual, computeSizePresetGrid } from "@layout/gridGeometry";
-import { useAnimatedPresence, useAnimatedSnapshot } from "@layout/useAnimatedPresence";
+import { useAnimatedPresence } from "@layout/useAnimatedPresence";
+import { resolvePlannerStatusError } from "@store/storeHelpers";
 import type { DesktopStateHandle } from "@store/useDesktopState";
-import { type WidgetMenuItem, resolveActiveSizeTier } from "@widgets/core/BaseWidgetTemplate";
-import type { ContextMenuAnchor } from "@widgets/core/WidgetHost";
-import { SIZE_PRESET_GRID, SUPPORTED_SIZES_ALL } from "@widgets/core/constants";
-import { defaultWidgetRegistry } from "@widgets/schema/index";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { CANVAS_CONSTANTS } from "./constants";
 
+export {
+  ActiveWidgetContextMenu,
+  type ActiveWidgetContextMenuProps,
+  type OpenMenuState,
+} from "./ActiveWidgetContextMenu";
 export { BottomFloatingDock } from "./BottomFloatingDock";
 export { EditModeOverlay, type EditModeOverlayProps } from "./EditModeOverlay";
-
-/** 当前打开的右键上下文菜单目标状态。 */
-export interface OpenMenuState {
-  widgetId: string;
-  anchor: ContextMenuAnchor;
-}
-
-/** 右键菜单容器所需回调与状态属性集合。 */
-export interface ActiveWidgetContextMenuProps {
-  menuState: OpenMenuState | null;
-  snapshot: StateSnapshot;
-  isEditMode: boolean;
-  collapsedWidgetIds?: ReadonlySet<string>;
-  onSetEditMode: (editing: boolean) => void;
-  onToggleLock: (widgetId: string) => void;
-  onToggleCollapse?: (widgetId: string) => void;
-  onCommitPlacement: (widgetId: string, grid: GridRect, locked: boolean) => void;
-  onOpenStyleStudio: (widgetId: string) => void;
-  onOpenPluginInspector?: (widgetId: string) => void;
-  onTweakPrompt: (widgetId: string) => void;
-  onExportWidget?: (widgetId: string) => void;
-  onArchiveWidget: (widgetId: string) => void;
-  onOpenDrawer: () => void;
-  onInvokeAction: (widgetId: string, action: SafeAction) => Promise<unknown>;
-  onUpdateState: (widgetId: string, statePatch: Record<string, unknown>) => Promise<unknown>;
-  onNotifyToast?: (message: string) => void;
-  onRefreshSignals: () => Promise<void>;
-  onSyncHitRegions: () => void;
-  onClose: () => void;
-}
 
 /** 桌面常态轻量 AI 审校与后台助手状态浮标属性契约。 */
 export interface DesktopPlannerStatusOverlayProps {
@@ -66,6 +29,21 @@ export interface DesktopPlannerStatusOverlayProps {
   isSubmittingPrompt: boolean;
   promptErrorMessage: string | null;
   state: DesktopStateHandle;
+  onDismissError: () => void;
+}
+
+/** 桌面顶部单行状态浮标内容分发属性契约。 */
+interface DesktopStatusPillBodyProps {
+  effectiveStatus: PlannerStatusPayload;
+  effectiveSubmitting: boolean;
+  isStatusVisible: boolean;
+  showBusyStatus: boolean;
+  pendingConfirmId: string | null;
+  activeError: string | null;
+  reducedMotion: boolean;
+  statusClickProps: { onClick?: () => void; actionHint?: string };
+  onOpenAssistant: () => void;
+  onDismissConfirm: (id: string) => void;
   onDismissError: () => void;
 }
 
@@ -115,22 +93,11 @@ function resolveDesktopPromptError(
   promptErrorMessage: string | null,
   assistantErrorMessage: string | null,
 ): string | null {
-  if (assistantErrorMessage !== null) {
-    return assistantErrorMessage;
-  }
-  if (promptErrorMessage !== null) {
-    return promptErrorMessage;
-  }
-  if (plannerStatus.state === "error") {
-    if (plannerStatus.errorCode === PROMPT_BAR_CONSTANTS.RUST_TOOLCHAIN_MISSING_CODE) {
-      const raw = plannerStatus.message ?? "";
-      return raw.toLowerCase().includes(PROMPT_BAR_CONSTANTS.RUSTUP_KEYWORD)
-        ? raw
-        : PROMPT_BAR_CONSTANTS.RUST_TOOLCHAIN_MISSING_GUIDE;
-    }
-    return plannerStatus.message ?? PROMPT_BAR_CONSTANTS.STATUS_ERROR_FALLBACK;
-  }
-  return null;
+  return (
+    assistantErrorMessage ??
+    promptErrorMessage ??
+    resolvePlannerStatusError(plannerStatus, PROMPT_BAR_CONSTANTS.STATUS_ERROR_FALLBACK)
+  );
 }
 
 /** 渲染桌面常态下 AI 规划失败或超时时的顶部居中轻量错误浮标。 */
@@ -221,16 +188,50 @@ function findPendingConfirmationMessage(state: DesktopStateHandle) {
   );
 }
 
-/** 渲染桌面常态下仅在 AI 审校、后台助手执行、涉锁待确认或报错时浮现的顶部可点击闭环浮标。 */
-export function DesktopPlannerStatusOverlay({
-  isActive,
-  plannerStatus,
-  isSubmittingPrompt,
-  promptErrorMessage,
-  state,
-  onDismissError,
-}: DesktopPlannerStatusOverlayProps) {
-  const [dismissedConfirmId, setDismissedConfirmId] = useState<string | null>(null);
+/** 按优先级分发桌面顶部单行状态浮标、涉锁待确认胶囊或轻量错误浮标。 */
+function DesktopStatusPillBody(props: DesktopStatusPillBodyProps) {
+  const { pendingConfirmId } = props;
+  if (props.showBusyStatus) {
+    return (
+      <PromptStatusPill
+        plannerStatus={props.effectiveStatus}
+        isSubmitting={props.effectiveSubmitting}
+        visible={true}
+        reducedMotion={props.reducedMotion}
+        {...props.statusClickProps}
+      />
+    );
+  }
+  if (pendingConfirmId !== null) {
+    return (
+      <DesktopLockedConfirmPill
+        onOpenAssistant={props.onOpenAssistant}
+        onDismiss={() => props.onDismissConfirm(pendingConfirmId)}
+      />
+    );
+  }
+  if (props.isStatusVisible) {
+    return (
+      <PromptStatusPill
+        plannerStatus={props.effectiveStatus}
+        isSubmitting={false}
+        visible={true}
+        reducedMotion={props.reducedMotion}
+        {...props.statusClickProps}
+      />
+    );
+  }
+  return props.activeError !== null ? (
+    <DesktopPromptErrorPill errorText={props.activeError} onDismiss={props.onDismissError} />
+  ) : null;
+}
+
+/** 解析桌面状态浮标所需的可见性、点击直达配置与待确认消息标识。 */
+function useDesktopStatusOverlayModel(
+  props: DesktopPlannerStatusOverlayProps,
+  dismissedConfirmId: string | null,
+) {
+  const { isActive, plannerStatus, isSubmittingPrompt, promptErrorMessage, state } = props;
   const effectiveStatus = resolveAssistantStatusPayload(
     plannerStatus,
     state.isAssistantBusy,
@@ -238,24 +239,22 @@ export function DesktopPlannerStatusOverlay({
     state.liveThinkingMessage,
   );
   const effectiveSubmitting = isSubmittingPrompt || state.isAssistantBusy;
-  const isStatusVisible = usePromptStatusVisible(effectiveStatus, effectiveSubmitting);
+  const isStatusVisible = usePromptStatusVisible(effectiveStatus, effectiveSubmitting, isActive);
   const activeError = resolveDesktopPromptError(
     plannerStatus,
     promptErrorMessage,
     state.assistantErrorMessage,
   );
   const pendingConfirmMsg = findPendingConfirmationMessage(state);
-  const showPendingConfirm =
-    pendingConfirmMsg !== undefined && dismissedConfirmId !== pendingConfirmMsg.id;
-  if (!isActive || (!isStatusVisible && !showPendingConfirm && activeError === null)) {
-    return null;
-  }
-  const reducedMotion = state.snapshot?.theme.reducedMotion ?? false;
-  const canOpenAssistant = state.isAssistantBusy || state.assistantMessages.length > 0;
+  const pendingConfirmId =
+    pendingConfirmMsg !== undefined && dismissedConfirmId !== pendingConfirmMsg.id
+      ? pendingConfirmMsg.id
+      : null;
+  const showBusyStatus = effectiveSubmitting && isStatusVisible;
   const openAssistant = (): void => {
     void state.enterHUD({ expandAssistant: true });
   };
-  const showBusyStatus = effectiveSubmitting && isStatusVisible;
+  const canOpenAssistant = state.isAssistantBusy || state.assistantMessages.length > 0;
   const statusClickProps = canOpenAssistant
     ? {
         onClick: openAssistant,
@@ -264,148 +263,44 @@ export function DesktopPlannerStatusOverlay({
           : CANVAS_CONSTANTS.DESKTOP_STATUS_VIEW_HINT,
       }
     : {};
+  return {
+    visible: isActive && (isStatusVisible || pendingConfirmId !== null || activeError !== null),
+    effectiveStatus,
+    effectiveSubmitting,
+    isStatusVisible,
+    showBusyStatus,
+    pendingConfirmId,
+    activeError,
+    statusClickProps,
+    openAssistant,
+  };
+}
 
+/** 渲染桌面常态下仅在 AI 审校、后台助手执行、涉锁待确认或报错时浮现的顶部可点击闭环浮标。 */
+export function DesktopPlannerStatusOverlay(props: DesktopPlannerStatusOverlayProps) {
+  const [dismissedConfirmId, setDismissedConfirmId] = useState<string | null>(null);
+  const model = useDesktopStatusOverlayModel(props, dismissedConfirmId);
+  if (!model.visible) {
+    return null;
+  }
   return (
     <div
       className="pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center px-6"
       style={{ top: `${CANVAS_CONSTANTS.DESKTOP_STATUS_TOP_OFFSET_PX}px` }}
     >
-      {showBusyStatus ? (
-        <PromptStatusPill
-          plannerStatus={effectiveStatus}
-          isSubmitting={effectiveSubmitting}
-          reducedMotion={reducedMotion}
-          {...statusClickProps}
-        />
-      ) : showPendingConfirm && pendingConfirmMsg !== undefined ? (
-        <DesktopLockedConfirmPill
-          onOpenAssistant={openAssistant}
-          onDismiss={() => setDismissedConfirmId(pendingConfirmMsg.id)}
-        />
-      ) : isStatusVisible ? (
-        <PromptStatusPill
-          plannerStatus={effectiveStatus}
-          isSubmitting={false}
-          reducedMotion={reducedMotion}
-          {...statusClickProps}
-        />
-      ) : activeError !== null ? (
-        <DesktopPromptErrorPill errorText={activeError} onDismiss={onDismissError} />
-      ) : null}
+      <DesktopStatusPillBody
+        effectiveStatus={model.effectiveStatus}
+        effectiveSubmitting={model.effectiveSubmitting}
+        isStatusVisible={model.isStatusVisible}
+        showBusyStatus={model.showBusyStatus}
+        pendingConfirmId={model.pendingConfirmId}
+        activeError={model.activeError}
+        reducedMotion={props.state.snapshot?.theme.reducedMotion ?? false}
+        statusClickProps={model.statusClickProps}
+        onOpenAssistant={model.openAssistant}
+        onDismissConfirm={setDismissedConfirmId}
+        onDismissError={props.onDismissError}
+      />
     </div>
-  );
-}
-
-/** 根据已解析小组件模板与行级右键目标标识组装专属业务菜单项列表。 */
-function resolveContextMenuExtraItems(
-  widget: WidgetInstance,
-  activeMenuState: OpenMenuState,
-  props: ActiveWidgetContextMenuProps,
-): { supportedSizes: readonly SizeHint[]; extraItems: readonly WidgetMenuItem[] } {
-  const template =
-    widget.renderMode === "schema"
-      ? defaultWidgetRegistry.resolve(widget.spec.template)
-      : undefined;
-  const { targetItemId } = activeMenuState.anchor;
-  const extraItems =
-    template === undefined
-      ? []
-      : template.getExtraMenuItems({
-          widget,
-          signals: props.snapshot.signals,
-          ...(targetItemId === undefined ? {} : { targetItemId }),
-          invokeAction: (action) => props.onInvokeAction(widget.id, action),
-          updateState: (statePatch) => props.onUpdateState(widget.id, statePatch),
-          ...(props.onNotifyToast === undefined ? {} : { onNotifyToast: props.onNotifyToast }),
-          refreshSignals: props.onRefreshSignals,
-        });
-  return { supportedSizes: template?.supportedSizes ?? SUPPORTED_SIZES_ALL, extraItems };
-}
-
-/** 追踪当前展开及 90ms 对称退场期保留末帧快照的右键菜单目标项 Hook。 */
-function useActiveMenuSnapshot(
-  menuState: OpenMenuState | null,
-  snapshot: StateSnapshot,
-  onSyncHitRegions: () => void,
-) {
-  const liveWidget: WidgetInstance | undefined =
-    menuState === null
-      ? undefined
-      : snapshot.widgets.find((item) => item.id === menuState.widgetId);
-  const liveEntry = useMemo(
-    () =>
-      menuState !== null && liveWidget !== undefined ? { menuState, widget: liveWidget } : null,
-    [menuState, liveWidget],
-  );
-  return useAnimatedSnapshot(
-    liveEntry,
-    LAYOUT_CONSTANTS.OVERLAY_EXIT_CONTEXT_MENU_MS,
-    snapshot.theme.reducedMotion,
-    onSyncHitRegions,
-  );
-}
-
-/** 渲染针对指定小组件解析好模板菜单项、尺寸回调与对称退场快照的右键上下文菜单。 */
-export function ActiveWidgetContextMenu(props: ActiveWidgetContextMenuProps) {
-  const { snapshot, isEditMode } = props;
-  const { snapshot: activeEntry, isExiting } = useActiveMenuSnapshot(
-    props.menuState,
-    snapshot,
-    props.onSyncHitRegions,
-  );
-  if (activeEntry === null) {
-    return null;
-  }
-  const { widget, menuState: activeMenuState } = activeEntry;
-  const { supportedSizes, extraItems } = resolveContextMenuExtraItems(
-    widget,
-    activeMenuState,
-    props,
-  );
-  const handleSelectSize = (size: SizeHint): void => {
-    const others = snapshot.widgets.filter((item) => item.id !== widget.id);
-    const nextGrid = computeSizePresetGrid(widget, SIZE_PRESET_GRID[size], snapshot.grid, others);
-    if (areGridRectsEqual(nextGrid, widget.grid)) {
-      return;
-    }
-    props.onCommitPlacement(widget.id, nextGrid, widget.locked);
-  };
-
-  const hasBoundPlugin =
-    widget.pluginId !== undefined &&
-    widget.pluginId !== null &&
-    snapshot.plugins.some((item) => item.id === widget.pluginId);
-  const isCollapsed = props.collapsedWidgetIds?.has(widget.id) === true;
-
-  return (
-    <WidgetContextMenu
-      widget={widget}
-      anchor={activeMenuState.anchor}
-      isEditing={isEditMode}
-      isExiting={isExiting}
-      isCollapsed={isCollapsed}
-      activeSize={resolveActiveSizeTier(widget)}
-      supportedSizes={supportedSizes}
-      extraItems={extraItems}
-      archivedCount={snapshot.archivedWidgets.length}
-      onToggleEditMode={() => props.onSetEditMode(!isEditMode)}
-      onToggleLock={() => props.onToggleLock(widget.id)}
-      {...(props.onToggleCollapse === undefined
-        ? {}
-        : { onToggleCollapse: () => props.onToggleCollapse?.(widget.id) })}
-      onSelectSize={handleSelectSize}
-      onOpenStyleStudio={() => props.onOpenStyleStudio(widget.id)}
-      {...(hasBoundPlugin && props.onOpenPluginInspector !== undefined
-        ? { onOpenPluginInspector: () => props.onOpenPluginInspector?.(widget.id) }
-        : {})}
-      onTweakPrompt={() => props.onTweakPrompt(widget.id)}
-      {...(props.onExportWidget === undefined
-        ? {}
-        : { onExportWidget: () => props.onExportWidget?.(widget.id) })}
-      onArchive={() => props.onArchiveWidget(widget.id)}
-      onOpenDrawer={props.onOpenDrawer}
-      onSyncHitRegions={props.onSyncHitRegions}
-      onClose={props.onClose}
-    />
   );
 }

@@ -1,5 +1,6 @@
 // 定义应用更新网络传输与 macOS 应用包解压替换的外部 I/O 协议及真实系统实现。
 import Foundation
+import os
 import SmartDesktopCore
 
 /// 抽象更新元数据拉取与流式安装包下载的外部网络 I/O 依赖边界。
@@ -27,131 +28,104 @@ public protocol AppUpdateInstaller: Sendable {
     func scheduleReplaceAndRelaunch(stagedAppURL: URL, targetBundleURL: URL, currentPID: Int32) throws
 }
 
-/// 基于 URLSession.shared 实现的更新元数据拉取与限额流式下载传输器。
-public struct URLSessionUpdateTransport: UpdateHTTPTransport {
-    /// 初始化默认 URLSession 更新网络传输实现。
-    public init() {}
+/// 逐跳校验更新请求与 HTTP 重定向目标地址，在发起下一跳前立即拒绝不受信任域或非加密降级。
+public final class UpdateRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    public let allowAPIGitHub: Bool
+    private let rejectedLock = OSAllocatedUnfairLock(initialState: false)
 
-    /// 通过 URLSession.shared 执行元数据或校验和请求并返回响应体与状态码。
+    /// 返回本次网络请求过程中是否拦截到不受信任或非 HTTPS 的重定向跳点。
+    public var didRejectUntrustedRedirect: Bool {
+        rejectedLock.withLock { $0 }
+    }
+
+    /// 使用是否放行 GitHub 元数据接口主机的策略初始化逐跳重定向守卫。
+    public init(allowAPIGitHub: Bool) {
+        self.allowAPIGitHub = allowAPIGitHub
+        super.init()
+    }
+
+    /// 校验单个更新地址是否使用 HTTPS 且主机严格属于受信任更新下载域或允许的 GitHub API 域。
+    public static func isAllowedURL(_ url: URL?, allowAPIGitHub: Bool) -> Bool {
+        guard let url else {
+            return false
+        }
+        if GitHubReleaseParser.isTrustedUpdateURL(url) {
+            return true
+        }
+        guard allowAPIGitHub,
+              url.scheme?.lowercased() == CoreConstants.updateHTTPScheme,
+              url.host?.lowercased() == AppConstants.updateGitHubAPIHost else {
+            return false
+        }
+        return true
+    }
+
+    /// 拦截并校验每一跳 HTTP 重定向目标地址，拒绝所有非白名单主机及 HTTP 协议降级。
+    public func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        guard Self.isAllowedURL(request.url, allowAPIGitHub: allowAPIGitHub) else {
+            rejectedLock.withLock { $0 = true }
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
+    }
+}
+
+/// 基于独立临时 URLSession 与逐跳重定向守卫实现的更新元数据拉取与限额流式下载传输器。
+public struct URLSessionUpdateTransport: UpdateHTTPTransport {
+    private static let defaultSession = URLSession(configuration: .ephemeral)
+    private let session: URLSession
+
+    /// 使用可选自定义临时会话初始化更新网络传输实现。
+    public init(session: URLSession? = nil) {
+        self.session = session ?? Self.defaultSession
+    }
+
+    /// 通过独立临时会话与逐跳重定向守卫执行元数据或校验和请求并返回响应体与状态码。
     public func fetchData(from request: URLRequest) async throws -> (Data, Int) {
-        let (data, response) = try await URLSession.shared.data(for: request)
+        guard UpdateRedirectGuard.isAllowedURL(request.url, allowAPIGitHub: true) else {
+            throw SmartDesktopError.actionFailed(UpdateSettingsText.errorUntrustedRedirect)
+        }
+        let redirectGuard = UpdateRedirectGuard(allowAPIGitHub: true)
+        let (data, response) = try await session.data(for: request, delegate: redirectGuard)
+        guard !redirectGuard.didRejectUntrustedRedirect else {
+            throw SmartDesktopError.actionFailed(UpdateSettingsText.errorUntrustedRedirect)
+        }
         guard let httpResponse = response as? HTTPURLResponse else {
             throw SmartDesktopError.actionFailed(UpdateSettingsText.errorNetwork)
+        }
+        guard let finalURL = httpResponse.url,
+              UpdateRedirectGuard.isAllowedURL(finalURL, allowAPIGitHub: true) else {
+            throw SmartDesktopError.actionFailed(UpdateSettingsText.errorUntrustedRedirect)
         }
         return (data, httpResponse.statusCode)
     }
 
-    /// 通过 URLSession.shared.bytes 流式下载压缩包至受控临时文件并实时汇报进度。
+    /// 通过独立临时会话、分块流式代理与逐跳重定向守卫下载压缩包至受控临时文件并支持协程取消。
     public func downloadFile(
         from request: URLRequest,
         maxBytes: Int64,
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws -> URL {
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw SmartDesktopError.actionFailed(UpdateSettingsText.errorNetwork)
-        }
-        guard let finalURL = httpResponse.url, GitHubReleaseParser.isTrustedUpdateURL(finalURL) else {
+        guard UpdateRedirectGuard.isAllowedURL(request.url, allowAPIGitHub: false) else {
             throw SmartDesktopError.actionFailed(UpdateSettingsText.errorUntrustedRedirect)
         }
-        guard (CoreConstants.updateHTTPStatusOKMin ... CoreConstants.updateHTTPStatusOKMax)
-            .contains(httpResponse.statusCode) else {
-            throw SmartDesktopError.actionFailed(
-                String(format: UpdateSettingsText.errorServerFormat, httpResponse.statusCode)
-            )
-        }
-        let expectedLength = httpResponse.expectedContentLength
-        if expectedLength > maxBytes {
-            throw SmartDesktopError.actionFailed(UpdateSettingsText.errorArchiveTooLarge)
-        }
-        return try await writeStreamToTempFile(
-            bytes: bytes,
-            expectedLength: expectedLength,
-            maxBytes: maxBytes,
-            onProgress: onProgress
-        )
-    }
-
-    /// 创建临时下载目标文件并流式写入响应字节，异常时自动清理半成品文件。
-    private func writeStreamToTempFile(
-        bytes: URLSession.AsyncBytes,
-        expectedLength: Int64,
-        maxBytes: Int64,
-        onProgress: @escaping @Sendable (Double) -> Void
-    ) async throws -> URL {
-        let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "\(AppConstants.updateStagingDirectoryPrefix)\(UUID().uuidString)\(AppConstants.updateDownloadFileSuffix)"
-            )
-        FileManager.default.createFile(atPath: tempURL.path, contents: nil)
-        do {
-            let handle = try FileHandle(forWritingTo: tempURL)
-            defer { try? handle.close() }
-            try await copyBytes(
-                bytes,
-                to: handle,
-                expectedLength: expectedLength,
-                maxBytes: maxBytes,
-                onProgress: onProgress
-            )
-            return tempURL
-        } catch {
-            try? FileManager.default.removeItem(at: tempURL)
-            throw error
-        }
-    }
-
-    /// 分块缓冲写入异步字节流并按节流步长汇报归一化下载进度。
-    private func copyBytes(
-        _ bytes: URLSession.AsyncBytes,
-        to handle: FileHandle,
-        expectedLength: Int64,
-        maxBytes: Int64,
-        onProgress: @escaping @Sendable (Double) -> Void
-    ) async throws {
-        var buffer = Data()
-        buffer.reserveCapacity(AppConstants.updateDownloadBufferSize)
-        var receivedBytes: Int64 = 0
-        var lastReported: Double = 0
-        for try await byte in bytes {
-            buffer.append(byte)
-            receivedBytes += 1
-            if receivedBytes > maxBytes {
-                throw SmartDesktopError.actionFailed(UpdateSettingsText.errorArchiveTooLarge)
+        try Task.checkCancellation()
+        let streamDelegate = UpdateDownloadStreamDelegate(maxBytes: maxBytes, onProgress: onProgress)
+        let dataTask = session.dataTask(with: request)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                streamDelegate.start(task: dataTask, continuation: continuation)
             }
-            if buffer.count >= AppConstants.updateDownloadBufferSize {
-                try handle.write(contentsOf: buffer)
-                buffer.removeAll(keepingCapacity: true)
-                lastReported = emitProgressIfNeeded(
-                    receivedBytes: receivedBytes,
-                    expectedLength: expectedLength,
-                    lastReported: lastReported,
-                    onProgress: onProgress
-                )
-            }
+        } onCancel: {
+            streamDelegate.cancelFromTask()
         }
-        if !buffer.isEmpty {
-            try handle.write(contentsOf: buffer)
-        }
-        onProgress(1.0)
-    }
-
-    /// 在已知总长度且进度增幅达到阈值时向上层汇报下载百分比。
-    private func emitProgressIfNeeded(
-        receivedBytes: Int64,
-        expectedLength: Int64,
-        lastReported: Double,
-        onProgress: @escaping @Sendable (Double) -> Void
-    ) -> Double {
-        guard expectedLength > 0 else {
-            return lastReported
-        }
-        let ratio = min(1.0, max(0.0, Double(receivedBytes) / Double(expectedLength)))
-        if ratio - lastReported >= AppConstants.updateProgressEmitStep {
-            onProgress(ratio)
-            return ratio
-        }
-        return lastReported
     }
 }
 
@@ -297,11 +271,11 @@ public struct MacOSBundleUpdateInstaller: AppUpdateInstaller {
         inside extractDirectory: URL,
         expectedVersion: SemanticVersion
     ) throws {
-        guard !isSymbolicLink(at: appURL), isContained(appURL, inside: extractDirectory) else {
+        guard !isSymbolicLink(at: appURL), PathContainmentGuard.isContained(appURL, inside: extractDirectory) else {
             throw SmartDesktopError.actionFailed(UpdateSettingsText.errorInstallPrepareFailed)
         }
         let infoPlistURL = appURL.appendingPathComponent(AppConstants.infoPlistRelativePath)
-        guard !isSymbolicLink(at: infoPlistURL), isContained(infoPlistURL, inside: appURL) else {
+        guard !isSymbolicLink(at: infoPlistURL), PathContainmentGuard.isContained(infoPlistURL, inside: appURL) else {
             throw SmartDesktopError.actionFailed(UpdateSettingsText.errorInstallPrepareFailed)
         }
         let data = try Data(contentsOf: infoPlistURL)
@@ -318,18 +292,10 @@ public struct MacOSBundleUpdateInstaller: AppUpdateInstaller {
             .appendingPathComponent(AppConstants.bundleMacOSRelativePath, isDirectory: true)
             .appendingPathComponent(CoreConstants.updateExecutableName)
         guard !isSymbolicLink(at: executableURL),
-              isContained(executableURL, inside: appURL),
+              PathContainmentGuard.isContained(executableURL, inside: appURL),
               FileManager.default.isExecutableFile(atPath: executableURL.path) else {
             throw SmartDesktopError.actionFailed(UpdateSettingsText.errorInstallPrepareFailed)
         }
-    }
-
-    /// 校验目标路径解析符号链接后严格归属于指定根目录内部。
-    private static func isContained(_ candidateURL: URL, inside rootURL: URL) -> Bool {
-        let resolvedRoot = rootURL.resolvingSymlinksInPath().standardizedFileURL.path
-        let resolvedCandidate = candidateURL.resolvingSymlinksInPath().standardizedFileURL.path
-        let rootPrefix = resolvedRoot.hasSuffix("/") ? resolvedRoot : "\(resolvedRoot)/"
-        return resolvedCandidate.hasPrefix(rootPrefix)
     }
 
     /// 判断目标路径本身是否为符号链接，读取属性失败时按防御原则视为符号链接。

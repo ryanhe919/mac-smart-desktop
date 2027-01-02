@@ -13,7 +13,8 @@ private enum CoverageExecutorConstants {
     static let sampleFileBody: String = "hello smartdesktop" // 临时常规文件写入正文
     static let nonExistentBundleId: String = "com.smartdesktop.never.installed.99999" // 必定未安装的应用 Bundle ID
     static let textEditBundleId: String = "com.apple.TextEdit" // macOS 系统自带可用于显式编辑器命中的 Bundle ID
-    static let unknownEditorKey: String = "nonexistent-editor-key" // 触发编辑器探测链回退的未知键
+    static let allowlistedEditorKey: String = "vscode" // 处于白名单映射表内的合法编辑器简称键
+    static let unknownEditorKey: String = "nonexistent-editor-key" // 触发编辑器白名单拦截的未知键
     static let clipboardPayload: String = "smartdesktop-coverage-clipboard-token" // 剪贴板写入验证样本
     static let notFoundStdout: String = "NOT_FOUND\n" // AppleScript 未命中标签页输出样本
     static let validURLString: String = "https://example.com/smartdesktop" // 合法 HTTPS 测试链接
@@ -134,7 +135,7 @@ struct CoverageActionsExecutorTests {
 
         var openedApps: [URL?] = []
         let succeeding = SafeActionExecutor(
-            defaultPreferredEditorId: CoverageExecutorConstants.unknownEditorKey,
+            defaultPreferredEditorId: CoverageExecutorConstants.textEditBundleId,
             workspaceOpener: { _, app in
                 openedApps.append(app)
                 return true
@@ -147,10 +148,27 @@ struct CoverageActionsExecutorTests {
             )
         )
         try succeeding.execute(
+            .openProjectEditor(
+                directoryURL: fixture.projectDir,
+                editorId: CoverageExecutorConstants.allowlistedEditorKey
+            )
+        )
+        try succeeding.execute(
             .openProjectEditor(directoryURL: fixture.projectDir, editorId: nil)
         )
-        #expect(openedApps.count == 2)
+        #expect(openedApps.count == 3)
         #expect(openedApps[0]?.lastPathComponent.contains("TextEdit") == true)
+
+        #expect {
+            try succeeding.execute(
+                .openProjectEditor(
+                    directoryURL: fixture.projectDir,
+                    editorId: ActionsConstants.terminalBundleId
+                )
+            )
+        } throws: { error in
+            (error as? SmartDesktopError)?.code == .actionFailed
+        }
 
         let failing = SafeActionExecutor(
             defaultPreferredEditorId: CoverageExecutorConstants.textEditBundleId,

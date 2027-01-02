@@ -18,7 +18,9 @@ struct AppearanceWallpaperCard: View {
                 }
                 if let notice = viewModel.wallpaperNotice, !notice.isEmpty {
                     SettingsInsetDivider(hasIcon: false)
-                    wallpaperNoticeRow(notice, isError: viewModel.wallpaperNoticeIsError)
+                    SettingsNoticeRow(text: notice, isError: viewModel.wallpaperNoticeIsError, fillsWidth: true)
+                        .padding(.horizontal, SettingsMetrics.row.hPad)
+                        .padding(.vertical, SettingsMetrics.row.vPad)
                 }
             }
         }
@@ -64,25 +66,6 @@ struct AppearanceWallpaperCard: View {
             .buttonStyle(SettingsGlassPillButtonStyle(variant: .compactSecondary))
             .disabled(viewModel.isRestoringWallpaper)
         }
-    }
-
-    /// 渲染恢复壁纸成功或失败后的语义化内联状态反馈行。
-    private func wallpaperNoticeRow(_ text: String, isError: Bool) -> some View {
-        let iconColor = isError ? SettingsTheme.dangerCoral : SettingsTheme.safeEmerald
-        let symbol = isError ? PresetSettingsText.symbolWarningTriangle : PresetSettingsText.symbolCheckCircle
-        return HStack(alignment: .top, spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
-                .foregroundStyle(iconColor)
-                .padding(.top, 1)
-            Text(text)
-                .font(.system(size: SettingsMetrics.font.mono))
-                .foregroundStyle(isError ? SettingsTheme.dangerCoral : SettingsTheme.detail)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, SettingsMetrics.row.hPad)
-        .padding(.vertical, SettingsMetrics.row.vPad)
     }
 
     /// 创建绑定至用户偏好 autoReplaceWallpaperOnBeautify 字段的即时提交双向绑定。

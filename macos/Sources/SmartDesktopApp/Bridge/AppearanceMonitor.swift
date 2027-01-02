@@ -28,28 +28,32 @@ public final class AppearanceMonitor {
     private var defaultCenterObservers: [NSObjectProtocol] = []
     private var workspaceObservers: [NSObjectProtocol] = []
     private var distributedObserver: NSObjectProtocol?
+    private var coalescedRefreshTask: Task<Void, Never>?
+    private var cachedWallpaperSample: (key: WallpaperSampleCacheKey, sample: WallpaperSample)?
 
-    /// 使用初始采样主题创建系统外观与壁纸监听器。
+    /// 创建系统外观与壁纸监听器，延迟壁纸磁盘解码至绑定目标屏幕并启动监听后执行。
     public init() {
         currentTheme = .defaultDark
-        currentTheme = sampleCurrentTheme()
+        currentTheme = buildThemeState(wallpaperSample: nil)
     }
 
-    /// 启动系统外观、强调色、无障碍选项与桌面空间变更监听。
+    /// 启动系统外观、强调色、无障碍选项与桌面空间变更监听并触发首次真实壁纸采样。
     public func startMonitoring() {
         stopMonitoring()
         let app = NSApplication.shared
         appearanceObservation = app.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in
-                self?.refreshAndEmitIfNeeded()
+                self?.scheduleCoalescedRefresh()
             }
         }
         installSystemObservers()
         refreshAndEmitIfNeeded()
     }
 
-    /// 停止并清理全部外观、无障碍与屏幕通知监听。
+    /// 停止并清理全部外观、无障碍与屏幕通知监听及待合并刷新任务。
     public func stopMonitoring() {
+        coalescedRefreshTask?.cancel()
+        coalescedRefreshTask = nil
         appearanceObservation?.invalidate()
         appearanceObservation = nil
         for observer in defaultCenterObservers {
@@ -72,36 +76,63 @@ public final class AppearanceMonitor {
         overrideWallpaperURL: URL? = nil
     ) -> ThemeState {
         let appearance = currentAppearanceMode()
-        let fallbackAccent = appearance == .dark
-            ? CoreConstants.defaultDarkAccentHex
-            : CoreConstants.defaultLightAccentHex
-        let accentHex = Self.hexString(from: NSColor.controlAccentColor, fallback: fallbackAccent)
         let targetScreen = screen ?? targetScreenProvider?() ?? NSScreen.screens.first ?? NSScreen.main
         let wallpaper = sampleWallpaperForScreen(
             targetScreen,
             fallbackAppearance: appearance,
             overrideWallpaperURL: overrideWallpaperURL
         )
+        return buildThemeState(appearance: appearance, wallpaperSample: wallpaper)
+    }
+
+    /// 重新采样主题并在结果发生变化时回调订阅方，返回本次是否实际向外发射了主题变更。
+    @discardableResult
+    public func refreshAndEmitIfNeeded(overrideWallpaperURL: URL? = nil) -> Bool {
+        let updated = sampleCurrentTheme(overrideWallpaperURL: overrideWallpaperURL)
+        guard updated != currentTheme else {
+            return false
+        }
+        currentTheme = updated
+        onThemeChanged?(updated)
+        logger.info("Theme updated: \(updated.appearance.rawValue, privacy: .public)")
+        return true
+    }
+
+    /// 将同一轮运行循环内突发到达的多次外观与屏幕通知合并为下个主线程轮次的单次重采样。
+    private func scheduleCoalescedRefresh() {
+        guard coalescedRefreshTask == nil else {
+            return
+        }
+        coalescedRefreshTask = Task { @MainActor [weak self] in
+            await Task.yield()
+            guard !Task.isCancelled, let self else {
+                return
+            }
+            self.coalescedRefreshTask = nil
+            self.refreshAndEmitIfNeeded()
+        }
+    }
+
+    /// 组装当前系统外观、强调色、无障碍标志与可选壁纸采样结果对应的 ThemeState 快照。
+    private func buildThemeState(
+        appearance: AppearanceMode? = nil,
+        wallpaperSample: WallpaperSample?
+    ) -> ThemeState {
+        let resolvedAppearance = appearance ?? currentAppearanceMode()
+        let fallbackAccent = resolvedAppearance == .dark
+            ? CoreConstants.defaultDarkAccentHex
+            : CoreConstants.defaultLightAccentHex
+        let accentHex = Self.hexString(from: NSColor.controlAccentColor, fallback: fallbackAccent)
+        let wallpaper = wallpaperSample ?? Self.fallbackWallpaperSample(for: resolvedAppearance)
         let workspace = NSWorkspace.shared
         return ThemeState(
-            appearance: appearance,
+            appearance: resolvedAppearance,
             accentColor: accentHex,
             wallpaperTone: wallpaper.tone,
             wallpaperLuminance: wallpaper.luminance,
             reducedTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
             reducedMotion: workspace.accessibilityDisplayShouldReduceMotion
         )
-    }
-
-    /// 重新采样主题并在结果发生变化时回调订阅方，可传入刚应用的壁纸磁盘地址即时采样。
-    public func refreshAndEmitIfNeeded(overrideWallpaperURL: URL? = nil) {
-        let updated = sampleCurrentTheme(overrideWallpaperURL: overrideWallpaperURL)
-        guard updated != currentTheme else {
-            return
-        }
-        currentTheme = updated
-        onThemeChanged?(updated)
-        logger.info("Theme updated: \(updated.appearance.rawValue, privacy: .public)")
     }
 
     /// 注册系统颜色、无障碍、空间切换与显示器参数变更观察者。
@@ -113,7 +144,7 @@ public final class AppearanceMonitor {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.refreshAndEmitIfNeeded()
+                self?.scheduleCoalescedRefresh()
             }
         }
         let colorObserver = defaultCenter.addObserver(
@@ -122,7 +153,7 @@ public final class AppearanceMonitor {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.refreshAndEmitIfNeeded()
+                self?.scheduleCoalescedRefresh()
             }
         }
         defaultCenterObservers = [screenObserver, colorObserver]
@@ -138,7 +169,7 @@ public final class AppearanceMonitor {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.refreshAndEmitIfNeeded()
+                self?.scheduleCoalescedRefresh()
             }
         }
         let spaceObserver = wsCenter.addObserver(
@@ -147,7 +178,7 @@ public final class AppearanceMonitor {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.refreshAndEmitIfNeeded()
+                self?.scheduleCoalescedRefresh()
             }
         }
         workspaceObservers = [accessibilityObserver, spaceObserver]
@@ -157,7 +188,7 @@ public final class AppearanceMonitor {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.refreshAndEmitIfNeeded()
+                self?.scheduleCoalescedRefresh()
             }
         }
     }
@@ -168,7 +199,7 @@ public final class AppearanceMonitor {
         return match == .darkAqua ? .dark : .light
     }
 
-    /// 优先按指定壁纸地址或目标屏幕壁纸采样单帧与多帧动态壁纸，读取失败时按外观回退默认值。
+    /// 按壁纸地址、文件修改时间与外观缓存采样结果，命中时跳过图像解码，失败时按外观回退。
     private func sampleWallpaperForScreen(
         _ screen: NSScreen?,
         fallbackAppearance: AppearanceMode,
@@ -181,15 +212,50 @@ public final class AppearanceMonitor {
         } else {
             nil
         }
-        if let wallpaperURL,
-           let source = CGImageSourceCreateWithURL(wallpaperURL as CFURL, nil),
+        guard let wallpaperURL else {
+            return Self.fallbackWallpaperSample(for: fallbackAppearance)
+        }
+        let cacheKey = Self.makeWallpaperCacheKey(url: wallpaperURL, appearance: fallbackAppearance)
+        if let cached = cachedWallpaperSample, cached.key == cacheKey {
+            return cached.sample
+        }
+        if let source = CGImageSourceCreateWithURL(wallpaperURL as CFURL, nil),
            let sample = Self.sampleWallpaper(from: source, appearance: fallbackAppearance) {
+            cachedWallpaperSample = (cacheKey, sample)
             return sample
         }
-        let luminance = fallbackAppearance == .dark
+        return Self.fallbackWallpaperSample(for: fallbackAppearance)
+    }
+
+    /// 读取壁纸文件元数据构造包含规范路径、修改时间、文件体积与明暗外观的缓存键。
+    private static func makeWallpaperCacheKey(
+        url: URL,
+        appearance: AppearanceMode
+    ) -> WallpaperSampleCacheKey {
+        let standardized = url.standardizedFileURL
+        let values = try? standardized.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        return WallpaperSampleCacheKey(
+            url: standardized,
+            modificationDate: values?.contentModificationDate,
+            fileSize: values?.fileSize,
+            appearance: appearance
+        )
+    }
+
+    /// 返回壁纸不可读或初始化延迟采样阶段按外观模式使用的回退色调与亮度样本。
+    private static func fallbackWallpaperSample(for appearance: AppearanceMode) -> WallpaperSample {
+        let luminance = appearance == .dark
             ? AppConstants.fallbackDarkLuminance
             : AppConstants.fallbackLightLuminance
-        let tone: WallpaperTone = fallbackAppearance == .dark ? .dark : .light
+        let tone: WallpaperTone = appearance == .dark ? .dark : .light
         return WallpaperSample(tone: tone, luminance: luminance)
     }
+}
+
+/// 标识单次壁纸缩略图亮度采样缓存的磁盘路径、修改时间、体积与外观组合键。
+private struct WallpaperSampleCacheKey: Equatable {
+    let url: URL
+    let modificationDate: Date?
+    let fileSize: Int?
+    let appearance: AppearanceMode
 }

@@ -1,9 +1,32 @@
-// 扩展 RustPluginCompiler 提供覆盖编译前自动快照备份与按 FIFO 保留最多三份快照的管理能力。
+// 扩展 RustPluginCompiler 提供覆盖编译前自动快照备份、产物完整性哈希与三份快照 FIFO 清理能力。
+import CryptoKit
 import Foundation
 import SmartDesktopCore
 
-/// 为 RustPluginCompiler 扩展版本快照创建、列表查询与旧快照清理逻辑。
+/// 为 RustPluginCompiler 扩展版本快照创建、列表查询、产物完整性哈希与旧快照清理逻辑。
 public extension RustPluginCompiler {
+    /// 计算编译产物二进制或 WASM 字节码与 manifest.json 组合的确定性 SHA-256 十六进制摘要。
+    static func computeArtifactHash(
+        pluginDir: URL,
+        pluginId: String,
+        executionEngine: PluginExecutionEngine
+    ) throws -> String {
+        let manifestURL = pluginDir.appendingPathComponent(CollectorsConstants.pluginManifestFileName)
+        let binDir = pluginDir.appendingPathComponent(CollectorsConstants.pluginBinDirName, isDirectory: true)
+        let artifactURL = executionEngine == .wasm
+            ? Self.wasmArtifactURL(in: binDir, pluginId: pluginId)
+            : binDir.appendingPathComponent(pluginId, isDirectory: false)
+        let manifestData = try Data(contentsOf: manifestURL)
+        let artifactData = try Data(contentsOf: artifactURL)
+        var hasher = SHA256()
+        hasher.update(data: manifestData)
+        hasher.update(data: Data([0]))
+        hasher.update(data: Data(executionEngine.rawValue.utf8))
+        hasher.update(data: Data([0]))
+        hasher.update(data: artifactData)
+        return CoreHashing.sha256Hex(of: hasher.finalize())
+    }
+
     /// 若插件目录已存在完整清单、哈希与可执行产物则备份至 snapshots/<timestampMs>-<hash8>/ 并按 FIFO 裁剪。
     @discardableResult
     static func createSnapshotIfExisting(

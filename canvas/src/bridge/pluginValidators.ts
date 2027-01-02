@@ -30,30 +30,19 @@ import type {
   RustToolchainSource,
   RustToolchainStatus,
 } from "./types";
-
-/** 校验任意值是否为非数组普通对象。 */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** 校验任意值是否为指定上限内的非空字符串。 */
-function isBoundedString(value: unknown, maxLength: number): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= maxLength;
-}
+import {
+  isBoundedInt,
+  isBoundedString,
+  isFiniteNumber,
+  isNonEmptyString,
+  isNonNegativeInt,
+  isOneOf,
+  isRecord,
+} from "./validatorPrimitives";
 
 /** 校验任意值是否为可空且满足长度上限的非空字符串。 */
 function isNullableBoundedString(value: unknown, maxLength: number): value is string | null {
   return value === null || isBoundedString(value, maxLength);
-}
-
-/** 校验任意值是否为非负整数时间戳。 */
-function isNonNegativeInt(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
-}
-
-/** 校验任意值是否属于给定字符串字面量枚举白名单。 */
-function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
-  return typeof value === "string" && allowed.some((item) => item === value);
 }
 
 /** 校验任意值是否为满足规范正则的 Rust 插件标识符。 */
@@ -88,18 +77,15 @@ export function isUniquePluginCommandArray(value: unknown): value is string[] {
 
 /** 校验任意值是否为合法的插件声明式字段规格对象。 */
 export function isPluginFieldSpec(value: unknown): value is PluginFieldSpec {
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
   const validRequired = value.required === undefined || typeof value.required === "boolean";
-  const validMin =
-    value.min === undefined || (typeof value.min === "number" && Number.isFinite(value.min));
-  const validMax =
-    value.max === undefined || (typeof value.max === "number" && Number.isFinite(value.max));
+  const validMin = value.min === undefined || isFiniteNumber(value.min);
+  const validMax = value.max === undefined || isFiniteNumber(value.max);
   const validOptions =
     value.options === undefined ||
-    (Array.isArray(value.options) &&
-      value.options.every((opt) => typeof opt === "string" && opt.length > 0));
+    (Array.isArray(value.options) && value.options.every(isNonEmptyString));
   const validDesc =
     value.description === undefined ||
     (typeof value.description === "string" &&
@@ -118,7 +104,7 @@ export function isPluginFieldSpec(value: unknown): value is PluginFieldSpec {
 
 /** 校验任意值是否为合法的 v2 Rust 插件声明式双向命令规格对象。 */
 export function isPluginCommandSpec(value: unknown): value is PluginCommandSpec {
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
   const validDesc =
@@ -131,10 +117,11 @@ export function isPluginCommandSpec(value: unknown): value is PluginCommandSpec 
     (Array.isArray(value.paramsSchema) && value.paramsSchema.every(isPluginFieldSpec));
   const validTimeout =
     value.timeoutMs === undefined ||
-    (typeof value.timeoutMs === "number" &&
-      Number.isInteger(value.timeoutMs) &&
-      value.timeoutMs >= BRIDGE_CONSTANTS.PLUGIN_COMMAND_MIN_TIMEOUT_MS &&
-      value.timeoutMs <= BRIDGE_CONSTANTS.PLUGIN_COMMAND_MAX_TIMEOUT_MS);
+    isBoundedInt(
+      value.timeoutMs,
+      BRIDGE_CONSTANTS.PLUGIN_COMMAND_MIN_TIMEOUT_MS,
+      BRIDGE_CONSTANTS.PLUGIN_COMMAND_MAX_TIMEOUT_MS,
+    );
   return (
     isPluginCommandName(value.name) &&
     isBoundedString(value.label, BRIDGE_CONSTANTS.MAX_PLUGIN_FIELD_LABEL_LENGTH) &&
@@ -180,7 +167,7 @@ function isUniquePathArray(value: unknown): value is string[] {
 
 /** 校验任意值是否为合法的 Rust 插件声明权限清单对象。 */
 export function isPluginPermissions(value: unknown): value is PluginPermissions {
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
   return (
@@ -207,7 +194,7 @@ function isOptionalToolchainDiagnostic(value: unknown): value is string | null |
 
 /** 校验任意值是否为合法的本机 Rust 工具链无侵入探测状态对象。 */
 export function isRustToolchainStatus(value: unknown): value is RustToolchainStatus {
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
   return (
@@ -240,11 +227,11 @@ function hasValidPluginIdentity(value: Record<string, unknown>): boolean {
 
 /** 校验 Rust 插件摘要中的采样周期、授权状态、源码哈希与时间戳字段。 */
 function hasValidPluginRuntime(value: Record<string, unknown>): boolean {
-  const validInterval =
-    typeof value.intervalMs === "number" &&
-    Number.isInteger(value.intervalMs) &&
-    value.intervalMs >= BRIDGE_CONSTANTS.MIN_PLUGIN_INTERVAL_MS &&
-    value.intervalMs <= BRIDGE_CONSTANTS.MAX_PLUGIN_INTERVAL_MS;
+  const validInterval = isBoundedInt(
+    value.intervalMs,
+    BRIDGE_CONSTANTS.MIN_PLUGIN_INTERVAL_MS,
+    BRIDGE_CONSTANTS.MAX_PLUGIN_INTERVAL_MS,
+  );
   const validPreview =
     value.sourcePreview === null ||
     (typeof value.sourcePreview === "string" &&
@@ -274,10 +261,10 @@ function isOptionalSamplePayloads(value: unknown): boolean {
   if (value === undefined || value === null) {
     return true;
   }
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
-  return Object.values(value).every(isPlainObject);
+  return Object.values(value).every(isRecord);
 }
 
 /** 校验 Rust 插件摘要中 v2 可选协议版本、命令表、配置表单、配置值、快照数与示例载荷字段。 */
@@ -292,11 +279,10 @@ function hasValidPluginV2Extensions(value: Record<string, unknown>): boolean {
   const validSchema =
     value.configSchema === undefined ||
     (Array.isArray(value.configSchema) && value.configSchema.every(isPluginFieldSpec));
-  const validConfig = value.config === undefined || isPlainObject(value.config);
+  const validConfig = value.config === undefined || isRecord(value.config);
   const validSnapshotCount =
     value.snapshotCount === undefined ||
-    (isNonNegativeInt(value.snapshotCount) &&
-      value.snapshotCount <= BRIDGE_CONSTANTS.PLUGIN_MAX_SNAPSHOT_COUNT);
+    isBoundedInt(value.snapshotCount, 0, BRIDGE_CONSTANTS.PLUGIN_MAX_SNAPSHOT_COUNT);
   const validExecutionEngine =
     value.executionEngine === undefined || isOneOf(value.executionEngine, PLUGIN_EXECUTION_ENGINES);
   return (
@@ -312,7 +298,7 @@ function hasValidPluginV2Extensions(value: Record<string, unknown>): boolean {
 
 /** 校验任意值是否为合法的 Rust 插件元数据与运行状态摘要对象。 */
 export function isRustPluginSummary(value: unknown): value is RustPluginSummary {
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
   return (
@@ -324,17 +310,15 @@ export function isRustPluginSummary(value: unknown): value is RustPluginSummary 
 
 /** 校验任意值是否为合法的单帧 Rust 插件实时信号数据载荷。 */
 export function isPluginSignalData(value: unknown): value is PluginSignalData {
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
-  return (
-    isPluginSignalTopic(value.topic) && isPlainObject(value.data) && isNonNegativeInt(value.ts)
-  );
+  return isPluginSignalTopic(value.topic) && isRecord(value.data) && isNonNegativeInt(value.ts);
 }
 
 /** 校验任意值是否为合法的插件实时信号主题缓存映射表。 */
 export function isPluginSignalsMap(value: unknown): value is PluginSignalsMap {
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
   for (const [key, entry] of Object.entries(value)) {
@@ -347,7 +331,7 @@ export function isPluginSignalsMap(value: unknown): value is PluginSignalsMap {
 
 /** 校验任意值是否为合法的 plugin.stateChanged 事件载荷。 */
 export function isPluginStateChangedPayload(value: unknown): value is PluginStateChangedPayload {
-  if (!isPlainObject(value)) {
+  if (!isRecord(value)) {
     return false;
   }
   return (
@@ -367,7 +351,7 @@ export function isPluginApproveResult(
   value: unknown,
   isSnapshot: SnapshotGuard,
 ): value is PluginApproveResult {
-  return isPlainObject(value) && isRustPluginSummary(value.plugin) && isSnapshot(value.snapshot);
+  return isRecord(value) && isRustPluginSummary(value.plugin) && isSnapshot(value.snapshot);
 }
 
 /** 校验任意值是否为合法的 plugin.setEnabled RPC 返回结果。 */
@@ -375,7 +359,7 @@ export function isPluginSetEnabledResult(
   value: unknown,
   isSnapshot: SnapshotGuard,
 ): value is PluginSetEnabledResult {
-  return isPlainObject(value) && isRustPluginSummary(value.plugin) && isSnapshot(value.snapshot);
+  return isRecord(value) && isRustPluginSummary(value.plugin) && isSnapshot(value.snapshot);
 }
 
 /** 校验任意值是否为合法的 plugin.scanLocal RPC 返回结果。 */
@@ -383,16 +367,16 @@ export function isPluginScanLocalResult(
   value: unknown,
   isSnapshot: SnapshotGuard,
 ): value is PluginScanLocalResult {
-  return isPlainObject(value) && isSnapshot(value.snapshot) && isPluginStateChangedPayload(value);
+  return isRecord(value) && isSnapshot(value.snapshot) && isPluginStateChangedPayload(value);
 }
 
 /** 校验任意值是否为合法的 plugin.invokeCommand RPC 返回结果。 */
 export function isPluginInvokeCommandResult(value: unknown): value is PluginInvokeCommandResult {
   return (
-    isPlainObject(value) &&
+    isRecord(value) &&
     isPluginId(value.pluginId) &&
     isPluginCommandName(value.command) &&
-    isPlainObject(value.data) &&
+    isRecord(value.data) &&
     isNonNegativeInt(value.durationMs)
   );
 }
@@ -402,13 +386,13 @@ export function isPluginUpdateConfigResult(
   value: unknown,
   isSnapshot: SnapshotGuard,
 ): value is PluginUpdateConfigResult {
-  return isPlainObject(value) && isRustPluginSummary(value.plugin) && isSnapshot(value.snapshot);
+  return isRecord(value) && isRustPluginSummary(value.plugin) && isSnapshot(value.snapshot);
 }
 
 /** 校验任意值是否为合法的 plugin.getLogs RPC 返回结果。 */
 export function isPluginGetLogsResult(value: unknown): value is PluginGetLogsResult {
   return (
-    isPlainObject(value) &&
+    isRecord(value) &&
     isPluginId(value.pluginId) &&
     Array.isArray(value.lines) &&
     value.lines.every((line) => typeof line === "string") &&
@@ -421,5 +405,5 @@ export function isPluginRollbackResult(
   value: unknown,
   isSnapshot: SnapshotGuard,
 ): value is PluginRollbackResult {
-  return isPlainObject(value) && isRustPluginSummary(value.plugin) && isSnapshot(value.snapshot);
+  return isRecord(value) && isRustPluginSummary(value.plugin) && isSnapshot(value.snapshot);
 }

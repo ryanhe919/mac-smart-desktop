@@ -33,7 +33,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
     public var extraReferencedAssetRefsProvider: (@Sendable () async -> Set<String>)?
     public var diagnosticsRecorder: DiagnosticsRecorder?
 
-    let store: any SnapshotStoring
+    let store: DesktopStateService
     var actionGuard: ActionPathGuard
     let actionExecutor: any SafeActionExecuting
     private let nowProvider: @Sendable () -> Date
@@ -43,7 +43,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
 
     /// 使用状态存储、安全动作守卫与执行器、提示词与对话助手处理器、插件宿主、资产库、生图网关、时钟与诊断记录器初始化路由器。
     public init(
-        store: any SnapshotStoring,
+        store: DesktopStateService,
         actionGuard: ActionPathGuard = ActionPathGuard(),
         actionExecutor: any SafeActionExecuting = SafeActionExecutor(),
         promptHandler: (any WidgetPromptHandling)? = nil,
@@ -74,11 +74,24 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         actionGuard = guardChecker
     }
 
-    /// 接收 WKWebView 发来的脚本消息并交由统一 JSON 边界入口处理。
+    /// 校验脚本消息来自受信任主框架画布源后再交由统一 JSON 边界入口处理。
     public func userContentController(
         _ userContentController: WKUserContentController,
         didReceive message: WKScriptMessage
     ) {
+        let origin = message.frameInfo.securityOrigin
+        guard Self.isAllowedBridgeOrigin(
+            isMainFrame: message.frameInfo.isMainFrame,
+            protocol: origin.protocol,
+            host: origin.host
+        ) else {
+            AppLogger.warning(
+                category: .bridge,
+                "Dropped bridge script message from untrusted frame or origin",
+                detail: "mainFrame=\(message.frameInfo.isMainFrame) scheme=\(origin.protocol)"
+            )
+            return
+        }
         guard let rawJSON = message.body as? String else {
             AppLogger.warning(category: .bridge, "Dropped non-string bridge script message")
             return
@@ -86,13 +99,48 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         handleIncomingJSON(rawJSON)
     }
 
-    /// 在唯一信任边界解码校验入站请求 JSON、分发业务并回写响应封包。
+    /// 校验桥接脚本消息是否来自受信任主框架画布源（发布仅限 smartdesktop://app，调试额外允许环回主机）。
+    public nonisolated static func isAllowedBridgeOrigin(
+        isMainFrame: Bool,
+        protocol originProtocol: String,
+        host: String
+    ) -> Bool {
+        guard isMainFrame else {
+            return false
+        }
+        let normalizedScheme = originProtocol.lowercased()
+        let normalizedHost = host.lowercased()
+        if normalizedScheme == CoreConstants.customSchemeName,
+           normalizedHost == CoreConstants.customSchemeHost {
+            return true
+        }
+        #if DEBUG
+            if AppConstants.allowedDevSchemes.contains(normalizedScheme),
+               AppConstants.allowedLoopbackHosts.contains(normalizedHost) {
+                return true
+            }
+        #endif
+        return false
+    }
+
+    /// 在唯一信任边界解码校验入站请求 JSON、分发业务并回写单遍序列化响应封包。
     public func handleIncomingJSON(_ rawJSON: String) {
         guard let data = rawJSON.data(using: .utf8) else {
             AppLogger.warning(category: .bridge, "Dropped non-UTF8 bridge message")
             return
         }
         let startMs = currentTimestampMs()
+        let header: BridgeRequestHeader
+        do {
+            header = try decoder.decode(BridgeRequestHeader.self, from: data)
+        } catch {
+            handleInvalidIncomingEnvelope(error: error, data: data, startMs: startMs)
+            return
+        }
+        if header.method == BridgeMethod.canvasUpdateHitRegions.rawValue {
+            dispatchHotHitRegionsRequest(header: header, data: data, startMs: startMs)
+            return
+        }
         let request: BridgeRequest
         do {
             request = try decoder.decode(BridgeRequest.self, from: data)
@@ -100,14 +148,32 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
             handleInvalidIncomingEnvelope(error: error, data: data, startMs: startMs)
             return
         }
+        recordIncomingBridgeRequest(method: request.method, startMs: startMs)
+        dispatchValidatedRequest(request, startMs: startMs)
+    }
+
+    /// 记录单条已通过信封校验的入站 Bridge 请求诊断日志。
+    private func recordIncomingBridgeRequest(method: String, startMs: Int64) {
         diagnosticsRecorder?.recordBridgeMessage(
             direction: .incoming,
             kind: CoreConstants.bridgeEnvelopeRequestKind,
-            name: request.method,
+            name: method,
             ok: true,
             timestampMs: startMs
         )
-        dispatchValidatedRequest(request, startMs: startMs)
+    }
+
+    /// 以单遍泛型解码快速通道处理高频 canvas.updateHitRegions 请求，跳过中间 JSONValue 树分配。
+    private func dispatchHotHitRegionsRequest(header: BridgeRequestHeader, data: Data, startMs: Int64) {
+        recordIncomingBridgeRequest(method: header.method, startMs: startMs)
+        do {
+            let typed = try decoder.decode(BridgeTypedRequest<CanvasUpdateHitRegionsParams>.self, from: data)
+            onUpdateHitRegions?(typed.params.regions, typed.params.isDragging)
+            sendSuccess(id: header.id, payload: EmptyObject(), methodName: header.method, startMs: startMs)
+        } catch {
+            let invalid = SmartDesktopError.invalidParams("Invalid method params").bridgeError
+            sendError(id: header.id, error: invalid, methodName: header.method, startMs: startMs)
+        }
     }
 
     /// 记录非法入站请求封包诊断并在可提取关联标识时返回参数错误响应。
@@ -126,7 +192,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         )
         if let fallbackId = extractRequestId(from: data) {
             let errorPayload = SmartDesktopError.invalidParams("Invalid request envelope").bridgeError
-            sendResponse(.failure(id: fallbackId, error: errorPayload))
+            sendError(id: fallbackId, error: errorPayload)
         }
     }
 
@@ -145,11 +211,7 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         if handleAppearanceMethodAsync(request, startMs: startMs) {
             return
         }
-        let response = route(request)
-        sendResponse(response, methodName: request.method, startMs: startMs)
-        if request.method == BridgeMethod.canvasReady.rawValue, case .success = response {
-            onCanvasReady?()
-        }
+        routeAndDispatchSync(request, startMs: startMs)
     }
 
     /// 向画布推送全量桌面状态快照事件。
@@ -243,48 +305,65 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         }
     }
 
-    /// 按方法名分发已校验的 Bridge 请求并将领域错误转换为标准失败响应。
-    private func route(_ request: BridgeRequest) -> BridgeResponse {
+    /// 按方法名同步分发已校验的 Bridge 请求并将领域错误转换为标准失败响应。
+    private func routeAndDispatchSync(_ request: BridgeRequest, startMs: Int64) {
         do {
-            if let response = try routeCanvasOrSignal(request) {
-                return response
+            if try routeCanvasOrSignal(request, startMs: startMs) {
+                return
             }
-            if let response = try routeWidgetOrAction(request) {
-                return response
+            if try routeWidgetOrAction(request, startMs: startMs) {
+                return
             }
             let error = SmartDesktopError.unknownMethod("Method '\(request.method)' is not supported")
-            return .failure(id: request.id, error: error.bridgeError)
+            sendError(id: request.id, error: error.bridgeError, methodName: request.method, startMs: startMs)
         } catch let domainError as SmartDesktopError {
-            return .failure(id: request.id, error: domainError.bridgeError)
+            sendError(id: request.id, error: domainError.bridgeError, methodName: request.method, startMs: startMs)
         } catch {
             let reason = error.localizedDescription
             AppLogger.error(category: .bridge, "Bridge request '\(request.method)' failed", detail: reason)
             let fallback = SmartDesktopError.internalError("Internal bridge failure")
-            return .failure(id: request.id, error: fallback.bridgeError)
+            sendError(id: request.id, error: fallback.bridgeError, methodName: request.method, startMs: startMs)
         }
     }
 
-    /// 序列化并向消息出口投递单条 Bridge 响应封包，同时可选写入脱敏耗时诊断记录。
-    func sendResponse(_ response: BridgeResponse, methodName: String? = nil, startMs: Int64? = nil) {
-        encodeAndDispatch(response)
-        if let methodName {
-            let endMs = currentTimestampMs()
-            let duration = startMs.map { Int(max(0, endMs - $0)) }
-            let succeeded = switch response {
-            case .success:
-                true
-            case .failure:
-                false
-            }
-            diagnosticsRecorder?.recordBridgeMessage(
-                direction: .outgoing,
-                kind: CoreConstants.bridgeEnvelopeResponseKind,
-                name: methodName,
-                ok: succeeded,
-                durationMs: duration,
-                timestampMs: endMs
-            )
+    /// 单遍编码并向消息出口投递强类型成功响应封包，同时可选写入脱敏耗时诊断记录。
+    func sendSuccess(
+        id: String,
+        payload: some Encodable & Sendable,
+        methodName: String? = nil,
+        startMs: Int64? = nil
+    ) {
+        let envelope = BridgeTypedResponse(id: id, result: payload)
+        encodeAndDispatch(envelope)
+        recordOutgoingResponse(methodName: methodName, succeeded: true, startMs: startMs)
+    }
+
+    /// 单遍编码并向消息出口投递标准错误响应封包，同时可选写入脱敏耗时诊断记录。
+    func sendError(
+        id: String,
+        error: BridgeErrorPayload,
+        methodName: String? = nil,
+        startMs: Int64? = nil
+    ) {
+        encodeAndDispatch(BridgeResponse.failure(id: id, error: error))
+        recordOutgoingResponse(methodName: methodName, succeeded: false, startMs: startMs)
+    }
+
+    /// 写入单条出站 Bridge 响应的脱敏成功标记与耗时诊断记录。
+    private func recordOutgoingResponse(methodName: String?, succeeded: Bool, startMs: Int64?) {
+        guard let methodName else {
+            return
         }
+        let endMs = currentTimestampMs()
+        let duration = startMs.map { Int(max(0, endMs - $0)) }
+        diagnosticsRecorder?.recordBridgeMessage(
+            direction: .outgoing,
+            kind: CoreConstants.bridgeEnvelopeResponseKind,
+            name: methodName,
+            ok: succeeded,
+            durationMs: duration,
+            timestampMs: endMs
+        )
     }
 
     /// 返回当前注入时钟对应的非负 Unix 毫秒时间戳。
@@ -292,37 +371,36 @@ public final class BridgeRouter: NSObject, WKScriptMessageHandler {
         max(0, Int64((nowProvider().timeIntervalSince1970 * CoreConstants.millisecondsPerSecond).rounded()))
     }
 
-    /// 封装时间戳并向消息出口投递单条强类型 Bridge 事件封包。
-    private func sendEvent(topic: BridgeEventTopic, payload: some Encodable) {
+    /// 封装时间戳并单遍序列化向消息出口投递单条强类型 Bridge 事件封包。
+    private func sendEvent(topic: BridgeEventTopic, payload: some Encodable & Sendable) {
         let ts = currentTimestampMs()
-        do {
-            let event = try BridgeEvent.make(topic: topic, payload: payload, ts: ts)
-            encodeAndDispatch(event)
-            diagnosticsRecorder?.recordBridgeMessage(
-                direction: .outgoing,
-                kind: CoreConstants.bridgeEnvelopeEventKind,
-                name: topic.rawValue,
-                ok: true,
-                timestampMs: ts
-            )
-        } catch {
-            let reason = error.localizedDescription
-            let topicName = topic.rawValue
-            logger.error("Failed encoding event '\(topicName, privacy: .public)': \(reason, privacy: .public)")
+        let event = BridgeTypedEvent(topic: topic, payload: payload, ts: ts)
+        guard encodeAndDispatch(event) else {
+            return
         }
+        diagnosticsRecorder?.recordBridgeMessage(
+            direction: .outgoing,
+            kind: CoreConstants.bridgeEnvelopeEventKind,
+            name: topic.rawValue,
+            ok: true,
+            timestampMs: ts
+        )
     }
 
-    /// 将可编码封包序列化为 UTF-8 JSON 字符串并交给消息出口发送。
-    private func encodeAndDispatch(_ envelope: some Encodable) {
+    /// 将可编码封包单遍序列化为 UTF-8 JSON 字符串并交给消息出口发送。
+    @discardableResult
+    private func encodeAndDispatch(_ envelope: some Encodable) -> Bool {
         do {
             let data = try encoder.encode(envelope)
             guard let json = String(data: data, encoding: .utf8) else {
                 logger.error("Failed converting encoded bridge envelope to UTF-8")
-                return
+                return false
             }
             messageSink?.sendBridgeJSON(json)
+            return true
         } catch {
             logger.error("Failed encoding bridge envelope: \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 

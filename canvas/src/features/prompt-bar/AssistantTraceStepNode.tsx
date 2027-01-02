@@ -1,21 +1,14 @@
 // 渲染对话助手执行轨迹中的单步时间轴节点、流式思考区与含 Rust 锻造秒表的工具明细行。
-import { resolveRustForgeStep, useForgeStopwatch } from "@layout/GhostForgeCard";
 import type { RefObject, UIEvent } from "react";
-import { ToolStepGlyph, ToolStepIndicator } from "./AssistantToolChips";
+import { ToolExecutionStepItem, ToolStepIndicator } from "./AssistantToolChips";
 import {
   type TraceStepModel,
   type TraceToolItem,
   formatStepBadgeNumber,
   formatStepDuration,
   formatTraceToolSummary,
-  isRustPluginForgeTool,
 } from "./assistantTraceModel";
-import {
-  ASSISTANT_THREAD_CONSTANTS,
-  ASSISTANT_TOOL_LABELS,
-  ASSISTANT_TRACE_CONSTANTS,
-  RUST_FORGE_STAGES,
-} from "./constants";
+import { ASSISTANT_TRACE_CONSTANTS } from "./constants";
 
 /** 单个时间轴步骤节点属性契约。 */
 export interface TraceStepNodeProps {
@@ -35,28 +28,13 @@ export function TraceToolRow({
   tool: TraceToolItem;
   reducedMotion: boolean;
 }) {
-  const isRustForging = isRustPluginForgeTool(tool.tool) && tool.status === "running";
-  const elapsedLabel = useForgeStopwatch(isRustForging, reducedMotion);
-  const label = ASSISTANT_TOOL_LABELS[tool.tool];
-  const forgeStep = isRustForging ? resolveRustForgeStep(tool.summary) : null;
-  const forgeMeta = forgeStep !== null ? RUST_FORGE_STAGES[forgeStep - 1] : undefined;
-  const detail = isRustForging
-    ? `${forgeMeta?.label ?? ASSISTANT_THREAD_CONSTANTS.RUST_FORGE_FALLBACK_STAGE_LABEL}${ASSISTANT_THREAD_CONSTANTS.RUST_FORGE_META_SEPARATOR}${elapsedLabel}`
-    : formatTraceToolSummary(tool.summary, label);
   return (
-    <li
-      data-tool-name={tool.tool}
-      data-tool-status={tool.status}
-      title={tool.summary}
-      className={`sd-trace-tool sd-tool-chip--${tool.status}`}
-    >
-      <ToolStepIndicator status={tool.status} />
-      <ToolStepGlyph tool={tool.tool} />
-      <span className="sd-tool-chip-label">{label}</span>
-      {detail !== null ? (
-        <span className="sd-tool-chip-meta sd-mono-tabular sd-truncate">{detail}</span>
-      ) : null}
-    </li>
+    <ToolExecutionStepItem
+      step={tool}
+      reducedMotion={reducedMotion}
+      baseClassName="sd-trace-tool"
+      formatSummary={formatTraceToolSummary}
+    />
   );
 }
 

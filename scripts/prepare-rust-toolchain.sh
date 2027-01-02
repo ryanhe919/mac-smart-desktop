@@ -10,7 +10,7 @@ readonly SDK_SRC="${REPO_ROOT}/tools/sd-plugin-sdk/src/lib.rs" # 纯 std 微 SDK
 readonly DEFAULT_RUST_VERSION="1.85.0" # 默认锁定的官方 Rust 稳定版本
 readonly RUST_DIST_BASE_URL="https://static.rust-lang.org/dist" # Rust 官方 standalone 分发镜像地址
 readonly WASM_RUST_TRIPLE="wasm32-wasip1" # 便携工具链 WASM 目标三元组
-readonly MIN_MACOS_VERSION="14.0" # sd-darwin-ld 编译目标最低 macOS 版本
+readonly MIN_MACOS_VERSION="15.0" # sd-darwin-ld 编译目标最低 macOS 版本
 readonly DEVELOPER_ID_PREFIX="Developer ID Application:" # Apple Developer ID 证书前缀
 
 readonly PINNED_SHA256_RUSTC_ARM64="2a03e227b57a49d80b43473b6fa2d56ad661ece0d8ffd81f639cd31600d3823e" # Rust 1.85.0 rustc arm64 校验和

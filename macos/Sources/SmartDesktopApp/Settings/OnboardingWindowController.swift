@@ -108,26 +108,8 @@ public final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
     /// 调起系统原生 NSOpenPanel 供用户在向导第一步添加工作区项目目录。
     public func presentWorkspaceOpenPanel() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = true
-        panel.canCreateDirectories = false
-        panel.message = AppConstants.settingsWorkspacePanelMessage
-        panel.prompt = AppConstants.settingsWorkspacePanelPrompt
-        if let hostWindow = window {
-            panel.beginSheetModal(for: hostWindow) { [weak self] response in
-                guard response == .OK else {
-                    return
-                }
-                Task { @MainActor in
-                    self?.viewModel.addWorkspacePaths(panel.urls.map(\.path))
-                }
-            }
-            return
-        }
-        if panel.runModal() == .OK {
-            viewModel.addWorkspacePaths(panel.urls.map(\.path))
+        SettingsWindowController.presentWorkspaceOpenPanel(for: window) { [weak self] paths in
+            self?.viewModel.addWorkspacePaths(paths)
         }
     }
 
@@ -136,7 +118,7 @@ public final class OnboardingWindowController: NSObject, NSWindowDelegate {
         didFinishCurrentSession = true
         onCompleteOnboarding?(finalized)
         closeWindow()
-        if showCompletionHint, !AppDelegate.isRunningInHeadlessTestEnvironment() {
+        if showCompletionHint, !NativeHapticFeedback.isHeadlessOrTestingEnvironment() {
             presentCompletionHintPanel(hotKeyDisplay: finalized.hudHotKeyPreset.displayName)
         }
     }

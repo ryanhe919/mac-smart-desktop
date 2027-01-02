@@ -229,18 +229,21 @@ public final class SettingsViewModel {
 
     let permissionService: any SystemPermissionProviding
     let launchAtLoginService: any LaunchAtLoginManaging
-    let signingInspector: @Sendable () -> (AppSigningHealth, BundleCodeSignature?)
+    let signingInspector: (@Sendable () -> (AppSigningHealth, BundleCodeSignature?))?
     let folderPermissionStore: FolderPermissionStore
     let homeDirectoryPath: String
     var probedFolderStates: [SystemPermissionID: SystemPermissionState] = [:]
     var lastSigningIdentityKey: String?
     var hasEvaluatedSigningIdentity: Bool = false
-    var backgroundPermissionProbeTask: Task<Void, Never>?
-    var permissionRefreshIndicatorTask: Task<Void, Never>?
-    var signalsRefreshPulseTask: Task<Void, Never>?
-    var appearanceRefreshPulseTask: Task<Void, Never>?
-    var copyResetTask: Task<Void, Never>?
-    var installHintCopyResetTask: Task<Void, Never>?
+    @ObservationIgnored var presetsStateGeneration: UInt64 = 0
+    @ObservationIgnored var pendingPresentationRefreshTab: SettingsTab?
+    @ObservationIgnored nonisolated(unsafe) var signingEvaluationTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) var backgroundPermissionProbeTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) var permissionRefreshIndicatorTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) var signalsRefreshPulseTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) var appearanceRefreshPulseTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) var copyResetTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) var installHintCopyResetTask: Task<Void, Never>?
     @ObservationIgnored private var releaseNotesCache: (source: String, blocks: [ReleaseNotesMarkdownBlock])?
 
     /// 使用初始主题、窗口模式、感知状态、偏好、密钥状态及可注入权限、签名与登录项服务创建设置视图模型。
@@ -254,9 +257,7 @@ public final class SettingsViewModel {
         homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path,
         launchAtLoginService: any LaunchAtLoginManaging = SystemLaunchAtLoginService(),
         availableDisplays: [(id: UInt32, name: String)] = [],
-        signingInspector: @escaping @Sendable () -> (AppSigningHealth, BundleCodeSignature?) = {
-            BundleSignatureVerifier().evaluateSigningHealth(at: Bundle.main.bundleURL)
-        },
+        signingInspector: (@Sendable () -> (AppSigningHealth, BundleCodeSignature?))? = nil,
         persistedFolderDefaults: UserDefaults? = nil
     ) {
         self.theme = theme
@@ -273,6 +274,22 @@ public final class SettingsViewModel {
         applyLaunchAtLoginStatus(launchAtLoginService.status)
         refreshDetectedCLIPaths()
         refreshPermissions()
+    }
+
+    /// 销毁视图模型前取消所有仍挂起的异步探测与反馈复位后台任务。
+    deinit {
+        cancelPendingTasksOnDeinit()
+    }
+
+    /// 供销毁路径无隔离安全取消全部挂起异步任务以防视图模型释放后继续运行。
+    nonisolated func cancelPendingTasksOnDeinit() {
+        signingEvaluationTask?.cancel()
+        backgroundPermissionProbeTask?.cancel()
+        permissionRefreshIndicatorTask?.cancel()
+        signalsRefreshPulseTask?.cancel()
+        appearanceRefreshPulseTask?.cancel()
+        copyResetTask?.cancel()
+        installHintCopyResetTask?.cancel()
     }
 
     /// 返回当前已启用的本地感知采集器总数（最大为六项）。
@@ -334,19 +351,29 @@ public final class SettingsViewModel {
 
     /// 返回从主包读取的应用短版本号，读取失败时回退至默认常量。
     public var appVersionString: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        Bundle.main.object(forInfoDictionaryKey: AppConstants.infoPlistShortVersionKey) as? String
             ?? SettingsText.defaultAppVersion
     }
 
     /// 返回通用页 Hero 卡与侧边栏感知状态点共用的实时运行状态文本与语义色档。
-    public var sensingHeroStatus: (text: String, tone: StatusPillTone, dotHex: UInt32) {
+    public var sensingHeroStatus: (text: String, tone: StatusPillTone) {
         if isSensingPaused {
-            return (SettingsText.sensing.paused, .neutral, SettingsColors.statusDot.gray)
+            return (SettingsText.sensing.paused, .neutral)
         }
         if permissions.hasCriticalMissing {
-            return (SettingsText.sensing.limited, .warning, SettingsColors.statusDot.amber)
+            return (SettingsText.sensing.limited, .warning)
         }
-        return (SettingsText.sensing.running, .granted, SettingsColors.statusDot.green)
+        return (SettingsText.sensing.running, .granted)
+    }
+
+    /// 将非负字节数格式化为紧凑的 KB 或 MB 展示文案。
+    static func formattedByteSize(_ bytes: Int64) -> String {
+        let value = Double(max(0, bytes))
+        if value >= AppConstants.bytesPerMegabyte {
+            return String(format: AppConstants.byteSizeMBFormat, value / AppConstants.bytesPerMegabyte)
+        }
+        let kilobytes = max(1.0, value / AppConstants.bytesPerKilobyte)
+        return String(format: AppConstants.byteSizeKBFormat, kilobytes)
     }
 
     /// 将当前用户主目录前缀替换为波浪号以紧凑展示工作区路径。

@@ -13,10 +13,11 @@ public extension EmbeddedRustSDKManager {
         let commitHash = try await probeRustcCommitHash(rustcPath: rustcPath, environment: environment)
         let preferredSourceURL = locatePreferredSDKSourceURL(for: portableToolchain)
         let preferredSourceData = preferredSourceURL.flatMap { try? Data(contentsOf: $0) }
-        let expectedSDKHash = preferredSourceData.map { sha256Hex(of: $0) }
+        let expectedSDKHash = preferredSourceData.map { CoreHashing.sha256Hex(of: $0) }
         if let portable = portableToolchain,
-           let prebuilt = verifiedPortableWasmPrebuiltRlibURL(
-               from: portable,
+           let prebuilt = verifiedPrebuiltRlib(
+               rlibURL: portable.wasmSdkRlibURL,
+               abiURL: portable.abiURL,
                expectedCommit: commitHash,
                expectedSDKHash: expectedSDKHash
            ) {
@@ -29,93 +30,33 @@ public extension EmbeddedRustSDKManager {
         if fileSystem.fileExists(atPath: rlibURL.path) {
             return rlibURL
         }
-        try await compileWasmRlib(
-            sourceURL: sourceURL,
+        var effectiveEnv = environment
+        if portableToolchain?.isPortable == true {
+            effectiveEnv.removeValue(forKey: CollectorsConstants.rustupToolchainEnvKey)
+        }
+        try await compileAndInstallRlib(
             targetRlibURL: rlibURL,
             rustcPath: rustcPath,
-            environment: environment,
-            portableToolchain: portableToolchain
+            arguments: buildWasmRlibCompileArguments(sourceURL: sourceURL, portableToolchain: portableToolchain),
+            environment: effectiveEnv,
+            errorLabel: "编译 wasm32 sd_plugin_sdk 失败"
         )
         return rlibURL
     }
 
     /// 返回按 (sdkHash8, rustcCommit8) 隔离的 wasm32-wasip1 本地缓存 rlib 绝对路径。
     func cachedWasmRlibURL(sdkHash: String, commitHash: String) -> URL {
-        let sdkPrefix = String(sdkHash.prefix(CollectorsConstants.rustSDKHashPrefixLength))
-        let commitPrefix = String(commitHash.prefix(CollectorsConstants.rustSDKHashPrefixLength))
-        return pluginsDirectoryURL
-            .appendingPathComponent(CollectorsConstants.rustSDKCacheDirName, isDirectory: true)
-            .appendingPathComponent(CollectorsConstants.rustSDKCacheWasmRlibDirName, isDirectory: true)
-            .appendingPathComponent("\(sdkPrefix)-\(commitPrefix)", isDirectory: true)
-            .appendingPathComponent(CollectorsConstants.rustSDKWasmRlibFileName, isDirectory: false)
-    }
-
-    /// 核验便携工具链随包预编译 libsd_plugin_sdk_wasm32.rlib 与 abi.json 的编译器提交与源码指纹一致性。
-    private func verifiedPortableWasmPrebuiltRlibURL(
-        from portableToolchain: ResolvedRustToolchain,
-        expectedCommit: String,
-        expectedSDKHash: String?
-    ) -> URL? {
-        guard let wasmRlibURL = portableToolchain.wasmSdkRlibURL,
-              let abiURL = portableToolchain.abiURL,
-              fileSystem.fileExists(atPath: wasmRlibURL.path),
-              let abiData = try? Data(contentsOf: abiURL),
-              let abi = try? JSONDecoder().decode(EmbeddedRustSDKABIMetadata.self, from: abiData),
-              abi.rustcCommitHash == expectedCommit else {
-            return nil
-        }
-        if let expectedSDKHash {
-            return abi.sdkSha256 == expectedSDKHash ? wasmRlibURL : nil
-        }
-        return PluginSignalTopicValidator.isValidSHA256Hex(abi.sdkSha256) ? wasmRlibURL : nil
-    }
-
-    /// 调用 rustc --target wasm32-wasip1 将微 SDK 源码编译为 rlib 并原子落盘至缓存目录。
-    private func compileWasmRlib(
-        sourceURL: URL,
-        targetRlibURL: URL,
-        rustcPath: String,
-        environment: [String: String],
-        portableToolchain: ResolvedRustToolchain?
-    ) async throws {
-        let cacheDir = targetRlibURL.deletingLastPathComponent()
-        try fileSystem.createDirectory(at: cacheDir)
-        let tempURL = targetRlibURL.appendingPathExtension(
-            String(CollectorsConstants.pluginTempBinarySuffix.dropFirst())
+        cachedRlibURL(
+            sdkHash: sdkHash,
+            commitHash: commitHash,
+            cacheSubdirName: CollectorsConstants.rustSDKCacheWasmRlibDirName,
+            fileName: CollectorsConstants.rustSDKWasmRlibFileName
         )
-        try? FileManager.default.removeItem(at: tempURL)
-        let args = buildWasmRlibCompileArguments(
-            sourceURL: sourceURL,
-            tempURL: tempURL,
-            portableToolchain: portableToolchain
-        )
-        var effectiveEnv = environment
-        if portableToolchain?.isPortable == true {
-            effectiveEnv.removeValue(forKey: CollectorsConstants.rustupToolchainEnvKey)
-        }
-        let output = try await processRunner.run(
-            executablePath: rustcPath,
-            arguments: args,
-            workingDirectory: cacheDir,
-            stdinData: nil,
-            environment: effectiveEnv,
-            timeoutSeconds: CollectorsConstants.rustCompileTimeoutSeconds
-        )
-        guard !output.timedOut, output.exitCode == 0 else {
-            try? FileManager.default.removeItem(at: tempURL)
-            throw SmartDesktopError.pluginCompileFailed("编译 wasm32 sd_plugin_sdk 失败：\(output.stderr.prefix(300))")
-        }
-        let fm = FileManager.default
-        if fm.fileExists(atPath: targetRlibURL.path) {
-            try fm.removeItem(at: targetRlibURL)
-        }
-        try fm.moveItem(at: tempURL, to: targetRlibURL)
     }
 
     /// 构造编译 wasm32-wasip1 微 SDK rlib 的 rustc 参数并在便携模式下仅注入 sysroot。
     private func buildWasmRlibCompileArguments(
         sourceURL: URL,
-        tempURL: URL,
         portableToolchain: ResolvedRustToolchain?
     ) -> [String] {
         var args = [
@@ -137,11 +78,7 @@ public extension EmbeddedRustSDKManager {
                 sysrootURL.path,
             ])
         }
-        args.append(contentsOf: [
-            sourceURL.path,
-            CollectorsConstants.rustcOutputFlag,
-            tempURL.path,
-        ])
+        args.append(sourceURL.path)
         return args
     }
 }

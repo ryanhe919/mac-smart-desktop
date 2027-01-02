@@ -19,8 +19,7 @@ export function AssistantProposalChips({
   isExiting,
   onSelectProposal,
 }: AssistantProposalChipsProps) {
-  const bounded = suggestions.slice(0, ASSISTANT_THREAD_CONSTANTS.MAX_PROPOSAL_CHIPS);
-  if (bounded.length === 0) {
+  if (suggestions.length === 0) {
     return null;
   }
 
@@ -30,7 +29,7 @@ export function AssistantProposalChips({
       aria-label={isExiting ? undefined : ASSISTANT_THREAD_CONSTANTS.PROPOSALS_ARIA_LABEL}
       className="sd-assistant-proposals"
     >
-      {bounded.map((item, index) => (
+      {suggestions.map((item, index) => (
         <InertOrButton
           key={`${item.label}-${index}`}
           isExiting={isExiting}

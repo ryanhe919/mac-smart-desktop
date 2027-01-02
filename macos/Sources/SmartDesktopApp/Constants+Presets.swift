@@ -30,9 +30,6 @@ public enum PresetSettingsText {
     public static let heroTitle: String = "桌面方案库与跨设备分享" // 方案管理页 Hero 概览卡主标题
     public static let heroSubtitle: String =
         "使用统一 .sdpreset 便携格式保存多套工作台布局、外观、朦胧背景图与绑定 Rust 插件源码，随时一键切换或分享给其他 Mac。" // Hero 说明
-    public static let heroSaveCurrentBtn: String = "保存当前桌面" // Hero 快速保存当前桌面到本地方案库按钮
-    public static let heroExportBtn: String = "导出方案…" // Hero 打开完整导出弹窗按钮
-    public static let heroImportBtn: String = "导入方案…" // Hero 打开外部导入选择面板按钮
 
     public static let undoBannerTitleFormat: String = "刚刚已应用方案「%@」" // 可撤销横幅主标题模板
     public static let undoBannerSubtitle: String =
@@ -185,11 +182,8 @@ public enum PresetSettingsText {
     public static let badgeState: String = "含便签数据" // 方案摘要私有状态微标签
     public static let badgeWidgetsFormat: String = "%d 卡片" // 卡片数徽章模板
     public static let badgePluginsFormat: String = "%d 插件" // 插件数徽章模板
-    public static let fileSizeBytesPerKB: Double = 1_024.0 // 字节转千字节换算基数
-    public static let fileSizeBytesPerMB: Double = 1_048_576.0 // 字节转兆字节换算基数
-    public static let fileSizeMBFormat: String = "%.1f MB" // 兆字节格式化模板
-    public static let fileSizeKBFormat: String = "%.0f KB" // 千字节格式化模板
     public static let miniPreviewCardHeight: CGFloat = 112 // 迷你网格预览卡片标准高度
+    public static let miniPreviewWallpaperMaxPixelSize: Int = 640 // 迷你网格预览解码壁纸缩略图的最大边长像素
     public static let miniPreviewCompactHeight: CGFloat = 86 // 本地方案列表项迷你网格预览高度
     public static let miniPreviewCornerRadius: CGFloat = 14 // 迷你网格预览外框连续圆角半径
     public static let miniPreviewTileRadius: CGFloat = 6 // 迷你网格内部单张小组件圆角半径

@@ -355,6 +355,7 @@ function CollapsedStatusSlot(props: PromptBarSecondarySlotProps, hasConversation
       <PromptStatusPill
         plannerStatus={props.collapsedStatusPayload}
         isSubmitting={props.isStatusSubmitting}
+        visible={props.showCollapsedStatus}
         reducedMotion={props.reducedMotion}
         {...statusInteractive}
       />

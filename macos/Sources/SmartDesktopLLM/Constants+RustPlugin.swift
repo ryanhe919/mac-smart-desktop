@@ -173,14 +173,22 @@ public extension LLMConstants {
 
     static let rustAuditForbiddenRules: [(rule: String, pattern: String, message: String)] = [
         ("forbidden_unsafe", #"\bunsafe\s*(?:\{|fn\b|trait\b|impl\b)"#, "Forbidden unsafe Rust block or declaration"),
-        ("forbidden_link_attr", #"#\[\s*link\s*\("#, "Forbidden native #[link(...)] FFI attribute"),
+        ("forbidden_link_attr", #"#\s*!?\s*\[\s*link\s*\("#, "Forbidden native #[link(...)] FFI attribute"),
+        ("forbidden_include_macro", #"\b(?:include_str|include_bytes|include)\s*!"#, "Forbidden compile-time host file inclusion macro"),
+        ("forbidden_env_macro", #"\b(?:option_env|env)\s*!"#, "Forbidden compile-time host environment macro"),
+        ("forbidden_path_attr", #"#\s*!?\s*\[\s*path\b"#, "Forbidden #[path = ...] module file inclusion attribute"),
+        ("forbidden_raw_identifier", #"\br#"#, "Forbidden raw identifier prefix r#"),
+        ("forbidden_macro_rules", #"\bmacro_rules\s*!"#, "Forbidden macro_rules! meta-programming declaration"),
+        ("forbidden_to_socket_addrs", #"\bToSocketAddrs\b"#, "Forbidden ToSocketAddrs dynamic address resolution"),
         ("forbidden_fs_write", #"\bfs\s*::\s*write\b"#, "Forbidden filesystem write API fs::write"),
         ("forbidden_fs_remove_file", #"\bremove_file\b"#, "Forbidden filesystem delete API remove_file"),
         ("forbidden_fs_remove_dir", #"\bremove_dir(?:_all)?\b"#, "Forbidden filesystem delete API remove_dir"),
         ("forbidden_fs_copy_rename", #"\bfs\s*::\s*(?:copy|rename|set_permissions)\b"#, "Forbidden filesystem mutation API"),
+        ("forbidden_fs_link_mkdir", #"\bfs\s*::\s*(?:hard_link|symlink|create_dir(?:_all)?)\b"#, "Forbidden filesystem link or directory creation API"),
         ("forbidden_file_create", #"\bFile\s*::\s*create(?:_new)?\b"#, "Forbidden file creation API File::create"),
+        ("forbidden_open_options_ufcs", #"\bOpenOptions\s*::\s*(?:write|create|create_new|truncate|append)\s*\("#, "Forbidden OpenOptions write mode"),
         ("forbidden_open_options_write", #"\.\s*(?:write|create|create_new|truncate|append)\s*\(\s*true\s*\)"#, "Forbidden OpenOptions write mode"),
-    ] // RustCodeAuditor 在去注释并展开别名后严格拦截 unsafe、FFI 与文件写入删除的规则表
+    ] // RustCodeAuditor 在去注释并展开别名后严格拦截 unsafe、FFI、编译期宿主机读取与文件写入删除的规则表
 
     static let rustAuditSensitivePathNeedles: [String] = [
         "/.ssh",
@@ -230,6 +238,13 @@ public extension LLMConstants {
         "mkfs",
         "mv",
         "cp",
+        "security",
+        "open",
+        "osacompile",
+        "swift",
+        "node",
+        "sqlite3",
+        "defaults",
     ] // RustCodeAuditor 禁止通过 Command::new 或 run_cmd_readonly 启动的危险或可写子进程黑名单
 
     static let rustAuditOsascriptWriteNeedles: [String] = [
@@ -240,16 +255,12 @@ public extension LLMConstants {
         "activate",
     ] // RustCodeAuditor 针对 osascript 相邻调用参数禁止的写操作与越权特征片段
 
-    static let rustAuditCommandNewPattern: String =
-        #"Command\s*::\s*new\s*\(\s*\"([^\"]+)\""# // 兼容提取 Command::new 字面量参数的正则
     static let rustAuditCommandUsagePattern: String =
         #"\b(?:std\s*::\s*process\s*::\s*)?Command\s*::\s*new\s*\("# // 检测去注释展开别名后是否调用 Command::new 的正则
     static let rustAuditNetworkUsagePattern: String =
         #"\b(?:TcpStream|TcpListener|UdpSocket|std\s*::\s*net)\b"# // 检测源码是否使用标准库网络 API 的正则
-    static let rustAuditNetworkTargetPattern: String =
-        #"(?:connect|bind)\s*\(\s*\"([^\"]+)\""# // 兼容提取网络 connect/bind 目标地址字面量的正则
     static let rustAuditHTTPURLPattern: String =
-        #"https?://(\[::1\]|[^\s\"'/;:]+)"# // 检测字符串字面量池中显式外网 HTTP(S) 主机的正则
+        #"https?://[^\s\"'<>]+"# // 检测字符串字面量池中显式 HTTP(S) URL 以便用 URL.host 校验回环白名单的正则
     static let rustAuditLoopbackHosts: Set<String> = [
         "127.0.0.1",
         "localhost",
