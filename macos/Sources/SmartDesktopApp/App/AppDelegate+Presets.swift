@@ -78,7 +78,6 @@ extension AppDelegate {
             self?.presetWindowController?.presentExportSheet(preselectedWidgetIds: widgetIds)
         }
         bindSettingsPresetCallbacks(controller: controller, coordinator: coordinator)
-        syncPresetsStateToSettings()
     }
 
     /// 在冷启动模块装配就绪后消费启动前通过访达双击排队传入的 .sdpreset 文件。

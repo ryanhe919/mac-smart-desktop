@@ -147,9 +147,6 @@ export interface CanvasCommandPayload {
   command: CanvasCommandName;
 }
 
-/** 原生向画布推送 canvas.command 界面命令的强类型事件封包。 */
-export type CanvasCommandEvent = BridgeEvent<"canvas.command", CanvasCommandPayload>;
-
 /** 空参数或空结果占位对象类型。 */
 export type EmptyObject = Record<string, never>;
 

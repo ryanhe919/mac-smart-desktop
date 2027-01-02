@@ -255,24 +255,6 @@ extension PresetImportSheetView {
         .padding(.top, 2)
     }
 
-    /// 渲染导入失败时的珊瑚红诊断提示卡。
-    func errorBanner(message: String) -> some View {
-        SettingsGlassSurfaceCard(
-            padding: 12,
-            cornerRadius: SettingsMetrics.glassSurfaceCardRadius,
-            tint: SettingsTheme.dangerCoral,
-            isHighlighted: true
-        ) {
-            HStack(spacing: 8) {
-                Image(systemName: PresetSettingsText.symbolErrorOctagon)
-                    .foregroundStyle(SettingsTheme.dangerCoral)
-                Text(message)
-                    .font(.system(size: SettingsMetrics.font.sub))
-                    .foregroundStyle(SettingsTheme.ink)
-            }
-        }
-    }
-
     /// 渲染方案概览卡底部的组件数、插件数、壁纸与私有数据披露微标签行。
     private func overviewMetaBadges(meta: PresetMetadata) -> some View {
         HStack(spacing: 6) {
@@ -353,38 +335,7 @@ extension PresetImportSheetView {
                     selectedWidgetKeys.insert(key)
                 }
             } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: widgetRowCheckSymbol(isSelectable: widget.isSelectable, isSelected: isSelected))
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(widgetRowCheckColor(isSelectable: widget.isSelectable, isSelected: isSelected))
-                    Text(widget.entry.title)
-                        .font(.system(size: SettingsMetrics.font.body, weight: .medium))
-                        .foregroundStyle(widget.isSelectable ? SettingsTheme.ink : SettingsTheme.detail)
-                        .lineLimit(1)
-                    SettingsMicroTag(
-                        text: widget.entry.status == .archived
-                            ? PresetSettingsText.importArchivedBadge
-                            : PresetSettingsText.importActiveBadge,
-                        tone: widget.entry.status == .archived ? .muted : .neutral
-                    )
-                    SettingsMicroTag(
-                        text: widget.entry.renderMode == .sandbox
-                            ? PresetSettingsText.importSandboxBadge
-                            : PresetSettingsText.importSchemaBadge,
-                        tone: widget.entry.renderMode == .sandbox ? .warning : .neutral
-                    )
-                    if widget.hasPrivateState {
-                        SettingsMicroTag(text: PresetSettingsText.importPrivateStateBadge, tone: .warning)
-                    }
-                    Spacer()
-                    StatusPillBadge(
-                        text: widget.isSelectable
-                            ? PresetSettingsText.importAuditPassedBadge
-                            : PresetSettingsText.importAuditBlockedBadge,
-                        tone: widget.isSelectable ? .granted : .danger
-                    )
-                }
-                .contentShape(Rectangle())
+                widgetAuditRowLabel(widget, isSelected: isSelected)
             }
             .buttonStyle(.plain)
             .disabled(!widget.isSelectable || isFormLocked)
@@ -392,6 +343,42 @@ extension PresetImportSheetView {
         }
         .padding(.horizontal, SettingsMetrics.row.hPad)
         .padding(.vertical, 9)
+    }
+
+    /// 渲染单条审计组件行内的勾选状态图标、标题、分类微标签与通过或拦截胶囊。
+    private func widgetAuditRowLabel(_ widget: PresetInspectedWidget, isSelected: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: widgetRowCheckSymbol(isSelectable: widget.isSelectable, isSelected: isSelected))
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(widgetRowCheckColor(isSelectable: widget.isSelectable, isSelected: isSelected))
+            Text(widget.entry.title)
+                .font(.system(size: SettingsMetrics.font.body, weight: .medium))
+                .foregroundStyle(widget.isSelectable ? SettingsTheme.ink : SettingsTheme.detail)
+                .lineLimit(1)
+            SettingsMicroTag(
+                text: widget.entry.status == .archived
+                    ? PresetSettingsText.importArchivedBadge
+                    : PresetSettingsText.importActiveBadge,
+                tone: widget.entry.status == .archived ? .muted : .neutral
+            )
+            SettingsMicroTag(
+                text: widget.entry.renderMode == .sandbox
+                    ? PresetSettingsText.importSandboxBadge
+                    : PresetSettingsText.importSchemaBadge,
+                tone: widget.entry.renderMode == .sandbox ? .warning : .neutral
+            )
+            if widget.hasPrivateState {
+                SettingsMicroTag(text: PresetSettingsText.importPrivateStateBadge, tone: .warning)
+            }
+            Spacer()
+            StatusPillBadge(
+                text: widget.isSelectable
+                    ? PresetSettingsText.importAuditPassedBadge
+                    : PresetSettingsText.importAuditBlockedBadge,
+                tone: widget.isSelectable ? .granted : .danger
+            )
+        }
+        .contentShape(Rectangle())
     }
 
     /// 当小组件自身沙箱审计失败或所绑定 Rust 插件未通过审计时展示红色原因说明。

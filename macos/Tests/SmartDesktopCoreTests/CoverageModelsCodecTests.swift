@@ -151,7 +151,7 @@ struct CoverageModelsCodecTests {
     @Test
     @MainActor
     func bridgeWidgetAndPluginRPCModelsRoundTripAndValidateResponseEnvelopes() throws {
-        let store = M0SnapshotStore()
+        let store = try DesktopStateService(database: SQLiteDatabase.inMemory())
         let snapshot = store.currentSnapshot()
         let widget = try #require(snapshot.widgets.first)
         let plugin = makePluginSummary()

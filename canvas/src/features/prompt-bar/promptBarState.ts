@@ -1,5 +1,6 @@
 // 派生 Smart Prompt Bar 的繁忙态、错误文案、聚焦键与重试资格等纯展示状态。
 import type { PlannerStatusPayload } from "@bridge/types";
+import { resolvePlannerStatusError } from "@store/storeHelpers";
 import { resolveAssistantStatusPayload } from "./PromptStatusPill";
 import type { SmartPromptBarProps } from "./SmartPromptBar";
 import { PROMPT_BAR_CONSTANTS } from "./constants";
@@ -24,16 +25,7 @@ export interface PromptBarViewState {
 
 /** 将规划器错误态载荷格式化为用户可读提示，缺失 Rust 工具链时补全 rustup 安装指引。 */
 export function resolvePlannerErrorMessage(plannerStatus: PlannerStatusPayload): string | null {
-  if (plannerStatus.state !== "error") {
-    return null;
-  }
-  if (plannerStatus.errorCode === PROMPT_BAR_CONSTANTS.RUST_TOOLCHAIN_MISSING_CODE) {
-    const raw = plannerStatus.message ?? "";
-    return raw.toLowerCase().includes(PROMPT_BAR_CONSTANTS.RUSTUP_KEYWORD)
-      ? raw
-      : PROMPT_BAR_CONSTANTS.RUST_TOOLCHAIN_MISSING_GUIDE;
-  }
-  return plannerStatus.message ?? PROMPT_BAR_CONSTANTS.STATUS_ERROR_FALLBACK;
+  return resolvePlannerStatusError(plannerStatus, PROMPT_BAR_CONSTANTS.STATUS_ERROR_FALLBACK);
 }
 
 /** 根据输入条属性与最近提交记录推导繁忙态、错误文案、聚焦键与重试资格。 */

@@ -5,7 +5,6 @@ import SwiftUI
 /// 渲染通用设置页的启动隐私控制与多显示器布局两个 Apple 风格分组卡片。
 struct GeneralDisplayAndPrivacySection: View {
     let viewModel: SettingsViewModel
-    @State private var isStealthHotKeyPopoverPresented: Bool = false
 
     /// 纵向排布启动隐私控制卡片与多显示器布局卡片。
     var body: some View {
@@ -150,58 +149,15 @@ struct GeneralDisplayAndPrivacySection: View {
 
     /// 渲染以物理微凸键帽或静音胶囊为触发器的一键隐身热键弹出选择器。
     private var stealthHotKeyPresetMenu: some View {
-        let currentPreset = viewModel.preferences.stealthHotKeyPreset
-        return Button {
-            isStealthHotKeyPopoverPresented.toggle()
-        } label: {
-            HStack(spacing: AppConstants.settingsAISmallSpacing) {
-                stealthPresetPreview(for: currentPreset)
-                Image(systemName: ConvenienceSettingsText.symbolChevronUpDown)
-                    .font(.system(size: SettingsMetrics.font.micro, weight: .semibold))
-                    .foregroundStyle(SettingsTheme.detail)
-            }
-            .contentShape(Rectangle())
+        SettingsHotKeyPopoverPicker(
+            title: ConvenienceSettingsText.stealthHotKeyTitle,
+            options: StealthHotKeyPreset.allCases,
+            selection: viewModel.preferences.stealthHotKeyPreset,
+            displayName: \.displayName,
+            onSelect: { viewModel.setStealthHotKeyPreset($0) }
+        ) { preset in
+            stealthPresetPreview(for: preset)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(ConvenienceSettingsText.stealthHotKeyTitle)，\(currentPreset.displayName)")
-        .popover(isPresented: $isStealthHotKeyPopoverPresented, arrowEdge: .bottom) {
-            stealthHotKeyPopoverList
-        }
-    }
-
-    /// 渲染列出全部一键隐身快捷键预设及选中对勾的弹出面板。
-    private var stealthHotKeyPopoverList: some View {
-        VStack(alignment: .leading, spacing: SettingsMetrics.section.headerLead) {
-            ForEach(StealthHotKeyPreset.allCases) { preset in
-                let isSelected = preset == viewModel.preferences.stealthHotKeyPreset
-                Button {
-                    viewModel.setStealthHotKeyPreset(preset)
-                    isStealthHotKeyPopoverPresented = false
-                } label: {
-                    HStack(spacing: SettingsMetrics.row.iconGap) {
-                        stealthPresetPreview(for: preset)
-                        Spacer(minLength: AppConstants.settingsRowSpacing)
-                        Image(systemName: ConvenienceSettingsText.symbolCheckmark)
-                            .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
-                            .foregroundStyle(SettingsTheme.accentBlue)
-                            .opacity(isSelected ? 1 : 0)
-                    }
-                    .padding(.horizontal, SettingsMetrics.row.vPad)
-                    .padding(.vertical, AppConstants.settingsAISmallSpacing)
-                    .background(
-                        isSelected ? SettingsTheme.selection : Color.clear,
-                        in: RoundedRectangle(cornerRadius: SettingsMetrics.keycap.r, style: .continuous)
-                    )
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    "\(preset.displayName)\(isSelected ? ConvenienceSettingsText.stealthSelectedSuffix : "")"
-                )
-            }
-        }
-        .padding(AppConstants.settingsRowSpacing)
-        .frame(minWidth: ConvenienceSettingsText.stealthPopoverMinWidth)
     }
 
     /// 根据隐身热键是否关闭渲染物理键帽或淡灰状态胶囊预览。

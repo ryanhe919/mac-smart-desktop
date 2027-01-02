@@ -21,6 +21,7 @@ import {
   CANVAS_COMMAND_PAYLOAD_KEYS,
   CANVAS_REPORT_LOG_RESULT_KEYS,
   DIAGNOSTIC_LABELS,
+  EMPTY_OBJECT_KEYS,
   PRESET_EXPORT_WIDGETS_RESULT_KEYS,
   SIGNAL_TOPICS,
 } from "./constants";
@@ -33,6 +34,7 @@ import {
   checkNonEmptyString,
   checkNonNegativeInt,
   checkRecord,
+  checkUnexpectedKeys,
   formatFieldPath,
   formatIssue,
   runChecks,
@@ -53,8 +55,8 @@ import {
   diagnoseWidgetInstance,
   diagnoseWindowModeChanged,
 } from "./snapshotDiagnostics";
-import { isRecord } from "./snapshotValidators";
 import type { BridgeMethodName } from "./types";
+import { isRecord } from "./validatorPrimitives";
 
 /** 描述入站事件或响应封包校验失败时的主题与精简原因诊断结果。 */
 export interface EnvelopeFailureDiagnosis {
@@ -71,6 +73,14 @@ function diagnoseCanvasCommandPayload(value: unknown, path: string): string | nu
     () => checkExactKeys(value, CANVAS_COMMAND_PAYLOAD_KEYS, path),
     () => checkEnum(value.command, CANVAS_COMMAND_NAMES, formatFieldPath(path, "command")),
   ]);
+}
+
+/** 诊断必须为空对象的 RPC 响应载荷，拒绝非对象或包含任意多余字段的结构。 */
+function diagnoseEmptyObject(value: unknown): string | null {
+  if (!isRecord(value)) {
+    return checkRecord(value, "");
+  }
+  return checkUnexpectedKeys(value, EMPTY_OBJECT_KEYS, "");
 }
 
 /** 诊断携带单个 snapshot 字段的 RPC 响应载荷中的首个不合规字段。 */
@@ -171,10 +181,10 @@ function diagnoseActionInvokeResult(value: unknown): string | null {
 /** 按全部标准 RPC 方法名索引的入站响应字段级诊断器映射表。 */
 const METHOD_RESULT_DIAGNOSERS: Record<BridgeMethodName, (rawResult: unknown) => string | null> = {
   [BRIDGE_METHODS.CANVAS_READY]: (raw) => diagnoseStateSnapshot(raw, ""),
-  [BRIDGE_METHODS.CANVAS_UPDATE_HIT_REGIONS]: (raw) => checkRecord(raw, ""),
-  [BRIDGE_METHODS.CANVAS_ENTER_HUD]: (raw) => checkRecord(raw, ""),
-  [BRIDGE_METHODS.CANVAS_DISMISS_HUD]: (raw) => checkRecord(raw, ""),
-  [BRIDGE_METHODS.CANVAS_CLEAR_PLANNER_STATUS]: (raw) => checkRecord(raw, ""),
+  [BRIDGE_METHODS.CANVAS_UPDATE_HIT_REGIONS]: diagnoseEmptyObject,
+  [BRIDGE_METHODS.CANVAS_ENTER_HUD]: diagnoseEmptyObject,
+  [BRIDGE_METHODS.CANVAS_DISMISS_HUD]: diagnoseEmptyObject,
+  [BRIDGE_METHODS.CANVAS_CLEAR_PLANNER_STATUS]: diagnoseEmptyObject,
   [BRIDGE_METHODS.CANVAS_REPORT_LOG]: (raw) =>
     diagnoseStrictFlagResult(raw, CANVAS_REPORT_LOG_RESULT_KEYS, "recorded", false),
   [BRIDGE_METHODS.WIDGET_SUBMIT_PROMPT]: diagnoseWidgetIdSnapshotResult,

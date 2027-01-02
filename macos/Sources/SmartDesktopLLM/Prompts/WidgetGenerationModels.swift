@@ -32,13 +32,7 @@ public struct WidgetGridSize: Codable, Sendable, Equatable {
         sizeHint: SizeHint,
         in grid: GridConfig
     ) -> (w: Int, h: Int) {
-        if let preferredGrid,
-           preferredGrid.w >= CoreConstants.layoutMinWidgetDimension,
-           preferredGrid.h >= CoreConstants.layoutMinWidgetDimension,
-           preferredGrid.x >= 0,
-           preferredGrid.y >= 0,
-           preferredGrid.x + preferredGrid.w <= grid.columns,
-           preferredGrid.y + preferredGrid.h <= grid.rows {
+        if let preferredGrid, PromptFormattingSupport.isValidGridRect(preferredGrid, in: grid) {
             return (w: preferredGrid.w, h: preferredGrid.h)
         }
         if let clamped = preferredSize?.clampedDimensions(in: grid) {
@@ -228,14 +222,10 @@ public struct GeneratedWidgetDraft: Codable, Sendable, Equatable {
 public struct VerifiedWidgetDraft: Sendable, Equatable {
     public let draft: GeneratedWidgetDraft
     public let payload: WidgetPayload
-    public let providerId: String
-    public let modelName: String
 
-    /// 使用校验通过的草稿、强类型互斥负载与来源通道元数据初始化验证结果。
-    public init(draft: GeneratedWidgetDraft, payload: WidgetPayload, providerId: String, modelName: String) {
+    /// 使用校验通过的草稿与强类型互斥负载初始化验证结果。
+    public init(draft: GeneratedWidgetDraft, payload: WidgetPayload) {
         self.draft = draft
         self.payload = payload
-        self.providerId = providerId
-        self.modelName = modelName
     }
 }

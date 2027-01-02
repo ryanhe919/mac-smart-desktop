@@ -207,17 +207,7 @@ public struct PromptTemplateBuilder: Sendable {
 
     /// 将经二次脱敏的本地长期用户偏好记忆追加至组件生成器上下文。
     private func appendUserMemoriesSection(memories: [UserMemoryItem], to lines: inout [String]) {
-        guard !memories.isEmpty else {
-            return
-        }
-        let entries = memories.prefix(CoreConstants.userMemoryMaxEntries).compactMap { item -> String? in
-            let key = redactor.redactText(item.key).trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = redactor.redactText(item.value).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !key.isEmpty, !value.isEmpty else {
-                return nil
-            }
-            return "- \(key): \(value)"
-        }
+        let entries = PromptFormattingSupport.formattedUserMemoryEntries(memories, redactor: redactor)
         if !entries.isEmpty {
             lines.append("User preferences & memory (redacted):\n" + entries.joined(separator: "\n"))
         }
@@ -288,9 +278,8 @@ public struct PromptTemplateBuilder: Sendable {
         appendTargetPluginBindingLines(for: widget, to: &lines)
         switch widget.payload {
         case let .schema(spec):
-            if let data = try? JSONEncoder().encode(spec), let json = String(data: data, encoding: .utf8) {
-                lines.append("currentSpec:\n\(redactor.redactText(json))")
-            }
+            let json = PromptFormattingSupport.encodeCompactJSON(spec)
+            lines.append("currentSpec:\n\(redactor.redactText(json))")
         case let .sandbox(bundle):
             lines.append(contentsOf: formatTargetSandboxHTML(bundle.html))
         }
@@ -315,8 +304,9 @@ public struct PromptTemplateBuilder: Sendable {
         }
         lines.append(
             "Plugin binding preservation note: this widget is bound to a native Rust plugin. "
-                + "Keep renderMode='sandbox', preserve ALL pluginSubscriptions and SmartDesktop.subscribe(...) "
-                + "handlers, and preserve ALL pluginCommands and SmartDesktop.plugin.invoke(...) calls during UI edits."
+                + "Keep renderMode='sandbox', preserve ALL pluginSubscriptions (`SmartDesktop.defineWidget({ topics })` "
+                + "or `SmartDesktop.subscribe(...)` handlers), and preserve ALL pluginCommands "
+                + "(`data-sd-command`, `ctx.invoke(...)`, or `SmartDesktop.plugin.invoke(...)` calls) during UI edits."
         )
     }
 

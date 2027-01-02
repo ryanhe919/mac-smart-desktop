@@ -48,13 +48,7 @@ public enum PluginSignalTopicValidator {
 
     /// 校验字符串是否为 64 位小写十六进制 SHA-256 摘要。
     public static func isValidSHA256Hex(_ value: String) -> Bool {
-        guard value.count == CoreConstants.pluginSHA256HexLength else {
-            return false
-        }
-        return value.range(
-            of: CoreConstants.pluginSHA256RegexPattern,
-            options: .regularExpression
-        ) != nil
+        CoreHashing.isValidSHA256Hex(value, lowercaseOnly: true)
     }
 
     /// 校验字符串是否严格匹配插件双向指令名正则表达式契约。

@@ -125,6 +125,9 @@ public final class NativeGlassBackdropView: NSView {
 
     /// 根据最新交互热区集合与拖拽态同频同步原生液态玻璃底座位置、微染与全场景动效。
     public func updateRegions(_ regions: [HitRegion], isDragging: Bool = false) {
+        guard regions != lastRegions || isDragging != lastIsDragging else {
+            return
+        }
         let wasDragging = lastIsDragging
         lastRegions = regions
         lastIsDragging = isDragging
@@ -133,6 +136,11 @@ public final class NativeGlassBackdropView: NSView {
 
     /// 统一同步系统明暗外观、减弱动效与降低透明度状态至全部原生玻璃底座。
     public func updateThemeState(_ theme: ThemeState) {
+        guard theme.appearance != appearanceMode
+            || theme.reducedMotion != isReducedMotion
+            || theme.reducedTransparency != isReducedTransparency else {
+            return
+        }
         appearanceMode = theme.appearance
         isReducedMotion = theme.reducedMotion
         isReducedTransparency = theme.reducedTransparency
@@ -147,6 +155,9 @@ public final class NativeGlassBackdropView: NSView {
 
     /// 切换降低透明度无障碍降级状态并在开启时隐藏底座与清理退场残留动画。
     public func setReducedTransparency(_ reduced: Bool) {
+        guard reduced != isReducedTransparency else {
+            return
+        }
         isReducedTransparency = reduced
         isHidden = reduced
         if reduced {

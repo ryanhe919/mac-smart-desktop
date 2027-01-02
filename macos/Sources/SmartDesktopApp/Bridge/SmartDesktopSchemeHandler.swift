@@ -49,13 +49,8 @@ public final class SmartDesktopSchemeHandler: NSObject, WKURLSchemeHandler {
             return .failure(.notFound)
         }
         let relativePath = normalizedRelativePath(from: requestURL)
-        let resolvedRoot = rootDirectory.standardizedFileURL.resolvingSymlinksInPath()
-        let candidate = resolvedRoot
-            .appendingPathComponent(relativePath)
-            .standardizedFileURL
-            .resolvingSymlinksInPath()
-        let rootPrefix = resolvedRoot.path.hasSuffix("/") ? resolvedRoot.path : resolvedRoot.path + "/"
-        guard candidate.path.hasPrefix(rootPrefix) else {
+        let candidateURL = rootDirectory.appendingPathComponent(relativePath)
+        guard let candidate = PathContainmentGuard.canonicalURL(of: candidateURL, inside: rootDirectory) else {
             return .failure(.forbidden)
         }
         var isDirectory: ObjCBool = false
@@ -79,13 +74,8 @@ public final class SmartDesktopSchemeHandler: NSObject, WKURLSchemeHandler {
             return .failure(.forbidden)
         }
         let assetsRoot = explicitAssetsRootDirectory ?? WidgetAssetStore.defaultStorageDirectory()
-        let resolvedRoot = assetsRoot.standardizedFileURL.resolvingSymlinksInPath()
-        let candidate = resolvedRoot
-            .appendingPathComponent(assetName)
-            .standardizedFileURL
-            .resolvingSymlinksInPath()
-        let rootPrefix = resolvedRoot.path.hasSuffix("/") ? resolvedRoot.path : resolvedRoot.path + "/"
-        guard candidate.path.hasPrefix(rootPrefix) else {
+        let candidateURL = assetsRoot.appendingPathComponent(assetName)
+        guard let candidate = PathContainmentGuard.canonicalURL(of: candidateURL, inside: assetsRoot) else {
             return .failure(.forbidden)
         }
         guard let values = try? candidate.resourceValues(forKeys: [.isRegularFileKey]),

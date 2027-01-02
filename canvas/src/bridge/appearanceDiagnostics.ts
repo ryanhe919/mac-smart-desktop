@@ -3,19 +3,19 @@ import {
   BRIDGE_CONSTANTS,
   DIAGNOSTIC_LABELS,
   WIDGET_APPEARANCE_KEYS,
-  WIDGET_BACKDROP_FOCAL_KEYS,
-  WIDGET_BACKDROP_IMAGE_KEYS,
+  WIDGET_BACKDROP_CONFIG_KEYS,
+  WIDGET_BACKDROP_FOCAL_POINT_KEYS,
+  WIDGET_BACKDROP_IMAGE_CONFIG_KEYS,
   WIDGET_BACKDROP_IMAGE_SOURCES,
-  WIDGET_BACKDROP_KEYS,
   WIDGET_BACKDROP_KINDS,
-  WIDGET_BACKDROP_MESH_KEYS,
+  WIDGET_BACKDROP_MESH_CONFIG_KEYS,
   WIDGET_BACKDROP_SCRIM_STRENGTHS,
   WIDGET_BORDER_STYLES,
   WIDGET_CORNER_STYLES,
-  WIDGET_DECORATIONS_KEYS,
+  WIDGET_DECORATIONS_CONFIG_KEYS,
   WIDGET_DENSITIES,
   WIDGET_INK_MODES,
-  WIDGET_PICK_BACKDROP_RESULT_KEYS,
+  WIDGET_PICK_BACKDROP_ASSET_RESULT_KEYS,
   WIDGET_STYLE_PRESETS,
   WIDGET_UPDATE_APPEARANCE_RESULT_KEYS,
 } from "./constants";
@@ -34,7 +34,7 @@ import {
   formatIssue,
   runChecks,
 } from "./diagnosticPrimitives";
-import { isRecord } from "./snapshotValidators";
+import { isRecord } from "./validatorPrimitives";
 
 /** 诊断可选数值字段在给定闭区间内的合法性。 */
 function checkOptionalRange(
@@ -66,7 +66,7 @@ function diagnoseBackdropFocalPoint(value: unknown, path: string): string | null
   const min = BRIDGE_CONSTANTS.MIN_FOCAL_PERCENT;
   const max = BRIDGE_CONSTANTS.MAX_FOCAL_PERCENT;
   return runChecks([
-    () => checkUnexpectedKeys(value, WIDGET_BACKDROP_FOCAL_KEYS, path),
+    () => checkUnexpectedKeys(value, WIDGET_BACKDROP_FOCAL_POINT_KEYS, path),
     () => checkNumberInRange(value.x, min, max, formatFieldPath(path, "x")),
     () => checkNumberInRange(value.y, min, max, formatFieldPath(path, "y")),
   ]);
@@ -79,7 +79,7 @@ function diagnoseBackdropImage(value: unknown, path: string): string | null {
   }
   const p = (field: string): string => formatFieldPath(path, field);
   return runChecks([
-    () => checkUnexpectedKeys(value, WIDGET_BACKDROP_IMAGE_KEYS, path),
+    () => checkUnexpectedKeys(value, WIDGET_BACKDROP_IMAGE_CONFIG_KEYS, path),
     () => checkEnum(value.source, WIDGET_BACKDROP_IMAGE_SOURCES, p("source")),
     () => checkBoundedString(value.assetRef, BRIDGE_CONSTANTS.MAX_ASSET_REF_LENGTH, p("assetRef")),
     () =>
@@ -165,7 +165,7 @@ function diagnoseBackdropMesh(value: unknown, path: string): string | null {
   }
   const p = (field: string): string => formatFieldPath(path, field);
   return runChecks([
-    () => checkUnexpectedKeys(value, WIDGET_BACKDROP_MESH_KEYS, path),
+    () => checkUnexpectedKeys(value, WIDGET_BACKDROP_MESH_CONFIG_KEYS, path),
     () => diagnoseMeshColors(value.colors, p("colors")),
     () =>
       checkOptionalRange(
@@ -185,7 +185,7 @@ function diagnoseBackdropConfig(value: unknown, path: string): string | null {
   }
   const p = (field: string): string => formatFieldPath(path, field);
   return runChecks([
-    () => checkUnexpectedKeys(value, WIDGET_BACKDROP_KEYS, path),
+    () => checkUnexpectedKeys(value, WIDGET_BACKDROP_CONFIG_KEYS, path),
     () => checkEnum(value.kind, WIDGET_BACKDROP_KINDS, p("kind")),
     () => (value.image === undefined ? null : diagnoseBackdropImage(value.image, p("image"))),
     () => (value.mesh === undefined ? null : diagnoseBackdropMesh(value.mesh, p("mesh"))),
@@ -199,8 +199,8 @@ function diagnoseDecorationsConfig(value: unknown, path: string): string | null 
     return checkRecord(value, path);
   }
   return runChecks([
-    () => checkUnexpectedKeys(value, WIDGET_DECORATIONS_KEYS, path),
-    ...WIDGET_DECORATIONS_KEYS.map(
+    () => checkUnexpectedKeys(value, WIDGET_DECORATIONS_CONFIG_KEYS, path),
+    ...WIDGET_DECORATIONS_CONFIG_KEYS.map(
       (key) => () =>
         value[key] === undefined ? null : checkBoolean(value[key], formatFieldPath(path, key)),
     ),
@@ -274,7 +274,7 @@ export function diagnoseWidgetPickBackdropAssetResult(
     return checkRecord(value, "");
   }
   return runChecks([
-    () => checkUnexpectedKeys(value, WIDGET_PICK_BACKDROP_RESULT_KEYS, ""),
+    () => checkUnexpectedKeys(value, WIDGET_PICK_BACKDROP_ASSET_RESULT_KEYS, ""),
     () => checkBoolean(value.cancelled, "cancelled"),
     () =>
       checkOptionalBoundedString(

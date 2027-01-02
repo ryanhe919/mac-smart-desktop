@@ -5,7 +5,6 @@ import SwiftUI
 /// 渲染包含 GlassSurfaceCard 品牌状态卡、工作区目录、默认编辑器与物理键帽热键的通用设置分页。
 struct GeneralSettingsView: View {
     let viewModel: SettingsViewModel
-    @State private var isHotKeyPopoverPresented: Bool = false
     @State private var pendingRemoveWorkspacePath: String?
 
     /// 纵向排布通用分页全部 OhMyMac 风格分组卡片并挂载工作区移除二次确认与更新滚动锚点。
@@ -176,56 +175,15 @@ struct GeneralSettingsView: View {
 
     /// 渲染以物理微凸键帽为触发器并弹出原生键帽列表 Popover 的快捷键切换控件。
     private var hotKeyPresetMenu: some View {
-        let currentName = viewModel.preferences.hudHotKeyPreset.displayName
-        return Button {
-            isHotKeyPopoverPresented.toggle()
-        } label: {
-            HStack(spacing: 6) {
-                HotKeyKeycapView(preset: viewModel.preferences.hudHotKeyPreset)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(SettingsTheme.detail)
-            }
-            .contentShape(Rectangle())
+        SettingsHotKeyPopoverPicker(
+            title: SettingsText.general.hotKeyTitle,
+            options: HUDHotKeyPreset.allCases,
+            selection: viewModel.preferences.hudHotKeyPreset,
+            displayName: \.displayName,
+            onSelect: { viewModel.setHotKeyPreset($0) }
+        ) { preset in
+            HotKeyKeycapView(preset: preset)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(SettingsText.general.hotKeyTitle)，\(currentName)")
-        .popover(isPresented: $isHotKeyPopoverPresented, arrowEdge: .bottom) {
-            hotKeyPopoverList
-        }
-    }
-
-    /// 渲染列出四组完整物理微凸键帽预设及选中蓝色对勾的原生弹出选择面板。
-    private var hotKeyPopoverList: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(HUDHotKeyPreset.allCases) { preset in
-                let isSelected = preset == viewModel.preferences.hudHotKeyPreset
-                Button {
-                    viewModel.setHotKeyPreset(preset)
-                    isHotKeyPopoverPresented = false
-                } label: {
-                    HStack(spacing: 12) {
-                        HotKeyKeycapView(preset: preset)
-                        Spacer(minLength: 8)
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(SettingsTheme.accentBlue)
-                            .opacity(isSelected ? 1 : 0)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(
-                        isSelected ? SettingsTheme.selection : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    )
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(preset.displayName)\(isSelected ? "，已选中" : "")")
-            }
-        }
-        .padding(8)
-        .frame(minWidth: 196)
     }
 
     /// 创建绑定至用户默认代码编辑器标识的双向绑定。

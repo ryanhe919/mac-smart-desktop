@@ -127,9 +127,8 @@ struct PresetImportPluginMatrixView: View {
 
     /// 渲染单条插件声明的四类系统权限紧凑微标签行。
     private func permissionBadgesRow(for permissions: PluginPermissions) -> some View {
-        let tags = permissionLabels(for: permissions)
-        return HStack(spacing: 6) {
-            ForEach(tags, id: \.self) { tag in
+        HStack(spacing: 6) {
+            ForEach(permissions.displayLabels, id: \.self) { tag in
                 SettingsMicroTag(text: tag, tone: .neutral)
             }
         }
@@ -158,26 +157,5 @@ struct PresetImportPluginMatrixView: View {
             .disabled(isLocked)
             .opacity(isLocked ? 0.6 : 1.0)
         }
-    }
-
-    /// 提取插件权限清单对应的中文微标签数组。
-    private func permissionLabels(for permissions: PluginPermissions) -> [String] {
-        var labels: [String] = []
-        if permissions.readSystemMetrics {
-            labels.append(RustPluginSettingsText.permMetrics)
-        }
-        if !permissions.readFilesystemPaths.isEmpty {
-            labels.append("\(RustPluginSettingsText.permFilesystem) (\(permissions.readFilesystemPaths.count))")
-        }
-        if permissions.networkLocalhost {
-            labels.append(RustPluginSettingsText.permLocalhost)
-        }
-        if permissions.spawnSubprocess {
-            labels.append(RustPluginSettingsText.permSubprocess)
-        }
-        if labels.isEmpty {
-            labels.append(RustPluginSettingsText.permNone)
-        }
-        return labels
     }
 }

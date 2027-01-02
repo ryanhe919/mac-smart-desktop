@@ -20,6 +20,7 @@ struct PresetExportSheetView: View {
     @State var includeDefaultAppearance: Bool = true
     @State var includeWidgetState: Bool = false
     @State var includeWallpaper: Bool = false
+    @State var privateStateWarnings: [String] = []
     @State var isWorking: Bool = false
     @State var errorMessage: String?
     @State var completedFileURL: URL?
@@ -151,7 +152,7 @@ struct PresetExportSheetView: View {
                     exportSuccessBanner(fileURL: completedFileURL)
                 }
                 if let errorMessage {
-                    errorBanner(message: errorMessage)
+                    PresetErrorBanner(message: errorMessage)
                 }
             }
             .padding(.horizontal, AppConstants.settingsContentPadding)
@@ -234,12 +235,23 @@ struct PresetExportSheetView: View {
         .padding(.vertical, 12)
     }
 
-    /// 同步最新活跃与归档桌面快照并自动剔除已被删除的残留组件标识。
+    /// 同步最新活跃与归档桌面快照、自动剔除已删除组件标识并按需刷新私有数据隐私告警。
     private func refreshActiveSnapshot() {
         let latest = coordinator.stateService.currentSnapshot()
         currentSnapshot = latest
         let validIds = Set(latest.widgets.map(\.id))
         selectedWidgetIds = selectedWidgetIds.intersection(validIds)
+        refreshPrivateStateWarnings()
+    }
+
+    /// 仅在私有数据选项或勾选组件范围变化时重算导出隐私敏感内容告警列表。
+    func refreshPrivateStateWarnings() {
+        privateStateWarnings = includeWidgetState
+            ? coordinator.scanPrivateStateWarnings(
+                for: Array(selectedWidgetIds),
+                includeArchived: includeArchived
+            )
+            : []
     }
 
     /// 标记当前导出弹窗存在尚未落盘的表单编辑以便窗口切换前提醒用户。

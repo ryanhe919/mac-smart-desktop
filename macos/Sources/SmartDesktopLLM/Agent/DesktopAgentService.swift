@@ -3,9 +3,9 @@ import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 协调多轮对话会话、十六个原子工具调度、锁定二次确认守卫、实时进度推送与整轮撤销的核心服务。
+/// 协调多轮对话会话、十七个原子工具调度、锁定二次确认守卫、实时进度推送与整轮撤销的核心服务。
 public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
-    let store: any SnapshotStoring
+    let store: DesktopStateService
     let gateway: LLMGateway
     let sessionStore: AgentSessionStore
     let toolExecutor: AgentToolExecutor
@@ -18,13 +18,14 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
     let clock: any ClockProtocol
     let logger = AppLogger.logger(for: .llm)
 
-    /// 使用状态存储、大模型网关、会话存储、可选离屏验证器、壁纸管理器、工作态提供器、Rust 插件生成服务、背景图资产库与诊断记录器初始化对话 Agent 服务。
+    /// 使用状态存储、大模型网关、会话存储、可选离屏审校与精修依赖、壁纸管理器、工作态提供器、Rust 插件生成服务、背景图资产库与诊断记录器初始化对话 Agent 服务。
     public init(
-        store: any SnapshotStoring,
+        store: DesktopStateService,
         gateway: LLMGateway,
         sessionStore: AgentSessionStore = AgentSessionStore(),
         visualVerifier: (any VisualVerifying)? = nil,
-        layoutDesignService: AILayoutDesignService? = nil,
+        visualCritiqueService: VisualCritiqueService? = nil,
+        singleWidgetRefiner: SingleWidgetVisualRefiner? = nil,
         promptBuilder: AgentPromptBuilder = AgentPromptBuilder(),
         stepCodec: AgentStepCodec = AgentStepCodec(),
         diagnosticsRecorder: DiagnosticsRecorder? = nil,
@@ -46,7 +47,8 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             gateway: gateway,
             sessionStore: sessionStore,
             visualVerifier: visualVerifier,
-            layoutDesignService: layoutDesignService,
+            visualCritiqueService: visualCritiqueService,
+            singleWidgetRefiner: singleWidgetRefiner,
             clock: clock,
             wallpaperManager: wallpaperManager,
             rustPluginGenerationService: rustPluginGenerationService,
@@ -324,7 +326,7 @@ public final class DesktopAgentService: DesktopAssistantHandling, Sendable {
             previousPending: previousPending,
             state: &state
         )
-        let redactor = PrivacyRedactor()
+        let redactor = toolExecutor.redactor
         let coordinator = AgentThinkingStreamCoordinator(
             sessionId: params.sessionId,
             turnId: state.context.turnId,

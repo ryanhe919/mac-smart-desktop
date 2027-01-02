@@ -62,7 +62,7 @@ struct SQLiteStorageTests {
         #expect(fetchedSandbox == sandboxWidget)
 
         var updatedNote = try #require(try repo.fetch(id: M1SeedConstants.quickNoteId))
-        updatedNote.state = [M0SeedConstants.quickNoteStateKey: .string(CoreTestConstants.persistedNoteContent)]
+        updatedNote.state = [CoreConstants.quickNoteStateKey: .string(CoreTestConstants.persistedNoteContent)]
         updatedNote.version += 1
         try repo.upsert(updatedNote)
 
@@ -253,7 +253,7 @@ struct SQLiteStorageTests {
             h: CoreTestConstants.restartedGridH
         )
         let expectedNoteState: JSONObject = [
-            M0SeedConstants.quickNoteStateKey: .string(CoreTestConstants.persistedNoteContent),
+            CoreConstants.quickNoteStateKey: .string(CoreTestConstants.persistedNoteContent),
         ]
 
         try mutateStateBeforeRestart(

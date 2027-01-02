@@ -12,6 +12,9 @@
 static const char *DEFAULT_MIN_VERSION = "14.0.0"; // Default macOS deployment target version
 static const char *DEFAULT_SDK_VERSION = "14.0.0"; // Default macOS SDK version for platform_version
 static const int MAX_RESPONSE_DEPTH = 4; // Maximum nested @responsefile expansion depth
+static const size_t MAX_RESPONSE_FILE_BYTES = 4 * 1024 * 1024; // Maximum @responsefile read size (4 MB)
+static const char *ALLOWED_FRAMEWORK_DIR = "/System/Library/Frameworks"; // Only allowed macOS system framework root
+static const size_t ALLOWED_FRAMEWORK_DIR_LEN = 26; // Byte length of ALLOWED_FRAMEWORK_DIR
 #if defined(__aarch64__)
 static const char *DEFAULT_ARCH = "arm64"; // Default host architecture on Apple Silicon
 #else
@@ -101,35 +104,69 @@ static bool is_ignored_cc_flag(const char *a) {
     return strncmp(a, "--target=", 9) == 0;
 }
 
-// Splits a comma-delimited -Wl argument and forwards ld64-compatible tokens.
-static void handle_wl(LinkCfg *cfg, const char *val) {
+// Validates that a -F framework search path is strictly within /System/Library/Frameworks without traversal.
+static bool is_allowed_framework_path(const char *path) {
+    if (!path) return false;
+    if (strncmp(path, ALLOWED_FRAMEWORK_DIR, ALLOWED_FRAMEWORK_DIR_LEN) != 0) return false;
+    char next = path[ALLOWED_FRAMEWORK_DIR_LEN];
+    if (next != '\0' && next != '/') return false;
+    return strstr(path, "..") == NULL;
+}
+
+static void handle_response_file(LinkCfg *cfg, const char *path, int depth);
+static void process_args(LinkCfg *cfg, int argc, char **argv, int depth);
+
+// Splits a comma-delimited -Wl argument and forwards ld64-compatible tokens after security filtering.
+static void handle_wl(LinkCfg *cfg, const char *val, int depth) {
     char *copy = xstrdup(val);
     char *tok = copy;
     bool skip_next = false;
+    bool check_next_framework = false;
     while (tok) {
         char *comma = strchr(tok, ',');
         if (comma) *comma = '\0';
-        if (skip_next) { skip_next = false; }
-        else if (strcmp(tok, "-z") == 0) { skip_next = true; }
-        else if (tok[0] && strcmp(tok, "--as-needed") != 0 && strcmp(tok, "--no-as-needed") != 0
-                 && strcmp(tok, "--gc-sections") != 0 && strcmp(tok, "--eh-frame-hdr") != 0) {
+        if (check_next_framework) {
+            if (!is_allowed_framework_path(tok)) die("disallowed framework search path");
+            vec_push(&cfg->args, "-F");
+            vec_push(&cfg->args, tok);
+            check_next_framework = false;
+        } else if (skip_next) {
+            skip_next = false;
+        } else if (tok[0] == '@' && tok[1]) {
+            handle_response_file(cfg, tok + 1, depth);
+        } else if (strcmp(tok, "-z") == 0 || strcmp(tok, "-syslibroot") == 0 || strcmp(tok, "-isysroot") == 0) {
+            skip_next = true;
+        } else if (strncmp(tok, "-syslibroot", 11) == 0 || strncmp(tok, "-isysroot", 9) == 0) {
+            skip_next = false;
+        } else if (strcmp(tok, "-F") == 0) {
+            check_next_framework = true;
+        } else if (strncmp(tok, "-F", 2) == 0 && tok[2]) {
+            if (!is_allowed_framework_path(tok + 2)) die("disallowed framework search path");
+            vec_push(&cfg->args, tok);
+        } else if (tok[0] && strcmp(tok, "--as-needed") != 0 && strcmp(tok, "--no-as-needed") != 0
+                   && strcmp(tok, "--gc-sections") != 0 && strcmp(tok, "--eh-frame-hdr") != 0) {
             vec_push(&cfg->args, tok);
         }
         tok = comma ? comma + 1 : NULL;
     }
     free(copy);
+    if (check_next_framework) die("disallowed framework search path");
 }
-
-static void process_args(LinkCfg *cfg, int argc, char **argv, int depth);
 
 // Parses a clang-style @responsefile into tokens and processes them recursively.
 static void handle_response_file(LinkCfg *cfg, const char *path, int depth) {
     if (depth >= MAX_RESPONSE_DEPTH) die("response file recursion limit exceeded");
     FILE *fp = fopen(path, "rb");
     if (!fp) die("failed to open linker response file");
-    if (fseek(fp, 0, SEEK_END) != 0) die("failed to seek response file");
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        die("failed to seek response file");
+    }
     long sz = ftell(fp);
-    if (sz < 0 || fseek(fp, 0, SEEK_SET) != 0) die("failed to read response file size");
+    if (sz < 0 || (size_t)sz > MAX_RESPONSE_FILE_BYTES || fseek(fp, 0, SEEK_SET) != 0) {
+        fclose(fp);
+        die("response file size invalid or exceeds 4MB limit");
+    }
     char *buf = malloc((size_t)sz + 1);
     if (!buf) die("out of memory");
     size_t nread = fread(buf, 1, (size_t)sz, fp);
@@ -183,19 +220,19 @@ static void process_args(LinkCfg *cfg, int argc, char **argv, int depth) {
             i += 3;
         } else if (strcmp(a, "-isysroot") == 0 || strcmp(a, "-syslibroot") == 0 || strcmp(a, "-target") == 0) {
             if (i + 1 < argc) i++;
-        } else if (strncmp(a, "-Wl,", 4) == 0) { handle_wl(cfg, a + 4); }
+        } else if (strncmp(a, "-Wl,", 4) == 0) { handle_wl(cfg, a + 4, depth); }
         else if (strcmp(a, "-dynamiclib") == 0 || strcmp(a, "-shared") == 0) { vec_push(&cfg->args, "-dylib"); }
         else if (strcmp(a, "-l") == 0 && i + 1 < argc) {
             const char *lib = argv[++i];
             if (!is_system_lib(lib)) { vec_push(&cfg->args, "-l"); vec_push(&cfg->args, lib); }
         } else if (strncmp(a, "-l", 2) == 0 && a[2]) {
             if (!is_system_lib(a + 2)) vec_push(&cfg->args, a);
-        } else if (strcmp(a, "-F") == 0 && i + 1 < argc) {
-            if (strncmp(argv[++i], "/System/Library/Frameworks", 26) != 0) die("disallowed framework search path");
+        } else if (strcmp(a, "-F") == 0) {
+            if (i + 1 >= argc || !is_allowed_framework_path(argv[++i])) die("disallowed framework search path");
             vec_push(&cfg->args, "-F");
             vec_push(&cfg->args, argv[i]);
         } else if (strncmp(a, "-F", 2) == 0 && a[2]) {
-            if (strncmp(a + 2, "/System/Library/Frameworks", 26) != 0) die("disallowed framework search path");
+            if (!is_allowed_framework_path(a + 2)) die("disallowed framework search path");
             vec_push(&cfg->args, a);
         } else if (!is_ignored_cc_flag(a)) { vec_push(&cfg->args, a); }
     }

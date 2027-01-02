@@ -225,3 +225,106 @@ public struct CanvasReportLogResult: Codable, Sendable, Equatable {
         self.recorded = recorded
     }
 }
+
+/// 表示可直接单次序列化为 Bridge 成功响应 JSON 的强类型泛型封包。
+public struct BridgeTypedResponse<Payload: Encodable & Sendable>: Encodable, Sendable {
+    public let kind: String
+    public let id: String
+    public let ok: Bool
+    public let result: Payload
+
+    /// 使用请求关联标识与强类型结果负载初始化单遍编码成功响应封包。
+    public init(id: String, result: Payload) {
+        kind = CoreConstants.bridgeEnvelopeResponseKind
+        self.id = id
+        ok = true
+        self.result = result
+    }
+}
+
+/// 表示可直接单次序列化为 Bridge 推送事件 JSON 的强类型泛型封包。
+public struct BridgeTypedEvent<Payload: Encodable & Sendable>: Encodable, Sendable {
+    public let kind: String
+    public let topic: String
+    public let payload: Payload
+    public let ts: Int64
+
+    /// 使用事件主题枚举、强类型事件负载与毫秒时间戳初始化单遍编码事件封包。
+    public init(topic: BridgeEventTopic, payload: Payload, ts: Int64) {
+        kind = CoreConstants.bridgeEnvelopeEventKind
+        self.topic = topic.rawValue
+        self.payload = payload
+        self.ts = ts
+    }
+}
+
+/// 表示仅提取并校验入站 Bridge 请求头部元数据的轻量解码封包。
+public struct BridgeRequestHeader: Decodable, Sendable, Equatable {
+    public let kind: String
+    public let id: String
+    public let method: String
+
+    /// 使用封包类型、请求标识与方法名初始化入站请求头模型。
+    public init(
+        kind: String = CoreConstants.bridgeEnvelopeRequestKind,
+        id: String,
+        method: String
+    ) {
+        self.kind = kind
+        self.id = id
+        self.method = method
+    }
+
+    /// 解码并校验入站 Bridge 请求头部的协议类型、标识长度与方法名格式。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedKind = try container.decode(String.self, forKey: .kind)
+        guard decodedKind == CoreConstants.bridgeEnvelopeRequestKind else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .kind,
+                in: container,
+                debugDescription: "BridgeRequestHeader kind must be 'request'"
+            )
+        }
+        let decodedId = try container.decode(String.self, forKey: .id)
+        guard !decodedId.isEmpty, decodedId.count <= CoreConstants.maxRequestIdLength else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .id,
+                in: container,
+                debugDescription: "BridgeRequestHeader id length out of bounds"
+            )
+        }
+        let decodedMethod = try container.decode(String.self, forKey: .method)
+        guard decodedMethod.range(
+            of: CoreConstants.bridgeMethodRegexPattern,
+            options: .regularExpression
+        ) != nil else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .method,
+                in: container,
+                debugDescription: "BridgeRequestHeader method has invalid format"
+            )
+        }
+        kind = decodedKind
+        id = decodedId
+        method = decodedMethod
+    }
+
+    /// 定义入站请求头解码使用的 JSON 字段键名。
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case method
+    }
+}
+
+/// 表示可直接单次解码强类型入参对象的泛型 Bridge 请求封包。
+public struct BridgeTypedRequest<Params: Decodable>: Decodable {
+    public let kind: String
+    public let id: String
+    public let method: String
+    public let params: Params
+}
+
+/// 当泛型参数满足并发安全约束时为强类型请求封包条件扩展 Sendable 协议。
+extension BridgeTypedRequest: Sendable where Params: Sendable {}

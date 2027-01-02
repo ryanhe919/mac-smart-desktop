@@ -3,15 +3,7 @@ import Foundation
 import OSLog
 import SmartDesktopCore
 
-/// 封装单组件可视化审校与多轮精修后的最终组件实例、审校报告、准入判定与执行轮数。
-struct WidgetVisualCheckOutcome {
-    let widget: WidgetInstance
-    let report: VisualCritiqueReport?
-    let accepted: Bool
-    let executedRounds: Int
-}
-
-/// 为 WidgetGenerationService 扩展布局意图路由、单组件三轮多模态自愈精修与拒收错误构造能力。
+/// 为 WidgetGenerationService 扩展布局意图路由、单组件三轮多模态自愈精修与尺寸微调落盘能力。
 extension WidgetGenerationService {
     /// 判定无指定目标组件时的自然语言指令是否命中桌面整体排版或布局美化意图。
     public static func isLayoutDesignIntent(_ prompt: String) -> Bool {
@@ -38,24 +30,20 @@ extension WidgetGenerationService {
                 prompt: prompt,
                 onStatus: onStatus
             )
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
-            let domainError = (error as? SmartDesktopError) ?? .internalError(error.localizedDescription)
-            logger.error("AI layout design failed: \(domainError.userMessage, privacy: .public)")
-            await emitStatus(
-                PlannerStatusPayload(
-                    state: .error,
-                    requestId: requestId,
-                    targetWidgetId: CoreConstants.layoutPlanTargetWidgetId,
-                    message: domainError.userMessage,
-                    errorCode: domainError.code
-                ),
+            throw await reportPromptFailure(
+                error,
+                logPrefix: "AI layout design failed",
+                requestId: requestId,
+                targetWidgetId: CoreConstants.layoutPlanTargetWidgetId,
                 onStatus: onStatus
             )
-            throw domainError
         }
     }
 
-    /// 当注入离屏验证器时执行最多三轮带实渲染截图的单组件审校与精修并返回严格准入结论。
+    /// 当注入离屏验证器时执行最多三轮带实渲染截图的单组件审校与精修并返回严格准入结论，任务取消时向外传播。
     func verifyAndRefineWidgetIfEnabled(
         requestId: String,
         initialWidget: WidgetInstance,
@@ -64,10 +52,10 @@ extension WidgetGenerationService {
         targetWidget: WidgetInstance?,
         preferredGrid: GridRect? = nil,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
-    ) async -> WidgetVisualCheckOutcome {
+    ) async throws -> SingleWidgetRefinementOutcome {
         let promptText = context.userPrompt
         let forcedId = initialWidget.id
-        let outcome = await makeSingleWidgetRefiner().refine(
+        return try await singleWidgetRefiner.refineCancellable(
             SingleWidgetRefinementInput(
                 initialWidget: initialWidget,
                 genContext: context,
@@ -77,15 +65,15 @@ extension WidgetGenerationService {
                 allowMovingLocked: targetWidget?.locked ?? false,
                 deadlineMs: nil,
                 firstRoundVerifyingMessage: LLMConstants.widgetStatusVisualVerifying,
-                assembleWidget: { [weak self, clock] verifiedDraft in
-                    self?.assembleWidgetInstance(
+                assembleWidget: { [clock] verifiedDraft in
+                    AgentWidgetAssembler.assemble(
                         verified: verifiedDraft,
                         prompt: promptText,
                         existing: targetWidget,
                         grid: snapshot.grid,
                         timestampMs: clock.nowTimestampMs(),
                         forcedId: forcedId
-                    ) ?? initialWidget
+                    )
                 },
                 onProgress: { [weak self] message in
                     await self?.emitStatus(
@@ -100,12 +88,6 @@ extension WidgetGenerationService {
                 }
             )
         )
-        return WidgetVisualCheckOutcome(
-            widget: outcome.widget,
-            report: outcome.report,
-            accepted: outcome.accepted,
-            executedRounds: outcome.executedRounds
-        )
     }
 
     /// 当微调草稿显式请求与现有组件不同的合法宽高时，优先按锚点安全局部重排或无驱逐空位查找计算目标矩形。
@@ -119,15 +101,14 @@ extension WidgetGenerationService {
               dims.w != target.grid.w || dims.h != target.grid.h else {
             return nil
         }
-        let solver = LayoutSolver()
         let clampedX = min(max(0, target.grid.x), max(0, snapshot.grid.columns - dims.w))
         let clampedY = min(max(0, target.grid.y), max(0, snapshot.grid.rows - dims.h))
         let anchored = GridRect(x: clampedX, y: clampedY, w: dims.w, h: dims.h)
-        if canReflowTweakTarget(target, to: anchored, in: snapshot, using: solver) {
+        if canReflowTweakTarget(target, to: anchored, in: snapshot) {
             return anchored
         }
         let otherActive = snapshot.widgets.filter { $0.id != target.id }
-        guard let resolution = try? solver.findPlacement(
+        guard let resolution = try? layoutSolver.findPlacement(
                   w: dims.w,
                   h: dims.h,
                   grid: snapshot.grid,
@@ -135,7 +116,7 @@ extension WidgetGenerationService {
                   preferredRect: anchored
               ),
               resolution.evictedWidgetIds.isEmpty,
-              canReflowTweakTarget(target, to: resolution.rect, in: snapshot, using: solver) else {
+              canReflowTweakTarget(target, to: resolution.rect, in: snapshot) else {
             return nil
         }
         return resolution.rect
@@ -145,10 +126,9 @@ extension WidgetGenerationService {
     private func canReflowTweakTarget(
         _ target: WidgetInstance,
         to rect: GridRect,
-        in snapshot: StateSnapshot,
-        using solver: LayoutSolver
+        in snapshot: StateSnapshot
     ) -> Bool {
-        (try? solver.resolvePlacementWithLocalReflow(
+        (try? layoutSolver.resolvePlacementWithLocalReflow(
             targetPlacements: [target.id: rect],
             activeWidgets: snapshot.widgets,
             grid: snapshot.grid,
@@ -179,35 +159,5 @@ extension WidgetGenerationService {
             logger.warning("Widget tweak resize skipped: \(error.localizedDescription, privacy: .public)")
         }
         return latest
-    }
-
-    /// 构造复用单组件三轮看图自愈引擎所需的共享执行器实例。
-    private func makeSingleWidgetRefiner() -> SingleWidgetVisualRefiner {
-        SingleWidgetVisualRefiner(
-            gateway: gateway,
-            visualVerifier: visualVerifier,
-            critiqueService: critiqueService,
-            promptBuilder: promptBuilder,
-            auditor: auditor,
-            layoutSolver: LayoutSolver(),
-            diagnosticsRecorder: diagnosticsRecorder,
-            clock: clock,
-            logger: logger
-        )
-    }
-
-    /// 构造单组件经多轮视觉与运行期审校仍未达到严格准入底线时的规范领域错误。
-    func makeVisualQualityRejectedError(for outcome: WidgetVisualCheckOutcome) -> SmartDesktopError {
-        let score = outcome.report?.overallScore ?? 0
-        let rounds = max(1, outcome.executedRounds)
-        let summary = outcome.report?.summary ?? LLMConstants.visualCritiqueFallbackSummary
-        let message = String(
-            format: LLMConstants.widgetGenerationRejectedFormat,
-            rounds,
-            score,
-            CoreConstants.widgetQualityMinAcceptScore,
-            summary
-        )
-        return .llmInvalidOutput(message)
     }
 }

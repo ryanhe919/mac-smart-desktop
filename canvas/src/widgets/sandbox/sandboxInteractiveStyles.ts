@@ -1,33 +1,14 @@
 // 生成沙箱微组件注入的 11 项 Apple Liquid Glass 交互原语、15 项脚手架槽位样式并计算强调色前景墨色。
-import { DESIGN_SYSTEM_CONSTANTS } from "@design-system/constants";
+import { computeHexRelativeLuminance } from "@design-system/themeTokens";
 import { SANDBOX_CONSTANTS } from "./constants";
 import { buildSandboxScaffoldStyles } from "./sandboxScaffoldStyles";
-
-/** 将单个 8 位 sRGB 颜色通道值线性化为 WCAG 相对亮度分量。 */
-function linearizeChannel(channelByte: number): number {
-  const normalized = channelByte / DESIGN_SYSTEM_CONSTANTS.RGB_CHANNEL_MAX;
-  if (normalized <= DESIGN_SYSTEM_CONSTANTS.SRGB_LINEAR_THRESHOLD) {
-    return normalized / DESIGN_SYSTEM_CONSTANTS.SRGB_LINEAR_DIVISOR;
-  }
-  return (
-    ((normalized + DESIGN_SYSTEM_CONSTANTS.SRGB_GAMMA_OFFSET) /
-      DESIGN_SYSTEM_CONSTANTS.SRGB_GAMMA_DIVISOR) **
-    DESIGN_SYSTEM_CONSTANTS.SRGB_GAMMA_EXPONENT
-  );
-}
 
 /** 根据六位十六进制强调色相对亮度计算沙箱主按钮高对比度前景墨色。 */
 export function resolveSandboxAccentInk(hexColor: string): string {
   if (!SANDBOX_CONSTANTS.HEX_COLOR_PATTERN.test(hexColor)) {
     return SANDBOX_CONSTANTS.ACCENT_INK_LIGHT;
   }
-  const red = Number.parseInt(hexColor.slice(1, 3), 16);
-  const green = Number.parseInt(hexColor.slice(3, 5), 16);
-  const blue = Number.parseInt(hexColor.slice(5, 7), 16);
-  const luminance =
-    DESIGN_SYSTEM_CONSTANTS.LUMINANCE_RED_WEIGHT * linearizeChannel(red) +
-    DESIGN_SYSTEM_CONSTANTS.LUMINANCE_GREEN_WEIGHT * linearizeChannel(green) +
-    DESIGN_SYSTEM_CONSTANTS.LUMINANCE_BLUE_WEIGHT * linearizeChannel(blue);
+  const luminance = computeHexRelativeLuminance(hexColor);
   return luminance > SANDBOX_CONSTANTS.ACCENT_INK_LUMINANCE_THRESHOLD
     ? SANDBOX_CONSTANTS.ACCENT_INK_DARK
     : SANDBOX_CONSTANTS.ACCENT_INK_LIGHT;

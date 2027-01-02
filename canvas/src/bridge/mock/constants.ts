@@ -43,7 +43,6 @@ export const MOCK_ASSISTANT_TRACE_CONSTANTS = {
   HEAVY_TOOL_STEP_DURATION_MS: 1280, // Mock 沙箱生成、壁纸或布局重排等重工具步骤的确定性耗时毫秒数
   STEP_TOOL_THINKING_PREFIX: "准备执行工具步骤：", // Mock 工具步骤的确定性思考过程说明前缀
   STEP_TOOL_THINKING_SUFFIX: "，保持已锁定锚点与单层 Liquid Glass 视觉规范。", // Mock 工具步骤的确定性思考过程说明后缀
-  FALLBACK_THINKING_DELTA: "正在整理回复摘要与最终验证结果。", // 无工具调用时补充的确定性思考增量文案
 } as const;
 
 /** Mock 长耗时原子工具在执行期模拟推送的二级子步骤进度文案映射表。 */

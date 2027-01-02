@@ -53,6 +53,7 @@ export {
   diagnoseMethodResultFailure,
 } from "./validationDiagnostics";
 export {
+  isActionType,
   isAssistantExecutionStep,
   isAssistantLockedConfirmation,
   isAssistantProgressPayload,
@@ -85,6 +86,7 @@ export {
   isWidgetBackdropConfig,
   isWidgetBackdropImageConfig,
   isWidgetBackdropMeshConfig,
+  isWidgetCapabilities,
   isWidgetDecorationsConfig,
   isWidgetPickBackdropAssetParams,
   parseBridgeEvent,

@@ -5,7 +5,7 @@ import SmartDesktopCore
 
 /// 为 RustPluginHost 扩展本地扫描编译、进程运行监督、崩溃熔断与持久化状态读写辅助逻辑。
 extension RustPluginHost {
-    /// 加载单个插件目录的清单、哈希与持久化状态，源码变更或二进制缺失时按需重编并强制重置授权。
+    /// 加载单个插件目录的清单、哈希与持久化状态，源码变更或产物缺失时重置为待批准并延迟编译。
     func loadOrCompilePluginDirectory(_ dir: URL, pluginId: String) async -> Bool {
         let manifestURL = dir.appendingPathComponent(CollectorsConstants.pluginManifestFileName)
         guard let manifestData = try? Data(contentsOf: manifestURL),
@@ -14,7 +14,7 @@ extension RustPluginHost {
             return false
         }
         let nowMs = clock.nowTimestampMs()
-        let savedState = loadPersistedState(pluginId: pluginId, in: dir, fallbackNowMs: nowMs)
+        let savedRecord = loadPersistedState(pluginId: pluginId, fallbackNowMs: nowMs)
         let recordedHash = readRecordedSourceHash(in: dir)
         let currentHash = try? RustPluginCompiler.computeSourceHash(pluginDir: dir, buildKind: manifest.buildKind)
         let artifactExists = hasCompiledArtifact(for: pluginId, manifest: manifest)
@@ -22,31 +22,40 @@ extension RustPluginHost {
         if !hashMatched || !artifactExists {
             await handleModifiedOrUnbuiltLocalPlugin(
                 manifest: manifest,
-                savedState: savedState,
+                savedRecord: savedRecord,
                 dir: dir,
                 currentHash: currentHash
             )
             return true
         }
+        let verifiedState = resolveVerifiedPersistedState(
+            pluginId: pluginId,
+            manifest: manifest,
+            savedRecord: savedRecord,
+            currentHash: currentHash ?? "",
+            nowMs: nowMs
+        )
         return await registerVerifiedLocalPlugin(
             manifest: manifest,
-            savedState: savedState,
+            savedRecord: verifiedState.record,
             dir: dir,
-            currentHash: currentHash ?? ""
+            currentHash: currentHash ?? "",
+            persistDowngrade: verifiedState.wasDowngraded
         )
     }
 
-    /// 注册已通过源码哈希与二进制校验的本地插件并在已批准且启用时按需拉起。
+    /// 注册已通过源码哈希与二进制校验的本地插件、恢复持久化运行态并在已批准且启用时按需拉起。
     private func registerVerifiedLocalPlugin(
         manifest: RustPluginManifest,
-        savedState: PersistedPluginState,
+        savedRecord: PluginPersistedRecord,
         dir: URL,
-        currentHash: String
+        currentHash: String,
+        persistDowngrade: Bool
     ) async -> Bool {
         let preview = RustPluginCompiler.readSourcePreview(pluginDir: dir)
         manifestsById[manifest.id] = manifest
-        let shouldRun = savedState.approvalState == .approved && savedState.enabled && !isPaused
-        let resolvedStatus: PluginRuntimeStatus = savedState.approvalState == .approved
+        let shouldRun = savedRecord.approvalState == .approved && savedRecord.enabled && !isPaused
+        let resolvedStatus: PluginRuntimeStatus = savedRecord.approvalState == .approved
             ? (shouldRun ? .running : .stopped)
             : .pendingApproval
         var summary = RustPluginSummary(
@@ -59,95 +68,51 @@ extension RustPluginHost {
             topics: manifest.topics,
             permissions: manifest.permissions,
             intervalMs: intervalOverrideById[manifest.id] ?? manifest.intervalMs,
-            approvalState: savedState.approvalState,
-            enabled: savedState.enabled,
+            approvalState: savedRecord.approvalState,
+            enabled: savedRecord.enabled,
             status: resolvedStatus,
             sourceHash: currentHash,
             sourcePreview: preview,
-            lastError: nil,
-            lastSignalAt: summariesById[manifest.id]?.lastSignalAt,
-            createdAt: savedState.createdAt,
-            updatedAt: savedState.updatedAt
+            lastError: savedRecord.lastError,
+            lastSignalAt: summariesById[manifest.id]?.lastSignalAt ?? savedRecord.lastSignalAt,
+            createdAt: savedRecord.createdAt,
+            updatedAt: savedRecord.updatedAt
         )
         enrichSummary(&summary, manifest: manifest)
         summariesById[manifest.id] = summary
+        if persistDowngrade {
+            try? persistSummaryState(summary)
+        }
         if shouldRun, runnersById[manifest.id] == nil {
             try? await startPluginProcess(id: manifest.id)
         }
         return true
     }
 
-    /// 处理源码被篡改或尚未编译的本地插件：停止旧进程，Cargo 插件延迟至批准时编译，单文件按需编译并重置待批准。
+    /// 处理源码被篡改或尚未编译的本地插件：停止旧进程、清除批准基线并延迟至人工批准时编译。
     private func handleModifiedOrUnbuiltLocalPlugin(
         manifest: RustPluginManifest,
-        savedState: PersistedPluginState,
+        savedRecord: PluginPersistedRecord,
         dir: URL,
         currentHash: String?
     ) async {
         await stopPluginProcess(id: manifest.id, reason: CollectorsConstants.pluginShutdownReasonRestart)
+        clearApprovedIntegrityHashes(id: manifest.id)
         let nowMs = clock.nowTimestampMs()
         manifestsById[manifest.id] = manifest
         let preview = RustPluginCompiler.readSourcePreview(pluginDir: dir)
         let fallbackHash = currentHash ?? String(repeating: "0", count: CoreConstants.pluginSHA256HexLength)
-        if manifest.buildKind == .cargo {
-            let pending = makeUnapprovedSummary(
-                manifest: manifest,
-                status: .pendingApproval,
-                sourceHash: fallbackHash,
-                sourcePreview: preview,
-                lastError: nil,
-                createdAt: savedState.createdAt,
-                updatedAt: nowMs
-            )
-            summariesById[manifest.id] = pending
-            try? persistSummaryState(pending)
-            return
-        }
-        await compileAndRecordPendingSingleFile(
+        let pending = makeUnapprovedSummary(
             manifest: manifest,
-            savedState: savedState,
-            fallbackHash: fallbackHash,
-            preview: preview,
-            nowMs: nowMs
+            status: .pendingApproval,
+            sourceHash: fallbackHash,
+            sourcePreview: preview,
+            lastError: nil,
+            createdAt: savedRecord.createdAt,
+            updatedAt: nowMs
         )
-    }
-
-    /// 编译单文件 rustc 插件并按编译结果落盘待批准或编译错误状态。
-    private func compileAndRecordPendingSingleFile(
-        manifest: RustPluginManifest,
-        savedState: PersistedPluginState,
-        fallbackHash: String,
-        preview: String?,
-        nowMs: Int64
-    ) async {
-        let updated: RustPluginSummary
-        do {
-            let output = try await compiler.compile(RustPluginCompileRequest(manifest: manifest, rustSource: nil))
-            manifestsById[manifest.id] = output.manifest
-            updated = makeUnapprovedSummary(
-                manifest: output.manifest,
-                status: .pendingApproval,
-                sourceHash: output.sourceHash,
-                sourcePreview: output.sourcePreview ?? preview,
-                lastError: nil,
-                createdAt: savedState.createdAt,
-                updatedAt: nowMs
-            )
-        } catch {
-            let message = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
-            AppLogger.error(category: .plugin, "Plugin '\(manifest.id)' compile failed", detail: message)
-            updated = makeUnapprovedSummary(
-                manifest: manifest,
-                status: .compileError,
-                sourceHash: fallbackHash,
-                sourcePreview: preview,
-                lastError: String(message.prefix(CoreConstants.pluginMaxLastErrorLength)),
-                createdAt: savedState.createdAt,
-                updatedAt: nowMs
-            )
-        }
-        summariesById[manifest.id] = updated
-        try? persistSummaryState(updated)
+        summariesById[manifest.id] = pending
+        try? persistSummaryState(pending)
     }
 
     /// 清理磁盘目录已被外部手工删除的残留内存插件、进程与数据库记录。
@@ -156,11 +121,11 @@ extension RustPluginHost {
         for staleId in staleIds {
             await stopPluginProcess(id: staleId, reason: CollectorsConstants.pluginShutdownReasonDisabled)
             clearPluginTransientState(id: staleId)
-            try? pluginRepository?.delete(id: staleId)
+            try? pluginRepository.delete(id: staleId)
         }
     }
 
-    /// 启动前强校验 source.sha256 防篡改与可执行二进制存在性。
+    /// 启动前强校验 source.sha256、编译产物存在性与已批准插件的源码及产物 SHA-256 防篡改基线。
     func verifySourceIntegrityAndBinary(
         pluginId: String,
         manifest: RustPluginManifest,
@@ -170,17 +135,16 @@ extension RustPluginHost {
         let recorded = readRecordedSourceHash(in: dir)
         let computed = try? RustPluginCompiler.computeSourceHash(pluginDir: dir, buildKind: manifest.buildKind)
         guard let recorded, let computed, recorded == computed else {
-            summary.approvalState = .pending
-            summary.enabled = false
-            summary.status = .pendingApproval
-            summary.updatedAt = clock.nowTimestampMs()
-            summariesById[pluginId] = summary
-            try? persistSummaryState(summary)
-            broadcastStateChanged()
+            demoteTamperedPlugin(pluginId: pluginId, summary: &summary)
             throw SmartDesktopError.pluginAuditFailed("插件 '\(pluginId)' 源码已被修改，请重新扫描编译并审核后再批准")
         }
         guard hasCompiledArtifact(for: pluginId, manifest: manifest) else {
             throw SmartDesktopError.pluginCompileFailed("插件 '\(pluginId)' 缺少编译产物，请先重新编译")
+        }
+        if summary.approvalState == .approved,
+           !verifyApprovedIntegrityMatches(pluginId: pluginId, manifest: manifest, computedSourceHash: computed) {
+            demoteTamperedPlugin(pluginId: pluginId, summary: &summary)
+            throw SmartDesktopError.pluginAuditFailed("插件 '\(pluginId)' 编译产物或清单已被篡改，请重新审核后再批准")
         }
     }
 

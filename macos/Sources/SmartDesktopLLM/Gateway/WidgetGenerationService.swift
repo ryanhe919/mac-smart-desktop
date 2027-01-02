@@ -5,13 +5,15 @@ import SmartDesktopCore
 
 /// 实现异步 widget.submitPrompt 全链路编排并实时发射规划器各阶段进度状态。
 public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
-    let store: any SnapshotStoring
+    let store: DesktopStateService
     let gateway: LLMGateway
     let promptBuilder: PromptTemplateBuilder
     let auditor: SandboxCodeAuditor
+    let layoutSolver: LayoutSolver
     let clock: any ClockProtocol
     let visualVerifier: (any VisualVerifying)?
     let critiqueService: VisualCritiqueService
+    let singleWidgetRefiner: SingleWidgetVisualRefiner
     let layoutDesignService: AILayoutDesignService
     let rustPluginGenerationService: RustPluginGenerationService?
     let diagnosticsRecorder: DiagnosticsRecorder?
@@ -19,13 +21,14 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
 
     /// 使用权威状态存储、大模型网关、提示词构建器、安全审计器及可选视觉审校与 Rust 插件生成依赖初始化生成服务。
     public init(
-        store: any SnapshotStoring,
+        store: DesktopStateService,
         gateway: LLMGateway,
         promptBuilder: PromptTemplateBuilder = PromptTemplateBuilder(),
         auditor: SandboxCodeAuditor = SandboxCodeAuditor(),
         clock: any ClockProtocol = SystemClock(),
         visualVerifier: (any VisualVerifying)? = nil,
         critiqueService: VisualCritiqueService? = nil,
+        singleWidgetRefiner: SingleWidgetVisualRefiner? = nil,
         layoutDesignService: AILayoutDesignService? = nil,
         rustPluginGenerationService: RustPluginGenerationService? = nil,
         diagnosticsRecorder: DiagnosticsRecorder? = nil
@@ -34,6 +37,8 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         self.gateway = gateway
         self.promptBuilder = promptBuilder
         self.auditor = auditor
+        let resolvedSolver = LayoutSolver()
+        layoutSolver = resolvedSolver
         self.clock = clock
         self.visualVerifier = visualVerifier
         let resolvedCritique = critiqueService ?? VisualCritiqueService(
@@ -41,10 +46,21 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             visualVerifier: visualVerifier
         )
         self.critiqueService = resolvedCritique
+        self.singleWidgetRefiner = singleWidgetRefiner ?? SingleWidgetVisualRefiner(
+            gateway: gateway,
+            visualVerifier: visualVerifier,
+            critiqueService: resolvedCritique,
+            promptBuilder: promptBuilder,
+            auditor: auditor,
+            layoutSolver: resolvedSolver,
+            diagnosticsRecorder: diagnosticsRecorder,
+            clock: clock
+        )
         self.layoutDesignService = layoutDesignService ?? AILayoutDesignService(
             store: store,
             gateway: gateway,
             critiqueService: resolvedCritique,
+            solver: resolvedSolver,
             diagnosticsRecorder: diagnosticsRecorder,
             clock: clock
         )
@@ -70,6 +86,43 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         params: WidgetSubmitPromptParams,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async throws -> WidgetSubmitPromptResult {
+        if let routed = try await routeSpecializedIntentIfMatched(
+            requestId: requestId,
+            params: params,
+            onStatus: onStatus
+        ) {
+            return routed
+        }
+        await emitStatus(
+            PlannerStatusPayload(
+                state: .thinking,
+                requestId: requestId,
+                targetWidgetId: params.targetWidgetId,
+                message: LLMConstants.statusMessageThinking
+            ),
+            onStatus: onStatus
+        )
+        do {
+            return try await runGenerationPipeline(requestId: requestId, params: params, onStatus: onStatus)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw await reportPromptFailure(
+                error,
+                logPrefix: "Widget prompt generation failed",
+                requestId: requestId,
+                targetWidgetId: params.targetWidgetId,
+                onStatus: onStatus
+            )
+        }
+    }
+
+    /// 识别并分流桌面整体排版、新建 Rust 插件与既有 Rust 插件增量编辑三类专职管线意图。
+    private func routeSpecializedIntentIfMatched(
+        requestId: String,
+        params: WidgetSubmitPromptParams,
+        onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
+    ) async throws -> WidgetSubmitPromptResult? {
         if params.targetWidgetId == nil, Self.isLayoutDesignIntent(params.prompt) {
             return try await routeToLayoutDesign(requestId: requestId, prompt: params.prompt, onStatus: onStatus)
         }
@@ -95,32 +148,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
                 onStatus: onStatus
             )
         }
-        await emitStatus(
-            PlannerStatusPayload(
-                state: .thinking,
-                requestId: requestId,
-                targetWidgetId: params.targetWidgetId,
-                message: LLMConstants.statusMessageThinking
-            ),
-            onStatus: onStatus
-        )
-        do {
-            return try await runGenerationPipeline(requestId: requestId, params: params, onStatus: onStatus)
-        } catch {
-            let domainError = (error as? SmartDesktopError) ?? .internalError(error.localizedDescription)
-            logger.error("Widget prompt generation failed: \(domainError.userMessage, privacy: .public)")
-            await emitStatus(
-                PlannerStatusPayload(
-                    state: .error,
-                    requestId: requestId,
-                    targetWidgetId: params.targetWidgetId,
-                    message: domainError.userMessage,
-                    errorCode: domainError.code
-                ),
-                onStatus: onStatus
-            )
-            throw domainError
-        }
+        return nil
     }
 
     /// 将需要自定义系统采集能力的需求路由至专职 RustPluginGenerationService 并统一上报异常状态。
@@ -138,20 +166,16 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
                 onStatus: onStatus
             )
             return WidgetSubmitPromptResult(widgetId: result.widget.id, snapshot: result.snapshot)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
-            let domainError = (error as? SmartDesktopError) ?? .internalError(error.localizedDescription)
-            logger.error("Rust plugin widget generation failed: \(domainError.userMessage, privacy: .public)")
-            await emitStatus(
-                PlannerStatusPayload(
-                    state: .error,
-                    requestId: requestId,
-                    targetWidgetId: nil,
-                    message: domainError.userMessage,
-                    errorCode: domainError.code
-                ),
+            throw await reportPromptFailure(
+                error,
+                logPrefix: "Rust plugin widget generation failed",
+                requestId: requestId,
+                targetWidgetId: nil,
                 onStatus: onStatus
             )
-            throw domainError
         }
     }
 
@@ -171,21 +195,40 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
                 onStatus: onStatus
             )
             return WidgetSubmitPromptResult(widgetId: result.widget.id, snapshot: result.snapshot)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
-            let domainError = (error as? SmartDesktopError) ?? .internalError(error.localizedDescription)
-            logger.error("Rust plugin widget edit failed: \(domainError.userMessage, privacy: .public)")
-            await emitStatus(
-                PlannerStatusPayload(
-                    state: .error,
-                    requestId: requestId,
-                    targetWidgetId: widgetId,
-                    message: domainError.userMessage,
-                    errorCode: domainError.code
-                ),
+            throw await reportPromptFailure(
+                error,
+                logPrefix: "Rust plugin widget edit failed",
+                requestId: requestId,
+                targetWidgetId: widgetId,
                 onStatus: onStatus
             )
-            throw domainError
         }
+    }
+
+    /// 将非取消异常规范化为领域错误、记录日志并向规划器广播错误状态后返回待抛出错误。
+    func reportPromptFailure(
+        _ error: any Error,
+        logPrefix: String,
+        requestId: String,
+        targetWidgetId: String?,
+        onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
+    ) async -> SmartDesktopError {
+        let domainError = (error as? SmartDesktopError) ?? .internalError(error.localizedDescription)
+        logger.error("\(logPrefix, privacy: .public): \(domainError.userMessage, privacy: .public)")
+        await emitStatus(
+            PlannerStatusPayload(
+                state: .error,
+                requestId: requestId,
+                targetWidgetId: targetWidgetId,
+                message: domainError.userMessage,
+                errorCode: domainError.code
+            ),
+            onStatus: onStatus
+        )
+        return domainError
     }
 
     /// 在主线程检查指定目标桌面小组件是否存在且绑定了 Rust 原生插件。
@@ -204,31 +247,20 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async throws -> WidgetSubmitPromptResult {
         let (snapshot, targetWidget, memories) = try await loadPromptInputs(targetWidgetId: params.targetWidgetId)
+        try Task.checkCancellation()
         let context = WidgetPromptContext(
             userPrompt: params.prompt,
             targetWidget: targetWidget,
             snapshot: snapshot,
             userMemories: memories
         )
-        let verified = try await gateway.generateVerifiedDraft(
+        let verified = try await generateInitialVerifiedDraft(
+            requestId: requestId,
+            targetWidgetId: params.targetWidgetId,
             context: context,
-            promptBuilder: promptBuilder,
-            auditor: auditor,
-            auditedAtProvider: { [clock] in clock.nowTimestampMs() },
-            onValidating: { [weak self] in
-                await self?.emitGenerating(requestId: requestId, targetId: params.targetWidgetId, onStatus: onStatus)
-            },
-            deadlineMs: nil,
-            onProgress: { [weak self] message in
-                await self?.emitGenerating(
-                    requestId: requestId,
-                    targetId: params.targetWidgetId,
-                    message: message,
-                    onStatus: onStatus
-                )
-            }
+            onStatus: onStatus
         )
-        let initialWidget = assembleWidgetInstance(
+        let initialWidget = AgentWidgetAssembler.assemble(
             verified: verified,
             prompt: params.prompt,
             existing: targetWidget,
@@ -240,7 +272,7 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             preferredSize: verified.draft.preferredSize,
             in: snapshot
         )
-        let outcome = await verifyAndRefineWidgetIfEnabled(
+        let outcome = try await verifyAndRefineWidgetIfEnabled(
             requestId: requestId,
             initialWidget: initialWidget,
             context: context,
@@ -249,8 +281,9 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
             preferredGrid: resizeTarget,
             onStatus: onStatus
         )
+        try Task.checkCancellation()
         guard outcome.accepted else {
-            throw makeVisualQualityRejectedError(for: outcome)
+            throw SingleWidgetVisualRefiner.makeVisualQualityRejectedError(for: outcome)
         }
         _ = try await persistGeneratedWidget(
             outcome.widget,
@@ -261,10 +294,37 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
         return await finishWidgetGeneration(requestId: requestId, outcome: outcome, onStatus: onStatus)
     }
 
+    /// 调用大模型网关执行首轮组件草稿生成、静态安全审计并转发实时规划器进度事件。
+    private func generateInitialVerifiedDraft(
+        requestId: String,
+        targetWidgetId: String?,
+        context: WidgetPromptContext,
+        onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
+    ) async throws -> VerifiedWidgetDraft {
+        try await gateway.generateVerifiedDraft(
+            context: context,
+            promptBuilder: promptBuilder,
+            auditor: auditor,
+            auditedAtProvider: { [clock] in clock.nowTimestampMs() },
+            onValidating: { [weak self] in
+                await self?.emitGenerating(requestId: requestId, targetId: targetWidgetId, onStatus: onStatus)
+            },
+            deadlineMs: nil,
+            onProgress: { [weak self] message in
+                await self?.emitGenerating(
+                    requestId: requestId,
+                    targetId: targetWidgetId,
+                    message: message,
+                    onStatus: onStatus
+                )
+            }
+        )
+    }
+
     /// 发射单组件生成就绪状态并根据审校通过状态区分提示文案后返回最新权威状态快照。
     private func finishWidgetGeneration(
         requestId: String,
-        outcome: WidgetVisualCheckOutcome,
+        outcome: SingleWidgetRefinementOutcome,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async -> WidgetSubmitPromptResult {
         let readyMessage: String
@@ -332,103 +392,5 @@ public final class WidgetGenerationService: WidgetPromptHandling, Sendable {
     @MainActor
     private func currentAuthoritativeSnapshot() -> StateSnapshot {
         store.currentSnapshot()
-    }
-
-    /// 将验证通过的结构化草稿与互斥负载组装为新建或微调强类型小组件实例。
-    func assembleWidgetInstance(
-        verified: VerifiedWidgetDraft,
-        prompt: String,
-        existing: WidgetInstance?,
-        grid: GridConfig = .defaultConfig,
-        timestampMs: Int64,
-        forcedId: String? = nil
-    ) -> WidgetInstance {
-        if let existing {
-            return assembleTweakedWidget(
-                verified: verified,
-                prompt: prompt,
-                existing: existing,
-                timestampMs: timestampMs
-            )
-        }
-        return assembleNewWidget(
-            verified: verified,
-            prompt: prompt,
-            grid: grid,
-            timestampMs: timestampMs,
-            forcedId: forcedId
-        )
-    }
-
-    /// 原地微调已有组件时保留其原坐标、锁态、插件绑定能力、创建时间与私有持久化状态。
-    private func assembleTweakedWidget(
-        verified: VerifiedWidgetDraft,
-        prompt: String,
-        existing: WidgetInstance,
-        timestampMs: Int64
-    ) -> WidgetInstance {
-        let capabilities = AgentWidgetAssembler.mergedCapabilities(
-            draft: verified.draft.capabilities,
-            existing: existing
-        )
-        return WidgetInstance(
-            id: existing.id,
-            title: verified.draft.title,
-            source: existing.source,
-            status: existing.status,
-            locked: existing.locked,
-            sizeHint: existing.sizeHint,
-            grid: existing.grid,
-            priorityScore: existing.priorityScore,
-            userPrompt: prompt,
-            pluginId: existing.pluginId,
-            capabilities: capabilities,
-            state: existing.state,
-            appearance: existing.appearance,
-            version: existing.version + 1,
-            createdAt: existing.createdAt,
-            updatedAt: timestampMs,
-            lastInteractedAt: timestampMs,
-            payload: verified.payload
-        )
-    }
-
-    /// 基于验证草稿建议尺寸或语义尺寸档位组装新建桌面小组件初始实例。
-    private func assembleNewWidget(
-        verified: VerifiedWidgetDraft,
-        prompt: String,
-        grid: GridConfig,
-        timestampMs: Int64,
-        forcedId: String?
-    ) -> WidgetInstance {
-        let dims = WidgetGridSize.resolveDimensions(
-            preferredSize: verified.draft.preferredSize,
-            sizeHint: verified.draft.sizeHint,
-            in: grid
-        )
-        let gridRect = GridRect(x: 0, y: 0, w: dims.w, h: dims.h)
-        let suffix = UUID().uuidString
-            .replacingOccurrences(of: "-", with: "")
-            .lowercased()
-            .prefix(LLMConstants.generatedWidgetIdHexLength)
-        let resolvedId = forcedId ?? "\(CoreConstants.generatedWidgetIdPrefix)\(suffix)"
-        return WidgetInstance(
-            id: resolvedId,
-            title: verified.draft.title,
-            source: .userPrompt,
-            status: .active,
-            locked: false,
-            sizeHint: LayoutSolver.inferredSizeHint(for: gridRect),
-            grid: gridRect,
-            priorityScore: CoreConstants.generatedWidgetDefaultPriority,
-            userPrompt: prompt,
-            capabilities: verified.draft.capabilities,
-            state: [:],
-            version: CoreConstants.generatedWidgetInitialVersion,
-            createdAt: timestampMs,
-            updatedAt: timestampMs,
-            lastInteractedAt: timestampMs,
-            payload: verified.payload
-        )
     }
 }

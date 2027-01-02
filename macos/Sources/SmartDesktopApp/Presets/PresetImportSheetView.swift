@@ -121,7 +121,7 @@ struct PresetImportSheetView: View {
                     importSuccessBanner(result: applyResult)
                 }
                 if let errorMessage {
-                    errorBanner(message: errorMessage)
+                    PresetErrorBanner(message: errorMessage)
                 }
             }
             .padding(.horizontal, AppConstants.settingsContentPadding)

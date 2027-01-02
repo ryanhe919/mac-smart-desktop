@@ -508,7 +508,7 @@ impl Context {
     /// Writes a versioned ADR-0014 PluginKVEnvelope into the host-synchronized KV store.
     pub fn kv_set_envelope(&mut self, key: &str, schema_version: u32, data: JsonValue) -> Result<(), PluginError> {
         let envelope = json!({
-            "schemaVersion": i64::from(schema_version),
+            "schemaVersion": i64::from(schema_version.max(1)),
             "data": data,
             "updatedAt": self.now_ms()
         });
@@ -1204,7 +1204,7 @@ pub mod testing {
         /// Pre-populates a versioned ADR-0014 PluginKVEnvelope entry on this TestContext.
         pub fn with_kv_envelope(mut self, key: &str, schema_version: u32, data: JsonValue) -> Self {
             let envelope = crate::json!({
-                "schemaVersion": i64::from(schema_version),
+                "schemaVersion": i64::from(schema_version.max(1)),
                 "data": data,
                 "updatedAt": self.ctx.now_ms()
             });

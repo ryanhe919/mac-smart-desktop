@@ -3,7 +3,6 @@ import Foundation
 
 /// 扩展 LLMConstants 集中管理 1-Shot 黄金蓝图库、跨端契约规则、锁定 HTML 仅修 Rust 与离屏审校常量。
 public extension LLMConstants {
-    static let rustCompileMaxDiagnostics: Int = 6 // 反馈给编译修复模型的 rustc 结构化诊断条目上限
     static let rustPluginVisualGateVerifying: String =
         "正在使用模拟样本离屏渲染并执行插件组件视觉审校…" // Rust 插件组件进入实景样本离屏视觉门禁的进度文案
     static let rustPluginVisualGateRefiningDirective: String = """

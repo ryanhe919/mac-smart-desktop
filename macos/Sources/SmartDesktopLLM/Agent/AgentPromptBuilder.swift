@@ -214,17 +214,7 @@ public struct AgentPromptBuilder: Sendable {
 
     /// 注入经二次脱敏的本地持久化用户长期偏好与记忆条目。
     private func appendUserMemoriesLines(_ memories: [UserMemoryItem], to lines: inout [String]) {
-        guard !memories.isEmpty else {
-            return
-        }
-        let entries = memories.prefix(CoreConstants.userMemoryMaxEntries).compactMap { item -> String? in
-            let key = redactor.redactText(item.key).trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = redactor.redactText(item.value).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !key.isEmpty, !value.isEmpty else {
-                return nil
-            }
-            return "- \(key): \(value)"
-        }
+        let entries = PromptFormattingSupport.formattedUserMemoryEntries(memories, redactor: redactor)
         if !entries.isEmpty {
             lines.append("User preferences & memory (local, redacted):")
             lines.append(contentsOf: entries)
@@ -280,27 +270,9 @@ public struct AgentPromptBuilder: Sendable {
     private func templateName(for widget: WidgetInstance) -> String {
         switch widget.payload {
         case let .schema(spec):
-            schemaTemplateName(spec)
+            PromptFormattingSupport.schemaTemplateName(spec)
         case .sandbox:
             "sandbox"
-        }
-    }
-
-    /// 返回声明式 Schema 规格对应的标准模板名称。
-    private func schemaTemplateName(_ spec: SchemaSpec) -> String {
-        switch spec {
-        case .projectPods:
-            SchemaTemplateKind.projectPods.rawValue
-        case .devPorts:
-            SchemaTemplateKind.devPorts.rawValue
-        case .contextBrief:
-            SchemaTemplateKind.contextBrief.rawValue
-        case .inboxDock:
-            SchemaTemplateKind.inboxDock.rawValue
-        case .quickNote:
-            SchemaTemplateKind.quickNote.rawValue
-        case .blocks:
-            SchemaTemplateKind.blocks.rawValue
         }
     }
 

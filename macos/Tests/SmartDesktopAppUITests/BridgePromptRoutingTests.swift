@@ -152,16 +152,20 @@ struct BridgePromptRoutingTests {
         #expect(handler.calls().isEmpty)
     }
 
-    /// 构造固定时钟与确定性时区的内存快照存储实例。
-    private func makeStore() throws -> M0SnapshotStore {
+    /// 构造固定时钟与确定性时区的内存 SQLite 状态服务实例。
+    private func makeStore() throws -> DesktopStateService {
         let fixedDate = Date(timeIntervalSince1970: AppUITestConstants.clockSeconds)
         let utc = try #require(TimeZone(identifier: AppUITestConstants.utcTimeZoneIdentifier))
-        return M0SnapshotStore(nowProvider: { fixedDate }, timeZoneProvider: { utc })
+        return try DesktopStateService(
+            database: SQLiteDatabase.inMemory(),
+            clock: PresetFixedClock(timestampMs: SystemClock.timestampMs(from: fixedDate)),
+            timeZoneProvider: { utc }
+        )
     }
 
     /// 构造挂载内存捕获出口与可选异步提示词处理器的 BridgeRouter。
     private func makeRouter(
-        store: M0SnapshotStore,
+        store: DesktopStateService,
         promptHandler: (any WidgetPromptHandling)?
     ) -> (BridgeRouter, AsyncPromptBridgeSink) {
         let fixedDate = Date(timeIntervalSince1970: AppUITestConstants.clockSeconds)

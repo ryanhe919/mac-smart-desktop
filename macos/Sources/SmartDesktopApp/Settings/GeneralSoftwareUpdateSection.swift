@@ -10,6 +10,12 @@ struct GeneralSoftwareUpdateSection: View {
     @State private var isErrorExpanded: Bool = false
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
+    @MainActor private static let checkedTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = UpdateSettingsText.checkedTimeFormat
+        return formatter
+    }()
+
     /// 排布软件更新分组标题、版本状态行、动态详情区与自动检查更新开关行。
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -426,9 +432,7 @@ struct GeneralSoftwareUpdateSection: View {
     /// 将毫秒时间戳格式化为本地时分检查时间文本。
     private func formatCheckedTime(_ timestampMs: Int64) -> String {
         let date = Date(timeIntervalSince1970: Double(timestampMs) / CoreConstants.millisecondsPerSecond)
-        let formatter = DateFormatter()
-        formatter.dateFormat = UpdateSettingsText.checkedTimeFormat
-        return formatter.string(from: date)
+        return Self.checkedTimeFormatter.string(from: date)
     }
 
     /// 将安装包字节数格式化为易读的兆字节字符串。
@@ -436,7 +440,7 @@ struct GeneralSoftwareUpdateSection: View {
         guard sizeBytes > 0 else {
             return UpdateSettingsText.unknownSizeLabel
         }
-        let megabytes = Double(sizeBytes) / UpdateSettingsText.bytesPerMegabyte
-        return String(format: UpdateSettingsText.sizeMBFormat, megabytes)
+        let megabytes = Double(sizeBytes) / AppConstants.bytesPerMegabyte
+        return String(format: AppConstants.byteSizeMBFormat, megabytes)
     }
 }

@@ -29,7 +29,7 @@ import {
   formatIssue,
   runChecks,
 } from "./diagnosticPrimitives";
-import { isRecord } from "./snapshotValidators";
+import { isRecord } from "./validatorPrimitives";
 
 /** 诊断插件声明式字段规格对象中的首个不合规字段。 */
 export function diagnosePluginFieldSpec(value: unknown, path: string): string | null {

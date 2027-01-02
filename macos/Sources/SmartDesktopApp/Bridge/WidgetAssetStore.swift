@@ -188,29 +188,17 @@ public actor WidgetAssetStore: WidgetAssetStoring {
 
     /// 判断输入数据头是否匹配 PNG、JPEG、WebP 或 HEIC 魔数字节签名。
     private func hasSupportedImageMagic(in data: Data) -> Bool {
-        if matchesBytes(CoreConstants.wallpaperPNGMagicBytes, at: 0, in: data) {
-            return true
-        }
-        if matchesBytes(CoreConstants.wallpaperJPEGMagicBytes, at: 0, in: data) {
-            return true
-        }
-        if data.count >= CoreConstants.wallpaperWebPMinHeaderBytes,
-           matchesBytes(CoreConstants.wallpaperWebPRIFFMagicBytes, at: 0, in: data),
-           matchesBytes(
-               CoreConstants.wallpaperWebPTypeMagicBytes,
-               at: CoreConstants.wallpaperWebPTypeOffset,
-               in: data
-           ) {
-            return true
-        }
-        return matchesHEICHeader(in: data)
+        Self.detectRasterMimeType(for: data) != nil || matchesHEICHeader(in: data)
     }
 
     /// 校验 ISO BMFF 文件头是否声明允许的 HEIC 图像品牌。
     private func matchesHEICHeader(in data: Data) -> Bool {
-        guard data.count >= AppConstants.widgetAssetHEICMinHeaderBytes,
-              matchesBytes(AppConstants.widgetAssetHEICFtypBytes, at: AppConstants.widgetAssetHEICFtypOffset, in: data)
-        else {
+        guard data.count >= AppConstants.widgetAssetHEICMinHeaderBytes else {
+            return false
+        }
+        let ftypStart = data.index(data.startIndex, offsetBy: AppConstants.widgetAssetHEICFtypOffset)
+        let ftypEnd = data.index(ftypStart, offsetBy: AppConstants.widgetAssetHEICFtypBytes.count)
+        guard data[ftypStart ..< ftypEnd].elementsEqual(AppConstants.widgetAssetHEICFtypBytes) else {
             return false
         }
         let brandStart = data.index(data.startIndex, offsetBy: CoreConstants.wallpaperWebPTypeOffset)
@@ -219,20 +207,6 @@ public actor WidgetAssetStore: WidgetAssetStoring {
             return false
         }
         return AppConstants.widgetAssetHEICBrands.contains(brand)
-    }
-
-    /// 校验字节流指定偏移处是否精确匹配目标签名数组。
-    private func matchesBytes(_ signature: [UInt8], at offset: Int, in data: Data) -> Bool {
-        guard offset >= 0, data.count >= offset + signature.count else {
-            return false
-        }
-        let start = data.index(data.startIndex, offsetBy: offset)
-        for (idx, expected) in signature.enumerated() {
-            if data[data.index(start, offsetBy: idx)] != expected {
-                return false
-            }
-        }
-        return true
     }
 
     /// 定位重模糊优先使用的低清原图缓存地址，缺失时安全回退至既有资产文件。
@@ -251,10 +225,7 @@ public actor WidgetAssetStore: WidgetAssetStoring {
 
     /// 解析软链接并断言目标文件严格位于受控资产根目录前缀内。
     private func ensureInsideStorageDirectory(_ url: URL) throws -> URL {
-        let resolvedRoot = storageDirectory.standardizedFileURL.resolvingSymlinksInPath()
-        let canonical = url.standardizedFileURL.resolvingSymlinksInPath()
-        let prefix = resolvedRoot.path.hasSuffix("/") ? resolvedRoot.path : resolvedRoot.path + "/"
-        guard canonical.path.hasPrefix(prefix) else {
+        guard let canonical = PathContainmentGuard.canonicalURL(of: url, inside: storageDirectory) else {
             throw SmartDesktopError.invalidParams("Backdrop asset escapes storage directory")
         }
         return canonical

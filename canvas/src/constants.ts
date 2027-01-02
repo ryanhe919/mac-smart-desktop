@@ -14,17 +14,14 @@ export interface VisualPresetConfig {
 /** 画布根节点、键盘交互、热区标识与状态展示文案常量集合。 */
 export const CANVAS_CONSTANTS = {
   ROOT_ELEMENT_ID: "root", // React 画布挂载的宿主根节点元素 ID
-  APP_TITLE: "SmartDesktop", // 应用主标题标识
   HUD_DISMISS_KEY: "Escape", // 退出 HUD 浮现态或桌面编辑模式的快捷键名称
   IME_COMPOSING_KEY_CODE: 229, // 中文等输入法组合态按键码，用于 Level 0 防误关守卫
   LOADING_TEXT: "正在连接原生桌面…", // 初始化等待原生状态快照时的提示文案
   EMPTY_WIDGETS_TEXT: "当前桌面暂无活跃小组件", // 活跃组件列表为空时的占位文案
-  HUD_PROMPT_HINT: "SmartDesktop HUD · 按 Esc 或点击空白背板返回桌面层", // HUD 底部控制胶囊的引导文案
   HUD_DISMISS_LABEL: "返回桌面", // HUD 底部控制胶囊退出按钮文案
   HUD_DRAWER_LABEL: "抽屉", // HUD 底部控制条打开历史收纳抽屉的紧凑按钮文案
   HUD_DRAWER_ARIA_LABEL: "打开历史收纳抽屉", // HUD 底部控制条抽屉按钮无障碍标签
   HUD_BACKDROP_ARIA_LABEL: "点击空白背板返回桌面", // HUD 全屏轻虚化背板按钮的无障碍标签
-  HUD_BAR_HIT_ID: "sd-hud-bar", // HUD 底部胶囊同步至原生玻璃背板池的稳定标识
   MOCK_PREVIEW_BADGE: "Mock 预览", // 浏览器独立预览控制条的模式徽标文案
   MOCK_BAR_HIT_ID: "sd-mock-preview-bar", // Mock 预览控制条同步至热区层的稳定标识
   TOGGLE_LOCK_ARIA_LOCK: "锁定小组件位置", // 锁定按钮的无障碍操作标签

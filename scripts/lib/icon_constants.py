@@ -9,6 +9,7 @@ DEFAULT_PNG_OUTPUT: Path = REPO_ROOT / "macos" / "Sources" / "SmartDesktopApp" /
 DEFAULT_ICNS_OUTPUT: Path = REPO_ROOT / "macos" / "Sources" / "SmartDesktopApp" / "Resources" / "AppIcon.icns"  # 默认编译的 macOS ICNS 应用图标输出路径
 
 DEFAULT_MODEL: str = "gemini-nano-banana-3"  # 默认使用的 Nano Banana 3 图像生成模型标识
+MODEL_NAME_PATTERN: str = r"^[A-Za-z0-9._-]+$"  # 允许的图像模型名称字符集校验正则
 ENV_MODEL: str = "NANO_BANANA_MODEL"  # 覆写图像生成模型的环境变量名称
 ENV_API_KEY: str = "GEMINI_API_KEY"  # Google AI Studio 鉴权密钥环境变量名称
 

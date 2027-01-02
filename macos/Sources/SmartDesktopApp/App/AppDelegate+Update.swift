@@ -35,29 +35,29 @@ extension AppDelegate {
         statusBarController?.onCheckForUpdates = { [weak self] in
             self?.handleStatusBarCheckForUpdates()
         }
-        settingsWindowController?.onCheckForUpdates = { [weak self] in
+        settingsWindowController?.viewModel.onCheckForUpdates = { [weak self] in
             self?.triggerManualUpdateCheck()
         }
-        settingsWindowController?.onDownloadUpdate = { [weak self] in
+        settingsWindowController?.viewModel.onDownloadUpdate = { [weak self] in
             self?.updateService?.startDownloadAndPrepare()
         }
-        settingsWindowController?.onCancelUpdateDownload = { [weak self] in
+        settingsWindowController?.viewModel.onCancelUpdateDownload = { [weak self] in
             self?.updateService?.cancelDownload()
         }
-        settingsWindowController?.onInstallUpdate = { [weak self] in
+        settingsWindowController?.viewModel.onInstallUpdate = { [weak self] in
             _ = self?.updateService?.installPreparedUpdateAndRelaunch()
         }
-        settingsWindowController?.onOpenReleasePage = { [weak self] in
+        settingsWindowController?.viewModel.onOpenReleasePage = { [weak self] in
             self?.updateService?.openReleasePage()
         }
-        settingsWindowController?.onVersionSkipped = { [weak self] version in
+        settingsWindowController?.viewModel.onVersionSkipped = { [weak self] version in
             self?.updateService?.markVersionSkipped(version)
         }
     }
 
     /// 在非无头与非测试环境下按持久化用户偏好启动后台自动静默更新检查。
     func startUpdateRuntime() {
-        guard !Self.isRunningInHeadlessTestEnvironment() else {
+        guard !NativeHapticFeedback.isHeadlessOrTestingEnvironment() else {
             return
         }
         updateService?.startAutomaticChecks(

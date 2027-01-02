@@ -13,8 +13,8 @@ public extension CollectorsConstants {
     static let rustSDKBundleSubpath: String = "rust-sdk/sd_plugin_sdk/src/lib.rs" // App Bundle 内置 SDK 源码相对路径
     static let rustSDKBundlePrebuiltSubpath: String = "rust-sdk/prebuilt" // App Bundle 预编译 rlib 相对目录路径
     static let rustSDKDevRepoSubpath: String = "tools/sd-plugin-sdk/src/lib.rs" // 开发态仓库内微 SDK 源码相对路径
-    static let rustSDKDevRepoCargoSubpath: String = "tools/sd-plugin-sdk/Cargo.toml" // 开发态仓库内微 SDK Cargo 清单路径
     static let rustSDKHashPrefixLength: Int = 8 // SDK 源码与 rustc commit 缓存目录名截取哈希前缀长度
+    static let rustSDKCompileErrorPreviewLength: Int = 300 // 编译内置微 SDK 失败时保留的 stderr 预览字符上限
     static let rustSDKMaxRepoAncestorDepth: Int = 10 // 开发态向上查找仓库根 tools 目录的最大层级数
     static let rustcVerboseVersionFlag: String = "-vV" // rustc 输出含 commit-hash 完整版本信息的参数
     static let rustcCommitHashPrefix: String = "commit-hash:" // rustc -vV 输出中提交哈希行的前缀标识
@@ -83,12 +83,16 @@ public extension CollectorsConstants {
     static let pluginLogMaxLinesPerSecond: Int = 20 // 单个插件每秒允许写入运行日志的最大行数
     static let pluginLogMaxLineChars: Int = 1_024 // 单条运行日志允许保留的最大字符长度
     static let pluginDefaultLogReadLimit: Int = 100 // 读取插件运行日志默认返回的最新行数
-    static let pluginMaxLogReadLimit: Int = 500 // 读取插件运行日志允许请求的最大行数上限
     static let pluginLogAllowedLevels: Set<String> = ["debug", "info", "warn", "error"] // 插件日志帧允许的合法级别集合
+    static let pluginNativeLogLabel: String = "Plugin" // 原生进程运行器输出限流丢帧告警日志的前缀标签
+    static let pluginWasmLogLabel: String = "WASM plugin" // WASM 沙箱运行器输出限流丢帧告警日志的前缀标签
+    static let pluginCommandFailedFallbackMessage: String = "Plugin command failed" // 插件命令响应缺少错误码与消息时的默认提示文案
+    static let pluginResponseScalarValueKey: String = "value" // 非对象插件命令响应载荷包装为字典时的统一键名
 
     static let pluginSnapshotsDirName: String = "snapshots" // 插件目录下存放历史已批准版本快照的子目录名
     static let pluginMaxSnapshots: Int = 3 // 单个插件按 FIFO 最多保留的历史快照份数
     static let pluginSnapshotHashPrefixLength: Int = 8 // 快照目录名附加的源码哈希前缀字符长度
+    static let pluginApprovedHashSeparator: String = ":" // SQLite approved_sha256 中拼接源码摘要与编译产物摘要的分隔符
 
     static let applicationSupportRelativePath: String = "Library/Application Support" // 用户主目录下应用支持目录相对路径
     static let bundledRustToolchainRelativePath: String = "Contents/Helpers/rust-toolchain" // 全量离线包内嵌便携工具链相对路径
@@ -145,6 +149,15 @@ public extension CollectorsConstants {
     static let managedToolchainTarExtractFlag: String = "-xf" // tar 从指定归档文件解包的参数标志
     static let managedToolchainTarChangeDirFlag: String = "-C" // tar 指定解压目标输出目录的参数标志
     static let managedToolchainZstdExtensions: [String] = [".tar.zst", ".zst"] // 识别需追加 --zstd 标志的压缩归档后缀列表
+    static let managedToolchainSafeArchiveStem: String = "toolchain" // 托管工具链下载落盘使用的固定安全归档文件主干名
+    static let managedToolchainAllowedArchiveExtensions: [String] = [
+        ".tar.zst",
+        ".tar.gz",
+        ".tgz",
+        ".tar.xz",
+        ".tar",
+        ".zst",
+    ] // 托管工具链归档推导固定安全文件名允许匹配的压缩后缀白名单
     static let managedToolchainDefaultArchiveName: String = "toolchain.tar.zst" // 下载链接缺少有效文件名时使用的默认归档名
     static let managedToolchainExtractTimeoutSeconds: TimeInterval = 120.0 // 解压托管工具链归档的最大超时保护秒数
     static let managedToolchainDownloadTimeoutSeconds: TimeInterval = 300.0 // 流式下载托管工具链归档的最大请求超时秒数
@@ -180,6 +193,66 @@ public extension CollectorsConstants {
     static let wasmExportStepName: String = "sd_wasm_step" // WASM Reactor ABI 导出的单步调度函数名
     static let wasmRunnerQueueLabelPrefix: String = "com.smartdesktop.wasm-plugin." // WASM 插件串行执行队列名称前缀
     static let wasmEpochQueueLabelPrefix: String = "com.smartdesktop.wasm-epoch." // WASM Epoch 定时中断队列名称前缀
+    static let wasmWASIModuleName: String = "wasi_snapshot_preview1" // WASI Preview 1 宿主导入模块名称
+    static let wasmWASIErrnoSuccess: UInt32 = 0 // WASI Preview 1 系统调用成功返回码
+    static let wasmWASIErrnoROFS: UInt32 = 69 // WASI Preview 1 只读文件系统拒绝错误码（EROFS）
+    static let wasmWASIStdoutFD: UInt32 = 1 // WASI 标准输出文件描述符编号
+    static let wasmWASIStderrFD: UInt32 = 2 // WASI 标准错误输出文件描述符编号
+    static let wasmWASIFirstPreopenFD: UInt32 = 3 // WASI 非 stdio 预打开与客体文件描述符起始编号
+    static let wasmWASIFdWriteName: String = "fd_write" // WASI 文件描述符写入系统调用名称
+    static let wasmWASIPathOpenName: String = "path_open" // WASI 目录相对打开文件或目录系统调用名称
+    static let wasmWASIFdStatGetName: String = "fd_fdstat_get" // WASI 查询文件描述符权限位系统调用名称
+    static let wasmWASIFdStatSetFlagsName: String = "fd_fdstat_set_flags" // WASI 修改文件描述符标志系统调用名称
+    static let wasmWASIFdRenumberName: String = "fd_renumber" // WASI 重编号文件描述符系统调用名称
+    static let wasmWASIFdStatStructBytes: Int = 24 // WASI fdstat 结构体固定字节长度
+    static let wasmWASIFdStatRightsBaseOffset: Int = 8 // WASI fdstat 中 fs_rights_base 字段字节偏移量
+    static let wasmWASIFdStatRightsInheritingOffset: Int = 16 // WASI fdstat 中 fs_rights_inheriting 字段字节偏移量
+    static let wasmWASIPathOpenArgCount: Int = 9 // WASI path_open 系统调用固定参数个数
+    static let wasmWASIPathOpenOFlagsIndex: Int = 4 // WASI path_open 参数中 oflags 索引位置
+    static let wasmWASIPathOpenRightsBaseIndex: Int = 5 // WASI path_open 参数中 fs_rights_base 索引位置
+    static let wasmWASIPathOpenRightsInheritingIndex: Int = 6 // WASI path_open 参数中 fs_rights_inheriting 索引位置
+    static let wasmWASIPathOpenFDFlagsIndex: Int = 7 // WASI path_open 参数中 fdflags 索引位置
+    static let wasmWASIMutatingSyscalls: Set<String> = [
+        "path_create_directory",
+        "path_unlink_file",
+        "path_remove_directory",
+        "path_rename",
+        "path_symlink",
+        "path_link",
+        "path_filestat_set_times",
+        "fd_pwrite",
+        "fd_allocate",
+        "fd_filestat_set_size",
+        "fd_filestat_set_times",
+    ] // 只读 WASM 沙箱中无条件返回 EROFS 的全部写与变更类 WASI 系统调用集合
+    static let wasmWASIMutatingOFlagsMask: UInt32 = (1 << 0) | (1 << 3) // WASI path_open 禁止的 oflags 掩码（CREAT | TRUNC）
+    static let wasmWASIMutatingFDFlagsMask: UInt32 = 1 << 0 // WASI 禁止的 fdflags 掩码（APPEND）
+    static let wasmWASIMutatingRightsMask: UInt64 =
+        (1 << 0)
+            | (1 << 4)
+            | (1 << 6)
+            | (1 << 8)
+            | (1 << 9)
+            | (1 << 10)
+            | (1 << 11)
+            | (1 << 12)
+            | (1 << 16)
+            | (1 << 17)
+            | (1 << 19)
+            | (1 << 20)
+            | (1 << 22)
+            | (1 << 23)
+            | (1 << 24)
+            | (1 << 25)
+            | (1 << 26) // WASI Preview 1 全部写与文件系统变更权限位掩码
+    static let wasmDeniedExactPaths: Set<String> = [
+        "/",
+        "/var",
+        "/private",
+        "/private/var",
+        "/var/folders",
+        "/private/var/folders",
+    ] // WASI 预打开目录严格拒绝直接挂载的根目录与宽泛临时根目录集合
     static let wasmDeniedPathPrefixes: [String] = [
         "/System",
         "/Library",
@@ -188,5 +261,33 @@ public extension CollectorsConstants {
         "/usr",
         "/bin",
         "/sbin",
-    ] // WASI 预打开目录严格拒绝挂载的系统敏感根目录前缀列表
+        "/dev",
+        "/Volumes",
+        "/var/db",
+        "/var/root",
+        "/var/log",
+        "/var/run",
+        "/var/spool",
+        "/var/audit",
+        "/var/vm",
+        "/var/protected",
+        "/private/var/db",
+        "/private/var/root",
+        "/private/var/log",
+        "/private/var/run",
+        "/private/var/spool",
+        "/private/var/audit",
+        "/private/var/vm",
+        "/private/var/protected",
+    ] // WASI 预打开目录严格拒绝挂载的系统敏感目录前缀列表
+    static let wasmDeniedHomeSubpaths: [String] = [
+        ".ssh",
+        ".aws",
+        ".gnupg",
+        ".kube",
+        "Library/Keychains",
+        "Library/Cookies",
+        "Library/LaunchAgents",
+        "Library/Application Support/SmartDesktop",
+    ] // WASI 预打开目录严格拒绝挂载的用户主目录敏感子路径列表
 }

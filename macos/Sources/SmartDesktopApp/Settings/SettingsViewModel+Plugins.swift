@@ -22,13 +22,10 @@ public extension SettingsViewModel {
         guard managedToolchainDiskUsageBytes > 0 else {
             return RustPluginSettingsText.toolchainManagedCacheEmpty
         }
-        let bytes = Double(managedToolchainDiskUsageBytes)
-        if bytes >= RustPluginSettingsText.toolchainDiskUsageBytesPerMB {
-            let megabytes = bytes / RustPluginSettingsText.toolchainDiskUsageBytesPerMB
-            return String(format: RustPluginSettingsText.toolchainDiskUsageMBFormat, megabytes)
-        }
-        let kilobytes = max(1.0, bytes / RustPluginSettingsText.toolchainDiskUsageBytesPerKB)
-        return String(format: RustPluginSettingsText.toolchainDiskUsageKBFormat, kilobytes)
+        return String(
+            format: RustPluginSettingsText.toolchainDiskUsageFormat,
+            Self.formattedByteSize(managedToolchainDiskUsageBytes)
+        )
     }
 
     /// 异步刷新本地托管工具链与共享 Cargo 缓存目录的当前磁盘占用字节数。
@@ -96,15 +93,11 @@ public extension SettingsViewModel {
         }
     }
 
-    /// 切换开发者自动批准并运行 AI 编译 Rust 插件开关并立即持久化偏好。
+    /// 切换开发者自动批准并运行 AI 编译 Rust 插件开关并经统一偏好提交通道持久化与同步广播。
     func setAutoApproveAIPlugins(_ enabled: Bool) {
         var next = preferences
         next.autoApproveAIPlugins = enabled
-        guard next != preferences else {
-            return
-        }
-        preferences = next
-        onCommitPreferences?(next)
+        commitPreferences(next)
     }
 
     /// 将标准 rustup 安装命令复制到系统剪贴板并展示短暂已复制反馈。

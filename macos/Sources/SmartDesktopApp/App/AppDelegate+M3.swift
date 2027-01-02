@@ -10,10 +10,10 @@ extension AppDelegate {
     /// 绑定设置页诊断面板数据源、日志目录入口、重新打开向导及首次启动向导回调。
     func bindM3Callbacks() {
         bindDiagnosticsCallbacks()
-        settingsWindowController?.onReopenOnboarding = { [weak self] in
+        settingsWindowController?.viewModel.onReopenOnboarding = { [weak self] in
             self?.presentOnboardingWindow()
         }
-        settingsWindowController?.onRefreshSignals = { [weak self] in
+        settingsWindowController?.viewModel.onRefreshSignals = { [weak self] in
             guard let self, !self.isSensingPaused, let coordinator = self.collectorCoordinator else {
                 return
             }
@@ -30,13 +30,15 @@ extension AppDelegate {
                 }
             }
         }
-        settingsWindowController?.onRefreshAppearance = { [weak self] in
+        settingsWindowController?.viewModel.onRefreshAppearance = { [weak self] in
             guard let self, let monitor = self.appearanceMonitor else {
                 return
             }
             self.visualVerifier?.invalidateBackdropCache()
-            monitor.refreshAndEmitIfNeeded()
-            self.settingsWindowController?.updateTheme(monitor.currentTheme)
+            let didEmit = monitor.refreshAndEmitIfNeeded()
+            if !didEmit {
+                self.settingsWindowController?.updateTheme(monitor.currentTheme)
+            }
             self.settingsWindowController?.viewModel.refreshWallpaperRestoreState()
         }
         bindWallpaperCallbacks()
@@ -53,7 +55,7 @@ extension AppDelegate {
 
     /// 绑定开发者诊断快照、带运行日志的脱敏摘要导出及打开本地日志目录回调。
     private func bindDiagnosticsCallbacks() {
-        settingsWindowController?.onFetchDiagnostics = { [weak self] in
+        settingsWindowController?.viewModel.onFetchDiagnostics = { [weak self] in
             let base = self?.diagnosticsRecorder?.snapshot() ?? .empty
             return DiagnosticsSnapshot(
                 collectors: base.collectors,
@@ -64,7 +66,7 @@ extension AppDelegate {
                 runtimeLogs: AppLogStore.shared.recentEntries()
             )
         }
-        settingsWindowController?.onExportDiagnosticsSummary = { [weak self] in
+        settingsWindowController?.viewModel.onExportDiagnosticsSummary = { [weak self] in
             let signingSummary = self?.settingsWindowController?.viewModel.signingStatusSummary
             return self?.diagnosticsRecorder?.exportRedactedSummary(
                 runtimeLogs: AppLogStore.shared.recentEntries(),
@@ -72,7 +74,7 @@ extension AppDelegate {
                 signingStatusSummary: signingSummary
             ) ?? ""
         }
-        settingsWindowController?.onOpenLogsDirectory = {
+        settingsWindowController?.viewModel.onOpenLogsDirectory = {
             let logsURL = AppLogStore.shared.logsDirectoryURL
             try? FileManager.default.createDirectory(at: logsURL, withIntermediateDirectories: true)
             NSWorkspace.shared.open(logsURL)
@@ -88,21 +90,21 @@ extension AppDelegate {
                         return
                     }
                     self.visualVerifier?.invalidateBackdropCache()
-                    self.appearanceMonitor?.refreshAndEmitIfNeeded(overrideWallpaperURL: appliedURL)
-                    if let theme = self.appearanceMonitor?.currentTheme {
+                    let didEmit = self.appearanceMonitor?.refreshAndEmitIfNeeded(overrideWallpaperURL: appliedURL) ?? false
+                    if !didEmit, let theme = self.appearanceMonitor?.currentTheme {
                         self.settingsWindowController?.updateTheme(theme)
                     }
                     self.settingsWindowController?.viewModel.refreshWallpaperRestoreState()
                 }
             }
         }
-        settingsWindowController?.onRestorePreviousWallpaper = { [weak self] in
+        settingsWindowController?.viewModel.onRestorePreviousWallpaper = { [weak self] in
             guard let manager = self?.wallpaperManager else {
                 return false
             }
             return try await manager.restorePreviousWallpaper() != nil
         }
-        settingsWindowController?.onCheckPreviousWallpaper = { [weak self] in
+        settingsWindowController?.viewModel.onCheckPreviousWallpaper = { [weak self] in
             await self?.wallpaperManager?.hasPreviousWallpaper() ?? false
         }
     }
@@ -112,7 +114,7 @@ extension AppDelegate {
         installWorkspaceSleepObservers()
         scheduleStartupAutoPlan()
         startPeriodicKeepFreshLoop()
-        if !preferences.hasCompletedOnboarding, !Self.isRunningInHeadlessTestEnvironment() {
+        if !preferences.hasCompletedOnboarding, !NativeHapticFeedback.isHeadlessOrTestingEnvironment() {
             presentOnboardingWindow()
         }
     }
@@ -371,8 +373,7 @@ extension AppDelegate {
         let durationMs = sleepStartedAtMs.map { max(0, nowMs - $0) } ?? 0
         sleepStartedAtMs = nil
         refreshAndPushSystemTimeIfNeeded(forcePush: true)
-        let isGloballyPaused = isSensingPaused || (settingsWindowController?.viewModel.isSensingPaused ?? false)
-        if !isGloballyPaused {
+        if !isSensingPaused {
             Task { [weak self] in
                 await self?.rustPluginHost?.setPaused(false)
             }
@@ -407,13 +408,6 @@ extension AppDelegate {
 
     /// 检测当前进程是否处于单元测试或 CI 无头环境以避免意外弹出引导窗口或离屏渲染。
     static func isRunningInHeadlessTestEnvironment() -> Bool {
-        let env = ProcessInfo.processInfo.environment
-        if AppConstants.headlessEnvKeys.contains(where: { env[$0] != nil }) {
-            return true
-        }
-        if ProcessInfo.processInfo.arguments.contains(AppConstants.headlessLaunchArgument) {
-            return true
-        }
-        return NSClassFromString(AppConstants.xcTestCaseClassName) != nil
+        NativeHapticFeedback.isHeadlessOrTestingEnvironment()
     }
 }

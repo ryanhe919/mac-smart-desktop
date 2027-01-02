@@ -379,7 +379,7 @@ private struct ImportBannerProbeView: View {
         )
         VStack(alignment: .leading, spacing: 12) {
             baseSheet.importSuccessBanner(result: applyResult)
-            baseSheet.errorBanner(message: AppUITestConstants.covPresetErrorMessage)
+            PresetErrorBanner(message: AppUITestConstants.covPresetErrorMessage)
             baseSheet.overviewHeroCard
             baseSheet.importModeSection
             baseSheet.widgetAuditSection

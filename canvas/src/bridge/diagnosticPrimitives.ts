@@ -1,6 +1,6 @@
 // 提供 Bridge 契约校验失败路径复用的字段路径拼接、类型边界断言与摘要截断诊断原语。
 import { BRIDGE_CONSTANTS, DIAGNOSTIC_LABELS } from "./constants";
-import { isRecord } from "./snapshotValidators";
+import { isRecord } from "./validatorPrimitives";
 
 /** 描述可短路执行的单条契约诊断检查函数签名。 */
 export type DiagnosticCheck = () => string | null;
@@ -237,6 +237,20 @@ export function checkNonNegativeInt(value: unknown, path: string): string | null
   return null;
 }
 
+/** 检查值是否为不小于指定下限的整数。 */
+export function checkMinInt(value: unknown, min: number, path: string): string | null {
+  if (typeof value !== "number" || !Number.isInteger(value)) {
+    return formatIssue(
+      path,
+      `${DIAGNOSTIC_LABELS.EXPECTED_INTEGER}, got ${describeValueType(value)}`,
+    );
+  }
+  if (value < min) {
+    return formatIssue(path, `${DIAGNOSTIC_LABELS.OUT_OF_RANGE} (${value}, expected >= ${min})`);
+  }
+  return null;
+}
+
 /** 检查值是否为处于指定闭区间内的整数。 */
 export function checkBoundedInt(
   value: unknown,
@@ -376,6 +390,35 @@ export function checkStringArray(
     if (issue !== null) {
       return issue;
     }
+  }
+  return null;
+}
+
+/** 检查字符串数组的元素全部属于枚举白名单且无重复项。 */
+export function checkUniqueEnumArray(
+  value: unknown,
+  allowed: readonly string[],
+  path: string,
+): string | null {
+  if (!Array.isArray(value)) {
+    return formatIssue(
+      path,
+      `${DIAGNOSTIC_LABELS.EXPECTED_ARRAY}, got ${describeValueType(value)}`,
+    );
+  }
+  const seen = new Set<string>();
+  for (let index = 0; index < value.length; index += 1) {
+    const item = value[index];
+    const itemPath = `${path}[${index}]`;
+    const enumIssue = checkEnum(item, allowed, itemPath);
+    if (enumIssue !== null) {
+      return enumIssue;
+    }
+    const strItem = String(item);
+    if (seen.has(strItem)) {
+      return formatIssue(itemPath, DIAGNOSTIC_LABELS.DUPLICATE_VALUE);
+    }
+    seen.add(strItem);
   }
   return null;
 }

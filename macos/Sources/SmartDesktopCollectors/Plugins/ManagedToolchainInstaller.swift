@@ -93,8 +93,7 @@ public actor ManagedToolchainInstaller {
             }
             hasher.update(data: chunk)
         }
-        let digest = hasher.finalize()
-        return digest.map { String(format: CollectorsConstants.pluginSHA256ByteHexFormat, $0) }.joined()
+        return CoreHashing.sha256Hex(of: hasher.finalize())
     }
 
     /// 在单一信任边界内下载、验签、解压、校验五件套并原子切换托管工具链当前版本。
@@ -226,16 +225,13 @@ public actor ManagedToolchainInstaller {
         return normalizedHash
     }
 
-    /// 下载工具链归档至暂存目录并执行流式 SHA-256 强验签。
+    /// 下载工具链归档至暂存目录使用固定安全文件名落盘并执行流式 SHA-256 强验签。
     private func downloadAndVerifyArchive(
         spec: ManagedToolchainReleaseSpec,
         expectedHash: String,
         in stagingDir: URL
     ) async throws -> URL {
-        let rawName = spec.downloadURL.lastPathComponent
-        let archiveName = rawName.isEmpty || rawName == "/"
-            ? CollectorsConstants.managedToolchainDefaultArchiveName
-            : rawName
+        let archiveName = Self.safeArchiveFileName(for: spec.downloadURL)
         let archiveURL = stagingDir.appendingPathComponent(archiveName, isDirectory: false)
         try await downloadHandler(spec.downloadURL, archiveURL)
         let actualHash = try Self.computeFileSHA256(at: archiveURL)
@@ -243,6 +239,15 @@ public actor ManagedToolchainInstaller {
             throw SmartDesktopError.pluginAuditFailed("托管工具链归档 SHA-256 验签失败，已自动清除暂存文件")
         }
         return archiveURL
+    }
+
+    /// 按允许的压缩后缀白名单推导固定安全归档文件名，永不信任下载链接的原始文件名片段。
+    private static func safeArchiveFileName(for url: URL) -> String {
+        let lowerPath = url.path.lowercased()
+        for ext in CollectorsConstants.managedToolchainAllowedArchiveExtensions where lowerPath.hasSuffix(ext) {
+            return "\(CollectorsConstants.managedToolchainSafeArchiveStem)\(ext)"
+        }
+        return CollectorsConstants.managedToolchainDefaultArchiveName
     }
 
     /// 按归档后缀调用系统 tar 解压并核验解压产物包含完整的便携五件套组件。

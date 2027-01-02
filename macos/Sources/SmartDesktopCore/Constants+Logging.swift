@@ -25,14 +25,70 @@ public extension CoreConstants {
         "xctest",
         "swiftpm-testing-helper",
     ] // 识别单元测试宿主进程以默认关闭磁盘落盘的进程名特征表
+    static let privacyBlockedDomains: [String] = [
+        "1password.com",
+        "bitwarden.com",
+        "lastpass.com",
+        "dashlane.com",
+        "keepass.info",
+        "icloud.com",
+        "accounts.google.com",
+        "mail.google.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "appleid.apple.com",
+        "id.apple.com",
+        "okta.com",
+        "auth0.com",
+        "chase.com",
+        "bankofamerica.com",
+        "wellsfargo.com",
+        "citibank.com",
+        "hsbc.com",
+        "paypal.com",
+        "stripe.com",
+        "alipay.com",
+        "pay.weixin.qq.com",
+        "icbc.com.cn",
+        "cmbchina.com",
+        "ccb.com",
+        "abchina.com",
+        "boc.cn",
+    ] // 全仓库共享的银行、支付、密码管理器与隐私认证黑名单域名唯一真源列表
+    static let privacyHostLabels: Set<String> = [
+        "login",
+        "signin",
+        "auth",
+        "oauth",
+        "sso",
+        "bank",
+        "ebank",
+        "pay",
+        "payment",
+        "payments",
+        "checkout",
+        "wallet",
+        "vault",
+        "passwords",
+    ] // 全仓库共享的银行支付与登录鉴权隐私子域名标签唯一真源集合
     static let appLogSecretPatterns: [(pattern: String, replacement: String)] = [
         (#"AIza[0-9A-Za-z_\-]{20,}"#, appLogRedactedPlaceholder),
+        (#"\bsk-ant-[A-Za-z0-9_\-]{16,}"#, appLogRedactedPlaceholder),
         (#"\bsk-[A-Za-z0-9_\-]{16,}"#, appLogRedactedPlaceholder),
+        (#"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}"#, appLogRedactedPlaceholder),
+        (#"\bgithub_pat_[A-Za-z0-9_]{20,}"#, appLogRedactedPlaceholder),
+        (#"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"#, appLogRedactedPlaceholder),
+        (#"\bxox[baprs]-[0-9A-Za-z\-]{10,}"#, appLogRedactedPlaceholder),
+        (
+            #"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"#,
+            appLogRedactedPlaceholder
+        ),
+        (#"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"#, appLogRedactedPlaceholder),
         (#"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{8,}"#, "$1\(appLogRedactedPlaceholder)"),
         (
-            #"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|passwd)"#
+            #"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|passwd|pwd)"#
                 + #"\s*([:=])\s*['\"]?[^\s'\",;}{]+['\"]?"#,
             "$1$2\(appLogRedactedPlaceholder)"
         ),
-    ] // 运行日志写入前脱敏 API Key、Bearer 令牌与敏感键值赋值的正则规则表
+    ] // 运行日志与全仓库脱敏器共享的 API Key、PAT、AWS、Slack、PEM 私钥、Bearer 令牌与敏感键值正则规则表
 }

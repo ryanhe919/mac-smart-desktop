@@ -83,7 +83,6 @@ extension DesktopAgentService {
         let history = await sessionStore.history(for: params.sessionId)
         let userMemories = await loadUserMemories()
         let autoReplaceWallpaper = await autoReplaceWallpaperEnabled()
-        let workContext = await workContextProvider()
         let attachments = state.nextStepAttachments
         state.nextStepAttachments = []
         return promptBuilder.buildStepRequest(
@@ -96,7 +95,7 @@ extension DesktopAgentService {
             stepIndex: stepIndex,
             attachments: attachments,
             autoReplaceWallpaper: autoReplaceWallpaper,
-            workContextDescription: workContext,
+            workContextDescription: state.context.workContextDescription,
             userMemories: userMemories
         )
     }
@@ -178,15 +177,14 @@ extension DesktopAgentService {
         stepStartMs: Int64,
         into state: inout AgentLoopState
     ) {
-        let elapsed = Int(max(0, clock.nowTimestampMs() - stepStartMs))
-        let durationMs = min(elapsed, CoreConstants.assistantMaxStepDurationMs)
+        let elapsed = Int(clamping: clock.nowTimestampMs() - stepStartMs)
         let status = resolveStepStatus(for: toolCalls)
         let step = AssistantExecutionStep(
             stepIndex: stepIndex,
             title: title,
             thinking: thinking,
             status: status,
-            durationMs: durationMs,
+            durationMs: elapsed,
             toolCalls: toolCalls,
             logs: logs.isEmpty ? nil : logs
         )
@@ -240,7 +238,7 @@ extension DesktopAgentService {
         return .completed
     }
 
-    /// 记录轮次异常日志、向画布广播错误态进度并返回规范化领域错误。
+    /// 记录脱敏轮次异常日志、向画布广播脱敏错误态进度并返回规范化领域错误。
     func reportTurnError(
         _ error: any Error,
         requestId: String,
@@ -248,8 +246,10 @@ extension DesktopAgentService {
         turnId: String,
         onProgress: @escaping @MainActor @Sendable (AssistantProgressPayload) -> Void
     ) async -> SmartDesktopError {
-        let domainError = (error as? SmartDesktopError) ?? .internalError(error.localizedDescription)
-        let reason = domainError.userMessage
+        let redactor = toolExecutor.redactor
+        let domainError = (error as? SmartDesktopError)
+            ?? .internalError(redactor.redactText(error.localizedDescription))
+        let reason = redactor.redactText(domainError.userMessage)
         AppLogger.error(category: .llm, "Agent turn failed (req=\(requestId))", detail: reason)
         await emitProgress(
             AssistantProgressPayload(
@@ -262,7 +262,24 @@ extension DesktopAgentService {
             ),
             onProgress: onProgress
         )
-        return domainError
+        return redactedDomainError(domainError, redactedMessage: reason)
+    }
+
+    /// 当原错误消息含脱敏变更时按同错误码替换为脱敏后消息，防止调用方泄露敏感错误明细。
+    private func redactedDomainError(_ error: SmartDesktopError, redactedMessage: String) -> SmartDesktopError {
+        guard redactedMessage != error.userMessage else {
+            return error
+        }
+        switch error {
+        case .llmUnavailable:
+            return .llmUnavailable(redactedMessage)
+        case .llmInvalidOutput:
+            return .llmInvalidOutput(redactedMessage)
+        case .internalError:
+            return .internalError(redactedMessage)
+        default:
+            return error
+        }
     }
 
     /// 基于本轮工具执行摘要生成简短确定性兜底中文回复。

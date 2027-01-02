@@ -1,15 +1,24 @@
 // 在 Bridge 唯一信任边界校验 WidgetAppearance 外观契约及背景图资产 RPC 返回结构。
 import {
   BRIDGE_CONSTANTS,
+  WIDGET_APPEARANCE_KEYS,
+  WIDGET_BACKDROP_CONFIG_KEYS,
+  WIDGET_BACKDROP_FOCAL_POINT_KEYS,
+  WIDGET_BACKDROP_IMAGE_CONFIG_KEYS,
   WIDGET_BACKDROP_IMAGE_SOURCES,
   WIDGET_BACKDROP_KINDS,
+  WIDGET_BACKDROP_MESH_CONFIG_KEYS,
   WIDGET_BACKDROP_SCRIM_STRENGTHS,
   WIDGET_BORDER_STYLES,
   WIDGET_CORNER_STYLES,
+  WIDGET_DECORATIONS_CONFIG_KEYS,
   WIDGET_DENSITIES,
   WIDGET_INK_MODES,
+  WIDGET_PICK_BACKDROP_ASSET_PARAMS_KEYS,
+  WIDGET_PICK_BACKDROP_ASSET_RESULT_KEYS,
   WIDGET_PICK_BACKDROP_MODES,
   WIDGET_STYLE_PRESETS,
+  WIDGET_UPDATE_APPEARANCE_RESULT_KEYS,
 } from "./constants";
 import type {
   StateSnapshot,
@@ -24,38 +33,18 @@ import type {
   WidgetPickBackdropAssetResult,
   WidgetUpdateAppearanceResult,
 } from "./types";
-
-/** 校验任意值是否为非数组普通对象。 */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** 校验任意值是否处于指定闭区间范围内的有限数字。 */
-function isNumberInRange(value: unknown, min: number, max: number): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
-}
-
-/** 校验任意值是否属于给定字符串字面量枚举集合。 */
-function isEnumMember<T extends string>(value: unknown, allowed: readonly T[]): value is T {
-  return typeof value === "string" && allowed.some((item) => item === value);
-}
-
-/** 校验任意值是否为合法的 6 位十六进制 sRGB 颜色字符串。 */
-function isHexColorString(value: unknown): value is string {
-  return typeof value === "string" && BRIDGE_CONSTANTS.HEX_COLOR_PATTERN.test(value);
-}
-
-/** 校验对象所有键名均在白名单允许集合内。 */
-function hasOnlyAllowedKeys(
-  record: Record<string, unknown>,
-  allowedKeys: readonly string[],
-): boolean {
-  return Object.keys(record).every((key) => allowedKeys.includes(key));
-}
+import {
+  hasOnlyAllowedKeys,
+  isBoundedString,
+  isHexColor,
+  isNumberInRange,
+  isOneOf,
+  isRecord,
+} from "./validatorPrimitives";
 
 /** 校验背景图焦点百分比坐标对象（x 与 y 均在 0 到 100 之间）。 */
 function isBackdropFocalPoint(value: unknown): value is WidgetBackdropFocalPoint {
-  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, ["x", "y"])) {
+  if (!isRecord(value) || !hasOnlyAllowedKeys(value, WIDGET_BACKDROP_FOCAL_POINT_KEYS)) {
     return false;
   }
   return (
@@ -70,11 +59,8 @@ function isBackdropFocalPoint(value: unknown): value is WidgetBackdropFocalPoint
 
 /** 校验背景图配置对象中的核心资产标识、模糊半径、不透明度与护盾下限。 */
 function hasValidBackdropImageCore(value: Record<string, unknown>): boolean {
-  const validSource = isEnumMember(value.source, WIDGET_BACKDROP_IMAGE_SOURCES);
-  const validRef =
-    typeof value.assetRef === "string" &&
-    value.assetRef.length >= 1 &&
-    value.assetRef.length <= BRIDGE_CONSTANTS.MAX_ASSET_REF_LENGTH;
+  const validSource = isOneOf(value.source, WIDGET_BACKDROP_IMAGE_SOURCES);
+  const validRef = isBoundedString(value.assetRef, BRIDGE_CONSTANTS.MAX_ASSET_REF_LENGTH);
   const validFocal = value.focalPoint === undefined || isBackdropFocalPoint(value.focalPoint);
   const validBlur =
     value.blurRadiusPx === undefined ||
@@ -104,9 +90,9 @@ function hasValidBackdropImageCore(value: Record<string, unknown>): boolean {
 function hasValidBackdropImageOptics(value: Record<string, unknown>): boolean {
   const validStrength =
     value.scrimStrength === undefined ||
-    isEnumMember(value.scrimStrength, WIDGET_BACKDROP_SCRIM_STRENGTHS);
+    isOneOf(value.scrimStrength, WIDGET_BACKDROP_SCRIM_STRENGTHS);
   const validVignette = value.vignette === undefined || isNumberInRange(value.vignette, 0, 1);
-  const validDom = value.dominantColor === undefined || isHexColorString(value.dominantColor);
+  const validDom = value.dominantColor === undefined || isHexColor(value.dominantColor);
   const validAvg = value.avgLuminance === undefined || isNumberInRange(value.avgLuminance, 0, 1);
   const validP90 = value.p90Luminance === undefined || isNumberInRange(value.p90Luminance, 0, 1);
   const validPrompt =
@@ -119,21 +105,7 @@ function hasValidBackdropImageOptics(value: Record<string, unknown>): boolean {
 
 /** 校验任意值是否为合法的预模糊背景图配置对象。 */
 export function isWidgetBackdropImageConfig(value: unknown): value is WidgetBackdropImageConfig {
-  const allowedKeys = [
-    "source",
-    "assetRef",
-    "focalPoint",
-    "blurRadiusPx",
-    "opacity",
-    "scrimStrength",
-    "scrimOpacityFloor",
-    "vignette",
-    "dominantColor",
-    "avgLuminance",
-    "p90Luminance",
-    "prompt",
-  ];
-  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, allowedKeys)) {
+  if (!isRecord(value) || !hasOnlyAllowedKeys(value, WIDGET_BACKDROP_IMAGE_CONFIG_KEYS)) {
     return false;
   }
   return hasValidBackdropImageCore(value) && hasValidBackdropImageOptics(value);
@@ -141,7 +113,7 @@ export function isWidgetBackdropImageConfig(value: unknown): value is WidgetBack
 
 /** 校验任意值是否为合法的极光柔光网背景配置对象。 */
 export function isWidgetBackdropMeshConfig(value: unknown): value is WidgetBackdropMeshConfig {
-  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, ["colors", "angleDeg", "intensity"])) {
+  if (!isRecord(value) || !hasOnlyAllowedKeys(value, WIDGET_BACKDROP_MESH_CONFIG_KEYS)) {
     return false;
   }
   const validColors =
@@ -149,7 +121,7 @@ export function isWidgetBackdropMeshConfig(value: unknown): value is WidgetBackd
     (Array.isArray(value.colors) &&
       value.colors.length >= BRIDGE_CONSTANTS.MIN_MESH_COLORS &&
       value.colors.length <= BRIDGE_CONSTANTS.MAX_MESH_COLORS &&
-      value.colors.every(isHexColorString));
+      value.colors.every(isHexColor));
   const validAngle =
     value.angleDeg === undefined ||
     isNumberInRange(
@@ -163,52 +135,38 @@ export function isWidgetBackdropMeshConfig(value: unknown): value is WidgetBackd
 
 /** 校验任意值是否为合法的外层小组件背景配置对象。 */
 export function isWidgetBackdropConfig(value: unknown): value is WidgetBackdropConfig {
-  if (
-    !isPlainObject(value) ||
-    !hasOnlyAllowedKeys(value, ["kind", "image", "mesh", "solidColor"])
-  ) {
+  if (!isRecord(value) || !hasOnlyAllowedKeys(value, WIDGET_BACKDROP_CONFIG_KEYS)) {
     return false;
   }
-  const validKind = isEnumMember(value.kind, WIDGET_BACKDROP_KINDS);
+  const validKind = isOneOf(value.kind, WIDGET_BACKDROP_KINDS);
   const validImage = value.image === undefined || isWidgetBackdropImageConfig(value.image);
   const validMesh = value.mesh === undefined || isWidgetBackdropMeshConfig(value.mesh);
-  const validSolid = value.solidColor === undefined || isHexColorString(value.solidColor);
+  const validSolid = value.solidColor === undefined || isHexColor(value.solidColor);
   return validKind && validImage && validMesh && validSolid;
 }
 
 /** 校验任意值是否为合法的表面细粒度装饰开关配置对象。 */
 export function isWidgetDecorationsConfig(value: unknown): value is WidgetDecorationsConfig {
-  const allowedKeys = ["showEyebrow", "topAccentBar", "grainOverlay", "cursorSpecular"];
-  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, allowedKeys)) {
+  if (!isRecord(value) || !hasOnlyAllowedKeys(value, WIDGET_DECORATIONS_CONFIG_KEYS)) {
     return false;
   }
-  return allowedKeys.every((key) => value[key] === undefined || typeof value[key] === "boolean");
+  return WIDGET_DECORATIONS_CONFIG_KEYS.every(
+    (key) => value[key] === undefined || typeof value[key] === "boolean",
+  );
 }
 
 /** 校验任意值是否为符合 widget-spec.schema.json 契约的 WidgetAppearance 对象。 */
 export function isWidgetAppearance(value: unknown): value is WidgetAppearance {
-  const allowedKeys = [
-    "preset",
-    "backdrop",
-    "inkMode",
-    "accentOverride",
-    "surfaceOpacity",
-    "borderStyle",
-    "cornerStyle",
-    "density",
-    "decorations",
-  ];
-  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, allowedKeys)) {
+  if (!isRecord(value) || !hasOnlyAllowedKeys(value, WIDGET_APPEARANCE_KEYS)) {
     return false;
   }
-  const validPreset =
-    value.preset === undefined || isEnumMember(value.preset, WIDGET_STYLE_PRESETS);
+  const validPreset = value.preset === undefined || isOneOf(value.preset, WIDGET_STYLE_PRESETS);
   const validBackdrop = value.backdrop === undefined || isWidgetBackdropConfig(value.backdrop);
-  const validInk = value.inkMode === undefined || isEnumMember(value.inkMode, WIDGET_INK_MODES);
+  const validInk = value.inkMode === undefined || isOneOf(value.inkMode, WIDGET_INK_MODES);
   const validAccent =
     value.accentOverride === undefined ||
     value.accentOverride === null ||
-    isHexColorString(value.accentOverride);
+    isHexColor(value.accentOverride);
   const validSurfaceOpacity =
     value.surfaceOpacity === undefined ||
     isNumberInRange(
@@ -217,10 +175,10 @@ export function isWidgetAppearance(value: unknown): value is WidgetAppearance {
       BRIDGE_CONSTANTS.MAX_SURFACE_OPACITY,
     );
   const validBorder =
-    value.borderStyle === undefined || isEnumMember(value.borderStyle, WIDGET_BORDER_STYLES);
+    value.borderStyle === undefined || isOneOf(value.borderStyle, WIDGET_BORDER_STYLES);
   const validCorner =
-    value.cornerStyle === undefined || isEnumMember(value.cornerStyle, WIDGET_CORNER_STYLES);
-  const validDensity = value.density === undefined || isEnumMember(value.density, WIDGET_DENSITIES);
+    value.cornerStyle === undefined || isOneOf(value.cornerStyle, WIDGET_CORNER_STYLES);
+  const validDensity = value.density === undefined || isOneOf(value.density, WIDGET_DENSITIES);
   const validDecorations =
     value.decorations === undefined || isWidgetDecorationsConfig(value.decorations);
   return (
@@ -243,8 +201,8 @@ export function isWidgetUpdateAppearanceResult(
   isSnapshot: (candidate: unknown) => candidate is StateSnapshot,
 ): value is WidgetUpdateAppearanceResult {
   return (
-    isPlainObject(value) &&
-    hasOnlyAllowedKeys(value, ["widget", "snapshot"]) &&
+    isRecord(value) &&
+    hasOnlyAllowedKeys(value, WIDGET_UPDATE_APPEARANCE_RESULT_KEYS) &&
     isWidget(value.widget) &&
     isSnapshot(value.snapshot)
   );
@@ -256,16 +214,7 @@ export function isWidgetPickBackdropAssetResult(
   isWidget: (candidate: unknown) => candidate is WidgetInstance,
   isSnapshot: (candidate: unknown) => candidate is StateSnapshot,
 ): value is WidgetPickBackdropAssetResult {
-  const allowedKeys = [
-    "cancelled",
-    "assetRef",
-    "dominantColor",
-    "avgLuminance",
-    "p90Luminance",
-    "widget",
-    "snapshot",
-  ];
-  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, allowedKeys)) {
+  if (!isRecord(value) || !hasOnlyAllowedKeys(value, WIDGET_PICK_BACKDROP_ASSET_RESULT_KEYS)) {
     return false;
   }
   if (typeof value.cancelled !== "boolean") {
@@ -274,13 +223,11 @@ export function isWidgetPickBackdropAssetResult(
   const validRef =
     value.assetRef === undefined ||
     value.assetRef === null ||
-    (typeof value.assetRef === "string" &&
-      value.assetRef.length >= 1 &&
-      value.assetRef.length <= BRIDGE_CONSTANTS.MAX_ASSET_REF_LENGTH);
+    isBoundedString(value.assetRef, BRIDGE_CONSTANTS.MAX_ASSET_REF_LENGTH);
   const validDom =
     value.dominantColor === undefined ||
     value.dominantColor === null ||
-    isHexColorString(value.dominantColor);
+    isHexColor(value.dominantColor);
   const validAvg =
     value.avgLuminance === undefined ||
     value.avgLuminance === null ||
@@ -299,15 +246,11 @@ export function isWidgetPickBackdropAssetResult(
 export function isWidgetPickBackdropAssetParams(
   value: unknown,
 ): value is WidgetPickBackdropAssetParams {
-  const allowedKeys = ["widgetId", "mode", "prompt", "blurRadiusPx", "imageDataBase64", "fileName"];
-  if (!isPlainObject(value) || !hasOnlyAllowedKeys(value, allowedKeys)) {
+  if (!isRecord(value) || !hasOnlyAllowedKeys(value, WIDGET_PICK_BACKDROP_ASSET_PARAMS_KEYS)) {
     return false;
   }
-  const validWidgetId =
-    typeof value.widgetId === "string" &&
-    value.widgetId.length >= 1 &&
-    value.widgetId.length <= BRIDGE_CONSTANTS.MAX_ID_LENGTH;
-  const validMode = isEnumMember(value.mode, WIDGET_PICK_BACKDROP_MODES);
+  const validWidgetId = isBoundedString(value.widgetId, BRIDGE_CONSTANTS.MAX_ID_LENGTH);
+  const validMode = isOneOf(value.mode, WIDGET_PICK_BACKDROP_MODES);
   const validPrompt =
     value.prompt === undefined ||
     value.prompt === null ||

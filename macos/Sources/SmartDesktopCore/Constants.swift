@@ -38,7 +38,6 @@ public enum CoreConstants {
     public static let bridgeMethodRegexPattern: String = "^[a-z]+\\.[a-zA-Z0-9]+$" // Bridge 方法与主题格式正则
     public static let isoDateFormat: String = "yyyy-MM-dd" // 系统时间信号使用的 ISO 日期格式
     public static let posixLocaleIdentifier: String = "en_US_POSIX" // 确定性日期格式化区域标识
-    public static let maxInitialDiscoveredProjects: Int = 6 // 启动扫描工作区目录最多返回的项目条目数
     public static let defaultProjectsRelativePath: String = "Documents/Projects" // 默认扫描用户本地项目根目录的相对路径
     public static let gitDirectoryName: String = ".git" // Git 仓库元数据目录或指针文件名称
     public static let gitHeadFileName: String = "HEAD" // Git 当前分支头指针文件名称
@@ -50,10 +49,7 @@ public enum CoreConstants {
     public static let projectIdHexFormat: String = "%016llx" // 项目路径哈希十六进制格式化模板
     public static let fnvOffsetBasis64: UInt64 = 14_695_981_039_346_656_037 // FNV-1a 64 位稳定哈希初始偏移量
     public static let fnvPrime64: UInt64 = 1_099_511_628_211 // FNV-1a 64 位稳定哈希质数乘子
-    public static let discoveredProjectBaseHeat: Double = 0.96 // 扫描发现首条项目的初始活跃热度分
-    public static let discoveredProjectHeatStep: Double = 0.08 // 扫描发现项目按排序递减的热度步长
-    public static let discoveredProjectMinHeat: Double = 0.40 // 扫描发现项目的最低活跃热度下限
-    public static let discoveredProjectHeatRounding: Double = 100.0 // 扫描发现项目热度分保留两位小数的舍入系数
+    public static let discoveredProjectHeatRounding: Double = 100.0 // 项目热度分保留两位小数的舍入系数
     public static let defaultProcessTimeoutSeconds: TimeInterval = 5.0 // 外部系统二进制执行默认超时秒数
     public static let processKillGraceSeconds: TimeInterval = 2.0 // 子进程超时发送 SIGTERM 后的强杀宽限秒数
     public static let processTimedOutExitCode: Int32 = -1 // 子进程超时被终止时的合成退出码
@@ -70,7 +66,6 @@ public enum CoreConstants {
     public static let sqliteSchemaVersionV1: Int32 = 1 // SQLite 初始数据库架构版本号
     public static let sqliteSchemaVersionV3: Int32 = 3 // SQLite 新增 user_memories 偏好记忆表的架构版本号
     public static let sqliteEmptyJSONArray: String = "[]" // 数据库字段默认空 JSON 数组文本
-    public static let sqliteEmptyJSONObject: String = "{}" // 数据库字段默认空 JSON 对象文本
     public static let preferencesRecordKey: String = "user_preferences" // 用户偏好配置表主记录键名
     public static let contextBriefRuleModelId: String = "rule-engine" // 规则引擎生成上下文简报的模型标识
     public static let maxBriefWorkstreams: Int = 3 // 规则上下文简报最多提炼的主线条目数
@@ -165,7 +160,7 @@ public enum CoreConstants {
     public static let aestheticHardBlockerScoreCap: Int = 65 // 存在重叠越界或超覆屏硬缺陷时的得分封顶上限
     public static let visualDefectSeverityP0: String = "P0" // 触发一票否决与自动精修的最高严重度缺陷级别
     public static let visualDefectSeverityP1: String = "P1" // 影响视觉观感建议优化的中等严重度缺陷级别
-    public static let visualDefectSeverityP2: String = "P2" // 细节打磨级别的轻微视觉建议缺陷级别
+    public static let quickNoteStateKey: String = "content" // 速记便签文本私有状态键名
     public static let sizeHintSmallWidth: Int = 2 // S 档位语义尺寸默认网格宽度
     public static let sizeHintSmallHeight: Int = 2 // S 档位语义尺寸默认网格高度
     public static let sizeHintMediumWidth: Int = 4 // M 档位语义尺寸默认网格宽度
@@ -206,6 +201,16 @@ public enum CoreConstants {
     public static let autoPlanMaxScore: Double = 1.0 // 自动规划综合评分归一化闭区间上界
     public static let contextBriefLocalModelId: String = "local-llm" // 本地大模型上下文简报的默认落库模型标识
     public static let contextBriefCloudModelId: String = "gemini-cloud" // 云端大模型上下文简报的默认落库模型标识
+    public static let contextBriefCloudModelMarkers: [String] = [
+        "gemini",
+        "claude",
+        "gpt",
+        "codex",
+        "agy",
+        "o1",
+        "o3",
+        "o4",
+    ] // 识别云端大模型上下文简报落库标识的子串关键字列表
     public static let diagnosticsMaxBridgeMessages: Int = 50 // 诊断环形缓冲保留的最近脱敏 Bridge 消息上限
     public static let diagnosticsMaxLLMRoutes: Int = 30 // 诊断环形缓冲保留的最近 LLM 路由耗时记录上限
     public static let diagnosticsMaxLayoutDecisions: Int = 30 // 诊断环形缓冲保留的最近自动规划决策日志上限
@@ -258,42 +263,4 @@ public enum M1SeedConstants {
     public static let quickNotePlaceholder: String = "记录常用命令或临时灵感..." // 速记便签输入占位文案
     public static let quickNoteInitialContent: String =
         "./scripts/check-standards.sh\n./scripts/test-fast.sh" // 速记便签首次启动预置内容
-}
-
-/// M0 阶段初始桌面状态快照使用的固定种子常量集合。
-public enum M0SeedConstants {
-    public static let projectsWidgetId: String = "w-m0-project-pods" // M0 初始活跃项目舱标识
-    public static let projectsWidgetTitle: String = "活跃项目" // M0 初始活跃项目舱标题
-    public static let projectsGridX: Int = 0 // M0 活跃项目舱网格起始列
-    public static let projectsGridY: Int = 0 // M0 活跃项目舱网格起始行
-    public static let projectsGridW: Int = 4 // M0 活跃项目舱网格宽度
-    public static let projectsGridH: Int = 3 // M0 活跃项目舱网格高度
-    public static let projectsPriorityScore: Double = 0.95 // M0 活跃项目舱初始优先级
-    public static let projectsMaxItems: Int = 6 // M0 活跃项目舱最大条数
-    public static let quickNoteWidgetId: String = "w-m0-quick-note" // M0 初始验证便签标识
-    public static let quickNoteWidgetTitle: String = "液态玻璃便签" // M0 初始验证便签标题
-    public static let quickNoteGridX: Int = 9 // M0 便签网格起始列
-    public static let quickNoteGridY: Int = 0 // M0 便签网格起始行
-    public static let quickNoteGridW: Int = 3 // M0 便签网格宽度
-    public static let quickNoteGridH: Int = 2 // M0 便签网格高度
-    public static let quickNotePriorityScore: Double = 0.85 // M0 便签初始优先级
-    public static let quickNotePrompt: String = "创建一个液态玻璃验证便签卡" // M0 便签初始提示词
-    public static let quickNotePlaceholder: String = "记录临时想法或联调命令..." // M0 便签占位文案
-    public static let quickNoteStateKey: String = "content" // M0 便签文本状态键名
-    public static let quickNoteInitialContent: String = "SmartDesktop M0 液态玻璃联调就绪" // M0 便签初始内容
-    public static let initialVersion: Int = 1 // M0 组件初始版本号
-    public static let projectId: String = "proj-smartdesktop" // M0 示例项目标识
-    public static let projectName: String = "SmartDesktop" // M0 示例项目名称
-    public static let projectRootPath: String = "/Users/developer/Projects/SmartDesktop" // M0 示例项目路径
-    public static let projectBranch: String = "main" // M0 示例项目 Git 分支名
-    public static let projectDirtyCount: Int = 2 // M0 示例项目未提交计数
-    public static let projectAheadCount: Int = 1 // M0 示例项目未推送计数
-    public static let projectLastCommitMsg: String = "feat(m0): initialize desktop shell" // M0 示例提交摘要
-    public static let projectHeatScore: Double = 0.96 // M0 示例项目热度分
-    public static let devPortNumber: Int = 5173 // M0 示例监听端口号
-    public static let devPortPid: Int = 1024 // M0 示例监听进程号
-    public static let devPortProcessName: String = "node" // M0 示例监听进程名
-    public static let devPortFramework: String = "Vite" // M0 示例本地开发框架
-    public static let devPortURL: String = "http://localhost:5173" // M0 示例本地服务地址
-    public static let contextBriefSummary: String = "M0 原生桌面壳与双向 Bridge 已就绪。" // M0 初始上下文简报
 }

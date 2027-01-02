@@ -26,8 +26,7 @@ const SAMPLE_PROPOSALS: readonly AssistantSuggestedAction[] = [
   { label: "提案一", prompt: "prompt-1" },
   { label: "提案二", prompt: "prompt-2" },
   { label: "提案三", prompt: "prompt-3" },
-  { label: "提案四超限", prompt: "prompt-4" },
-]; // 包含超过上限条目的助手创意提案夹具
+]; // 经 Bridge 单一信任边界校验后的三条助手创意提案夹具
 
 /** 构造模拟的 DOMRect 几何矩形。 */
 function makeRect(left: number, top: number, width: number, height: number): DOMRect {
@@ -65,8 +64,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("AssistantProposalChips 空态、上限截断、禁用态、点击与退场惰性态测试", () => {
-  it("空数组返回 null，正常态截断至 3 枚胶囊并支持点击、禁用与退场惰性渲染", () => {
+describe("AssistantProposalChips 空态、渲染、禁用态、点击与退场惰性态测试", () => {
+  it("空数组返回 null，正常态渲染已校验的 3 枚胶囊并支持点击、禁用与退场惰性渲染", () => {
     const onSelect = vi.fn();
     const { container, rerender } = render(
       <AssistantProposalChips
@@ -94,7 +93,6 @@ describe("AssistantProposalChips 空态、上限截断、禁用态、点击与�
     expect(screen.getAllByRole("button")).toHaveLength(
       ASSISTANT_THREAD_CONSTANTS.MAX_PROPOSAL_CHIPS,
     );
-    expect(screen.queryByText("提案四超限")).toBeNull();
 
     fireEvent.click(
       screen.getByRole("button", {

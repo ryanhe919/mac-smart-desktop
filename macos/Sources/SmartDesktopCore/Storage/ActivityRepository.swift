@@ -138,7 +138,15 @@ public struct ActivityRepository: Sendable {
         if modelUsed == CoreConstants.contextBriefRuleModelId {
             return .rule
         }
-        return modelUsed.lowercased().contains("gemini") ? .cloudLLM : .localLLM
+        if modelUsed == CoreConstants.contextBriefLocalModelId {
+            return .localLLM
+        }
+        let normalized = modelUsed.lowercased()
+        if modelUsed == CoreConstants.contextBriefCloudModelId
+            || CoreConstants.contextBriefCloudModelMarkers.contains(where: { normalized.contains($0) }) {
+            return .cloudLLM
+        }
+        return .localLLM
     }
 
     private static let insertEventSQL = """

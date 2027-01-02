@@ -123,35 +123,61 @@ function ErrorDiagnosticBody({ plugin }: { plugin: RustPluginSummary }) {
   );
 }
 
-/** 渲染待授权态操作按钮栏，支持 S 尺寸卡片呼出 340px 侧边安全审查 Popover 与回滚。 */
-function PendingGateActions(props: RustPluginGateCardProps) {
-  const { plugin, isPending, isCompactCard, onOpenSecurityReview, onRollbackPlugin } = props;
-  const busy = isPending === true;
-  const canRollback = (plugin.snapshotCount ?? 0) > 0 && onRollbackPlugin !== undefined;
-
+/** 渲染插件门禁操作栏共享的移除按钮与可选快照回滚按钮。 */
+function GateCommonActions({
+  pluginId,
+  busy,
+  canRollback,
+  onRemovePlugin,
+  onRollbackPlugin,
+}: {
+  pluginId: string;
+  busy: boolean;
+  canRollback: boolean;
+  onRemovePlugin?: ((pluginId: string) => Promise<void> | void) | undefined;
+  onRollbackPlugin?: ((params: PluginRollbackParams) => Promise<boolean>) | undefined;
+}) {
   return (
-    <div className="sd-plugin-gate-actions">
+    <>
       <button
         type="button"
         disabled={busy}
         data-plugin-action="remove"
         className="sd-plugin-btn sd-plugin-btn--danger sd-focus-ring"
-        onClick={() => void props.onRemovePlugin?.(plugin.id)}
+        onClick={() => void onRemovePlugin?.(pluginId)}
       >
         {C.REMOVE_BUTTON_LABEL}
       </button>
-      {canRollback ? (
+      {canRollback && onRollbackPlugin !== undefined ? (
         <button
           type="button"
           disabled={busy}
           data-plugin-action="rollback"
           className="sd-plugin-btn sd-plugin-btn--secondary sd-focus-ring"
-          onClick={() => void onRollbackPlugin({ pluginId: plugin.id })}
+          onClick={() => void onRollbackPlugin({ pluginId })}
         >
           <RestoreIcon size={11} />
           <span>{INSP_C.ROLLBACK_BUTTON_LABEL}</span>
         </button>
       ) : null}
+    </>
+  );
+}
+
+/** 渲染待授权态操作按钮栏，支持 S 尺寸卡片呼出 340px 侧边安全审查 Popover 与回滚。 */
+function PendingGateActions(props: RustPluginGateCardProps) {
+  const { plugin, isPending, isCompactCard, onOpenSecurityReview, onRollbackPlugin } = props;
+  const busy = isPending === true;
+  const canRollback = (plugin.snapshotCount ?? 0) > 0 && onRollbackPlugin !== undefined;
+  return (
+    <div className="sd-plugin-gate-actions">
+      <GateCommonActions
+        pluginId={plugin.id}
+        busy={busy}
+        canRollback={canRollback}
+        onRemovePlugin={props.onRemovePlugin}
+        onRollbackPlugin={onRollbackPlugin}
+      />
       {isCompactCard === true && onOpenSecurityReview !== undefined ? (
         <button
           type="button"
@@ -190,30 +216,15 @@ function NonPendingGateActions(props: RustPluginGateCardProps) {
     : isStopped
       ? C.START_PLUGIN_LABEL
       : C.RETRY_ENABLE_LABEL;
-
   return (
     <div className="sd-plugin-gate-actions">
-      <button
-        type="button"
-        disabled={busy}
-        data-plugin-action="remove"
-        className="sd-plugin-btn sd-plugin-btn--danger sd-focus-ring"
-        onClick={() => void props.onRemovePlugin?.(plugin.id)}
-      >
-        {C.REMOVE_BUTTON_LABEL}
-      </button>
-      {canRollback ? (
-        <button
-          type="button"
-          disabled={busy}
-          data-plugin-action="rollback"
-          className="sd-plugin-btn sd-plugin-btn--secondary sd-focus-ring"
-          onClick={() => void onRollbackPlugin({ pluginId: plugin.id })}
-        >
-          <RestoreIcon size={11} />
-          <span>{INSP_C.ROLLBACK_BUTTON_LABEL}</span>
-        </button>
-      ) : null}
+      <GateCommonActions
+        pluginId={plugin.id}
+        busy={busy}
+        canRollback={canRollback}
+        onRemovePlugin={props.onRemovePlugin}
+        onRollbackPlugin={onRollbackPlugin}
+      />
       <button
         type="button"
         disabled={busy}

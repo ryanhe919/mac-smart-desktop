@@ -20,7 +20,7 @@ struct ProjectGitCollectorTests {
         u UU N... 100644 100644 100644 100644 abc def ghi Sources/Conflict.swift
         ? Sources/Untracked.swift
         """
-        let regular = ProjectGitCollector.parseGitStatusOutput(regularOutput)
+        let regular = ProjectGitParser.parseGitStatusOutput(regularOutput)
         #expect(regular.branch == CollectorsTestConstants.gitSampleStatusBranch)
         #expect(regular.dirtyCount == CollectorsTestConstants.gitSampleDirtyCount)
         #expect(regular.aheadCount == CollectorsTestConstants.gitSampleAheadCount)
@@ -29,7 +29,7 @@ struct ProjectGitCollectorTests {
         # branch.oid \(CollectorsTestConstants.gitDetachedFullOid)
         # branch.head (detached)
         """
-        let detached = ProjectGitCollector.parseGitStatusOutput(detachedOutput)
+        let detached = ProjectGitParser.parseGitStatusOutput(detachedOutput)
         #expect(detached.branch == CollectorsTestConstants.gitDetachedShortOid)
         #expect(detached.dirtyCount == 0)
         #expect(detached.aheadCount == 0)
@@ -40,11 +40,11 @@ struct ProjectGitCollectorTests {
     func parsesGitLogTimestampAndCommitMessage() {
         let separator = String(CollectorsConstants.gitLogFieldSeparator)
         let raw = "\(CollectorsTestConstants.gitSampleLogSeconds)\(separator)\(CollectorsTestConstants.gitSampleLogMessage)\nextra-line"
-        let parsed = ProjectGitCollector.parseGitLogOutput(raw)
+        let parsed = ProjectGitParser.parseGitLogOutput(raw)
         #expect(parsed.lastCommitAtMs == CollectorsTestConstants.gitSampleLogMs)
         #expect(parsed.lastCommitMsg == CollectorsTestConstants.gitSampleLogMessage)
 
-        let empty = ProjectGitCollector.parseGitLogOutput("   \n")
+        let empty = ProjectGitParser.parseGitLogOutput("   \n")
         #expect(empty.lastCommitAtMs == nil)
         #expect(empty.lastCommitMsg == nil)
     }
@@ -75,8 +75,8 @@ struct ProjectGitCollectorTests {
         #expect(item.dirtyCount == CollectorsTestConstants.gitExpectedDirtyCount)
         #expect(item.lastCommitMsg == CollectorsTestConstants.gitInitialCommitMessage)
         #expect(item.lastCommitAt != nil)
-        #expect(item.heatScore >= CollectorsConstants.heatMinScore)
-        #expect(item.heatScore <= CollectorsConstants.heatMaxScore)
+        #expect(item.heatScore >= CoreConstants.autoPlanMinScore)
+        #expect(item.heatScore <= CoreConstants.autoPlanMaxScore)
     }
 
     /// 在指定临时目录执行真实 git init、配置、首次提交并制造两处未提交工作区变更。

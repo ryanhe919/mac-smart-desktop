@@ -1,18 +1,39 @@
-// 实现外发 LLM 上下文脱敏器，屏蔽主目录路径、密钥令牌与隐私黑名单域名。
+// 实现外发 LLM 上下文与错误日志脱敏器，屏蔽主目录路径、密钥令牌、隐私主机标签与黑名单域名。
 import Foundation
+import SmartDesktopCore
 
-/// 对发往任意大模型通道的文本、文件路径与链接执行确定性隐私脱敏。
+/// 对发往任意大模型通道或输出至日志的文本、文件路径与链接执行确定性隐私脱敏。
 public struct PrivacyRedactor: Sendable {
+    private static let urlExtractionRegex = try? NSRegularExpression(pattern: LLMConstants.urlExtractionPattern)
+    private static let blockedHostLabelFQDNRegex = try? NSRegularExpression(
+        pattern: LLMConstants.privacyBlockedHostLabelFQDNPattern
+    )
+    private static let secretRedactionRules: [(regex: NSRegularExpression, replacement: String)] =
+        LLMConstants.redactionPatterns.compactMap { rule in
+            guard let regex = try? NSRegularExpression(pattern: rule.pattern) else {
+                return nil
+            }
+            return (regex, rule.replacement)
+        }
+
+    private static let defaultBlockedDomains: [String] = CoreConstants.privacyBlockedDomains.map { $0.lowercased() }
+    private static let defaultBlockedDomainRegexes: [NSRegularExpression] = compileDomainRegexes(defaultBlockedDomains)
+
     private let normalizedHomePath: String
     private let blockedDomains: [String]
+    private let blockedDomainRegexes: [NSRegularExpression]
 
     /// 使用用户主目录路径与隐私黑名单域名列表初始化上下文脱敏器。
     public init(
         homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path,
-        blockedDomains: [String] = LLMConstants.privacyBlockedDomains
+        blockedDomains: [String] = CoreConstants.privacyBlockedDomains
     ) {
         normalizedHomePath = Self.trimTrailingSlash(homeDirectoryPath)
-        self.blockedDomains = blockedDomains.map { $0.lowercased() }
+        let normalizedDomains = blockedDomains.map { $0.lowercased() }
+        self.blockedDomains = normalizedDomains
+        blockedDomainRegexes = normalizedDomains == Self.defaultBlockedDomains
+            ? Self.defaultBlockedDomainRegexes
+            : Self.compileDomainRegexes(normalizedDomains)
     }
 
     /// 对任意上下文字符串依次脱敏主目录路径、黑名单链接域名及敏感密钥令牌。
@@ -31,15 +52,16 @@ public struct PrivacyRedactor: Sendable {
         redactText(path)
     }
 
-    /// 判断给定完整链接或裸域名是否命中隐私黑名单域名规则。
+    /// 判断给定完整链接或裸域名是否命中隐私黑名单域名或敏感主机标签规则。
     public func isDomainBlocked(_ domainOrURL: String) -> Bool {
         let host = extractLowercasedHost(from: domainOrURL)
         guard !host.isEmpty else {
             return false
         }
-        return blockedDomains.contains { blocked in
-            host == blocked || host.hasSuffix(".\(blocked)")
+        if blockedDomains.contains(where: { host == $0 || host.hasSuffix(".\($0)") }) {
+            return true
         }
+        return hasBlockedHostLabel(in: host)
     }
 
     /// 脱敏单条外部链接，命中黑名单域名返回空值，其余链接剥离查询串与内嵌凭据。
@@ -63,9 +85,9 @@ public struct PrivacyRedactor: Sendable {
         return text.replacingOccurrences(of: normalizedHomePath, with: LLMConstants.homeTildePrefix)
     }
 
-    /// 将文本中命中隐私黑名单域名的完整 HTTP 链接替换为脱敏占位符。
+    /// 将文本中命中隐私黑名单域名或敏感主机标签的完整 HTTP 链接替换为脱敏占位符。
     private func redactBlockedURLs(in text: String) -> String {
-        guard let regex = try? NSRegularExpression(pattern: LLMConstants.urlExtractionPattern) else {
+        guard let regex = Self.urlExtractionRegex else {
             return text
         }
         let fullRange = NSRange(text.startIndex ..< text.endIndex, in: text)
@@ -86,33 +108,35 @@ public struct PrivacyRedactor: Sendable {
         return mutable
     }
 
-    /// 将文本中以裸域名形式出现的隐私黑名单域名替换为脱敏占位符。
+    /// 将文本中以裸域名形式出现的隐私黑名单域名或敏感标签完整域名替换为脱敏占位符。
     private func redactBlockedDomainMentions(in text: String) -> String {
         var output = text
-        for domain in blockedDomains {
-            let escaped = NSRegularExpression.escapedPattern(for: domain)
-            let pattern = "(?i)(?<![A-Za-z0-9-])(?:[A-Za-z0-9-]+\\.)*\(escaped)(?![A-Za-z0-9-])"
-            output = replaceRegex(pattern: pattern, in: output, with: LLMConstants.redactedDomainToken)
+        for regex in blockedDomainRegexes {
+            output = RegexMatchSupport.replace(regex, in: output, with: LLMConstants.redactedDomainToken)
         }
-        return output
+        return RegexMatchSupport.replace(
+            Self.blockedHostLabelFQDNRegex,
+            in: output,
+            with: LLMConstants.redactedDomainToken
+        )
     }
 
-    /// 依次应用凭据、令牌与密码赋值脱敏正则表达式规则。
+    /// 依次应用预编译的凭据、云密钥、私钥头与密码赋值脱敏正则表达式规则。
     private func applySecretPatterns(to text: String) -> String {
         var output = text
-        for rule in LLMConstants.redactionPatterns {
-            output = replaceRegex(pattern: rule.pattern, in: output, with: rule.replacement)
+        for rule in Self.secretRedactionRules {
+            output = RegexMatchSupport.replace(rule.regex, in: output, with: rule.replacement)
         }
         return output
     }
 
-    /// 在文本上执行单条正则表达式模板替换。
-    private func replaceRegex(pattern: String, in text: String, with template: String) -> String {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return text
+    /// 判断包含多段标签的规范化主机名是否含有隐私认证、银行或支付类主机标签。
+    private func hasBlockedHostLabel(in host: String) -> Bool {
+        let labels = host.split(separator: ".").map(String.init)
+        guard labels.count >= 2 else {
+            return false
         }
-        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
-        return regex.stringByReplacingMatches(in: text, range: range, withTemplate: template)
+        return labels.contains { CoreConstants.privacyHostLabels.contains($0) }
     }
 
     /// 从完整链接或裸域名字符串提取规范化小写主机名。
@@ -122,6 +146,15 @@ public struct PrivacyRedactor: Sendable {
             return host.lowercased()
         }
         return trimmed.lowercased()
+    }
+
+    /// 为给定黑名单域名列表预编译忽略大小写的裸域名边界匹配正则表达式集合。
+    private static func compileDomainRegexes(_ domains: [String]) -> [NSRegularExpression] {
+        domains.compactMap { domain in
+            let escaped = NSRegularExpression.escapedPattern(for: domain)
+            let pattern = "(?i)(?<![A-Za-z0-9-])(?:[A-Za-z0-9-]+\\.)*\(escaped)(?![A-Za-z0-9-])"
+            return try? NSRegularExpression(pattern: pattern)
+        }
     }
 
     /// 裁剪非根目录路径末尾多余斜杠以保证前缀匹配稳定。

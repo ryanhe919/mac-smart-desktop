@@ -43,9 +43,6 @@ public enum PresetBundleValidator {
         entries: [String: Data],
         auditCargoManifests: Bool = true
     ) throws {
-        guard bundle.schemaVersion == CoreConstants.presetSchemaVersionCurrent else {
-            throw SmartDesktopError.presetInvalidArchive("Unsupported preset schemaVersion \(bundle.schemaVersion)")
-        }
         try validateMetadata(bundle.metadata, hasWallpaper: bundle.wallpaper != nil)
         try validateLayout(bundle.layout)
         try validateWidgets(bundle.widgets)
@@ -102,35 +99,18 @@ public enum PresetBundleValidator {
                 hasher.update(data: fileData)
                 hasher.update(data: Data([0]))
             }
-            let digest = hasher.finalize()
-            return digest.map { String(format: CoreConstants.presetSHA256ByteHexFormat, $0) }.joined()
+            return CoreHashing.sha256Hex(of: hasher.finalize())
         }
     }
 
     /// 计算输入字节缓冲区的 64 位小写十六进制 SHA-256 摘要。
     public static func sha256Hex(of data: Data) -> String {
-        let digest = SHA256.hash(data: data)
-        return digest.map { String(format: CoreConstants.presetSHA256ByteHexFormat, $0) }.joined()
+        CoreHashing.sha256Hex(of: data)
     }
 
     /// 校验栅格图像字节头是否匹配声明的 PNG、JPEG 或 WebP MIME 类型。
     public static func matchesImageMagic(_ data: Data, mimeType: String) -> Bool {
-        switch mimeType {
-        case CoreConstants.wallpaperPNGMimeType:
-            return hasPrefix(CoreConstants.wallpaperPNGMagicBytes, at: 0, in: data)
-        case CoreConstants.wallpaperJPEGMimeType:
-            return hasPrefix(CoreConstants.wallpaperJPEGMagicBytes, at: 0, in: data)
-        case CoreConstants.wallpaperWebPMimeType:
-            return data.count >= CoreConstants.wallpaperWebPMinHeaderBytes
-                && hasPrefix(CoreConstants.wallpaperWebPRIFFMagicBytes, at: 0, in: data)
-                && hasPrefix(
-                    CoreConstants.wallpaperWebPTypeMagicBytes,
-                    at: CoreConstants.wallpaperWebPTypeOffset,
-                    in: data
-                )
-        default:
-            return false
-        }
+        WallpaperImageValidator.matches(data, mimeType: mimeType)
     }
 
     /// 校验方案标识正则、标题简介署名长度、标签唯一性、时间戳与壁纸披露标志一致性。
@@ -307,18 +287,6 @@ public enum PresetBundleValidator {
         case .copyText:
             break
         }
-    }
-
-    /// 校验指定偏移处的字节序列是否精确匹配目标魔数签名。
-    static func hasPrefix(_ signature: [UInt8], at offset: Int, in data: Data) -> Bool {
-        guard offset >= 0, data.count >= offset + signature.count else {
-            return false
-        }
-        let start = data.index(data.startIndex, offsetBy: offset)
-        for (idx, expected) in signature.enumerated() where data[data.index(start, offsetBy: idx)] != expected {
-            return false
-        }
-        return true
     }
 
     /// 判断目标文本是否匹配指定正则表达式模式。

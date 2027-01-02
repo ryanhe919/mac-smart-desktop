@@ -264,11 +264,6 @@ public final class InboxCollector: SignalCollector, @unchecked Sendable {
 
     /// 基于规范化文件路径生成稳定且跨运行一致的收件箱条目标识。
     private static func stableInboxId(for path: String) -> String {
-        var hash = CoreConstants.fnvOffsetBasis64
-        for byte in path.utf8 {
-            hash ^= UInt64(byte)
-            hash = hash &* CoreConstants.fnvPrime64
-        }
-        return "\(CollectorsConstants.inboxIdPrefix)\(String(format: CoreConstants.projectIdHexFormat, hash))"
+        "\(CollectorsConstants.inboxIdPrefix)\(CoreHashing.fnv1a64Hex(path))"
     }
 }

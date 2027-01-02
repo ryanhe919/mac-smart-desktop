@@ -1,5 +1,5 @@
 // 实现临时收件浮岛小组件子类，支持分类渐变徽标、双形态自适应卡片与 Quick Look 预览。
-import type { InboxSignalItem, SizeHint, WidgetInstance } from "@bridge/types";
+import type { InboxDockSpec, InboxSignalItem, SizeHint, WidgetInstance } from "@bridge/types";
 import {
   CheckIcon,
   CopyIcon,
@@ -24,9 +24,16 @@ import { useTransientFeedback } from "./useTransientFeedback";
 type InboxChipCategory = "screenshot" | "pdf" | "generic";
 
 /** 渲染近期下载与截图临时收件浮岛并支持窄方砖与宽卡双形态自适应布局。 */
-export class InboxDockWidget extends BaseWidgetTemplate {
+export class InboxDockWidget extends BaseWidgetTemplate<InboxDockSpec> {
   readonly templateId = "inbox_dock" as const;
   override readonly defaultSizeHint: SizeHint = "S";
+
+  /** 按模板配置的文件分类筛选当前可见的最近收件文件列表。 */
+  private selectInboxItems(context: WidgetActionContext): InboxSignalItem[] {
+    return this.dispatchWithSpec(context.widget, [], (spec) =>
+      context.signals["inbox.recent"].items.filter((item) => spec.config.kinds.includes(item.kind)),
+    );
+  }
 
   /** 返回最近文件模块 Sky Coral 液态玻璃微染色。 */
   override getGlassTintHex(): string {
@@ -50,7 +57,7 @@ export class InboxDockWidget extends BaseWidgetTemplate {
 
   /** 返回收件浮岛顶标右侧最近文件数量微标。 */
   override renderEyebrowTrailing(context: WidgetRenderContext): ReactNode {
-    const count = selectInboxItems(context).length;
+    const count = this.selectInboxItems(context).length;
     if (count === 0) {
       return null;
     }
@@ -63,7 +70,7 @@ export class InboxDockWidget extends BaseWidgetTemplate {
 
   /** 向右键菜单注入针对命中文件的快速预览、在 Finder 中显示与复制文件路径动作。 */
   override getExtraMenuItems(context: WidgetActionContext): WidgetMenuItem[] {
-    const target = resolveTargetInboxItem(selectInboxItems(context), context.targetItemId);
+    const target = resolveTargetInboxItem(this.selectInboxItems(context), context.targetItemId);
     if (target === undefined) {
       return [];
     }
@@ -97,7 +104,7 @@ export class InboxDockWidget extends BaseWidgetTemplate {
 
   /** 双击收件浮岛空白区时快速预览当前可见分类下的最新文件。 */
   override handlePrimaryDoubleClick(context: WidgetActionContext): void {
-    const first = selectInboxItems(context)[0];
+    const first = this.selectInboxItems(context)[0];
     if (first !== undefined) {
       void context.invokeAction({ type: "quick_look_file", filePath: first.path });
     }
@@ -105,49 +112,46 @@ export class InboxDockWidget extends BaseWidgetTemplate {
 
   /** 渲染富媒体内衬卡列表并根据网格宽度自适应窄方砖或宽卡操作形态。 */
   renderBody(context: WidgetRenderContext): ReactNode {
-    if (
-      context.widget.renderMode !== "schema" ||
-      context.widget.spec.template !== this.templateId
-    ) {
-      return null;
-    }
-    const isNarrow = context.widget.grid.w <= SCHEMA_WIDGET_CONSTANTS.INBOX_NARROW_GRID_W;
-    const limit = isNarrow
-      ? Math.min(
-          context.widget.spec.config.maxItems,
-          SCHEMA_WIDGET_CONSTANTS.INBOX_NARROW_MAX_ITEMS,
-        )
-      : context.widget.spec.config.maxItems;
-    const filtered = selectInboxItems(context).slice(0, limit);
-    if (filtered.length === 0) {
-      return (
-        <WidgetEmptyState
-          icon={<InboxIcon size={18} className="sd-eyebrow-icon-inbox opacity-65" />}
-          title={SCHEMA_WIDGET_CONSTANTS.EMPTY_INBOX_TEXT}
-          hint={SCHEMA_WIDGET_CONSTANTS.EMPTY_INBOX_HINT}
-        />
-      );
-    }
-    return (
-      <ul className="sd-widget-scroll m-0 flex h-full min-h-0 list-none flex-col gap-[5px] overflow-y-auto overflow-x-hidden p-0">
-        {filtered.map((item) => (
-          <InboxFileRow
-            key={item.id}
-            item={item}
-            isNarrow={isNarrow}
-            isEditing={context.isEditing}
-            onQuickLook={(filePath) => context.invokeAction({ type: "quick_look_file", filePath })}
-            onRevealFinder={(filePath) =>
-              context.invokeAction({ type: "reveal_in_finder", filePath })
-            }
-            onCopyPath={(filePath) => context.invokeAction({ type: "copy_text", text: filePath })}
-            {...(context.onNotifyToast === undefined
-              ? {}
-              : { onNotifyToast: context.onNotifyToast })}
+    return this.dispatchWithSpec(context.widget, null, (spec) => {
+      const isNarrow = context.widget.grid.w <= SCHEMA_WIDGET_CONSTANTS.INBOX_NARROW_GRID_W;
+      const limit = isNarrow
+        ? Math.min(spec.config.maxItems, SCHEMA_WIDGET_CONSTANTS.INBOX_NARROW_MAX_ITEMS)
+        : spec.config.maxItems;
+      const filtered = context.signals["inbox.recent"].items
+        .filter((item) => spec.config.kinds.includes(item.kind))
+        .slice(0, limit);
+      if (filtered.length === 0) {
+        return (
+          <WidgetEmptyState
+            icon={<InboxIcon size={18} className="sd-eyebrow-icon-inbox opacity-65" />}
+            title={SCHEMA_WIDGET_CONSTANTS.EMPTY_INBOX_TEXT}
+            hint={SCHEMA_WIDGET_CONSTANTS.EMPTY_INBOX_HINT}
           />
-        ))}
-      </ul>
-    );
+        );
+      }
+      return (
+        <ul className="sd-widget-scroll m-0 flex h-full min-h-0 list-none flex-col gap-[5px] overflow-y-auto overflow-x-hidden p-0">
+          {filtered.map((item) => (
+            <InboxFileRow
+              key={item.id}
+              item={item}
+              isNarrow={isNarrow}
+              isEditing={context.isEditing}
+              onQuickLook={(filePath) =>
+                context.invokeAction({ type: "quick_look_file", filePath })
+              }
+              onRevealFinder={(filePath) =>
+                context.invokeAction({ type: "reveal_in_finder", filePath })
+              }
+              onCopyPath={(filePath) => context.invokeAction({ type: "copy_text", text: filePath })}
+              {...(context.onNotifyToast === undefined
+                ? {}
+                : { onNotifyToast: context.onNotifyToast })}
+            />
+          ))}
+        </ul>
+      );
+    });
   }
 }
 
@@ -203,25 +207,94 @@ function resolveTargetInboxItem(
   return items[0];
 }
 
-/** 按模板配置的文件分类筛选最近文件列表。 */
-function selectInboxItems(context: WidgetActionContext): InboxSignalItem[] {
-  if (context.widget.renderMode !== "schema" || context.widget.spec.template !== "inbox_dock") {
-    return [];
-  }
-  const { kinds } = context.widget.spec.config;
-  return context.signals["inbox.recent"].items.filter((item) => kinds.includes(item.kind));
+/** 渲染单条收件文件行右侧的 Finder 定位与一键复制路径操作按钮区。 */
+function InboxRowActions({
+  itemName,
+  isNarrow,
+  copied,
+  onReveal,
+  onCopy,
+}: {
+  itemName: string;
+  isNarrow: boolean;
+  copied: boolean;
+  onReveal: () => void;
+  onCopy: () => void;
+}) {
+  const actionsClass = isNarrow ? "sd-inbox-hover-dock" : "sd-widget-row-actions";
+  const btnSizeClass = isNarrow ? "sd-quick-btn--compact" : "";
+  const copyToneClass = copied ? "sd-quick-btn--copied" : "sd-quick-btn--neutral";
+  return (
+    <div className={actionsClass}>
+      <button
+        type="button"
+        className={`sd-quick-btn sd-quick-btn--inbox ${btnSizeClass} sd-focus-ring`}
+        title={SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_LABEL}
+        aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_ARIA} ${itemName}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onReveal();
+        }}
+        onDoubleClick={(event) => event.stopPropagation()}
+      >
+        <FinderIcon size={12} />
+      </button>
+      <button
+        type="button"
+        data-copied={copied ? "true" : undefined}
+        className={`sd-quick-btn ${copyToneClass} ${btnSizeClass} sd-focus-ring`}
+        title={SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA}
+        aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA} ${itemName}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onCopy();
+        }}
+        onDoubleClick={(event) => event.stopPropagation()}
+      >
+        {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+      </button>
+    </div>
+  );
 }
 
-/** 渲染单条近期下载或截图富媒体内衬卡与自适应操作按钮区。 */
-function InboxFileRow({
+/** 渲染单条收件文件行左侧可点击 Quick Look 预览的文件芯片与扩展名元信息。 */
+function InboxRowLeadButton({
   item,
-  isNarrow,
-  isEditing,
   onQuickLook,
-  onRevealFinder,
-  onCopyPath,
-  onNotifyToast,
 }: {
+  item: InboxSignalItem;
+  onQuickLook: () => void;
+}) {
+  const chipCategory = resolveInboxChipCategory(item);
+  return (
+    <button
+      type="button"
+      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left sd-focus-ring"
+      title={SCHEMA_WIDGET_CONSTANTS.ACTION_QUICK_LOOK_ARIA}
+      aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_QUICK_LOOK_ARIA} ${item.name}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onQuickLook();
+      }}
+      onDoubleClick={(event) => event.stopPropagation()}
+    >
+      <span className={`sd-inbox-chip sd-inbox-chip--${chipCategory}`} aria-hidden="true">
+        {renderInboxChipIcon(chipCategory)}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="sd-truncate text-[12px] leading-[15px] font-semibold sd-text-primary">
+          {item.name}
+        </span>
+        <span className="sd-truncate sd-mono-tabular text-[10px] leading-[13px] sd-text-secondary">
+          {formatFileMeta(item)}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** 单条近期收件文件内衬卡组件属性契约。 */
+interface InboxFileRowProps {
   item: InboxSignalItem;
   isNarrow: boolean;
   isEditing: boolean;
@@ -229,14 +302,14 @@ function InboxFileRow({
   onRevealFinder: (filePath: string) => Promise<unknown>;
   onCopyPath: (filePath: string) => Promise<unknown>;
   onNotifyToast?: (message: string) => void;
-}) {
-  const { active: copied, trigger: triggerCopied } = useTransientFeedback();
-  const chipCategory = resolveInboxChipCategory(item);
-  const cardClass = isNarrow ? "sd-inbox-card sd-inbox-card--narrow" : "sd-inbox-card";
-  const actionsClass = isNarrow ? "sd-inbox-hover-dock" : "sd-widget-row-actions";
-  const btnSizeClass = isNarrow ? "sd-quick-btn--compact" : "";
-  const copyToneClass = copied ? "sd-quick-btn--copied" : "sd-quick-btn--neutral";
+}
 
+/** 渲染单条近期下载或截图富媒体内衬卡与自适应操作按钮区。 */
+function InboxFileRow(props: InboxFileRowProps) {
+  const { item, isNarrow, isEditing, onQuickLook, onRevealFinder, onCopyPath, onNotifyToast } =
+    props;
+  const { active: copied, trigger: triggerCopied } = useTransientFeedback();
+  const cardClass = isNarrow ? "sd-inbox-card sd-inbox-card--narrow" : "sd-inbox-card";
   const runAction = (actionPromise: Promise<unknown>): void => {
     void actionPromise.then((ok) => {
       if (ok === false) {
@@ -244,7 +317,6 @@ function InboxFileRow({
       }
     });
   };
-
   const handleCopyPath = (): void => {
     void onCopyPath(item.path).then((ok) => {
       if (ok === false) {
@@ -254,7 +326,6 @@ function InboxFileRow({
       triggerCopied();
     });
   };
-
   return (
     <li
       data-inbox-id={item.id}
@@ -268,58 +339,14 @@ function InboxFileRow({
         runAction(onQuickLook(item.path));
       }}
     >
-      <button
-        type="button"
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left sd-focus-ring"
-        title={SCHEMA_WIDGET_CONSTANTS.ACTION_QUICK_LOOK_ARIA}
-        aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_QUICK_LOOK_ARIA} ${item.name}`}
-        onClick={(event) => {
-          event.stopPropagation();
-          runAction(onQuickLook(item.path));
-        }}
-        onDoubleClick={(event) => event.stopPropagation()}
-      >
-        <span className={`sd-inbox-chip sd-inbox-chip--${chipCategory}`} aria-hidden="true">
-          {renderInboxChipIcon(chipCategory)}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="sd-truncate text-[12px] leading-[15px] font-semibold sd-text-primary">
-            {item.name}
-          </span>
-          <span className="sd-truncate sd-mono-tabular text-[10px] leading-[13px] sd-text-secondary">
-            {formatFileMeta(item)}
-          </span>
-        </span>
-      </button>
-      <div className={actionsClass}>
-        <button
-          type="button"
-          className={`sd-quick-btn sd-quick-btn--inbox ${btnSizeClass} sd-focus-ring`}
-          title={SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_LABEL}
-          aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_FINDER_ARIA} ${item.name}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            runAction(onRevealFinder(item.path));
-          }}
-          onDoubleClick={(event) => event.stopPropagation()}
-        >
-          <FinderIcon size={12} />
-        </button>
-        <button
-          type="button"
-          data-copied={copied ? "true" : undefined}
-          className={`sd-quick-btn ${copyToneClass} ${btnSizeClass} sd-focus-ring`}
-          title={SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA}
-          aria-label={`${SCHEMA_WIDGET_CONSTANTS.ACTION_COPY_ARIA} ${item.name}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            handleCopyPath();
-          }}
-          onDoubleClick={(event) => event.stopPropagation()}
-        >
-          {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
-        </button>
-      </div>
+      <InboxRowLeadButton item={item} onQuickLook={() => runAction(onQuickLook(item.path))} />
+      <InboxRowActions
+        itemName={item.name}
+        isNarrow={isNarrow}
+        copied={copied}
+        onReveal={() => runAction(onRevealFinder(item.path))}
+        onCopy={handleCopyPath}
+      />
     </li>
   );
 }

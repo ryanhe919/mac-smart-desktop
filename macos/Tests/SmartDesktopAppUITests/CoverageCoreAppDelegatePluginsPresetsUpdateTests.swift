@@ -22,47 +22,47 @@ extension CoverageCoreRoot {
             delegate.bindPluginSettingsCallbacks()
             let savedHost = delegate.rustPluginHost
             delegate.rustPluginHost = nil
-            let emptyScan = await delegate.settingsWindowController?.onScanLocalPlugins?()
+            let emptyScan = await delegate.settingsWindowController?.viewModel.onScanLocalPlugins?()
             #expect(emptyScan?.0.isEmpty == true)
-            let emptyDetect = await delegate.settingsWindowController?.onRedetectToolchain?()
+            let emptyDetect = await delegate.settingsWindowController?.viewModel.onRedetectToolchain?()
             #expect(emptyDetect?.1 == 0)
             await #expect(throws: SmartDesktopError.self) {
-                _ = try await delegate.settingsWindowController?.onCleanManagedToolchain?()
+                _ = try await delegate.settingsWindowController?.viewModel.onCleanManagedToolchain?()
             }
             await #expect(throws: SmartDesktopError.self) {
-                _ = try await delegate.settingsWindowController?.onApprovePlugin?(AppUITestConstants.covCorePluginId)
+                _ = try await delegate.settingsWindowController?.viewModel.onApprovePlugin?(AppUITestConstants.covCorePluginId)
             }
             await #expect(throws: SmartDesktopError.self) {
-                _ = try await delegate.settingsWindowController?.onSetPluginEnabled?(
+                _ = try await delegate.settingsWindowController?.viewModel.onSetPluginEnabled?(
                     AppUITestConstants.covCorePluginId,
                     true
                 )
             }
             await #expect(throws: SmartDesktopError.self) {
-                try await delegate.settingsWindowController?.onRemovePlugin?(AppUITestConstants.covCorePluginId)
+                try await delegate.settingsWindowController?.viewModel.onRemovePlugin?(AppUITestConstants.covCorePluginId)
             }
             delegate.rustPluginHost = savedHost
-            let realScan = await delegate.settingsWindowController?.onScanLocalPlugins?()
+            let realScan = await delegate.settingsWindowController?.viewModel.onScanLocalPlugins?()
             #expect(realScan != nil)
-            let redetect = await delegate.settingsWindowController?.onRedetectToolchain?()
+            let redetect = await delegate.settingsWindowController?.viewModel.onRedetectToolchain?()
             #expect(redetect != nil)
-            let cleaned = try await delegate.settingsWindowController?.onCleanManagedToolchain?()
+            let cleaned = try await delegate.settingsWindowController?.viewModel.onCleanManagedToolchain?()
             #expect(cleaned?.1 == 0)
-            let usage = await delegate.settingsWindowController?.onFetchManagedToolchainDiskUsage?() ?? -1
+            let usage = await delegate.settingsWindowController?.viewModel.onFetchManagedToolchainDiskUsage?() ?? -1
             #expect(usage == 0)
             await #expect(throws: Error.self) {
-                _ = try await delegate.settingsWindowController?.onApprovePlugin?(
+                _ = try await delegate.settingsWindowController?.viewModel.onApprovePlugin?(
                     AppUITestConstants.covCoreMissingPluginId
                 )
             }
             await #expect(throws: Error.self) {
-                _ = try await delegate.settingsWindowController?.onSetPluginEnabled?(
+                _ = try await delegate.settingsWindowController?.viewModel.onSetPluginEnabled?(
                     AppUITestConstants.covCoreMissingPluginId,
                     false
                 )
             }
             await #expect(throws: Error.self) {
-                try await delegate.settingsWindowController?.onRemovePlugin?(AppUITestConstants.covCoreMissingPluginId)
+                try await delegate.settingsWindowController?.viewModel.onRemovePlugin?(AppUITestConstants.covCoreMissingPluginId)
             }
             let countBeforeStart = sink.sentJSONs.count
             delegate.startPluginRuntime()
@@ -137,7 +137,7 @@ extension CoverageCoreRoot {
             delegate.updateService = isolatedUpdate
             delegate.bindUpdateCallbacks()
             delegate.startUpdateRuntime()
-            delegate.settingsWindowController?.onCheckForUpdates?()
+            delegate.settingsWindowController?.viewModel.onCheckForUpdates?()
             let availableReached = await CoverageCoreSupport.waitUntil {
                 guard let status = delegate.updateService?.status else {
                     return false
@@ -148,7 +148,7 @@ extension CoverageCoreRoot {
                 return false
             }
             #expect(availableReached)
-            delegate.settingsWindowController?.onVersionSkipped?(AppUITestConstants.covCoreUpdateSkipVersion)
+            delegate.settingsWindowController?.viewModel.onVersionSkipped?(AppUITestConstants.covCoreUpdateSkipVersion)
             let isSkippedUpToDate: Bool = {
                 guard let status = delegate.updateService?.status else {
                     return false
@@ -159,8 +159,8 @@ extension CoverageCoreRoot {
                 return false
             }()
             #expect(isSkippedUpToDate)
-            delegate.settingsWindowController?.onInstallUpdate?()
-            delegate.settingsWindowController?.onCheckForUpdates?()
+            delegate.settingsWindowController?.viewModel.onInstallUpdate?()
+            delegate.settingsWindowController?.viewModel.onCheckForUpdates?()
             let availableAgain = await CoverageCoreSupport.waitUntil {
                 guard let status = delegate.updateService?.status else {
                     return false
@@ -171,7 +171,7 @@ extension CoverageCoreRoot {
                 return false
             }
             #expect(availableAgain)
-            delegate.settingsWindowController?.onDownloadUpdate?()
+            delegate.settingsWindowController?.viewModel.onDownloadUpdate?()
             let downloadProcessed = await CoverageCoreSupport.waitUntil {
                 guard let status = delegate.updateService?.status else {
                     return false

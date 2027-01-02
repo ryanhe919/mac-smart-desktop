@@ -70,15 +70,16 @@ public final class WKWebViewHost: NSObject, WKNavigationDelegate, BridgeMessageS
         }
     }
 
-    /// 解析当前运行环境应加载的开发服务器地址或内嵌自定义 Scheme 地址。
+    /// 解析当前运行环境应加载的调试环回开发地址或内嵌自定义 Scheme 地址。
     public func resolveEntryURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
-        if let rawDevURL = environment[CoreConstants.devURLEnvironmentKey],
-           !rawDevURL.isEmpty,
-           let devURL = URL(string: rawDevURL),
-           let scheme = devURL.scheme?.lowercased(),
-           AppConstants.allowedDevSchemes.contains(scheme) {
-            return devURL
-        }
+        #if DEBUG
+            if let rawDevURL = environment[CoreConstants.devURLEnvironmentKey],
+               !rawDevURL.isEmpty,
+               let devURL = URL(string: rawDevURL),
+               Self.isAllowedDevLoopbackURL(devURL) {
+                return devURL
+            }
+        #endif
         var components = URLComponents()
         components.scheme = CoreConstants.customSchemeName
         components.host = CoreConstants.customSchemeHost
@@ -86,11 +87,38 @@ public final class WKWebViewHost: NSObject, WKNavigationDelegate, BridgeMessageS
         return components.url
     }
 
-    /// 通过安全转义脚本向画布投递 JSON 封包，就绪前的 canvas.command 自动排队等待握手完成。
+    /// 校验 WKWebView 主框架与子框架导航目标是否严格命中画布协议或沙箱内联白名单。
+    public nonisolated static func isAllowedNavigation(url: URL?, isMainFrame: Bool?) -> Bool {
+        guard let url, let isMainFrame else {
+            return false
+        }
+        if isMainFrame {
+            let scheme = url.scheme?.lowercased()
+            let host = url.host?.lowercased()
+            if scheme == CoreConstants.customSchemeName, host == CoreConstants.customSchemeHost {
+                return true
+            }
+            #if DEBUG
+                return isAllowedDevLoopbackURL(url)
+            #else
+                return false
+            #endif
+        }
+        return AppConstants.allowedSubframeNavigationURLs.contains(url.absoluteString.lowercased())
+    }
+
+    /// 通过安全转义脚本向画布投递 JSON 封包，就绪前缓冲 canvas.command、放行响应并丢弃早到普通事件。
     public func sendBridgeJSON(_ json: String) {
-        if !isBridgeReady, Self.isCanvasCommandEventJSON(json) {
-            enqueuePendingCommand(json)
-            return
+        if !isBridgeReady {
+            switch Self.classifyPreReadyJSON(json) {
+            case .enqueueCommand:
+                enqueuePendingCommand(json)
+                return
+            case .drop:
+                return
+            case .allow:
+                break
+            }
         }
         evaluateBridgeScript(json)
     }
@@ -110,6 +138,26 @@ public final class WKWebViewHost: NSObject, WKNavigationDelegate, BridgeMessageS
         AppLogger.error(category: .bridge, "WKWebView web content process terminated; reloading canvas")
         onWebContentTerminated?()
         reloadCanvas()
+    }
+
+    /// 在导航发生前执行严格白名单策略，拦截非受信任主框架、子框架与新窗口跳转。
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+    ) {
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame
+        let allowed = Self.isAllowedNavigation(
+            url: navigationAction.request.url,
+            isMainFrame: isMainFrame
+        )
+        if !allowed {
+            let scheme = navigationAction.request.url?.scheme ?? ""
+            logger.warning(
+                "Blocked disallowed WebView navigation (mainFrame=\(String(describing: isMainFrame), privacy: .public), scheme=\(scheme, privacy: .public))"
+            )
+        }
+        decisionHandler(allowed ? .allow : .cancel)
     }
 
     /// 记录画布主文档导航加载完成事件。
@@ -165,22 +213,47 @@ public final class WKWebViewHost: NSObject, WKNavigationDelegate, BridgeMessageS
         pendingCommandEnvelopes.append(json)
     }
 
-    /// 判断待发送的桥接 JSON 封包是否为需要冷启动缓冲的 canvas.command 事件。
-    private static func isCanvasCommandEventJSON(_ json: String) -> Bool {
+    private static let envelopeDecoder = JSONDecoder()
+
+    /// 判断画布就绪前出站 JSON 封包的投递策略：缓冲命令事件、丢弃其余早到事件并放行响应。
+    private static func classifyPreReadyJSON(_ json: String) -> PreReadyDispatchAction {
         guard let data = json.data(using: .utf8),
-              let header = try? JSONDecoder().decode(BridgeEventTopicHeader.self, from: data)
+              let header = try? envelopeDecoder.decode(BridgeEnvelopeHeader.self, from: data)
         else {
-            return false
+            return .allow
         }
-        return header.kind == CoreConstants.bridgeEnvelopeEventKind
-            && header.topic == BridgeEventTopic.canvasCommand.rawValue
+        if header.kind == CoreConstants.bridgeEnvelopeEventKind {
+            return header.topic == BridgeEventTopic.canvasCommand.rawValue ? .enqueueCommand : .drop
+        }
+        return .allow
     }
+
+    #if DEBUG
+        /// 校验开发服务器地址仅使用受允许协议且主机名严格属于本机环回地址。
+        private nonisolated static func isAllowedDevLoopbackURL(_ url: URL) -> Bool {
+            guard url.user == nil,
+                  let scheme = url.scheme?.lowercased(),
+                  AppConstants.allowedDevSchemes.contains(scheme),
+                  let host = url.host?.lowercased(),
+                  AppConstants.allowedLoopbackHosts.contains(host) else {
+                return false
+            }
+            return true
+        }
+    #endif
 }
 
-/// 仅用于识别出站事件封包类型与主题名的轻量解码头结构。
-private struct BridgeEventTopicHeader: Decodable {
+/// 表示画布完成 canvas.ready 握手前对单条出站封包采取的分流策略。
+private enum PreReadyDispatchAction {
+    case enqueueCommand
+    case allow
+    case drop
+}
+
+/// 仅用于识别出站封包类型与可选事件主题名的轻量解码头结构。
+private struct BridgeEnvelopeHeader: Decodable {
     let kind: String
-    let topic: String
+    let topic: String?
 }
 
 /// 以弱引用代理转发脚本消息，避免 WKUserContentController 强引用循环。

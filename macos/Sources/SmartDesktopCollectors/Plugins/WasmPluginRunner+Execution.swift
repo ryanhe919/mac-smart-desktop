@@ -36,7 +36,7 @@ extension WasmPluginRunner {
         }
     }
 
-    /// 按最小权限白名单链接 WASI 导入并实例化 WebAssembly 模块。
+    /// 按最小权限白名单与只读守卫链接 WASI 导入并实例化 WebAssembly 模块。
     private func linkAndInstantiate(
         module: Module,
         store: Store,
@@ -44,9 +44,16 @@ extension WasmPluginRunner {
     ) throws -> Instance {
         var imports = Imports()
         let capabilities = WasmWASICapabilityPolicy.allowedCapabilities(
-            for: sandboxConfiguration.readFilesystemPaths
+            for: sandboxConfiguration.readFilesystemPaths,
+            homeDirectoryPath: homeDirectoryPath
         )
-        wasi.link(to: &imports, store: store, capabilities: capabilities, stubUnlinked: true)
+        WasmWASICapabilityPolicy.linkReadOnly(
+            wasi: wasi,
+            to: &imports,
+            store: store,
+            capabilities: capabilities,
+            stubUnlinked: true
+        )
         return try module.instantiate(store: store, imports: imports)
     }
 
@@ -161,9 +168,13 @@ extension WasmPluginRunner {
                 return
             }
             if matched.ok {
-                continuation.resume(returning: (data: normalizeResponseObject(matched.data), durationMs: durationMs))
+                let normalized = PluginRunnerSupport.normalizeResponseObject(matched.data)
+                continuation.resume(returning: (data: normalized, durationMs: durationMs))
             } else {
-                let reason = formatCommandError(code: matched.errorCode, message: matched.errorMessage)
+                let reason = PluginRunnerSupport.formatCommandError(
+                    code: matched.errorCode,
+                    message: matched.errorMessage
+                )
                 continuation.resume(throwing: SmartDesktopError.pluginCommandFailed(reason))
             }
         } catch {

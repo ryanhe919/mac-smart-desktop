@@ -33,7 +33,7 @@ export const STYLE_STUDIO_TEST_CONSTANTS = {
   SANDBOX_SAMPLE_HTML: '<div class="sd-widget-root"><span>Focus Timer</span></div>', // 沙箱反色与 CSP 校验使用的微组件 HTML 样本
   SANDBOX_CHANNEL_TOKEN: "tok-style-appearance-01", // 沙箱文档组装测试信道令牌
   EXPECTED_STRICT_CSP:
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none';", // 沙箱严禁放宽的零外联 STRICT_CSP 原文快照
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';", // 沙箱严禁放宽的零外联 STRICT_CSP 原文快照
   SCRIM_LOW_P90: 0.22, // 暗底图低高光九十分位亮度测试样本
   SCRIM_HIGH_P90: 0.85, // 极亮高光底图九十分位亮度测试样本
   SCRIM_HARD_FLOOR: 0.2, // WCAG 护盾不可突破的硬下限

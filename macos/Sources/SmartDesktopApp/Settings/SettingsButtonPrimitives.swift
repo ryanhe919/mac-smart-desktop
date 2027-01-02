@@ -4,7 +4,6 @@ import SwiftUI
 /// 标识对齐 OhMyMac MacButtonStyle 的胶囊按钮视觉层级与高度规格。
 enum SettingsPillButtonVariant {
     case prominent
-    case destructive
     case secondary
     case link
     case quiet
@@ -39,7 +38,7 @@ struct SettingsGlassPillButtonStyle: ButtonStyle {
     /// 按变体返回按钮文字字号。
     private var fontSize: CGFloat {
         switch variant {
-        case .prominent, .destructive: 13
+        case .prominent: 13
         case .secondary, .link, .quiet: 12.5
         case .compactProminent, .compactSecondary, .compactAccentOutline, .compactDestructive: 11.5
         }
@@ -48,7 +47,7 @@ struct SettingsGlassPillButtonStyle: ButtonStyle {
     /// 按变体返回按钮文字字重。
     private var fontWeight: Font.Weight {
         switch variant {
-        case .prominent, .destructive, .compactProminent: .semibold
+        case .prominent, .compactProminent: .semibold
         default: .medium
         }
     }
@@ -56,7 +55,7 @@ struct SettingsGlassPillButtonStyle: ButtonStyle {
     /// 按变体返回按钮高度点数。
     private var buttonHeight: CGFloat {
         switch variant {
-        case .prominent, .destructive: SettingsMetrics.btn.stdH
+        case .prominent: SettingsMetrics.btn.stdH
         case .secondary: SettingsMetrics.secondaryBtnHeight
         case .link, .quiet: SettingsMetrics.linkBtnHeight
         case .compactProminent, .compactSecondary, .compactAccentOutline, .compactDestructive:
@@ -67,7 +66,7 @@ struct SettingsGlassPillButtonStyle: ButtonStyle {
     /// 按变体返回按钮水平内边距点数。
     private var horizontalPadding: CGFloat {
         switch variant {
-        case .prominent, .destructive: SettingsMetrics.btn.hPad
+        case .prominent: SettingsMetrics.btn.hPad
         case .secondary: SettingsMetrics.secondaryBtnHPad
         case .link, .quiet: 8
         case .compactProminent, .compactSecondary, .compactAccentOutline, .compactDestructive: 11
@@ -79,7 +78,7 @@ struct SettingsGlassPillButtonStyle: ButtonStyle {
         guard isEnabled else {
             return 0.45
         }
-        let isProminent = variant == .prominent || variant == .destructive || variant == .compactProminent
+        let isProminent = variant == .prominent || variant == .compactProminent
         return isProminent && activeState == .inactive ? 0.88 : 1.0
     }
 
@@ -89,13 +88,6 @@ struct SettingsGlassPillButtonStyle: ButtonStyle {
         switch variant {
         case .prominent:
             prominentPillSurface(for: view, accent: primaryAccentColor, isCompact: false, isPressed: isPressed)
-        case .destructive:
-            prominentPillSurface(
-                for: view,
-                accent: SettingsTheme.destructiveButton,
-                isCompact: false,
-                isPressed: isPressed
-            )
         case .compactProminent:
             prominentPillSurface(for: view, accent: primaryAccentColor, isCompact: true, isPressed: isPressed)
         case .secondary:
@@ -209,7 +201,7 @@ struct SettingsGlassPillButtonStyle: ButtonStyle {
     /// 计算各按钮变体满足 WCAG AA 的文字及图标前景色。
     private var foregroundColor: Color {
         switch variant {
-        case .prominent, .destructive, .compactProminent:
+        case .prominent, .compactProminent:
             return Color.white
         case .link, .compactAccentOutline:
             return SettingsTheme.accentBlue

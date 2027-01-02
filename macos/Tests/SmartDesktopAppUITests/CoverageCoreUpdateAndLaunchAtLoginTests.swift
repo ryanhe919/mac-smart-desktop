@@ -14,7 +14,9 @@ extension CoverageCoreRoot {
         @Test("URLSessionUpdateTransport covers HTTP responses, untrusted redirects, size limits, and streaming")
         func urlSessionUpdateTransportOfflinePaths() async throws {
             defer { CoverageCoreURLProtocol.uninstall() }
-            let transport = URLSessionUpdateTransport()
+            let sessionConfig = URLSessionConfiguration.ephemeral
+            sessionConfig.protocolClasses = [CoverageCoreURLProtocol.self]
+            let transport = URLSessionUpdateTransport(session: URLSession(configuration: sessionConfig))
             let trustedURL = try #require(URL(string: AppUITestConstants.covCoreUpdateTrustedReleaseURL))
             let downloadURL = try #require(URL(string: AppUITestConstants.covCoreUpdateTrustedDownloadURL))
             let untrustedURL = try #require(URL(string: AppUITestConstants.covCoreUpdateUntrustedRedirectURL))

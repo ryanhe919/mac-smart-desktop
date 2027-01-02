@@ -300,7 +300,7 @@ extension AgentToolExecutor {
         return StyleBackdropResolution()
     }
 
-    /// 校验合并后的外观配置、压入可撤销检查点并提交至权威存储返回结构化工具结果。
+    /// 压入可撤销检查点并提交至权威存储执行单边界外观校验与落盘，返回结构化工具结果。
     private func commitStyledAppearance(
         call: AgentPlannedToolCall,
         existing: WidgetInstance,
@@ -308,22 +308,12 @@ extension AgentToolExecutor {
         resolution: StyleBackdropResolution,
         context: inout AgentTurnExecutionContext
     ) async -> AgentToolExecutionOutput {
-        let validated: WidgetAppearance
-        do {
-            validated = try WidgetAppearanceValidator.validated(appearance)
-        } catch {
-            let reason = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
-            return makeFailedOutput(
-                call: call,
-                errorKind: LLMConstants.agentErrorKindStyleFailed,
-                summary: "外观参数校验失败：\(reason)",
-                affectedWidgetIds: [existing.id]
-            )
-        }
         await ensureCheckpointSaved(context: &context)
         do {
-            let updated = try await updateAppearanceOnMain(widgetId: existing.id, appearance: validated)
-            let presetLabel = validated.preset?.rawValue ?? WidgetStylePreset.liquidGlass.rawValue
+            let updated = try await updateAppearanceOnMain(widgetId: existing.id, appearance: appearance)
+            let presetLabel = updated.widget.appearance?.preset?.rawValue
+                ?? appearance.preset?.rawValue
+                ?? WidgetStylePreset.liquidGlass.rawValue
             let baseSummary = "已将「\(existing.title)」的外观调整为 \(presetLabel)"
             let summaryText = resolution.degradedNote.map { "\(baseSummary)（\($0)）" } ?? baseSummary
             let assetPart = resolution.generatedAssetRef.map { " assetRef=\($0)" } ?? ""
@@ -344,10 +334,15 @@ extension AgentToolExecutor {
             )
         } catch {
             let reason = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
+            let isValidationError = (error as? SmartDesktopError)?.code == .invalidParams
+            let errorKind = isValidationError
+                ? LLMConstants.agentErrorKindStyleFailed
+                : LLMConstants.agentErrorKindStoreFailed
+            let summaryPrefix = isValidationError ? "外观参数校验失败" : "保存组件外观失败"
             return makeFailedOutput(
                 call: call,
-                errorKind: LLMConstants.agentErrorKindStoreFailed,
-                summary: "保存组件外观失败：\(reason)",
+                errorKind: errorKind,
+                summary: "\(summaryPrefix)：\(reason)",
                 affectedWidgetIds: [existing.id]
             )
         }

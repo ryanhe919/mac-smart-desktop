@@ -213,20 +213,6 @@
   box-shadow: none;
 }
 
-.sd-note-accent-bar {
-  width: 100%;
-  height: 2px;
-  border-radius: 2px;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 159, 10, 0.1) 0%,
-    rgba(255, 179, 64, 0.88) 32%,
-    rgba(255, 214, 10, 0.92) 50%,
-    rgba(255, 159, 10, 0.84) 68%,
-    rgba(255, 159, 10, 0.1) 100%
-  );
-}
-
 .sd-note-eyebrow-icon {
   color: #ffc477;
 }
@@ -239,34 +225,12 @@
   caret-color: #ff9f0a;
 }
 
-.sd-port-dot,
 .sd-iterm-active-dot {
   background-color: #6de6ac;
 }
 
-.sd-port-dot {
-  position: relative;
-  display: inline-block;
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 9999px;
-}
-
-[data-appearance="light"] .sd-port-dot,
 [data-appearance="light"] .sd-iterm-active-dot {
   background-color: #087344;
-}
-
-.sd-port-dot::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 9999px;
-  background-color: inherit;
-  opacity: 0.35;
-  animation: sd-port-pulse 3200ms ease-in-out infinite;
-  pointer-events: none;
 }
 
 .sd-workstream-dot {
@@ -326,8 +290,7 @@
   color: #9bf2c7;
 }
 
-.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"]
-  :is(.sd-port-dot, .sd-iterm-active-dot) {
+.sd-glass-card[data-card-ink="light"][data-has-backdrop="true"] .sd-iterm-active-dot {
   background-color: #7bf0b2;
 }
 
@@ -355,11 +318,6 @@
   transform: none;
 }
 
-[data-reduced-motion="true"] .sd-port-dot::after {
-  animation: none;
-  opacity: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .sd-folder-btn,
   .sd-quick-btn {
@@ -371,10 +329,5 @@
   .sd-quick-btn:hover,
   .sd-quick-btn:active {
     transform: none;
-  }
-
-  .sd-port-dot::after {
-    animation: none;
-    opacity: 0;
   }
 }

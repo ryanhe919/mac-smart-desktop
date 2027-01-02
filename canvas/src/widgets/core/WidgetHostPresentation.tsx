@@ -228,105 +228,107 @@ function resolveSandboxPresentation(
   };
 }
 
+/** 构造无顶标纯内容展示包装对象。 */
+function buildBarePresentation(bodyNode: ReactNode): WidgetPresentation {
+  return { eyebrowLabel: null, eyebrowIcon: null, eyebrowTrailing: null, bodyNode };
+}
+
+/** 构造传统 Rust 插件拦截门禁卡片视图节点。 */
+function buildPluginGateCardPresentation(
+  boundPlugin: RustPluginSummary,
+  params: ResolvePresentationParams,
+): WidgetPresentation {
+  const isCompactCard = params.widget.grid.w <= WIDGET_CORE_CONSTANTS.COMPACT_CARD_MAX_GRID_W;
+  return buildBarePresentation(
+    <RustPluginGateCard
+      plugin={boundPlugin}
+      isCompactCard={isCompactCard}
+      {...(params.isPluginPending === undefined ? {} : { isPending: params.isPluginPending })}
+      {...(params.onApprovePlugin === undefined ? {} : { onApprovePlugin: params.onApprovePlugin })}
+      {...(params.onSetPluginEnabled === undefined
+        ? {}
+        : { onSetPluginEnabled: params.onSetPluginEnabled })}
+      {...(params.onRemovePlugin === undefined ? {} : { onRemovePlugin: params.onRemovePlugin })}
+      {...(params.onRollbackPlugin === undefined
+        ? {}
+        : { onRollbackPlugin: params.onRollbackPlugin })}
+      {...(params.onOpenSecurityReview === undefined
+        ? {}
+        : { onOpenSecurityReview: params.onOpenSecurityReview })}
+      {...(params.onDiagnoseWithAI === undefined
+        ? {}
+        : { onDiagnoseWithAI: params.onDiagnoseWithAI })}
+    />,
+  );
+}
+
 /** 解析待授权 Mock 预览或传统拦截门禁视图展示对象。 */
 function resolvePluginGatePresentation(
   boundPlugin: RustPluginSummary,
   params: ResolvePresentationParams,
 ): WidgetPresentation {
-  const { widget } = params;
   if (
-    widget.renderMode === "sandbox" &&
+    params.widget.renderMode === "sandbox" &&
     hasMockSamplePayloads(boundPlugin) &&
     params.onOpenSecurityReview !== undefined
   ) {
     const previewSignals = buildMockPreviewPluginSignals(boundPlugin, params.pluginSignals);
-    const sandboxView = resolveSandboxPresentation(widget, params, previewSignals);
-    return {
-      eyebrowLabel: null,
-      eyebrowIcon: null,
-      eyebrowTrailing: null,
-      bodyNode: (
-        <PluginMockPreviewShell
-          plugin={boundPlugin}
-          {...(params.isPluginPending === undefined ? {} : { isPending: params.isPluginPending })}
-          onOpenSecurityReview={params.onOpenSecurityReview}
-          {...(params.onRemovePlugin === undefined
-            ? {}
-            : { onRemovePlugin: params.onRemovePlugin })}
-        >
-          {sandboxView.bodyNode}
-        </PluginMockPreviewShell>
-      ),
-    };
-  }
-  const isCompactCard = widget.grid.w <= WIDGET_CORE_CONSTANTS.COMPACT_CARD_MAX_GRID_W;
-  return {
-    eyebrowLabel: null,
-    eyebrowIcon: null,
-    eyebrowTrailing: null,
-    bodyNode: (
-      <RustPluginGateCard
+    const sandboxView = resolveSandboxPresentation(params.widget, params, previewSignals);
+    return buildBarePresentation(
+      <PluginMockPreviewShell
         plugin={boundPlugin}
-        isCompactCard={isCompactCard}
         {...(params.isPluginPending === undefined ? {} : { isPending: params.isPluginPending })}
-        {...(params.onApprovePlugin === undefined
-          ? {}
-          : { onApprovePlugin: params.onApprovePlugin })}
-        {...(params.onSetPluginEnabled === undefined
-          ? {}
-          : { onSetPluginEnabled: params.onSetPluginEnabled })}
+        onOpenSecurityReview={params.onOpenSecurityReview}
         {...(params.onRemovePlugin === undefined ? {} : { onRemovePlugin: params.onRemovePlugin })}
-        {...(params.onRollbackPlugin === undefined
-          ? {}
-          : { onRollbackPlugin: params.onRollbackPlugin })}
-        {...(params.onOpenSecurityReview === undefined
-          ? {}
-          : { onOpenSecurityReview: params.onOpenSecurityReview })}
-        {...(params.onDiagnoseWithAI === undefined
-          ? {}
-          : { onDiagnoseWithAI: params.onDiagnoseWithAI })}
-      />
-    ),
-  };
+      >
+        {sandboxView.bodyNode}
+      </PluginMockPreviewShell>,
+    );
+  }
+  return buildPluginGateCardPresentation(boundPlugin, params);
+}
+
+/** 在满足卡片背面翻转条件时构造插件背面参数检查面板视图。 */
+function resolveCardBackPresentation(params: ResolvePresentationParams): WidgetPresentation | null {
+  const { boundPlugin } = params;
+  if (
+    params.showBackFace !== true ||
+    boundPlugin === undefined ||
+    params.onUpdatePluginConfig === undefined ||
+    params.onGetPluginLogs === undefined ||
+    params.onRollbackPlugin === undefined ||
+    params.onFlipBack === undefined
+  ) {
+    return null;
+  }
+  return buildBarePresentation(
+    <PluginInspectorCardBack
+      plugin={boundPlugin}
+      isBusy={params.isPluginPending === true}
+      onUpdatePluginConfig={params.onUpdatePluginConfig}
+      onGetPluginLogs={params.onGetPluginLogs}
+      onRollbackPlugin={params.onRollbackPlugin}
+      {...(params.onNotifyToast === undefined ? {} : { onNotifyToast: params.onNotifyToast })}
+      onFlipBack={params.onFlipBack}
+    />,
+  );
 }
 
 /** 根据小组件模式、卡片背面翻转态、绑定 Rust 插件状态与注册模板解析业务展示对象。 */
 export function resolveWidgetPresentation(params: ResolvePresentationParams): WidgetPresentation {
-  const { widget, template, actionContext, isEditing, boundPlugin } = params;
-  if (
-    params.showBackFace === true &&
-    boundPlugin !== undefined &&
-    params.onUpdatePluginConfig !== undefined &&
-    params.onGetPluginLogs !== undefined &&
-    params.onRollbackPlugin !== undefined &&
-    params.onFlipBack !== undefined
-  ) {
+  const backPresentation = resolveCardBackPresentation(params);
+  if (backPresentation !== null) {
+    return backPresentation;
+  }
+  if (shouldRenderPluginGate(params.boundPlugin)) {
+    return resolvePluginGatePresentation(params.boundPlugin, params);
+  }
+  if (params.widget.renderMode === "sandbox") {
+    return resolveSandboxPresentation(params.widget, params);
+  }
+  if (params.template === undefined) {
     return {
-      eyebrowLabel: null,
-      eyebrowIcon: null,
-      eyebrowTrailing: null,
-      bodyNode: (
-        <PluginInspectorCardBack
-          plugin={boundPlugin}
-          isBusy={params.isPluginPending === true}
-          onUpdatePluginConfig={params.onUpdatePluginConfig}
-          onGetPluginLogs={params.onGetPluginLogs}
-          onRollbackPlugin={params.onRollbackPlugin}
-          {...(params.onNotifyToast === undefined ? {} : { onNotifyToast: params.onNotifyToast })}
-          onFlipBack={params.onFlipBack}
-        />
-      ),
-    };
-  }
-  if (shouldRenderPluginGate(boundPlugin)) {
-    return resolvePluginGatePresentation(boundPlugin, params);
-  }
-  if (widget.renderMode === "sandbox") {
-    return resolveSandboxPresentation(widget, params);
-  }
-  if (template === undefined) {
-    return {
-      eyebrowLabel: widget.title,
+      eyebrowLabel: params.widget.title,
       eyebrowIcon: null,
       eyebrowTrailing: null,
       bodyNode: (
@@ -337,16 +339,19 @@ export function resolveWidgetPresentation(params: ResolvePresentationParams): Wi
     };
   }
   const renderContext = {
-    ...actionContext,
-    isEditing,
+    ...params.actionContext,
+    isEditing: params.isEditing,
     ...(params.onToggleCollapse === undefined ? {} : { onToggleCollapse: params.onToggleCollapse }),
   };
-  const eyebrowLabel = params.showEyebrow === false ? null : template.getEyebrowLabel(widget);
+  const eyebrowLabel =
+    params.showEyebrow === false ? null : params.template.getEyebrowLabel(params.widget);
   return {
     eyebrowLabel,
-    eyebrowIcon: eyebrowLabel === null ? null : template.renderEyebrowIcon(),
+    eyebrowIcon: eyebrowLabel === null ? null : params.template.renderEyebrowIcon(),
     eyebrowTrailing:
-      eyebrowLabel === null ? null : (template.renderEyebrowTrailing?.(renderContext) ?? null),
-    bodyNode: template.renderBody(renderContext),
+      eyebrowLabel === null
+        ? null
+        : (params.template.renderEyebrowTrailing?.(renderContext) ?? null),
+    bodyNode: params.template.renderBody(renderContext),
   };
 }

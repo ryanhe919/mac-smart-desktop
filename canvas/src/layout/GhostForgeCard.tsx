@@ -1,6 +1,6 @@
 // 在 AI 触发 Rust 插件新建或增量重编期间渲染桌面 5 阶段锻造骨架卡（Ghost Forge Card）与实时秒表。
 import type { GridConfig, GridRect, WidgetInstance } from "@bridge/types";
-import { RUST_FORGE_STAGES } from "@features/prompt-bar/constants";
+import { PROMPT_BAR_CONSTANTS, RUST_FORGE_STAGES } from "@features/prompt-bar/constants";
 import { useEffect, useState } from "react";
 import { LAYOUT_CONSTANTS } from "./constants";
 import { findNearestFreeRect, findNearestFreeRectAvoidingCenter } from "./gridGeometry";
@@ -53,14 +53,55 @@ export function useForgeStopwatch(active: boolean, reducedMotion: boolean): stri
       return undefined;
     }
     const startedAt = Date.now();
-    const tickMs = reducedMotion ? 1000 : 100;
+    const tickMs = reducedMotion
+      ? PROMPT_BAR_CONSTANTS.FORGE_STOPWATCH_REDUCED_TICK_MS
+      : PROMPT_BAR_CONSTANTS.FORGE_STOPWATCH_TICK_MS;
     const id = window.setInterval(() => {
       setElapsedMs(Date.now() - startedAt);
     }, tickMs);
     return () => window.clearInterval(id);
   }, [active, reducedMotion]);
 
-  return `${(elapsedMs / 1000).toFixed(1)}s`;
+  return `${(elapsedMs / PROMPT_BAR_CONSTANTS.FORGE_STOPWATCH_REDUCED_TICK_MS).toFixed(1)}${PROMPT_BAR_CONSTANTS.FORGE_STOPWATCH_UNIT}`;
+}
+
+/** 渲染锻造骨架卡内部的 5 阶段步骤进度列表。 */
+function GhostForgeStepList({
+  currentStep,
+  isAutoFix,
+  elapsedLabel,
+}: {
+  currentStep: number;
+  isAutoFix: boolean;
+  elapsedLabel: string;
+}) {
+  return (
+    <ul className="sd-ghost-forge-steps sd-widget-scroll">
+      {RUST_FORGE_STAGES.map((stage) => {
+        const isDone = stage.step < currentStep;
+        const isCurrent = stage.step === currentStep;
+        const stepLabel =
+          stage.step === LAYOUT_CONSTANTS.GHOST_FORGE_AUTO_FIX_STEP && isCurrent
+            ? `${isAutoFix ? LAYOUT_CONSTANTS.GHOST_FORGE_AUTO_FIX_LABEL : stage.label} (${elapsedLabel})`
+            : stage.label;
+        return (
+          <li
+            key={stage.step}
+            className={
+              isDone
+                ? "sd-ghost-forge-step sd-ghost-forge-step--done"
+                : isCurrent
+                  ? "sd-ghost-forge-step sd-ghost-forge-step--active"
+                  : "sd-ghost-forge-step"
+            }
+          >
+            <span className="sd-ghost-forge-dot" aria-hidden="true" />
+            <span>{stepLabel}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 /** 渲染桌面预分配槽位的 5 阶段 Rust 插件锻造骨架卡（零嵌套模糊，带实时秒表）。 */
@@ -78,7 +119,6 @@ export function GhostForgeCard({
   const currentStep = resolveRustForgeStep(activeMessage);
   const slot = findGhostForgeSlot(grid, widgets);
   const isAutoFix = activeMessage.includes(LAYOUT_CONSTANTS.GHOST_FORGE_AUTO_FIX_KEYWORD);
-
   return (
     <div
       data-ghost-forge-card="true"
@@ -98,31 +138,11 @@ export function GhostForgeCard({
         <span className="sd-ghost-forge-title">{LAYOUT_CONSTANTS.GHOST_FORGE_TITLE}</span>
         <span className="sd-ghost-forge-timer sd-mono-tabular">{elapsedLabel}</span>
       </div>
-      <ul className="sd-ghost-forge-steps sd-widget-scroll">
-        {RUST_FORGE_STAGES.map((stage) => {
-          const isDone = stage.step < currentStep;
-          const isCurrent = stage.step === currentStep;
-          const stepLabel =
-            stage.step === 4 && isCurrent
-              ? `${isAutoFix ? LAYOUT_CONSTANTS.GHOST_FORGE_AUTO_FIX_LABEL : stage.label} (${elapsedLabel})`
-              : stage.label;
-          return (
-            <li
-              key={stage.step}
-              className={
-                isDone
-                  ? "sd-ghost-forge-step sd-ghost-forge-step--done"
-                  : isCurrent
-                    ? "sd-ghost-forge-step sd-ghost-forge-step--active"
-                    : "sd-ghost-forge-step"
-              }
-            >
-              <span className="sd-ghost-forge-dot" aria-hidden="true" />
-              <span>{stepLabel}</span>
-            </li>
-          );
-        })}
-      </ul>
+      <GhostForgeStepList
+        currentStep={currentStep}
+        isAutoFix={isAutoFix}
+        elapsedLabel={elapsedLabel}
+      />
     </div>
   );
 }

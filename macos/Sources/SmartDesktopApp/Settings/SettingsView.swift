@@ -199,7 +199,6 @@ struct SettingsRootView: View {
         let status = viewModel.sensingHeroStatus
         let dotColor = footerStatusColor(for: status.tone)
         return Button {
-            viewModel.refreshDiagnostics()
             selectTab(.diagnostics, reducedMotion: reducedMotion)
         } label: {
             HStack(spacing: 10) {
@@ -246,12 +245,20 @@ struct SettingsRootView: View {
         }
     }
 
-    /// 按无障碍动效偏好切换当前设置分页并刷新对应状态快照。
+    /// 按无障碍动效偏好切换当前设置分页并仅在必要时触发非 onAppear 驱动的数据刷新。
     private func selectTab(_ tab: SettingsTab, reducedMotion: Bool) {
-        if tab == .diagnostics {
+        let isSameTab = viewModel.selectedTab == tab
+        if tab == .plugins {
+            viewModel.refreshManagedToolchainDiskUsage()
+        } else if tab == .appearance {
+            viewModel.refreshWallpaperRestoreState()
+        } else if isSameTab, tab == .diagnostics {
             viewModel.refreshDiagnostics()
-        } else if tab == .presets {
+        } else if isSameTab, tab == .presets {
             viewModel.refreshLocalPresets()
+        }
+        guard !isSameTab else {
+            return
         }
         if reducedMotion {
             viewModel.selectedTab = tab

@@ -66,6 +66,45 @@ function EmptyDesktopRecoveryPill({
   );
 }
 
+/** 渲染轻提示胶囊内部的文案与可选内联撤销按钮。 */
+function FloatingToastPillBody({
+  snapshot,
+  isExiting,
+  hasAction,
+  onDismissToast,
+}: {
+  snapshot: FloatingToastPayload;
+  isExiting: boolean;
+  hasAction: boolean;
+  onDismissToast: () => void;
+}) {
+  const pillClass = isExiting
+    ? "sd-floating-toast sd-floating-toast--exiting pointer-events-none"
+    : hasAction
+      ? "sd-floating-toast pointer-events-auto"
+      : "sd-floating-toast";
+  const action = snapshot.action;
+  return (
+    <GlassPill size="md" hitRegion={false} ariaHidden={isExiting} className={pillClass}>
+      <span className="text-[12px] leading-[16px] font-medium sd-text-primary">
+        {snapshot.message}
+      </span>
+      {hasAction && action !== undefined ? (
+        <button
+          type="button"
+          className="sd-undo-toast-btn sd-focus-ring"
+          onClick={() => {
+            action.onAction();
+            onDismissToast();
+          }}
+        >
+          {action.label}
+        </button>
+      ) : null}
+    </GlassPill>
+  );
+}
+
 /** 渲染带无变换热区外框、对称淡出动效与可选内联撤销按钮的底部轻提示胶囊。 */
 function FloatingToastOverlay({
   toastPayload,
@@ -98,36 +137,33 @@ function FloatingToastOverlay({
       {...(isExiting ? { overlayExiting: LAYOUT_CONSTANTS.OVERLAY_EXIT_KIND_TOAST } : {})}
       className="pointer-events-none relative z-[60] inline-flex"
     >
-      <GlassPill
-        size="md"
-        hitRegion={false}
-        ariaHidden={isExiting}
-        className={
-          isExiting
-            ? "sd-floating-toast sd-floating-toast--exiting pointer-events-none"
-            : hasAction
-              ? "sd-floating-toast pointer-events-auto"
-              : "sd-floating-toast"
-        }
-      >
-        <span className="text-[12px] leading-[16px] font-medium sd-text-primary">
-          {snapshot.message}
-        </span>
-        {hasAction && snapshot.action !== undefined ? (
-          <button
-            type="button"
-            className="sd-undo-toast-btn sd-focus-ring"
-            onClick={() => {
-              snapshot.action?.onAction();
-              onDismissToast();
-            }}
-          >
-            {snapshot.action.label}
-          </button>
-        ) : null}
-      </GlassPill>
+      <FloatingToastPillBody
+        snapshot={snapshot}
+        isExiting={isExiting}
+        hasAction={hasAction}
+        onDismissToast={onDismissToast}
+      />
     </OverlayHitShell>
   );
+}
+
+/** 拼装传入 SmartPromptBar 的对话会话状态与交互动作属性映射。 */
+function buildPromptBarAssistantProps(state: DesktopStateHandle) {
+  return {
+    assistantMessages: state.assistantMessages,
+    liveToolProgress: state.liveToolProgress,
+    liveSteps: state.liveSteps,
+    liveThinkingMessage: state.liveThinkingMessage,
+    isAssistantBusy: state.isAssistantBusy,
+    isAssistantExpanded: state.isAssistantExpanded,
+    assistantErrorMessage: state.assistantErrorMessage,
+    onSendAssistantMessage: state.sendAssistantMessage,
+    onConfirmLocked: state.confirmPendingLocked,
+    onKeepLocked: state.keepPendingLocked,
+    onUndoTurn: state.undoAssistantTurn,
+    onResetSession: state.resetAssistantSession,
+    onSetAssistantExpanded: state.setAssistantExpanded,
+  };
 }
 
 /** 渲染托管 SmartPromptBar 对称退场状态的底部输入条子视图。 */
@@ -157,19 +193,7 @@ function PromptBarDockSlot({
         archivedCount={snapshot.archivedWidgets.length}
         isDrawerOpen={state.isDrawerOpen}
         suggestions={contextualSuggestions}
-        assistantMessages={state.assistantMessages}
-        liveToolProgress={state.liveToolProgress}
-        liveSteps={state.liveSteps}
-        liveThinkingMessage={state.liveThinkingMessage}
-        isAssistantBusy={state.isAssistantBusy}
-        isAssistantExpanded={state.isAssistantExpanded}
-        assistantErrorMessage={state.assistantErrorMessage}
-        onSendAssistantMessage={state.sendAssistantMessage}
-        onConfirmLocked={state.confirmPendingLocked}
-        onKeepLocked={state.keepPendingLocked}
-        onUndoTurn={state.undoAssistantTurn}
-        onResetSession={state.resetAssistantSession}
-        onSetAssistantExpanded={state.setAssistantExpanded}
+        {...buildPromptBarAssistantProps(state)}
         onClearTarget={state.closePromptTweak}
         onDismissError={state.clearPromptError}
         {...(props.onConsumePrefillDraft === undefined
@@ -187,29 +211,27 @@ function PromptBarDockSlot({
 export function BottomFloatingDock(props: BottomFloatingDockProps) {
   const { snapshot, state, hideMockBar, toastPayload, tweakTargetWidget, onSyncHitRegions } = props;
   const isHudMode = snapshot.windowMode === "hud";
-  const showPromptBar = isHudMode || tweakTargetWidget !== null;
   const reducedMotion = snapshot.theme.reducedMotion;
   const promptPresence = useAnimatedPresence(
-    showPromptBar,
+    isHudMode || tweakTargetWidget !== null,
     LAYOUT_CONSTANTS.OVERLAY_EXIT_HUD_MS,
     reducedMotion,
     onSyncHitRegions,
   );
-
   const showEmptyRecovery =
     snapshot.widgets.length === 0 &&
     !isHudMode &&
     !state.isEditMode &&
     !state.isDrawerOpen &&
     tweakTargetWidget === null;
-
+  const dockStyle = {
+    bottom: `${CANVAS_CONSTANTS.PREVIEW_BOTTOM_OFFSET_PX}px`,
+    gap: `${CANVAS_CONSTANTS.PREVIEW_STACK_GAP_PX}px`,
+  };
   return (
     <div
       className="pointer-events-none absolute inset-x-0 flex flex-col items-center px-6"
-      style={{
-        bottom: `${CANVAS_CONSTANTS.PREVIEW_BOTTOM_OFFSET_PX}px`,
-        gap: `${CANVAS_CONSTANTS.PREVIEW_STACK_GAP_PX}px`,
-      }}
+      style={dockStyle}
     >
       <FloatingToastOverlay
         toastPayload={toastPayload}

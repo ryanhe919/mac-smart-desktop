@@ -1,5 +1,6 @@
 // 实现实时上下文简报小组件子类，呈现来源胶囊、渐变流光竖条、更新元信息与直达编辑器的 2 列 Bento 主线芯片。
 import type {
+  ContextBriefSpec,
   ContextWorkstreamItem,
   ProjectSignalItem,
   SafeAction,
@@ -22,6 +23,7 @@ import {
   SCHEMA_WIDGET_CONSTANTS,
   WIDGET_TINT_PALETTE,
 } from "./constants";
+import { buildOpenEditorAction } from "./projectActions";
 
 /** 工作流主线解析后的本地项目与文件路径目标结构。 */
 interface WorkstreamTarget {
@@ -30,7 +32,7 @@ interface WorkstreamTarget {
 }
 
 /** 渲染星云紫柔染的实时上下文简报并支持来源胶囊、流光竖条与 Bento 主线微卡交互。 */
-export class ContextBriefWidget extends BaseWidgetTemplate {
+export class ContextBriefWidget extends BaseWidgetTemplate<ContextBriefSpec> {
   readonly templateId = "context_brief" as const;
   override readonly defaultSizeHint: SizeHint = "M";
   override readonly supportedSizes: readonly SizeHint[] = CONTEXT_BRIEF_SUPPORTED_SIZES;
@@ -110,53 +112,49 @@ export class ContextBriefWidget extends BaseWidgetTemplate {
 
   /** 渲染左侧渐变流光竖条正文与全尺寸常驻 2 列 Bento 工作流主线微卡芯片。 */
   renderBody(context: WidgetRenderContext): ReactNode {
-    if (
-      context.widget.renderMode !== "schema" ||
-      context.widget.spec.template !== this.templateId
-    ) {
-      return null;
-    }
-    const brief = context.signals["context.brief"];
-    if (brief.summary.trim().length === 0 && brief.workstreams.length === 0) {
-      return (
-        <WidgetEmptyState
-          icon={<SparklesIcon size={18} className="sd-eyebrow-icon-brief opacity-65" />}
-          title={SCHEMA_WIDGET_CONSTANTS.EMPTY_BRIEF_TEXT}
-          hint={SCHEMA_WIDGET_CONSTANTS.EMPTY_BRIEF_HINT}
-        />
-      );
-    }
-    const isLarge = context.widget.grid.h >= SCHEMA_WIDGET_CONSTANTS.LARGE_GRID_HEIGHT_THRESHOLD;
-    const chipLimit = resolveBriefChipLimit(context.widget.spec.config.maxWorkstreams, isLarge);
-    const visibleWorkstreams = brief.workstreams.slice(0, chipLimit);
+    return this.dispatchWithSpec(context.widget, null, (spec) => {
+      const brief = context.signals["context.brief"];
+      if (brief.summary.trim().length === 0 && brief.workstreams.length === 0) {
+        return (
+          <WidgetEmptyState
+            icon={<SparklesIcon size={18} className="sd-eyebrow-icon-brief opacity-65" />}
+            title={SCHEMA_WIDGET_CONSTANTS.EMPTY_BRIEF_TEXT}
+            hint={SCHEMA_WIDGET_CONSTANTS.EMPTY_BRIEF_HINT}
+          />
+        );
+      }
+      const isLarge = context.widget.grid.h >= SCHEMA_WIDGET_CONSTANTS.LARGE_GRID_HEIGHT_THRESHOLD;
+      const chipLimit = resolveBriefChipLimit(spec.config.maxWorkstreams, isLarge);
+      const visibleWorkstreams = brief.workstreams.slice(0, chipLimit);
 
-    return (
-      <div className="sd-widget-scroll flex h-full min-h-0 flex-col justify-between gap-2 overflow-y-auto overflow-x-hidden">
-        <ContextBriefSummaryLead
-          summary={brief.summary}
-          generatedAt={brief.generatedAt}
-          nowMs={context.signals["system.time"].now}
-          workstreamCount={brief.workstreams.length}
-          isAiFocused={brief.sourceMode !== "rule"}
-          isLarge={isLarge}
-        />
-        <WorkstreamChipGrid
-          workstreams={visibleWorkstreams}
-          resolveAction={(stream) =>
-            buildWorkstreamPrimaryAction(resolveWorkstreamTarget(stream, context.signals))
-          }
-          isLarge={isLarge}
-          isEditing={context.isEditing}
-          onSelectAction={(action) => {
-            void context.invokeAction(action).then((ok) => {
-              if (ok === false) {
-                context.onNotifyToast?.(SCHEMA_WIDGET_CONSTANTS.ACTION_FAILED_TOAST);
-              }
-            });
-          }}
-        />
-      </div>
-    );
+      return (
+        <div className="sd-widget-scroll flex h-full min-h-0 flex-col justify-between gap-2 overflow-y-auto overflow-x-hidden">
+          <ContextBriefSummaryLead
+            summary={brief.summary}
+            generatedAt={brief.generatedAt}
+            nowMs={context.signals["system.time"].now}
+            workstreamCount={brief.workstreams.length}
+            isAiFocused={brief.sourceMode !== "rule"}
+            isLarge={isLarge}
+          />
+          <WorkstreamChipGrid
+            workstreams={visibleWorkstreams}
+            resolveAction={(stream) =>
+              buildWorkstreamPrimaryAction(resolveWorkstreamTarget(stream, context.signals))
+            }
+            isLarge={isLarge}
+            isEditing={context.isEditing}
+            onSelectAction={(action) => {
+              void context.invokeAction(action).then((ok) => {
+                if (ok === false) {
+                  context.onNotifyToast?.(SCHEMA_WIDGET_CONSTANTS.ACTION_FAILED_TOAST);
+                }
+              });
+            }}
+          />
+        </div>
+      );
+    });
   }
 }
 
@@ -197,19 +195,10 @@ function resolveWorkstreamTarget(
   return { project, filePath: item.filePath };
 }
 
-/** 构造在代码编辑器中打开关联项目的安全动作载荷。 */
-function buildProjectEditorAction(project: ProjectSignalItem): SafeAction {
-  return {
-    type: "open_project_editor",
-    projectPath: project.rootPath,
-    ...(project.preferredIde === null ? {} : { editorId: project.preferredIde }),
-  };
-}
-
 /** 根据解析后的工作流目标构造首选原生安全动作，优先编辑器其次 Finder。 */
 function buildWorkstreamPrimaryAction(target: WorkstreamTarget): SafeAction | null {
   if (target.project !== null) {
-    return buildProjectEditorAction(target.project);
+    return buildOpenEditorAction(target.project);
   }
   if (target.filePath !== null) {
     return { type: "reveal_in_finder", filePath: target.filePath };
@@ -230,7 +219,7 @@ function buildWorkstreamMenuItems(
         label: SCHEMA_WIDGET_CONSTANTS.MENU_OPEN_EDITOR,
         icon: "editor",
         onSelect: () => {
-          void invokeAction(buildProjectEditorAction(matchedProject));
+          void invokeAction(buildOpenEditorAction(matchedProject));
         },
       },
       {

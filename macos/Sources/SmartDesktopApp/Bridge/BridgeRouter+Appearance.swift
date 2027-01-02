@@ -38,11 +38,11 @@ extension BridgeRouter {
         do {
             params = try decodeAndValidateUpdateAppearance(request.params)
         } catch let domainError as SmartDesktopError {
-            sendResponse(.failure(id: request.id, error: domainError.bridgeError), methodName: request.method, startMs: startMs)
+            sendError(id: request.id, error: domainError.bridgeError, methodName: request.method, startMs: startMs)
             return
         } catch {
             let invalid = SmartDesktopError.invalidParams("Invalid appearance params").bridgeError
-            sendResponse(.failure(id: request.id, error: invalid), methodName: request.method, startMs: startMs)
+            sendError(id: request.id, error: invalid, methodName: request.method, startMs: startMs)
             return
         }
         Task { @MainActor [weak self] in
@@ -76,13 +76,13 @@ extension BridgeRouter {
             )
             scheduleOrphanAssetCleanup()
             let result = WidgetUpdateAppearanceResult(widget: mutation.widget, snapshot: mutation.snapshot)
-            try sendResponse(BridgeResponse.success(id: requestId, payload: result), methodName: methodName, startMs: startMs)
+            sendSuccess(id: requestId, payload: result, methodName: methodName, startMs: startMs)
             performHapticFeedback(.levelChange)
         } catch let domainError as SmartDesktopError {
-            sendResponse(.failure(id: requestId, error: domainError.bridgeError), methodName: methodName, startMs: startMs)
+            sendError(id: requestId, error: domainError.bridgeError, methodName: methodName, startMs: startMs)
         } catch {
             let fallback = SmartDesktopError.internalError("Failed updating widget appearance")
-            sendResponse(.failure(id: requestId, error: fallback.bridgeError), methodName: methodName, startMs: startMs)
+            sendError(id: requestId, error: fallback.bridgeError, methodName: methodName, startMs: startMs)
         }
     }
 
@@ -121,11 +121,11 @@ extension BridgeRouter {
         do {
             validated = try decodeAndValidatePickBackdrop(request.params)
         } catch let domainError as SmartDesktopError {
-            sendResponse(.failure(id: request.id, error: domainError.bridgeError), methodName: request.method, startMs: startMs)
+            sendError(id: request.id, error: domainError.bridgeError, methodName: request.method, startMs: startMs)
             return
         } catch {
             let invalid = SmartDesktopError.invalidParams("Invalid pickBackdropAsset params").bridgeError
-            sendResponse(.failure(id: request.id, error: invalid), methodName: request.method, startMs: startMs)
+            sendError(id: request.id, error: invalid, methodName: request.method, startMs: startMs)
             return
         }
         Task { @MainActor [weak self] in
@@ -165,21 +165,17 @@ extension BridgeRouter {
             )
             guard let ingested else {
                 let cancelledResult = WidgetPickBackdropAssetResult(cancelled: true)
-                try sendResponse(
-                    BridgeResponse.success(id: requestId, payload: cancelledResult),
-                    methodName: methodName,
-                    startMs: startMs
-                )
+                sendSuccess(id: requestId, payload: cancelledResult, methodName: methodName, startMs: startMs)
                 return
             }
             let result = try commitPickedBackdropAsset(target: target, ingested: ingested, blur: blur)
-            try sendResponse(BridgeResponse.success(id: requestId, payload: result), methodName: methodName, startMs: startMs)
+            sendSuccess(id: requestId, payload: result, methodName: methodName, startMs: startMs)
             performHapticFeedback(.levelChange)
         } catch let domainError as SmartDesktopError {
-            sendResponse(.failure(id: requestId, error: domainError.bridgeError), methodName: methodName, startMs: startMs)
+            sendError(id: requestId, error: domainError.bridgeError, methodName: methodName, startMs: startMs)
         } catch {
             let fallback = SmartDesktopError.internalError("Failed picking widget backdrop asset")
-            sendResponse(.failure(id: requestId, error: fallback.bridgeError), methodName: methodName, startMs: startMs)
+            sendError(id: requestId, error: fallback.bridgeError, methodName: methodName, startMs: startMs)
         }
     }
 
@@ -303,17 +299,11 @@ extension BridgeRouter {
         return appearance
     }
 
-    /// 解码并校验 widget.updateAppearance 入参标识与可选外观契约约束。
+    /// 解码并校验 widget.updateAppearance 入参标识，外观字段已于解码边界完成强类型校验。
     private func decodeAndValidateUpdateAppearance(_ rawParams: JSONObject?) throws -> WidgetUpdateAppearanceParams {
         let params: WidgetUpdateAppearanceParams = try decodeRequiredParams(rawParams)
         try validateWidgetId(params.widgetId)
-        let validated = try params.appearance.map(WidgetAppearanceValidator.validated)
-        return WidgetUpdateAppearanceParams(
-            widgetId: params.widgetId,
-            appearance: validated,
-            applyToAll: params.applyToAll,
-            setAsDefault: params.setAsDefault
-        )
+        return params
     }
 
     /// 在单一信任边界解码并校验 widget.pickBackdropAsset 入参标识、模糊半径、提示词与直传字节载荷。
@@ -333,10 +323,6 @@ extension BridgeRouter {
         }
         if let fileName = params.fileName, fileName.count > CoreConstants.widgetAssetMaxFileNameLength {
             throw SmartDesktopError.invalidParams("fileName exceeds maximum length of 256 characters")
-        }
-        if let rawBase64 = params.imageDataBase64,
-           rawBase64.count > CoreConstants.widgetAssetInlineMaxBase64Length {
-            throw SmartDesktopError.invalidParams("imageDataBase64 exceeds maximum length")
         }
         let inlineData = params.mode == .inlineData
             ? try decodeAndValidateInlineImageData(params.imageDataBase64)

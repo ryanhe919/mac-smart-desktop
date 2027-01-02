@@ -59,7 +59,9 @@ public struct GeminiAPIProvider: LLMProvider {
                 detail: LLMConstants.healthDetailAPIKeyMissing
             )
         }
-        guard let url = URL(string: "\(trimmedBaseURL)/\(fastModel)") else {
+        let trimmedFastModel = fastModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard WallpaperImageGenSupport.isSafeSinglePathSegment(trimmedFastModel),
+              let url = URL(string: "\(trimmedBaseURL)/\(trimmedFastModel)") else {
             return ProviderHealth(
                 id: id,
                 displayName: displayName,
@@ -179,23 +181,16 @@ public struct GeminiAPIProvider: LLMProvider {
         _ urlRequest: URLRequest,
         onStreamEvent: (@Sendable (LLMStreamEvent) -> Void)?
     ) async throws -> (response: HTTPResponsePayload, accumulator: HTTPStreamAccumulator?) {
-        do {
-            if let onStreamEvent {
-                let accumulator = HTTPStreamAccumulator(format: .gemini, onEvent: onStreamEvent)
-                let response = try await transport.sendStreaming(urlRequest) { accumulator.ingestLine($0) }
-                return (response, accumulator)
-            }
-            let response = try await transport.send(urlRequest)
-            return (response, nil)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch let error as URLError where error.code == .cancelled && Task.isCancelled {
-            throw CancellationError()
-        } catch let error as SmartDesktopError {
-            throw error
-        } catch {
-            throw SmartDesktopError.llmUnavailable("Gemini API request failed: \(error.localizedDescription)")
+        if let onStreamEvent {
+            let accumulator = HTTPStreamAccumulator(format: .gemini, onEvent: onStreamEvent)
+            let response = try await transport.sendStreamingMapped(
+                urlRequest,
+                providerLabel: LLMConstants.geminiAPILabel
+            ) { accumulator.ingestLine($0) }
+            return (response, accumulator)
         }
+        let response = try await transport.sendMapped(urlRequest, providerLabel: LLMConstants.geminiAPILabel)
+        return (response, nil)
     }
 
     /// 终结 Gemini 响应解析并严格分离 thought 分片与结构化正文。
@@ -224,7 +219,8 @@ public struct GeminiAPIProvider: LLMProvider {
         includeThoughts: Bool
     ) throws -> URLRequest {
         let suffix = streaming ? LLMConstants.geminiStreamGenerateSuffix : LLMConstants.geminiGenerateSuffix
-        guard let url = URL(string: "\(trimmedBaseURL)/\(model)\(suffix)") else {
+        guard WallpaperImageGenSupport.isSafeSinglePathSegment(model),
+              let url = URL(string: "\(trimmedBaseURL)/\(model)\(suffix)") else {
             throw SmartDesktopError.llmUnavailable("Invalid Gemini API model URL")
         }
         var urlRequest = URLRequest(url: url)
@@ -259,18 +255,7 @@ public struct GeminiAPIProvider: LLMProvider {
 
     /// 发送网络请求并将认证、限流与网络故障转换为不含密钥的安全领域错误。
     func sendRequest(_ urlRequest: URLRequest) async throws -> HTTPResponsePayload {
-        let response: HTTPResponsePayload
-        do {
-            response = try await transport.send(urlRequest)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch let error as URLError where error.code == .cancelled && Task.isCancelled {
-            throw CancellationError()
-        } catch let error as SmartDesktopError {
-            throw error
-        } catch {
-            throw SmartDesktopError.llmUnavailable("Gemini API request failed: \(error.localizedDescription)")
-        }
+        let response = try await transport.sendMapped(urlRequest, providerLabel: LLMConstants.geminiAPILabel)
         try validateGeminiStatus(response)
         return response
     }

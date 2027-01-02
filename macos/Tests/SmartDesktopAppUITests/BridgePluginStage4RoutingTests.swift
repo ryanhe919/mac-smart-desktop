@@ -110,6 +110,7 @@ private actor Stage4MockPluginHost: RustPluginHosting {
     func rollbackPlugin(id: String, snapshotId: String?) async throws -> RustPluginSummary {
         recordedCalls.append("rollback:\(id):\(snapshotId ?? "latest")")
         plugin.lastError = nil
+        plugin.updatedAt += AppUITestConstants.stage4RollbackTimestampDeltaMs
         return plugin
     }
 }
@@ -173,10 +174,13 @@ struct BridgePluginStage4RoutingTests {
             #"{"kind":"request","id":"\#(AppUITestConstants.stage4ReqRollback)","method":"plugin.rollback","params":{"pluginId":"\#(AppUITestConstants.stage4PluginId)","snapshotId":"\#(AppUITestConstants.stage4SampleSnapshotId)"}}"#
         )
         await sink.waitForCount(6)
+        let rbEvent = try JSONDecoder().decode(BridgeEvent.self, from: Data(sink.rawMessages[4].utf8))
+        #expect(rbEvent.topic == BridgeEventTopic.pluginStateChanged.rawValue)
         let rbResp = try decodeResponse(sink.rawMessages[5])
         if case let .success(_, result) = rbResp {
             let parsed = try JSONValue.decodeObject(PluginRollbackResult.self, from: result)
             #expect(parsed.plugin.id == AppUITestConstants.stage4PluginId)
+            #expect(parsed.plugin.updatedAt == AppUITestConstants.pluginRouteTsMs + AppUITestConstants.stage4RollbackTimestampDeltaMs)
         } else {
             Issue.record("Expected plugin.rollback success")
         }

@@ -263,16 +263,19 @@ public struct URLSessionHTTPTransport: HTTPTransportProtocol {
         return HTTPResponsePayload(statusCode: httpResponse.statusCode, data: fullData)
     }
 
-    /// 收集非 2xx HTTP 响应的完整字节流以供上游解析错误详情。
+    /// 在内存上限内收集非 2xx HTTP 响应字节流以供上游解析错误详情。
     private func collectAllBytes(from bytes: URLSession.AsyncBytes) async throws -> Data {
         var collected = Data()
         for try await byte in bytes {
+            if collected.count >= LLMConstants.maxHTTPErrorResponseBytes {
+                break
+            }
             collected.append(byte)
         }
         return collected
     }
 
-    /// 逐字节累积响应体并按 LF 切分实时回调解码后的行文本，结束时冲刷尾行。
+    /// 在严格字节上限内逐字节累积响应体并按 LF 切分实时回调解码后的行文本，结束时冲刷尾行。
     private func streamLines(
         from bytes: URLSession.AsyncBytes,
         onLine: @Sendable (String) -> Void
@@ -280,11 +283,17 @@ public struct URLSessionHTTPTransport: HTTPTransportProtocol {
         var fullData = Data()
         var lineBuffer = Data()
         for try await byte in bytes {
+            guard fullData.count < LLMConstants.maxHTTPStreamResponseBytes else {
+                throw SmartDesktopError.llmUnavailable("Streaming HTTP response exceeded maximum size limit")
+            }
             fullData.append(byte)
             if byte == LLMConstants.httpNewlineByte {
                 emitDecodedHTTPLine(lineBuffer, onLine: onLine)
                 lineBuffer.removeAll(keepingCapacity: true)
             } else {
+                guard lineBuffer.count < LLMConstants.maxHTTPStreamLineBytes else {
+                    throw SmartDesktopError.llmUnavailable("Streaming HTTP line exceeded maximum size limit")
+                }
                 lineBuffer.append(byte)
             }
         }
@@ -325,7 +334,8 @@ public struct CLIBinaryLocator: Sendable {
     /// 按自定义路径、~/.local/bin、/opt/homebrew/bin 与 /usr/local/bin 顺位查找可执行文件。
     public func locate(binaryName: String, customPath: String? = nil) -> String? {
         if let customPath {
-            let expanded = expandTilde(in: customPath.trimmingCharacters(in: .whitespacesAndNewlines))
+            let trimmed = customPath.trimmingCharacters(in: .whitespacesAndNewlines)
+            let expanded = WallpaperImageGenSupport.expandTildePathString(trimmed, homeDirectoryPath: homeDirectoryPath)
             if !expanded.isEmpty, isExecutable(expanded) {
                 return expanded
             }
@@ -362,15 +372,6 @@ public struct CLIBinaryLocator: Sendable {
         }
         env[LLMConstants.pathEnvironmentKey] = merged.joined(separator: LLMConstants.pathSeparator)
         return env
-    }
-
-    /// 将以波浪号开头的路径展开为当前用户主目录绝对路径。
-    private func expandTilde(in path: String) -> String {
-        guard path == LLMConstants.homeTildePrefix || path.hasPrefix("\(LLMConstants.homeTildePrefix)/") else {
-            return path
-        }
-        let suffix = String(path.dropFirst())
-        return homeDirectoryPath + suffix
     }
 }
 

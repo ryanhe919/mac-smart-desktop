@@ -3,7 +3,7 @@ import Foundation
 import SmartDesktopCore
 import Testing
 
-/// 覆盖 DesktopStateService 与 M0SnapshotStore 的 applyAILayout 清理归档契约测试套件。
+/// 覆盖 DesktopStateService 的 applyAILayout 清理归档契约测试套件。
 @Suite
 struct AILayoutArchiveTests {
     /// 验证仅收纳合法活跃组件、忽略未知与重复标识并在局部模式绝对跳过已锁定锚点且落盘 SQLite。
@@ -84,10 +84,10 @@ struct AILayoutArchiveTests {
         #expect(restored.widgets.contains { $0.id == M1SeedConstants.projectPodsId })
     }
 
-    /// 验证当剩余组件坐标越界时整次归档与布局提交原子回滚不留脏状态，且内存存储保持同等语义。
+    /// 验证当剩余组件坐标越界时整次归档与布局提交原子回滚不留脏状态且不污染内存或数据库。
     @Test
     @MainActor
-    func applyAILayoutRollsBackArchiveOnInvalidPlacementAndMatchesM0Store() throws {
+    func applyAILayoutRollsBackArchiveOnInvalidPlacementWithoutDirtyState() throws {
         let service = try DesktopStateService(
             database: SQLiteDatabase.inMemory(),
             clock: AutoPlanTestClock(initialMs: CoreTestConstants.initialClockMs)
@@ -113,19 +113,6 @@ struct AILayoutArchiveTests {
         }
         #expect(service.currentSnapshot().widgets == before.widgets)
         #expect(service.currentSnapshot().archivedWidgets == before.archivedWidgets)
-
-        let store = M0SnapshotStore(
-            nowProvider: { Date(timeIntervalSince1970: CoreTestConstants.initialClockSeconds) }
-        )
-        let activeIds = store.currentSnapshot().widgets.map(\.id)
-        let afterStore = try store.applyAILayout(
-            placements: [:],
-            archiveWidgetIds: activeIds,
-            allowMovingLocked: true,
-            updatedAtMs: CoreTestConstants.archiveUpdatedAtMs
-        )
-        #expect(afterStore.widgets.count == CoreConstants.layoutMinActiveWidgetsRetained)
-        #expect(afterStore.archivedWidgets.count == activeIds.count - CoreConstants.layoutMinActiveWidgetsRetained)
     }
 
     /// 创建独立临时目录并返回 SQLite 磁盘持久化数据库文件地址。

@@ -245,8 +245,8 @@ public struct PreferencesRepository: Sendable {
         self.database = database
     }
 
-    /// 读取持久化用户偏好配置，尚未持久化或数据损坏时返回默认偏好配置。
-    public func load(defaultWorkspaceRoot: String? = nil) throws -> UserPreferences {
+    /// 读取已持久化的用户偏好配置，数据库中尚无记录时返回空值。
+    public func loadIfPresent() throws -> UserPreferences? {
         let rows = try database.query(
             Self.selectSQL,
             bindings: [.text(CoreConstants.preferencesRecordKey)]
@@ -254,9 +254,17 @@ public struct PreferencesRepository: Sendable {
             try row.requiredString(at: 0)
         }
         guard let rawJSON = rows.first else {
-            return UserPreferences.defaultPreferences(defaultWorkspaceRoot: defaultWorkspaceRoot)
+            return nil
         }
         return try JSONDecoder().decode(UserPreferences.self, from: Data(rawJSON.utf8))
+    }
+
+    /// 读取持久化用户偏好配置，尚未持久化时返回默认偏好配置。
+    public func load(defaultWorkspaceRoot: String? = nil) throws -> UserPreferences {
+        if let persisted = try loadIfPresent() {
+            return persisted
+        }
+        return UserPreferences.defaultPreferences(defaultWorkspaceRoot: defaultWorkspaceRoot)
     }
 
     /// 将强类型用户偏好配置编码为 JSON 并持久化写入 user_preferences 表。

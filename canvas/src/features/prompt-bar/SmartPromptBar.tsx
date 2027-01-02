@@ -329,6 +329,7 @@ function useSmartPromptBarController(props: SmartPromptBarProps, isBarExiting: b
   const statusPillVisible = usePromptStatusVisible(
     view.collapsedStatusPayload,
     props.isSubmitting || props.isAssistantBusy,
+    !isBarExiting,
   );
   usePromptAutoFocus(inputRef, view.focusKey, props.isBlockedByOverlay === true);
   const lastAppliedPrefillRef = useRef<number>(0);

@@ -1,12 +1,43 @@
 // 基于系统 codesign 工具实现 macOS 应用包代码签名提取、Inside-Out 严格核验、健康评估与防降级校验。
 import CryptoKit
 import Foundation
+import os
 import SmartDesktopCore
 
 /// 负责读取应用包代码签名身份、评估运行态签名健康度并强制校验更新包完整性与证书一致性。
 public struct BundleSignatureVerifier: Sendable {
+    private static let mainBundleHealthCache = OSAllocatedUnfairLock<(AppSigningHealth, BundleCodeSignature?)?>(
+        initialState: nil
+    )
+
     /// 初始化默认 macOS 应用包代码签名核验器。
     public init() {}
+
+    /// 返回当前主应用包进程生命周期内已缓存的签名健康评估结果，尚未评估时返回空值。
+    public static func cachedMainBundleSigningHealth() -> (health: AppSigningHealth, signature: BundleCodeSignature?)? {
+        mainBundleHealthCache.withLock { $0 }
+    }
+
+    /// 在后台线程异步评估并按进程生命周期单次缓存当前主应用包的运行态签名健康度。
+    public static func evaluateMainBundleSigningHealthAsync() async -> (
+        health: AppSigningHealth,
+        signature: BundleCodeSignature?
+    ) {
+        if let cached = mainBundleHealthCache.withLock({ $0 }) {
+            return cached
+        }
+        let bundleURL = Bundle.main.bundleURL
+        let evaluated = await Task.detached(priority: .utility) {
+            BundleSignatureVerifier().evaluateSigningHealth(at: bundleURL)
+        }.value
+        return mainBundleHealthCache.withLock { state in
+            if let existing = state {
+                return existing
+            }
+            state = evaluated
+            return evaluated
+        }
+    }
 
     /// 评估指定路径应用包的运行态签名健康等级并附带解析出的代码签名身份。
     public func evaluateSigningHealth(

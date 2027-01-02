@@ -161,7 +161,19 @@ struct CoverageQuickLookAndGuardTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try Data(CoverageQuickLookConstants.sampleFileContent.utf8).write(to: file)
 
-        let unrestrictedGuard = ActionPathGuard()
+        let defaultGuard = ActionPathGuard()
+        #expect {
+            _ = try defaultGuard.validatePath(root.path, expectedKind: .directory)
+        } throws: { error in
+            (error as? SmartDesktopError)?.code == .actionForbidden
+        }
+        #expect {
+            _ = try defaultGuard.validatePath(file.path, expectedKind: .regularFile)
+        } throws: { error in
+            (error as? SmartDesktopError)?.code == .actionForbidden
+        }
+
+        let unrestrictedGuard = ActionPathGuard(allowUnrestrictedPaths: true)
         let validatedDir = try unrestrictedGuard.validatePath(root.path, expectedKind: .directory)
         #expect(validatedDir.isDirectory == true)
         let validatedFile = try unrestrictedGuard.validatePath(file.path, expectedKind: .regularFile)

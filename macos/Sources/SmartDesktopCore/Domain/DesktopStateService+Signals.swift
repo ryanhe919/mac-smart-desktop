@@ -23,7 +23,7 @@ public extension DesktopStateService {
     /// 刷新系统时间信号负载并更新快照时间戳。
     @discardableResult
     func refreshSystemTime() -> SystemTimeData {
-        let systemTime = M0SnapshotStore.makeSystemTimeData(nowDate: clock.now(), timeZone: timeZoneProvider())
+        let systemTime = SystemTimeData.makeCurrent(nowDate: clock.now(), timeZone: timeZoneProvider())
         snapshot.signals.systemTime = systemTime
         snapshot.generatedAt = systemTime.now
         return systemTime
@@ -66,7 +66,7 @@ public extension DesktopStateService {
         _ items: [ProjectSignalItem]
     ) -> (projects: ProjectsRecentData, brief: ContextBriefData) {
         let timestampMs = clock.nowTimestampMs()
-        let beforeContext = captureBriefContextState(nowMs: timestampMs)
+        let beforeContext = captureBriefContextIfNeeded(nowMs: timestampMs)
         let enriched = Self.enrichProjects(
             items,
             ports: snapshot.signals.portsListening.items,
@@ -76,9 +76,11 @@ public extension DesktopStateService {
             interactionCounts: recentProjectInteractionCounts(nowMs: timestampMs)
         )
         let records = enriched.map(ProjectRecord.init(signal:))
+        let activeProjectIds = Set(records.map(\.id))
+        linkedUrlsByProjectId = linkedUrlsByProjectId.filter { activeProjectIds.contains($0.key) }
         do {
             try projectRepository.upsertBatch(records)
-            try projectRepository.deleteMissing(keepingIds: Set(records.map(\.id)))
+            try projectRepository.deleteMissing(keepingIds: activeProjectIds)
         } catch {
             logger.error("Failed persisting projects batch: \(error.localizedDescription, privacy: .public)")
         }
@@ -94,7 +96,7 @@ public extension DesktopStateService {
         _ items: [DevPortSignalItem]
     ) -> (ports: PortsListeningData, projects: ProjectsRecentData, brief: ContextBriefData) {
         let timestampMs = clock.nowTimestampMs()
-        let beforeContext = captureBriefContextState(nowMs: timestampMs)
+        let beforeContext = captureBriefContextIfNeeded(nowMs: timestampMs)
         let knownProjects = snapshot.signals.projectsRecent.items
         let correlatedPorts = Self.correlatePorts(items, with: knownProjects)
         let enrichedProjects = Self.enrichProjects(
@@ -119,7 +121,7 @@ public extension DesktopStateService {
         _ items: [InboxSignalItem]
     ) -> (inbox: InboxRecentData, brief: ContextBriefData) {
         let timestampMs = clock.nowTimestampMs()
-        let beforeContext = captureBriefContextState(nowMs: timestampMs)
+        let beforeContext = captureBriefContextIfNeeded(nowMs: timestampMs)
         let inboxData = InboxRecentData(items: items, updatedAt: timestampMs)
         snapshot.signals.inboxRecent = inboxData
         let brief = rebuildAndPersistBriefIfNeeded(timestampMs: timestampMs, previousState: beforeContext)
@@ -132,6 +134,7 @@ public extension DesktopStateService {
         _ items: [ChromeTabSignalItem]
     ) -> (chrome: ChromeRecentData, projects: ProjectsRecentData) {
         let timestampMs = clock.nowTimestampMs()
+        let previousProjects = snapshot.signals.projectsRecent.items
         var urlsByProject: [String: [String]] = [:]
         for tab in items {
             guard let projectId = tab.projectId else {
@@ -144,17 +147,20 @@ public extension DesktopStateService {
             linkedUrlsByProjectId[projectId] = Self.mergeLinkedUrls(primary: newUrls, fallback: existing)
         }
         let enrichedProjects = Self.enrichProjects(
-            snapshot.signals.projectsRecent.items,
+            previousProjects,
             ports: snapshot.signals.portsListening.items,
             iTermPaths: activeITermPaths,
             linkedUrlsByProject: linkedUrlsByProjectId,
             nowMs: timestampMs,
             interactionCounts: recentProjectInteractionCounts(nowMs: timestampMs)
         )
-        let records = enrichedProjects.map(ProjectRecord.init(signal:))
-        if !records.isEmpty {
+        let changedRecords = Self.changedProjectRecordsForChromeUpdate(
+            before: previousProjects,
+            after: enrichedProjects
+        )
+        if !changedRecords.isEmpty {
             do {
-                try projectRepository.upsertBatch(records)
+                try projectRepository.upsertBatch(changedRecords)
             } catch {
                 logger.error("Failed persisting project linked URLs: \(error.localizedDescription, privacy: .public)")
             }
@@ -237,41 +243,68 @@ public extension DesktopStateService {
         )) ?? [:]
     }
 
-    /// 捕获信号更新前的关键上下文指纹以便识别是否发生重大工作流切换。
-    private func captureBriefContextState(nowMs: Int64) -> BriefContextFingerprint {
-        let fresh = RuleContextBriefBuilder.filterFreshSignals(
+    /// 对比浏览器信号更新前后的项目列表，仅提取关联链接或热度分发生变化的待落库记录。
+    private static func changedProjectRecordsForChromeUpdate(
+        before: [ProjectSignalItem],
+        after: [ProjectSignalItem]
+    ) -> [ProjectRecord] {
+        let previousById = Dictionary(uniqueKeysWithValues: before.map { ($0.id, $0) })
+        return after.compactMap { current in
+            if let previous = previousById[current.id],
+               previous.linkedUrls == current.linkedUrls,
+               previous.heatScore == current.heatScore {
+                return nil
+            }
+            return ProjectRecord(signal: current)
+        }
+    }
+
+    /// 仅在当前存在保鲜期内的 AI 简报时捕获信号更新前的上下文指纹，避免规则态多余过滤。
+    private func captureBriefContextIfNeeded(nowMs: Int64) -> BriefContextFingerprint? {
+        let currentBrief = snapshot.signals.contextBrief
+        guard currentBrief.sourceMode != .rule,
+              max(0, nowMs - currentBrief.generatedAt) < CoreConstants.briefAIFreshnessTTLMs else {
+            return nil
+        }
+        return BriefContextFingerprint(fresh: filterCurrentFreshSignals(nowMs: nowMs))
+    }
+
+    /// 按统一新鲜度窗口提取当前快照四类信号的新鲜切片供指纹比对与规则简报共享复用。
+    private func filterCurrentFreshSignals(nowMs: Int64) -> FreshBriefSignals {
+        RuleContextBriefBuilder.filterFreshSignals(
             projects: snapshot.signals.projectsRecent.items,
             ports: snapshot.signals.portsListening.items,
             inbox: snapshot.signals.inboxRecent.items,
             chromeTabs: snapshot.signals.chromeRecent.items,
             nowMs: nowMs
         )
-        return BriefContextFingerprint(
-            topFreshProjectId: fresh.projects.first?.id,
-            listeningPorts: Set(fresh.ports.map(\.port)),
-            freshInboxIds: Set(fresh.inbox.map(\.id))
-        )
+    }
+
+    /// 判断当前快照中是否存在任意项目、端口、收件或浏览器原始信号。
+    private func hasAnyRawBriefSignals() -> Bool {
+        !snapshot.signals.projectsRecent.items.isEmpty
+            || !snapshot.signals.portsListening.items.isEmpty
+            || !snapshot.signals.inboxRecent.items.isEmpty
+            || !snapshot.signals.chromeRecent.items.isEmpty
     }
 
     /// 保护未过期 AI 简报不被规则简报覆写，并在规则内容未变时避免伪造时间戳与重复写库。
     private func rebuildAndPersistBriefIfNeeded(
         timestampMs: Int64,
-        previousState: BriefContextFingerprint
+        previousState: BriefContextFingerprint?
     ) -> ContextBriefData {
         let currentBrief = snapshot.signals.contextBrief
-        let afterState = captureBriefContextState(nowMs: timestampMs)
-        let hasMajorShift = afterState.hasMajorShift(comparedTo: previousState)
+        let afterFresh = filterCurrentFreshSignals(nowMs: timestampMs)
         let ageMs = max(0, timestampMs - currentBrief.generatedAt)
-        if currentBrief.sourceMode != .rule,
-           ageMs < CoreConstants.briefAIFreshnessTTLMs,
-           !hasMajorShift {
-            return currentBrief
+        if let previousState {
+            let afterState = BriefContextFingerprint(fresh: afterFresh)
+            if !afterState.hasMajorShift(comparedTo: previousState) {
+                return currentBrief
+            }
         }
         let candidate = briefBuilder.build(
-            projects: snapshot.signals.projectsRecent.items,
-            ports: snapshot.signals.portsListening.items,
-            inbox: snapshot.signals.inboxRecent.items,
-            chromeTabs: snapshot.signals.chromeRecent.items,
+            fresh: afterFresh,
+            hasAnySignals: hasAnyRawBriefSignals(),
             workContextDescription: currentWorkContextSummary(),
             generatedAt: timestampMs
         )
@@ -297,6 +330,13 @@ private struct BriefContextFingerprint: Equatable {
     let topFreshProjectId: String?
     let listeningPorts: Set<Int>
     let freshInboxIds: Set<String>
+
+    /// 从新鲜信号切片提取用于判定上下文重大切换的轻量指纹。
+    init(fresh: FreshBriefSignals) {
+        topFreshProjectId = fresh.projects.first?.id
+        listeningPorts = Set(fresh.ports.map(\.port))
+        freshInboxIds = Set(fresh.inbox.map(\.id))
+    }
 
     /// 判断当前指纹相对旧指纹是否出现了主项目切换、新监听端口或新增当日收件文件。
     func hasMajorShift(comparedTo previous: BriefContextFingerprint) -> Bool {

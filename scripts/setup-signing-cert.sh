@@ -90,6 +90,10 @@ parse_args() {
       echo "[ERROR] --name 不能为空。" >&2
       return 1
     fi
+    if [[ "${CERT_NAME}" == *$'\n'* || "${CERT_NAME}" == *$'\r'* || "${CERT_NAME}" =~ [[:cntrl:]] ]]; then
+      echo "[ERROR] --name 禁止包含换行符、回车符或控制字符。" >&2
+      return 1
+    fi
   elif [[ -z "${P12_INPUT_PATH}" ]]; then
     echo "[ERROR] developer-id 模式必须通过 --p12 指定 .p12 证书路径。" >&2
     return 1

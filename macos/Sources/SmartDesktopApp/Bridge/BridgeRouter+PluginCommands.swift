@@ -43,8 +43,9 @@ extension BridgeRouter {
             guard let self else {
                 throw SmartDesktopError.internalError("BridgeRouter deallocated")
             }
-            let payload = store.updatePluginState(plugins: allPlugins, rustToolchain: toolchain)
-            pushPluginStateChanged(payload)
+            if let payload = store.updatePluginStateIfChanged(plugins: allPlugins, rustToolchain: toolchain) {
+                pushPluginStateChanged(payload)
+            }
             performHapticFeedback(.generic)
             return PluginUpdateConfigResult(plugin: plugin, snapshot: store.currentSnapshot())
         }
@@ -75,8 +76,9 @@ extension BridgeRouter {
             guard let self else {
                 throw SmartDesktopError.internalError("BridgeRouter deallocated")
             }
-            let payload = store.updatePluginState(plugins: allPlugins, rustToolchain: toolchain)
-            pushPluginStateChanged(payload)
+            if let payload = store.updatePluginStateIfChanged(plugins: allPlugins, rustToolchain: toolchain) {
+                pushPluginStateChanged(payload)
+            }
             performHapticFeedback(.levelChange)
             return PluginRollbackResult(plugin: plugin, snapshot: store.currentSnapshot())
         }

@@ -78,6 +78,81 @@ function resolveActiveForgeMessage(state: DesktopStateHandle): string | null {
   return runningStep?.summary ?? null;
 }
 
+/** 拼装单个小组件宿主共享的插件、交互与网格回写回调属性对象。 */
+function buildWidgetHostCallbacks(props: WidgetGridLayerProps) {
+  const { state } = props;
+  return {
+    onToggleLock: (widgetId: string) => void state.toggleWidgetLock(widgetId),
+    onToggleCollapse: props.onToggleCollapse,
+    onOpenStyleStudio: props.onOpenStyleStudio,
+    onOpenPluginInspector: props.onOpenPluginInspector,
+    onOpenSecurityReview: props.onOpenSecurityReview,
+    onCloseCardBack: props.onCloseCardBack,
+    onDiagnosePluginWithAI: props.onDiagnosePluginWithAI,
+    onDropBackdropImage: props.onDropBackdropImage,
+    onApprovePlugin: state.approvePlugin,
+    onSetPluginEnabled: state.setPluginEnabled,
+    onRemovePlugin: state.removePlugin,
+    onInvokePluginCommand: state.invokePluginCommand,
+    onUpdatePluginConfig: state.updatePluginConfig,
+    onGetPluginLogs: state.getPluginLogs,
+    onRollbackPlugin: state.rollbackPlugin,
+    ...(props.onOpenPromptForWidget === undefined
+      ? {}
+      : { onTweakPrompt: props.onOpenPromptForWidget }),
+    onOpenContextMenu: props.onOpenMenu,
+    onInvokeAction: state.invokeAction,
+    onUpdateState: state.updateWidgetState,
+    onRefreshSignals: () => state.refreshSignals(),
+    onCommitPlacement: (widgetId: string, grid: GridRect, locked: boolean) =>
+      void state.updateWidgetPlacement(widgetId, grid, locked),
+    onSnapPreviewChange: props.onSnapPreviewChange,
+    onHoverChange: props.onHoverChange,
+    onSyncHitRegions: props.onSyncHitRegions,
+    onSetDragging: props.onSetDragging,
+    onNotifyToast: props.onNotifyToast,
+  };
+}
+
+/** 渲染桌面主网格内的单个小组件宿主项。 */
+function WidgetGridItem({
+  widget,
+  gridProps,
+  callbacks,
+}: {
+  widget: WidgetInstance;
+  gridProps: WidgetGridLayerProps;
+  callbacks: ReturnType<typeof buildWidgetHostCallbacks>;
+}) {
+  const { snapshot, state } = gridProps;
+  const pluginId = widget.pluginId;
+  const isPluginPending =
+    pluginId !== undefined && pluginId !== null && state.pendingPluginIds.has(pluginId);
+  const appearancePreview = state.previewAppearances[widget.id];
+  const spotlightMode = resolveSpotlightMode(gridProps.spotlightWidgetId, widget.id);
+  return (
+    <WidgetHost
+      widget={widget}
+      allWidgets={snapshot.widgets}
+      grid={snapshot.grid}
+      gridContainerRef={gridProps.gridContainerRef}
+      signals={snapshot.signals}
+      plugins={state.plugins}
+      pluginSignals={state.pluginSignals}
+      isPluginPending={isPluginPending}
+      theme={snapshot.theme}
+      {...(appearancePreview === undefined ? {} : { appearancePreview })}
+      registry={defaultWidgetRegistry}
+      isEditing={state.isEditMode}
+      isPending={state.pendingWidgetIds.has(widget.id)}
+      isFlippedToBack={gridProps.flippedWidgetId === widget.id}
+      isCollapsed={gridProps.collapsedWidgetIds.has(widget.id)}
+      {...(spotlightMode === undefined ? {} : { spotlightMode })}
+      {...callbacks}
+    />
+  );
+}
+
 /** 渲染桌面主网格区域内的小组件宿主、锻造骨架卡、退出幽灵层与吸附预览虚框。 */
 export function WidgetGridLayer(props: WidgetGridLayerProps) {
   const { snapshot, state, snapPreview } = props;
@@ -88,6 +163,7 @@ export function WidgetGridLayer(props: WidgetGridLayerProps) {
     props.onSyncHitRegions,
   );
   const activeForgeMessage = resolveActiveForgeMessage(state);
+  const callbacks = buildWidgetHostCallbacks(props);
   return (
     <main
       ref={props.gridContainerRef}
@@ -102,64 +178,9 @@ export function WidgetGridLayer(props: WidgetGridLayerProps) {
         reducedMotion={snapshot.theme.reducedMotion}
       />
       <ExitingWidgetLayer ghosts={exitingWidgets} />
-      {snapshot.widgets.map((widget) => {
-        const pluginId = widget.pluginId;
-        const isPluginPending =
-          pluginId !== undefined && pluginId !== null && state.pendingPluginIds.has(pluginId);
-        const appearancePreview = state.previewAppearances[widget.id];
-        const spotlightMode = resolveSpotlightMode(props.spotlightWidgetId, widget.id);
-        return (
-          <WidgetHost
-            key={widget.id}
-            widget={widget}
-            allWidgets={snapshot.widgets}
-            grid={snapshot.grid}
-            gridContainerRef={props.gridContainerRef}
-            signals={snapshot.signals}
-            plugins={state.plugins}
-            pluginSignals={state.pluginSignals}
-            isPluginPending={isPluginPending}
-            theme={snapshot.theme}
-            {...(appearancePreview === undefined ? {} : { appearancePreview })}
-            registry={defaultWidgetRegistry}
-            isEditing={state.isEditMode}
-            isPending={state.pendingWidgetIds.has(widget.id)}
-            isFlippedToBack={props.flippedWidgetId === widget.id}
-            isCollapsed={props.collapsedWidgetIds.has(widget.id)}
-            {...(spotlightMode === undefined ? {} : { spotlightMode })}
-            onToggleLock={(widgetId) => void state.toggleWidgetLock(widgetId)}
-            onToggleCollapse={props.onToggleCollapse}
-            onOpenStyleStudio={props.onOpenStyleStudio}
-            onOpenPluginInspector={props.onOpenPluginInspector}
-            onOpenSecurityReview={props.onOpenSecurityReview}
-            onCloseCardBack={props.onCloseCardBack}
-            onDiagnosePluginWithAI={props.onDiagnosePluginWithAI}
-            onDropBackdropImage={props.onDropBackdropImage}
-            onApprovePlugin={state.approvePlugin}
-            onSetPluginEnabled={state.setPluginEnabled}
-            onRemovePlugin={state.removePlugin}
-            onInvokePluginCommand={state.invokePluginCommand}
-            onUpdatePluginConfig={state.updatePluginConfig}
-            onGetPluginLogs={state.getPluginLogs}
-            onRollbackPlugin={state.rollbackPlugin}
-            {...(props.onOpenPromptForWidget === undefined
-              ? {}
-              : { onTweakPrompt: props.onOpenPromptForWidget })}
-            onOpenContextMenu={props.onOpenMenu}
-            onInvokeAction={state.invokeAction}
-            onUpdateState={state.updateWidgetState}
-            onRefreshSignals={() => state.refreshSignals()}
-            onCommitPlacement={(widgetId, grid, locked) =>
-              void state.updateWidgetPlacement(widgetId, grid, locked)
-            }
-            onSnapPreviewChange={props.onSnapPreviewChange}
-            onHoverChange={props.onHoverChange}
-            onSyncHitRegions={props.onSyncHitRegions}
-            onSetDragging={props.onSetDragging}
-            onNotifyToast={props.onNotifyToast}
-          />
-        );
-      })}
+      {snapshot.widgets.map((widget) => (
+        <WidgetGridItem key={widget.id} widget={widget} gridProps={props} callbacks={callbacks} />
+      ))}
     </main>
   );
 }

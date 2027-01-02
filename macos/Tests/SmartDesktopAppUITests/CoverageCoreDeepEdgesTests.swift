@@ -32,14 +32,14 @@ extension CoverageCoreRoot {
             delegate.bindAISettingsCallbacks()
             delegate.bindM3Callbacks()
             delegate.bindUpdateCallbacks()
-            let healthResults = await delegate.settingsWindowController?.onTestConnections?() ?? []
+            let healthResults = await delegate.settingsWindowController?.viewModel.onTestConnections?() ?? []
             #expect(healthResults.count == 4)
             let onboardingHealth = await delegate.onboardingWindowController?.onTestConnections?() ?? []
             #expect(onboardingHealth.count == 4)
             await #expect(throws: Error.self) {
-                _ = try await delegate.settingsWindowController?.onFetchLocalModels?(.defaultPreferences)
+                _ = try await delegate.settingsWindowController?.viewModel.onFetchLocalModels?(.defaultPreferences)
             }
-            delegate.settingsWindowController?.onReopenOnboarding?()
+            delegate.settingsWindowController?.viewModel.onReopenOnboarding?()
             delegate.onboardingWindowController?.closeWindow()
             var completedPrefs = service.currentPreferences()
             completedPrefs.hasCompletedOnboarding = true
@@ -47,12 +47,12 @@ extension CoverageCoreRoot {
             #expect(service.currentPreferences().hasCompletedOnboarding)
             var openedReleaseURL: URL?
             delegate.updateService?.onOpenExternalURL = { openedReleaseURL = $0 }
-            delegate.settingsWindowController?.onOpenReleasePage?()
+            delegate.settingsWindowController?.viewModel.onOpenReleasePage?()
             #expect(openedReleaseURL != nil)
             delegate.collectorCoordinator = nil
-            delegate.settingsWindowController?.onRefreshSignals?()
+            delegate.settingsWindowController?.viewModel.onRefreshSignals?()
             delegate.appearanceMonitor = nil
-            delegate.settingsWindowController?.onRefreshAppearance?()
+            delegate.settingsWindowController?.viewModel.onRefreshAppearance?()
             let verifier = OffscreenVisualVerifier(
                 schemeHandler: SmartDesktopSchemeHandler(rootDirectory: tempRoot, assetsRootDirectory: tempRoot)
             )
@@ -77,7 +77,7 @@ extension CoverageCoreRoot {
                 delegate.presetWindowController?.closeActiveWindow()
                 CoverageCoreSupport.teardown(delegate)
             }
-            let defaultPluginRuntime = delegate.buildRustPluginRuntime(database: nil)
+            let defaultPluginRuntime = try delegate.buildRustPluginRuntime(database: SQLiteDatabase.inMemory())
             #expect(defaultPluginRuntime.host.pluginsDirectoryURL.lastPathComponent == CoreConstants.pluginsDirectoryName)
             delegate.bindPluginSettingsCallbacks()
             let pluginsDir = tempRoot.appendingPathComponent(AppUITestConstants.covCorePluginsSubdir, isDirectory: true)
@@ -86,9 +86,9 @@ extension CoverageCoreRoot {
                 pluginId: AppUITestConstants.covCorePluginId,
                 rustSource: "fn main() { println!(\"{}\"); }"
             )
-            let scan = await delegate.settingsWindowController?.onScanLocalPlugins?()
+            let scan = await delegate.settingsWindowController?.viewModel.onScanLocalPlugins?()
             #expect(scan?.0.contains(where: { $0.id == AppUITestConstants.covCorePluginId }) == true)
-            try await delegate.settingsWindowController?.onRemovePlugin?(AppUITestConstants.covCorePluginId)
+            try await delegate.settingsWindowController?.viewModel.onRemovePlugin?(AppUITestConstants.covCorePluginId)
             #expect(sink.sentJSONs.contains(where: { $0.contains("plugin.stateChanged") }))
             delegate.rustPluginHost = nil
             delegate.teardownPluginRuntime()

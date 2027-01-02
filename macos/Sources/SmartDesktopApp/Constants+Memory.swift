@@ -5,7 +5,6 @@ import Foundation
 /// 统一收口 AI 偏好记忆本地透明管理卡片使用的文案、符号与尺寸常量集合。
 public enum AIMemorySettingsText {
     public static let sectionTitle: String = "AI 记忆与偏好" // AI 偏好记忆区块标题
-    public static let localBadgeText: String = "100% 仅存本机" // 本地隐私存储徽章文案
     public static let emptyHint: String =
         "对话中告诉 AI 你的开发栈、审美或效率习惯后将自动记住，100% 仅存本机" // 无已存记忆时的空态引导文案
     public static let clearAllButton: String = "清空记忆" // 清空全部偏好记忆操作按钮文案

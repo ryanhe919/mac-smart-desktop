@@ -17,6 +17,18 @@ public extension DesktopStateService {
         return PluginStateChangedPayload(plugins: plugins, rustToolchain: rustToolchain)
     }
 
+    /// 仅当插件列表或工具链状态发生变化时更新内存权威快照并返回状态变更负载，否则返回空值。
+    @discardableResult
+    func updatePluginStateIfChanged(
+        plugins: [RustPluginSummary],
+        rustToolchain: RustToolchainStatus
+    ) -> PluginStateChangedPayload? {
+        guard plugins != snapshot.plugins || rustToolchain != snapshot.rustToolchain else {
+            return nil
+        }
+        return updatePluginState(plugins: plugins, rustToolchain: rustToolchain)
+    }
+
     /// 缓存单条插件实时信号帧并同步刷新归属插件摘要的最近信号毫秒时间戳。
     @discardableResult
     func updatePluginSignal(_ signal: PluginSignalData) -> PluginSignalData {

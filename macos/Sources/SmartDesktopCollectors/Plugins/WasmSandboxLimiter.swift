@@ -56,7 +56,10 @@ public struct WasmSandboxConfiguration: Sendable, Equatable {
 /// 根据插件声明的只读目录白名单生成最小权限 WASI 能力集合与合法预打开目录列表。
 public enum WasmWASICapabilityPolicy {
     /// 返回永不包含 sockets 且仅在存在合法预打开目录时才启用 fileSystem 的 WASI 能力列表。
-    public static func allowedCapabilities(for readFilesystemPaths: [String]) -> [WASICapability] {
+    public static func allowedCapabilities(
+        for readFilesystemPaths: [String],
+        homeDirectoryPath: String = FileManager.default.homeDirectoryForCurrentUser.path
+    ) -> [WASICapability] {
         var capabilities: [WASICapability] = [
             .environment,
             .clocks,
@@ -65,7 +68,7 @@ public enum WasmWASICapabilityPolicy {
             .stdio,
             .poll,
         ]
-        if !validPreopenPaths(for: readFilesystemPaths).isEmpty {
+        if !validPreopenPaths(for: readFilesystemPaths, homeDirectoryPath: homeDirectoryPath).isEmpty {
             capabilities.append(.fileSystem)
         }
         return capabilities
@@ -104,7 +107,7 @@ public enum WasmWASICapabilityPolicy {
         )
     }
 
-    /// 校验单条声明路径合法性、展开波浪号并核实其为非系统敏感区的真实存在目录。
+    /// 校验单条声明路径合法性、展开波浪号、解析符号链接并拦截系统敏感目录与用户主目录敏感子路径。
     private static func normalizeSafeDirectoryPath(
         _ rawPath: String,
         homeDirectoryPath: String
@@ -112,38 +115,83 @@ public enum WasmWASICapabilityPolicy {
         let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
               trimmed.count <= CoreConstants.pluginMaxPathLength,
-              !trimmed.contains("\0") else {
+              !trimmed.contains("\0"),
+              trimmed != "~",
+              trimmed != "~/" else {
             return nil
         }
-        let expanded: String
-        if trimmed == "~" {
-            expanded = homeDirectoryPath
-        } else if trimmed.hasPrefix("~/") {
-            expanded = homeDirectoryPath + String(trimmed.dropFirst())
-        } else {
-            expanded = trimmed
-        }
-        let components = (expanded as NSString).pathComponents
-        guard !components.contains("..") else {
+        let expanded = trimmed.hasPrefix("~/")
+            ? homeDirectoryPath + String(trimmed.dropFirst())
+            : trimmed
+        guard expanded.hasPrefix("/"),
+              !(expanded as NSString).pathComponents.contains("..") else {
             return nil
         }
         let standardized = URL(fileURLWithPath: expanded, isDirectory: true).standardizedFileURL.path
-        guard standardized != "/", !isDeniedSystemPath(standardized) else {
-            return nil
-        }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: standardized, isDirectory: &isDirectory),
               isDirectory.boolValue else {
             return nil
         }
-        return standardized
+        let resolved = URL(fileURLWithPath: standardized, isDirectory: true).resolvingSymlinksInPath().path
+        var resolvedIsDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: resolved, isDirectory: &resolvedIsDir),
+              resolvedIsDir.boolValue else {
+            return nil
+        }
+        let homeRoots = normalizedHomeRoots(homeDirectoryPath: homeDirectoryPath)
+        guard !isDeniedPath(standardized, homeRoots: homeRoots),
+              !isDeniedPath(resolved, homeRoots: homeRoots) else {
+            return nil
+        }
+        return resolved
     }
 
-    /// 判断标准化路径是否命中受保护的 macOS 系统根目录前缀。
-    private static func isDeniedSystemPath(_ path: String) -> Bool {
-        CollectorsConstants.wasmDeniedPathPrefixes.contains { prefix in
-            path == prefix || path.hasPrefix("\(prefix)/")
+    /// 计算标准化与符号链接解析后的用户主目录集合以防直接挂载主目录或其敏感子目录。
+    private static func normalizedHomeRoots(homeDirectoryPath: String) -> [String] {
+        let trimmed = homeDirectoryPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return []
         }
+        let standardized = URL(fileURLWithPath: trimmed, isDirectory: true).standardizedFileURL.path
+        let resolved = URL(fileURLWithPath: standardized, isDirectory: true).resolvingSymlinksInPath().path
+        let candidates = Set([standardized, resolved]).filter { !$0.isEmpty && $0 != "/" }
+        return Array(candidates)
+    }
+
+    /// 综合校验路径是否命中禁止精确路径、系统敏感前缀、用户主目录根或用户主目录敏感子路径。
+    private static func isDeniedPath(_ path: String, homeRoots: [String]) -> Bool {
+        let lowerPath = path.lowercased()
+        let matchesExact = CollectorsConstants.wasmDeniedExactPaths.contains { $0.lowercased() == lowerPath }
+        if matchesExact || isDeniedSystemPath(lowerPath) {
+            return true
+        }
+        return isDeniedHomePath(lowerPath, homeRoots: homeRoots)
+    }
+
+    /// 判断小写标准化路径是否命中受保护的 macOS 系统敏感目录前缀。
+    private static func isDeniedSystemPath(_ lowerPath: String) -> Bool {
+        CollectorsConstants.wasmDeniedPathPrefixes.contains { prefix in
+            let lowerPrefix = prefix.lowercased()
+            return lowerPath == lowerPrefix || lowerPath.hasPrefix("\(lowerPrefix)/")
+        }
+    }
+
+    /// 判断小写标准化路径是否等于用户主目录自身或落入其敏感凭据与应用支持子路径。
+    private static func isDeniedHomePath(_ lowerPath: String, homeRoots: [String]) -> Bool {
+        for homeRoot in homeRoots {
+            let lowerHome = homeRoot.lowercased()
+            if lowerPath == lowerHome {
+                return true
+            }
+            for subpath in CollectorsConstants.wasmDeniedHomeSubpaths {
+                let denied = "\(lowerHome)/\(subpath.lowercased())"
+                if lowerPath == denied || lowerPath.hasPrefix("\(denied)/") {
+                    return true
+                }
+            }
+        }
+        return false
     }
 }
 
@@ -224,7 +272,13 @@ public enum WasmSandboxEvaluator {
         defer { try? wasi.close() }
         var imports = Imports()
         let capabilities = WasmWASICapabilityPolicy.allowedCapabilities(for: configuration.readFilesystemPaths)
-        wasi.link(to: &imports, store: store, capabilities: capabilities, stubUnlinked: true)
+        WasmWASICapabilityPolicy.linkReadOnly(
+            wasi: wasi,
+            to: &imports,
+            store: store,
+            capabilities: capabilities,
+            stubUnlinked: true
+        )
         let instance = try module.instantiate(store: store, imports: imports)
         guard let targetFunction = instance.exports[function: exportName] else {
             throw SmartDesktopError.actionFailed("Missing WASM export '\(exportName)'")

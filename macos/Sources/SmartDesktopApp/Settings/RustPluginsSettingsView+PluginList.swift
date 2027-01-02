@@ -30,7 +30,13 @@ extension RustPluginsSettingsView {
                 }
             }
             if let notice = viewModel.pluginNotice, !notice.isEmpty {
-                pluginListNoticeRow(text: notice, isError: viewModel.pluginNoticeIsError)
+                SettingsNoticeRow(
+                    text: notice,
+                    isError: viewModel.pluginNoticeIsError,
+                    fontSize: SettingsMetrics.font.sub
+                )
+                .padding(.leading, SettingsMetrics.section.headerLead)
+                .padding(.bottom, 6)
             }
             SettingsGroupCard {
                 if viewModel.rustPlugins.isEmpty {
@@ -47,24 +53,6 @@ extension RustPluginsSettingsView {
                 }
             }
         }
-    }
-
-    /// 渲染插件列表上方的翡翠绿成功或珊瑚红错误语义提示行。
-    private func pluginListNoticeRow(text: String, isError: Bool) -> some View {
-        let color = isError ? SettingsTheme.dangerCoral : SettingsTheme.safeEmerald
-        let symbol = isError ? PresetSettingsText.symbolWarningTriangle : PresetSettingsText.symbolCheckCircle
-        return HStack(alignment: .top, spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
-                .foregroundStyle(color)
-                .padding(.top, 1)
-            Text(text)
-                .font(.system(size: SettingsMetrics.font.sub))
-                .foregroundStyle(isError ? SettingsTheme.dangerCoral : SettingsTheme.detail)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.leading, SettingsMetrics.section.headerLead)
-        .padding(.bottom, 6)
     }
 
     /// 渲染暂无插件时的居中微染玻璃气泡瓦片与引导空态视图。
@@ -171,9 +159,8 @@ extension RustPluginsSettingsView {
 
     /// 渲染单插件声明权限的紧凑胶囊标签行。
     private func pluginPermissionTagsRow(_ perms: PluginPermissions) -> some View {
-        let labels = permissionLabels(for: perms)
-        return SettingsFlowLayout(spacing: 6) {
-            ForEach(labels, id: \.self) { label in
+        SettingsFlowLayout(spacing: 6) {
+            ForEach(perms.displayLabels, id: \.self) { label in
                 SettingsMicroTag(text: label, tone: .neutral)
             }
         }
@@ -225,26 +212,5 @@ extension RustPluginsSettingsView {
         case .runtimeError:
             StatusPillBadge(text: RustPluginSettingsText.statusRuntimeError, tone: .danger)
         }
-    }
-
-    /// 将声明的 PluginPermissions 转换为面向用户展示的中文权限胶囊列表。
-    private func permissionLabels(for perms: PluginPermissions) -> [String] {
-        var labels: [String] = []
-        if perms.readSystemMetrics {
-            labels.append(RustPluginSettingsText.permMetrics)
-        }
-        if !perms.readFilesystemPaths.isEmpty {
-            labels.append("\(RustPluginSettingsText.permFilesystem) (\(perms.readFilesystemPaths.count))")
-        }
-        if perms.networkLocalhost {
-            labels.append(RustPluginSettingsText.permLocalhost)
-        }
-        if perms.spawnSubprocess {
-            labels.append(RustPluginSettingsText.permSubprocess)
-        }
-        if labels.isEmpty {
-            labels.append(RustPluginSettingsText.permNone)
-        }
-        return labels
     }
 }

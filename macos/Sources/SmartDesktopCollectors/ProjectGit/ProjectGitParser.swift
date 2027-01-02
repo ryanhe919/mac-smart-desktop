@@ -81,7 +81,7 @@ public enum ProjectGitParser {
         return GitLogSummary(lastCommitAtMs: timestampMs, lastCommitMsg: message)
     }
 
-    /// 结合最近活跃与提交时间指数衰减以及带时间衰减的未提交与未推送加权计算归一化项目热度分。
+    /// 委托核心统一 48 小时衰减模型计算并舍入归一化项目综合热度分。
     public static func computeHeatScore(
         lastActiveAtMs: Int64,
         lastCommitAtMs: Int64?,
@@ -90,18 +90,18 @@ public enum ProjectGitParser {
         nowMs: Int64
     ) -> Double {
         let latestMs = max(lastActiveAtMs, lastCommitAtMs ?? 0)
-        let ageHours = max(0.0, Double(max(0, nowMs - latestMs)) / CollectorsConstants.millisecondsPerHour)
-        let decay = pow(0.5, ageHours / CollectorsConstants.heatHalfLifeHours)
-        let changeDecay = pow(0.5, ageHours / CollectorsConstants.heatChangeHalfLifeHours)
-        var raw = decay * CollectorsConstants.heatBaseWeight
-        if dirtyCount > 0 {
-            raw += CollectorsConstants.heatDirtyBonus * changeDecay
-        }
-        if aheadCount > 0 {
-            raw += CollectorsConstants.heatAheadBonus * changeDecay
-        }
-        let clamped = min(CollectorsConstants.heatMaxScore, max(CollectorsConstants.heatMinScore, raw))
-        return (clamped * CollectorsConstants.heatRoundingScale).rounded() / CollectorsConstants.heatRoundingScale
+        let raw = AutoPlanner.computeProjectHeat(
+            lastActiveAt: latestMs,
+            nowMs: nowMs,
+            dirtyCount: dirtyCount,
+            hasActivePort: false,
+            hasITermSession: false,
+            recentInteractionCount: 0,
+            aheadCount: aheadCount,
+            hasLinkedUrls: false
+        )
+        return (raw * CoreConstants.discoveredProjectHeatRounding).rounded()
+            / CoreConstants.discoveredProjectHeatRounding
     }
 
     /// 从 git status --porcelain=v2 输出提取最多 limit 条工作区脏文件相对路径用于采样真实 mtime。
@@ -167,12 +167,7 @@ public enum ProjectGitParser {
 
     /// 基于规范化项目根目录路径计算跨运行稳定的 64 位 FNV-1a 项目唯一标识。
     public static func stableProjectId(for rootPath: String) -> String {
-        var hash = CoreConstants.fnvOffsetBasis64
-        for byte in rootPath.utf8 {
-            hash ^= UInt64(byte)
-            hash = hash &* CoreConstants.fnvPrime64
-        }
-        return "\(CoreConstants.projectIdPrefix)\(String(format: CoreConstants.projectIdHexFormat, hash))"
+        "\(CoreConstants.projectIdPrefix)\(CoreHashing.fnv1a64Hex(rootPath))"
     }
 
     /// 从 # branch.ab +N -M 行中解析领先远端分支的提交数。

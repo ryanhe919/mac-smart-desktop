@@ -8,24 +8,23 @@ import type {
   SignalsMap,
   ThemeState,
 } from "@bridge/types";
-import { isPluginSignalTopic, isRecord, isSignalTopic } from "@bridge/validators";
+import { isRecord } from "@bridge/validators";
 import type { SandboxAppearanceSyncPayload } from "@design-system/widgetAppearance";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SandboxFallbackOverlay } from "./SandboxFallbackOverlay";
-import {
-  EMPTY_SANDBOX_PLUGIN_SIGNALS,
-  SANDBOX_CONSTANTS,
-  SANDBOX_MESSAGE_TYPES,
-} from "./constants";
+import { EMPTY_SANDBOX_PLUGIN_SIGNALS, SANDBOX_CONSTANTS } from "./constants";
 import {
   type SandboxBoundaryContext,
   type SandboxHealthReport,
   type SandboxPointerEvent,
   dispatchSandboxMessage,
-  postThemeToSandbox,
-  postToSandboxWindow,
 } from "./sandboxBoundaryHandlers";
 import { assembleSandboxDocument } from "./sandboxDocument";
+import {
+  type SyncedSandboxSnapshot,
+  syncChangedSandboxFieldsOnLoad,
+  useSandboxHostSync,
+} from "./sandboxHostSync";
 
 export type { SandboxHealthReport, SandboxPointerEvent } from "./sandboxBoundaryHandlers";
 
@@ -114,137 +113,6 @@ function useSandboxMessageBridge(
   }, [iframeRef, channelToken, boundaryCtxRef]);
 }
 
-/** 实时向沙箱推送已订阅内置 6 主题只读信号变更的辅助 Hook。 */
-function useSandboxBuiltinSignalSync(
-  iframeRef: RefObject<HTMLIFrameElement | null>,
-  channelToken: string,
-  widget: SandboxWidgetInstance,
-  signals: SignalsMap,
-  subscribedTopicsRef: RefObject<Set<string>>,
-  lastPushedSignalsRef: RefObject<Record<string, unknown>>,
-): void {
-  useEffect(() => {
-    const frameWindow = iframeRef.current?.contentWindow;
-    if (frameWindow === null || frameWindow === undefined) {
-      return;
-    }
-    for (const topic of subscribedTopicsRef.current) {
-      if (!isSignalTopic(topic) || !widget.capabilities.subscriptions.includes(topic)) {
-        continue;
-      }
-      const nextData = signals[topic];
-      if (lastPushedSignalsRef.current[topic] !== nextData) {
-        lastPushedSignalsRef.current[topic] = nextData;
-        postToSandboxWindow(frameWindow, channelToken, {
-          type: SANDBOX_MESSAGE_TYPES.SIGNAL,
-          topic,
-          data: nextData,
-        });
-      }
-    }
-  }, [
-    iframeRef,
-    signals,
-    channelToken,
-    widget.capabilities.subscriptions,
-    subscribedTopicsRef,
-    lastPushedSignalsRef,
-  ]);
-}
-
-/** 实时向沙箱推送已授权 Rust 插件信号主题增量数据的辅助 Hook。 */
-function useSandboxPluginSignalSync(
-  iframeRef: RefObject<HTMLIFrameElement | null>,
-  channelToken: string,
-  widget: SandboxWidgetInstance,
-  pluginSignals: PluginSignalsMap,
-  subscribedTopicsRef: RefObject<Set<string>>,
-  lastPushedSignalsRef: RefObject<Record<string, unknown>>,
-): void {
-  useEffect(() => {
-    const frameWindow = iframeRef.current?.contentWindow;
-    if (frameWindow === null || frameWindow === undefined) {
-      return;
-    }
-    for (const topic of subscribedTopicsRef.current) {
-      if (
-        !isPluginSignalTopic(topic) ||
-        widget.capabilities.pluginSubscriptions?.includes(topic) !== true
-      ) {
-        continue;
-      }
-      const nextFrame = pluginSignals[topic];
-      if (nextFrame !== undefined && lastPushedSignalsRef.current[topic] !== nextFrame.data) {
-        lastPushedSignalsRef.current[topic] = nextFrame.data;
-        postToSandboxWindow(frameWindow, channelToken, {
-          type: SANDBOX_MESSAGE_TYPES.SIGNAL,
-          topic,
-          data: nextFrame.data,
-        });
-      }
-    }
-  }, [
-    iframeRef,
-    pluginSignals,
-    channelToken,
-    widget.capabilities.pluginSubscriptions,
-    subscribedTopicsRef,
-    lastPushedSignalsRef,
-  ]);
-}
-
-/** 将最新主题、已授权内置信号、插件信号与私有存储状态实时推送至沙箱的辅助 Hook。 */
-function useSandboxHostSync(
-  iframeRef: RefObject<HTMLIFrameElement | null>,
-  channelToken: string,
-  widget: SandboxWidgetInstance,
-  signals: SignalsMap,
-  pluginSignals: PluginSignalsMap,
-  pluginConfig: Record<string, unknown> | undefined,
-  theme: ThemeState,
-  appearanceSync: SandboxAppearanceSyncPayload | undefined,
-  subscribedTopicsRef: RefObject<Set<string>>,
-  lastPushedSignalsRef: RefObject<Record<string, unknown>>,
-): void {
-  useEffect(() => {
-    postThemeToSandbox(iframeRef.current, channelToken, theme, appearanceSync);
-  }, [iframeRef, channelToken, theme, appearanceSync]);
-
-  useSandboxBuiltinSignalSync(
-    iframeRef,
-    channelToken,
-    widget,
-    signals,
-    subscribedTopicsRef,
-    lastPushedSignalsRef,
-  );
-  useSandboxPluginSignalSync(
-    iframeRef,
-    channelToken,
-    widget,
-    pluginSignals,
-    subscribedTopicsRef,
-    lastPushedSignalsRef,
-  );
-
-  useEffect(() => {
-    postToSandboxWindow(iframeRef.current?.contentWindow, channelToken, {
-      type: SANDBOX_MESSAGE_TYPES.STORAGE_SYNC,
-      state: widget.state,
-    });
-  }, [iframeRef, widget.state, channelToken]);
-
-  useEffect(() => {
-    if (pluginConfig === undefined) {
-      return;
-    }
-    postToSandboxWindow(iframeRef.current?.contentWindow, channelToken, {
-      type: SANDBOX_MESSAGE_TYPES.PLUGIN_CONFIG,
-      config: pluginConfig,
-    });
-  }, [iframeRef, pluginConfig, channelToken]);
-}
-
 /** 维护供沙箱消息边界处理器读取的最新组件与回调引用集合。 */
 function useSandboxBoundaryRef(
   props: SandboxWidgetHostProps,
@@ -322,7 +190,43 @@ function useSandboxHealthState(
   };
 }
 
-/** 聚合沙箱 iframe 信道、安全文档组装、双向同步与健康状态管理 Hook。 */
+/** 组装沙箱 srcDoc 并返回对应已内嵌主机态快照与去重引用集合。 */
+function useAssembledSandboxDocument(
+  html: string,
+  channelToken: string,
+  latestSnapshot: SyncedSandboxSnapshot,
+): {
+  srcDoc: string;
+  bakedSnapshotRef: RefObject<SyncedSandboxSnapshot>;
+  lastSyncedRef: RefObject<SyncedSandboxSnapshot>;
+} {
+  const latestRef = useRef<SyncedSandboxSnapshot>(latestSnapshot);
+  latestRef.current = latestSnapshot;
+  const assembled = useMemo(() => {
+    const baked: SyncedSandboxSnapshot = { ...latestRef.current };
+    const srcDoc = assembleSandboxDocument({
+      html,
+      channelToken,
+      theme: baked.theme,
+      initialState: baked.state,
+      ...(baked.pluginConfig === undefined ? {} : { initialPluginConfig: baked.pluginConfig }),
+      ...(baked.appearanceSync === undefined ? {} : { appearanceSync: baked.appearanceSync }),
+    });
+    return { srcDoc, baked };
+  }, [html, channelToken]);
+
+  const appliedSrcDocRef = useRef<string | null>(null);
+  const bakedSnapshotRef = useRef<SyncedSandboxSnapshot>({ ...assembled.baked });
+  const lastSyncedRef = useRef<SyncedSandboxSnapshot>({ ...assembled.baked });
+  if (appliedSrcDocRef.current !== assembled.srcDoc) {
+    appliedSrcDocRef.current = assembled.srcDoc;
+    bakedSnapshotRef.current = { ...assembled.baked };
+    lastSyncedRef.current = { ...assembled.baked };
+  }
+  return { srcDoc: assembled.srcDoc, bakedSnapshotRef, lastSyncedRef };
+}
+
+/** 聚合沙箱 iframe 信道、安全文档组装、去重双向同步与健康状态管理 Hook。 */
 function useSandboxHostController(props: SandboxWidgetHostProps) {
   const { widget, signals, theme, appearanceSync, onReportHealth } = props;
   const resolvedPluginSignals = props.pluginSignals ?? EMPTY_SANDBOX_PLUGIN_SIGNALS;
@@ -330,14 +234,14 @@ function useSandboxHostController(props: SandboxWidgetHostProps) {
   const subscribedTopicsRef = useRef<Set<string>>(new Set());
   const lastPushedSignalsRef = useRef<Record<string, unknown>>({});
   const loggedRuntimeErrorsRef = useRef<Set<string>>(new Set());
-  const latestThemeRef = useRef<ThemeState>(theme);
-  latestThemeRef.current = theme;
-  const latestAppearanceRef = useRef<SandboxAppearanceSyncPayload | undefined>(appearanceSync);
-  latestAppearanceRef.current = appearanceSync;
-  const latestStateRef = useRef<Record<string, unknown>>(widget.state);
-  latestStateRef.current = widget.state;
-  const latestPluginConfigRef = useRef<Record<string, unknown> | undefined>(props.pluginConfig);
-  latestPluginConfigRef.current = props.pluginConfig;
+  const latestSnapshot: SyncedSandboxSnapshot = {
+    theme,
+    appearanceSync,
+    state: widget.state,
+    pluginConfig: props.pluginConfig,
+  };
+  const latestSnapshotRef = useRef<SyncedSandboxSnapshot>(latestSnapshot);
+  latestSnapshotRef.current = latestSnapshot;
   const channelToken = useMemo(
     () => createChannelToken(widget.id, widget.sandbox.contentHash),
     [widget.id, widget.sandbox.contentHash],
@@ -352,53 +256,36 @@ function useSandboxHostController(props: SandboxWidgetHostProps) {
     loggedRuntimeErrorsRef,
     reportHealth,
   );
-  const srcDoc = useMemo(
-    () =>
-      assembleSandboxDocument({
-        html: widget.sandbox.html,
-        channelToken,
-        theme: latestThemeRef.current,
-        initialState: latestStateRef.current,
-        ...(latestPluginConfigRef.current === undefined
-          ? {}
-          : { initialPluginConfig: latestPluginConfigRef.current }),
-        ...(latestAppearanceRef.current === undefined
-          ? {}
-          : { appearanceSync: latestAppearanceRef.current }),
-      }),
-    [widget.sandbox.html, channelToken],
+  const { srcDoc, bakedSnapshotRef, lastSyncedRef } = useAssembledSandboxDocument(
+    widget.sandbox.html,
+    channelToken,
+    latestSnapshot,
   );
   useSandboxMessageBridge(iframeRef, channelToken, boundaryCtxRef);
-  useSandboxHostSync(
+  useSandboxHostSync({
     iframeRef,
     channelToken,
     widget,
     signals,
-    resolvedPluginSignals,
-    props.pluginConfig,
+    pluginSignals: resolvedPluginSignals,
+    pluginConfig: props.pluginConfig,
     theme,
     appearanceSync,
     subscribedTopicsRef,
     lastPushedSignalsRef,
+    lastSyncedRef,
+  });
+  const handleIframeLoad = useCallback(
+    (): void =>
+      syncChangedSandboxFieldsOnLoad(
+        iframeRef.current,
+        channelToken,
+        bakedSnapshotRef.current,
+        lastSyncedRef.current,
+        latestSnapshotRef.current,
+      ),
+    [channelToken, bakedSnapshotRef, lastSyncedRef],
   );
-  const handleIframeLoad = useCallback((): void => {
-    postThemeToSandbox(
-      iframeRef.current,
-      channelToken,
-      latestThemeRef.current,
-      latestAppearanceRef.current,
-    );
-    postToSandboxWindow(iframeRef.current?.contentWindow, channelToken, {
-      type: SANDBOX_MESSAGE_TYPES.STORAGE_SYNC,
-      state: latestStateRef.current,
-    });
-    if (latestPluginConfigRef.current !== undefined) {
-      postToSandboxWindow(iframeRef.current?.contentWindow, channelToken, {
-        type: SANDBOX_MESSAGE_TYPES.PLUGIN_CONFIG,
-        config: latestPluginConfigRef.current,
-      });
-    }
-  }, [channelToken]);
   return { iframeRef, srcDoc, health, handleIframeLoad };
 }
 

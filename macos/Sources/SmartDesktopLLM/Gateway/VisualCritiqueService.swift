@@ -9,28 +9,51 @@ public final class VisualCritiqueService: Sendable {
     private let visualVerifier: (any VisualVerifying)?
     private let evaluator: LayoutAestheticEvaluator
     private let clock: any ClockProtocol
+    private let redactor: PrivacyRedactor
     private let logger = AppLogger.logger(for: .llm)
 
-    /// 使用大模型网关、可选离屏渲染验证器、确定性美学评估器与时钟初始化可视化审校服务。
+    /// 使用大模型网关、可选离屏渲染验证器、确定性美学评估器、时钟与脱敏器初始化可视化审校服务。
     public init(
         gateway: LLMGateway,
         visualVerifier: (any VisualVerifying)? = nil,
         evaluator: LayoutAestheticEvaluator = LayoutAestheticEvaluator(),
-        clock: any ClockProtocol = SystemClock()
+        clock: any ClockProtocol = SystemClock(),
+        redactor: PrivacyRedactor = PrivacyRedactor()
     ) {
         self.gateway = gateway
         self.visualVerifier = visualVerifier
         self.evaluator = evaluator
         self.clock = clock
+        self.redactor = redactor
     }
 
-    /// 对候选桌面快照执行双层可视化审校并在多模态不可用时自动优雅降级。
+    /// 对候选桌面快照执行双层可视化审校并在多模态不可用时自动优雅降级，任务取消时返回未通过终止报告。
     public func critique(
         snapshot: StateSnapshot,
         focusWidgetId: String? = nil,
         round: Int = 1,
         maxAllowedAreaOverride: Int? = nil
     ) async -> VisualCritiqueReport {
+        do {
+            return try await critiqueCancellable(
+                snapshot: snapshot,
+                focusWidgetId: focusWidgetId,
+                round: round,
+                maxAllowedAreaOverride: maxAllowedAreaOverride
+            )
+        } catch {
+            return Self.makeCancelledReport(round: round)
+        }
+    }
+
+    /// 对候选桌面快照执行支持协作取消传播的双层可视化审校并在多模态不可用时自动优雅降级。
+    public func critiqueCancellable(
+        snapshot: StateSnapshot,
+        focusWidgetId: String? = nil,
+        round: Int = 1,
+        maxAllowedAreaOverride: Int? = nil
+    ) async throws -> VisualCritiqueReport {
+        try Task.checkCancellation()
         let startMs = clock.nowTimestampMs()
         let geometry = evaluateGeometry(
             snapshot: snapshot,
@@ -38,17 +61,19 @@ public final class VisualCritiqueService: Sendable {
             maxAllowedAreaOverride: maxAllowedAreaOverride
         )
         let capture = await captureOffscreen(snapshot: snapshot, focusWidgetId: focusWidgetId)
+        try Task.checkCancellation()
         let relevantDOMIssues = filterRelevantDOMIssues(capture.domIssues, focusWidgetId: focusWidgetId)
         let domDefects = relevantDOMIssues.map(makeDOMDefect)
         let geometryDefects = geometry.issues.map(makeGeometryDefect)
         let visionStartMs = clock.nowTimestampMs()
-        let visionOutcome = await requestVisionReviewIfAvailable(
+        let visionOutcome = try await requestVisionReviewIfAvailable(
             snapshot: snapshot,
             geometry: geometry,
             domIssues: relevantDOMIssues,
             pngData: capture.pngData,
             focusWidgetId: focusWidgetId
         )
+        try Task.checkCancellation()
         let visionMs = elapsedMs(since: visionStartMs)
         let report = assembleReport(
             geometry: geometry,
@@ -157,14 +182,15 @@ public final class VisualCritiqueService: Sendable {
         }
     }
 
-    /// 当离屏截图字节可用时通过多模态通道发起视觉美学评审，失败时优雅降级返回空值。
+    /// 当离屏截图字节可用时通过多模态通道发起视觉美学评审，任务取消时向外传播，其余异常优雅降级返回空值。
     private func requestVisionReviewIfAvailable(
         snapshot: StateSnapshot,
         geometry: LayoutAestheticReport,
         domIssues: [DOMVisualIssue],
         pngData: Data?,
         focusWidgetId: String?
-    ) async -> VisionReviewOutcome? {
+    ) async throws -> VisionReviewOutcome? {
+        try Task.checkCancellation()
         guard let pngData, !pngData.isEmpty else {
             return nil
         }
@@ -189,12 +215,16 @@ public final class VisualCritiqueService: Sendable {
         )
         do {
             let response = try await gateway.complete(request)
+            try Task.checkCancellation()
             let parsed = try decodeVisionCritique(
                 from: response.content,
                 includeWallpaperHarmony: focusWidgetId == nil
             )
             return VisionReviewOutcome(output: parsed, providerId: response.providerId)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
+            try Task.checkCancellation()
             let msg = (error as? SmartDesktopError)?.userMessage ?? error.localizedDescription
             logger.warning("Multimodal visual review degraded to deterministic: \(msg, privacy: .public)")
             return nil
@@ -306,8 +336,9 @@ public final class VisualCritiqueService: Sendable {
         ]
         if let focusWidgetId, let widget = snapshot.widgets.first(where: { $0.id == focusWidgetId }) {
             let rect = widget.grid
+            let safeTitle = redactor.redactText(widget.title)
             lines.append(
-                "Focus widget: \(widget.id) (\(widget.title), \(widget.renderMode.rawValue), "
+                "Focus widget: \(widget.id) (\(safeTitle), \(widget.renderMode.rawValue), "
                     + "\(rect.x),\(rect.y),\(rect.w)x\(rect.h)). Check glass contrast against real wallpaper, "
                     + "visual hierarchy, zero clipping, and no blank void."
             )
@@ -360,7 +391,7 @@ public final class VisualCritiqueService: Sendable {
         case .outOfBounds:
             "将组件坐标收束在画布网格安全边界内"
         case .sandboxRuntimeError:
-            "修复沙箱 JavaScript 运行期异常（检查字段判空、语法错误与 SmartDesktop.subscribe 数据结构）"
+            "修复沙箱 JavaScript 运行期异常（检查字段判空、语法错误与 SmartDesktop.defineWidget({ topics }) / SmartDesktop.subscribe / ctx.invoke / data-sd-command 数据结构）"
         }
         return VisualCritiqueDefect(
             widgetId: issue.widgetId,

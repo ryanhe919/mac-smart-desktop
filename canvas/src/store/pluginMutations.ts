@@ -13,7 +13,8 @@ import {
 } from "@bridge/index";
 import { type Dispatch, type SetStateAction, useCallback, useState } from "react";
 import { STORE_CONSTANTS } from "./constants";
-import { resolveErrorMessage } from "./widgetMutations";
+import { deduplicateSnapshot } from "./snapshotEquality";
+import { resolveErrorMessage, runPendingTask } from "./storeHelpers";
 
 /** Rust 插件生命周期、双向命令、热更新配置、日志查询与回滚异步操作返回契约。 */
 export interface PluginLifecycleActions {
@@ -28,27 +29,40 @@ export interface PluginLifecycleActions {
 }
 
 /** 包装单个插件的加载中标记、错误清理与异常日志上报执行器。 */
-async function runPendingPluginTask(
+function runPendingPluginTask(
   pluginId: string,
   setPendingPluginIds: Dispatch<SetStateAction<ReadonlySet<string>>>,
   setErrorMessage: Dispatch<SetStateAction<string | null>>,
   task: () => Promise<void>,
 ): Promise<void> {
-  setPendingPluginIds((prev) => new Set([...prev, pluginId]));
-  try {
-    await task();
-    setErrorMessage(null);
-  } catch (error: unknown) {
-    const message = resolveErrorMessage(error, STORE_CONSTANTS.PLUGIN_ACTION_FAILED_MESSAGE);
-    canvasLogger.error(STORE_CONSTANTS.PLUGIN_LOG_SCOPE, message, { pluginId });
-    setErrorMessage(message);
-  } finally {
-    setPendingPluginIds((prev) => {
-      const next = new Set(prev);
-      next.delete(pluginId);
-      return next;
-    });
-  }
+  return runPendingTask(
+    {
+      id: pluginId,
+      idLogKey: STORE_CONSTANTS.PLUGIN_ID_LOG_KEY,
+      logScope: STORE_CONSTANTS.PLUGIN_LOG_SCOPE,
+      fallbackError: STORE_CONSTANTS.PLUGIN_ACTION_FAILED_MESSAGE,
+      setPendingIds: setPendingPluginIds,
+      setErrorMessage,
+    },
+    task,
+  );
+}
+
+/** 执行返回最新快照的插件突变请求并返回是否成功回写的布尔结果。 */
+async function runBooleanPluginSnapshotTask(
+  pluginId: string,
+  setPendingPluginIds: Dispatch<SetStateAction<ReadonlySet<string>>>,
+  setErrorMessage: Dispatch<SetStateAction<string | null>>,
+  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
+  requestSnapshot: () => Promise<{ snapshot: StateSnapshot }>,
+): Promise<boolean> {
+  let succeeded = false;
+  await runPendingPluginTask(pluginId, setPendingPluginIds, setErrorMessage, async () => {
+    const result = await requestSnapshot();
+    setSnapshot((prev) => deduplicateSnapshot(prev, result.snapshot));
+    succeeded = true;
+  });
+  return succeeded;
 }
 
 /** 构造双向插件指令调用、热更新配置、日志查询与版本回滚四项 v2 操作回调 Hook。 */
@@ -63,25 +77,17 @@ function usePluginV2Mutations(
       client.request(BRIDGE_METHODS.PLUGIN_INVOKE_COMMAND, params),
     [client],
   );
-
   const updatePluginConfig = useCallback(
-    async (params: PluginUpdateConfigParams): Promise<boolean> => {
-      let updated = false;
-      await runPendingPluginTask(
+    (params: PluginUpdateConfigParams): Promise<boolean> =>
+      runBooleanPluginSnapshotTask(
         params.pluginId,
         setPendingPluginIds,
         setErrorMessage,
-        async () => {
-          const result = await client.request(BRIDGE_METHODS.PLUGIN_UPDATE_CONFIG, params);
-          setSnapshot(result.snapshot);
-          updated = true;
-        },
-      );
-      return updated;
-    },
+        setSnapshot,
+        () => client.request(BRIDGE_METHODS.PLUGIN_UPDATE_CONFIG, params),
+      ),
     [client, setSnapshot, setPendingPluginIds, setErrorMessage],
   );
-
   const getPluginLogs = useCallback(
     async (params: PluginGetLogsParams): Promise<PluginGetLogsResult | null> => {
       try {
@@ -94,25 +100,17 @@ function usePluginV2Mutations(
     },
     [client],
   );
-
   const rollbackPlugin = useCallback(
-    async (params: PluginRollbackParams): Promise<boolean> => {
-      let rolledBack = false;
-      await runPendingPluginTask(
+    (params: PluginRollbackParams): Promise<boolean> =>
+      runBooleanPluginSnapshotTask(
         params.pluginId,
         setPendingPluginIds,
         setErrorMessage,
-        async () => {
-          const result = await client.request(BRIDGE_METHODS.PLUGIN_ROLLBACK, params);
-          setSnapshot(result.snapshot);
-          rolledBack = true;
-        },
-      );
-      return rolledBack;
-    },
+        setSnapshot,
+        () => client.request(BRIDGE_METHODS.PLUGIN_ROLLBACK, params),
+      ),
     [client, setSnapshot, setPendingPluginIds, setErrorMessage],
   );
-
   return { invokePluginCommand, updatePluginConfig, getPluginLogs, rollbackPlugin };
 }
 
@@ -128,7 +126,7 @@ export function usePluginLifecycleMutations(
     async (pluginId: string): Promise<void> => {
       await runPendingPluginTask(pluginId, setPendingPluginIds, setErrorMessage, async () => {
         const result = await client.request(BRIDGE_METHODS.PLUGIN_APPROVE, { pluginId });
-        setSnapshot(result.snapshot);
+        setSnapshot((prev) => deduplicateSnapshot(prev, result.snapshot));
       });
     },
     [client, setSnapshot, setErrorMessage],
@@ -141,7 +139,7 @@ export function usePluginLifecycleMutations(
           pluginId,
           enabled,
         });
-        setSnapshot(result.snapshot);
+        setSnapshot((prev) => deduplicateSnapshot(prev, result.snapshot));
       });
     },
     [client, setSnapshot, setErrorMessage],
@@ -151,7 +149,7 @@ export function usePluginLifecycleMutations(
     async (pluginId: string): Promise<void> => {
       await runPendingPluginTask(pluginId, setPendingPluginIds, setErrorMessage, async () => {
         const result = await client.request(BRIDGE_METHODS.PLUGIN_REMOVE, { pluginId });
-        setSnapshot(result.snapshot);
+        setSnapshot((prev) => deduplicateSnapshot(prev, result.snapshot));
       });
     },
     [client, setSnapshot, setErrorMessage],

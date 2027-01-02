@@ -85,6 +85,9 @@ public extension CoreConstants {
     static let presetCargoSectionDependencies: String = "dependencies" // Cargo.toml 运行时依赖节名
     static let presetCargoSectionSDKDependency: String = "dependencies.sd_plugin_sdk" // Cargo.toml 内置离线 SDK 独立依赖节名
     static let presetCargoSectionBin: String = "bin" // Cargo.toml 可执行入口声明节名
+    static let presetCargoSectionProfileRelease: String = "profile.release" // Cargo.toml 发布编译优化配置节名
+    static let presetCargoSectionProfileDev: String = "profile.dev" // Cargo.toml 开发编译配置节名
+    static let presetCargoBackslash: String = "\\" // Cargo.toml 禁止出现以防 Unicode/引号转义绕过的反斜杠字符
     static let presetCargoAllowedSections: Set<String> = [
         "package",
         "dependencies",
@@ -115,13 +118,22 @@ public extension CoreConstants {
         "replace",
         "links",
     ] // 导入 Cargo.toml 在任意位置均严禁出现的构建脚本、宏、外链与工作区危险指令键集合
-    static let presetCargoPackageForbiddenKeys: Set<String> = [
-        "path",
-        "package",
-        "dependencies",
-        "lib",
-        "target",
-    ] // Cargo.toml [package] 节内禁止出现的越权或结构篡改键名集合
+    static let presetCargoPackageAllowedKeys: Set<String> = [
+        "name",
+        "version",
+        "edition",
+        "description",
+        "authors",
+        "license",
+        "publish",
+    ] // Cargo.toml [package] 节严格允许的基础元数据键白名单集合
+    static let presetCargoProfileAllowedKeys: Set<String> = [
+        "opt-level",
+        "lto",
+        "codegen-units",
+        "strip",
+        "panic",
+    ] // Cargo.toml [profile.release]/[profile.dev] 节严格允许的编译优化键白名单集合
     static let presetCargoMultilineDoubleQuote: String = "\"\"\"" // Cargo.toml 审计拒绝的多行双引号定界符
     static let presetCargoMultilineSingleQuote: String = "'''" // Cargo.toml 审计拒绝的多行单引号定界符
     static let presetAllowedAssetMimeTypes: Set<String> = [

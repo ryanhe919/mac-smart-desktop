@@ -72,13 +72,13 @@
 
 .sd-desktop-confirm-pill {
   padding: 0 8px 0 12px;
-  background: color-mix(in srgb, rgba(255, 159, 10, 0.22) 100%, var(--sd-rt-overlay-pill-bg));
+  background: color-mix(in srgb, #ff9f0a 22%, var(--sd-rt-overlay-pill-bg));
   border: 0.5px solid rgba(255, 196, 119, 0.42);
   color: #ffe2a8;
 }
 
 [data-appearance="light"] .sd-desktop-confirm-pill {
-  background: color-mix(in srgb, rgba(255, 159, 10, 0.16) 100%, var(--sd-rt-overlay-pill-bg));
+  background: color-mix(in srgb, #ff9f0a 16%, var(--sd-rt-overlay-pill-bg));
   border-color: rgba(178, 96, 0, 0.34);
   color: #6e3500;
 }

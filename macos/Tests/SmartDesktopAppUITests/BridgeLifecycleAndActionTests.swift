@@ -48,11 +48,11 @@ struct BridgeLifecycleAndActionTests {
         defer { try? FileManager.default.removeItem(at: tempRoot) }
         let (router, sink, executor) = try makeHarness(authorizedRoots: [tempRoot])
 
-        try sendAction(router, widgetId: M0SeedConstants.projectsWidgetId, action: .revealInFinder(filePath: tempRoot.path))
+        try sendAction(router, widgetId: M1SeedConstants.projectPodsId, action: .revealInFinder(filePath: tempRoot.path))
         try assertExecutedSuccess(sink)
-        try sendAction(router, widgetId: M0SeedConstants.projectsWidgetId, action: .openInChrome(url: AppUITestConstants.validHTTPSURL))
+        try sendAction(router, widgetId: M1SeedConstants.projectPodsId, action: .openInChrome(url: AppUITestConstants.validHTTPSURL))
         try assertExecutedSuccess(sink)
-        try sendAction(router, widgetId: M0SeedConstants.quickNoteWidgetId, action: .copyText(text: AppUITestConstants.sampleCopyText))
+        try sendAction(router, widgetId: M1SeedConstants.quickNoteId, action: .copyText(text: AppUITestConstants.sampleCopyText))
         try assertExecutedSuccess(sink)
 
         let expectedCanonicalDir = tempRoot.standardizedFileURL.resolvingSymlinksInPath()
@@ -71,13 +71,13 @@ struct BridgeLifecycleAndActionTests {
         defer { try? FileManager.default.removeItem(at: tempRoot) }
         let (router, sink, executor) = try makeHarness(authorizedRoots: [tempRoot])
 
-        try sendAction(router, widgetId: M0SeedConstants.quickNoteWidgetId, action: .revealInFinder(filePath: tempRoot.path))
+        try sendAction(router, widgetId: M1SeedConstants.quickNoteId, action: .revealInFinder(filePath: tempRoot.path))
         try assertFailure(sink, expectedId: AppUITestConstants.reqActionId, expectedCode: .capabilityDenied)
 
-        try sendAction(router, widgetId: M0SeedConstants.projectsWidgetId, action: .openInChrome(url: AppUITestConstants.forbiddenJavascriptURL))
+        try sendAction(router, widgetId: M1SeedConstants.projectPodsId, action: .openInChrome(url: AppUITestConstants.forbiddenJavascriptURL))
         try assertFailure(sink, expectedId: AppUITestConstants.reqActionId, expectedCode: .actionForbidden)
 
-        try sendAction(router, widgetId: M0SeedConstants.projectsWidgetId, action: .revealInFinder(filePath: AppUITestConstants.forbiddenRelativePath))
+        try sendAction(router, widgetId: M1SeedConstants.projectPodsId, action: .revealInFinder(filePath: AppUITestConstants.forbiddenRelativePath))
         try assertFailure(sink, expectedId: AppUITestConstants.reqActionId, expectedCode: .actionForbidden)
 
         try sendAction(router, widgetId: AppUITestConstants.unknownWidgetId, action: .copyText(text: AppUITestConstants.sampleCopyText))
@@ -90,19 +90,19 @@ struct BridgeLifecycleAndActionTests {
     @Test
     func bridgeRouterRoutesWidgetUpdateStateAndEnforcesStorageCapability() throws {
         let (router, sink, _) = try makeHarness()
-        let patch: JSONObject = [M0SeedConstants.quickNoteStateKey: .string(AppUITestConstants.updatedQuickNoteContent)]
+        let patch: JSONObject = [CoreConstants.quickNoteStateKey: .string(AppUITestConstants.updatedQuickNoteContent)]
         let validParams = try JSONValue.encodeToObject(
-            WidgetUpdateStateParams(widgetId: M0SeedConstants.quickNoteWidgetId, state: patch)
+            WidgetUpdateStateParams(widgetId: M1SeedConstants.quickNoteId, state: patch)
         )
         try sendRequest(router, id: AppUITestConstants.reqUpdateStateId, method: .widgetUpdateState, params: validParams)
         try assertSuccess(sink, expectedId: AppUITestConstants.reqUpdateStateId) { result in
             let decoded = try JSONValue.decodeObject(WidgetUpdateStateResult.self, from: result)
-            #expect(decoded.widgetId == M0SeedConstants.quickNoteWidgetId)
+            #expect(decoded.widgetId == M1SeedConstants.quickNoteId)
             #expect(decoded.updatedAt > 0)
         }
 
         let deniedParams = try JSONValue.encodeToObject(
-            WidgetUpdateStateParams(widgetId: M0SeedConstants.projectsWidgetId, state: patch)
+            WidgetUpdateStateParams(widgetId: M1SeedConstants.projectPodsId, state: patch)
         )
         try sendRequest(router, id: AppUITestConstants.reqUpdateStateId, method: .widgetUpdateState, params: deniedParams)
         try assertFailure(sink, expectedId: AppUITestConstants.reqUpdateStateId, expectedCode: .capabilityDenied)
@@ -112,7 +112,7 @@ struct BridgeLifecycleAndActionTests {
     @Test
     func bridgeRouterRoutesArchiveRestoreAndDeleteLifecycle() throws {
         let (router, sink, _) = try makeHarness()
-        let targetId = M0SeedConstants.projectsWidgetId
+        let targetId = M1SeedConstants.projectPodsId
 
         let archiveParams = try JSONValue.encodeToObject(WidgetArchiveParams(widgetId: targetId))
         try sendRequest(router, id: AppUITestConstants.reqArchiveId, method: .widgetArchive, params: archiveParams)
@@ -149,7 +149,11 @@ struct BridgeLifecycleAndActionTests {
     ) throws -> (BridgeRouter, LifecycleBridgeSink, MockSafeActionExecutor) {
         let fixedDate = Date(timeIntervalSince1970: AppUITestConstants.clockSeconds)
         let utc = try #require(TimeZone(identifier: AppUITestConstants.utcTimeZoneIdentifier))
-        let store = M0SnapshotStore(nowProvider: { fixedDate }, timeZoneProvider: { utc })
+        let store = try DesktopStateService(
+            database: SQLiteDatabase.inMemory(),
+            clock: PresetFixedClock(timestampMs: SystemClock.timestampMs(from: fixedDate)),
+            timeZoneProvider: { utc }
+        )
         let executor = MockSafeActionExecutor()
         let router = BridgeRouter(
             store: store,

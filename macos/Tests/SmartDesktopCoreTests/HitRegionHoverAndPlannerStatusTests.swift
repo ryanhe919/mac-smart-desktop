@@ -1,4 +1,4 @@
-// 回归验证 HitRegionEvaluator 悬停 1.02 倍外扩判定与双存储 clearPlannerStatus 清零防旧错复活。
+// 回归验证 HitRegionEvaluator 悬停 1.02 倍外扩判定与 DesktopStateService clearPlannerStatus 清零防旧错复活。
 import Foundation
 import SmartDesktopCore
 import Testing
@@ -51,9 +51,9 @@ struct HitRegionHoverAndPlannerStatusTests {
         #expect(!evaluator.contains(bottomOutside, in: hoveredRegion))
     }
 
-    /// 验证 DesktopStateService 与 M0SnapshotStore 调用 clearPlannerStatus 后后续快照永不复活旧错误。
+    /// 验证 DesktopStateService 调用 clearPlannerStatus 后后续快照永不复活旧错误。
     @Test
-    func clearPlannerStatusResetsAuthoritativeErrorAcrossBothStores() throws {
+    func clearPlannerStatusResetsAuthoritativeError() throws {
         let errorStatus = PlannerStatusPayload(
             state: .error,
             requestId: CoreTestConstants.plannerStaleErrorReqId,
@@ -71,12 +71,5 @@ struct HitRegionHoverAndPlannerStatusTests {
         #expect(clearedServiceStatus.message == nil)
         #expect(clearedServiceStatus.errorCode == nil)
         #expect(service.currentSnapshot().plannerStatus.state == .idle)
-
-        let m0Store = M0SnapshotStore()
-        _ = m0Store.updatePlannerStatus(errorStatus)
-        #expect(m0Store.currentSnapshot().plannerStatus.state == .error)
-        let clearedM0 = m0Store.clearPlannerStatus()
-        #expect(clearedM0.state == .idle)
-        #expect(m0Store.currentSnapshot().plannerStatus.state == .idle)
     }
 }

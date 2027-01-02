@@ -74,40 +74,35 @@ function useCanvasEscapeBinding(
   });
 }
 
-/** 监听活跃组件列表、模式切换与编辑态切换并自动回收孤儿菜单、样式工坊与微调目标。 */
-function useOverlayOrphanAndModeCleanup(
+/** 监听原生命令、模式切换与编辑态翻转并统一重置临时浮层状态。 */
+function useOverlayModeResetEffects(
   state: DesktopStateHandle,
-  menuState: OpenMenuState | null,
-  styleStudioState: OpenStyleStudioState | null,
-  setMenuState: Dispatch<SetStateAction<OpenMenuState | null>>,
-  setStyleStudioState: Dispatch<SetStateAction<OpenStyleStudioState | null>>,
-  setSnapPreview: Dispatch<SetStateAction<GridRect | null>>,
+  clearTransientOverlays: () => void,
 ): void {
   const prevEditModeRef = useRef<boolean>(state.isEditMode);
 
   useEffect(() => {
     if (state.canvasCommandSeq > 0 || state.modeTransitionSeq > 0) {
-      setMenuState(null);
-      setStyleStudioState(null);
-      setSnapPreview(null);
+      clearTransientOverlays();
     }
-  }, [
-    state.canvasCommandSeq,
-    state.modeTransitionSeq,
-    setMenuState,
-    setStyleStudioState,
-    setSnapPreview,
-  ]);
+  }, [state.canvasCommandSeq, state.modeTransitionSeq, clearTransientOverlays]);
 
   useEffect(() => {
     if (prevEditModeRef.current !== state.isEditMode) {
       prevEditModeRef.current = state.isEditMode;
-      setMenuState(null);
-      setStyleStudioState(null);
-      setSnapPreview(null);
+      clearTransientOverlays();
     }
-  }, [state.isEditMode, setMenuState, setStyleStudioState, setSnapPreview]);
+  }, [state.isEditMode, clearTransientOverlays]);
+}
 
+/** 监听活跃组件列表变化并自动回收孤儿菜单、样式工坊与微调目标。 */
+function useOverlayOrphanCleanup(
+  state: DesktopStateHandle,
+  menuState: OpenMenuState | null,
+  styleStudioState: OpenStyleStudioState | null,
+  setMenuState: Dispatch<SetStateAction<OpenMenuState | null>>,
+  setStyleStudioState: Dispatch<SetStateAction<OpenStyleStudioState | null>>,
+): void {
   useEffect(() => {
     const widgets = state.snapshot?.widgets;
     if (widgets === undefined) {
@@ -134,8 +129,8 @@ function useOverlayOrphanAndModeCleanup(
   ]);
 }
 
-/** 构造画布编辑态、抽屉、样式工坊、右键菜单与单卡微调互斥切换回调集合。 */
-function useCanvasOverlayActions(
+/** 构造画布菜单开启、编辑模式切换与抽屉开关三类全局浮层切换回调。 */
+function useOverlayModeActions(
   state: DesktopStateHandle,
   stage4: Stage4CanvasOverlaysHandle,
   collapseAssistantInHud: () => void,
@@ -147,7 +142,6 @@ function useCanvasOverlayActions(
     (widgetId: string, anchor: ContextMenuAnchor): void => setMenuState({ widgetId, anchor }),
     [setMenuState],
   );
-
   const handleSetEditMode = useCallback(
     (editing: boolean): void => {
       setMenuState(null);
@@ -166,7 +160,6 @@ function useCanvasOverlayActions(
       setSnapPreview,
     ],
   );
-
   const handleSetDrawerOpen = useCallback(
     (open: boolean): void => {
       if (open) {
@@ -185,7 +178,18 @@ function useCanvasOverlayActions(
       setStyleStudioState,
     ],
   );
+  return { handleOpenMenu, handleSetEditMode, handleSetDrawerOpen };
+}
 
+/** 构造单组件聚焦类的样式工坊与微调 Prompt 互斥切换回调。 */
+function useWidgetFocusOverlayActions(
+  state: DesktopStateHandle,
+  stage4: Stage4CanvasOverlaysHandle,
+  collapseAssistantInHud: () => void,
+  setMenuState: Dispatch<SetStateAction<OpenMenuState | null>>,
+  setStyleStudioState: Dispatch<SetStateAction<OpenStyleStudioState | null>>,
+  setSnapPreview: Dispatch<SetStateAction<GridRect | null>>,
+) {
   const handleOpenStyleStudio = useCallback(
     (widgetId: string, initialTab: StyleStudioTab = "style"): void => {
       setMenuState(null);
@@ -204,7 +208,6 @@ function useCanvasOverlayActions(
       setStyleStudioState,
     ],
   );
-
   const handleOpenPromptForWidget = useCallback(
     (widgetId: string): void => {
       setMenuState(null);
@@ -221,82 +224,111 @@ function useCanvasOverlayActions(
       setSnapPreview,
     ],
   );
-
-  return {
-    handleOpenMenu,
-    handleSetEditMode,
-    handleSetDrawerOpen,
-    handleOpenStyleStudio,
-    handleOpenPromptForWidget,
-  };
+  return { handleOpenStyleStudio, handleOpenPromptForWidget };
 }
 
-/** 管理画布编辑态、样式工坊、插件参数浮层、抽屉切换与九级 Escape 退出的状态编排 Hook。 */
-export function useCanvasOverlayController(
-  state: DesktopStateHandle,
-): CanvasOverlayControllerHandle {
+/** 初始化画布浮层核心局部状态与基础关闭清理回调 Hook。 */
+function useCanvasOverlayBaseState(state: DesktopStateHandle) {
   const [menuState, setMenuState] = useState<OpenMenuState | null>(null);
   const [styleStudioState, setStyleStudioState] = useState<OpenStyleStudioState | null>(null);
   const [snapPreview, setSnapPreview] = useState<GridRect | null>(null);
   const closeMenu = useCallback((): void => setMenuState(null), []);
   const closeStyleStudio = useCallback((): void => setStyleStudioState(null), []);
   const closeDrawer = useCallback((): void => state.setDrawerOpen(false), [state.setDrawerOpen]);
+  const clearTransientOverlays = useCallback((): void => {
+    setMenuState(null);
+    setStyleStudioState(null);
+    setSnapPreview(null);
+  }, []);
   const collapseAssistantInHud = useCallback((): void => {
     if (state.snapshot?.windowMode === "hud" && state.isAssistantExpanded) {
       state.setAssistantExpanded(false);
     }
   }, [state.snapshot?.windowMode, state.isAssistantExpanded, state.setAssistantExpanded]);
+  return {
+    menuState,
+    setMenuState,
+    styleStudioState,
+    setStyleStudioState,
+    snapPreview,
+    setSnapPreview,
+    closeMenu,
+    closeStyleStudio,
+    closeDrawer,
+    clearTransientOverlays,
+    collapseAssistantInHud,
+  };
+}
 
+/** 聚合画布全部浮层的互斥切换回调集合。 */
+function useCombinedOverlayActions(
+  state: DesktopStateHandle,
+  stage4: Stage4CanvasOverlaysHandle,
+  base: ReturnType<typeof useCanvasOverlayBaseState>,
+) {
+  const modeActions = useOverlayModeActions(
+    state,
+    stage4,
+    base.collapseAssistantInHud,
+    base.setMenuState,
+    base.setStyleStudioState,
+    base.setSnapPreview,
+  );
+  const focusActions = useWidgetFocusOverlayActions(
+    state,
+    stage4,
+    base.collapseAssistantInHud,
+    base.setMenuState,
+    base.setStyleStudioState,
+    base.setSnapPreview,
+  );
+  return { ...modeActions, ...focusActions };
+}
+
+/** 管理画布编辑态、样式工坊、插件参数浮层、抽屉切换与九级 Escape 退出的状态编排 Hook。 */
+export function useCanvasOverlayController(
+  state: DesktopStateHandle,
+): CanvasOverlayControllerHandle {
+  const base = useCanvasOverlayBaseState(state);
   const stage4 = useStage4CanvasOverlays({
     snapshot: state.snapshot,
     isEditMode: state.isEditMode,
     canvasCommandSeq: state.canvasCommandSeq,
     modeTransitionSeq: state.modeTransitionSeq,
     openPromptForWidget: state.openPromptForWidget,
-    closeMenu,
-    closeStyleStudio,
-    closeDrawer,
-    collapseAssistantInHud,
+    closeMenu: base.closeMenu,
+    closeStyleStudio: base.closeStyleStudio,
+    closeDrawer: base.closeDrawer,
+    collapseAssistantInHud: base.collapseAssistantInHud,
   });
-
-  useOverlayOrphanAndModeCleanup(
+  useOverlayModeResetEffects(state, base.clearTransientOverlays);
+  useOverlayOrphanCleanup(
     state,
-    menuState,
-    styleStudioState,
-    setMenuState,
-    setStyleStudioState,
-    setSnapPreview,
+    base.menuState,
+    base.styleStudioState,
+    base.setMenuState,
+    base.setStyleStudioState,
   );
-
-  const actions = useCanvasOverlayActions(
-    state,
-    stage4,
-    collapseAssistantInHud,
-    setMenuState,
-    setStyleStudioState,
-    setSnapPreview,
-  );
-
+  const actions = useCombinedOverlayActions(state, stage4, base);
   useCanvasEscapeBinding(
     state,
-    menuState !== null,
-    styleStudioState !== null,
+    base.menuState !== null,
+    base.styleStudioState !== null,
     stage4.hasOpenPluginOverlay,
-    closeMenu,
-    closeStyleStudio,
+    base.closeMenu,
+    base.closeStyleStudio,
     stage4.closePluginOverlays,
     () => actions.handleSetDrawerOpen(false),
     () => actions.handleSetEditMode(false),
   );
-
   return {
-    menuState,
-    closeMenu,
-    styleStudioState,
-    closeStyleStudio,
+    menuState: base.menuState,
+    closeMenu: base.closeMenu,
+    styleStudioState: base.styleStudioState,
+    closeStyleStudio: base.closeStyleStudio,
     stage4,
-    snapPreview,
-    setSnapPreview,
+    snapPreview: base.snapPreview,
+    setSnapPreview: base.setSnapPreview,
     ...actions,
   };
 }

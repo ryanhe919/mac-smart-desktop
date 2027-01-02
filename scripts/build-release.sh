@@ -39,6 +39,8 @@ readonly SIGNING_MODE_SELF_SIGNED="self-signed" # 固定自签名证书签名模
 readonly SIGNING_MODE_ADHOC="ad-hoc" # 本地临时 ad-hoc 签名模式标识
 readonly VARIANT_SLIM="slim" # 标准轻装版分发变体（不内置 Rust 工具链）
 readonly VARIANT_FULL_ARM64="full-arm64" # ARM64 全量离线版分发变体（内置便携 Rust 工具链）
+readonly SEMVER_REGEX='^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$' # 发布版本号 SemVer 校验正则
+readonly BUILD_NUMBER_REGEX='^[0-9]+$' # 发布构建号纯数字校验正则
 
 BUILD_VERSION="" # 本次构建写入产物的语义化版本号
 BUILD_NUMBER="" # 本次构建写入产物的整数构建号
@@ -52,6 +54,7 @@ ALLOW_ADHOC="false" # 是否显式允许在缺少固定证书时回退为临时 
 ICON_EXPECTED="false" # 源目录存在可用图标时标记产物必须包含图标文件
 ACTIVE_SIGNING_MODE="" # 本次实际执行的签名模式
 ACTIVE_SELF_SIGNED_SHA1="" # 自签名模式下已校验的叶证书 SHA-1 指纹
+DMG_STAGING_DIR="" # 打包 .dmg 期间使用的临时暂存目录路径
 
 # 打印构建脚本用法与可选参数说明。
 print_usage() {
@@ -71,7 +74,8 @@ print_usage() {
 
 签名与公证环境变量:
   CODESIGN_IDENTITY / CODESIGN_MODE / CODESIGN_KEYCHAIN / CODESIGN_CERT_SHA1 / REQUIRE_FIXED_SIGNING
-  APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID（Developer ID + --package 可选公证）
+  APPLE_NOTARY_KEYCHAIN_PROFILE / APPLE_NOTARY_KEYCHAIN（推荐，避免命令行参数暴露公证密码）
+  APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID（Developer ID + --package 可选公证回退）
 EOF
 }
 
@@ -178,6 +182,14 @@ resolve_version_metadata() {
   fi
   if [[ -z "${BUILD_VERSION}" || -z "${BUILD_NUMBER}" ]]; then
     echo "[ERROR] 无法解析发布版本号或构建号，请通过 --version 与 --build-number 显式传入。" >&2
+    return 1
+  fi
+  if [[ ! "${BUILD_VERSION}" =~ ${SEMVER_REGEX} ]]; then
+    echo "[ERROR] --version 不符合 SemVer 规范：${BUILD_VERSION}（期望匹配 ${SEMVER_REGEX}）" >&2
+    return 1
+  fi
+  if [[ ! "${BUILD_NUMBER}" =~ ${BUILD_NUMBER_REGEX} ]]; then
+    echo "[ERROR] --build-number 必须为纯数字：${BUILD_NUMBER}（期望匹配 ${BUILD_NUMBER_REGEX}）" >&2
     return 1
   fi
   echo "[INFO] 目标版本：v${BUILD_VERSION} (build ${BUILD_NUMBER})，变体：${BUILD_VARIANT}，架构：${BUILD_ARCH}"
@@ -464,6 +476,47 @@ sign_single_target() {
   esac
 }
 
+# 在 full-arm64 变体 Inside-Out 签名后重算内嵌工具链 manifest.json 哈希并重签清单文件。
+regenerate_bundled_toolchain_manifest() {
+  if [[ "${BUILD_VARIANT}" != "${VARIANT_FULL_ARM64}" ]]; then
+    return 0
+  fi
+  local manifest_path="${APP_TOOLCHAIN_DIR}/manifest.json"
+  [[ -f "${manifest_path}" ]] || { echo "[ERROR] 缺少内嵌工具链清单：${manifest_path}" >&2; return 1; }
+  command -v python3 >/dev/null 2>&1 || { echo "[ERROR] 缺少 python3，无法重算内嵌工具链 manifest.json。" >&2; return 1; }
+
+  python3 - "${APP_TOOLCHAIN_DIR}" "${manifest_path}" <<'PY'
+import datetime, hashlib, json, os, sys
+root_dir, manifest_path = sys.argv[1:3]
+with open(manifest_path, "r", encoding="utf-8") as fh:
+    existing = json.load(fh)
+entries = {}
+for dirpath, _, filenames in os.walk(root_dir):
+    for name in sorted(filenames):
+        full_path = os.path.join(dirpath, name)
+        rel_path = os.path.relpath(full_path, root_dir).replace(os.sep, "/")
+        if rel_path == "manifest.json":
+            continue
+        h = hashlib.sha256()
+        with open(full_path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(65536), b""):
+                h.update(chunk)
+        entries[rel_path] = {
+            "sha256": h.hexdigest(),
+            "size": os.path.getsize(full_path),
+        }
+payload = dict(existing)
+payload["generatedAt"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+payload["fileCount"] = len(entries)
+payload["files"] = dict(sorted(entries.items()))
+with open(manifest_path, "w", encoding="utf-8") as fh:
+    json.dump(payload, fh, indent=2)
+    fh.write("\n")
+PY
+  sign_single_target "${manifest_path}" "nested"
+  echo "[INFO] 已在 Inside-Out 重签后更新并重签内嵌工具链清单：${manifest_path}"
+}
+
 # 严格按 Inside-Out 顺序逐一签名全部动态库、Helpers 子文件与可执行 Mach-O、主程序与外层 .app（禁用 --deep）。
 sign_app_bundle() {
   local target=""
@@ -507,6 +560,7 @@ sign_app_bundle() {
     helper_exec_count=$((helper_exec_count + 1))
   done < <(collect_bundle_files "${APP_HELPERS_DIR}" "helper-exec")
 
+  regenerate_bundled_toolchain_manifest
   sign_single_target "${APP_MACOS_DIR}/${APP_NAME}" "nested"
   sign_single_target "${APP_BUNDLE_DIR}" "bundle"
 
@@ -606,19 +660,26 @@ build_release_zip() {
   ditto -c -k --sequesterRsrc --keepParent "${APP_BUNDLE_DIR}" "${zip_path}"
 }
 
+# 清理打包 .dmg 期间创建的临时暂存目录。
+cleanup_dmg_staging_dir() {
+  if [[ -n "${DMG_STAGING_DIR}" && -d "${DMG_STAGING_DIR}" ]]; then
+    rm -rf "${DMG_STAGING_DIR}"
+    DMG_STAGING_DIR=""
+  fi
+}
+
 # 将当前 App Bundle 打包为含 Applications 软链接的拖拽安装 .dmg。
 build_release_dmg() {
   local dmg_path="$1"
-  local staging_dir=""
 
   rm -f "${dmg_path}"
   echo "[INFO] 生成拖拽安装磁盘镜像：${dmg_path}"
-  staging_dir="$(mktemp -d "${TMPDIR:-/tmp}/smartdesktop-dmg.XXXXXX")"
-  trap 'rm -rf "${staging_dir:-}"' EXIT
-  ditto "${APP_BUNDLE_DIR}" "${staging_dir}/${APP_NAME}.app"
-  ln -s /Applications "${staging_dir}/Applications"
-  hdiutil create -volname "${APP_NAME} ${BUILD_VERSION}" -srcfolder "${staging_dir}" -ov -format UDZO "${dmg_path}" >/dev/null
-  rm -rf "${staging_dir}"
+  DMG_STAGING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/smartdesktop-dmg.XXXXXX")"
+  trap cleanup_dmg_staging_dir EXIT
+  ditto "${APP_BUNDLE_DIR}" "${DMG_STAGING_DIR}/${APP_NAME}.app"
+  ln -s /Applications "${DMG_STAGING_DIR}/Applications"
+  hdiutil create -volname "${APP_NAME} ${BUILD_VERSION}" -srcfolder "${DMG_STAGING_DIR}" -ov -format UDZO "${dmg_path}" >/dev/null
+  cleanup_dmg_staging_dir
   trap - EXIT
 }
 
@@ -639,21 +700,28 @@ notarize_and_staple_if_configured() {
   local dmg_name="$2"
   local zip_path="${OUTPUT_ROOT}/${zip_name}"
   local dmg_path="${OUTPUT_ROOT}/${dmg_name}"
+  local -a notary_args=()
 
   if [[ "${ACTIVE_SIGNING_MODE}" != "${SIGNING_MODE_DEVELOPER_ID}" ]]; then
     return 0
   fi
-  if [[ -z "${APPLE_ID:-}" || -z "${APPLE_APP_SPECIFIC_PASSWORD:-}" || -z "${APPLE_TEAM_ID:-}" ]]; then
-    echo "[INFO] 未配置完整 Apple 公证凭据（APPLE_ID/APPLE_APP_SPECIFIC_PASSWORD/APPLE_TEAM_ID），跳过可选公证。"
+
+  if [[ -n "${APPLE_NOTARY_KEYCHAIN_PROFILE:-}" ]]; then
+    notary_args=(--keychain-profile "${APPLE_NOTARY_KEYCHAIN_PROFILE}")
+    if [[ -n "${APPLE_NOTARY_KEYCHAIN:-}" ]]; then
+      notary_args+=(--keychain "${APPLE_NOTARY_KEYCHAIN}")
+    fi
+    echo "[INFO] 使用钥匙串公证配置（APPLE_NOTARY_KEYCHAIN_PROFILE）提交磁盘镜像至 Apple Notary Service：${dmg_path}"
+  elif [[ -n "${APPLE_ID:-}" && -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" && -n "${APPLE_TEAM_ID:-}" ]]; then
+    echo "[WARN] 正在使用 APPLE_APP_SPECIFIC_PASSWORD 兼容回退提交公证，建议改用 APPLE_NOTARY_KEYCHAIN_PROFILE 以避免命令行参数暴露密码。"
+    echo "[INFO] 提交磁盘镜像至 Apple Notary Service 进行公证：${dmg_path}"
+    notary_args=(--apple-id "${APPLE_ID}" --password "${APPLE_APP_SPECIFIC_PASSWORD}" --team-id "${APPLE_TEAM_ID}")
+  else
+    echo "[INFO] 未配置完整 Apple 公证凭据（APPLE_NOTARY_KEYCHAIN_PROFILE 或 APPLE_ID/APPLE_APP_SPECIFIC_PASSWORD/APPLE_TEAM_ID），跳过可选公证。"
     return 0
   fi
 
-  echo "[INFO] 提交磁盘镜像至 Apple Notary Service 进行公证：${dmg_path}"
-  xcrun notarytool submit "${dmg_path}" \
-    --apple-id "${APPLE_ID}" \
-    --password "${APPLE_APP_SPECIFIC_PASSWORD}" \
-    --team-id "${APPLE_TEAM_ID}" \
-    --wait
+  xcrun notarytool submit "${dmg_path}" "${notary_args[@]}" --wait
 
   echo "[INFO] 向 App Bundle 与 DMG 装订 Apple 公证票据..."
   xcrun stapler staple "${APP_BUNDLE_DIR}"

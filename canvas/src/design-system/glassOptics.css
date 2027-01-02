@@ -84,8 +84,18 @@
   background-image: var(--sd-glass-grain-uri),
     linear-gradient(
       145deg,
-      color-mix(in srgb, var(--sd-widget-tint) 14%, transparent) 0%,
-      color-mix(in srgb, var(--sd-widget-tint) 5%, transparent) 56%,
+      color-mix(
+          in srgb,
+          var(--sd-widget-tint) calc(14% * var(--sd-card-surface-opacity, 1)),
+          transparent
+        )
+        0%,
+      color-mix(
+          in srgb,
+          var(--sd-widget-tint) calc(5% * var(--sd-card-surface-opacity, 1)),
+          transparent
+        )
+        56%,
       transparent 100%
     );
 }
@@ -98,8 +108,18 @@
   background-image: var(--sd-glass-grain-uri),
     linear-gradient(
       145deg,
-      color-mix(in srgb, var(--sd-widget-tint) 10%, transparent) 0%,
-      color-mix(in srgb, var(--sd-widget-tint) 3%, transparent) 56%,
+      color-mix(
+          in srgb,
+          var(--sd-widget-tint) calc(10% * var(--sd-card-surface-opacity, 1)),
+          transparent
+        )
+        0%,
+      color-mix(
+          in srgb,
+          var(--sd-widget-tint) calc(3% * var(--sd-card-surface-opacity, 1)),
+          transparent
+        )
+        56%,
       transparent 100%
     );
 }

@@ -54,7 +54,7 @@ struct CoverageLocalCollectorsTests {
     @Test
     func devPortParserHandlesMalformedOutputsAllFrameworksAndEdgePaths() {
         let malformedLsof = "\npabc\nn*:3000\np100\ncMy\\x20App\nnno-colon\nn*:0\nn*:70000\nn*:abc\nn127.0.0.1:4100 (LISTEN)\n"
-        let sockets = DevPortCollector.parseListeningSocketsOutput(malformedLsof)
+        let sockets = DevPortParser.parseListeningSocketsOutput(malformedLsof)
         #expect(sockets.count == 1)
         #expect(sockets.first == ListeningSocketRecord(pid: 100, processName: "My App", port: 4100))
 
@@ -256,12 +256,12 @@ struct CoverageLocalCollectorsTests {
         #expect(DevPortParser.inferFramework(processName: "python", port: 5000, cwd: nil, commandArgs: "flask run") == CollectorsConstants.frameworkNameFlask)
         #expect(DevPortParser.inferFramework(processName: "ruby", port: 3000, cwd: nil, commandArgs: "puma -C config") == CollectorsConstants.frameworkNameRails)
         #expect(DevPortParser.inferFramework(processName: "cargo", port: 8080, cwd: nil, commandArgs: "cargo run") == CollectorsConstants.frameworkNameCargo)
-        #expect(DevPortCollector.inferFramework(processName: "node", port: 3000, cwd: "/tmp/next-app") == CollectorsConstants.frameworkNameNextJS)
-        #expect(DevPortCollector.inferFramework(processName: "python3", port: 9100, cwd: nil) == CollectorsConstants.frameworkNamePython)
-        #expect(DevPortCollector.inferFramework(processName: "swift-server", port: 9101, cwd: nil) == CollectorsConstants.frameworkNameSwift)
-        #expect(DevPortCollector.inferFramework(processName: "cargo-watch", port: 9102, cwd: nil) == CollectorsConstants.frameworkNameCargo)
-        #expect(DevPortCollector.inferFramework(processName: "go-api", port: 9103, cwd: nil) == CollectorsConstants.frameworkNameGo)
-        #expect(DevPortCollector.inferFramework(processName: "custom-daemon", port: 9104, cwd: nil) == nil)
+        #expect(DevPortParser.inferFramework(processName: "node", port: 3000, cwd: "/tmp/next-app") == CollectorsConstants.frameworkNameNextJS)
+        #expect(DevPortParser.inferFramework(processName: "python3", port: 9100, cwd: nil) == CollectorsConstants.frameworkNamePython)
+        #expect(DevPortParser.inferFramework(processName: "swift-server", port: 9101, cwd: nil) == CollectorsConstants.frameworkNameSwift)
+        #expect(DevPortParser.inferFramework(processName: "cargo-watch", port: 9102, cwd: nil) == CollectorsConstants.frameworkNameCargo)
+        #expect(DevPortParser.inferFramework(processName: "go-api", port: 9103, cwd: nil) == CollectorsConstants.frameworkNameGo)
+        #expect(DevPortParser.inferFramework(processName: "custom-daemon", port: 9104, cwd: nil) == nil)
     }
 
     /// 构造用于本地采集器项目关联测试的最小项目信号对象。

@@ -14,7 +14,7 @@ extension RustPluginHost {
         guard summariesById[id] != nil || fileSystem.directoryExists(atPath: dir.path) else {
             throw SmartDesktopError.pluginNotFound("未找到插件 '\(id)'")
         }
-        let clampedLimit = max(1, min(limit, CollectorsConstants.pluginMaxLogReadLimit))
+        let clampedLimit = max(CoreConstants.pluginLogsMinLimit, min(limit, CoreConstants.pluginLogsMaxLimit))
         let logsDir = dir.appendingPathComponent(CollectorsConstants.pluginLogsDirName, isDirectory: true)
         let rotatedURL = logsDir.appendingPathComponent(CollectorsConstants.pluginLogRotatedFileName)
         let activeURL = logsDir.appendingPathComponent(CollectorsConstants.pluginLogFileName)
@@ -424,9 +424,13 @@ extension RustPluginHost {
         enrichSummary(&updated, manifest: manifest)
         manifestsById[pluginId] = manifest
         summariesById[pluginId] = updated
-        activeSnapshotIdById[pluginId] = snapshotId
         restartCountsById[pluginId] = 0
-        try persistSummaryState(updated)
+        if approval == .approved {
+            try recordApprovedIntegrityHashes(pluginId: pluginId, manifest: manifest, sourceHash: sourceHash)
+        } else {
+            clearApprovedIntegrityHashes(id: pluginId)
+        }
+        try persistSummaryState(updated, activeSnapshotId: snapshotId)
         return updated
     }
 

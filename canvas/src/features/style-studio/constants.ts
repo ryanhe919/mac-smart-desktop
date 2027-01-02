@@ -49,15 +49,13 @@ export const STYLE_STUDIO_CONSTANTS = {
   UNDO_TOAST_DURATION_MS: 3000, // 全桌批量换装撤销轻提示自动消失毫秒数
   BLUR_MIN_PX: 0, // 模糊度滑块最小值像素
   BLUR_MAX_PX: 40, // 模糊度滑块最大值像素
-  BLUR_RECOMMENDED_PX: 22, // 模糊度滑块推荐刻度值像素
   OPACITY_MIN_PCT: 25, // 背景图通透度滑块最小百分比
   OPACITY_MAX_PCT: 100, // 背景图通透度滑块最大百分比
-  OPACITY_RECOMMENDED_PCT: 68, // 背景图通透度滑块推荐百分比
   VIGNETTE_MIN_PCT: 0, // 方向性暗角滑块最小百分比
   VIGNETTE_MAX_PCT: 100, // 方向性暗角滑块最大百分比
   PERCENT_DIVISOR: 100, // 百分比与归一化浮点系数换算基数
   MAX_AI_PROMPT_LENGTH: 400, // AI 生成氛围图提示词最大字符长度上限
-  HEX_INPUT_MAX_LENGTH: 7, // 自定义十六进制强调色输入框最大长度
+  FOCAL_ACTIVE_TOLERANCE_PCT: 18, // 九宫格焦点坐标判定命中的百分比误差容差
   PANEL_ARIA_LABEL: "外观与风格工坊", // 样式工坊弹出面板无障碍区域标签
   HEADER_TITLE: "外观与风格", // 样式工坊顶栏主标题文案
   RESET_BUTTON_LABEL: "恢复默认", // 样式工坊顶栏恢复液态清玻璃默认按钮文案
@@ -93,6 +91,9 @@ export const STYLE_STUDIO_CONSTANTS = {
   UPDATE_FAILED_TOAST: "外观更新失败，已恢复原样式", // 外观落盘失败并回退预览态时的轻提示文案
   UNDO_BUTTON_LABEL: "撤销", // 全桌批量换装 3 秒轻提示内的撤销按钮文案
   UNDO_RESTORED_TOAST: "已还原全部组件原外观", // 点击撤销全桌批量换装后的轻提示文案
+  BATCH_APPLIED_TOAST_PREFIX: "已将「", // 全桌批量应用外观轻提示前缀文案
+  BATCH_APPLIED_TOAST_MIDDLE: "」应用至 ", // 全桌批量应用外观轻提示中间衔接文案
+  BATCH_APPLIED_TOAST_SUFFIX: " 个组件", // 全桌批量应用外观轻提示结尾单位文案
 } as const;
 
 /** 三段式样式工坊切换页签顺序定义。 */

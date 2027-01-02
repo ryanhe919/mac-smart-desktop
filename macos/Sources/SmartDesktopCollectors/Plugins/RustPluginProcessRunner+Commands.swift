@@ -69,10 +69,11 @@ extension RustPluginProcessRunner {
         entry.timeoutTask?.cancel()
         let durationMs = max(0, Int(clock.nowTimestampMs() - entry.startedAtMs))
         if ok {
-            entry.continuation.resume(returning: (data: normalizeResponseObject(data), durationMs: durationMs))
+            let normalized = PluginRunnerSupport.normalizeResponseObject(data)
+            entry.continuation.resume(returning: (data: normalized, durationMs: durationMs))
             return
         }
-        let reason = formatCommandError(code: errorCode, message: errorMessage)
+        let reason = PluginRunnerSupport.formatCommandError(code: errorCode, message: errorMessage)
         entry.continuation.resume(throwing: SmartDesktopError.pluginCommandFailed(reason))
     }
 
@@ -323,32 +324,6 @@ extension RustPluginProcessRunner {
     private func takePendingCommand(reqId: String) -> PendingCommandEntry? {
         lock.withLock {
             pendingCommands.removeValue(forKey: reqId)
-        }
-    }
-
-    /// 将可选响应载荷统一规范为 JSON 对象字典。
-    private func normalizeResponseObject(_ data: JSONValue?) -> JSONObject {
-        switch data {
-        case let .object(object)?:
-            return object
-        case nil, .null?:
-            return [:]
-        case let value?:
-            return ["value": value]
-        }
-    }
-
-    /// 格式化插件 response 帧返回的业务错误码与提示文案。
-    private func formatCommandError(code: String?, message: String?) -> String {
-        switch (code, message) {
-        case let (code?, message?) where !code.isEmpty && !message.isEmpty:
-            return "\(code): \(message)"
-        case let (_, message?) where !message.isEmpty:
-            return message
-        case let (code?, _) where !code.isEmpty:
-            return code
-        default:
-            return "Plugin command failed"
         }
     }
 }

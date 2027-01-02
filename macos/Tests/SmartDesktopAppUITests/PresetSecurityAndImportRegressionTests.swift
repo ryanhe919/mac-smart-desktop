@@ -244,10 +244,11 @@ struct PresetSecurityAndImportRegressionTests {
         let pluginsRoot = tempDir.appendingPathComponent("cargo-toctou-plugins", isDirectory: true)
         let toolchain = PresetUITestSupport.makeToolchain(available: true)
         let compiler = PresetCargoAwareStubCompiler(pluginsDirectoryURL: pluginsRoot, toolchain: toolchain, shouldFail: false)
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: pluginsRoot,
             compiler: compiler,
-            clock: PresetFixedClock(timestampMs: AppUITestConstants.presetImportClockMs)
+            clock: PresetFixedClock(timestampMs: AppUITestConstants.presetImportClockMs),
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         _ = await host.scanLocalPlugins()
 
@@ -308,10 +309,11 @@ struct PresetSecurityAndImportRegressionTests {
         let pluginsRoot = tempDir.appendingPathComponent("cargo-approve-plugins", isDirectory: true)
         let toolchain = PresetUITestSupport.makeToolchain(available: true)
         let compiler = PresetCargoAwareStubCompiler(pluginsDirectoryURL: pluginsRoot, toolchain: toolchain, shouldFail: false)
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: pluginsRoot,
             compiler: compiler,
-            clock: PresetFixedClock(timestampMs: AppUITestConstants.presetImportClockMs)
+            clock: PresetFixedClock(timestampMs: AppUITestConstants.presetImportClockMs),
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         _ = await host.scanLocalPlugins()
         await host.setPaused(true)
@@ -381,15 +383,16 @@ struct PresetSecurityAndImportRegressionTests {
         #expect(writtenMain == AppUITestConstants.presetSafeRustSourceV2)
     }
 
-    /// 验证单文件插件导入编译失败时不触发 scanLocalPlugins 导致重复二次编译。
+    /// 验证单文件插件导入阶段延迟零编译，仅在用户显式调用 approvePlugin 时触发唯一一次编译尝试。
     private func assertFailedSingleFileImportCompilesOnlyOnce(in tempDir: URL) async throws {
         let pluginsRoot = tempDir.appendingPathComponent("single-fail-plugins", isDirectory: true)
         let toolchain = PresetUITestSupport.makeToolchain(available: true)
         let failingCompiler = PresetCargoAwareStubCompiler(pluginsDirectoryURL: pluginsRoot, toolchain: toolchain, shouldFail: true)
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: pluginsRoot,
             compiler: failingCompiler,
-            clock: PresetFixedClock(timestampMs: AppUITestConstants.presetImportClockMs)
+            clock: PresetFixedClock(timestampMs: AppUITestConstants.presetImportClockMs),
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         _ = await host.scanLocalPlugins()
 
@@ -407,7 +410,11 @@ struct PresetSecurityAndImportRegressionTests {
             inspection: inspection,
             request: PresetImportRequest(selectedWidgetKeys: Set(inspection.widgets.map(\.id)), importMode: .mergeKeepExisting)
         )
-        #expect(applied.pendingToolchainPluginIds == [AppUITestConstants.presetPluginId])
+        #expect(applied.installedPluginIds == [AppUITestConstants.presetPluginId])
+        #expect(await failingCompiler.compileCount == 0)
+        await #expect(throws: SmartDesktopError.self) {
+            _ = try await host.approvePlugin(id: AppUITestConstants.presetPluginId)
+        }
         #expect(await failingCompiler.compileCount == 1)
     }
 }

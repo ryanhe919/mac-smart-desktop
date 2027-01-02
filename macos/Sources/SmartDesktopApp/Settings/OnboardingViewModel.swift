@@ -28,7 +28,6 @@ public final class OnboardingViewModel {
     public var onPickWorkspaceDirectories: (() -> Void)?
     public var onTestConnections: (() async -> [ProviderHealth])?
     public var onFinish: ((UserPreferences, Bool) -> Void)?
-    public var onOpenSettingsTab: ((SettingsTab) -> Void)?
     public var latestPreferencesProvider: (() -> UserPreferences)?
 
     private let permissionService: any SystemPermissionProviding
@@ -38,7 +37,7 @@ public final class OnboardingViewModel {
     private var didEditAIProvider: Bool = false
     private var editedCollectors: Set<OnboardingCollectorFlag> = []
 
-    /// 使用初始用户偏好与可注入系统权限服务构造首次启动引导视图模型并预探测路径与权限。
+    /// 使用初始用户偏好与可注入系统权限服务构造首次启动引导视图模型，延迟 CLI 与权限探测至展示时执行。
     public init(
         preferences: UserPreferences = .defaultPreferences(),
         permissionService: any SystemPermissionProviding = SystemPermissionService()
@@ -47,8 +46,6 @@ public final class OnboardingViewModel {
         latestKnownPreferences = preferences
         self.permissionService = permissionService
         prefillDefaultWorkspaceIfEmpty()
-        refreshDetectedCLIPaths()
-        refreshPermissions()
     }
 
     /// 以最新持久化偏好重置向导状态、清空过期连通性探测结果并重新预探测路径与权限。
@@ -193,10 +190,6 @@ public final class OnboardingViewModel {
 
     /// 跳转打开原生设置窗口的指定分页（如 AI 配置或系统权限页）。
     public func openSettingsTab(_ tab: SettingsTab) {
-        if let onOpenSettingsTab {
-            onOpenSettingsTab(tab)
-            return
-        }
         NotificationCenter.default.post(
             name: Notification.Name(SettingsMetrics.openSettingsTabNotificationName),
             object: nil,

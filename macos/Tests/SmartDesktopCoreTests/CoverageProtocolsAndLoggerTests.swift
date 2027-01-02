@@ -241,7 +241,7 @@ struct CoverageProtocolsAndLoggerTests {
     @Test
     @MainActor
     func visualVerifyingAssetModelAndAppLoggerAllLevelsWorkCorrectly() async throws {
-        let store = M0SnapshotStore()
+        let store = try DesktopStateService(database: SQLiteDatabase.inMemory())
         let verifier: any VisualVerifying = MinimalVisualVerifierStub()
         let capture = await verifier.verify(snapshot: store.currentSnapshot(), targetWidgetId: "w1")
         #expect(capture.domIssues.count == 1)

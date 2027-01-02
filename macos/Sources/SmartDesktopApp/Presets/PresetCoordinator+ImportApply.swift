@@ -53,6 +53,7 @@ extension PresetCoordinator {
         request: PresetImportRequest,
         selectedWidgets: [PresetInspectedWidget],
         entries: [String: Data],
+        isCargoManifestPreAudited: Bool,
         nowMs: Int64
     ) async throws -> PluginImportOutcome {
         guard let host = rustPluginHost else {
@@ -71,6 +72,7 @@ extension PresetCoordinator {
                 request: request,
                 toolchainAvailable: inspection.toolchainAvailable,
                 entries: entries,
+                isCargoManifestPreAudited: isCargoManifestPreAudited,
                 host: host,
                 nowMs: nowMs,
                 outcome: &outcome
@@ -135,12 +137,13 @@ extension PresetCoordinator {
         return plan
     }
 
-    /// 安装单个经审计的 Rust 插件（Cargo 插件严禁在批准前自动编译，单文件编译失败不触发二次重编）。
+    /// 落盘单个经审计的 Rust 插件源码并一律延迟至用户显式批准时才编译，导入阶段零编译。
     private func installSinglePlugin(
         inspected: PresetInspectedPlugin,
         request: PresetImportRequest,
         toolchainAvailable: Bool,
         entries: [String: Data],
+        isCargoManifestPreAudited: Bool,
         host: any RustPluginHosting,
         nowMs: Int64,
         outcome: inout PluginImportOutcome
@@ -158,35 +161,22 @@ extension PresetCoordinator {
         ) {
             outcome.overwrittenSnapshots[plugin.id] = snapshotId
         }
-        let manifest = try writeImportedPluginFiles(plugin: plugin, entries: entries, pluginDir: pluginDir)
-        if plugin.buildKind == .cargo {
-            recordDeferredCargoImportOutcome(
-                plugin: plugin,
-                toolchainAvailable: toolchainAvailable,
-                outcome: &outcome
-            )
-            return true
-        }
-        if toolchainAvailable, let compiler = rustPluginCompiler {
-            let compiled = await compileAndRegisterPendingPlugin(
-                manifest: manifest,
-                plugin: plugin,
-                compiler: compiler,
-                host: host
-            )
-            if compiled {
-                outcome.installedIds.append(plugin.id)
-            } else {
-                outcome.pendingToolchainIds.append(plugin.id)
-            }
-            return false
-        }
-        outcome.pendingToolchainIds.append(plugin.id)
+        try writeImportedPluginFiles(
+            plugin: plugin,
+            entries: entries,
+            isCargoManifestPreAudited: isCargoManifestPreAudited,
+            pluginDir: pluginDir
+        )
+        recordDeferredImportOutcome(
+            plugin: plugin,
+            toolchainAvailable: toolchainAvailable,
+            outcome: &outcome
+        )
         return true
     }
 
-    /// 记录延迟至批准时才编译的 Cargo 插件落盘结果及待扫描后应用的脱敏配置。
-    private func recordDeferredCargoImportOutcome(
+    /// 记录延迟至人工批准时才编译的插件落盘结果及待扫描后应用的脱敏配置。
+    private func recordDeferredImportOutcome(
         plugin: PresetPluginEntry,
         toolchainAvailable: Bool,
         outcome: inout PluginImportOutcome
@@ -242,9 +232,10 @@ extension PresetCoordinator {
     private func writeImportedPluginFiles(
         plugin: PresetPluginEntry,
         entries: [String: Data],
+        isCargoManifestPreAudited: Bool,
         pluginDir: URL
-    ) throws -> RustPluginManifest {
-        if plugin.buildKind == .cargo {
+    ) throws {
+        if !isCargoManifestPreAudited, plugin.buildKind == .cargo {
             let cargoPath = "\(plugin.archiveDir)/\(CoreConstants.presetPluginCargoTomlFileName)"
             guard let cargoData = entries[cargoPath],
                   let cargoText = String(data: cargoData, encoding: .utf8),
@@ -271,7 +262,6 @@ extension PresetCoordinator {
             try fm.createDirectory(at: targetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fileData.write(to: targetURL, options: .atomic)
         }
-        return manifest
     }
 
     /// 从方案包插件条目构建本地落盘使用的 RustPluginManifest 元数据。
@@ -304,30 +294,6 @@ extension PresetCoordinator {
         ]
         for itemURL in staleItems where fm.fileExists(atPath: itemURL.path) {
             try? fm.removeItem(at: itemURL)
-        }
-    }
-
-    /// 本地编译导入插件源码并强制以 autoApprove: false 注册（绝不遵循 autoApproveAIPlugins）。
-    private func compileAndRegisterPendingPlugin(
-        manifest: RustPluginManifest,
-        plugin: PresetPluginEntry,
-        compiler: any RustPluginCompiling,
-        host: any RustPluginHosting
-    ) async -> Bool {
-        do {
-            let output = try await compiler.compile(RustPluginCompileRequest(manifest: manifest, rustSource: nil))
-            _ = try await host.registerCompiledPlugin(output, autoApprove: false)
-            if let sanitizedConfig = plugin.sanitizedConfig, !sanitizedConfig.isEmpty {
-                _ = try? await host.updatePluginConfig(id: plugin.id, config: sanitizedConfig, intervalMs: nil)
-            }
-            return true
-        } catch {
-            AppLogger.warning(
-                category: .plugin,
-                "Imported preset plugin '\(plugin.id)' compile failed; retained source for preview",
-                detail: error.localizedDescription
-            )
-            return false
         }
     }
 

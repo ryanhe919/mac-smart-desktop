@@ -1,0 +1,126 @@
+name: Setup macOS Temporary Signing Keychain
+description: Import a base64-encoded macOS signing certificate (.p12) into an isolated temporary Keychain and export CODESIGN_KEYCHAIN, CODESIGN_IDENTITY, and CODESIGN_CERT_SHA1 to GITHUB_ENV. Pass MACOS_SIGNING_CERT_P12, MACOS_SIGNING_CERT_PASSWORD, and MACOS_CODESIGN_IDENTITY via step env.
+
+inputs:
+  require-signing:
+    description: Whether missing signing credentials must fail instead of falling back ("true" or "false")
+    required: false
+    default: "true"
+  keychain-prefix:
+    description: Filename prefix under RUNNER_TEMP for the temporary keychain, backup list, and transient .p12 file
+    required: false
+    default: "smartdesktop-signing"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Import macOS signing certificate into temporary Keychain
+      shell: bash
+      env:
+        REQUIRE_SIGNING: ${{ inputs.require-signing }}
+        KEYCHAIN_PREFIX: ${{ inputs.keychain-prefix }}
+      run: |
+        set -euo pipefail
+        if [[ "${REQUIRE_SIGNING}" != "true" && "${REQUIRE_SIGNING}" != "false" ]]; then
+          echo "[ERROR] 非法 require-signing 参数：${REQUIRE_SIGNING}（仅允许 true 或 false）。" >&2
+          exit 1
+        fi
+        if [[ ! "${KEYCHAIN_PREFIX}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+          echo "[ERROR] 非法 keychain-prefix 参数：${KEYCHAIN_PREFIX}。" >&2
+          exit 1
+        fi
+
+        if [[ -z "${MACOS_SIGNING_CERT_P12:-}" ]]; then
+          if [[ "${REQUIRE_SIGNING}" == "true" ]]; then
+            if [[ -n "${MACOS_CODESIGN_IDENTITY:-}" ]]; then
+              echo "CODESIGN_IDENTITY=${MACOS_CODESIGN_IDENTITY}" >> "${GITHUB_ENV}"
+              echo "[INFO] 未提供 MACOS_SIGNING_CERT_P12，将尝试使用显式指定的 MACOS_CODESIGN_IDENTITY。"
+              exit 0
+            fi
+            echo "[ERROR] 必须配置固定签名证书：缺少 MACOS_SIGNING_CERT_P12 与 MACOS_CODESIGN_IDENTITY，严禁回退至 ad-hoc 签名。" >&2
+            exit 1
+          fi
+          echo "[WARN] 未配置 MACOS_SIGNING_CERT_P12，将使用默认 Inside-Out ad-hoc 签名模式。"
+          exit 0
+        fi
+
+        if [[ -z "${MACOS_SIGNING_CERT_PASSWORD:-}" ]]; then
+          echo "[ERROR] 已配置 MACOS_SIGNING_CERT_P12 但缺少 MACOS_SIGNING_CERT_PASSWORD Secret。" >&2
+          exit 1
+        fi
+
+        KEYCHAIN_PATH="${RUNNER_TEMP}/${KEYCHAIN_PREFIX}.keychain-db"
+        P12_PATH="${RUNNER_TEMP}/${KEYCHAIN_PREFIX}-cert.p12"
+        KEYCHAIN_BACKUP="${RUNNER_TEMP}/${KEYCHAIN_PREFIX}-keychain-list.txt"
+        trap 'rm -f "${P12_PATH}"' EXIT
+
+        security delete-keychain "${KEYCHAIN_PATH}" 2>/dev/null || true
+        rm -f "${KEYCHAIN_PATH}" "${P12_PATH}"
+
+        KEYCHAIN_PASS="$(openssl rand -hex 24)"
+        echo "::add-mask::${KEYCHAIN_PASS}"
+
+        security list-keychains -d user | sed 's/^[[:space:]]*"//; s/"[[:space:]]*$//' > "${KEYCHAIN_BACKUP}"
+        EXISTING_KEYCHAINS=()
+        while IFS= read -r kc; do
+          [[ -n "${kc}" && "${kc}" != "${KEYCHAIN_PATH}" ]] && EXISTING_KEYCHAINS+=("${kc}")
+        done < "${KEYCHAIN_BACKUP}"
+
+        security create-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+        security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+        security unlock-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+        if [[ "${#EXISTING_KEYCHAINS[@]}" -gt 0 ]]; then
+          security list-keychains -d user -s "${KEYCHAIN_PATH}" "${EXISTING_KEYCHAINS[@]}"
+        else
+          security list-keychains -d user -s "${KEYCHAIN_PATH}" login.keychain-db
+        fi
+
+        printf '%s' "${MACOS_SIGNING_CERT_P12}" | tr -d '\r\n' | base64 --decode > "${P12_PATH}"
+        chmod 600 "${P12_PATH}"
+        security import "${P12_PATH}" \
+          -k "${KEYCHAIN_PATH}" \
+          -P "${MACOS_SIGNING_CERT_PASSWORD}" \
+          -T /usr/bin/codesign \
+          -T /usr/bin/security
+        rm -f "${P12_PATH}"
+
+        security set-key-partition-list \
+          -S apple-tool:,apple:,codesign: \
+          -s -k "${KEYCHAIN_PASS}" \
+          "${KEYCHAIN_PATH}" >/dev/null
+
+        DETECTED_IDENTITY=""
+        DETECTED_SHA1=""
+        IDENTITY_LINE="$(security find-identity -v -p codesigning "${KEYCHAIN_PATH}" | awk '/^[[:space:]]*[0-9]+\)/ {print; exit}' || true)"
+        if [[ -n "${IDENTITY_LINE}" ]]; then
+          DETECTED_SHA1="$(printf '%s\n' "${IDENTITY_LINE}" | awk '{print $2}')"
+          DETECTED_IDENTITY="$(printf '%s\n' "${IDENTITY_LINE}" | sed -n 's/.*"\(.*\)".*/\1/p')"
+        else
+          CERT_DUMP="$(security find-certificate -a -Z "${KEYCHAIN_PATH}" || true)"
+          DETECTED_SHA1="$(printf '%s\n' "${CERT_DUMP}" | awk '/SHA-1 hash:/ {print $3; exit}')"
+          DETECTED_IDENTITY="$(printf '%s\n' "${CERT_DUMP}" | sed -n 's/^[[:space:]]*"labl"<blob>="\(.*\)"$/\1/p' | head -n 1)"
+          if [[ -z "${DETECTED_IDENTITY}" ]]; then
+            DETECTED_IDENTITY="$(security find-certificate -a -p "${KEYCHAIN_PATH}" | openssl x509 -noout -subject | sed -n 's/.*CN[[:space:]]*=[[:space:]]*\([^,/]*\).*/\1/p')"
+          fi
+        fi
+
+        RESOLVED_IDENTITY="${MACOS_CODESIGN_IDENTITY:-${DETECTED_IDENTITY}}"
+        RESOLVED_SHA1="${DETECTED_SHA1}"
+        if [[ -n "${MACOS_CODESIGN_IDENTITY:-}" ]]; then
+          SPECIFIC_SHA1="$(security find-certificate -c "${MACOS_CODESIGN_IDENTITY}" -Z "${KEYCHAIN_PATH}" 2>/dev/null | awk '/SHA-1 hash:/ {print $3; exit}' || true)"
+          if [[ -n "${SPECIFIC_SHA1}" ]]; then
+            RESOLVED_SHA1="${SPECIFIC_SHA1}"
+          fi
+        fi
+
+        if [[ -z "${RESOLVED_IDENTITY}" ]]; then
+          echo "[ERROR] 临时钥匙串导入完成但未能解析出有效签名证书身份。" >&2
+          exit 1
+        fi
+
+        echo "CODESIGN_KEYCHAIN=${KEYCHAIN_PATH}" >> "${GITHUB_ENV}"
+        echo "CODESIGN_IDENTITY=${RESOLVED_IDENTITY}" >> "${GITHUB_ENV}"
+        if [[ -n "${RESOLVED_SHA1}" ]]; then
+          echo "CODESIGN_CERT_SHA1=${RESOLVED_SHA1}" >> "${GITHUB_ENV}"
+        fi
+        echo "[INFO] 已导入签名证书至临时钥匙串：identity=${RESOLVED_IDENTITY}, sha1=${RESOLVED_SHA1:-<auto>}"

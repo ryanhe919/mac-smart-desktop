@@ -52,6 +52,9 @@ struct DiagnosticsView: View {
             logStreamCard
         }
         .onAppear {
+            guard !viewModel.consumeTabAppearRefreshGuard(for: .diagnostics) else {
+                return
+            }
             viewModel.refreshDiagnostics()
         }
     }

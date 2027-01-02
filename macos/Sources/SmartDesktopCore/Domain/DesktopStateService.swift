@@ -4,7 +4,7 @@ import OSLog
 
 /// 维护并持久化桌面组件、本地感知信号、规则上下文简报与用户偏好配置。
 @MainActor
-public final class DesktopStateService: SnapshotStoring {
+public final class DesktopStateService {
     public let database: SQLiteDatabase
     public let widgetRepository: WidgetRepository
     public let projectRepository: ProjectRepository
@@ -50,9 +50,11 @@ public final class DesktopStateService: SnapshotStoring {
 
         let nowDate = clock.now()
         let timestampMs = SystemClock.timestampMs(from: nowDate)
-        let loadedPreferences = try preferencesRepository.load(defaultWorkspaceRoot: defaultWorkspaceRoot)
-        try preferencesRepository.save(loadedPreferences, updatedAt: timestampMs)
-        preferences = loadedPreferences
+        preferences = try Self.loadOrSeedPreferences(
+            repository: preferencesRepository,
+            defaultWorkspaceRoot: defaultWorkspaceRoot,
+            timestampMs: timestampMs
+        )
         userMemories = try userMemoryRepository.fetchAll()
         let initialSnapshot = try Self.bootstrapSnapshot(
             widgetRepository: widgetRepository,
@@ -247,24 +249,6 @@ public final class DesktopStateService: SnapshotStoring {
         throw SmartDesktopError.widgetNotFound("Widget '\(widgetId)' not found")
     }
 
-    /// 使用锚点感知排版器重排全部未锁定活跃组件并将变更落盘 SQLite。
-    @discardableResult
-    public func applyAutoLayout(newlyRequestedIds: Set<String> = []) throws -> StateSnapshot {
-        let previouslyActiveIds = Set(snapshot.widgets.map(\.id))
-        let plan = layoutSolver.solve(
-            grid: snapshot.grid,
-            widgets: snapshot.widgets + snapshot.archivedWidgets,
-            newlyRequestedIds: newlyRequestedIds,
-            previouslyActiveIds: previouslyActiveIds
-        )
-        let timestampMs = clock.nowTimestampMs()
-        try widgetRepository.upsertBatch(plan.activeWidgets + plan.archivedWidgets)
-        snapshot.widgets = plan.activeWidgets
-        snapshot.archivedWidgets = plan.archivedWidgets
-        snapshot.generatedAt = timestampMs
-        return snapshot
-    }
-
     /// 构造被腾挪进入历史抽屉的未锁定组件更新副本列表。
     private func buildEvictedWidgets(ids: [String], timestampMs: Int64) -> [WidgetInstance] {
         let idSet = Set(ids)
@@ -302,5 +286,19 @@ public final class DesktopStateService: SnapshotStoring {
     func collectChangedWidgets(before: [WidgetInstance], after: [WidgetInstance]) -> [WidgetInstance] {
         let beforeById = Dictionary(uniqueKeysWithValues: before.map { ($0.id, $0) })
         return after.filter { beforeById[$0.id] != $0 }
+    }
+
+    /// 读取已持久化的用户偏好配置，仅在数据库尚无记录时才构造并首次落盘默认偏好。
+    private static func loadOrSeedPreferences(
+        repository: PreferencesRepository,
+        defaultWorkspaceRoot: String?,
+        timestampMs: Int64
+    ) throws -> UserPreferences {
+        if let persisted = try repository.loadIfPresent() {
+            return persisted
+        }
+        let defaults = UserPreferences.defaultPreferences(defaultWorkspaceRoot: defaultWorkspaceRoot)
+        try repository.save(defaults, updatedAt: timestampMs)
+        return defaults
     }
 }

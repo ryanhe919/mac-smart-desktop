@@ -5,7 +5,7 @@ import SmartDesktopCore
 
 /// 协调 AI 桌面 Bento 布局生成、可视化审校精修、确定性回退与原子落盘的核心服务。
 public final class AILayoutDesignService: Sendable {
-    let store: any SnapshotStoring
+    let store: DesktopStateService
     let gateway: LLMGateway
     let critiqueService: VisualCritiqueService
     let solver: LayoutSolver
@@ -19,7 +19,7 @@ public final class AILayoutDesignService: Sendable {
 
     /// 使用状态存储、大模型网关、视觉审校服务、排版求解器、诊断与可选壁纸管理器初始化布局服务。
     public init(
-        store: any SnapshotStoring,
+        store: DesktopStateService,
         gateway: LLMGateway,
         critiqueService: VisualCritiqueService,
         solver: LayoutSolver = LayoutSolver(),
@@ -41,7 +41,7 @@ public final class AILayoutDesignService: Sendable {
     }
 
     /// 判定当前自然语言布局指令是否允许重排已锁定组件。
-    public func shouldAllowMovingLocked(prompt: String, activeWidgets: [WidgetInstance]) -> Bool {
+    public static func shouldAllowMovingLocked(prompt: String, activeWidgets: [WidgetInstance]) -> Bool {
         guard !activeWidgets.isEmpty else {
             return false
         }
@@ -58,14 +58,16 @@ public final class AILayoutDesignService: Sendable {
         prompt: String,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async throws -> WidgetSubmitPromptResult {
+        try Task.checkCancellation()
         pendingWallpaperTaskBox.cancelAndClear()
         let startMs = clock.nowTimestampMs()
         let targetId = CoreConstants.layoutPlanTargetWidgetId
         let snapshot = await loadCurrentSnapshot()
+        try Task.checkCancellation()
         guard !snapshot.widgets.isEmpty else {
             return await finishEmptyDesktop(requestId: requestId, targetId: targetId, onStatus: onStatus)
         }
-        let allowMovingLocked = shouldAllowMovingLocked(prompt: prompt, activeWidgets: snapshot.widgets)
+        let allowMovingLocked = Self.shouldAllowMovingLocked(prompt: prompt, activeWidgets: snapshot.widgets)
         let originalArea = snapshot.widgets.reduce(0) { $0 + $1.grid.w * $1.grid.h }
         logDesignStart(
             requestId: requestId,
@@ -80,7 +82,7 @@ public final class AILayoutDesignService: Sendable {
             message: LLMConstants.layoutStatusThinking,
             onStatus: onStatus
         )
-        let outcome = await runVerificationLoop(
+        let outcome = try await runVerificationLoop(
             requestId: requestId,
             targetId: targetId,
             prompt: prompt,
@@ -99,7 +101,7 @@ public final class AILayoutDesignService: Sendable {
         )
     }
 
-    /// 顺序执行首轮生成审校与必要时的第二轮缺陷精修，严格保留得分最高合法方案。
+    /// 顺序执行首轮生成审校与必要时的第二轮缺陷精修，严格保留得分最高合法方案并响应任务取消。
     private func runVerificationLoop(
         requestId: String,
         targetId: String,
@@ -108,12 +110,14 @@ public final class AILayoutDesignService: Sendable {
         originalArea: Int,
         allowMovingLocked: Bool,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
-    ) async -> LayoutLoopOutcome {
-        let round1 = await resolveRound1Proposal(
+    ) async throws -> LayoutLoopOutcome {
+        try Task.checkCancellation()
+        let round1 = try await resolveRound1Proposal(
             prompt: prompt,
             snapshot: snapshot,
             allowMovingLocked: allowMovingLocked
         )
+        try Task.checkCancellation()
         await emitPhase(
             .generating,
             requestId: requestId,
@@ -122,12 +126,17 @@ public final class AILayoutDesignService: Sendable {
             onStatus: onStatus
         )
         let simulated = simulateSnapshot(snapshot, proposal: round1.proposal, allowMovingLocked: allowMovingLocked)
-        let report = await critiqueService.critique(snapshot: simulated, round: 1, maxAllowedAreaOverride: originalArea)
+        let report = try await critiqueService.critiqueCancellable(
+            snapshot: simulated,
+            round: 1,
+            maxAllowedAreaOverride: originalArea
+        )
+        try Task.checkCancellation()
         let initial = LayoutLoopOutcome(proposal: round1.proposal, report: report, rounds: 1)
         guard !report.passed, round1.usedModel, LLMConstants.layoutDesignMaxRounds >= 2 else {
             return initial
         }
-        return await runRefinementRound(
+        return try await runRefinementRound(
             requestId: requestId,
             targetId: targetId,
             prompt: prompt,
@@ -139,20 +148,22 @@ public final class AILayoutDesignService: Sendable {
         )
     }
 
-    /// 请求首轮大模型布局与收纳提案并在通道不可用时回退至确定性 Bento 求解器。
+    /// 请求首轮大模型布局与收纳提案并在通道不可用时回退至确定性 Bento 求解器，任务取消时直接中止。
     private func resolveRound1Proposal(
         prompt: String,
         snapshot: StateSnapshot,
         allowMovingLocked: Bool
-    ) async -> (proposal: AILayoutProposal, usedModel: Bool) {
+    ) async throws -> (proposal: AILayoutProposal, usedModel: Bool) {
+        try Task.checkCancellation()
         let proposalStartMs = clock.nowTimestampMs()
-        let modelProposal = await requestModelProposal(
+        let modelProposal = try await requestModelProposal(
             prompt: prompt,
             snapshot: snapshot,
             allowMovingLocked: allowMovingLocked,
             previousProposal: nil,
             critiqueFeedback: nil
         )
+        try Task.checkCancellation()
         logRound1Proposal(usedModel: modelProposal != nil, durationMs: elapsedMs(since: proposalStartMs))
         if let modelProposal {
             return (modelProposal, true)
@@ -168,7 +179,7 @@ public final class AILayoutDesignService: Sendable {
         return (fallback, false)
     }
 
-    /// 携带首轮视觉缺陷反馈向大模型发起第二轮布局精修并单调择优返回更高分方案。
+    /// 携带首轮视觉缺陷反馈向大模型发起第二轮布局精修并单调择优返回更高分方案，任务取消时直接中止。
     private func runRefinementRound(
         requestId: String,
         targetId: String,
@@ -178,28 +189,32 @@ public final class AILayoutDesignService: Sendable {
         allowMovingLocked: Bool,
         incumbent: LayoutLoopOutcome,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
-    ) async -> LayoutLoopOutcome {
+    ) async throws -> LayoutLoopOutcome {
+        try Task.checkCancellation()
         let refineStartMs = clock.nowTimestampMs()
         let refineMsg = String(format: LLMConstants.layoutStatusRefiningFormat, incumbent.report.overallScore)
         await emitPhase(.generating, requestId: requestId, targetId: targetId, message: refineMsg, onStatus: onStatus)
         let feedback = VisualCritiqueService.formatFeedback(for: incumbent.report)
-        guard let refined = await requestModelProposal(
+        guard let refined = try await requestModelProposal(
             prompt: prompt,
             snapshot: snapshot,
             allowMovingLocked: allowMovingLocked,
             previousProposal: incumbent.proposal,
             critiqueFeedback: feedback
         ) else {
+            try Task.checkCancellation()
             logger.info("AI layout round 2 proposal skipped or failed; keeping round 1")
             return incumbent
         }
+        try Task.checkCancellation()
         let refinedSnapshot = simulateSnapshot(snapshot, proposal: refined, allowMovingLocked: allowMovingLocked)
-        let refinedReport = await critiqueService.critique(
+        let refinedReport = try await critiqueService.critiqueCancellable(
             snapshot: refinedSnapshot,
             focusWidgetId: nil,
             round: 2,
             maxAllowedAreaOverride: originalArea
         )
+        try Task.checkCancellation()
         let adopted = isBetter(candidate: refinedReport, than: incumbent.report)
         logRound2Outcome(
             adopted: adopted,
@@ -222,6 +237,7 @@ public final class AILayoutDesignService: Sendable {
         startMs: Int64,
         onStatus: @escaping @MainActor @Sendable (PlannerStatusPayload) -> Void
     ) async throws -> WidgetSubmitPromptResult {
+        try Task.checkCancellation()
         let nowMs = clock.nowTimestampMs()
         let updated = try await persistLayout(
             proposal: outcome.proposal,
@@ -238,6 +254,7 @@ public final class AILayoutDesignService: Sendable {
             await emitPhase(.ready, requestId: requestId, targetId: targetId, message: readyMessage, onStatus: onStatus)
             return await WidgetSubmitPromptResult(widgetId: targetId, snapshot: loadCurrentSnapshot())
         }
+        try Task.checkCancellation()
         await emitPhase(
             .generating,
             requestId: requestId,

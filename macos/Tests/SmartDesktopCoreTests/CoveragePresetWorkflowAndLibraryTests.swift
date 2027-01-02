@@ -50,7 +50,7 @@ struct CoveragePresetWorkflowAndLibraryTests {
         )
         #expect(importReq.saveToLocalLibrary == true)
 
-        let snapshot = M0SnapshotStore().currentSnapshot()
+        let snapshot = try DesktopStateService(database: SQLiteDatabase.inMemory()).currentSnapshot()
         let firstWidget = try #require(snapshot.widgets.first)
         let undoSnap = PresetUndoSnapshot(
             capturedAtMs: CoveragePresetLibraryConstants.sampleTsMs,

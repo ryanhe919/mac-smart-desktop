@@ -16,8 +16,6 @@ public extension CoreConstants {
     static let assistantMaxStepDurationMs: Int = 600_000 // 单步执行轨迹记录允许的最大耗时毫秒上限
     static let assistantMaxStepLogs: Int = 20 // 单步执行轨迹允许记录的最大子步骤日志条数上限
     static let assistantMaxSteps: Int = 20 // 单轮对话响应允许返回的最大步骤轨迹条数上限
-    static let assistantMinVisualScore: Int = 0 // 桌面与组件视觉评分闭区间下界
-    static let assistantMaxVisualScore: Int = 100 // 桌面与组件视觉评分闭区间上界
     static let assistantMaxSuggestions: Int = 3 // 助手单轮回复附带的可点击创意建议最大条数
     static let assistantMaxSuggestionLabelLength: Int = 40 // 单条创意建议胶囊展示文案最大字符长度
     static let assistantMaxSuggestionPromptLength: Int = 300 // 单条创意建议点击发起指令的最大字符长度

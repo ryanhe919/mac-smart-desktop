@@ -1,12 +1,19 @@
 // 校验安全动作、热区几何、主题状态、网格配置、小组件实例与六大只读信号数据结构。
 import { isWidgetAppearance } from "./appearanceValidators";
 import {
+  ACTION_TYPES,
   APPEARANCES,
   BRIDGE_CONSTANTS,
   HIT_REGION_GLASS_STYLES,
   PLANNER_STATES,
+  SCHEMA_SPEC_CONSTANTS,
+  SCHEMA_WIDGET_TEMPLATES,
   SIGNAL_TOPICS,
   WALLPAPER_TONES,
+  WIDGET_CAPABILITIES_KEYS,
+  WIDGET_SIZE_HINTS,
+  WIDGET_SOURCES,
+  WIDGET_STATUSES,
   WINDOW_MODES,
 } from "./constants";
 import {
@@ -18,53 +25,82 @@ import {
   isUniquePluginTopicArray,
 } from "./pluginValidators";
 import type {
+  ActionType,
   GridConfig,
   GridRect,
   HitRegion,
   PlannerStatusPayload,
   SafeAction,
+  SandboxMetadata,
+  SchemaSpec,
   SignalTopic,
   SignalUpdatedPayload,
   SignalsMap,
   StateSnapshot,
   ThemeState,
+  WidgetCapabilities,
   WidgetInstance,
   WindowModeChangedPayload,
 } from "./types";
+import {
+  hasOnlyAllowedKeys,
+  isBoundedString,
+  isFiniteNumber,
+  isHexColor,
+  isNonEmptyString,
+  isNonNegativeInt,
+  isNumberInRange,
+  isOneOf,
+  isRecord,
+} from "./validatorPrimitives";
 
-/** 校验任意值是否为非数组普通对象。 */
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** 校验任意值是否为非空字符串。 */
-export function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
-
-/** 校验任意值是否为有限数字。 */
-export function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
-/** 校验任意值是否为非负整数。 */
-export function isNonNegativeInt(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
-}
-
-/** 校验任意值是否属于给定字符串字面量白名单。 */
-export function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
-  return typeof value === "string" && allowed.some((item) => item === value);
-}
+export { isFiniteNumber, isHexColor, isNonEmptyString, isNonNegativeInt, isOneOf, isRecord };
 
 /** 校验任意值是否为合法的只读信号主题。 */
 export function isSignalTopic(value: unknown): value is SignalTopic {
   return isOneOf(value, SIGNAL_TOPICS);
 }
 
-/** 校验任意值是否为合法的 6 位十六进制 sRGB 颜色字符串。 */
-export function isHexColor(value: unknown): value is string {
-  return typeof value === "string" && BRIDGE_CONSTANTS.HEX_COLOR_PATTERN.test(value);
+/** 校验任意值是否为合法的白名单安全原生动作类型名称。 */
+export function isActionType(value: unknown): value is ActionType {
+  return isOneOf(value, ACTION_TYPES);
+}
+
+/** 校验任意值是否为元素全部属于给定枚举白名单且无重复项的数组。 */
+function isUniqueAllowedArray<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+): value is T[] {
+  if (!Array.isArray(value)) {
+    return false;
+  }
+  const seen = new Set<T>();
+  for (const item of value) {
+    if (!isOneOf(item, allowed) || seen.has(item)) {
+      return false;
+    }
+    seen.add(item);
+  }
+  return true;
+}
+
+/** 校验任意值是否为符合 capabilities.schema.json 契约的小组件能力清单对象。 */
+export function isWidgetCapabilities(value: unknown): value is WidgetCapabilities {
+  if (!isRecord(value) || !hasOnlyAllowedKeys(value, WIDGET_CAPABILITIES_KEYS)) {
+    return false;
+  }
+  const hasValidPluginSubs =
+    value.pluginSubscriptions === undefined ||
+    isUniquePluginTopicArray(value.pluginSubscriptions, false);
+  const hasValidPluginCommands =
+    value.pluginCommands === undefined || isUniquePluginCommandArray(value.pluginCommands);
+  return (
+    isUniqueAllowedArray(value.subscriptions, SIGNAL_TOPICS) &&
+    isUniqueAllowedArray(value.actions, ACTION_TYPES) &&
+    typeof value.storage === "boolean" &&
+    hasValidPluginSubs &&
+    hasValidPluginCommands
+  );
 }
 
 /** 校验任意值是否为符合白名单契约的安全原生动作载荷。 */
@@ -90,9 +126,7 @@ export function isSafeAction(value: unknown): value is SafeAction {
     case "quick_look_file":
       return isNonEmptyString(value.filePath);
     case "copy_text":
-      return (
-        isNonEmptyString(value.text) && value.text.length <= BRIDGE_CONSTANTS.MAX_COPY_TEXT_LENGTH
-      );
+      return isBoundedString(value.text, BRIDGE_CONSTANTS.MAX_COPY_TEXT_LENGTH);
     default:
       return false;
   }
@@ -110,14 +144,10 @@ export function isHitRegion(value: unknown): value is HitRegion {
     value.width >= 0 &&
     isFiniteNumber(value.height) &&
     value.height >= 0;
-  const hasId =
-    value.id === undefined ||
-    (isNonEmptyString(value.id) && value.id.length <= BRIDGE_CONSTANTS.MAX_ID_LENGTH);
+  const hasId = value.id === undefined || isBoundedString(value.id, BRIDGE_CONSTANTS.MAX_ID_LENGTH);
   const hasRadius =
     value.cornerRadius === undefined ||
-    (isFiniteNumber(value.cornerRadius) &&
-      value.cornerRadius >= 0 &&
-      value.cornerRadius <= BRIDGE_CONSTANTS.MAX_CORNER_RADIUS_PX);
+    isNumberInRange(value.cornerRadius, 0, BRIDGE_CONSTANTS.MAX_CORNER_RADIUS_PX);
   const hasStyle =
     value.glassStyle === undefined || isOneOf(value.glassStyle, HIT_REGION_GLASS_STYLES);
   const hasTint = value.tintColor === undefined || isHexColor(value.tintColor);
@@ -130,18 +160,11 @@ export function isThemeState(value: unknown): value is ThemeState {
   if (!isRecord(value)) {
     return false;
   }
-  const hasAppearance = isOneOf(value.appearance, APPEARANCES);
-  const hasAccent = isHexColor(value.accentColor);
-  const hasTone = isOneOf(value.wallpaperTone, WALLPAPER_TONES);
-  const hasLuminance =
-    isFiniteNumber(value.wallpaperLuminance) &&
-    value.wallpaperLuminance >= 0 &&
-    value.wallpaperLuminance <= 1;
   return (
-    hasAppearance &&
-    hasAccent &&
-    hasTone &&
-    hasLuminance &&
+    isOneOf(value.appearance, APPEARANCES) &&
+    isHexColor(value.accentColor) &&
+    isOneOf(value.wallpaperTone, WALLPAPER_TONES) &&
+    isNumberInRange(value.wallpaperLuminance, 0, 1) &&
     typeof value.reducedTransparency === "boolean" &&
     typeof value.reducedMotion === "boolean"
   );
@@ -178,50 +201,85 @@ export function isGridRect(value: unknown): value is GridRect {
   );
 }
 
-/** 校验任意值是否为合法的小组件实例结构，向后兼容省略 pluginId 与 pluginSubscriptions 的旧实例。 */
-export function isWidgetInstance(value: unknown): value is WidgetInstance {
-  if (!isRecord(value) || !isGridRect(value.grid) || !isRecord(value.capabilities)) {
+/** 校验任意值是否为合法的 Schema 声明式组件规格对象。 */
+function isSchemaSpec(value: unknown): value is SchemaSpec {
+  if (
+    !isRecord(value) ||
+    value.schemaVersion !== SCHEMA_SPEC_CONSTANTS.SCHEMA_VERSION ||
+    !isOneOf(value.template, SCHEMA_WIDGET_TEMPLATES)
+  ) {
     return false;
   }
+  if (value.template === SCHEMA_SPEC_CONSTANTS.BLOCKS_TEMPLATE) {
+    return isRecord(value.root);
+  }
+  return isRecord(value.config);
+}
+
+/** 校验任意值是否为合法的隔离沙箱微组件包元数据对象。 */
+function isSandboxMetadata(value: unknown): value is SandboxMetadata {
+  return (
+    isRecord(value) &&
+    value.bundleVersion === BRIDGE_CONSTANTS.SANDBOX_BUNDLE_VERSION &&
+    isNonEmptyString(value.html) &&
+    value.cspProfile === BRIDGE_CONSTANTS.SANDBOX_CSP_PROFILE &&
+    isNonNegativeInt(value.auditedAt) &&
+    typeof value.contentHash === "string" &&
+    BRIDGE_CONSTANTS.SHA256_HEX_PATTERN.test(value.contentHash)
+  );
+}
+
+/** 校验小组件实例共享的身份、状态、能力、外观与时间戳基础字段。 */
+function hasValidWidgetCoreFields(value: Record<string, unknown>): boolean {
+  const hasValidPrompt =
+    value.userPrompt === null ||
+    (typeof value.userPrompt === "string" &&
+      value.userPrompt.length <= BRIDGE_CONSTANTS.MAX_PROMPT_LENGTH);
   const hasValidPluginId =
     value.pluginId === undefined || value.pluginId === null || isPluginId(value.pluginId);
-  const hasValidPluginSubs =
-    value.capabilities.pluginSubscriptions === undefined ||
-    isUniquePluginTopicArray(value.capabilities.pluginSubscriptions, false);
-  const hasValidPluginCommands =
-    value.capabilities.pluginCommands === undefined ||
-    isUniquePluginCommandArray(value.capabilities.pluginCommands);
   const hasValidAppearance =
     value.appearance === undefined ||
     value.appearance === null ||
     isWidgetAppearance(value.appearance);
-  const hasCore =
-    isNonEmptyString(value.id) &&
-    isNonEmptyString(value.title) &&
+  const hasValidTimestamps =
+    isNonNegativeInt(value.createdAt) &&
+    isNonNegativeInt(value.updatedAt) &&
+    isNonNegativeInt(value.lastInteractedAt);
+  const hasValidMeta =
+    isBoundedString(value.id, BRIDGE_CONSTANTS.MAX_ID_LENGTH) &&
+    isBoundedString(value.title, BRIDGE_CONSTANTS.MAX_WIDGET_TITLE_LENGTH) &&
+    isOneOf(value.source, WIDGET_SOURCES) &&
+    isOneOf(value.status, WIDGET_STATUSES) &&
     typeof value.locked === "boolean" &&
-    isFiniteNumber(value.priorityScore) &&
-    isRecord(value.state) &&
-    isNonNegativeInt(value.version) &&
+    isOneOf(value.sizeHint, WIDGET_SIZE_HINTS) &&
+    isNumberInRange(
+      value.priorityScore,
+      SCHEMA_SPEC_CONSTANTS.MIN_PRIORITY_SCORE,
+      SCHEMA_SPEC_CONSTANTS.MAX_PRIORITY_SCORE,
+    );
+  return (
+    hasValidMeta &&
+    hasValidPrompt &&
     hasValidPluginId &&
-    hasValidPluginSubs &&
-    hasValidPluginCommands &&
-    hasValidAppearance;
-  if (!hasCore) {
+    isWidgetCapabilities(value.capabilities) &&
+    isRecord(value.state) &&
+    hasValidAppearance &&
+    isNonNegativeInt(value.version) &&
+    value.version >= SCHEMA_SPEC_CONSTANTS.MIN_WIDGET_VERSION &&
+    hasValidTimestamps
+  );
+}
+
+/** 校验任意值是否为合法的小组件实例结构，向后兼容省略 pluginId 与 pluginSubscriptions 的旧实例。 */
+export function isWidgetInstance(value: unknown): value is WidgetInstance {
+  if (!isRecord(value) || !isGridRect(value.grid) || !hasValidWidgetCoreFields(value)) {
     return false;
   }
   if (value.renderMode === "schema") {
-    return isRecord(value.spec) && isNonEmptyString(value.spec.template);
+    return value.sandbox === undefined && isSchemaSpec(value.spec);
   }
   if (value.renderMode === "sandbox") {
-    return (
-      isRecord(value.sandbox) &&
-      value.sandbox.bundleVersion === BRIDGE_CONSTANTS.SANDBOX_BUNDLE_VERSION &&
-      isNonEmptyString(value.sandbox.html) &&
-      value.sandbox.cspProfile === BRIDGE_CONSTANTS.SANDBOX_CSP_PROFILE &&
-      isNonNegativeInt(value.sandbox.auditedAt) &&
-      typeof value.sandbox.contentHash === "string" &&
-      BRIDGE_CONSTANTS.SHA256_HEX_PATTERN.test(value.sandbox.contentHash)
-    );
+    return value.spec === undefined && isSandboxMetadata(value.sandbox);
   }
   return false;
 }

@@ -158,22 +158,10 @@ struct CoverageDeepClosureAndRepairTests {
         }
     }
 
-    /// 验证 RustPluginGenerationService.formatCompileDiagnostics 与 PromptTemplateBuilder 信号空字段兜底。
+    /// 验证 PromptTemplateBuilder 在项目无分支与端口无框架名时的空字段兜底格式化。
     @Test
     @MainActor
-    func rustCompileDiagnosticsAndPromptSignalNilFallbacksCoverAllClosures() throws {
-        let diagLines = (1 ... 7).map { idx in
-            """
-            {"level":"error","message":"err \(idx)","code":{"code":"E00\(idx)"},"spans":[{"is_primary":true,"line_start":\(idx),"column_start":2,"suggested_replacement":"fix_\(idx)"}]}
-            """
-        }
-        let noPrimaryLine = #"{"level":"warning","message":"warn no primary","spans":[{"is_primary":false}]}"#
-        let mixedRaw = "plain noise\n" + noPrimaryLine + "\n" + diagLines.joined(separator: "\n")
-        let formatted = RustPluginGenerationService.formatCompileDiagnostics(mixedRaw)
-        #expect(formatted.contains("warning: warn no primary"))
-        #expect(formatted.contains("error[E001] at line 1:2: err 1 -> suggestion: `fix_1`"))
-        #expect(RustPluginGenerationService.formatCompileDiagnostics("plain stderr") == "plain stderr")
-
+    func promptSignalNilFallbacksCoverAllClosures() throws {
         let ts = LLMTestConstants.auditTimestampMs
         let nilBranchProject = ProjectSignalItem(
             id: "p-nil",

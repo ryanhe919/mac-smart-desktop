@@ -1,64 +1,7 @@
-// 定义 Bridge 契约校验失败字段级诊断使用的允许键白名单与文案标签常量。
+// 定义 Bridge 契约校验失败字段级诊断使用的空对象键白名单与标准化原因标签常量。
 
-/** 背景图焦点坐标对象允许的属性键名白名单列表。 */
-export const WIDGET_BACKDROP_FOCAL_KEYS = ["x", "y"] as const; // 与 appearanceValidators 焦点坐标校验对齐的键集合
-
-/** 预模糊背景图配置对象允许的属性键名白名单列表。 */
-export const WIDGET_BACKDROP_IMAGE_KEYS = [
-  "source",
-  "assetRef",
-  "focalPoint",
-  "blurRadiusPx",
-  "opacity",
-  "scrimStrength",
-  "scrimOpacityFloor",
-  "vignette",
-  "dominantColor",
-  "avgLuminance",
-  "p90Luminance",
-  "prompt",
-] as const; // 与 widget-spec.schema.json WidgetBackdropImageConfig 对齐的键集合
-
-/** 极光柔光网背景配置对象允许的属性键名白名单列表。 */
-export const WIDGET_BACKDROP_MESH_KEYS = ["colors", "angleDeg", "intensity"] as const; // 与 WidgetBackdropMeshConfig 对齐的键集合
-
-/** 外层小组件背景配置对象允许的属性键名白名单列表。 */
-export const WIDGET_BACKDROP_KEYS = ["kind", "image", "mesh", "solidColor"] as const; // 与 WidgetBackdropConfig 对齐的键集合
-
-/** 小组件表面装饰开关配置对象允许的属性键名白名单列表。 */
-export const WIDGET_DECORATIONS_KEYS = [
-  "showEyebrow",
-  "topAccentBar",
-  "grainOverlay",
-  "cursorSpecular",
-] as const; // 与 WidgetDecorationsConfig 对齐的键集合
-
-/** 小组件视觉外观配置对象允许的属性键名白名单列表。 */
-export const WIDGET_APPEARANCE_KEYS = [
-  "preset",
-  "backdrop",
-  "inkMode",
-  "accentOverride",
-  "surfaceOpacity",
-  "borderStyle",
-  "cornerStyle",
-  "density",
-  "decorations",
-] as const; // 与 widget-spec.schema.json WidgetAppearance 对齐的键集合
-
-/** widget.updateAppearance RPC 响应允许的属性键名白名单列表。 */
-export const WIDGET_UPDATE_APPEARANCE_RESULT_KEYS = ["widget", "snapshot"] as const; // 与 WidgetUpdateAppearanceResult 契约对齐的键集合
-
-/** widget.pickBackdropAsset RPC 响应允许的属性键名白名单列表。 */
-export const WIDGET_PICK_BACKDROP_RESULT_KEYS = [
-  "cancelled",
-  "assetRef",
-  "dominantColor",
-  "avgLuminance",
-  "p90Luminance",
-  "widget",
-  "snapshot",
-] as const; // 与 WidgetPickBackdropAssetResult 契约对齐的键集合
+/** 要求为空对象的 RPC 响应允许的属性键名零元素白名单列表。 */
+export const EMPTY_OBJECT_KEYS = [] as const; // 与 EmptyObject 契约 additionalProperties: false 对齐的空键集合
 
 /** 契约校验失败字段级诊断使用的统一标准化英文原因标签常量表。 */
 export const DIAGNOSTIC_LABELS = {
@@ -85,5 +28,7 @@ export const DIAGNOSTIC_LABELS = {
   UNKNOWN_TOPIC: "unknown topic", // 入站事件封包携带未注册主题名时的诊断前缀
   MUTUALLY_EXCLUSIVE_ERROR: "unexpected error field when ok=true", // 成功响应封包同时携带 error 字段时的诊断文本
   MUTUALLY_EXCLUSIVE_RESULT: "unexpected result field when ok=false", // 失败响应封包同时携带 result 字段时的诊断文本
+  MUTUALLY_EXCLUSIVE_SANDBOX: "unexpected sandbox field when renderMode=schema", // schema 模式小组件同时携带 sandbox 字段时的诊断文本
+  MUTUALLY_EXCLUSIVE_SPEC: "unexpected spec field when renderMode=sandbox", // sandbox 模式小组件同时携带 spec 字段时的诊断文本
   PAYLOAD_PREFIX: "payload", // 事件封包诊断载荷内部字段时使用的路径前缀
 } as const;

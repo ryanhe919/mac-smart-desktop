@@ -1,5 +1,12 @@
 // 实现 AI 靛蓝微染的通用声明式积木树小组件子类，支持语义图标、Bento 瓷砖与流光进度条。
-import type { BlockNode, SafeAction, SemanticTone, SizeHint, WidgetInstance } from "@bridge/types";
+import type {
+  BlockNode,
+  BlocksSpec,
+  SafeAction,
+  SemanticTone,
+  SizeHint,
+  WidgetInstance,
+} from "@bridge/types";
 import { GlassPill, type GlassPillTone } from "@design-system/GlassPill";
 import {
   ChartIcon,
@@ -19,7 +26,7 @@ import type { ReactNode } from "react";
 import { SCHEMA_WIDGET_CONSTANTS, WIDGET_TINT_PALETTE } from "./constants";
 
 /** 渲染赋予 AI 靛蓝微染与 Bento 瓷砖质感的通用声明式积木小组件模板子类。 */
-export class BlocksWidget extends BaseWidgetTemplate {
+export class BlocksWidget extends BaseWidgetTemplate<BlocksSpec> {
   readonly templateId = "blocks" as const;
   override readonly defaultSizeHint: SizeHint = "M";
 
@@ -35,17 +42,15 @@ export class BlocksWidget extends BaseWidgetTemplate {
 
   /** 当积木树根首节点已自带标题积木时省略外部语义微标避免重复。 */
   override getEyebrowLabel(widget: WidgetInstance): string | null {
-    if (widget.renderMode !== "schema" || widget.spec.template !== this.templateId) {
+    return this.dispatchWithSpec(widget, widget.title, (spec) => {
+      if (spec.root.type === "header") {
+        return null;
+      }
+      if (spec.root.type === "stack" && spec.root.children[0]?.type === "header") {
+        return null;
+      }
       return widget.title;
-    }
-    const root = widget.spec.root;
-    if (root.type === "header") {
-      return null;
-    }
-    if (root.type === "stack" && root.children[0]?.type === "header") {
-      return null;
-    }
-    return widget.title;
+    });
   }
 
   /** 返回通用积木小组件语义微标左侧 AI 靛蓝立方体图标。 */
@@ -55,15 +60,9 @@ export class BlocksWidget extends BaseWidgetTemplate {
 
   /** 递归渲染声明式积木树内容并绑定安全动作执行回调。 */
   renderBody(context: WidgetRenderContext): ReactNode {
-    if (
-      context.widget.renderMode !== "schema" ||
-      context.widget.spec.template !== this.templateId
-    ) {
-      return null;
-    }
-    return (
+    return this.dispatchWithSpec(context.widget, null, (spec) => (
       <div className="sd-widget-scroll h-full min-h-0 overflow-y-auto overflow-x-hidden">
-        {renderBlockNode(context.widget.spec.root, context.widget.id, (action) => {
+        {renderBlockNode(spec.root, context.widget.id, (action) => {
           void context.invokeAction(action).then((ok) => {
             if (ok === false) {
               context.onNotifyToast?.(SCHEMA_WIDGET_CONSTANTS.ACTION_FAILED_TOAST);
@@ -71,7 +70,7 @@ export class BlocksWidget extends BaseWidgetTemplate {
           });
         })}
       </div>
-    );
+    ));
   }
 }
 

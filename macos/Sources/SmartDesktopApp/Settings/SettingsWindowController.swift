@@ -1,47 +1,17 @@
 // 管理单实例原生 SwiftUI 设置窗口生命周期、重激活自动权限刷新与各分页业务回调。
 import AppKit
 import SmartDesktopCore
-import SmartDesktopLLM
 import SwiftUI
 
-/// 管理单实例原生 SwiftUI 设置窗口的展示、目录选择弹窗、权限刷新与业务回调接线。
+/// 管理单实例原生 SwiftUI 设置窗口的展示、目录选择弹窗、权限刷新与视图模型宿主能力。
 @MainActor
 public final class SettingsWindowController {
     public let viewModel: SettingsViewModel
-    public var onPreferencesChanged: ((UserPreferences) -> Void)?
-    public var onSaveGeminiAPIKey: ((String) throws -> Void)?
-    public var onDeleteGeminiAPIKey: (() throws -> Void)?
-    public var onTestConnections: (() async -> [ProviderHealth])?
-    public var onFetchLocalModels: ((AIProviderPreferences) async throws -> [String])?
-    public var onFetchDiagnostics: (() -> DiagnosticsSnapshot)?
-    public var onExportDiagnosticsSummary: (() -> String)?
-    public var onOpenLogsDirectory: (() -> Void)?
-    public var onReopenOnboarding: (() -> Void)?
-    public var onRefreshSignals: (() -> Void)?
-    public var onRefreshAppearance: (() -> Void)?
-    public var onRestorePreviousWallpaper: (() async throws -> Bool)?
-    public var onCheckPreviousWallpaper: (() async -> Bool)?
     public var onFetchAvailableDisplays: (() -> [(id: UInt32, name: String)])?
-    public var onCheckForUpdates: (() -> Void)?
-    public var onDownloadUpdate: (() -> Void)?
-    public var onCancelUpdateDownload: (() -> Void)?
-    public var onInstallUpdate: (() -> Void)?
-    public var onOpenReleasePage: (() -> Void)?
-    public var onVersionSkipped: ((String) -> Void)?
-    public var onScanLocalPlugins: (() async -> (plugins: [RustPluginSummary], toolchain: RustToolchainStatus))?
-    public var onRedetectToolchain: (() async -> (toolchain: RustToolchainStatus, diskUsageBytes: Int64))?
-    public var onCleanManagedToolchain: (() async throws -> (toolchain: RustToolchainStatus, diskUsageBytes: Int64))?
-    public var onFetchManagedToolchainDiskUsage: (() async -> Int64)?
-    public var onApprovePlugin: ((String) async throws -> RustPluginSummary)?
-    public var onSetPluginEnabled: ((String, Bool) async throws -> RustPluginSummary)?
-    public var onRemovePlugin: ((String) async throws -> Void)?
-    public var onOpenPluginsDirectory: (() -> Void)?
-    public var onFetchUserMemories: (() -> [UserMemoryItem])?
-    public var onDeleteUserMemory: ((String) throws -> [UserMemoryItem])?
-    public var onClearUserMemories: (() throws -> [UserMemoryItem])?
 
     private var window: NSWindow?
     private var hasPositionedWindow: Bool = false
+    private var isPresentingWindow: Bool = false
     private nonisolated(unsafe) var openTabObserver: (any NSObjectProtocol)?
     private nonisolated(unsafe) var activationObservers: [any NSObjectProtocol] = []
     private nonisolated(unsafe) var reactivationDebounceTask: Task<Void, Never>?
@@ -55,9 +25,7 @@ public final class SettingsWindowController {
         permissionService: any SystemPermissionProviding = SystemPermissionService(),
         launchAtLoginService: any LaunchAtLoginManaging = SystemLaunchAtLoginService(),
         availableDisplays: [(id: UInt32, name: String)] = [],
-        signingInspector: @escaping @Sendable () -> (AppSigningHealth, BundleCodeSignature?) = {
-            BundleSignatureVerifier().evaluateSigningHealth(at: Bundle.main.bundleURL)
-        },
+        signingInspector: (@Sendable () -> (AppSigningHealth, BundleCodeSignature?))? = nil,
         persistedFolderDefaults: UserDefaults? = nil
     ) {
         viewModel = SettingsViewModel(
@@ -71,13 +39,25 @@ public final class SettingsWindowController {
             signingInspector: signingInspector,
             persistedFolderDefaults: persistedFolderDefaults
         )
-        bindViewModelCallbacks()
+        bindControllerCallbacks()
         installOpenTabObserver()
     }
 
-    /// 销毁控制器前移除全部窗口激活与跨窗导航观察者并取消未执行的防抖任务。
+    /// 绑定仅归属 AppKit 窗口控制器的工作区目录选择面板与系统剪贴板写入回调。
+    private func bindControllerCallbacks() {
+        viewModel.onPickWorkspaceDirectories = { [weak self] in
+            self?.presentWorkspaceOpenPanel()
+        }
+        viewModel.onCopyToClipboard = { text in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+    }
+
+    /// 销毁控制器前移除全部窗口激活与跨窗导航观察者并取消所有挂起后台任务。
     deinit {
         reactivationDebounceTask?.cancel()
+        viewModel.cancelPendingTasksOnDeinit()
         if let openTabObserver {
             NotificationCenter.default.removeObserver(openTabObserver)
         }
@@ -86,10 +66,11 @@ public final class SettingsWindowController {
         }
     }
 
-    /// 显式释放通知观察者与防抖任务供应用退出时安全清场。
+    /// 显式释放通知观察者、防抖任务与视图模型全部挂起异步任务供应用退出时安全清场。
     public func teardown() {
         reactivationDebounceTask?.cancel()
         reactivationDebounceTask = nil
+        viewModel.cancelPendingTasks()
         if let openTabObserver {
             NotificationCenter.default.removeObserver(openTabObserver)
             self.openTabObserver = nil
@@ -97,23 +78,22 @@ public final class SettingsWindowController {
         removeActivationObservers()
     }
 
-    /// 刷新 CLI、诊断、开机自启、可选显示器与系统权限状态，恢复最小化窗并前置展示设置窗口。
+    /// 仅按需刷新侧边栏全局指标与当前活跃分页状态，屏蔽开窗瞬间重复激活抖动并前置展示设置窗口。
     public func showWindow(tab: SettingsTab? = nil, scrollToUpdate: Bool = false) {
         if let tab {
             viewModel.selectedTab = tab
         }
         viewModel.refreshDetectedCLIPaths()
-        viewModel.refreshDiagnostics()
         viewModel.refreshPermissions()
-        viewModel.refreshWallpaperRestoreState()
         viewModel.refreshLaunchAtLoginStatus()
-        viewModel.refreshUserMemories()
-        viewModel.refreshManagedToolchainDiskUsage()
-        viewModel.refreshLocalPresets()
         if let displays = onFetchAvailableDisplays?() {
             viewModel.updateAvailableDisplays(displays)
         }
+        refreshActiveTabContent(for: viewModel.selectedTab)
+        viewModel.markActiveTabRefreshedForPresentation()
         let targetWindow = ensureWindow()
+        isPresentingWindow = true
+        defer { isPresentingWindow = false }
         NSApplication.shared.activate(ignoringOtherApps: true)
         if !hasPositionedWindow {
             targetWindow.center()
@@ -125,6 +105,24 @@ public final class SettingsWindowController {
         targetWindow.makeKeyAndOrderFront(nil)
         if scrollToUpdate {
             viewModel.scrollToUpdateTrigger += 1
+        }
+    }
+
+    /// 仅刷新当前即将展示的设置分页所需数据，避免打开其他分页时触发无关磁盘扫描。
+    private func refreshActiveTabContent(for tab: SettingsTab) {
+        switch tab {
+        case .ai:
+            viewModel.refreshUserMemories()
+        case .plugins:
+            viewModel.refreshManagedToolchainDiskUsage()
+        case .appearance:
+            viewModel.refreshWallpaperRestoreState()
+        case .presets:
+            viewModel.refreshLocalPresets()
+        case .diagnostics:
+            viewModel.refreshDiagnostics()
+        case .general, .sensing, .permissions:
+            break
         }
     }
 
@@ -148,10 +146,14 @@ public final class SettingsWindowController {
         viewModel.isSensingPaused = paused
     }
 
-    /// 将最新持久化的用户偏好同步到设置窗口展示模型并刷新 CLI 探测路径。
+    /// 将最新持久化的用户偏好同步到设置窗口展示模型，仅在 CLI 路径变更时重扫可执行路径。
     public func updatePreferences(_ preferences: UserPreferences) {
+        let previousAI = viewModel.preferences.ai
         viewModel.preferences = preferences
-        viewModel.refreshDetectedCLIPaths()
+        if previousAI.antigravityPath != preferences.ai.antigravityPath
+            || previousAI.codexPath != preferences.ai.codexPath {
+            viewModel.refreshDetectedCLIPaths()
+        }
     }
 
     /// 更新设置窗口展示的 Keychain 云端密钥配置存在状态。
@@ -187,6 +189,16 @@ public final class SettingsWindowController {
 
     /// 调起系统原生 NSOpenPanel 选择一个或多个工作区项目目录。
     public func presentWorkspaceOpenPanel() {
+        Self.presentWorkspaceOpenPanel(for: window) { [weak self] paths in
+            self?.viewModel.addWorkspacePaths(paths)
+        }
+    }
+
+    /// 在可选宿主窗口上以工作表或模态形式拉起工作区目录多选面板并回传所选路径。
+    static func presentWorkspaceOpenPanel(
+        for hostWindow: NSWindow?,
+        onPathsSelected: @escaping @MainActor ([String]) -> Void
+    ) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -194,19 +206,19 @@ public final class SettingsWindowController {
         panel.canCreateDirectories = false
         panel.message = AppConstants.settingsWorkspacePanelMessage
         panel.prompt = AppConstants.settingsWorkspacePanelPrompt
-        if let hostWindow = window {
-            panel.beginSheetModal(for: hostWindow) { [weak self] response in
+        if let hostWindow {
+            panel.beginSheetModal(for: hostWindow) { response in
                 guard response == .OK else {
                     return
                 }
                 Task { @MainActor in
-                    self?.viewModel.addWorkspacePaths(panel.urls.map(\.path))
+                    onPathsSelected(panel.urls.map(\.path))
                 }
             }
             return
         }
         if panel.runModal() == .OK {
-            viewModel.addWorkspacePaths(panel.urls.map(\.path))
+            onPathsSelected(panel.urls.map(\.path))
         }
     }
 
@@ -290,8 +302,11 @@ public final class SettingsWindowController {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.schedulePermissionRefreshIfVisible()
+            MainActor.assumeIsolated {
+                guard let self, !self.isPresentingWindow else {
+                    return
+                }
+                self.schedulePermissionRefreshIfVisible()
             }
         }
         let keyObserver = center.addObserver(
@@ -299,8 +314,11 @@ public final class SettingsWindowController {
             object: targetWindow,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.schedulePermissionRefreshIfVisible()
+            MainActor.assumeIsolated {
+                guard let self, !self.isPresentingWindow else {
+                    return
+                }
+                self.schedulePermissionRefreshIfVisible()
             }
         }
         activationObservers = [appObserver, keyObserver]

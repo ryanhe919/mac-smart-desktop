@@ -133,10 +133,11 @@ struct RustPluginOpsAndSnapshotsTests {
         let rootDir = try makeTempPluginsRoot()
         defer { try? FileManager.default.removeItem(at: rootDir) }
 
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
             clock: FixedPluginClock(seconds: CollectorsTestConstants.pluginClockSeconds),
-            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir
+            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir,
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         let seeds: [(id: String, topic: String, source: PluginSource)] = [
             (CollectorsTestConstants.stage1OrphanAIId, CollectorsTestConstants.stage1OrphanAITopic, .aiGenerated),
@@ -177,10 +178,11 @@ struct RustPluginOpsAndSnapshotsTests {
             source: CollectorsTestConstants.pluginSourceBody,
             script: "#!/bin/sh\nsleep 2\n"
         )
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
             clock: FixedPluginClock(seconds: CollectorsTestConstants.pluginClockSeconds),
-            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir
+            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir,
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         _ = try await host.registerCompiledPlugin(output, autoApprove: false)
         return host

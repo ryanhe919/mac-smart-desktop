@@ -114,8 +114,8 @@ struct CollectorSensingAndDiffTests {
             nowMs: nowMs
         )
         #expect(cleanNow < dirtyNow)
-        #expect(dormant >= CollectorsConstants.heatMinScore)
-        #expect(maxNow <= CollectorsConstants.heatMaxScore)
+        #expect(dormant >= CoreConstants.autoPlanMinScore)
+        #expect(maxNow <= CoreConstants.autoPlanMaxScore)
     }
 
     /// 验证 ProjectGitCollector 受控深度二发现、命中 .git 停止下钻、跳过忽略目录、mtime 感知与 diff 去重。

@@ -1,26 +1,38 @@
 // 在校验失败路径定位 StateSnapshot、小组件实例、主题、规划器状态与本地信号中的首个不合规字段。
 import { diagnoseWidgetAppearance } from "./appearanceDiagnostics";
 import {
+  ACTION_TYPES,
   APPEARANCES,
   BRIDGE_CONSTANTS,
   BRIDGE_ERROR_CODES,
   DIAGNOSTIC_LABELS,
   PLANNER_STATES,
+  SCHEMA_SPEC_CONSTANTS,
+  SCHEMA_WIDGET_TEMPLATES,
   SIGNAL_TOPICS,
   WALLPAPER_TONES,
+  WIDGET_CAPABILITIES_KEYS,
+  WIDGET_SIZE_HINTS,
+  WIDGET_SOURCES,
+  WIDGET_STATUSES,
   WINDOW_MODES,
 } from "./constants";
 import {
   checkArrayItems,
   checkBoolean,
+  checkBoundedString,
   checkEnum,
   checkFiniteNumber,
+  checkMinInt,
   checkNonEmptyString,
   checkNonNegativeInt,
+  checkNullableBoundedString,
   checkNumberInRange,
   checkPattern,
   checkRecord,
   checkStringArray,
+  checkUnexpectedKeys,
+  checkUniqueEnumArray,
   describeValueType,
   formatFieldPath,
   formatIssue,
@@ -31,16 +43,21 @@ import {
   diagnoseRustPluginSummary,
   diagnoseRustToolchainStatus,
 } from "./pluginDiagnostics";
-import { isGridRect, isRecord, isSignalTopic } from "./snapshotValidators";
+import { isGridRect, isSignalTopic } from "./snapshotValidators";
 import type { SignalTopic } from "./types";
+import { isRecord } from "./validatorPrimitives";
 
-/** 诊断小组件能力声明中的插件订阅与命令白名单字段。 */
+/** 诊断小组件能力声明中的订阅、动作、存储与插件白名单字段。 */
 function diagnoseWidgetCapabilities(value: unknown, path: string): string | null {
   if (!isRecord(value)) {
     return checkRecord(value, path);
   }
   const p = (field: string): string => formatFieldPath(path, field);
   return runChecks([
+    () => checkUnexpectedKeys(value, WIDGET_CAPABILITIES_KEYS, path),
+    () => checkUniqueEnumArray(value.subscriptions, SIGNAL_TOPICS, p("subscriptions")),
+    () => checkUniqueEnumArray(value.actions, ACTION_TYPES, p("actions")),
+    () => checkBoolean(value.storage, p("storage")),
     () =>
       value.pluginSubscriptions === undefined
         ? null
@@ -95,22 +112,94 @@ function diagnoseSandboxPayload(value: unknown, path: string): string | null {
   ]);
 }
 
+/** 诊断 Schema 声明式组件规格对象中的版本、模板与根配置载荷。 */
+function diagnoseSchemaSpec(value: unknown, path: string): string | null {
+  if (!isRecord(value)) {
+    return checkRecord(value, path);
+  }
+  const p = (field: string): string => formatFieldPath(path, field);
+  return runChecks([
+    () =>
+      value.schemaVersion === SCHEMA_SPEC_CONSTANTS.SCHEMA_VERSION
+        ? null
+        : formatIssue(
+            p("schemaVersion"),
+            `${DIAGNOSTIC_LABELS.INVALID_VALUE} "${String(value.schemaVersion)}"`,
+          ),
+    () => checkEnum(value.template, SCHEMA_WIDGET_TEMPLATES, p("template")),
+    () =>
+      value.template === SCHEMA_SPEC_CONSTANTS.BLOCKS_TEMPLATE
+        ? checkRecord(value.root, p("root"))
+        : checkRecord(value.config, p("config")),
+  ]);
+}
+
 /** 诊断小组件按 renderMode 分流的 schema 或 sandbox 专属字段。 */
 function diagnoseWidgetRenderPayload(value: Record<string, unknown>, path: string): string | null {
+  const p = (field: string): string => formatFieldPath(path, field);
   if (value.renderMode === "schema") {
-    const specPath = formatFieldPath(path, "spec");
-    if (!isRecord(value.spec)) {
-      return checkRecord(value.spec, specPath);
-    }
-    return checkNonEmptyString(value.spec.template, formatFieldPath(specPath, "template"));
+    return runChecks([
+      () =>
+        value.sandbox === undefined
+          ? null
+          : formatIssue(p("sandbox"), DIAGNOSTIC_LABELS.MUTUALLY_EXCLUSIVE_SANDBOX),
+      () => diagnoseSchemaSpec(value.spec, p("spec")),
+    ]);
   }
   if (value.renderMode === "sandbox") {
-    return diagnoseSandboxPayload(value.sandbox, formatFieldPath(path, "sandbox"));
+    return runChecks([
+      () =>
+        value.spec === undefined
+          ? null
+          : formatIssue(p("spec"), DIAGNOSTIC_LABELS.MUTUALLY_EXCLUSIVE_SPEC),
+      () => diagnoseSandboxPayload(value.sandbox, p("sandbox")),
+    ]);
   }
   return formatIssue(
-    formatFieldPath(path, "renderMode"),
+    p("renderMode"),
     `${DIAGNOSTIC_LABELS.INVALID_VALUE} "${String(value.renderMode)}"`,
   );
+}
+
+/** 诊断小组件实例的身份、来源、生命周期、尺寸档位、优先级与需求描述字段。 */
+function diagnoseWidgetMetaFields(value: Record<string, unknown>, path: string): string | null {
+  const p = (field: string): string => formatFieldPath(path, field);
+  return runChecks([
+    () => checkBoundedString(value.id, BRIDGE_CONSTANTS.MAX_ID_LENGTH, p("id")),
+    () => checkBoundedString(value.title, BRIDGE_CONSTANTS.MAX_WIDGET_TITLE_LENGTH, p("title")),
+    () => checkEnum(value.source, WIDGET_SOURCES, p("source")),
+    () => checkEnum(value.status, WIDGET_STATUSES, p("status")),
+    () => checkBoolean(value.locked, p("locked")),
+    () => checkEnum(value.sizeHint, WIDGET_SIZE_HINTS, p("sizeHint")),
+    () =>
+      checkNumberInRange(
+        value.priorityScore,
+        SCHEMA_SPEC_CONSTANTS.MIN_PRIORITY_SCORE,
+        SCHEMA_SPEC_CONSTANTS.MAX_PRIORITY_SCORE,
+        p("priorityScore"),
+      ),
+    () =>
+      checkNullableBoundedString(
+        value.userPrompt,
+        BRIDGE_CONSTANTS.MAX_PROMPT_LENGTH,
+        p("userPrompt"),
+        true,
+      ),
+  ]);
+}
+
+/** 诊断小组件实例的乐观锁版本号与创建、更新及最近交互时间戳字段。 */
+function diagnoseWidgetVersionAndTimestamps(
+  value: Record<string, unknown>,
+  path: string,
+): string | null {
+  const p = (field: string): string => formatFieldPath(path, field);
+  return runChecks([
+    () => checkMinInt(value.version, SCHEMA_SPEC_CONSTANTS.MIN_WIDGET_VERSION, p("version")),
+    () => checkNonNegativeInt(value.createdAt, p("createdAt")),
+    () => checkNonNegativeInt(value.updatedAt, p("updatedAt")),
+    () => checkNonNegativeInt(value.lastInteractedAt, p("lastInteractedAt")),
+  ]);
 }
 
 /** 诊断单个小组件实例中的核心元数据、网格、能力声明与渲染载荷字段。 */
@@ -122,12 +211,9 @@ export function diagnoseWidgetInstance(value: unknown, path: string): string | n
   return runChecks([
     () => (isGridRect(value.grid) ? null : formatIssue(p("grid"), DIAGNOSTIC_LABELS.INVALID_RECT)),
     () => diagnoseWidgetCapabilities(value.capabilities, p("capabilities")),
-    () => checkNonEmptyString(value.id, p("id")),
-    () => checkNonEmptyString(value.title, p("title")),
-    () => checkBoolean(value.locked, p("locked")),
-    () => checkFiniteNumber(value.priorityScore, p("priorityScore")),
+    () => diagnoseWidgetMetaFields(value, path),
     () => checkRecord(value.state, p("state")),
-    () => checkNonNegativeInt(value.version, p("version")),
+    () => diagnoseWidgetVersionAndTimestamps(value, path),
     () =>
       value.pluginId === undefined || value.pluginId === null
         ? null

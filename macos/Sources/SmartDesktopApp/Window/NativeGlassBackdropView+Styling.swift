@@ -24,7 +24,22 @@ public extension NativeGlassBackdropView {
         isReducedMotion: Bool
     ) -> NSRect {
         let baseFrame = appKitFrame(for: region, containerHeight: containerHeight)
-        guard region.isHovered == true, !isDragging, !isReducedMotion else {
+        return effectiveFrame(
+            from: baseFrame,
+            isHovered: region.isHovered == true,
+            isDragging: isDragging,
+            isReducedMotion: isReducedMotion
+        )
+    }
+
+    /// 基于已换算好的 AppKit 基准矩形按悬浮、拖拽与减弱动效状态计算最终视觉矩形边界。
+    static func effectiveFrame(
+        from baseFrame: NSRect,
+        isHovered: Bool,
+        isDragging: Bool,
+        isReducedMotion: Bool
+    ) -> NSRect {
+        guard isHovered, !isDragging, !isReducedMotion else {
             return baseFrame
         }
         return baseFrame.insetBy(
@@ -118,15 +133,15 @@ extension NativeGlassBackdropView {
         let uniqueKey = seenKeys.contains(baseKey) ? "\(baseKey)-\(index)" : baseKey
         seenKeys.insert(uniqueKey)
         let baseFrame = Self.appKitFrame(for: region, containerHeight: containerHeight)
+        let isHovered = region.isHovered == true && !isDragging && !isReducedMotion
         let frame = Self.effectiveFrame(
-            for: region,
-            containerHeight: containerHeight,
+            from: baseFrame,
+            isHovered: region.isHovered == true,
             isDragging: isDragging,
             isReducedMotion: isReducedMotion
         )
         let radius = Self.clampedCornerRadius(for: region, frame: frame)
         let tint = Self.tintedColor(from: region.tintColor, appearance: appearanceMode)
-        let isHovered = region.isHovered == true && !isDragging && !isReducedMotion
         return GlassSurfaceSpec(
             key: uniqueKey,
             baseFrame: baseFrame,
@@ -175,20 +190,38 @@ extension NativeGlassBackdropView {
     }
 
     #if compiler(>=6.2)
-        /// 更新 macOS 26 原生 NSGlassEffectView 的风格、圆角与可选低透明彩色微染。
+        /// 按需更新 macOS 26 原生 NSGlassEffectView 的风格、圆角与可选低透明彩色微染，未变更时跳过写入。
         @available(macOS 26.0, *)
         private func applyNativeGlassStyle(_ view: NSGlassEffectView, spec: GlassSurfaceSpec) {
-            view.style = spec.style == .clear ? .clear : .regular
-            view.cornerRadius = spec.cornerRadius
-            view.tintColor = spec.tintColor
+            let targetStyle: NSGlassEffectView.Style = spec.style == .clear ? .clear : .regular
+            if view.style != targetStyle {
+                view.style = targetStyle
+            }
+            if view.cornerRadius != spec.cornerRadius {
+                view.cornerRadius = spec.cornerRadius
+            }
+            if view.tintColor != spec.tintColor {
+                view.tintColor = spec.tintColor
+            }
         }
     #endif
 
-    /// 更新 macOS 14 与 15 降级 NSVisualEffectView 的材质、连续圆角与轻量背景微染。
+    /// 按需更新 macOS 14 与 15 降级 NSVisualEffectView 的材质、连续圆角与轻量背景微染，未变更时跳过写入。
     private func applyFallbackGlassStyle(_ view: NSVisualEffectView, spec: GlassSurfaceSpec) {
-        view.material = spec.style == .clear ? .hudWindow : .popover
-        view.layer?.cornerRadius = spec.cornerRadius
-        view.layer?.backgroundColor = spec.tintColor?.cgColor
+        let targetMaterial: NSVisualEffectView.Material = spec.style == .clear ? .hudWindow : .popover
+        if view.material != targetMaterial {
+            view.material = targetMaterial
+        }
+        guard let layer = view.layer else {
+            return
+        }
+        if layer.cornerRadius != spec.cornerRadius {
+            layer.cornerRadius = spec.cornerRadius
+        }
+        let targetCGColor = spec.tintColor?.cgColor
+        if layer.backgroundColor != targetCGColor {
+            layer.backgroundColor = targetCGColor
+        }
     }
 }
 

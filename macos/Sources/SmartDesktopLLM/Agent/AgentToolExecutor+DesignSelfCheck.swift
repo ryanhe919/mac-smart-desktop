@@ -13,7 +13,7 @@ struct AgentDesignSelfCheckOutcome {
 
 /// 为 AgentToolExecutor 扩展创建美化后三轮多模态自愈闭环、拒收门禁与美化落盘缩放辅助方法。
 extension AgentToolExecutor {
-    /// 当注入离屏验证器时执行最多三轮带实渲染截图的审校与自愈精修，可选受外部截止时间约束。
+    /// 当注入离屏验证器时执行最多三轮带实渲染截图的审校与自愈精修，可选受外部截止时间约束并传播任务取消。
     func verifyAndSelfHealDesignedWidget(
         initialWidget: WidgetInstance,
         genContext: WidgetPromptContext,
@@ -23,10 +23,10 @@ extension AgentToolExecutor {
         allowMovingLocked: Bool = false,
         deadlineMs: Int64? = nil,
         onProgress: (@Sendable (String) async -> Void)? = nil
-    ) async -> AgentDesignSelfCheckOutcome {
+    ) async throws -> AgentDesignSelfCheckOutcome {
         let promptText = genContext.userPrompt
         let forcedId = initialWidget.id
-        let outcome = await makeSingleWidgetRefiner().refine(
+        let outcome = try await singleWidgetRefiner.refineCancellable(
             SingleWidgetRefinementInput(
                 initialWidget: initialWidget,
                 genContext: genContext,
@@ -54,21 +54,6 @@ extension AgentToolExecutor {
             report: outcome.report,
             accepted: outcome.accepted,
             visualScore: outcome.report?.overallScore
-        )
-    }
-
-    /// 构造复用单组件三轮看图自愈引擎所需的共享执行器实例。
-    private func makeSingleWidgetRefiner() -> SingleWidgetVisualRefiner {
-        SingleWidgetVisualRefiner(
-            gateway: gateway,
-            visualVerifier: visualVerifier,
-            critiqueService: critiqueService,
-            promptBuilder: promptBuilder,
-            auditor: auditor,
-            layoutSolver: layoutSolver,
-            diagnosticsRecorder: diagnosticsRecorder,
-            clock: clock,
-            logger: logger
         )
     }
 
@@ -159,13 +144,14 @@ extension AgentToolExecutor {
     ) async -> AgentToolExecutionOutput {
         let decision = context.lockedGuard.evaluate(operation: .moveResize, targets: [existing])
         if let confirmation = decision.confirmation {
+            let relocked = await restoreBypassedLocksIfNeeded(skippedIds: decision.skippedLockedIds, context: context)
             return makeBeautifyLockedOutput(
                 call: call,
                 existing: existing,
                 updatedWidget: updatedWidget,
                 targetGrid: targetGrid,
                 confirmation: confirmation,
-                snapshot: currentSnapshot,
+                snapshot: relocked ?? currentSnapshot,
                 visualScore: visualScore
             )
         }
@@ -214,8 +200,7 @@ extension AgentToolExecutor {
     ) -> AgentToolExecutionOutput {
         let pending = PendingLockedAction(
             confirmation: confirmation,
-            pendingPlacements: [existing.id: targetGrid],
-            createdAtMs: clock.nowTimestampMs()
+            pendingPlacements: [existing.id: targetGrid]
         )
         let actualRect = snapshot.widgets.first { $0.id == existing.id }?.grid ?? existing.grid
         return AgentToolExecutionOutput(

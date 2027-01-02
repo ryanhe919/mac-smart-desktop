@@ -33,7 +33,7 @@ public extension DesktopStateService {
     @discardableResult
     func applyAILayout(
         placements: [String: GridRect],
-        archiveWidgetIds: [String],
+        archiveWidgetIds: [String] = [],
         allowMovingLocked: Bool,
         updatedAtMs: Int64
     ) throws -> StateSnapshot {

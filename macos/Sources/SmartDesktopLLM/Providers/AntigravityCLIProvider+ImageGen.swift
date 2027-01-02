@@ -17,7 +17,7 @@ extension AntigravityCLIProvider: ImageGeneratingProvider {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let startMs = clock.nowTimestampMs()
-        let selectedModel = resolvedImageModel(for: request)
+        let selectedModel = CLIProviderSupport.resolvedModel(preferred: request.preferredModel, override: modelOverride)
         let arguments = buildImageArguments(for: request, model: selectedModel)
         let output = try await runProcess(
             binaryPath: binaryPath,
@@ -119,11 +119,5 @@ extension AntigravityCLIProvider: ImageGeneratingProvider {
             home.appendingPathComponent($0, isDirectory: true)
         }
         return [tempDir, FileManager.default.temporaryDirectory] + homeSubdirs
-    }
-
-    /// 解析生图请求优先级覆盖后的有效 Antigravity 模型名。
-    private func resolvedImageModel(for request: LLMImageGenerationRequest) -> String? {
-        let candidate = (request.preferredModel ?? modelOverride)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (candidate?.isEmpty == false) ? candidate : nil
     }
 }

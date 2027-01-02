@@ -36,8 +36,6 @@ public enum AppConstants {
     public static let hoverExitCurveC1Y: Float = 1.0 // 悬浮还原缓动曲线控制点一纵坐标
     public static let hoverExitCurveC2X: Float = 0.36 // 悬浮还原缓动曲线控制点二横坐标
     public static let hoverExitCurveC2Y: Float = 1.0 // 悬浮还原缓动曲线控制点二纵坐标
-    public static let defaultHotKeyCode: UInt32 = 49 // 默认 HUD 热键对应的空格键虚拟键码
-    public static let defaultHotKeyModifiers: UInt32 = 2048 // 默认 HUD 热键对应的 Option 修饰键标志
     public static let hotKeySignature: OSType = 0x5344_484B // Carbon 全局热键注册使用的四字节签名
     public static let hotKeyIdentifier: UInt32 = 1 // Carbon 全局 HUD 热键唯一数值标识
     public static let escapeKeyCode: UInt16 = 53 // 键盘 Escape 键对应的虚拟键码
@@ -92,6 +90,8 @@ public enum AppConstants {
     public static let jsEscapedLineSeparator: String = "\\u2028" // 行分隔符对应的安全脚本转义序列
     public static let jsEscapedParagraphSeparator: String = "\\u2029" // 段落分隔符对应的安全脚本转义序列
     public static let allowedDevSchemes: Set<String> = ["http", "https"] // 开发调试地址允许加载的协议集合
+    public static let allowedLoopbackHosts: Set<String> = ["localhost", "127.0.0.1", "::1", "[::1]"] // 调试态桥接与画布导航允许的本机环回主机集合
+    public static let allowedSubframeNavigationURLs: Set<String> = ["about:srcdoc", "about:blank"] // 沙箱子框架允许导航的内联静态地址白名单
     public static let statusBarSymbolActive: String = "sparkles.rectangle.stack" // 菜单栏正常运行态图标名称
     public static let statusBarSymbolPaused: String = "pause.circle" // 菜单栏暂停感知态图标名称
     public static let statusBarAccessibilityTitle: String = "SmartDesktop" // 菜单栏状态项无障碍标题
@@ -138,12 +138,7 @@ public enum AppConstants {
     public static let settingsWindowAutosaveName: String = "SmartDesktopSettingsWindowFrame" // 设置窗口尺寸记忆键名
     public static let settingsWindowToolbarIdentifier: String = "com.smartdesktop.settings.toolbar" // 设置窗口统一透明工具栏标识符以使交通灯内嵌浮空侧边栏
     public static let settingsContentPadding: CGFloat = 20 // 向导与通用外层容器内边距
-    public static let settingsSectionSpacing: CGFloat = 14 // 向导区块间纵向间距
     public static let settingsRowSpacing: CGFloat = 8 // 卡片内部紧凑行间距
-    public static let settingsCardCornerRadius: CGFloat = 16 // 向导玻璃卡片圆角半径
-    public static let settingsCardPadding: CGFloat = 14 // 向导玻璃卡片内边距
-    public static let settingsCardFallbackStrokeOpacity: Double = 0.16 // 旧版系统玻璃卡片镜面描边透明度
-    public static let settingsCardFallbackStrokeWidth: CGFloat = 0.75 // 旧版系统玻璃卡片镜面描边线宽像素
     public static let settingsSectionWorkspace: String = "工作区项目目录" // 工作区目录管理分区标题
     public static let settingsSectionEditor: String = "默认代码编辑器" // 默认编辑器选择分区标题
     public static let settingsSectionCollectors: String = "本地感知采集器" // 感知采集器开关分区标题
@@ -167,7 +162,6 @@ public enum AppConstants {
     public static let settingsAISectionHealth: String = "通道连通性状态" // AI 连通性检测分区标题
     public static let settingsAICLIAntigravity: String = "Antigravity (agy)" // Antigravity CLI 选项展示名称
     public static let settingsAICLICodex: String = "Codex (codex)" // Codex CLI 选项展示名称
-    public static let settingsAIDetectedPrefix: String = "已探测：" // CLI 自动探测成功路径前缀文案
     public static let settingsAIDetectedMissing: String = "未自动检测到（可手动填写绝对路径）" // CLI 未探测到提示
     public static let settingsAISmallSpacing: CGFloat = 6 // 紧凑控件横向间距
     public static let settingsAIHealthDotSize: CGFloat = 8 // 通道健康状态指示圆点像素直径
@@ -179,8 +173,11 @@ public enum AppConstants {
     public static let diagnosticsCopySummaryButton: String = "复制脱敏摘要" // 诊断面板复制脱敏摘要按钮标题
     public static let diagnosticsCopiedNotice: String = "已复制不含密钥与敏感正文的脱敏诊断摘要。" // 复制成功提示
     public static let diagnosticsInvalidBridgeName: String = "invalid" // 格式受损入站 Bridge 消息占位名
-    public static let onboardingInactiveStepOpacity: Double = 0.3 // 向导未激活步骤指示圆点透明度
     public static let nanosecondsPerMillisecond: UInt64 = 1_000_000 // 毫秒转异步休眠纳秒换算系数
+    public static let bytesPerKilobyte: Double = 1_024.0 // 字节转千字节换算分母
+    public static let bytesPerMegabyte: Double = 1_048_576.0 // 字节转兆字节换算分母
+    public static let byteSizeKBFormat: String = "%.0f KB" // 千字节紧凑格式化模板
+    public static let byteSizeMBFormat: String = "%.1f MB" // 兆字节紧凑格式化模板
     public static let xcTestCaseClassName: String = "XCTestCase" // 探测单元测试宿主运行时的类名标识
     public static let onboardingWindowTitle: String = "欢迎使用 SmartDesktop" // 首次启动向导窗口标题
     public static let onboardingWindowWidth: CGFloat = 560 // 首次启动向导窗口宽度
@@ -197,7 +194,6 @@ public enum AppConstants {
     public static let onboardingCheckAIButton: String = "一键检测通道" // 向导第二步触发通道检测按钮标题
     public static let onboardingCheckingAIButton: String = "检测中…" // 向导第二步检测进行中文案
     public static let onboardingPrivacyNote: String = "iTerm2 与 Chrome 关联默认关闭，仅在您手动勾选后按需请求只读自动化权限。" // 隐私说明
-    public static let onboardingStepDotSize: CGFloat = 8 // 向导步骤进度指示圆点像素直径
     public static let autoPlanStartupDelayNanos: UInt64 = 2_000_000_000 // 启动后等待首批信号落稳的纳秒延迟
     public static let headlessEnvKeys: [String] = ["XCTestConfigurationFilePath", "SWIFT_TESTING", "CI"] // 无头测试环境键
     public static let headlessLaunchArgument: String = "--headless" // 命令行无头启动参数标识
@@ -250,24 +246,24 @@ public enum AppConstants {
 public enum SettingsMetrics {
     public static let windowMinSize = (width: 700.0, height: 520.0) // 设置窗口最小缩放宽高
     public static let sidebar = (width: 212.0, topInset: 38.0, headerH: 10.0, headerBot: 12.0) // 侧边栏尺寸与避让留白
-    public static let sidebarRow = (height: 34.0, radius: 9999.0, hPad: 9.0, listPad: 8.0, gap: 3.0) // 导航行几何尺寸
+    public static let sidebarRow = (height: 34.0, hPad: 9.0, listPad: 8.0, gap: 3.0) // 导航行几何尺寸
     public static let sidebarBadge = (minW: 18.0, height: 18.0, hPad: 6.0, dot: 7.0, brand: 24.0) // 徽章与状态点尺寸
     public static let detail = (headerH: 66.0, hPad: 24.0, topPad: 8.0, botPad: 20.0, maxW: 700.0) // 右侧标题与滚动留白
     public static let section = (gap: 16.0, headerGap: 8.0, headerLead: 4.0, cardRadius: 18.0) // 分组间距与卡片圆角
     public static let cardPad = (hero: 16.0, compactV: 12.0, compactH: 17.0, emptyV: 22.0) // 卡片内边距阶梯
     public static let row = (minH: 46.0, singleH: 40.0, hPad: 17.0, vPad: 10.0, iconGap: 12.0) // 标准设置行几何
     public static let divider = (thickness: 0.75, iconLead: 55.0, plainLead: 17.0, trail: 17.0) // 内缩分割线尺寸
-    public static let badgeSize = (sidebar: 22.0, row: 26.0, header: 28.0, hero: 44.0) // 四档 Apple 方标边长
-    public static let badgeSym = (sidebar: 11.5, row: 13.0, header: 14.0, hero: 22.0) // 四档方标内嵌符号字号
+    public static let badgeSize = (sidebar: 22.0, row: 26.0, header: 28.0) // 三档 Apple 方标边长
+    public static let badgeSym = (sidebar: 11.5, row: 13.0, header: 14.0) // 三档方标内嵌符号字号
     public static let badgeRadiusRatio: CGFloat = 0.25 // 方标连续圆角与边长比例系数
     public static let keycap = (h: 24.0, hPad: 8.0, minW: 26.0, spaceW: 54.0, r: 6.0, gap: 5.0) // 快捷键物理键帽几何
-    public static let pill = (h: 20.0, hPad: 8.0, dot: 6.0, dotGap: 5.0, capsule: 9999.0) // 五档语义状态胶囊几何
+    public static let pill = (h: 20.0, hPad: 8.0, dot: 6.0, dotGap: 5.0) // 五档语义状态胶囊几何
     public static let btn = (stdH: 34.0, compactH: 24.0, hPad: 16.0, microH: 18.0) // 主次胶囊按钮与微标签高度
     public static let ctrl = (editorW: 156.0, ring: 54.0, ringW: 5.0, step: 16.0, fieldW: 78.0) // 控件与进度环尺寸
     public static let grid = (routeH: 82.0, gap: 10.0, stroke: 1.5, check: 18.0, kpiH: 82.0) // 路由卡与诊断 KPI 网格
     public static let preview = (h: 168.0, r: 18.0, menuH: 14.0, lumW: 110.0, lumH: 6.0) // 迷你壁纸预览与亮度条尺寸
     public static let diag = (minH: 260.0, pass: 82, logV: 8.0, logH: 14.0, tagR: 4.0) // 诊断日志几何与通过分阈值
-    public static let timing = (reactivateMs: UInt64(300), copyMs: UInt64(1500), launchMs: UInt64(600), fade: 0.12) // 时序
+    public static let timing = (reactivateMs: UInt64(300), copyMs: UInt64(1500), fade: 0.12) // 时序
     public static let font = (hero: 15.0, header: 21.0, body: 13.0, sub: 12.0, mono: 11.5, micro: 10.5) // 标准化字号阶梯
     public static let icons = (empty: 28.0, shield: 24.0, swatch: 14.0, dot: 8.0) // 装饰与状态图标尺寸
 }
@@ -275,16 +271,12 @@ public enum SettingsMetrics {
 /// 定义原生设置窗口材质底衬、方标渐变、键帽与五档状态胶囊的 OhMyMac 自适应 WCAG 配色常量。
 public enum SettingsColors {
     public static let slateInk: UInt32 = 0x222F4E // 亮色模式描边、分割线与悬停基准冷蓝灰
-    public static let surfaceL: (side: UInt32, can: UInt32, canSol: UInt32, card: UInt32, btn: UInt32) =
-        (0xE9F1FB, 0xFCFCFD, 0xFCFCFD, 0xFFFFFF, 0xEDF0F4) // 亮色模式侧边栏、画布、卡片与胶囊实面底色
-    public static let surfaceD: (side: UInt32, can: UInt32, canSol: UInt32, card: UInt32, btn: UInt32) =
-        (0x272C3A, 0x1B1D22, 0x1B1D22, 0x25282E, 0x30333A) // 暗色模式侧边栏、画布、卡片与胶囊实面底色
-    public static let keycapL: (top: UInt32, bot: UInt32, txt: UInt32, sol: UInt32, brd: UInt32) =
-        (0xFFFFFF, 0xEDF0F4, 0x171A21, 0xEDF0F4, 0xB8C0CE) // 亮色物理键帽渐变、文本与降透色值
-    public static let keycapD = (sol: UInt32(0x30333A), brd: UInt32(0x5C6270)) // 暗色降透物理键帽底色与边框
-    public static let statusDot = (green: UInt32(0x087344), amber: UInt32(0x935000), gray: UInt32(0x4C5667)) // 状态点色
-    public static let badgeAlert: (redL: UInt32, redD: UInt32, ambL: UInt32, ambD: UInt32, ambTxt: UInt32) =
-        (0xBE2D32, 0xBE2D32, 0x935000, 0xFFC477, 0x171A21) // 侧边栏未授权数字微徽章红琥珀色阶
+    public static let surfaceL: (side: UInt32, card: UInt32) = (0xE9F1FB, 0xFFFFFF) // 亮色模式侧边栏与卡片实面底色
+    public static let surfaceD: (side: UInt32, card: UInt32) = (0x272C3A, 0x25282E) // 暗色模式侧边栏与卡片实面底色
+    public static let keycapL: (top: UInt32, bot: UInt32, brd: UInt32) = (0xFFFFFF, 0xEDF0F4, 0xB8C0CE) // 亮色物理键帽渐变与边框色
+    public static let keycapDarkBorder: UInt32 = 0x5C6270 // 暗色降透物理键帽外边框色
+    public static let statusDotGreen: UInt32 = 0x087344 // 预览端口状态绿点色值
+    public static let badgeAlertAmberText: UInt32 = 0x171A21 // 侧边栏暗色琥珀数字微徽章高对比字色
     public static let grads = (
         brand: (UInt32(0x0064D9), UInt32(0x525BCA)), general: (UInt32(0x4C5667), UInt32(0x334155)),
         sensing: (UInt32(0x12A163), UInt32(0x087344)), perm: (UInt32(0x0064D9), UInt32(0x004EA9)),
@@ -305,7 +297,6 @@ public enum SettingsColors {
                                                   0xC0C8D6, 0xD8E0EC, 0xE8ECF2, 0x2C3544, 0x2E323C, 0xD8E0EC) // 未运行灰胶囊四态色板
     public static let pillMuted: PillPalette = (0x4C5667, 0x222F4E, 0x4C5667, 0x4C5667, 0xC0C8D6, 0xF2F7FF,
                                                 0xC0C8D6, 0xA5B0C2, 0xEFF2F6, 0x4C5667, 0x262930, 0xB0BAC9) // 未安装淡灰胶囊四态色板
-    public static let destructiveBtn = (lightTxt: UInt32(0xBD2829), darkTxt: UInt32(0xFF938B)) // 清除密钥危险按钮高对比字色
     public static let wallpaperBg = (
         darkA: UInt32(0x162447), darkB: UInt32(0x0B0F1A), lightA: UInt32(0xCFE4FA), lightB: UInt32(0xEEF4FC),
         vibA: UInt32(0x311B66), vibB: UInt32(0xA83279), vibC: UInt32(0x1E6091)
@@ -360,10 +351,10 @@ public enum SettingsText {
         cliSec: "订阅 CLI", localSec: "本地离线模型", cloudSec: "云端 API（macOS 钥匙串）",
         redetect: "重新探测", advCLI: "高级自定义路径与模型",
         customPath: "自定义绝对路径（留空自动探测）", customModel: "模型覆写（留空使用 CLI 默认）",
-        proto: "接口协议", ollama: "Ollama", openAI: "OpenAI 兼容", endpoint: "服务地址", model: "模型名称",
+        proto: "接口协议", endpoint: "服务地址", model: "模型名称",
         fetch: "拉取模型", fetching: "拉取中…", keyT: "Google AI Studio API Key",
         keyS: "加密存储于系统 Keychain，不落明文配置", keyHint: "输入新 Google AI Studio API Key",
-        save: "保存", clear: "清除", fast: "Flash 模型", pro: "Pro 模型", test: "测试连接", testing: "检测中…",
+        save: "保存", clear: "清除", fast: "Flash 模型", pro: "Pro 模型", testing: "检测中…",
         healthHint: "点击「测试连接」实时探测本机 CLI、本地服务与云端 API 就绪状态。",
         keySaved: "已保存", keyEmpty: "未配置", cliFound: "已探测", cliMiss: "未找到"
     ) // AI 设置分页表单、折叠区与胶囊状态文案

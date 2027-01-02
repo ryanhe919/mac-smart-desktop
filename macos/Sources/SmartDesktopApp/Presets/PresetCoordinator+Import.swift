@@ -28,7 +28,7 @@ public extension PresetCoordinator {
         }.value
         let snapshot = stateService.currentSnapshot()
         let lockedCount = snapshot.widgets.filter(\.locked).count
-        return PresetImportInspection(
+        let inspection = PresetImportInspection(
             sourceURL: sourceURL,
             archiveData: data,
             bundle: analyzed.bundle,
@@ -39,6 +39,8 @@ public extension PresetCoordinator {
             currentActiveWidgetCount: snapshot.widgets.count,
             wallpaperImageData: analyzed.wallpaperData
         )
+        cacheImportEntries(analyzed.entries, for: inspection, isCargoManifestPreAudited: true)
+        return inspection
     }
 
     /// 按用户在导入预览中的决策执行 Step 5：提交核心状态后立即落盘撤销点并同步画布，再执行非致命后置步骤。
@@ -53,7 +55,7 @@ public extension PresetCoordinator {
         guard !selectedWidgets.isEmpty else {
             throw SmartDesktopError.presetAuditFailed(PresetSettingsText.importNoSelectableWidgetError)
         }
-        let entries = try PresetZipArchive.read(data: inspection.archiveData)
+        let resolvedEntries = try await resolveArchiveEntries(for: inspection)
         let previousSnapshot = stateService.currentSnapshot()
         let previousDefaultAppearance = stateService.currentPreferences().defaultWidgetAppearance
         let previousWallpaperPath = await wallpaperManager?.currentWallpaperPath()
@@ -62,7 +64,8 @@ public extension PresetCoordinator {
             selectedWidgets: selectedWidgets,
             inspection: inspection,
             request: request,
-            entries: entries,
+            entries: resolvedEntries.entries,
+            isCargoManifestPreAudited: resolvedEntries.isCargoManifestPreAudited,
             previousSnapshot: previousSnapshot,
             nowMs: nowMs
         )
@@ -93,6 +96,7 @@ public extension PresetCoordinator {
         inspection: PresetImportInspection,
         request: PresetImportRequest,
         entries: [String: Data],
+        isCargoManifestPreAudited: Bool,
         previousSnapshot: StateSnapshot,
         nowMs: Int64
     ) async throws -> (
@@ -112,6 +116,7 @@ public extension PresetCoordinator {
             request: request,
             selectedWidgets: selectedWidgets,
             entries: entries,
+            isCargoManifestPreAudited: isCargoManifestPreAudited,
             nowMs: nowMs
         )
         let layoutPlan = try commitAdaptedWidgets(
@@ -137,7 +142,6 @@ public extension PresetCoordinator {
         recordUndoSnapshot(undoBase)
         onPreferencesUpdated?(stateService.currentPreferences())
         onSnapshotUpdated?(stateService.currentSnapshot())
-        onLibraryStateChanged?()
 
         var warnings: [String] = []
         let appliedWallpaper = await applyWallpaperNonFatally(
@@ -153,9 +157,7 @@ public extension PresetCoordinator {
             request: request,
             warnings: &warnings
         )
-        if savedPresetId != nil {
-            onLibraryStateChanged?()
-        }
+        onLibraryStateChanged?()
         recordImportWarnings(warnings)
         return PresetImportApplyResult(
             importedWidgetCount: selectedWidgetCount,
@@ -228,12 +230,28 @@ public extension PresetCoordinator {
         }
     }
 
+    /// 优先命中安检阶段缓存的解压条目与预审标记，未命中时在后台线程异步解压并标记待复审。
+    private func resolveArchiveEntries(
+        for inspection: PresetImportInspection
+    ) async throws -> (entries: [String: Data], isCargoManifestPreAudited: Bool) {
+        if let cached = cachedImportEntries(matching: inspection) {
+            return cached
+        }
+        let archiveData = inspection.archiveData
+        let entries = try await Task.detached(priority: .userInitiated) {
+            try PresetZipArchive.read(data: archiveData)
+        }.value
+        cacheImportEntries(entries, for: inspection, isCargoManifestPreAudited: false)
+        return (entries, false)
+    }
+
     /// 在后台线程完成 ZIP 解压、归档结构校验、SHA-256 核对与 Rust/沙箱全量静态代码审计。
     private nonisolated static func analyzeArchiveOffMainThread(
         data: Data,
         localPlugins: [RustPluginSummary],
         nowMs: Int64
     ) throws -> (
+        entries: [String: Data],
         bundle: PresetBundle,
         widgets: [PresetInspectedWidget],
         plugins: [PresetInspectedPlugin],
@@ -253,7 +271,7 @@ public extension PresetCoordinator {
             throw SmartDesktopError.presetAuditFailed(PresetSettingsText.importAllWidgetsBlockedError)
         }
         let wallpaperData = bundle.wallpaper.flatMap { entries[$0.archivePath] }
-        return (bundle, inspectedWidgets, inspectedPlugins, wallpaperData)
+        return (entries, bundle, inspectedWidgets, inspectedPlugins, wallpaperData)
     }
 
     /// 返回标记壁纸已替换的撤销快照副本以便后续步骤失败时仍能还原旧壁纸。

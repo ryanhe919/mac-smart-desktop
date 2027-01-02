@@ -4,19 +4,7 @@ import { BridgeRpcError } from "@bridge/nativeBridge";
 import type { PluginInvokeCommandParams } from "@bridge/types";
 import { isPluginCommandName, isRecord } from "@bridge/validators";
 import { SANDBOX_CONSTANTS, SANDBOX_MESSAGE_TYPES } from "./constants";
-import type { SandboxBoundaryContext } from "./sandboxBoundaryHandlers";
-
-/** 向沙箱子窗口投递附带信道令牌的结构化消息。 */
-function sendSandboxEnvelope(
-  frameWindow: Window,
-  channelToken: string,
-  payload: Record<string, unknown>,
-): void {
-  frameWindow.postMessage(
-    { channelToken, ...payload },
-    SANDBOX_CONSTANTS.POST_MESSAGE_TARGET_ORIGIN,
-  );
-}
+import { type SandboxBoundaryContext, postToSandboxWindow } from "./sandboxBoundaryHandlers";
 
 /** 向沙箱子窗口回传双向插件命令结构化错误结果封包。 */
 function replyPluginCommandError(
@@ -26,12 +14,38 @@ function replyPluginCommandError(
   code: string,
   message: string,
 ): void {
-  sendSandboxEnvelope(frameWindow, channelToken, {
+  postToSandboxWindow(frameWindow, channelToken, {
     type: SANDBOX_MESSAGE_TYPES.PLUGIN_RESULT,
     callId,
     ok: false,
     error: { code, message },
   });
+}
+
+/** 校验目标沙箱子窗口是否仍为当前已挂载的活跃 iframe 窗口。 */
+function isCurrentSandboxWindow(ctx: SandboxBoundaryContext, frameWindow: Window): boolean {
+  return ctx.iframeRef?.current?.contentWindow === frameWindow;
+}
+
+/** 将插件命令异步异常归一化为结构化错误码与错误消息。 */
+function formatPluginCommandError(error: unknown): { code: string; message: string } {
+  const code =
+    error instanceof BridgeRpcError
+      ? error.code
+      : SANDBOX_CONSTANTS.ERROR_CODE_PLUGIN_COMMAND_FAILED;
+  const message = error instanceof Error ? error.message : String(error);
+  return { code, message };
+}
+
+/** 将请求中的超时毫秒参数裁剪至协议允许的安全闭区间。 */
+function clampPluginInvokeTimeout(rawTimeout: unknown): number | undefined {
+  if (typeof rawTimeout !== "number" || !Number.isFinite(rawTimeout)) {
+    return undefined;
+  }
+  return Math.min(
+    SANDBOX_CONSTANTS.PLUGIN_INVOKE_MAX_TIMEOUT_MS,
+    Math.max(SANDBOX_CONSTANTS.PLUGIN_INVOKE_MIN_TIMEOUT_MS, Math.round(rawTimeout)),
+  );
 }
 
 /** 调用宿主注册的双向插件命令执行回调并将结果或领域错误回传至沙箱子窗口。 */
@@ -53,14 +67,7 @@ function executeAllowedPluginInvoke(
     );
     return;
   }
-  const rawTimeout = data.timeoutMs;
-  const timeoutMs =
-    typeof rawTimeout === "number" && Number.isFinite(rawTimeout)
-      ? Math.min(
-          SANDBOX_CONSTANTS.PLUGIN_INVOKE_MAX_TIMEOUT_MS,
-          Math.max(SANDBOX_CONSTANTS.PLUGIN_INVOKE_MIN_TIMEOUT_MS, Math.round(rawTimeout)),
-        )
-      : undefined;
+  const timeoutMs = clampPluginInvokeTimeout(data.timeoutMs);
   const invokeParams: PluginInvokeCommandParams = {
     widgetId: ctx.widget.id,
     command,
@@ -70,7 +77,10 @@ function executeAllowedPluginInvoke(
   void ctx
     .onInvokePluginCommand(invokeParams)
     .then((result) => {
-      sendSandboxEnvelope(frameWindow, channelToken, {
+      if (!isCurrentSandboxWindow(ctx, frameWindow)) {
+        return;
+      }
+      postToSandboxWindow(frameWindow, channelToken, {
         type: SANDBOX_MESSAGE_TYPES.PLUGIN_RESULT,
         callId,
         ok: true,
@@ -79,12 +89,11 @@ function executeAllowedPluginInvoke(
       });
     })
     .catch((error: unknown) => {
-      const code =
-        error instanceof BridgeRpcError
-          ? error.code
-          : SANDBOX_CONSTANTS.ERROR_CODE_PLUGIN_COMMAND_FAILED;
-      const message = error instanceof Error ? error.message : String(error);
-      replyPluginCommandError(frameWindow, channelToken, callId, code, message);
+      if (!isCurrentSandboxWindow(ctx, frameWindow)) {
+        return;
+      }
+      const formatted = formatPluginCommandError(error);
+      replyPluginCommandError(frameWindow, channelToken, callId, formatted.code, formatted.message);
     });
 }
 

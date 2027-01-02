@@ -48,11 +48,12 @@ struct RustPluginReliabilityTests {
             source: CollectorsTestConstants.pluginSourceBody,
             script: script
         )
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
             signalBus: signalBus,
             clock: FixedPluginClock(seconds: CollectorsTestConstants.pluginClockSeconds),
-            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir
+            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir,
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         _ = try await host.registerCompiledPlugin(output, autoApprove: true)
         let finalSummary = await pollUntilStatus(
@@ -131,10 +132,11 @@ struct RustPluginReliabilityTests {
             source: CollectorsTestConstants.pluginSourceBody,
             script: script
         )
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
             clock: FixedPluginClock(seconds: CollectorsTestConstants.pluginClockSeconds),
-            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir
+            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir,
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         _ = try await host.registerCompiledPlugin(output, autoApprove: true)
         try? await Task.sleep(nanoseconds: CollectorsTestConstants.pluginScriptWaitNanos * 2)
@@ -170,11 +172,12 @@ struct RustPluginReliabilityTests {
             source: CollectorsTestConstants.pluginSourceBody,
             script: liveScript
         )
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
             signalBus: signalBus,
             clock: FixedPluginClock(seconds: CollectorsTestConstants.pluginClockSeconds),
-            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir
+            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir,
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         _ = try await host.registerCompiledPlugin(output, autoApprove: true)
         let gen1 = await host.runnersById[CollectorsTestConstants.stage1GenPluginId]?.generation

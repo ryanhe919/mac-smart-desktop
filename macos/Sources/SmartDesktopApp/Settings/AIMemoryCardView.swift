@@ -21,22 +21,16 @@ struct AIMemoryCardView: View {
                 }
                 if let notice = viewModel.userMemoryNotice, !notice.isEmpty {
                     SettingsInsetDivider(hasIcon: false)
-                    HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: PresetSettingsText.symbolWarningTriangle)
-                            .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
-                            .foregroundStyle(SettingsTheme.dangerCoral)
-                            .padding(.top, 1)
-                        Text(notice)
-                            .font(.system(size: SettingsMetrics.font.mono))
-                            .foregroundStyle(SettingsTheme.dangerCoral)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.vertical, SettingsMetrics.row.vPad)
-                    .padding(.horizontal, SettingsMetrics.row.hPad)
+                    SettingsNoticeRow(text: notice, isError: true)
+                        .padding(.vertical, SettingsMetrics.row.vPad)
+                        .padding(.horizontal, SettingsMetrics.row.hPad)
                 }
             }
         }
         .onAppear {
+            guard !viewModel.consumeTabAppearRefreshGuard(for: .ai) else {
+                return
+            }
             viewModel.refreshUserMemories()
         }
         .alert(SettingsText.aiClearMemoryAlertTitle, isPresented: $isConfirmingClearAll) {

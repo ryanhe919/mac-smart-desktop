@@ -10,6 +10,7 @@ import type {
 } from "@bridge/types";
 import { CloseIcon, PaletteIcon } from "@design-system/Icons";
 import { resolveWidgetAppearance } from "@design-system/widgetAppearance";
+import { OverlayDismissScrim } from "@layout/OverlayHitShell";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import { useAnimatedSnapshot } from "@layout/useAnimatedPresence";
 import type { AppearancePreviewEntry } from "@store/appearanceMutations";
@@ -150,52 +151,87 @@ function StudioFooter({
   );
 }
 
-/** 渲染样式工坊展开态点击外部或右键外部关闭的透明捕获背板层。 */
-function StyleStudioBackdropScrim({ onClose }: { onClose: () => void }) {
+/** 根据当前激活页签渲染对应的风格、背景图或微效设置内容面板。 */
+function StyleStudioTabBody({
+  activeTab,
+  currentAppearance,
+  scrimGuardrailActive,
+  ctrl,
+}: {
+  activeTab: StyleStudioTab;
+  currentAppearance: WidgetAppearance;
+  scrimGuardrailActive: boolean;
+  ctrl: ReturnType<typeof useStyleStudioController>;
+}) {
+  if (activeTab === "style") {
+    return (
+      <StylePresetTab appearance={currentAppearance} onCommitChange={ctrl.handleCommitChange} />
+    );
+  }
+  if (activeTab === "backdrop") {
+    return (
+      <StyleBackdropTab
+        appearance={currentAppearance}
+        scrimGuardrailActive={scrimGuardrailActive}
+        isPickingFile={ctrl.isPickingFile}
+        isGeneratingAi={ctrl.isGeneratingAi}
+        onPreviewSlider={ctrl.handlePreviewSlider}
+        onCommitChange={ctrl.handleCommitChange}
+        onPickLocalFile={(blur) => void ctrl.handlePickLocalFile(blur)}
+        onGenerateAiBackdrop={(p, blur) => void ctrl.handleGenerateAiBackdrop(p, blur)}
+      />
+    );
+  }
   return (
-    <button
-      type="button"
-      aria-label={C.SCRIM_ARIA_LABEL}
-      data-hit-region={LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-      data-hit-id={C.SCRIM_HIT_REGION_ID}
-      data-corner-radius={String(C.SCRIM_CORNER_RADIUS_PX)}
-      data-glass-style={C.SCRIM_GLASS_STYLE}
-      className="fixed inset-0 z-[46] cursor-default border-0 bg-transparent p-0"
-      onClick={onClose}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    />
+    <StyleEffectsTab appearance={currentAppearance} onCommitChange={ctrl.handleCommitChange} />
   );
 }
 
-/** 渲染单个目标小组件的活跃样式工坊内容主体（支持对称退场动画与点击外部 closeWithFlush）。 */
-function StyleStudioPanelContent({
-  widget,
-  initialTab,
-  isExiting,
-  props,
-}: {
+/** 构造样式工坊浮层容器的无障碍属性、原生热区属性与定位样式。 */
+function buildStudioDialogProps(
+  isExiting: boolean,
+  position: ReturnType<typeof useStyleStudioPosition>,
+) {
+  return {
+    role: isExiting ? undefined : "dialog",
+    "aria-label": isExiting ? undefined : C.PANEL_ARIA_LABEL,
+    "aria-hidden": isExiting ? true : undefined,
+    inert: isExiting ? true : undefined,
+    "data-style-studio": "true",
+    "data-hit-region": isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    "data-hit-untransformed": isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    "data-hit-id": isExiting ? undefined : C.HIT_REGION_ID,
+    "data-corner-radius": isExiting ? undefined : String(C.CORNER_RADIUS_PX),
+    "data-glass-style": isExiting ? undefined : C.GLASS_STYLE,
+    className: isExiting
+      ? "sd-glass-card sd-glass-regular sd-style-studio sd-style-studio--exiting pointer-events-none"
+      : "sd-glass-card sd-glass-regular sd-style-studio pointer-events-auto",
+    style: {
+      left: `${position.left}px`,
+      top: `${position.top}px`,
+      transformOrigin: position.transformOrigin,
+    },
+  };
+}
+
+/** 样式工坊活跃面板内容属性契约。 */
+interface StyleStudioPanelContentProps {
   widget: WidgetInstance;
   initialTab: StyleStudioTab;
   isExiting: boolean;
   props: StyleStudioPopoverProps;
-}) {
-  const [activeTab, setActiveTab] = useState<StyleStudioTab>(initialTab);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
-  const position = useStyleStudioPosition(widget.id, popoverRef, isExiting, props.onSyncHitRegions);
+}
 
-  useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
-
+/** 聚合目标小组件的预览合并外观、解析结果与样式工坊控制器状态。 */
+function useStudioPanelModel(
+  widget: WidgetInstance,
+  isExiting: boolean,
+  props: StyleStudioPopoverProps,
+) {
   const previewEntry = props.previewAppearances[widget.id];
   const currentAppearance: WidgetAppearance = (previewEntry !== undefined
     ? previewEntry.appearance
-    : widget.appearance) ?? {
-    preset: "liquid_glass",
-  };
+    : widget.appearance) ?? { preset: "liquid_glass" };
   const resolved = useMemo(
     () =>
       resolveWidgetAppearance({
@@ -212,33 +248,36 @@ function StyleStudioPanelContent({
     currentAppearance,
     resolved.preset,
   );
+  return { currentAppearance, resolved, ctrl };
+}
 
+/** 渲染单个目标小组件的活跃样式工坊内容主体（支持对称退场动画与点击外部 closeWithFlush）。 */
+function StyleStudioPanelContent({
+  widget,
+  initialTab,
+  isExiting,
+  props,
+}: StyleStudioPanelContentProps) {
+  const [activeTab, setActiveTab] = useState<StyleStudioTab>(initialTab);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const position = useStyleStudioPosition(widget.id, popoverRef, isExiting, props.onSyncHitRegions);
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+  const { currentAppearance, resolved, ctrl } = useStudioPanelModel(widget, isExiting, props);
   return (
     <>
-      {!isExiting ? <StyleStudioBackdropScrim onClose={ctrl.handleDone} /> : null}
-      <div
-        ref={popoverRef}
-        role={isExiting ? undefined : "dialog"}
-        aria-label={isExiting ? undefined : C.PANEL_ARIA_LABEL}
-        aria-hidden={isExiting ? true : undefined}
-        inert={isExiting ? true : undefined}
-        data-style-studio="true"
-        data-hit-region={isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-        data-hit-untransformed={isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-        data-hit-id={isExiting ? undefined : C.HIT_REGION_ID}
-        data-corner-radius={isExiting ? undefined : String(C.CORNER_RADIUS_PX)}
-        data-glass-style={isExiting ? undefined : C.GLASS_STYLE}
-        className={
-          isExiting
-            ? "sd-glass-card sd-glass-regular sd-style-studio sd-style-studio--exiting pointer-events-none"
-            : "sd-glass-card sd-glass-regular sd-style-studio pointer-events-auto"
-        }
-        style={{
-          left: `${position.left}px`,
-          top: `${position.top}px`,
-          transformOrigin: position.transformOrigin,
-        }}
-      >
+      {!isExiting ? (
+        <OverlayDismissScrim
+          ariaLabel={C.SCRIM_ARIA_LABEL}
+          hitId={C.SCRIM_HIT_REGION_ID}
+          cornerRadius={C.SCRIM_CORNER_RADIUS_PX}
+          glassStyle={C.SCRIM_GLASS_STYLE}
+          zIndexClass="z-[46]"
+          onDismiss={ctrl.handleDone}
+        />
+      ) : null}
+      <div ref={popoverRef} {...buildStudioDialogProps(isExiting, position)}>
         <StudioHeader
           widgetTitle={widget.title}
           onReset={() => ctrl.handleCommitChange(null)}
@@ -246,28 +285,12 @@ function StyleStudioPanelContent({
         />
         <StudioTabBar activeTab={activeTab} onSelectTab={setActiveTab} />
         <div className="sd-studio-scroll sd-widget-scroll">
-          {activeTab === "style" ? (
-            <StylePresetTab
-              appearance={currentAppearance}
-              onCommitChange={ctrl.handleCommitChange}
-            />
-          ) : activeTab === "backdrop" ? (
-            <StyleBackdropTab
-              appearance={currentAppearance}
-              scrimGuardrailActive={resolved.scrimGuardrailActive}
-              isPickingFile={ctrl.isPickingFile}
-              isGeneratingAi={ctrl.isGeneratingAi}
-              onPreviewSlider={ctrl.handlePreviewSlider}
-              onCommitChange={ctrl.handleCommitChange}
-              onPickLocalFile={(blur) => void ctrl.handlePickLocalFile(blur)}
-              onGenerateAiBackdrop={(p, blur) => void ctrl.handleGenerateAiBackdrop(p, blur)}
-            />
-          ) : (
-            <StyleEffectsTab
-              appearance={currentAppearance}
-              onCommitChange={ctrl.handleCommitChange}
-            />
-          )}
+          <StyleStudioTabBody
+            activeTab={activeTab}
+            currentAppearance={currentAppearance}
+            scrimGuardrailActive={resolved.scrimGuardrailActive}
+            ctrl={ctrl}
+          />
         </div>
         <StudioFooter
           onApplyAll={ctrl.handleApplyAll}

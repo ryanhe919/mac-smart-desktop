@@ -1,10 +1,15 @@
 // 定义 Apple Liquid Glass 双层融合材质、壁纸亮度微调、语义色、同心圆角与动效基准常量。
+export {
+  PRESET_SURFACE_FILLS,
+  SUBTLE_SAFE_MIN_ALPHA,
+  SURFACE_OPACITY_CONSTANTS,
+  WIDGET_APPEARANCE_CONSTANTS,
+} from "./appearanceConstants";
 
 /** Apple Liquid Glass 几何圆角、字体栈与无障碍通用常量集合。 */
 export const DESIGN_SYSTEM_CONSTANTS = {
   RADIUS_OUTER_PX: "22px", // 外层玻璃小组件与抽屉同心外圆角
   RADIUS_INNER_PX: "14px", // 右键菜单与局部内嵌子容器同心圆角（22px - 8px）
-  RADIUS_ITEM_PX: "8px", // 无边框列表行与菜单项同心圆角（22px - 14px / 14px - 6px）
   RADIUS_PILL_PX: "9999px", // 悬浮控制条、完成胶囊与状态标签全胶囊圆角
   FONT_SANS:
     '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", sans-serif', // macOS 原生 SF Pro 正文字体栈
@@ -33,9 +38,6 @@ export const DESIGN_SYSTEM_CONSTANTS = {
   ACCENT_INK_LIGHT: "#FFFFFF", // 深色强调色背景上的高对比度浅色文字
   ACCENT_INK_DARK: "#171A21", // 浅色强调色背景上的高对比度深色文字（对齐 OhMyMacTheme ink）
   DARK_LIGHT_WALLPAPER_SHADOW_RING: ", 0 0 0 0.5px rgba(0, 0, 0, 0.24)", // 暗色卡片叠加极亮壁纸时的外轮廓冷暗微环
-  HUD_ENTER_MS: 150, // HUD 浮现态弹簧进入动效时长毫秒数
-  HUD_EXIT_MS: 130, // HUD 退场快收动效时长毫秒数
-  REDUCED_MOTION_FADE_MS: 120, // 减弱动效模式下统一线性淡入淡出时长毫秒数
   ALPHA_DECIMALS: 2, // CSS rgba 透明度序列化保留小数位数
   SRGB_LINEAR_THRESHOLD: 0.03928, // WCAG sRGB 线性化分段阈值
   SRGB_LINEAR_DIVISOR: 12.92, // WCAG sRGB 低亮度线性化除数
@@ -387,9 +389,11 @@ export const POINTER_SPECULAR_CONSTANTS = {
   PTR_LAST_X_VAR: "--sd-ptr-last-x", // 指针离焦淡出阶段驻留的末帧水平坐标变量名
   PTR_LAST_Y_VAR: "--sd-ptr-last-y", // 指针离焦淡出阶段驻留的末帧垂直坐标变量名
   PTR_OPACITY_VAR: "--sd-ptr-opacity", // 指针双层追光平滑淡入淡出不透明度变量名
+  PTR_OPACITY_VISIBLE: "1", // 指针追光激活态不透明度 CSS 取值
+  PTR_OPACITY_HIDDEN: "0", // 指针追光淡出态不透明度 CSS 取值
+  CENTER_RATIO: 0.5, // 未激活或退化尺寸下归一化卡片中心坐标比例
   FADE_OUT_MS: 240, // M1 指针离焦后追光平滑淡出并延迟清理变量的毫秒时长
   MAX_TILT_DEG: 2.0, // M2 内部内容层微距 3D 倾斜允许的最大克制角度
-  MAX_PARALLAX_PX: 2.0, // M2 内部内容层微距视差平移允许的最大像素偏移
   WILL_CHANGE_RELEASE_MS: 300, // 交互结束后延迟释放单卡合成层预算的毫秒时长
   POINTER_ACTIVE_ATTR: "data-pointer-active", // 标识玻璃卡片处于指针高光激活态的属性名
   POINTER_ACTIVE_VALUE: "true", // 指针高光激活态属性值
@@ -399,50 +403,4 @@ export const POINTER_SPECULAR_CONSTANTS = {
   EDITING_CLASS_NAME: "sd-widget-editing", // 编辑态未锁定卡片跳过光标高光追踪的样式类名
   EDITING_LOCKED_CLASS_NAME: "sd-widget-editing--locked", // 编辑态已锁定卡片跳过光标高光追踪的样式类名
   EDIT_MODE_ANCESTOR_SELECTOR: '[data-edit-mode="true"]', // 检测卡片处于桌面编辑模式的祖先容器属性选择器
-} as const;
-
-/** 小组件 7 套风格预设、五层光学合成与 WCAG 主色护盾计算常量表。 */
-export const WIDGET_APPEARANCE_CONSTANTS = {
-  SCRIM_TARGET_LUMINANCE: 0.108, // 暗护盾合成后目标有效背景相对亮度上限
-  SCRIM_BASE_LUMINANCE: 0.015, // 暗主色护盾基底相对亮度常数
-  SCRIM_AUTO_MIN_ALPHA: 0.28, // 暗护盾反解公式最小安全透明度下界
-  SCRIM_AUTO_MAX_ALPHA: 0.72, // 暗护盾反解公式最大安全透明度上界
-  SCRIM_HARD_FLOOR: 0.2, // 契约硬锁定的护盾透明度绝对下限
-  SCRIM_LIGHT_DELTA: -0.08, // 轻护盾相对自动基准的透明度偏移量
-  SCRIM_LIGHT_HIGH_P90_THRESHOLD: 0.75, // 高亮照片触发轻护盾锁底的高光亮度分界值
-  SCRIM_LIGHT_HIGH_P90_FLOOR: 0.62, // 高亮照片在轻护盾档位下的最低安全透明度
-  SCRIM_MEDIUM_DELTA: 0.08, // 中护盾相对自动基准的透明度增量
-  SCRIM_MEDIUM_MAX_ALPHA: 0.8, // 中护盾透明度封顶上限
-  SCRIM_STRONG_DELTA: 0.18, // 浓护盾相对自动基准的透明度增量
-  SCRIM_STRONG_MAX_ALPHA: 0.86, // 浓护盾透明度封顶上限
-  SCRIM_LIGHT_MODE_MIN_ALPHA: 0.58, // 亮雾护盾配深墨水时的最低可读不透明度
-  SCRIM_WARN_P90_THRESHOLD: 0.55, // 触发低对比度安全护盾提示的高光亮度阈值
-  OPAQUE_BACKDROP_THRESHOLD: 0.88, // 背景图不透明度达到该值时关闭原生玻璃底座以节省算力
-  DEFAULT_BLUR_RADIUS_PX: 22, // 模糊背景图默认高斯模糊半径像素值
-  DEFAULT_IMAGE_OPACITY: 0.68, // 模糊背景图默认推荐不透明度
-  DEFAULT_VIGNETTE: 0.65, // 默认方向性暗角渐晕强度
-  DEFAULT_P90_LUMINANCE: 0.45, // 未提供高光亮度元数据时保守兜底的 90 分位亮度
-  DEFAULT_FOCAL_PCT: 50, // 背景图默认居中焦点百分比坐标
-  DEFAULT_MESH_INTENSITY_DARK: 0.28, // 极光柔光网暗色模式默认色彩强度
-  DEFAULT_MESH_INTENSITY_LIGHT: 0.22, // 极光柔光网亮色模式默认色彩强度
-  DEFAULT_MESH_ANGLE_DEG: 135, // 极光柔光网默认径向方位角
-  DEFAULT_MESH_COLORS: ["#4F6EF7", "#38BDF8", "#A855F7"] as const, // 极光柔光网默认三色邻近光谱
-  DEFAULT_SOLID_DARK: "#1D2029", // 实色背景暗色兜底填充色
-  DEFAULT_SOLID_LIGHT: "#F4F6FA", // 实色背景亮色兜底填充色
-  WARM_PAPER_ACCENT_DARK: "#FFB340", // 暖纸手账风暗色默认顶部饰条暖金色
-  WARM_PAPER_ACCENT_LIGHT: "#C97A00", // 暖纸手账风亮色默认顶部饰条琥珀金色
-  CORNER_DEFAULT_PX: 22, // 默认圆角档位外圆角像素值
-  CORNER_COMPACT_PX: 16, // 紧凑圆角档位外圆角像素值
-  CORNER_SHARP_PX: 12, // 利落圆角档位外圆角像素值
-  INNER_RADIUS_INSET_PX: 10, // 同心内圆角相对外圆角的内缩差值像素
-  MIN_INNER_RADIUS_PX: 6, // 同心内圆角最小下限像素值
-  PAD_COMPACT_PX: 10, // 紧凑内容密度内边距像素值
-  PAD_COMFORTABLE_PX: 14, // 舒适内容密度内边距像素值
-  PAD_SPACIOUS_PX: 18, // 舒展内容密度内边距像素值
-  GAP_COMPACT_PX: 6, // 紧凑内容密度子栅格间距像素值
-  GAP_COMFORTABLE_PX: 8, // 舒适内容密度子栅格间距像素值
-  GAP_SPACIOUS_PX: 12, // 舒展内容密度子栅格间距像素值
-  FONT_EDITORIAL_DISPLAY: '"SF Pro Display", "New York", Georgia, serif', // 极简杂志预设展示标题字体栈
-  FONT_WARM_PAPER_DISPLAY: '"New York", "Songti SC", Georgia, serif', // 暖纸手账预设展示标题字体栈
-  BLUR_PREVIEW_SCALE: 1.14, // 滑块拖动实时预览时为防止高斯模糊露边施加的单元素缩放倍率
 } as const;

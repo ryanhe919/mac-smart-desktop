@@ -2,6 +2,8 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 /// 为 OffscreenVisualVerifier 扩展与底层渲染无关的图像合成、裁剪与 PNG/JPEG 编码纯方法。
 public extension OffscreenVisualVerifier {
@@ -128,12 +130,23 @@ public extension OffscreenVisualVerifier {
         NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:])
     }
 
-    /// 将 CoreGraphics 位图按指定压缩质量编码为轻量 JPEG 字节数据。
+    /// 使用 ImageIO 将 CoreGraphics 位图按指定压缩质量编码为轻量 JPEG 字节数据。
     nonisolated static func encodeJPEG(from cgImage: CGImage, quality: CGFloat) -> Data? {
         let clamped = min(1.0, max(0.0, quality))
-        return NSBitmapImageRep(cgImage: cgImage).representation(
-            using: .jpeg,
-            properties: [.compressionFactor: clamped]
-        )
+        let buffer = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            buffer as CFMutableData,
+            UTType.jpeg.identifier as CFString,
+            1,
+            nil
+        ) else {
+            return nil
+        }
+        let props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: clamped]
+        CGImageDestinationAddImage(destination, cgImage, props as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else {
+            return nil
+        }
+        return buffer as Data
     }
 }

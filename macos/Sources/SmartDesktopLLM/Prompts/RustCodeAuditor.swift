@@ -36,8 +36,12 @@ public struct RustCodeAuditor: Sendable {
     /// 初始化 Rust 源码静态安全审计器。
     public init() {}
 
-    /// 对给定 Rust 源码与声明权限清单执行词法级全量静态安全审查并返回审计结果。
-    public func audit(source: String, permissions: PluginPermissions) -> RustAuditResult {
+    /// 对给定 Rust 源码与声明权限清单执行词法级全量静态安全审查，支持复用预词法结果。
+    public func audit(
+        source: String,
+        permissions: PluginPermissions,
+        preLexed: RustLexedSource? = nil
+    ) -> RustAuditResult {
         var violations: [RustAuditViolation] = []
         let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
@@ -49,7 +53,7 @@ public struct RustCodeAuditor: Sendable {
                 RustAuditViolation(rule: "source_too_large", message: "Rust source exceeds 65536 byte safety limit")
             )
         }
-        let lexed = RustCodeLexer.lex(source)
+        let lexed = preLexed ?? RustCodeLexer.lex(source)
         violations.append(contentsOf: checkForbiddenPatterns(in: lexed))
         violations.append(contentsOf: checkSensitivePaths(in: lexed, declaredPaths: permissions.readFilesystemPaths))
         violations.append(contentsOf: checkSubprocessUsage(in: lexed, declaredAllowed: permissions.spawnSubprocess))
@@ -58,14 +62,14 @@ public struct RustCodeAuditor: Sendable {
         return RustAuditResult(passed: violations.isEmpty, violations: violations)
     }
 
-    /// 在去注释且展开导入别名的代码视图上扫描 unsafe、原始 C FFI 与文件写入删除禁令。
+    /// 在去注释且展开导入别名的代码视图上扫描 unsafe、FFI、危险导入、类型别名与文件写入删除禁令。
     private func checkForbiddenPatterns(in lexed: RustLexedSource) -> [RustAuditViolation] {
         var found: [RustAuditViolation] = []
         let code = lexed.expandedCodeView
-        for entry in LLMConstants.rustAuditForbiddenRules where matches(pattern: entry.pattern, in: code) {
+        for entry in RustAuditRegex.forbiddenRules where RegexMatchSupport.matches(entry.regex, in: code) {
             found.append(RustAuditViolation(rule: entry.rule, message: entry.message))
         }
-        let abiTokens = extractCaptureGroup(pattern: LLMConstants.rustAuditExternABIPattern, in: code)
+        let abiTokens = RegexMatchSupport.extractCaptureGroup(RustAuditRegex.externABI, in: code)
         for token in abiTokens {
             guard let idx = Int(token), lexed.stringLiterals.indices.contains(idx) else {
                 continue
@@ -78,6 +82,11 @@ public struct RustCodeAuditor: Sendable {
                     )
                 )
             }
+        }
+        found.append(contentsOf: checkForbiddenImports(in: lexed))
+        found.append(contentsOf: checkForbiddenTypeAliases(in: lexed))
+        if !found.contains(where: { $0.rule == "forbidden_open_options_write" }) {
+            found.append(contentsOf: checkOpenOptionsWriteModes(in: lexed))
         }
         return found
     }
@@ -116,11 +125,11 @@ public struct RustCodeAuditor: Sendable {
         return found
     }
 
-    /// 校验子进程权限声明、拦截动态变量命令绕过与危险命令，并仅扫描 osascript 相邻参数。
+    /// 校验子进程权限声明、拦截动态变量命令绕过与危险命令，并强化 osascript 全文件参数审计。
     private func checkSubprocessUsage(in lexed: RustLexedSource, declaredAllowed: Bool) -> [RustAuditViolation] {
         let code = lexed.expandedCodeView
-        let commandCalls = matchRanges(pattern: LLMConstants.rustAuditCommandUsagePattern, in: code)
-        let sdkCmdCalls = matchRanges(pattern: LLMConstants.rustAuditRunCmdReadonlyPattern, in: code)
+        let commandCalls = RegexMatchSupport.matchRanges(RustAuditRegex.commandUsage, in: code)
+        let sdkCmdCalls = RegexMatchSupport.matchRanges(RustAuditRegex.runCmdReadonly, in: code)
         var found: [RustAuditViolation] = []
         if !commandCalls.isEmpty || !sdkCmdCalls.isEmpty, !declaredAllowed {
             found.append(
@@ -139,7 +148,7 @@ public struct RustCodeAuditor: Sendable {
         return found
     }
 
-    /// 审查单次 Command::new(...) 调用，强制可执行文件为静态字符串字面量并局部检查 osascript 参数。
+    /// 审查单次 Command::new(...) 调用，强制可执行文件为静态字符串字面量并对 osascript 启用全文件字符串审查。
     private func auditCommandNewCall(after openParenEnd: String.Index, in lexed: RustLexedSource) -> [RustAuditViolation] {
         let code = lexed.expandedCodeView
         guard let extracted = RustCodeLexer.extractBalancedParentheses(afterOpenParen: openParenEnd, in: code),
@@ -153,10 +162,15 @@ public struct RustCodeAuditor: Sendable {
         }
         let tail = RustCodeLexer.extractStatementTail(from: extracted.endIndex, in: code)
         let argLiterals = lexed.extractStringLiterals(in: tail)
-        return validateSubprocessTarget(rawCommand: rawCommand, adjacentArgs: argLiterals)
+        return validateSubprocessTarget(
+            rawCommand: rawCommand,
+            adjacentArgs: argLiterals,
+            allFileLiterals: lexed.stringLiterals,
+            requireFullFileOsascriptAudit: true
+        )
     }
 
-    /// 审查单次 ctx.run_cmd_readonly(bin, args) 调用并校验首参为静态字符串字面量。
+    /// 审查单次 ctx.run_cmd_readonly(bin, args) 调用并校验首参为静态字面量及非静态 osascript 参数。
     private func auditSDKCommandCall(after openParenEnd: String.Index, in lexed: RustLexedSource) -> [RustAuditViolation] {
         let code = lexed.expandedCodeView
         guard let extracted = RustCodeLexer.extractBalancedParentheses(afterOpenParen: openParenEnd, in: code) else {
@@ -179,11 +193,22 @@ public struct RustCodeAuditor: Sendable {
         }
         let remainingSlice = args.dropFirst().joined(separator: ",")
         let argLiterals = lexed.extractStringLiterals(in: remainingSlice)
-        return validateSubprocessTarget(rawCommand: rawCommand, adjacentArgs: argLiterals)
+        let hasStaticLiteralArgs = args.count == 2 && RegexMatchSupport.matches(RustAuditRegex.staticStringArray, in: args[1])
+        return validateSubprocessTarget(
+            rawCommand: rawCommand,
+            adjacentArgs: argLiterals,
+            allFileLiterals: lexed.stringLiterals,
+            requireFullFileOsascriptAudit: !hasStaticLiteralArgs
+        )
     }
 
-    /// 校验静态子进程可执行文件名是否命中危险黑名单或 osascript 相邻参数写操作禁令。
-    private func validateSubprocessTarget(rawCommand: String, adjacentArgs: [String]) -> [RustAuditViolation] {
+    /// 校验静态子进程可执行文件名是否命中危险黑名单或 osascript 写操作与 Shell 桥接禁令。
+    private func validateSubprocessTarget(
+        rawCommand: String,
+        adjacentArgs: [String],
+        allFileLiterals: [String],
+        requireFullFileOsascriptAudit: Bool
+    ) -> [RustAuditViolation] {
         let baseName = URL(fileURLWithPath: rawCommand).lastPathComponent.lowercased()
         if LLMConstants.rustAuditDangerousCommands.contains(baseName) {
             return [
@@ -193,25 +218,32 @@ public struct RustCodeAuditor: Sendable {
                 ),
             ]
         }
-        if baseName == LLMConstants.rustAuditOsascriptName {
-            let joinedArgs = adjacentArgs.joined(separator: " ").lowercased()
-            if LLMConstants.rustAuditOsascriptWriteNeedles.contains(where: { joinedArgs.contains($0) }) {
-                return [
-                    RustAuditViolation(
-                        rule: "dangerous_osascript",
-                        message: "Forbidden mutating or shell-invoking osascript usage"
-                    ),
-                ]
-            }
+        guard baseName == LLMConstants.rustAuditOsascriptName else {
+            return []
+        }
+        let inspectedLiterals = requireFullFileOsascriptAudit ? allFileLiterals : adjacentArgs
+        let joinedInspected = inspectedLiterals.joined(separator: " ").lowercased()
+        let hasMutatingNeedle = LLMConstants.rustAuditOsascriptWriteNeedles.contains { joinedInspected.contains($0) }
+        let hasGlobalShellScript = allFileLiterals.contains {
+            $0.lowercased().contains(LLMConstants.rustAuditOsascriptShellNeedle)
+        }
+        if hasMutatingNeedle || hasGlobalShellScript {
+            return [
+                RustAuditViolation(
+                    rule: "dangerous_osascript",
+                    message: "Forbidden mutating or shell-invoking osascript usage"
+                ),
+            ]
         }
         return []
     }
 
-    /// 校验网络权限声明、单字符串/元组/非常量连接目标及字符串池中显式外网 HTTP 主机。
+    /// 校验网络权限声明、套接字连接/绑定/send_to 目标及字符串池中显式外网 HTTP 主机。
     private func checkNetworkUsage(in lexed: RustLexedSource, declaredLocalhost: Bool) -> [RustAuditViolation] {
         let code = lexed.expandedCodeView
+        let sendToCalls = RegexMatchSupport.matchRanges(RustAuditRegex.sendToCall, in: code)
         var found: [RustAuditViolation] = []
-        if matches(pattern: LLMConstants.rustAuditNetworkUsagePattern, in: code), !declaredLocalhost {
+        if RegexMatchSupport.matches(RustAuditRegex.networkUsage, in: code) || !sendToCalls.isEmpty, !declaredLocalhost {
             found.append(
                 RustAuditViolation(
                     rule: "undeclared_network",
@@ -219,38 +251,43 @@ public struct RustCodeAuditor: Sendable {
                 )
             )
         }
-        let netCalls = matchRanges(pattern: LLMConstants.rustAuditNetworkCallPattern, in: code)
-        for callRange in netCalls {
-            found.append(contentsOf: auditNetworkCall(after: callRange.upperBound, in: lexed))
+        for callRange in RegexMatchSupport.matchRanges(RustAuditRegex.networkCall, in: code) {
+            found.append(contentsOf: auditNetworkCall(after: callRange.upperBound, argumentIndex: 0, in: lexed))
         }
-        for literal in lexed.stringLiterals {
-            let urlHosts = extractCaptureGroup(pattern: LLMConstants.rustAuditHTTPURLPattern, in: literal)
-            for host in urlHosts where !isLoopbackHost(host) {
-                found.append(
-                    RustAuditViolation(
-                        rule: "external_http_url",
-                        message: "Forbidden external HTTP(S) host '\(host)'"
-                    )
-                )
+        for callRange in sendToCalls {
+            found.append(contentsOf: auditNetworkCall(after: callRange.upperBound, argumentIndex: 1, in: lexed))
+        }
+        if RegexMatchSupport.matches(RustAuditRegex.udpSocketMarker, in: code) {
+            for callRange in RegexMatchSupport.matchRanges(RustAuditRegex.methodConnectCall, in: code) {
+                found.append(contentsOf: auditNetworkCall(after: callRange.upperBound, argumentIndex: 0, in: lexed))
             }
         }
+        found.append(contentsOf: checkHTTPURLLiterals(in: lexed))
         return found
     }
 
-    /// 审查单次 connect/bind/connect_timeout 调用参数，覆盖单字符串、元组与非常量绕过。
-    private func auditNetworkCall(after openParenEnd: String.Index, in lexed: RustLexedSource) -> [RustAuditViolation] {
+    /// 审查单次 connect/bind/connect_timeout/send_to 调用的目标地址参数。
+    private func auditNetworkCall(
+        after openParenEnd: String.Index,
+        argumentIndex: Int,
+        in lexed: RustLexedSource
+    ) -> [RustAuditViolation] {
         let code = lexed.expandedCodeView
-        guard let extracted = RustCodeLexer.extractBalancedParentheses(afterOpenParen: openParenEnd, in: code),
-              let firstArg = RustCodeLexer.splitTopLevelArguments(extracted.content).first else {
+        guard let extracted = RustCodeLexer.extractBalancedParentheses(afterOpenParen: openParenEnd, in: code) else {
             return [makeDynamicNetworkViolation()]
         }
-        if let target = lexed.resolveSingleStringLiteral(firstArg) {
+        let args = RustCodeLexer.splitTopLevelArguments(extracted.content)
+        guard args.indices.contains(argumentIndex) else {
+            return [makeDynamicNetworkViolation()]
+        }
+        let targetArg = args[argumentIndex]
+        if let target = lexed.resolveSingleStringLiteral(targetArg) {
             return isLoopbackEndpoint(target) ? [] : [makeNonLoopbackViolation(target)]
         }
-        if let tupleHost = resolveTupleHostLiteral(firstArg, in: lexed) {
+        if let tupleHost = resolveTupleHostLiteral(targetArg, in: lexed) {
             return isLoopbackHost(tupleHost) ? [] : [makeNonLoopbackViolation(tupleHost)]
         }
-        if LLMConstants.rustAuditLoopbackTuplePatterns.contains(where: { matches(pattern: $0, in: firstArg) }) {
+        if RustAuditRegex.loopbackTuples.contains(where: { RegexMatchSupport.matches($0, in: targetArg) }) {
             return []
         }
         return [makeDynamicNetworkViolation()]
@@ -259,12 +296,12 @@ public struct RustCodeAuditor: Sendable {
     /// 在未使用 sd_plugin_sdk 且存在循环 println! 时校验是否显式调用 flush() 避免管道缓冲卡死。
     private func checkStdoutFlushDiscipline(in lexed: RustLexedSource) -> [RustAuditViolation] {
         let code = lexed.codeView
-        if matches(pattern: LLMConstants.rustAuditSDKUsagePattern, in: code) {
+        if RegexMatchSupport.matches(RustAuditRegex.sdkUsage, in: code) {
             return []
         }
-        guard matches(pattern: LLMConstants.rustAuditLoopPattern, in: code),
-              matches(pattern: LLMConstants.rustAuditPrintlnPattern, in: code),
-              !matches(pattern: LLMConstants.rustAuditFlushPattern, in: code) else {
+        guard RegexMatchSupport.matches(RustAuditRegex.loopKeyword, in: code),
+              RegexMatchSupport.matches(RustAuditRegex.printlnMacro, in: code),
+              !RegexMatchSupport.matches(RustAuditRegex.flushCall, in: code) else {
             return []
         }
         return [
@@ -278,7 +315,7 @@ public struct RustCodeAuditor: Sendable {
     /// 解析元组写法 ("host", port) 中的静态主机字符串字面量。
     private func resolveTupleHostLiteral(_ expr: String, in lexed: RustLexedSource) -> String? {
         let trimmed = expr.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let token = extractCaptureGroup(pattern: LLMConstants.rustAuditTupleHostPattern, in: trimmed).first,
+        guard let token = RegexMatchSupport.extractCaptureGroup(RustAuditRegex.tupleHost, in: trimmed).first,
               let idx = Int(token),
               lexed.stringLiterals.indices.contains(idx) else {
             return nil
@@ -298,56 +335,29 @@ public struct RustCodeAuditor: Sendable {
     private func makeDynamicNetworkViolation() -> RustAuditViolation {
         RustAuditViolation(
             rule: "non_loopback_network",
-            message: "Network connect/bind target must be a static loopback literal (127.0.0.1, localhost, or ::1)"
+            message: "Network connect/bind/send_to target must be a static loopback literal (127.0.0.1, localhost, or ::1)"
         )
     }
 
-    /// 判断套接字地址字符串（如 127.0.0.1:8080 或 [::1]:9000）是否指向本机回环地址。
+    /// 判断套接字地址字符串（如 127.0.0.1:8080 或 [::1]:9000）是否指向合法本机回环地址与端口。
     private func isLoopbackEndpoint(_ endpoint: String) -> Bool {
         let trimmed = endpoint.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if trimmed == "[::1]" || trimmed.hasPrefix("[::1]:") || trimmed == "::1" {
+        if isLoopbackHost(trimmed) {
             return true
         }
-        let host = trimmed.split(separator: ":").first.map(String.init) ?? trimmed
-        return isLoopbackHost(host)
+        if trimmed.hasPrefix(LLMConstants.rustAuditIPv6LoopbackPortPrefix) {
+            return isValidPortString(trimmed.dropFirst(LLMConstants.rustAuditIPv6LoopbackPortPrefix.count))
+        }
+        let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2 else {
+            return false
+        }
+        return isLoopbackHost(String(parts[0])) && isValidPortString(parts[1])
     }
 
     /// 判断裸主机名或 IP 字面量是否位于本机回环白名单中。
-    private func isLoopbackHost(_ host: String) -> Bool {
+    func isLoopbackHost(_ host: String) -> Bool {
         let normalized = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return LLMConstants.rustAuditLoopbackHosts.contains(normalized)
-    }
-
-    /// 判断源码是否命中指定正则表达式模式。
-    private func matches(pattern: String, in text: String) -> Bool {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return false
-        }
-        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
-        return regex.firstMatch(in: text, range: range) != nil
-    }
-
-    /// 返回指定正则表达式在文本中的全部匹配区间列表。
-    private func matchRanges(pattern: String, in text: String) -> [Range<String.Index>] {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return []
-        }
-        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
-        return regex.matches(in: text, range: range).compactMap { Range($0.range, in: text) }
-    }
-
-    /// 提取源码中指定正则表达式全部匹配项的第一捕获组字符串列表。
-    private func extractCaptureGroup(pattern: String, in text: String) -> [String] {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return []
-        }
-        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
-        return regex.matches(in: text, range: range).compactMap { match in
-            guard match.numberOfRanges > 1,
-                  let swiftRange = Range(match.range(at: 1), in: text) else {
-                return nil
-            }
-            return String(text[swiftRange])
-        }
     }
 }

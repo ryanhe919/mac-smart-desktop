@@ -32,7 +32,7 @@ public enum AppLogger {
         detail: String? = nil
     ) {
         let osLogger = logger(for: category)
-        let homePath = FileManager.default.homeDirectoryForCurrentUser.path
+        let homePath = AppLogStore.shared.configuredHomeDirectoryPath
         let safeMessage = AppLogStore.redact(message, homeDirectoryPath: homePath)
         let safeDetail = detail.map { AppLogStore.redact($0, homeDirectoryPath: homePath) }
         let formatted: String = if let safeDetail, !safeDetail.isEmpty {
@@ -50,11 +50,11 @@ public enum AppLogger {
         case .error:
             osLogger.error("\(formatted, privacy: .public)")
         }
-        AppLogStore.shared.record(
+        AppLogStore.shared.recordPreRedacted(
             level: level,
             category: category,
-            message: message,
-            detail: detail
+            message: safeMessage,
+            detail: safeDetail
         )
     }
 

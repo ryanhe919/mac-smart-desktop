@@ -19,9 +19,12 @@ extension RustPluginGenerationService {
         allowMovingLocked: Bool = false,
         deadlineMs: Int64? = nil,
         onStatus: (@MainActor @Sendable (PlannerStatusPayload) -> Void)? = nil,
-        onProgress: (@Sendable (String) async -> Void)? = nil
+        onProgress: (@Sendable (String) async -> Void)? = nil,
+        onBeforePersist: (@Sendable () async -> Void)? = nil
     ) async throws -> RustPluginGenerationResult {
+        try Task.checkCancellation()
         let toolchain = await compiler.detectToolchain()
+        try Task.checkCancellation()
         guard toolchain.available else {
             throw SmartDesktopError.rustToolchainMissing(
                 "本机未安装 Rust 工具链，请先安装后再修改 Rust 插件：\(toolchain.installHint)"
@@ -29,36 +32,25 @@ extension RustPluginGenerationService {
         }
         let (existingWidget, existingPluginId) = try await loadEditablePluginWidget(widgetId: widgetId)
         let sourceBundle = try await loadEditableSourceBundle(pluginId: existingPluginId)
+        try Task.checkCancellation()
         let deadlines = await resolveEffectiveDeadlines(externalDeadlineMs: deadlineMs)
         let runContext = PluginGenerationRunContext(
-            requestId: requestId,
-            localDeadlineMs: deadlines.localMs,
-            gatewayDeadlineMs: deadlines.gatewayMs,
-            onStatus: onStatus,
-            onProgress: onProgress
+            requestId: requestId, localDeadlineMs: deadlines.localMs, gatewayDeadlineMs: deadlines.gatewayMs,
+            onStatus: onStatus, onProgress: onProgress, onBeforePersist: onBeforePersist
         )
         await emitProgress(
-            state: .thinking,
-            targetWidgetId: existingWidget.id,
-            message: LLMConstants.rustPluginEditStatusThinking,
-            runContext: runContext
+            state: .thinking, targetWidgetId: existingWidget.id,
+            message: LLMConstants.rustPluginEditStatusThinking, runContext: runContext
         )
         let (verifiedWidget, compileOutput, resolvedTargetGrid) = try await compileAndVerifyEditedPlugin(
-            existingWidget: existingWidget,
-            sourceBundle: sourceBundle,
-            prompt: prompt,
-            targetGrid: targetGrid,
-            allowMovingLocked: allowMovingLocked,
-            runContext: runContext
+            existingWidget: existingWidget, sourceBundle: sourceBundle, prompt: prompt,
+            targetGrid: targetGrid, allowMovingLocked: allowMovingLocked, runContext: runContext
         )
+        try Task.checkCancellation()
         return try await registerAndPersistEditedResult(
-            widget: verifiedWidget,
-            existing: existingWidget,
-            compileOutput: compileOutput,
-            targetGrid: resolvedTargetGrid,
-            allowMovingLocked: allowMovingLocked,
-            toolchain: toolchain,
-            runContext: runContext
+            widget: verifiedWidget, existing: existingWidget, compileOutput: compileOutput,
+            targetGrid: resolvedTargetGrid, allowMovingLocked: allowMovingLocked,
+            toolchain: toolchain, runContext: runContext
         )
     }
 
@@ -71,42 +63,30 @@ extension RustPluginGenerationService {
         allowMovingLocked: Bool,
         runContext: PluginGenerationRunContext
     ) async throws -> (WidgetInstance, RustPluginCompileOutput, GridRect?) {
+        try Task.checkCancellation()
         let auditedInitial = try await generateAndAuditEditDraft(
-            existingWidget: existingWidget,
-            sourceBundle: sourceBundle,
-            prompt: prompt,
-            runContext: runContext
+            existingWidget: existingWidget, sourceBundle: sourceBundle, prompt: prompt, runContext: runContext
         )
+        try Task.checkCancellation()
         let (audited, compileOutput) = try await compileWithRustRepairLoop(
-            initial: auditedInitial,
-            targetWidgetId: existingWidget.id,
-            runContext: runContext
+            initial: auditedInitial, targetWidgetId: existingWidget.id, runContext: runContext
         )
+        try Task.checkCancellation()
         let currentGrid = await MainActor.run { store.currentSnapshot().grid }
         let resolvedTargetGrid = resolveEffectiveEditTargetGrid(
-            explicitTargetGrid: targetGrid,
-            preferredSize: audited.draft.preferredSize,
-            existing: existingWidget,
-            grid: currentGrid
+            explicitTargetGrid: targetGrid, preferredSize: audited.draft.preferredSize,
+            existing: existingWidget, grid: currentGrid
         )
         let canResize = !existingWidget.locked || allowMovingLocked
         let activeTargetGrid = canResize ? resolvedTargetGrid : nil
         let editedWidget = buildEditedSandboxWidget(
-            existing: existingWidget,
-            audited: audited,
-            prompt: prompt,
-            resolvedTargetGrid: activeTargetGrid,
-            timestampMs: clock.nowTimestampMs()
+            existing: existingWidget, audited: audited, prompt: prompt,
+            resolvedTargetGrid: activeTargetGrid, timestampMs: clock.nowTimestampMs()
         )
         let verifiedWidget = try await runVisualGateIfEnabled(
-            initialWidget: editedWidget,
-            audited: audited,
-            compileOutput: compileOutput,
-            prompt: prompt,
-            preferredGrid: activeTargetGrid,
-            existing: existingWidget,
-            allowMovingLocked: allowMovingLocked,
-            runContext: runContext
+            initialWidget: editedWidget, audited: audited, compileOutput: compileOutput, prompt: prompt,
+            preferredGrid: activeTargetGrid, existing: existingWidget,
+            allowMovingLocked: allowMovingLocked, runContext: runContext
         )
         return (verifiedWidget, compileOutput, resolvedTargetGrid)
     }
@@ -119,7 +99,7 @@ extension RustPluginGenerationService {
         grid: GridConfig
     ) -> GridRect? {
         if let explicitTargetGrid {
-            return Self.validatedPreferredGrid(explicitTargetGrid, in: grid)
+            return PromptFormattingSupport.validatedGridRect(explicitTargetGrid, in: grid)
         }
         guard let dims = preferredSize?.clampedDimensions(in: grid),
               dims.w != existing.grid.w || dims.h != existing.grid.h else {
@@ -128,7 +108,7 @@ extension RustPluginGenerationService {
         let clampedX = min(max(0, existing.grid.x), max(0, grid.columns - dims.w))
         let clampedY = min(max(0, existing.grid.y), max(0, grid.rows - dims.h))
         let anchored = GridRect(x: clampedX, y: clampedY, w: dims.w, h: dims.h)
-        return Self.validatedPreferredGrid(anchored, in: grid)
+        return PromptFormattingSupport.validatedGridRect(anchored, in: grid)
     }
 
     /// 在主线程校验目标桌面组件存在且已绑定 Rust 插件，返回既有组件实例与锁定插件标识。
@@ -167,6 +147,7 @@ extension RustPluginGenerationService {
         var lastAuditReason = "增量修改后的 Rust 插件未通过静态安全审计"
 
         for auditAttempt in 0 ... maxAuditRetries {
+            try Task.checkCancellation()
             if auditAttempt > 0 {
                 try await prepareAuditRetry(
                     attempt: auditAttempt,
@@ -181,6 +162,7 @@ extension RustPluginGenerationService {
                 retryFeedback: currentFeedback
             )
             let response = try await gateway.complete(request, deadlineMs: runContext.gatewayDeadlineMs)
+            try Task.checkCancellation()
             await emitProgress(
                 state: .generating,
                 targetWidgetId: existingWidget.id,
@@ -263,9 +245,11 @@ extension RustPluginGenerationService {
     /// 将现有插件 manifest 脱敏格式化为结构化文本段落。
     private func formatExistingManifestSection(_ manifest: RustPluginManifest) -> String {
         let encoder = JSONEncoder()
-        let permsJSON = encodeCompactJSON(manifest.permissions, using: encoder)
-        let commandsJSON = manifest.commands.map { encodeCompactJSON($0, using: encoder) } ?? "[]"
-        let samplesJSON = manifest.samplePayloads.map { redactor.redactText(encodeCompactJSON($0, using: encoder)) } ?? "{}"
+        let permsJSON = PromptFormattingSupport.encodeCompactJSON(manifest.permissions, using: encoder)
+        let commandsJSON = manifest.commands.map { PromptFormattingSupport.encodeCompactJSON($0, using: encoder) } ?? "[]"
+        let samplesJSON = manifest.samplePayloads.map {
+            redactor.redactText(PromptFormattingSupport.encodeCompactJSON($0, using: encoder))
+        } ?? "{}"
         return """
         Existing manifest:
         - id: \(manifest.id)
@@ -282,7 +266,7 @@ extension RustPluginGenerationService {
     /// 将现有绑定桌面卡片元信息与脱敏限长沙箱 HTML 格式化为提示词段落。
     private func formatExistingWidgetSection(_ widget: WidgetInstance) -> String {
         let encoder = JSONEncoder()
-        let capsJSON = encodeCompactJSON(widget.capabilities, using: encoder)
+        let capsJSON = PromptFormattingSupport.encodeCompactJSON(widget.capabilities, using: encoder)
         let rawHTML = widget.sandbox?.html ?? ""
         let redactedHTML = redactor.redactText(rawHTML)
         let boundedHTML = redactedHTML.count > LLMConstants.maxTargetSandboxHTMLPromptChars
@@ -340,7 +324,7 @@ extension RustPluginGenerationService {
         )
     }
 
-    /// 注册重编完成的插件、原地持久化更新组件并按需执行安全局部重排后推送就绪事件。
+    /// 注册重编完成的插件、触发落盘前钩子、原地持久化更新组件并按需执行安全局部重排后推送就绪事件。
     private func registerAndPersistEditedResult(
         widget: WidgetInstance,
         existing: WidgetInstance,
@@ -350,9 +334,13 @@ extension RustPluginGenerationService {
         toolchain: RustToolchainStatus,
         runContext: PluginGenerationRunContext
     ) async throws -> RustPluginGenerationResult {
+        try Task.checkCancellation()
         let autoApprove = await autoApproveEnabled()
+        try Task.checkCancellation()
         let pluginSummary = try await host.registerCompiledPlugin(compileOutput, autoApprove: autoApprove)
         let allPlugins = await host.listPlugins()
+        try Task.checkCancellation()
+        await runContext.onBeforePersist?()
         let snapshot = try await persistEditedPluginAndWidget(
             widget: widget,
             existing: existing,
@@ -386,7 +374,7 @@ extension RustPluginGenerationService {
     ) throws -> StateSnapshot {
         _ = store.updatePluginState(plugins: plugins, rustToolchain: toolchain)
         var snapshot = try store.upsertGeneratedWidget(widget, isNew: false)
-        guard let validGrid = Self.validatedPreferredGrid(targetGrid, in: snapshot.grid),
+        guard let validGrid = PromptFormattingSupport.validatedGridRect(targetGrid, in: snapshot.grid),
               validGrid != existing.grid,
               !existing.locked || allowMovingLocked else {
             return snapshot
@@ -401,14 +389,5 @@ extension RustPluginGenerationService {
             logger.warning("Rust plugin edit local reflow skipped: \(error.localizedDescription, privacy: .public)")
         }
         return snapshot
-    }
-
-    /// 将可编码对象序列化为紧凑 UTF-8 JSON 字符串，失败时回退空对象。
-    private func encodeCompactJSON(_ value: some Encodable, using encoder: JSONEncoder) -> String {
-        guard let data = try? encoder.encode(value),
-              let text = String(data: data, encoding: .utf8) else {
-            return "{}"
-        }
-        return text
     }
 }

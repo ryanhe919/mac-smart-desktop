@@ -77,7 +77,15 @@ struct RustPluginsSettingsView: View {
                     toolchainHeaderRow
                     if let notice = viewModel.toolchainNotice, !notice.isEmpty {
                         SettingsInsetDivider(hasIcon: false)
-                        inlineNoticeBannerRow(text: notice, isError: viewModel.toolchainNoticeIsError)
+                        SettingsNoticeRow(
+                            text: notice,
+                            isError: viewModel.toolchainNoticeIsError,
+                            fontSize: SettingsMetrics.font.sub,
+                            normalTextColor: SettingsTheme.ink,
+                            fillsWidth: true
+                        )
+                        .padding(.horizontal, SettingsMetrics.row.hPad)
+                        .padding(.vertical, SettingsMetrics.row.vPad)
                     }
                     if let diagnostic = viewModel.rustToolchain.diagnostic, !diagnostic.isEmpty {
                         SettingsInsetDivider(hasIcon: false)
@@ -128,25 +136,6 @@ struct RustPluginsSettingsView: View {
                 )
             }
         }
-    }
-
-    /// 渲染工具链操作结果的语义化翡翠绿或珊瑚红内联反馈行。
-    func inlineNoticeBannerRow(text: String, isError: Bool) -> some View {
-        let color = isError ? SettingsTheme.dangerCoral : SettingsTheme.safeEmerald
-        let symbol = isError ? PresetSettingsText.symbolWarningTriangle : PresetSettingsText.symbolCheckCircle
-        return HStack(alignment: .top, spacing: 7) {
-            Image(systemName: symbol)
-                .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
-                .foregroundStyle(color)
-                .padding(.top, 1)
-            Text(text)
-                .font(.system(size: SettingsMetrics.font.sub))
-                .foregroundStyle(isError ? SettingsTheme.dangerCoral : SettingsTheme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, SettingsMetrics.row.hPad)
-        .padding(.vertical, SettingsMetrics.row.vPad)
     }
 
     /// 渲染工具链缺失链接器或不可用时的结构化诊断警告行。

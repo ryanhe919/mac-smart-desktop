@@ -285,11 +285,12 @@ struct RustPluginHostTests {
             signalBus.finishAll()
         }
 
-        let host = RustPluginHost(
+        let host = try RustPluginHost(
             pluginsDirectoryURL: rootDir,
             signalBus: signalBus,
             clock: FixedPluginClock(seconds: CollectorsTestConstants.pluginClockSeconds),
-            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir
+            homeDirectoryPath: CollectorsTestConstants.pluginFakeHomeDir,
+            pluginRepository: PluginRepository(database: SQLiteDatabase.inMemory())
         )
         let output = try seedRunnableMockPlugin(in: rootDir)
 

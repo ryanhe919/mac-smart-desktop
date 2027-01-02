@@ -59,29 +59,21 @@ function buildBackdropImgStyle(
   return base;
 }
 
-/** 渲染遵循零嵌套模糊双轨性能红线的独立外层卡片背景光学合成节点。 */
-export function WidgetBackdropLayer({
-  resolved,
-  isBlurPreviewing,
-  reducedMotion,
-  reducedTransparency,
-}: WidgetBackdropLayerProps) {
-  const { prevUrl, isTransitioning } = useBackdropCrossfade(resolved.imageUrl, reducedMotion);
-  const shouldRenderBackdrop =
-    resolved.backdropKind !== "none" || resolved.topAccentBar || resolved.grainOverlay;
-  if (!shouldRenderBackdrop) {
-    return null;
-  }
-  const imgStyle = buildBackdropImgStyle(resolved, isBlurPreviewing);
-
+/** 渲染背景图双槽淡入淡出图片层与对比度安全保护遮罩层。 */
+function BackdropImageStack({
+  imageUrl,
+  prevUrl,
+  isTransitioning,
+  imgStyle,
+}: {
+  imageUrl: string | null;
+  prevUrl: string | null;
+  isTransitioning: boolean;
+  imgStyle: BackdropImgStyle;
+}) {
   return (
-    <div
-      className="sd-card-backdrop"
-      data-backdrop-kind={resolved.backdropKind}
-      data-blur-preview={isBlurPreviewing ? "true" : undefined}
-      aria-hidden="true"
-    >
-      {!reducedTransparency && resolved.backdropKind === "image" && prevUrl !== null ? (
+    <>
+      {prevUrl !== null ? (
         <img
           src={prevUrl}
           alt=""
@@ -90,9 +82,9 @@ export function WidgetBackdropLayer({
           style={imgStyle}
         />
       ) : null}
-      {!reducedTransparency && resolved.backdropKind === "image" && resolved.imageUrl !== null ? (
+      {imageUrl !== null ? (
         <img
-          src={resolved.imageUrl}
+          src={imageUrl}
           alt=""
           draggable={false}
           className={
@@ -101,6 +93,38 @@ export function WidgetBackdropLayer({
               : "sd-card-backdrop-img"
           }
           style={imgStyle}
+        />
+      ) : null}
+      <div className="sd-card-scrim" />
+    </>
+  );
+}
+
+/** 渲染遵循零嵌套模糊双轨性能红线的独立外层卡片背景光学合成节点。 */
+export function WidgetBackdropLayer({
+  resolved,
+  isBlurPreviewing,
+  reducedMotion,
+  reducedTransparency,
+}: WidgetBackdropLayerProps) {
+  const { prevUrl, isTransitioning } = useBackdropCrossfade(resolved.imageUrl, reducedMotion);
+  if (resolved.backdropKind === "none" && !resolved.topAccentBar && !resolved.grainOverlay) {
+    return null;
+  }
+  const imgStyle = buildBackdropImgStyle(resolved, isBlurPreviewing);
+  return (
+    <div
+      className="sd-card-backdrop"
+      data-backdrop-kind={resolved.backdropKind}
+      data-blur-preview={isBlurPreviewing ? "true" : undefined}
+      aria-hidden="true"
+    >
+      {!reducedTransparency && resolved.backdropKind === "image" ? (
+        <BackdropImageStack
+          imageUrl={resolved.imageUrl}
+          prevUrl={prevUrl}
+          isTransitioning={isTransitioning}
+          imgStyle={imgStyle}
         />
       ) : null}
       {!reducedTransparency &&
@@ -113,9 +137,6 @@ export function WidgetBackdropLayer({
       ) : null}
       {resolved.backdropKind === "solid" && resolved.solidColor !== null ? (
         <div className="sd-card-backdrop-solid" style={{ backgroundColor: resolved.solidColor }} />
-      ) : null}
-      {!reducedTransparency && resolved.backdropKind === "image" ? (
-        <div className="sd-card-scrim" />
       ) : null}
       {!reducedTransparency && resolved.grainOverlay ? <div className="sd-card-grain" /> : null}
       {resolved.topAccentBar ? <div className="sd-card-top-bar" /> : null}

@@ -27,6 +27,7 @@ public final class PresetCoordinator {
     public var onLibraryStateChanged: (() -> Void)?
 
     let logger = AppLogger.logger(for: .core)
+    private var cachedImportArchive: CachedPresetImportArchive?
 
     /// 使用核心状态服务、本地方案库、资产库、壁纸管理器、Rust 插件宿主演算器与时钟初始化协调器。
     public init(
@@ -38,7 +39,7 @@ public final class PresetCoordinator {
         rustPluginCompiler: (any RustPluginCompiling)? = nil,
         clock: any ClockProtocol = SystemClock(),
         appVersionProvider: @escaping @Sendable () -> String = {
-            Bundle.main.object(forInfoDictionaryKey: SettingsText.bundleShortVersionKey) as? String
+            Bundle.main.object(forInfoDictionaryKey: AppConstants.infoPlistShortVersionKey) as? String
                 ?? SettingsText.defaultAppVersion
         }
     ) {
@@ -91,7 +92,7 @@ public final class PresetCoordinator {
         guard let undo = lastUndoSnapshot else {
             return nil
         }
-        let restored = try stateService.restorePresetUndoSnapshot(undo)
+        _ = try stateService.restorePresetUndoSnapshot(undo)
         if undo.didReplaceWallpaper, let manager = wallpaperManager {
             if let prevPath = undo.previousWallpaperPath, !prevPath.isEmpty {
                 try? await manager.applyWallpaper(atPath: prevPath)
@@ -110,9 +111,10 @@ public final class PresetCoordinator {
         lastUndoSnapshot = nil
         lastImportWarnings = []
         onPreferencesUpdated?(stateService.currentPreferences())
-        onSnapshotUpdated?(restored)
+        let finalSnapshot = stateService.currentSnapshot()
+        onSnapshotUpdated?(finalSnapshot)
         onLibraryStateChanged?()
-        return restored
+        return finalSnapshot
     }
 
     /// 将本地方案库中的指定 .sdpreset 文件通过原生 NSSavePanel 零重编直接复制导出。
@@ -183,13 +185,6 @@ public final class PresetCoordinator {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
-    /// 拉起限定 .sdpreset 类型的原生 NSOpenPanel 并返回用户选中的方案文件地址。
-    public func presentOpenPanel() -> URL? {
-        let panel = makeOpenPanel()
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        return panel.runModal() == .OK ? panel.url : nil
-    }
-
     /// 优先以非阻塞窗口 Sheet 形态拉起 NSOpenPanel，无宿主窗口时回退标准模态面板。
     public func presentOpenPanelAsync(hostWindow: NSWindow? = nil) async -> URL? {
         let panel = makeOpenPanel()
@@ -249,6 +244,39 @@ public final class PresetCoordinator {
         lastImportWarnings = warnings
     }
 
+    /// 缓存最近一次后台安检已解压的归档条目及 Cargo 清单预审标记以便提交导入阶段复用。
+    func cacheImportEntries(
+        _ entries: [String: Data],
+        for inspection: PresetImportInspection,
+        isCargoManifestPreAudited: Bool
+    ) {
+        cachedImportArchive = CachedPresetImportArchive(
+            sourceURL: inspection.sourceURL,
+            metadata: inspection.bundle.metadata,
+            archiveData: inspection.archiveData,
+            entries: entries,
+            isCargoManifestPreAudited: isCargoManifestPreAudited
+        )
+    }
+
+    /// 在来源、元信息与原始压缩字节完全匹配时返回已缓存的解压归档条目及 Cargo 清单预审标记。
+    func cachedImportEntries(
+        matching inspection: PresetImportInspection
+    ) -> (entries: [String: Data], isCargoManifestPreAudited: Bool)? {
+        guard let cached = cachedImportArchive,
+              cached.sourceURL == inspection.sourceURL,
+              cached.metadata == inspection.bundle.metadata,
+              cached.archiveData == inspection.archiveData else {
+            return nil
+        }
+        return (cached.entries, cached.isCargoManifestPreAudited)
+    }
+
+    /// 释放最近一次导入安检暂存的解压条目缓存以回收大体积归档内存。
+    public func clearCachedImportEntries() {
+        cachedImportArchive = nil
+    }
+
     /// 返回当前撤销快照与活跃归档引用的全部背景图资产标识集合以防孤儿回收误删。
     public func protectedAssetRefs() -> Set<String> {
         guard let undo = lastUndoSnapshot else {
@@ -263,4 +291,13 @@ public final class PresetCoordinator {
         }
         return refs
     }
+}
+
+/// 暂存单次导入预览安检解压得到的归档条目、匹配元数据与 Cargo 清单预审标记以供提交阶段复用。
+private struct CachedPresetImportArchive {
+    let sourceURL: URL?
+    let metadata: PresetMetadata
+    let archiveData: Data
+    let entries: [String: Data]
+    let isCargoManifestPreAudited: Bool
 }

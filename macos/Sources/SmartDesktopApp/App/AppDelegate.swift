@@ -66,7 +66,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         assembleModules()
         bindInteractions()
         startRuntimeServices()
-        let version = Bundle.main.object(forInfoDictionaryKey: SettingsText.bundleShortVersionKey) as? String
+        let version = Bundle.main.object(forInfoDictionaryKey: AppConstants.infoPlistShortVersionKey) as? String
             ?? SettingsText.defaultAppVersion
         let pid = ProcessInfo.processInfo.processIdentifier
         AppLogger.info(category: .core, "SmartDesktop native runtime launched", detail: "v\(version) pid=\(pid)")
@@ -79,10 +79,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         teardownUpdateRuntime()
         teardownM3Runtime()
         teardownPluginRuntime()
-        let coordinator = collectorCoordinator
-        Task {
-            await coordinator?.stopAll()
-        }
+        teardownCollectorCoordinator()
         hotKeyController?.unregister()
         windowController?.stopMonitoring()
         appearanceMonitor?.stopMonitoring()
@@ -92,6 +89,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         webViewHost?.teardown()
         AppLogger.info(category: .core, "SmartDesktop native runtime terminated cleanly")
         AppLogStore.shared.flush()
+    }
+
+    /// 在应用退出前以有界同步等待确保全部后台信号采集器有序停止并释放系统资源。
+    private func teardownCollectorCoordinator() {
+        guard let coordinator = collectorCoordinator else {
+            return
+        }
+        let semaphore = DispatchSemaphore(value: 0)
+        Task.detached(priority: .userInitiated) {
+            await coordinator.stopAll()
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + AppConstants.collectorTerminateWaitSeconds)
     }
 
     /// 将状态服务、诊断记录器、规划器、双态窗口、AI 网关与设置向导一次性装配完成。
@@ -196,7 +206,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeyController?.onStealthHotKeyTriggered = { [weak self] in
             self?.windowController?.toggleVisibility()
         }
-        settingsWindowController?.onPreferencesChanged = { [weak self] updated in
+        settingsWindowController?.viewModel.onCommitPreferences = { [weak self] updated in
             self?.handlePreferencesChanged(updated)
         }
         settingsWindowController?.onFetchAvailableDisplays = { [weak self] in

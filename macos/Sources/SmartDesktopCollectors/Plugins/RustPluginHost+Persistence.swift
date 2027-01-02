@@ -1,4 +1,4 @@
-// 扩展 RustPluginHost 提供 SQLite plugins 表与历史状态文件回退持久化、目录定位与摘要排序广播能力。
+// 扩展 RustPluginHost 提供 SQLite plugins 表状态持久化、防篡改哈希核验、目录定位与摘要广播能力。
 import Foundation
 import SmartDesktopCore
 
@@ -137,24 +137,150 @@ extension RustPluginHost {
         return PluginSignalTopicValidator.isValidSHA256Hex(trimmed) ? trimmed : nil
     }
 
-    /// 优先从 SQLite plugins 表加载插件持久化状态，未注入仓储时回退读取 plugin-state.json。
-    func loadPersistedState(pluginId: String, in dir: URL, fallbackNowMs: Int64) -> PersistedPluginState {
-        if let repository = pluginRepository, let record = try? repository.fetch(id: pluginId) {
+    /// 计算目标插件当前磁盘编译产物与清单组合的完整性 SHA-256 摘要。
+    func computeCurrentArtifactHash(for pluginId: String, manifest: RustPluginManifest) -> String? {
+        let engine = resolvedExecutionEngine(for: pluginId, manifest: manifest)
+        return try? RustPluginCompiler.computeArtifactHash(
+            pluginDir: pluginDirectoryURL(for: pluginId),
+            pluginId: pluginId,
+            executionEngine: engine
+        )
+    }
+
+    /// 计算并记录已批准插件的源码哈希与编译产物哈希以供启动前与重启后防篡改校验。
+    func recordApprovedIntegrityHashes(
+        pluginId: String,
+        manifest: RustPluginManifest,
+        sourceHash: String
+    ) throws {
+        let engine = resolvedExecutionEngine(for: pluginId, manifest: manifest)
+        let artifactHash: String
+        do {
+            artifactHash = try RustPluginCompiler.computeArtifactHash(
+                pluginDir: pluginDirectoryURL(for: pluginId),
+                pluginId: pluginId,
+                executionEngine: engine
+            )
+        } catch {
+            throw SmartDesktopError.pluginCompileFailed("插件 '\(pluginId)' 无法校验编译产物完整性：\(error.localizedDescription)")
+        }
+        approvedSourceHashById[pluginId] = sourceHash
+        approvedArtifactHashById[pluginId] = artifactHash
+    }
+
+    /// 清除指定插件在宿主内存中缓存的已批准源码与编译产物完整性摘要。
+    func clearApprovedIntegrityHashes(id: String) {
+        approvedSourceHashById.removeValue(forKey: id)
+        approvedArtifactHashById.removeValue(forKey: id)
+    }
+
+    /// 核对持久化已批准记录的源码与产物 SHA-256，校验通过才保留批准态否则降级为待批准。
+    func resolveVerifiedPersistedState(
+        pluginId: String,
+        manifest: RustPluginManifest,
+        savedRecord: PluginPersistedRecord,
+        currentHash: String,
+        nowMs: Int64
+    ) -> (record: PluginPersistedRecord, wasDowngraded: Bool) {
+        guard savedRecord.approvalState == .approved else {
+            clearApprovedIntegrityHashes(id: pluginId)
+            return (savedRecord, false)
+        }
+        let decodedHashes = decodeApprovedIntegrityToken(savedRecord.approvedSHA256)
+        let currentArtifactHash = computeCurrentArtifactHash(for: pluginId, manifest: manifest)
+        if let approvedSource = decodedHashes.sourceHash,
+           let approvedArtifact = decodedHashes.artifactHash,
+           let currentArtifactHash,
+           approvedSource == currentHash,
+           approvedArtifact == currentArtifactHash {
+            approvedSourceHashById[pluginId] = approvedSource
+            approvedArtifactHashById[pluginId] = approvedArtifact
+            return (savedRecord, false)
+        }
+        clearApprovedIntegrityHashes(id: pluginId)
+        var downgraded = savedRecord
+        downgraded.approvalState = .pending
+        downgraded.enabled = false
+        downgraded.approvedSHA256 = nil
+        downgraded.lastError = nil
+        downgraded.updatedAt = nowMs
+        return (downgraded, true)
+    }
+
+    /// 核验已批准插件的当前源码哈希、编译产物及清单摘要是否与宿主记录的批准基线完全一致。
+    func verifyApprovedIntegrityMatches(
+        pluginId: String,
+        manifest: RustPluginManifest,
+        computedSourceHash: String
+    ) -> Bool {
+        guard let expectedSource = approvedSourceHashById[pluginId],
+              expectedSource == computedSourceHash,
+              let expectedArtifact = approvedArtifactHashById[pluginId],
+              let currentArtifact = computeCurrentArtifactHash(for: pluginId, manifest: manifest) else {
+            return false
+        }
+        return currentArtifact == expectedArtifact
+    }
+
+    /// 将检测到篡改的插件强制降级为待批准状态、清空批准摘要并持久化广播。
+    func demoteTamperedPlugin(pluginId: String, summary: inout RustPluginSummary) {
+        summary.approvalState = .pending
+        summary.enabled = false
+        summary.status = .pendingApproval
+        summary.updatedAt = clock.nowTimestampMs()
+        clearApprovedIntegrityHashes(id: pluginId)
+        summariesById[pluginId] = summary
+        try? persistSummaryState(summary)
+        broadcastStateChanged()
+    }
+
+    /// 将已批准插件的源码摘要与产物摘要编码为单列 SQLite approved_sha256 持久化令牌。
+    func encodeApprovedIntegrityToken(for summary: RustPluginSummary) -> String? {
+        guard summary.approvalState == .approved,
+              PluginSignalTopicValidator.isValidSHA256Hex(summary.sourceHash),
+              let artifactHash = approvedArtifactHashById[summary.id],
+              PluginSignalTopicValidator.isValidSHA256Hex(artifactHash) else {
+            return nil
+        }
+        return "\(summary.sourceHash)\(CollectorsConstants.pluginApprovedHashSeparator)\(artifactHash)"
+    }
+
+    /// 解码 SQLite approved_sha256 字段中的源码哈希与可选产物哈希。
+    func decodeApprovedIntegrityToken(_ raw: String?) -> (sourceHash: String?, artifactHash: String?) {
+        guard let raw else {
+            return (nil, nil)
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = trimmed.split(
+            separator: Character(CollectorsConstants.pluginApprovedHashSeparator),
+            omittingEmptySubsequences: false
+        )
+        if parts.count == 2 {
+            let source = String(parts[0])
+            let artifact = String(parts[1])
+            if PluginSignalTopicValidator.isValidSHA256Hex(source),
+               PluginSignalTopicValidator.isValidSHA256Hex(artifact) {
+                return (source, artifact)
+            }
+            return (nil, nil)
+        }
+        if parts.count == 1, PluginSignalTopicValidator.isValidSHA256Hex(trimmed) {
+            return (trimmed, nil)
+        }
+        return (nil, nil)
+    }
+
+    /// 从 SQLite plugins 表加载插件持久化状态、配置、采样间隔覆盖与运行诊断字段，未记录时返回待批准默认记录。
+    func loadPersistedState(pluginId: String, fallbackNowMs: Int64) -> PluginPersistedRecord {
+        if let record = try? pluginRepository.fetch(id: pluginId) {
             configJSONById[pluginId] = record.configJSON
             if let overrideMs = record.intervalOverride {
                 intervalOverrideById[pluginId] = overrideMs
             }
-            if let snapshotId = record.activeSnapshotId {
-                activeSnapshotIdById[pluginId] = snapshotId
-            }
-            return PersistedPluginState(
-                approvalState: record.approvalState,
-                enabled: record.enabled,
-                createdAt: record.createdAt,
-                updatedAt: record.updatedAt
-            )
+            return record
         }
-        return readLegacyStateFile(in: dir) ?? PersistedPluginState(
+        return PluginPersistedRecord(
+            id: pluginId,
             approvalState: .pending,
             enabled: false,
             createdAt: fallbackNowMs,
@@ -162,44 +288,23 @@ extension RustPluginHost {
         )
     }
 
-    /// 将当前插件摘要状态持久化至 SQLite plugins 表，未注入仓储时回退写回 plugin-state.json。
-    func persistSummaryState(_ summary: RustPluginSummary) throws {
-        if let repository = pluginRepository {
-            let record = PluginPersistedRecord(
-                id: summary.id,
-                approvalState: summary.approvalState,
-                enabled: summary.enabled,
-                configJSON: configJSONById[summary.id] ?? CoreConstants.pluginDefaultConfigJSON,
-                intervalOverride: intervalOverrideById[summary.id],
-                approvedSHA256: summary.approvalState == .approved ? summary.sourceHash : nil,
-                activeSnapshotId: activeSnapshotIdById[summary.id],
-                lastError: summary.lastError,
-                lastSignalAt: summary.lastSignalAt,
-                createdAt: summary.createdAt,
-                updatedAt: summary.updatedAt
-            )
-            try repository.upsert(record)
-            return
-        }
-        let state = PersistedPluginState(
+    /// 将当前插件摘要状态与可选活动快照标识持久化至 SQLite plugins 表。
+    func persistSummaryState(_ summary: RustPluginSummary, activeSnapshotId: String? = nil) throws {
+        let resolvedSnapshotId = activeSnapshotId ?? (try? pluginRepository.fetch(id: summary.id))?.activeSnapshotId
+        let record = PluginPersistedRecord(
+            id: summary.id,
             approvalState: summary.approvalState,
             enabled: summary.enabled,
+            configJSON: configJSONById[summary.id] ?? CoreConstants.pluginDefaultConfigJSON,
+            intervalOverride: intervalOverrideById[summary.id],
+            approvedSHA256: encodeApprovedIntegrityToken(for: summary),
+            activeSnapshotId: resolvedSnapshotId,
+            lastError: summary.lastError,
+            lastSignalAt: summary.lastSignalAt,
             createdAt: summary.createdAt,
             updatedAt: summary.updatedAt
         )
-        let data = try JSONEncoder().encode(state)
-        let stateURL = pluginDirectoryURL(for: summary.id)
-            .appendingPathComponent(CollectorsConstants.pluginStateFileName)
-        try data.write(to: stateURL, options: .atomic)
-    }
-
-    /// 读取历史磁盘目录中的 plugin-state.json 文件。
-    private func readLegacyStateFile(in dir: URL) -> PersistedPluginState? {
-        let stateURL = dir.appendingPathComponent(CollectorsConstants.pluginStateFileName)
-        guard let data = try? Data(contentsOf: stateURL) else {
-            return nil
-        }
-        return try? JSONDecoder().decode(PersistedPluginState.self, from: data)
+        try pluginRepository.upsert(record)
     }
 
     /// 构造未批准态（待审核或编译失败）插件摘要对象。

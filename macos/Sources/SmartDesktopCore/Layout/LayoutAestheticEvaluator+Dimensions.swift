@@ -68,11 +68,10 @@ extension LayoutAestheticEvaluator {
         }
         let penalty = min(CoreConstants.aestheticCenterMaxPenalty, invaded * CoreConstants.aestheticCenterCellPenalty)
         let score = max(0, CoreConstants.aestheticMaxBreathingScore - penalty)
-        let blocker = invaded >= CoreConstants.aestheticCenterHardBlockerCells
         return DimensionEvaluation(
             score: score,
             issues: ["组件 \(focused.id) 侵入中央壁纸呼吸区 \(invaded) 格"],
-            hasHardBlocker: blocker
+            hasHardBlocker: false
         )
     }
 

@@ -198,7 +198,7 @@ extension AgentToolExecutor {
             grid: baseSnapshot.grid,
             timestampMs: clock.nowTimestampMs()
         )
-        let checked = await verifyAndSelfHealDesignedWidget(
+        let checked = try await verifyAndSelfHealDesignedWidget(
             initialWidget: initialWidget,
             genContext: genContext,
             baseSnapshot: baseSnapshot,
@@ -234,7 +234,12 @@ extension AgentToolExecutor {
                 summary: "Rust 插件编译服务未启用，无法生成原生采集插件小组件"
             )
         }
-        await ensureCheckpointSaved(context: &context)
+        let deferred = makeDeferredCheckpointAction(for: context)
+        defer {
+            if deferred.claim.didSave {
+                context.hasSavedCheckpoint = true
+            }
+        }
         do {
             let result = try await rustService.generateAndInstall(
                 prompt: prompt,
@@ -242,7 +247,8 @@ extension AgentToolExecutor {
                 preferredGrid: preferredGrid,
                 deadlineMs: context.turnDeadlineMs,
                 onStatus: nil,
-                onProgress: onProgress
+                onProgress: onProgress,
+                onBeforePersist: deferred.onBeforePersist
             )
             return makeRustPluginCompletedOutput(call: call, result: result)
         } catch is CancellationError {

@@ -82,6 +82,44 @@ function patchBackdropImage(
   };
 }
 
+/** 渲染一句话 AI 生成氛围图的单行输入表单与提交按钮。 */
+function BackdropAiPromptForm({
+  prompt,
+  busy,
+  isGeneratingAi,
+  onPromptChange,
+  onSubmit,
+}: {
+  prompt: string;
+  busy: boolean;
+  isGeneratingAi: boolean;
+  onPromptChange: (value: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <form className="sd-studio-ai-form" onSubmit={onSubmit}>
+      <input
+        type="text"
+        value={prompt}
+        maxLength={C.MAX_AI_PROMPT_LENGTH}
+        disabled={busy}
+        placeholder={C.AI_PROMPT_PLACEHOLDER}
+        aria-label={C.AI_PROMPT_PLACEHOLDER}
+        className="sd-studio-ai-input sd-focus-ring"
+        onChange={(event) => onPromptChange(event.target.value)}
+      />
+      <button
+        type="submit"
+        disabled={busy || prompt.trim().length === 0}
+        className="sd-studio-ai-submit sd-focus-ring"
+      >
+        <SparklesIcon size={11} />
+        <span>{isGeneratingAi ? C.AI_GENERATING_LABEL : C.AI_GENERATE_LABEL}</span>
+      </button>
+    </form>
+  );
+}
+
 /** 渲染本地选图按钮与一句话 AI 生成氛围图输入表单。 */
 function BackdropSourceControls({
   blurRadiusPx,
@@ -100,16 +138,13 @@ function BackdropSourceControls({
 }) {
   const [prompt, setPrompt] = useState<string>(initialPrompt);
   const busy = isPickingFile || isGeneratingAi;
-
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const trimmed = prompt.trim();
-    if (trimmed.length === 0 || busy) {
-      return;
+    if (trimmed.length > 0 && !busy) {
+      onGenerateAiBackdrop(trimmed, blurRadiusPx);
     }
-    onGenerateAiBackdrop(trimmed, blurRadiusPx);
   };
-
   return (
     <div className="sd-studio-section">
       <div className="sd-studio-source-row">
@@ -123,26 +158,13 @@ function BackdropSourceControls({
           <span>{isPickingFile ? C.PICK_FILE_BUSY_LABEL : C.PICK_FILE_LABEL}</span>
         </button>
       </div>
-      <form className="sd-studio-ai-form" onSubmit={handleSubmit}>
-        <input
-          type="text"
-          value={prompt}
-          maxLength={C.MAX_AI_PROMPT_LENGTH}
-          disabled={busy}
-          placeholder={C.AI_PROMPT_PLACEHOLDER}
-          aria-label={C.AI_PROMPT_PLACEHOLDER}
-          className="sd-studio-ai-input sd-focus-ring"
-          onChange={(event) => setPrompt(event.target.value)}
-        />
-        <button
-          type="submit"
-          disabled={busy || prompt.trim().length === 0}
-          className="sd-studio-ai-submit sd-focus-ring"
-        >
-          <SparklesIcon size={11} />
-          <span>{isGeneratingAi ? C.AI_GENERATING_LABEL : C.AI_GENERATE_LABEL}</span>
-        </button>
-      </form>
+      <BackdropAiPromptForm
+        prompt={prompt}
+        busy={busy}
+        isGeneratingAi={isGeneratingAi}
+        onPromptChange={setPrompt}
+        onSubmit={handleSubmit}
+      />
     </div>
   );
 }
@@ -185,6 +207,42 @@ function BuiltinBackdropStrip({
   );
 }
 
+/** 渲染单条带等宽读数标签的光学微调滑块行。 */
+function OpticalSliderRow({
+  label,
+  valueText,
+  min,
+  max,
+  value,
+  onChange,
+}: {
+  label: string;
+  valueText: string;
+  min: number;
+  max: number;
+  value: number;
+  onChange: (next: number) => void;
+}) {
+  return (
+    <label className="sd-studio-slider-row">
+      <span className="sd-studio-slider-head">
+        <span>{label}</span>
+        <span className="sd-mono-tabular">{valueText}</span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={1}
+        value={value}
+        aria-label={label}
+        className="sd-studio-range"
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+    </label>
+  );
+}
+
 /** 渲染模糊度、通透度与暗角强度三条带等宽数值读数的光学微调滑块。 */
 function BackdropOpticalSliders({
   blurRadiusPx,
@@ -203,55 +261,39 @@ function BackdropOpticalSliders({
 }) {
   return (
     <div className="sd-studio-section sd-studio-sliders">
-      <label className="sd-studio-slider-row">
-        <span className="sd-studio-slider-head">
-          <span>{C.BLUR_SLIDER_LABEL}</span>
-          <span className="sd-mono-tabular">{blurRadiusPx}px</span>
-        </span>
-        <input
-          type="range"
-          min={C.BLUR_MIN_PX}
-          max={C.BLUR_MAX_PX}
-          step={1}
-          value={blurRadiusPx}
-          aria-label={C.BLUR_SLIDER_LABEL}
-          className="sd-studio-range"
-          onChange={(event) => onBlurInput(Number(event.target.value))}
-        />
-      </label>
-      <label className="sd-studio-slider-row">
-        <span className="sd-studio-slider-head">
-          <span>{C.OPACITY_SLIDER_LABEL}</span>
-          <span className="sd-mono-tabular">{opacityPct}%</span>
-        </span>
-        <input
-          type="range"
-          min={C.OPACITY_MIN_PCT}
-          max={C.OPACITY_MAX_PCT}
-          step={1}
-          value={opacityPct}
-          aria-label={C.OPACITY_SLIDER_LABEL}
-          className="sd-studio-range"
-          onChange={(event) => onOpacityInput(Number(event.target.value))}
-        />
-      </label>
-      <label className="sd-studio-slider-row">
-        <span className="sd-studio-slider-head">
-          <span>{C.VIGNETTE_SLIDER_LABEL}</span>
-          <span className="sd-mono-tabular">{vignettePct}%</span>
-        </span>
-        <input
-          type="range"
-          min={C.VIGNETTE_MIN_PCT}
-          max={C.VIGNETTE_MAX_PCT}
-          step={1}
-          value={vignettePct}
-          aria-label={C.VIGNETTE_SLIDER_LABEL}
-          className="sd-studio-range"
-          onChange={(event) => onVignetteInput(Number(event.target.value))}
-        />
-      </label>
+      <OpticalSliderRow
+        label={C.BLUR_SLIDER_LABEL}
+        valueText={`${blurRadiusPx}px`}
+        min={C.BLUR_MIN_PX}
+        max={C.BLUR_MAX_PX}
+        value={blurRadiusPx}
+        onChange={onBlurInput}
+      />
+      <OpticalSliderRow
+        label={C.OPACITY_SLIDER_LABEL}
+        valueText={`${opacityPct}%`}
+        min={C.OPACITY_MIN_PCT}
+        max={C.OPACITY_MAX_PCT}
+        value={opacityPct}
+        onChange={onOpacityInput}
+      />
+      <OpticalSliderRow
+        label={C.VIGNETTE_SLIDER_LABEL}
+        valueText={`${vignettePct}%`}
+        min={C.VIGNETTE_MIN_PCT}
+        max={C.VIGNETTE_MAX_PCT}
+        value={vignettePct}
+        onChange={onVignetteInput}
+      />
     </div>
+  );
+}
+
+/** 判断九宫格单点坐标是否落在当前背景图焦点容差范围内。 */
+function isFocalPointSelected(focalX: number, focalY: number, ptX: number, ptY: number): boolean {
+  return (
+    Math.abs(focalX - ptX) <= C.FOCAL_ACTIVE_TOLERANCE_PCT &&
+    Math.abs(focalY - ptY) <= C.FOCAL_ACTIVE_TOLERANCE_PCT
   );
 }
 
@@ -275,7 +317,7 @@ function FocalAndInkSection({
         <div className="sd-studio-label">{C.FOCAL_SECTION_LABEL}</div>
         <fieldset className="sd-studio-focal-grid" aria-label={C.FOCAL_SECTION_LABEL}>
           {FOCAL_GRID_POINTS.map((pt) => {
-            const active = Math.abs(focalX - pt.x) <= 18 && Math.abs(focalY - pt.y) <= 18;
+            const active = isFocalPointSelected(focalX, focalY, pt.x, pt.y);
             return (
               <button
                 key={pt.label}
@@ -306,18 +348,53 @@ function FocalAndInkSection({
   );
 }
 
+/** 渲染对比度安全保护层强度分段控制器与自动护盾生效徽章。 */
+function BackdropScrimSection({
+  scrimStrength,
+  scrimGuardrailActive,
+  onChange,
+}: {
+  scrimStrength: WidgetBackdropScrimStrength;
+  scrimGuardrailActive: boolean;
+  onChange: (nextScrim: WidgetBackdropScrimStrength) => void;
+}) {
+  return (
+    <div className="sd-studio-section">
+      <div className="sd-studio-label-row">
+        <span className="sd-studio-label">{C.SCRIM_SECTION_LABEL}</span>
+        {scrimGuardrailActive ? (
+          <output className="sd-studio-guardrail-badge">
+            <ShieldIcon size={11} />
+            <span>{C.SCRIM_GUARDRAIL_TEXT}</span>
+          </output>
+        ) : null}
+      </div>
+      <StudioSegmentGroup
+        ariaLabel={C.SCRIM_SECTION_LABEL}
+        options={SCRIM_STRENGTH_OPTIONS}
+        value={scrimStrength}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
+
+/** 将百分比整数换算为保留两位小数的 0~1 光学系数。 */
+function percentToUnitRatio(pct: number): number {
+  return Number((pct / C.PERCENT_DIVISOR).toFixed(2));
+}
+
 /** 渲染样式工坊「背景图」完整页签内容。 */
 export function StyleBackdropTab(props: StyleBackdropTabProps) {
-  const { appearance, scrimGuardrailActive } = props;
+  const { appearance, scrimGuardrailActive, onPreviewSlider, onCommitChange } = props;
   const img = appearance.backdrop?.image;
   const blurRadiusPx = Math.round(img?.blurRadiusPx ?? WAC.DEFAULT_BLUR_RADIUS_PX);
   const opacityPct = Math.round((img?.opacity ?? WAC.DEFAULT_IMAGE_OPACITY) * C.PERCENT_DIVISOR);
   const vignettePct = Math.round((img?.vignette ?? WAC.DEFAULT_VIGNETTE) * C.PERCENT_DIVISOR);
-  const scrimStrength: WidgetBackdropScrimStrength = img?.scrimStrength ?? "auto";
-  const inkMode: WidgetInkMode = appearance.inkMode ?? "auto";
-  const focalX = img?.focalPoint?.x ?? WAC.DEFAULT_FOCAL_PCT;
-  const focalY = img?.focalPoint?.y ?? WAC.DEFAULT_FOCAL_PCT;
-
+  const previewPatch = (patch: Partial<WidgetBackdropImageConfig>, blurPreview: boolean): void =>
+    onPreviewSlider(patchBackdropImage(appearance, patch), blurPreview);
+  const commitPatch = (patch: Partial<WidgetBackdropImageConfig>): void =>
+    onCommitChange(patchBackdropImage(appearance, patch));
   return (
     <div className="sd-studio-tab-body">
       <BackdropSourceControls
@@ -330,61 +407,27 @@ export function StyleBackdropTab(props: StyleBackdropTabProps) {
       />
       <BuiltinBackdropStrip
         activeRef={img?.assetRef}
-        onSelect={(preset) =>
-          props.onCommitChange(buildBuiltinBackdropAppearance(appearance, preset))
-        }
+        onSelect={(preset) => onCommitChange(buildBuiltinBackdropAppearance(appearance, preset))}
       />
       <BackdropOpticalSliders
         blurRadiusPx={blurRadiusPx}
         opacityPct={opacityPct}
         vignettePct={vignettePct}
-        onBlurInput={(value) =>
-          props.onPreviewSlider(patchBackdropImage(appearance, { blurRadiusPx: value }), true)
-        }
-        onOpacityInput={(pct) =>
-          props.onPreviewSlider(
-            patchBackdropImage(appearance, {
-              opacity: Number((pct / C.PERCENT_DIVISOR).toFixed(2)),
-            }),
-            false,
-          )
-        }
-        onVignetteInput={(pct) =>
-          props.onPreviewSlider(
-            patchBackdropImage(appearance, {
-              vignette: Number((pct / C.PERCENT_DIVISOR).toFixed(2)),
-            }),
-            false,
-          )
-        }
+        onBlurInput={(value) => previewPatch({ blurRadiusPx: value }, true)}
+        onOpacityInput={(pct) => previewPatch({ opacity: percentToUnitRatio(pct) }, false)}
+        onVignetteInput={(pct) => previewPatch({ vignette: percentToUnitRatio(pct) }, false)}
       />
-      <div className="sd-studio-section">
-        <div className="sd-studio-label-row">
-          <span className="sd-studio-label">{C.SCRIM_SECTION_LABEL}</span>
-          {scrimGuardrailActive ? (
-            <output className="sd-studio-guardrail-badge">
-              <ShieldIcon size={11} />
-              <span>{C.SCRIM_GUARDRAIL_TEXT}</span>
-            </output>
-          ) : null}
-        </div>
-        <StudioSegmentGroup
-          ariaLabel={C.SCRIM_SECTION_LABEL}
-          options={SCRIM_STRENGTH_OPTIONS}
-          value={scrimStrength}
-          onChange={(nextScrim) =>
-            props.onCommitChange(patchBackdropImage(appearance, { scrimStrength: nextScrim }))
-          }
-        />
-      </div>
+      <BackdropScrimSection
+        scrimStrength={img?.scrimStrength ?? "auto"}
+        scrimGuardrailActive={scrimGuardrailActive}
+        onChange={(scrimStrength) => commitPatch({ scrimStrength })}
+      />
       <FocalAndInkSection
-        focalX={focalX}
-        focalY={focalY}
-        inkMode={inkMode}
-        onSelectFocal={(x, y) =>
-          props.onCommitChange(patchBackdropImage(appearance, { focalPoint: { x, y } }))
-        }
-        onSelectInk={(nextInk) => props.onCommitChange({ ...appearance, inkMode: nextInk })}
+        focalX={img?.focalPoint?.x ?? WAC.DEFAULT_FOCAL_PCT}
+        focalY={img?.focalPoint?.y ?? WAC.DEFAULT_FOCAL_PCT}
+        inkMode={appearance.inkMode ?? "auto"}
+        onSelectFocal={(x, y) => commitPatch({ focalPoint: { x, y } })}
+        onSelectInk={(inkMode) => onCommitChange({ ...appearance, inkMode })}
       />
     </div>
   );

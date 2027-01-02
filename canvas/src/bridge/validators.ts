@@ -55,20 +55,17 @@ import {
   isRustToolchainStatus,
 } from "./pluginValidators";
 import {
+  isActionType,
   isGridConfig,
   isGridRect,
-  isHexColor,
   isHitRegion,
-  isNonEmptyString,
-  isNonNegativeInt,
-  isOneOf,
   isPlannerStatusPayload as isPlannerStatusWithGuard,
-  isRecord,
   isSafeAction,
   isSignalTopic,
   isSignalUpdatedPayload,
   isStateSnapshotWithErrorGuard,
   isThemeState,
+  isWidgetCapabilities,
   isWidgetInstance,
   isWindowModeChangedPayload,
 } from "./snapshotValidators";
@@ -98,8 +95,18 @@ import type {
   WidgetPickBackdropAssetResult,
   WidgetUpdateAppearanceResult,
 } from "./types";
+import {
+  hasExactKeys,
+  isBoundedString,
+  isHexColor,
+  isNonEmptyString,
+  isNonNegativeInt,
+  isOneOf,
+  isRecord,
+} from "./validatorPrimitives";
 
 export {
+  isActionType,
   isAssistantExecutionStep,
   isAssistantLockedConfirmation,
   isAssistantProgressPayload,
@@ -132,6 +139,7 @@ export {
   isWidgetBackdropConfig,
   isWidgetBackdropImageConfig,
   isWidgetBackdropMeshConfig,
+  isWidgetCapabilities,
   isWidgetDecorationsConfig,
   isWidgetInstance,
   isWidgetPickBackdropAssetParams,
@@ -166,7 +174,7 @@ export function isBridgeResponse(value: unknown): value is BridgeResponse<Record
   if (!isRecord(value) || value.kind !== BRIDGE_ENVELOPE_KINDS.RESPONSE) {
     return false;
   }
-  if (!isNonEmptyString(value.id) || value.id.length > BRIDGE_CONSTANTS.MAX_ID_LENGTH) {
+  if (!isBoundedString(value.id, BRIDGE_CONSTANTS.MAX_ID_LENGTH)) {
     return false;
   }
   if (value.ok === true) {
@@ -176,15 +184,6 @@ export function isBridgeResponse(value: unknown): value is BridgeResponse<Record
     return isBridgeError(value.error) && !("result" in value);
   }
   return false;
-}
-
-/** 校验普通对象的自有属性键集合与白名单完全一致且不含多余未知字段。 */
-function hasExactKeys(record: Record<string, unknown>, allowedKeys: readonly string[]): boolean {
-  const keys = Object.keys(record);
-  if (keys.length !== allowedKeys.length) {
-    return false;
-  }
-  return allowedKeys.every((key) => Object.prototype.hasOwnProperty.call(record, key));
 }
 
 /** 校验字符串值是否匹配规范的画布命令名称闭合白名单。 */
@@ -262,9 +261,9 @@ export function parseBridgeEvent(value: unknown): KnownBridgeEvent | null {
   return parseBridgeEventByTopic(value.topic, value.payload, value.ts);
 }
 
-/** 校验空结果对象结构。 */
+/** 校验空结果对象结构，拒绝包含任意多余属性的非空对象。 */
 function isEmptyObject(value: unknown): value is EmptyObject {
-  return isRecord(value);
+  return isRecord(value) && Object.keys(value).length === 0;
 }
 
 /** 校验 canvas.reportLog RPC 返回结果是否仅含布尔型 recorded 字段。 */
@@ -301,8 +300,7 @@ function isWidgetIdSnapshotResult(
 ): value is { widgetId: string; snapshot: StateSnapshot } {
   return (
     isRecord(value) &&
-    isNonEmptyString(value.widgetId) &&
-    value.widgetId.length <= BRIDGE_CONSTANTS.MAX_ID_LENGTH &&
+    isBoundedString(value.widgetId, BRIDGE_CONSTANTS.MAX_ID_LENGTH) &&
     isStateSnapshot(value.snapshot)
   );
 }
@@ -311,8 +309,7 @@ function isWidgetIdSnapshotResult(
 function isWidgetStateResult(value: unknown): value is { widgetId: string; updatedAt: number } {
   return (
     isRecord(value) &&
-    isNonEmptyString(value.widgetId) &&
-    value.widgetId.length <= BRIDGE_CONSTANTS.MAX_ID_LENGTH &&
+    isBoundedString(value.widgetId, BRIDGE_CONSTANTS.MAX_ID_LENGTH) &&
     isNonNegativeInt(value.updatedAt)
   );
 }

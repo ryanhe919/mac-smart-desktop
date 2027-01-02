@@ -7,6 +7,7 @@ import type {
   RustPluginSummary,
 } from "@bridge/types";
 import { CloseIcon, SlidersIcon } from "@design-system/Icons";
+import { OverlayDismissScrim } from "@layout/OverlayHitShell";
 import { LAYOUT_CONSTANTS } from "@layout/constants";
 import { useAnimatedSnapshot } from "@layout/useAnimatedPresence";
 import { useMemo, useRef } from "react";
@@ -35,23 +36,60 @@ export interface PluginInspectorPopoverProps {
   onClose: () => void;
 }
 
-/** 渲染侧边插件参数浮层点击外部或右键关闭的透明背板层。 */
-function PluginInspectorScrim({ onClose }: { onClose: () => void }) {
+/** 构造侧边插件参数浮层容器的无障碍属性、热区属性与几何定位样式。 */
+function buildInspectorSectionProps(
+  plugin: RustPluginSummary,
+  isExiting: boolean,
+  position: ReturnType<typeof useSidePopoverPosition>,
+) {
+  return {
+    "aria-label": isExiting ? undefined : `${C.INSPECTOR_TITLE}：${plugin.name}`,
+    "aria-hidden": isExiting ? true : undefined,
+    inert: isExiting ? true : undefined,
+    "data-plugin-inspector-popover": plugin.id,
+    "data-hit-region": isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    "data-hit-untransformed": isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE,
+    "data-hit-id": isExiting ? undefined : C.INSPECTOR_HIT_ID,
+    "data-corner-radius": isExiting ? undefined : String(C.POPOVER_CORNER_RADIUS_PX),
+    "data-glass-style": isExiting ? undefined : C.GLASS_STYLE,
+    className: isExiting
+      ? "sd-glass-card sd-glass-regular sd-plugin-side-popover sd-plugin-side-popover--exiting pointer-events-none fixed z-[48]"
+      : "sd-glass-card sd-glass-regular sd-plugin-side-popover pointer-events-auto fixed z-[48]",
+    style: {
+      left: `${position.left}px`,
+      top: `${position.top}px`,
+      width: `${C.INSPECTOR_WIDTH_PX}px`,
+      maxHeight: `${C.INSPECTOR_MAX_HEIGHT_PX}px`,
+      transformOrigin: position.transformOrigin,
+    },
+  };
+}
+
+/** 侧边插件参数浮层主体组件属性契约。 */
+interface PluginInspectorPanelBodyProps {
+  widgetId: string;
+  plugin: RustPluginSummary;
+  isExiting: boolean;
+  props: PluginInspectorPopoverProps;
+}
+
+/** 渲染侧边插件参数浮层顶栏标题与关闭按钮。 */
+function PluginInspectorHeader({ name, onClose }: { name: string; onClose: () => void }) {
   return (
-    <button
-      type="button"
-      aria-label={C.SCRIM_ARIA_LABEL}
-      data-hit-region={LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-      data-hit-id={C.INSPECTOR_SCRIM_HIT_ID}
-      data-corner-radius={String(C.SCRIM_CORNER_RADIUS_PX)}
-      data-glass-style={C.SCRIM_GLASS_STYLE}
-      className="fixed inset-0 z-[46] cursor-default border-0 bg-transparent p-0"
-      onClick={onClose}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    />
+    <div className="sd-plugin-popover-header">
+      <div className="sd-plugin-popover-title-wrap">
+        <SlidersIcon size={13} className="shrink-0 text-[var(--sd-accent)]" />
+        <span className="sd-plugin-popover-title sd-truncate">{name}</span>
+      </div>
+      <button
+        type="button"
+        aria-label={C.CLOSE_ARIA_LABEL}
+        className="sd-plugin-icon-btn sd-focus-ring"
+        onClick={onClose}
+      >
+        <CloseIcon size={12} />
+      </button>
+    </div>
   );
 }
 
@@ -61,12 +99,7 @@ function PluginInspectorPanelBody({
   plugin,
   isExiting,
   props,
-}: {
-  widgetId: string;
-  plugin: RustPluginSummary;
-  isExiting: boolean;
-  props: PluginInspectorPopoverProps;
-}) {
+}: PluginInspectorPanelBodyProps) {
   const popoverRef = useRef<HTMLElement | null>(null);
   const position = useSidePopoverPosition(
     widgetId,
@@ -76,48 +109,20 @@ function PluginInspectorPanelBody({
     isExiting,
     props.onSyncHitRegions,
   );
-
   return (
     <>
-      {!isExiting ? <PluginInspectorScrim onClose={props.onClose} /> : null}
-      <section
-        ref={popoverRef}
-        aria-label={isExiting ? undefined : `${C.INSPECTOR_TITLE}：${plugin.name}`}
-        aria-hidden={isExiting ? true : undefined}
-        inert={isExiting ? true : undefined}
-        data-plugin-inspector-popover={plugin.id}
-        data-hit-region={isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-        data-hit-untransformed={isExiting ? undefined : LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-        data-hit-id={isExiting ? undefined : C.INSPECTOR_HIT_ID}
-        data-corner-radius={isExiting ? undefined : String(C.POPOVER_CORNER_RADIUS_PX)}
-        data-glass-style={isExiting ? undefined : C.GLASS_STYLE}
-        className={
-          isExiting
-            ? "sd-glass-card sd-glass-regular sd-plugin-side-popover sd-plugin-side-popover--exiting pointer-events-none fixed z-[48]"
-            : "sd-glass-card sd-glass-regular sd-plugin-side-popover pointer-events-auto fixed z-[48]"
-        }
-        style={{
-          left: `${position.left}px`,
-          top: `${position.top}px`,
-          width: `${C.INSPECTOR_WIDTH_PX}px`,
-          maxHeight: `${C.INSPECTOR_MAX_HEIGHT_PX}px`,
-          transformOrigin: position.transformOrigin,
-        }}
-      >
-        <div className="sd-plugin-popover-header">
-          <div className="sd-plugin-popover-title-wrap">
-            <SlidersIcon size={13} className="shrink-0 text-[var(--sd-accent)]" />
-            <span className="sd-plugin-popover-title sd-truncate">{plugin.name}</span>
-          </div>
-          <button
-            type="button"
-            aria-label={C.CLOSE_ARIA_LABEL}
-            className="sd-plugin-icon-btn sd-focus-ring"
-            onClick={props.onClose}
-          >
-            <CloseIcon size={12} />
-          </button>
-        </div>
+      {!isExiting ? (
+        <OverlayDismissScrim
+          ariaLabel={C.SCRIM_ARIA_LABEL}
+          hitId={C.INSPECTOR_SCRIM_HIT_ID}
+          cornerRadius={C.SCRIM_CORNER_RADIUS_PX}
+          glassStyle={C.SCRIM_GLASS_STYLE}
+          zIndexClass="z-[46]"
+          onDismiss={props.onClose}
+        />
+      ) : null}
+      <section ref={popoverRef} {...buildInspectorSectionProps(plugin, isExiting, position)}>
+        <PluginInspectorHeader name={plugin.name} onClose={props.onClose} />
         <div className="sd-plugin-popover-scroll sd-widget-scroll">
           <PluginConfigForm
             key={plugin.id}

@@ -1,5 +1,6 @@
 // 定义 SmartDesktopCollectors 本地信号采集模块的全部去抖、轮询、命令与规则常量。
 import Foundation
+import SmartDesktopCore
 
 /// 本地感知采集模块使用的统一常量集合。
 public enum CollectorsConstants {
@@ -17,6 +18,13 @@ public enum CollectorsConstants {
     public static let gitExecutablePath: String = "/usr/bin/git" // 系统 Git 二进制绝对路径
     public static let lsofExecutablePath: String = "/usr/sbin/lsof" // 系统 lsof 二进制绝对路径
     public static let osascriptExecutablePath: String = "/usr/bin/osascript" // 系统 AppleScript 执行器绝对路径
+    public static let gitDirectoryFlag: String = "-C" // Git 指定目标仓库工作目录的参数标志
+    public static let gitSafeConfigArgs: [String] = [
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "core.pager=cat",
+    ] // 禁止触发仓库 fsmonitor 外部钩子与交互分页器的只读 Git 安全配置参数
     public static let gitStatusArgs: [String] = ["status", "--porcelain=v2", "--branch"] // Git 机器可读状态命令参数
     public static let gitLogArgs: [String] = ["log", "-1", "--format=%ct%x1f%s"] // Git 最近一次提交时间与摘要参数
     public static let lsofListenArgs: [String] = [
@@ -54,52 +62,10 @@ public enum CollectorsConstants {
     public static let chromeGitHosts: [String] = ["github.com", "gitlab.com", "bitbucket.org"] // 代码托管平台主机名列表
     public static let chromeMinProjectNameLength: Int = 3 // 标题匹配项目名称所需的最小字符长度
     public static let chromeFrontActiveFlag: String = "1" // Chrome 前台窗口当前激活标签附加标记字段
-    public static let chromePrivacyDomainBlacklist: [String] = [
-        "1password.com",
-        "bitwarden.com",
-        "lastpass.com",
-        "dashlane.com",
-        "keepass.info",
-        "icloud.com",
-        "accounts.google.com",
-        "mail.google.com",
-        "login.microsoftonline.com",
-        "login.live.com",
-        "appleid.apple.com",
-        "id.apple.com",
-        "okta.com",
-        "auth0.com",
-        "chase.com",
-        "bankofamerica.com",
-        "wellsfargo.com",
-        "citibank.com",
-        "hsbc.com",
-        "paypal.com",
-        "stripe.com",
-        "alipay.com",
-        "pay.weixin.qq.com",
-        "icbc.com.cn",
-        "cmbchina.com",
-        "ccb.com",
-        "abchina.com",
-        "boc.cn",
-    ] // Chrome 标签采集严格屏蔽的银行、支付、密码管理器与隐私认证黑名单域名列表
-    public static let chromePrivacyHostLabels: Set<String> = [
-        "login",
-        "signin",
-        "auth",
-        "oauth",
-        "sso",
-        "bank",
-        "ebank",
-        "pay",
-        "payment",
-        "payments",
-        "checkout",
-        "wallet",
-        "vault",
-        "passwords",
-    ] // Chrome 标签采集过滤银行支付与登录鉴权子域名标签集合
+    public static let chromePrivacyDomainBlacklist: [String] =
+        CoreConstants.privacyBlockedDomains // Chrome 标签采集严格屏蔽的银行、支付、密码管理器与隐私认证黑名单域名列表
+    public static let chromePrivacyHostLabels: Set<String> =
+        CoreConstants.privacyHostLabels // Chrome 标签采集过滤银行支付与登录鉴权子域名标签集合
     public static let chromeAppleScript: String = """
     tell application "Google Chrome"
         set sep to character id 31
@@ -190,15 +156,6 @@ public enum CollectorsConstants {
     public static let gitPorcelainRegularSpaceCount: Int = 8 // porcelain v2 普通变更行路径前的空格分隔数
     public static let gitPorcelainRenameSpaceCount: Int = 9 // porcelain v2 重命名变更行路径前的空格分隔数
     public static let gitPorcelainUnmergedSpaceCount: Int = 10 // porcelain v2 冲突变更行路径前的空格分隔数
-    public static let millisecondsPerHour: Double = 3_600_000.0 // 单小时对应的毫秒数用于热度时间衰减
-    public static let heatHalfLifeHours: Double = 72.0 // 项目活跃热度衰减半衰期小时数
-    public static let heatChangeHalfLifeHours: Double = 96.0 // 未提交与未推送改动热度加分的衰减半衰期小时数
-    public static let heatBaseWeight: Double = 0.72 // 时间衰减在项目综合热度中的基础权重
-    public static let heatDirtyBonus: Double = 0.18 // 存在未提交改动时叠加的热度加分
-    public static let heatAheadBonus: Double = 0.10 // 存在未推送提交时叠加的热度加分
-    public static let heatMinScore: Double = 0.05 // 项目综合活跃热度的最低下限分
-    public static let heatMaxScore: Double = 1.0 // 项目综合活跃热度的最高上限分
-    public static let heatRoundingScale: Double = 100.0 // 项目热度保留两位小数的舍入系数
 
     public static let psExecutablePath: String = "/bin/ps" // 系统进程命令行参数批量查询工具绝对路径
     public static let psCommandTimeoutSeconds: TimeInterval = 3.0 // 批量 ps 命令参数查询超时秒数
@@ -313,7 +270,6 @@ public enum CollectorsConstants {
     public static let cargoManifestPathFlag: String = "--manifest-path" // Cargo 指定清单文件路径标志
     public static let pluginManifestFileName: String = "manifest.json" // 插件目录元数据清单文件名
     public static let pluginSourceHashFileName: String = "source.sha256" // 插件审计源码哈希记录文件名
-    public static let pluginStateFileName: String = "plugin-state.json" // 插件授权与启停本地持久化状态文件名
     public static let pluginSourceDirName: String = "src" // 插件目录存放 Rust 源码的子目录名
     public static let pluginMainSourceFileName: String = "main.rs" // 单文件插件入口源码文件名
     public static let pluginBinDirName: String = "bin" // 插件目录存放编译产物可执行文件的子目录名

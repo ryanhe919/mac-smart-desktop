@@ -95,67 +95,92 @@ export function useCardFlipTransition(
   };
 }
 
+/** 清除卡片内部内容层上的微距倾斜样式与激活标记。 */
+function clearTiltStyles(element: HTMLDivElement | null): void {
+  if (element === null) {
+    return;
+  }
+  element.removeAttribute("data-tilt-active");
+  element.style.removeProperty("--sd-tilt-rx");
+  element.style.removeProperty("--sd-tilt-ry");
+}
+
+/** 将归一化指针坐标写入卡片内部内容层的微距倾斜属性。 */
+function applyTiltStyles(element: HTMLDivElement, payload: PointerTiltPayload): void {
+  const normX = (payload.ratioX - POINTER_SPECULAR_CONSTANTS.CENTER_RATIO) * 2;
+  const normY = (payload.ratioY - POINTER_SPECULAR_CONSTANTS.CENTER_RATIO) * 2;
+  const rx = (-normY * POINTER_SPECULAR_CONSTANTS.MAX_TILT_DEG).toFixed(2);
+  const ry = (normX * POINTER_SPECULAR_CONSTANTS.MAX_TILT_DEG).toFixed(2);
+  element.style.setProperty("--sd-tilt-rx", `${rx}deg`);
+  element.style.setProperty("--sd-tilt-ry", `${ry}deg`);
+  element.setAttribute("data-tilt-active", POINTER_SPECULAR_CONSTANTS.POINTER_ACTIVE_VALUE);
+}
+
+/** 清理单个等待释放合成层预算的延时定时器。 */
+function clearReleaseTimer(timerRef: RefObject<number | null>): void {
+  if (timerRef.current !== null) {
+    window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+  }
+}
+
+/** 在合成层仍处于激活态时安排延迟复位倾斜与释放合成层预算。 */
+function scheduleTiltReset(
+  releaseTimerRef: RefObject<number | null>,
+  isActiveLayerRef: RefObject<boolean>,
+  resetTilt: () => void,
+): void {
+  clearReleaseTimer(releaseTimerRef);
+  if (isActiveLayerRef.current) {
+    releaseTimerRef.current = window.setTimeout(
+      resetTilt,
+      POINTER_SPECULAR_CONSTANTS.WILL_CHANGE_RELEASE_MS,
+    );
+  }
+}
+
 /** 驱动内部内容层 M2 防穿帮微距 3D 倾斜与交互后 300ms 释放合成层预算的 Hook。 */
 export function useInternalMicroTilt(
   contentRef: RefObject<HTMLDivElement | null>,
   enabled: boolean,
 ): CardTiltHandle {
   const [isActiveLayer, setIsActiveLayer] = useState<boolean>(false);
+  const isActiveLayerRef = useRef<boolean>(false);
   const releaseTimerRef = useRef<number | null>(null);
 
-  const clearTiltOnElement = useCallback((): void => {
-    const el = contentRef.current;
-    if (el === null) {
-      return;
+  const resetTilt = useCallback((): void => {
+    clearTiltStyles(contentRef.current);
+    clearReleaseTimer(releaseTimerRef);
+    if (isActiveLayerRef.current) {
+      isActiveLayerRef.current = false;
+      setIsActiveLayer(false);
     }
-    el.removeAttribute("data-tilt-active");
-    el.style.removeProperty("--sd-tilt-rx");
-    el.style.removeProperty("--sd-tilt-ry");
   }, [contentRef]);
 
   useEffect(() => {
     if (!enabled) {
-      clearTiltOnElement();
-      setIsActiveLayer(false);
+      resetTilt();
     }
-  }, [enabled, clearTiltOnElement]);
+  }, [enabled, resetTilt]);
 
-  useEffect(() => {
-    return () => {
-      if (releaseTimerRef.current !== null) {
-        window.clearTimeout(releaseTimerRef.current);
-      }
-    };
-  }, []);
+  useEffect(() => () => clearReleaseTimer(releaseTimerRef), []);
 
   const handlePointerTilt = useCallback(
     (payload: PointerTiltPayload): void => {
       const el = contentRef.current;
       if (el === null || !enabled || !payload.active) {
-        clearTiltOnElement();
-        if (releaseTimerRef.current !== null) {
-          window.clearTimeout(releaseTimerRef.current);
-        }
-        releaseTimerRef.current = window.setTimeout(() => {
-          releaseTimerRef.current = null;
-          setIsActiveLayer(false);
-        }, POINTER_SPECULAR_CONSTANTS.WILL_CHANGE_RELEASE_MS);
+        clearTiltStyles(el);
+        scheduleTiltReset(releaseTimerRef, isActiveLayerRef, resetTilt);
         return;
       }
-      if (releaseTimerRef.current !== null) {
-        window.clearTimeout(releaseTimerRef.current);
-        releaseTimerRef.current = null;
+      clearReleaseTimer(releaseTimerRef);
+      if (!isActiveLayerRef.current) {
+        isActiveLayerRef.current = true;
+        setIsActiveLayer(true);
       }
-      setIsActiveLayer(true);
-      const normX = (payload.ratioX - 0.5) * 2;
-      const normY = (payload.ratioY - 0.5) * 2;
-      const rx = (-normY * POINTER_SPECULAR_CONSTANTS.MAX_TILT_DEG).toFixed(2);
-      const ry = (normX * POINTER_SPECULAR_CONSTANTS.MAX_TILT_DEG).toFixed(2);
-      el.style.setProperty("--sd-tilt-rx", `${rx}deg`);
-      el.style.setProperty("--sd-tilt-ry", `${ry}deg`);
-      el.setAttribute("data-tilt-active", "true");
+      applyTiltStyles(el, payload);
     },
-    [contentRef, enabled, clearTiltOnElement],
+    [contentRef, enabled, resetTilt],
   );
 
   return { isActiveLayer, handlePointerTilt };

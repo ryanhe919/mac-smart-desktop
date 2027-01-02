@@ -293,7 +293,7 @@ private struct ExportBannerProbeView: View {
         )
         VStack(alignment: .leading, spacing: 12) {
             baseSheet.exportSuccessBanner(fileURL: sampleFileURL)
-            baseSheet.errorBanner(message: AppUITestConstants.covPresetErrorMessage)
+            PresetErrorBanner(message: AppUITestConstants.covPresetErrorMessage)
             baseSheet.privacyPromiseBanner
             baseSheet.metadataSection
             baseSheet.widgetSelectionSection

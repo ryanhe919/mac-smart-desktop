@@ -77,21 +77,23 @@ extension BridgeRouter {
         do {
             params = try decode(request.params)
         } catch let domainError as SmartDesktopError {
-            sendResponse(
-                .failure(id: request.id, error: domainError.bridgeError),
+            sendError(
+                id: request.id,
+                error: domainError.bridgeError,
                 methodName: request.method,
                 startMs: startMs
             )
             return
         } catch {
             let invalid = SmartDesktopError.invalidParams("Invalid assistant RPC params").bridgeError
-            sendResponse(.failure(id: request.id, error: invalid), methodName: request.method, startMs: startMs)
+            sendError(id: request.id, error: invalid, methodName: request.method, startMs: startMs)
             return
         }
         guard let handler = assistantHandler else {
             let unavailable = SmartDesktopError.llmUnavailable(AppConstants.bridgeAssistantUnavailableMessage)
-            sendResponse(
-                .failure(id: request.id, error: unavailable.bridgeError),
+            sendError(
+                id: request.id,
+                error: unavailable.bridgeError,
                 methodName: request.method,
                 startMs: startMs
             )
@@ -122,24 +124,12 @@ extension BridgeRouter {
             }
             do {
                 let result = try await execute(handler, params)
-                try sendResponse(
-                    BridgeResponse.success(id: requestId, payload: result),
-                    methodName: methodName,
-                    startMs: startMs
-                )
+                sendSuccess(id: requestId, payload: result, methodName: methodName, startMs: startMs)
             } catch let domainError as SmartDesktopError {
-                self.sendResponse(
-                    .failure(id: requestId, error: domainError.bridgeError),
-                    methodName: methodName,
-                    startMs: startMs
-                )
+                sendError(id: requestId, error: domainError.bridgeError, methodName: methodName, startMs: startMs)
             } catch {
                 let fallback = SmartDesktopError.internalError("Assistant request failed")
-                sendResponse(
-                    .failure(id: requestId, error: fallback.bridgeError),
-                    methodName: methodName,
-                    startMs: startMs
-                )
+                sendError(id: requestId, error: fallback.bridgeError, methodName: methodName, startMs: startMs)
             }
         }
     }

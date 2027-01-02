@@ -35,7 +35,7 @@ public final class HTTPStreamAccumulator: @unchecked Sendable {
     private let format: HTTPStreamFormat
     private let onEvent: (@Sendable (LLMStreamEvent) -> Void)?
     private var splitter = StreamingThinkTagSplitter()
-    private var thinkingBuffer = ""
+    private var thinkingBuffer = BoundedThinkingBuffer()
     private var contentBuffer = ""
     private var currentSSEEvent: String?
     private var receivedStreamFrames = false
@@ -85,7 +85,7 @@ public final class HTTPStreamAccumulator: @unchecked Sendable {
             var events: [LLMStreamEvent] = []
             let tail = splitter.finish()
             if !tail.thinking.isEmpty {
-                appendBoundedThinking(tail.thinking)
+                thinkingBuffer.append(tail.thinking)
                 events.append(.thinkingDelta(tail.thinking))
             }
             if !tail.content.isEmpty {
@@ -95,7 +95,7 @@ public final class HTTPStreamAccumulator: @unchecked Sendable {
             guard receivedStreamFrames, !contentBuffer.isEmpty || !thinkingBuffer.isEmpty else {
                 return (nil, false, events)
             }
-            let parsed = ParsedThinkingContent(content: contentBuffer, thinking: thinkingBuffer)
+            let parsed = ParsedThinkingContent(content: contentBuffer, thinking: thinkingBuffer.text)
             return (parsed, true, events)
         }
         for event in flushedEvents {
@@ -139,7 +139,7 @@ public final class HTTPStreamAccumulator: @unchecked Sendable {
     private func applyFrameDelta(_ delta: HTTPFrameDelta) -> [LLMStreamEvent] {
         var events: [LLMStreamEvent] = []
         if !delta.thinking.isEmpty {
-            appendBoundedThinking(delta.thinking)
+            thinkingBuffer.append(delta.thinking)
             events.append(.thinkingDelta(delta.thinking))
         }
         guard !delta.content.isEmpty else {
@@ -148,7 +148,7 @@ public final class HTTPStreamAccumulator: @unchecked Sendable {
         if delta.splitThinkTagsInContent {
             let split = splitter.ingest(delta.content)
             if !split.thinking.isEmpty {
-                appendBoundedThinking(split.thinking)
+                thinkingBuffer.append(split.thinking)
                 events.append(.thinkingDelta(split.thinking))
             }
             if !split.content.isEmpty {
@@ -160,15 +160,6 @@ public final class HTTPStreamAccumulator: @unchecked Sendable {
             events.append(.contentDelta(delta.content))
         }
         return events
-    }
-
-    /// 按单步流式思考缓冲上限截断追加思考增量以防超长推理耗尽内存。
-    private func appendBoundedThinking(_ chunk: String) {
-        let remaining = LLMConstants.thinkingStreamMaxBufferChars - thinkingBuffer.count
-        guard remaining > 0 else {
-            return
-        }
-        thinkingBuffer.append(contentsOf: chunk.prefix(remaining))
     }
 }
 

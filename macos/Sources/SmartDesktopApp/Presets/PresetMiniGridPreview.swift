@@ -1,5 +1,7 @@
 // 根据方案网格基线与小组件列表实时绘制等比例 Apple Liquid Glass 迷你 Bento 缩略图。
 import AppKit
+import CoreGraphics
+import ImageIO
 import SmartDesktopCore
 import SwiftUI
 
@@ -12,6 +14,7 @@ struct PresetMiniGridPreview: View {
     var height: CGFloat = PresetSettingsText.miniPreviewCardHeight
     var isCompact: Bool = false
 
+    @State private var cachedWallpaperImage: NSImage?
     @Environment(\.sdReducedTransparency) private var reducedTransparency
 
     /// 叠加可选壁纸或主题渐变底图、微缩网格定位卡片与外层镜面描边。
@@ -37,12 +40,15 @@ struct PresetMiniGridPreview: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(format: PresetSettingsText.badgeWidgetsFormat, cards.count))
+        .task(id: wallpaperImageData) {
+            await decodeWallpaperThumbnailIfNeeded()
+        }
     }
 
-    /// 渲染配套壁纸缩略图或基于当前 ThemeState 壁纸色调构造的渐变背景层。
+    /// 渲染已缓存的配套壁纸缩略图或基于当前 ThemeState 壁纸色调构造的渐变背景层。
     @ViewBuilder
     private var backdropLayer: some View {
-        if let wallpaperImageData, let nsImage = NSImage(data: wallpaperImageData) {
+        if let nsImage = cachedWallpaperImage {
             let scrimOpacity = theme.appearance == .dark
                 ? PresetSettingsText.miniPreviewWallpaperDarkScrim
                 : PresetSettingsText.miniPreviewWallpaperLightScrim
@@ -51,22 +57,39 @@ struct PresetMiniGridPreview: View {
                 .aspectRatio(contentMode: .fill)
                 .overlay(Color.black.opacity(scrimOpacity))
         } else {
-            wallpaperGradient
+            SettingsTheme.wallpaperGradient(for: theme.wallpaperTone)
         }
     }
 
-    /// 依据实时壁纸色调构造与外观设置页一致的暗、亮或鲜艳背景渐变。
-    private var wallpaperGradient: LinearGradient {
-        let bg = SettingsColors.wallpaperBg
-        let colors: [Color] = switch theme.wallpaperTone {
-        case .vibrant:
-            [Color(rgbHex: bg.vibA), Color(rgbHex: bg.vibB), Color(rgbHex: bg.vibC)]
-        case .light:
-            [Color(rgbHex: bg.lightA), Color(rgbHex: bg.lightB)]
-        case .dark:
-            [Color(rgbHex: bg.darkA), Color(rgbHex: bg.darkB)]
+    /// 在后台线程按预览最大边长单次解码配套壁纸缩略图并缓存至视图状态，避免重复解码阻塞主线程。
+    private func decodeWallpaperThumbnailIfNeeded() async {
+        guard let data = wallpaperImageData, !data.isEmpty else {
+            cachedWallpaperImage = nil
+            return
         }
-        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+        let cgImage = await Task.detached(priority: .userInitiated) {
+            Self.decodeWallpaperCGImage(from: data)
+        }.value
+        guard !Task.isCancelled else {
+            return
+        }
+        cachedWallpaperImage = cgImage.map {
+            NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height))
+        }
+    }
+
+    /// 通过 ImageIO 从原始壁纸字节生成限定边长的轻量 CGImage 缩略图。
+    private nonisolated static func decodeWallpaperCGImage(from data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceThumbnailMaxPixelSize: PresetSettingsText.miniPreviewWallpaperMaxPixelSize,
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+            ?? CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
     /// 计算将网格列行映射到当前容器像素空间的单元格步长与边距。
@@ -216,5 +239,28 @@ private struct MiniGridMetrics {
         let width = max(PresetSettingsText.miniPreviewMinTileDimension, CGFloat(clampedW) * cellW + CGFloat(clampedW - 1) * gap)
         let height = max(PresetSettingsText.miniPreviewMinTileDimension, CGFloat(clampedH) * cellH + CGFloat(clampedH - 1) * gap)
         return CGRect(x: originX, y: originY, width: width, height: height)
+    }
+}
+
+/// 渲染方案导出与导入弹窗共用的珊瑚红诊断错误提示横幅卡片。
+struct PresetErrorBanner: View {
+    let message: String
+
+    /// 排布珊瑚红错误图标与诊断文案的高亮玻璃表面横幅。
+    var body: some View {
+        SettingsGlassSurfaceCard(
+            padding: 12,
+            cornerRadius: SettingsMetrics.glassSurfaceCardRadius,
+            tint: SettingsTheme.dangerCoral,
+            isHighlighted: true
+        ) {
+            HStack(spacing: 8) {
+                Image(systemName: PresetSettingsText.symbolErrorOctagon)
+                    .foregroundStyle(SettingsTheme.dangerCoral)
+                Text(message)
+                    .font(.system(size: SettingsMetrics.font.sub))
+                    .foregroundStyle(SettingsTheme.ink)
+            }
+        }
     }
 }

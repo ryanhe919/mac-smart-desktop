@@ -1,10 +1,10 @@
 // 定义隔离沙箱微组件宿主使用的 CSP 策略、通信消息类型、只读信号白名单与兜底主题常量。
-import type { PluginSignalsMap, SignalTopic, ThemeState } from "@bridge/types";
+import type { PluginSignalsMap, ThemeState } from "@bridge/types";
 
 /** 沙箱微组件隔离属性、严苛 CSP、错误文案与宿主样式常量集合。 */
 export const SANDBOX_CONSTANTS = {
   STRICT_CSP:
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none';", // 零网络且零同源权限的沙箱 iframe 内容安全策略
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';", // 零网络、零表单提交且零基准 URI 劫持的沙箱 iframe 内容安全策略
   SANDBOX_ATTR: "allow-scripts", // 严格限定仅授予脚本执行权限的 iframe sandbox 属性值
   CHANNEL_TOKEN_PREFIX: "sd-sb-", // 单个沙箱实例 postMessage 信道令牌前缀
   POST_MESSAGE_TARGET_ORIGIN: "*", // 无同源权限沙箱 iframe 的 postMessage 目标源通配符
@@ -109,16 +109,6 @@ export const SANDBOX_MESSAGE_TYPES = {
   CONTEXT_MENU: "sd:contextmenu", // 沙箱拦截右键菜单并向宿主上报 iframe 局部坐标以打开统一上下文菜单
   ESCAPE: "sd:escape", // 沙箱在聚焦态响应 Escape 按键并向宿主透传以复用九级退出链
 } as const;
-
-/** 沙箱微组件允许按能力白名单订阅的只读本地信号主题列表。 */
-export const SANDBOX_READONLY_TOPICS: readonly SignalTopic[] = [
-  "projects.recent",
-  "ports.listening",
-  "context.brief",
-  "inbox.recent",
-  "chrome.recent",
-  "system.time",
-] as const; // 与 capabilities.schema.json 严格一致的 6 项只读信号主题集合
 
 /** 宿主未显式传入主题时用于初始化沙箱变量注入的默认暗色主题状态。 */
 export const DEFAULT_SANDBOX_THEME: ThemeState = {

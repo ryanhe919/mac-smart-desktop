@@ -192,7 +192,12 @@ public actor LLMGateway {
                 notifiedValidating = true
                 await onValidating?()
             }
-            switch verifyResponse(response, auditor: auditor, auditedAtMs: auditedAtProvider()) {
+            switch verifyResponse(
+                response,
+                targetWidget: currentContext.targetWidget,
+                auditor: auditor,
+                auditedAtMs: auditedAtProvider()
+            ) {
             case let .success(verified):
                 return verified
             case let .failure(feedback):
@@ -275,12 +280,18 @@ public actor LLMGateway {
     /// 对单次模型响应执行一次性 Schema 解码校验与沙箱静态安全审计。
     private func verifyResponse(
         _ response: LLMResponse,
+        targetWidget: WidgetInstance?,
         auditor: SandboxCodeAuditor,
         auditedAtMs: Int64
     ) -> DraftVerificationResult {
         do {
             let draft = try GeneratedWidgetDraft.decodeAndValidate(from: response.content)
-            return buildVerifiedPayload(draft: draft, response: response, auditor: auditor, auditedAtMs: auditedAtMs)
+            return buildVerifiedPayload(
+                draft: draft,
+                targetWidget: targetWidget,
+                auditor: auditor,
+                auditedAtMs: auditedAtMs
+            )
         } catch let error as SmartDesktopError {
             return .failure(error.userMessage)
         } catch {
@@ -291,7 +302,7 @@ public actor LLMGateway {
     /// 按渲染模式完成 Schema 规格提取或沙箱代码安全审计并封装强类型产物。
     private func buildVerifiedPayload(
         draft: GeneratedWidgetDraft,
-        response: LLMResponse,
+        targetWidget: WidgetInstance?,
         auditor: SandboxCodeAuditor,
         auditedAtMs: Int64
     ) -> DraftVerificationResult {
@@ -300,27 +311,20 @@ public actor LLMGateway {
             guard let spec = draft.spec else {
                 return .failure("Schema widget missing spec object")
             }
-            return .success(VerifiedWidgetDraft(
-                draft: draft,
-                payload: .schema(spec),
-                providerId: response.providerId,
-                modelName: response.modelName
-            ))
+            return .success(VerifiedWidgetDraft(draft: draft, payload: .schema(spec)))
         case .sandbox:
+            let effectiveCapabilities = targetWidget.map {
+                AgentWidgetAssembler.mergedCapabilities(draft: draft.capabilities, existing: $0)
+            } ?? draft.capabilities
             let audit = auditor.audit(
                 html: draft.sandboxHtml ?? "",
-                capabilities: draft.capabilities,
+                capabilities: effectiveCapabilities,
                 auditedAtMs: auditedAtMs
             )
             guard audit.passed, let metadata = audit.metadata else {
                 return .failure(audit.feedbackSummary)
             }
-            return .success(VerifiedWidgetDraft(
-                draft: draft,
-                payload: .sandbox(metadata),
-                providerId: response.providerId,
-                modelName: response.modelName
-            ))
+            return .success(VerifiedWidgetDraft(draft: draft, payload: .sandbox(metadata)))
         }
     }
 }

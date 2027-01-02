@@ -1,0 +1,323 @@
+/* 定义插件安全护栏胶囊、源码审阅高亮、卡片背面表单控件与运行日志底栏样式。 */
+
+.sd-plugin-guardrail-pill,
+.sd-plugin-cmd-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 19px;
+  padding: 2px 7px;
+  border-radius: var(--sd-radius-pill);
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 500;
+  color: var(--sd-text-secondary);
+  background: transparent;
+  border: 0.5px solid var(--sd-rt-inset-border);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.sd-plugin-guardrail-pill--wasm {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sd-success) 12%, transparent);
+  border-color: color-mix(in srgb, var(--sd-success) 38%, transparent);
+  color: var(--sd-text-primary);
+}
+
+[data-reduced-transparency="true"] .sd-plugin-guardrail-pill--wasm {
+  background: var(--sd-rt-inset-bg);
+  border-color: var(--sd-success);
+  color: var(--sd-text-primary);
+}
+
+.sd-plugin-detail-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sd-plugin-detail-label {
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 600;
+  color: var(--sd-text-secondary);
+}
+
+.sd-plugin-path-list {
+  margin: 0;
+  padding: 5px 8px;
+  list-style: none;
+  border-radius: 8px;
+  background: var(--sd-rt-inset-bg);
+  border: 0.5px solid var(--sd-rt-inset-border);
+  font-size: 10.5px;
+  line-height: 15px;
+  color: var(--sd-text-primary);
+  word-break: break-all;
+}
+
+.sd-plugin-source-line {
+  display: flex;
+  gap: 8px;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.sd-plugin-source-line--hit {
+  background: color-mix(in srgb, var(--sd-warning) 22%, transparent);
+}
+
+.sd-plugin-source-ln {
+  min-width: 18px;
+  text-align: right;
+  color: var(--sd-text-secondary);
+  opacity: 0.65;
+  user-select: none;
+}
+
+.sd-plugin-source-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sd-plugin-card-back {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 8px;
+}
+
+.sd-plugin-config-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sd-plugin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sd-plugin-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sd-plugin-field-label {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  color: var(--sd-text-secondary);
+}
+
+.sd-plugin-field-value {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  color: var(--sd-text-primary);
+}
+
+.sd-plugin-segmented {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  padding: 2px;
+  border-radius: var(--sd-radius-pill);
+  background: var(--sd-rt-inset-bg);
+  border: 0.5px solid var(--sd-rt-inset-border);
+}
+
+.sd-plugin-seg-btn {
+  height: 22px;
+  border: none;
+  border-radius: var(--sd-radius-pill);
+  background: transparent;
+  color: var(--sd-text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sd-plugin-seg-btn--active {
+  background: var(--sd-accent);
+  color: var(--sd-rt-accent-ink);
+}
+
+.sd-plugin-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.sd-plugin-switch {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  border: 0.5px solid var(--sd-rt-inset-border);
+  border-radius: 9999px;
+  background: var(--sd-rt-inset-bg);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sd-plugin-switch--on {
+  background: var(--sd-accent);
+  border-color: transparent;
+}
+
+.sd-plugin-switch-thumb {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #ffffff;
+  transition: transform 140ms ease-out;
+}
+
+.sd-plugin-switch--on .sd-plugin-switch-thumb {
+  transform: translateX(14px);
+}
+
+.sd-plugin-input,
+.sd-plugin-select {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 0.5px solid var(--sd-rt-inset-border);
+  background: var(--sd-rt-inset-bg);
+  color: var(--sd-text-primary);
+  font-size: 11.5px;
+  outline: none;
+}
+
+.sd-plugin-range {
+  width: 100%;
+  accent-color: var(--sd-accent);
+}
+
+.sd-plugin-sync-hint {
+  font-size: 10px;
+  line-height: 13px;
+  color: var(--sd-success);
+  text-align: right;
+}
+
+.sd-plugin-inspector-footer-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sd-plugin-inspector-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 0.5px solid var(--sd-rt-divider-color);
+}
+
+.sd-plugin-footer-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sd-plugin-footer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  line-height: 14px;
+  color: var(--sd-text-secondary);
+}
+
+.sd-plugin-footer-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+}
+
+.sd-plugin-footer-dot--running {
+  background: var(--sd-success);
+}
+
+.sd-plugin-footer-dot--pending {
+  background: var(--sd-warning);
+}
+
+.sd-plugin-footer-dot--error {
+  background: var(--sd-danger);
+}
+
+.sd-plugin-footer-dot--stopped {
+  background: var(--sd-text-secondary);
+}
+
+.sd-plugin-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sd-plugin-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--sd-radius-pill);
+  border: 0.5px solid var(--sd-rt-inset-border);
+  background: var(--sd-rt-inset-bg);
+  color: var(--sd-text-primary);
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.sd-plugin-mini-btn:hover:not(:disabled) {
+  background: var(--sd-rt-inset-bg-hover);
+}
+
+.sd-plugin-mini-btn--accent {
+  background: color-mix(in srgb, var(--sd-accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--sd-accent) 38%, transparent);
+}
+
+.sd-plugin-logs-box {
+  margin: 0;
+  padding: 7px 8px;
+  max-height: 110px;
+  border-radius: 8px;
+  border: 0.5px solid var(--sd-rt-inset-border);
+  background: var(--sd-rt-inset-bg);
+  color: var(--sd-text-primary);
+  font-size: 10px;
+  line-height: 14px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.sd-plugin-root-cause {
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 500;
+  color: var(--sd-text-primary);
+}

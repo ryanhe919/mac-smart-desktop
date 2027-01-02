@@ -28,7 +28,8 @@ import {
   mergeLiveToolStep,
 } from "./assistantReducers";
 import { STORE_CONSTANTS } from "./constants";
-import { resolveErrorMessage } from "./widgetMutations";
+import { deduplicateSnapshot } from "./snapshotEquality";
+import { formatToolchainMissingMessage, resolveErrorMessage } from "./storeHelpers";
 
 export type {
   AssistantLiveExecutionStep,
@@ -99,10 +100,7 @@ function useAssistantProgressSubscription(
           payload.phase === "error" &&
           payload.errorCode === STORE_CONSTANTS.RUST_TOOLCHAIN_MISSING_CODE
         ) {
-          const hint = payload.message.toLowerCase().includes(STORE_CONSTANTS.RUSTUP_KEYWORD)
-            ? payload.message
-            : STORE_CONSTANTS.RUST_TOOLCHAIN_MISSING_GUIDE;
-          setErrorMessage(hint);
+          setErrorMessage(formatToolchainMissingMessage(payload.message));
         }
         return;
       }
@@ -118,6 +116,51 @@ function useAssistantProgressSubscription(
   ]);
 }
 
+/** 重置当前轮次的实时工具步骤与流式思考进度缓冲状态。 */
+function clearAssistantLiveProgress(rt: AssistantRuntimeRef): void {
+  rt.setLiveToolProgress([]);
+  rt.setLiveSteps([]);
+  rt.setLiveThinkingMessage(null);
+}
+
+/** 发送一条用户消息至原生助手并回写快照、确认状态与回复消息。 */
+async function dispatchAssistantSendRequest(
+  rt: AssistantRuntimeRef,
+  trimmed: string,
+  options?: SendAssistantMessageOptions,
+): Promise<boolean> {
+  const userMsg: AssistantThreadMessage = {
+    id: rt.nextMessageId(),
+    role: "user",
+    content: trimmed,
+    ts: Date.now(),
+  };
+  rt.setMessages((prev) => [...prev, userMsg]);
+  rt.setIsExpanded(true);
+  rt.setIsBusy(true);
+  rt.setErrorMessage(null);
+  clearAssistantLiveProgress(rt);
+  try {
+    const params = buildSendParams(rt.sessionId, trimmed, options);
+    const result = await rt.client.request(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, params);
+    rt.setSnapshot((prev) => deduplicateSnapshot(prev, result.snapshot));
+    const replyMsg = createAssistantMessageFromResult(rt.nextMessageId(), result);
+    rt.setMessages((prev) => [
+      ...applyResolvedConfirmations(prev, result, options?.confirmLockedIds),
+      replyMsg,
+    ]);
+    return true;
+  } catch (error: unknown) {
+    const errText = resolveErrorMessage(error, STORE_CONSTANTS.ASSISTANT_SEND_FAILED_MESSAGE);
+    canvasLogger.error(STORE_CONSTANTS.ASSISTANT_LOG_SCOPE, errText);
+    rt.setErrorMessage(errText);
+    return false;
+  } finally {
+    clearAssistantLiveProgress(rt);
+    rt.setIsBusy(false);
+  }
+}
+
 /** 构造发送消息与处理涉锁确认卡的交互回调集合。 */
 function useAssistantSendActions(runtimeRef: RefObject<AssistantRuntimeRef>) {
   const sendAssistantMessage = useCallback(
@@ -127,44 +170,10 @@ function useAssistantSendActions(runtimeRef: RefObject<AssistantRuntimeRef>) {
       if (trimmed.length === 0 || rt.busy) {
         return false;
       }
-      const userMsg: AssistantThreadMessage = {
-        id: rt.nextMessageId(),
-        role: "user",
-        content: trimmed,
-        ts: Date.now(),
-      };
-      rt.setMessages((prev) => [...prev, userMsg]);
-      rt.setIsExpanded(true);
-      rt.setIsBusy(true);
-      rt.setErrorMessage(null);
-      rt.setLiveToolProgress([]);
-      rt.setLiveSteps([]);
-      rt.setLiveThinkingMessage(null);
-      try {
-        const params = buildSendParams(rt.sessionId, trimmed, options);
-        const result = await rt.client.request(BRIDGE_METHODS.ASSISTANT_SEND_MESSAGE, params);
-        rt.setSnapshot(result.snapshot);
-        const replyMsg = createAssistantMessageFromResult(rt.nextMessageId(), result);
-        rt.setMessages((prev) => [
-          ...applyResolvedConfirmations(prev, result, options?.confirmLockedIds),
-          replyMsg,
-        ]);
-        return true;
-      } catch (error: unknown) {
-        const errText = resolveErrorMessage(error, STORE_CONSTANTS.ASSISTANT_SEND_FAILED_MESSAGE);
-        canvasLogger.error(STORE_CONSTANTS.ASSISTANT_LOG_SCOPE, errText);
-        rt.setErrorMessage(errText);
-        return false;
-      } finally {
-        rt.setLiveToolProgress([]);
-        rt.setLiveSteps([]);
-        rt.setLiveThinkingMessage(null);
-        rt.setIsBusy(false);
-      }
+      return dispatchAssistantSendRequest(rt, trimmed, options);
     },
     [runtimeRef],
   );
-
   const confirmPendingLocked = useCallback(
     async (turnId: string): Promise<boolean> => {
       const target = runtimeRef.current.messages.find(
@@ -183,7 +192,6 @@ function useAssistantSendActions(runtimeRef: RefObject<AssistantRuntimeRef>) {
     },
     [runtimeRef, sendAssistantMessage],
   );
-
   const keepPendingLocked = useCallback(
     (turnId: string): void => {
       runtimeRef.current.setMessages((prev) =>
@@ -196,8 +204,43 @@ function useAssistantSendActions(runtimeRef: RefObject<AssistantRuntimeRef>) {
     },
     [runtimeRef],
   );
-
   return { sendAssistantMessage, confirmPendingLocked, keepPendingLocked };
+}
+
+/** 执行单轮助手变更撤销 RPC 请求并回写快照与撤销提示消息。 */
+async function dispatchAssistantUndoRequest(
+  rt: AssistantRuntimeRef,
+  turnId?: string,
+): Promise<boolean> {
+  rt.setIsBusy(true);
+  rt.setErrorMessage(null);
+  try {
+    const params =
+      turnId === undefined ? { sessionId: rt.sessionId } : { sessionId: rt.sessionId, turnId };
+    const result = await rt.client.request(BRIDGE_METHODS.ASSISTANT_UNDO_TURN, params);
+    rt.setSnapshot((prev) => deduplicateSnapshot(prev, result.snapshot));
+    const undoNotice: AssistantThreadMessage = {
+      id: rt.nextMessageId(),
+      role: "assistant",
+      content: result.reply,
+      ts: Date.now(),
+      canUndo: false,
+      visualScore: null,
+      pendingConfirmation: null,
+    };
+    rt.setMessages((prev) => [
+      ...applyUndoToMessages(prev, result.undoneTurnId, result.canUndo),
+      undoNotice,
+    ]);
+    return true;
+  } catch (error: unknown) {
+    const errText = resolveErrorMessage(error, STORE_CONSTANTS.ASSISTANT_UNDO_FAILED_MESSAGE);
+    canvasLogger.error(STORE_CONSTANTS.ASSISTANT_LOG_SCOPE, errText);
+    rt.setErrorMessage(errText);
+    return false;
+  } finally {
+    rt.setIsBusy(false);
+  }
 }
 
 /** 构造一键撤销指定轮次与清空会话两个生命周期控制回调。 */
@@ -205,42 +248,10 @@ function useAssistantTurnControls(runtimeRef: RefObject<AssistantRuntimeRef>) {
   const undoAssistantTurn = useCallback(
     async (turnId?: string): Promise<boolean> => {
       const rt = runtimeRef.current;
-      if (rt.busy) {
-        return false;
-      }
-      rt.setIsBusy(true);
-      rt.setErrorMessage(null);
-      try {
-        const params =
-          turnId === undefined ? { sessionId: rt.sessionId } : { sessionId: rt.sessionId, turnId };
-        const result = await rt.client.request(BRIDGE_METHODS.ASSISTANT_UNDO_TURN, params);
-        rt.setSnapshot(result.snapshot);
-        const undoNotice: AssistantThreadMessage = {
-          id: rt.nextMessageId(),
-          role: "assistant",
-          content: result.reply,
-          ts: Date.now(),
-          canUndo: false,
-          visualScore: null,
-          pendingConfirmation: null,
-        };
-        rt.setMessages((prev) => [
-          ...applyUndoToMessages(prev, result.undoneTurnId, result.canUndo),
-          undoNotice,
-        ]);
-        return true;
-      } catch (error: unknown) {
-        const errText = resolveErrorMessage(error, STORE_CONSTANTS.ASSISTANT_UNDO_FAILED_MESSAGE);
-        canvasLogger.error(STORE_CONSTANTS.ASSISTANT_LOG_SCOPE, errText);
-        rt.setErrorMessage(errText);
-        return false;
-      } finally {
-        rt.setIsBusy(false);
-      }
+      return rt.busy ? false : dispatchAssistantUndoRequest(rt, turnId);
     },
     [runtimeRef],
   );
-
   const resetAssistantSession = useCallback(async (): Promise<void> => {
     const rt = runtimeRef.current;
     if (rt.busy) {
@@ -250,9 +261,7 @@ function useAssistantTurnControls(runtimeRef: RefObject<AssistantRuntimeRef>) {
     try {
       await rt.client.request(BRIDGE_METHODS.ASSISTANT_RESET_SESSION, { sessionId: rt.sessionId });
       rt.setMessages([]);
-      rt.setLiveToolProgress([]);
-      rt.setLiveSteps([]);
-      rt.setLiveThinkingMessage(null);
+      clearAssistantLiveProgress(rt);
       rt.setIsExpanded(false);
     } catch (error: unknown) {
       const errText = resolveErrorMessage(error, STORE_CONSTANTS.ASSISTANT_RESET_FAILED_MESSAGE);
@@ -260,15 +269,14 @@ function useAssistantTurnControls(runtimeRef: RefObject<AssistantRuntimeRef>) {
       rt.setErrorMessage(errText);
     }
   }, [runtimeRef]);
-
   return { undoAssistantTurn, resetAssistantSession };
 }
 
-/** 管理桌面对话助手完整多轮会话、实时轨迹、涉锁确认、撤销与重置的 Hook。 */
-export function useAssistantSession(
+/** 初始化对话助手会话状态、实时流式缓冲区与同步运行时引用的内部 Hook。 */
+function useAssistantCoreRuntime(
   client: BridgeClient,
   setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
-): AssistantSessionHandle {
+) {
   const [assistantSessionId] = useState<string>(
     () => `${STORE_CONSTANTS.ASSISTANT_SESSION_PREFIX}${Date.now()}`,
   );
@@ -280,21 +288,10 @@ export function useAssistantSession(
   const [isAssistantExpanded, setIsExpanded] = useState<boolean>(false);
   const [assistantErrorMessage, setErrorMessage] = useState<string | null>(null);
   const msgSeqRef = useRef<number>(0);
-
-  useAssistantProgressSubscription(
-    client,
-    assistantSessionId,
-    setLiveToolProgress,
-    setLiveSteps,
-    setLiveThinkingMessage,
-    setErrorMessage,
-  );
-
   const nextMessageId = useCallback((): string => {
     msgSeqRef.current += 1;
     return `${STORE_CONSTANTS.ASSISTANT_MSG_ID_PREFIX}${msgSeqRef.current}`;
   }, []);
-
   const runtimeRef = useRef<AssistantRuntimeRef>({
     client,
     sessionId: assistantSessionId,
@@ -314,11 +311,6 @@ export function useAssistantSession(
   runtimeRef.current.busy = isAssistantBusy;
   runtimeRef.current.messages = assistantMessages;
   runtimeRef.current.setSnapshot = setSnapshot;
-
-  const sendActions = useAssistantSendActions(runtimeRef);
-  const turnControls = useAssistantTurnControls(runtimeRef);
-  const clearAssistantError = useCallback((): void => setErrorMessage(null), []);
-
   return {
     assistantSessionId,
     assistantMessages,
@@ -328,9 +320,47 @@ export function useAssistantSession(
     isAssistantBusy,
     isAssistantExpanded,
     assistantErrorMessage,
+    setLiveToolProgress,
+    setLiveSteps,
+    setLiveThinkingMessage,
+    setIsExpanded,
+    setErrorMessage,
+    runtimeRef,
+  };
+}
+
+/** 管理桌面对话助手完整多轮会话、实时轨迹、涉锁确认、撤销与重置的 Hook。 */
+export function useAssistantSession(
+  client: BridgeClient,
+  setSnapshot: Dispatch<SetStateAction<StateSnapshot | null>>,
+): AssistantSessionHandle {
+  const core = useAssistantCoreRuntime(client, setSnapshot);
+  useAssistantProgressSubscription(
+    client,
+    core.assistantSessionId,
+    core.setLiveToolProgress,
+    core.setLiveSteps,
+    core.setLiveThinkingMessage,
+    core.setErrorMessage,
+  );
+  const sendActions = useAssistantSendActions(core.runtimeRef);
+  const turnControls = useAssistantTurnControls(core.runtimeRef);
+  const clearAssistantError = useCallback(
+    (): void => core.setErrorMessage(null),
+    [core.setErrorMessage],
+  );
+  return {
+    assistantSessionId: core.assistantSessionId,
+    assistantMessages: core.assistantMessages,
+    liveToolProgress: core.liveToolProgress,
+    liveSteps: core.liveSteps,
+    liveThinkingMessage: core.liveThinkingMessage,
+    isAssistantBusy: core.isAssistantBusy,
+    isAssistantExpanded: core.isAssistantExpanded,
+    assistantErrorMessage: core.assistantErrorMessage,
     ...sendActions,
     ...turnControls,
-    setAssistantExpanded: setIsExpanded,
+    setAssistantExpanded: core.setIsExpanded,
     clearAssistantError,
   };
 }

@@ -27,7 +27,7 @@ import {
   formatIssue,
   runChecks,
 } from "./diagnosticPrimitives";
-import { isRecord } from "./snapshotValidators";
+import { isRecord } from "./validatorPrimitives";
 
 /** 诊断单次桌面助手工具调用摘要对象中的首个不合规字段。 */
 function diagnoseAssistantToolCall(value: unknown, path: string): string | null {

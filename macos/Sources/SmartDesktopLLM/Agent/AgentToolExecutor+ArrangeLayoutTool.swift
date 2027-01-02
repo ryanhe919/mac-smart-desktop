@@ -28,7 +28,7 @@ extension AgentToolExecutor {
         let effectivePrompt = instruction ?? context.userMessage
         let allLocked = snapshot.widgets.allSatisfy { context.lockedGuard.isProtectedLocked($0) }
         let wantsLocked = includeLocked
-            || layoutDesignService.shouldAllowMovingLocked(prompt: effectivePrompt, activeWidgets: snapshot.widgets)
+            || AILayoutDesignService.shouldAllowMovingLocked(prompt: effectivePrompt, activeWidgets: snapshot.widgets)
         if allLocked || wantsLocked {
             return await executeGuardedArrangeLayout(
                 call: call,
@@ -61,8 +61,7 @@ extension AgentToolExecutor {
         if decision.allowedIds.isEmpty, let confirmation = decision.confirmation {
             let pending = PendingLockedAction(
                 confirmation: confirmation,
-                pendingLayoutPrompt: instruction,
-                createdAtMs: clock.nowTimestampMs()
+                pendingLayoutPrompt: instruction
             )
             return AgentToolExecutionOutput(
                 summary: makeSummary(
@@ -98,7 +97,6 @@ extension AgentToolExecutor {
         let decision = LockedGuardDecision(
             allowedIds: unlockedIds,
             skippedLockedIds: [],
-            skippedLockedTitles: [],
             confirmation: nil
         )
         return await solveAndCommitArrange(
@@ -182,8 +180,7 @@ extension AgentToolExecutor {
         if let confirmation = decision.confirmation {
             let pending = PendingLockedAction(
                 confirmation: confirmation,
-                pendingLayoutPrompt: instruction,
-                createdAtMs: clock.nowTimestampMs()
+                pendingLayoutPrompt: instruction
             )
             let summaryText = "已重排 \(decision.allowedIds.count) 个未锁定组件（评分 \(score)/100），"
                 + "已跳过 \(decision.skippedLockedIds.count) 个锁定项待确认"

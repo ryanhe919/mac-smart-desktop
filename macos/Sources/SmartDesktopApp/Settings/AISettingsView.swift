@@ -182,7 +182,6 @@ struct AISettingsView: View {
         gradient: (UInt32, UInt32)
     ) -> some View {
         AIProviderChoiceCard(
-            choice: choice,
             title: title,
             description: desc,
             symbol: symbol,

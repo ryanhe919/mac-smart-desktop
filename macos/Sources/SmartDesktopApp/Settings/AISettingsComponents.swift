@@ -5,7 +5,6 @@ import SwiftUI
 
 /// 渲染 2x2 固定 AI 通道单选网格中的单枚 OhMyMac GlassSurfaceCard 风格选择卡片。
 struct AIProviderChoiceCard: View {
-    let choice: AIProviderChoice
     let title: String
     let description: String
     let symbol: String
@@ -175,26 +174,6 @@ struct AILabeledTextField<FocusValue: Hashable>: View {
                 .font(.system(size: SettingsMetrics.font.mono, design: .monospaced))
                 .focused(focusedField, equals: focusValue)
                 .onSubmit(onCommit)
-        }
-    }
-}
-
-/// 渲染就近展示于本地模型区或云端钥匙串区的语义化操作结果内联提示行。
-struct AIInlineNoticeRow: View {
-    let text: String
-    let isError: Bool
-
-    /// 按成功翡翠绿或错误珊瑚红渲染带图标的单行或折行操作反馈提示。
-    var body: some View {
-        HStack(alignment: .top, spacing: 6) {
-            Image(systemName: isError ? PresetSettingsText.symbolWarningTriangle : PresetSettingsText.symbolCheckCircle)
-                .font(.system(size: SettingsMetrics.font.mono, weight: .semibold))
-                .foregroundStyle(isError ? SettingsTheme.dangerCoral : SettingsTheme.safeEmerald)
-                .padding(.top, 1)
-            Text(text)
-                .font(.system(size: SettingsMetrics.font.mono))
-                .foregroundStyle(isError ? SettingsTheme.dangerCoral : SettingsTheme.detail)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

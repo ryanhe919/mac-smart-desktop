@@ -167,7 +167,6 @@ extension DesktopWindowController {
         if visible {
             applyWindowFrame(for: resolveScreenForCurrentMode(from: screensProvider()))
             window.orderFront(nil)
-            refreshMouseCapture(forScreenPoint: mouseLocationProvider())
         } else {
             cancelDeferredMousePassthrough()
             removeHUDEnterTransition()

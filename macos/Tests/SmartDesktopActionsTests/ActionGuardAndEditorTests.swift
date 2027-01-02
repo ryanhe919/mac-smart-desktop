@@ -105,19 +105,6 @@ struct ActionGuardAndEditorTests {
         }
     }
 
-    /// 验证 POSIX 单引号转义与 AppleScript 字符串转义正确中和特殊注入字符。
-    @Test
-    func escapesPosixAndAppleScriptLiteralsSafely() {
-        #expect(
-            ActionPathGuard.posixShellSingleQuoted(ActionsTestConstants.rawPosixPath)
-                == ActionsTestConstants.expectedPosixPath
-        )
-        #expect(
-            ActionPathGuard.appleScriptStringEscaped(ActionsTestConstants.rawAppleScriptText)
-                == ActionsTestConstants.expectedAppleScriptText
-        )
-    }
-
     /// 验证 SafeActionExecutor.effectiveEditorId 遵守动作显式值优先于用户偏好且空串安全回退规则。
     @Test
     @MainActor

@@ -21,11 +21,6 @@ CANVAS_METRIC_LINES: str = "lines"  # 前端行覆盖率指标键名
 CANVAS_METRIC_STATEMENTS: str = "statements"  # 前端语句覆盖率指标键名
 CANVAS_METRIC_BRANCHES: str = "branches"  # 前端分支覆盖率指标键名
 CANVAS_METRIC_FUNCTIONS: str = "functions"  # 前端函数覆盖率指标键名
-CANVAS_CHECKED_METRICS: tuple[str, ...] = (
-    CANVAS_METRIC_LINES,
-    CANVAS_METRIC_BRANCHES,
-    CANVAS_METRIC_FUNCTIONS,
-)  # 判定前端文件低于 90% 阈值时核查的核心指标集合
 
 SWIFT_TARGETS: tuple[str, ...] = (
     "SmartDesktopCore",

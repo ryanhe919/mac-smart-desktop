@@ -88,6 +88,22 @@ public extension VisualCritiqueService {
         return lines.joined(separator: "\n")
     }
 
+    /// 构造外部任务协作取消时供非抛错调用方安全收口的未通过视觉审校报告。
+    static func makeCancelledReport(round: Int) -> VisualCritiqueReport {
+        VisualCritiqueReport(
+            overallScore: 0,
+            geometryScore: 0,
+            visionScore: nil,
+            passed: false,
+            summary: LLMConstants.visualCritiqueCancelledSummary,
+            defects: [],
+            rounds: max(1, round),
+            providerUsed: LLMConstants.visualProviderDeterministic,
+            wallpaperHarmony: nil,
+            capturedPNGData: nil
+        )
+    }
+
     /// 格式化精修目标网格尺寸行，对非标准自定义尺寸显式提示保留 preferredSize 以防缩回默认档位。
     private static func formatTargetGridLine(_ targetGrid: GridRect) -> String {
         let defaultDims = LayoutSolver.dimensions(for: LayoutSolver.inferredSizeHint(for: targetGrid))

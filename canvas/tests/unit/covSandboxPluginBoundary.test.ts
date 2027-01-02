@@ -168,7 +168,10 @@ describe("sandboxPluginBoundary plugin invoke and pointer relay guards", () => {
       .mockImplementationOnce(() => Promise.reject(new Error("generic failure")))
       .mockImplementationOnce(() => Promise.reject("raw failure"));
 
-    const ctx = createPluginBoundaryContext({ onInvokePluginCommand: invokeMock });
+    const ctx = createPluginBoundaryContext({
+      iframeRef: { current: { contentWindow: frameWindow } as unknown as HTMLIFrameElement },
+      onInvokePluginCommand: invokeMock,
+    });
     dispatchSandboxMessage(
       frameWindow,
       CHANNEL_TOKEN,
@@ -288,5 +291,79 @@ describe("sandboxPluginBoundary plugin invoke and pointer relay guards", () => {
       { active: false },
       { active: false },
     ]);
+  });
+
+  it("drops async plugin invoke results when iframe unmounts or reloads before resolution", async () => {
+    const staleFrame = createMockFrameWindow();
+    const freshFrame = createMockFrameWindow();
+    let resolveUnmounted: ((value: PluginInvokeCommandResult) => void) | undefined;
+    let rejectReloaded: ((reason?: unknown) => void) | undefined;
+
+    const unmountedRef = {
+      current: { contentWindow: staleFrame.frameWindow } as unknown as HTMLIFrameElement | null,
+    };
+    const unmountedCtx = createPluginBoundaryContext({
+      iframeRef: unmountedRef,
+      onInvokePluginCommand: () =>
+        new Promise<PluginInvokeCommandResult>((resolve) => {
+          resolveUnmounted = resolve;
+        }),
+    });
+    handleSandboxPluginInvoke(
+      staleFrame.frameWindow,
+      CHANNEL_TOKEN,
+      { callId: "c-unmount", command: "refresh" },
+      unmountedCtx,
+    );
+    unmountedRef.current = null;
+    resolveUnmounted?.({
+      pluginId: "sys-monitor-1",
+      command: "refresh",
+      data: { ok: true },
+      durationMs: 5,
+    });
+
+    const reloadedRef = {
+      current: { contentWindow: staleFrame.frameWindow } as unknown as HTMLIFrameElement | null,
+    };
+    const reloadedCtx = createPluginBoundaryContext({
+      iframeRef: reloadedRef,
+      onInvokePluginCommand: () =>
+        new Promise<PluginInvokeCommandResult>((_, reject) => {
+          rejectReloaded = reject;
+        }),
+    });
+    handleSandboxPluginInvoke(
+      staleFrame.frameWindow,
+      CHANNEL_TOKEN,
+      { callId: "c-reload", command: "refresh" },
+      reloadedCtx,
+    );
+    reloadedRef.current = {
+      contentWindow: freshFrame.frameWindow,
+    } as unknown as HTMLIFrameElement;
+    rejectReloaded?.(new Error("late failure"));
+
+    const missingRefCtx = createPluginBoundaryContext({
+      onInvokePluginCommand: () =>
+        Promise.resolve({
+          pluginId: "sys-monitor-1",
+          command: "refresh",
+          data: { ok: true },
+          durationMs: 4,
+        }),
+    });
+    handleSandboxPluginInvoke(
+      staleFrame.frameWindow,
+      CHANNEL_TOKEN,
+      { callId: "c-no-ref", command: "refresh" },
+      missingRefCtx,
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(staleFrame.posted).toHaveLength(0);
+    expect(freshFrame.posted).toHaveLength(0);
   });
 });

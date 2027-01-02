@@ -65,8 +65,9 @@ extension BridgeRouter {
             guard let self else {
                 throw SmartDesktopError.internalError("BridgeRouter deallocated")
             }
-            let payload = store.updatePluginState(plugins: allPlugins, rustToolchain: toolchain)
-            pushPluginStateChanged(payload)
+            if let payload = store.updatePluginStateIfChanged(plugins: allPlugins, rustToolchain: toolchain) {
+                pushPluginStateChanged(payload)
+            }
             performHapticFeedback(.levelChange)
             return PluginApproveResult(plugin: plugin, snapshot: store.currentSnapshot())
         }
@@ -85,14 +86,15 @@ extension BridgeRouter {
             guard let self else {
                 throw SmartDesktopError.internalError("BridgeRouter deallocated")
             }
-            let payload = store.updatePluginState(plugins: allPlugins, rustToolchain: toolchain)
-            pushPluginStateChanged(payload)
+            if let payload = store.updatePluginStateIfChanged(plugins: allPlugins, rustToolchain: toolchain) {
+                pushPluginStateChanged(payload)
+            }
             performHapticFeedback(.generic)
             return PluginSetEnabledResult(plugin: plugin, snapshot: store.currentSnapshot())
         }
     }
 
-    /// 异步处理 plugin.remove 请求，停止并删除插件同时清理绑定组件返回最新权威快照。
+    /// 异步处理 plugin.remove 请求，停止并删除插件，先清理绑定组件再按需广播最新权威状态。
     private func dispatchPluginRemoveRPC(_ request: BridgeRequest, startMs: Int64) {
         dispatchPluginRequest(
             request,
@@ -105,16 +107,19 @@ extension BridgeRouter {
             guard let self else {
                 throw SmartDesktopError.internalError("BridgeRouter deallocated")
             }
+            let hadPlugin = store.currentSnapshot().plugins.contains { $0.id == params.pluginId }
             _ = try store.removePluginData(pluginId: params.pluginId, removeBoundWidgets: true)
-            let payload = store.updatePluginState(plugins: allPlugins, rustToolchain: toolchain)
+            let changedPayload = store.updatePluginStateIfChanged(plugins: allPlugins, rustToolchain: toolchain)
             let snapshot = store.currentSnapshot()
-            pushPluginStateChanged(payload)
+            if let payload = changedPayload ?? (hadPlugin ? PluginStateChangedPayload(plugins: allPlugins, rustToolchain: toolchain) : nil) {
+                pushPluginStateChanged(payload)
+            }
             performHapticFeedback(.generic)
             return PluginRemoveResult(snapshot: snapshot)
         }
     }
 
-    /// 异步处理 plugin.scanLocal 请求，重新探测工具链与本地插件目录并广播权威状态。
+    /// 异步处理 plugin.scanLocal 请求，重新探测工具链与本地插件目录并按需广播权威状态。
     private func dispatchPluginScanLocalRPC(_ request: BridgeRequest, startMs: Int64) {
         dispatchPluginRequest(
             request,
@@ -125,9 +130,10 @@ extension BridgeRouter {
             guard let self else {
                 throw SmartDesktopError.internalError("BridgeRouter deallocated")
             }
-            let payload = store.updatePluginState(plugins: scan.plugins, rustToolchain: scan.toolchain)
+            if let payload = store.updatePluginStateIfChanged(plugins: scan.plugins, rustToolchain: scan.toolchain) {
+                pushPluginStateChanged(payload)
+            }
             let snapshot = store.currentSnapshot()
-            pushPluginStateChanged(payload)
             return PluginScanLocalResult(
                 plugins: scan.plugins,
                 rustToolchain: scan.toolchain,
@@ -147,16 +153,16 @@ extension BridgeRouter {
         do {
             params = try decode(request.params)
         } catch let domainError as SmartDesktopError {
-            sendResponse(.failure(id: request.id, error: domainError.bridgeError), methodName: request.method, startMs: startMs)
+            sendError(id: request.id, error: domainError.bridgeError, methodName: request.method, startMs: startMs)
             return
         } catch {
             let invalid = SmartDesktopError.invalidParams("Invalid plugin RPC params").bridgeError
-            sendResponse(.failure(id: request.id, error: invalid), methodName: request.method, startMs: startMs)
+            sendError(id: request.id, error: invalid, methodName: request.method, startMs: startMs)
             return
         }
         guard let host = pluginHost else {
             let unavailable = SmartDesktopError.internalError(AppConstants.bridgePluginHostUnavailableMessage)
-            sendResponse(.failure(id: request.id, error: unavailable.bridgeError), methodName: request.method, startMs: startMs)
+            sendError(id: request.id, error: unavailable.bridgeError, methodName: request.method, startMs: startMs)
             return
         }
         runPluginTask(
@@ -184,24 +190,12 @@ extension BridgeRouter {
             }
             do {
                 let result = try await execute(host, params)
-                try sendResponse(
-                    BridgeResponse.success(id: requestId, payload: result),
-                    methodName: methodName,
-                    startMs: startMs
-                )
+                sendSuccess(id: requestId, payload: result, methodName: methodName, startMs: startMs)
             } catch let domainError as SmartDesktopError {
-                self.sendResponse(
-                    .failure(id: requestId, error: domainError.bridgeError),
-                    methodName: methodName,
-                    startMs: startMs
-                )
+                sendError(id: requestId, error: domainError.bridgeError, methodName: methodName, startMs: startMs)
             } catch {
                 let fallback = SmartDesktopError.internalError("Plugin request failed")
-                sendResponse(
-                    .failure(id: requestId, error: fallback.bridgeError),
-                    methodName: methodName,
-                    startMs: startMs
-                )
+                sendError(id: requestId, error: fallback.bridgeError, methodName: methodName, startMs: startMs)
             }
         }
     }

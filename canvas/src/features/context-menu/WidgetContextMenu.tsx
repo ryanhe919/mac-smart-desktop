@@ -11,7 +11,7 @@ import {
   SlidersIcon,
   SparklesIcon,
 } from "@design-system/Icons";
-import { LAYOUT_CONSTANTS } from "@layout/constants";
+import { OverlayDismissScrim } from "@layout/OverlayHitShell";
 import type { WidgetMenuItem } from "@widgets/core/BaseWidgetTemplate";
 import type { ContextMenuAnchor } from "@widgets/core/WidgetHost";
 import { type ReactNode, useRef } from "react";
@@ -231,89 +231,25 @@ function ContextMenuFooterGroup({
   );
 }
 
-/** 渲染右键菜单透明全屏点击关闭背板层。 */
-function ContextMenuScrim({ onClose }: { onClose: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label={CONTEXT_MENU_CONSTANTS.DISMISS_BACKDROP_ARIA}
-      data-hit-region={LAYOUT_CONSTANTS.HIT_REGION_ACTIVE_VALUE}
-      data-hit-id={CONTEXT_MENU_CONSTANTS.SCRIM_HIT_REGION_ID}
-      data-corner-radius={String(CONTEXT_MENU_CONSTANTS.SCRIM_CORNER_RADIUS_PX)}
-      data-glass-style={CONTEXT_MENU_CONSTANTS.SCRIM_GLASS_STYLE}
-      className="fixed inset-0 z-[54] cursor-default border-0 bg-transparent p-0"
-      onClick={onClose}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-    />
-  );
-}
-
-/** 渲染菜单主体内部的全部编辑、尺寸、专属动作、导出与收纳分组列表。 */
-function ContextMenuBodySections({
-  props,
+/** 渲染菜单中部的样式工坊与插件参数设置入口分组项。 */
+function ContextMenuCustomizationGroup({
   isExiting,
-  archivedCount,
-  hasDrawerItem,
+  onOpenStyleStudio,
+  onOpenPluginInspector,
+  onExecute,
 }: {
-  props: WidgetContextMenuProps;
   isExiting: boolean;
-  archivedCount: number;
-  hasDrawerItem: boolean;
+  onOpenStyleStudio?: () => void;
+  onOpenPluginInspector?: () => void;
+  onExecute: (action: () => void) => void;
 }) {
-  const {
-    widget,
-    isEditing,
-    activeSize,
-    supportedSizes,
-    extraItems,
-    onExportWidget,
-    onOpenDrawer,
-    onOpenStyleStudio,
-    onOpenPluginInspector,
-    onToggleCollapse,
-  } = props;
-  const runAndClose = (action: () => void): void => {
-    action();
-    props.onClose();
-  };
   return (
     <>
-      <ContextMenuPrimaryGroup
-        isEditing={isEditing}
-        isExiting={isExiting}
-        locked={widget.locked}
-        onToggleEditMode={() => runAndClose(props.onToggleEditMode)}
-        onToggleLock={() => runAndClose(props.onToggleLock)}
-      />
-      {onToggleCollapse !== undefined ? (
-        <ContextMenuItemRow
-          isExiting={isExiting}
-          role="menuitem"
-          onClick={() => runAndClose(onToggleCollapse)}
-        >
-          <CollapsePillIcon size={14} className="shrink-0" />
-          <span className="sd-truncate">
-            {props.isCollapsed === true
-              ? CONTEXT_MENU_CONSTANTS.EXPAND_CARD_LABEL
-              : CONTEXT_MENU_CONSTANTS.COLLAPSE_PILL_LABEL}
-          </span>
-        </ContextMenuItemRow>
-      ) : null}
-      <hr className="sd-context-menu-divider" />
-      <ContextMenuSizeGroup
-        isExiting={isExiting}
-        activeSize={activeSize}
-        supportedSizes={supportedSizes}
-        onSelectSize={(size) => runAndClose(() => props.onSelectSize(size))}
-      />
       {onOpenStyleStudio !== undefined ? (
         <ContextMenuItemRow
           isExiting={isExiting}
           role="menuitem"
-          onClick={() => runAndClose(onOpenStyleStudio)}
+          onClick={() => onExecute(onOpenStyleStudio)}
         >
           <PaletteIcon size={13} className="shrink-0" />
           <span className="sd-truncate">{CONTEXT_MENU_CONSTANTS.APPEARANCE_STUDIO_LABEL}</span>
@@ -323,17 +259,81 @@ function ContextMenuBodySections({
         <ContextMenuItemRow
           isExiting={isExiting}
           role="menuitem"
-          onClick={() => runAndClose(onOpenPluginInspector)}
+          onClick={() => onExecute(onOpenPluginInspector)}
         >
           <SlidersIcon size={13} className="shrink-0" />
           <span className="sd-truncate">{CONTEXT_MENU_CONSTANTS.PLUGIN_INSPECTOR_LABEL}</span>
         </ContextMenuItemRow>
       ) : null}
+    </>
+  );
+}
+
+/** 渲染右键菜单顶部的可选迷你胶囊折叠或展开切换项。 */
+function ContextMenuCollapseItem({
+  isExiting,
+  isCollapsed,
+  onToggleCollapse,
+  onExecute,
+}: {
+  isExiting: boolean;
+  isCollapsed: boolean;
+  onToggleCollapse?: () => void;
+  onExecute: (action: () => void) => void;
+}) {
+  if (onToggleCollapse === undefined) {
+    return null;
+  }
+  return (
+    <ContextMenuItemRow
+      isExiting={isExiting}
+      role="menuitem"
+      onClick={() => onExecute(onToggleCollapse)}
+    >
+      <CollapsePillIcon size={14} className="shrink-0" />
+      <span className="sd-truncate">
+        {isCollapsed
+          ? CONTEXT_MENU_CONSTANTS.EXPAND_CARD_LABEL
+          : CONTEXT_MENU_CONSTANTS.COLLAPSE_PILL_LABEL}
+      </span>
+    </ContextMenuItemRow>
+  );
+}
+
+/** 菜单主体分段组件属性契约。 */
+interface ContextMenuBodySectionsProps {
+  props: WidgetContextMenuProps;
+  isExiting: boolean;
+  archivedCount: number;
+  hasDrawerItem: boolean;
+}
+
+/** 渲染菜单下半区的定制入口、专属业务动作与导出收纳分组列表。 */
+function ContextMenuLowerSections({
+  props,
+  isExiting,
+  archivedCount,
+  hasDrawerItem,
+  onExecute,
+}: ContextMenuBodySectionsProps & { onExecute: (action: () => void) => void }) {
+  const { onExportWidget, onOpenDrawer } = props;
+  return (
+    <>
+      <ContextMenuCustomizationGroup
+        isExiting={isExiting}
+        {...(props.onOpenStyleStudio === undefined
+          ? {}
+          : { onOpenStyleStudio: props.onOpenStyleStudio })}
+        {...(props.onOpenPluginInspector === undefined
+          ? {}
+          : { onOpenPluginInspector: props.onOpenPluginInspector })}
+        onExecute={onExecute}
+      />
       <ContextMenuExtraGroup
         isExiting={isExiting}
-        extraItems={extraItems}
+        extraItems={props.extraItems}
         {...(props.onTweakPrompt === undefined ? {} : { onTweakPrompt: props.onTweakPrompt })}
-        onExecute={runAndClose}
+        onExecute={onExecute}
       />
       <ContextMenuFooterGroup
         isExiting={isExiting}
@@ -341,9 +341,55 @@ function ContextMenuBodySections({
         hasDrawerItem={hasDrawerItem}
         {...(onExportWidget === undefined
           ? {}
-          : { onExportWidget: () => runAndClose(onExportWidget) })}
-        onArchive={() => runAndClose(props.onArchive)}
-        {...(onOpenDrawer === undefined ? {} : { onOpenDrawer: () => runAndClose(onOpenDrawer) })}
+          : { onExportWidget: () => onExecute(onExportWidget) })}
+        onArchive={() => onExecute(props.onArchive)}
+        {...(onOpenDrawer === undefined ? {} : { onOpenDrawer: () => onExecute(onOpenDrawer) })}
+      />
+    </>
+  );
+}
+
+/** 渲染菜单主体内部的全部编辑、尺寸、专属动作、导出与收纳分组列表。 */
+function ContextMenuBodySections({
+  props,
+  isExiting,
+  archivedCount,
+  hasDrawerItem,
+}: ContextMenuBodySectionsProps) {
+  const runAndClose = (action: () => void): void => {
+    action();
+    props.onClose();
+  };
+  return (
+    <>
+      <ContextMenuPrimaryGroup
+        isEditing={props.isEditing}
+        isExiting={isExiting}
+        locked={props.widget.locked}
+        onToggleEditMode={() => runAndClose(props.onToggleEditMode)}
+        onToggleLock={() => runAndClose(props.onToggleLock)}
+      />
+      <ContextMenuCollapseItem
+        isExiting={isExiting}
+        isCollapsed={props.isCollapsed === true}
+        {...(props.onToggleCollapse === undefined
+          ? {}
+          : { onToggleCollapse: props.onToggleCollapse })}
+        onExecute={runAndClose}
+      />
+      <hr className="sd-context-menu-divider" />
+      <ContextMenuSizeGroup
+        isExiting={isExiting}
+        activeSize={props.activeSize}
+        supportedSizes={props.supportedSizes}
+        onSelectSize={(size) => runAndClose(() => props.onSelectSize(size))}
+      />
+      <ContextMenuLowerSections
+        props={props}
+        isExiting={isExiting}
+        archivedCount={archivedCount}
+        hasDrawerItem={hasDrawerItem}
+        onExecute={runAndClose}
       />
     </>
   );
@@ -378,7 +424,16 @@ export function WidgetContextMenu(props: WidgetContextMenuProps) {
 
   return (
     <>
-      {!isExiting ? <ContextMenuScrim onClose={props.onClose} /> : null}
+      {!isExiting ? (
+        <OverlayDismissScrim
+          ariaLabel={CONTEXT_MENU_CONSTANTS.DISMISS_BACKDROP_ARIA}
+          hitId={CONTEXT_MENU_CONSTANTS.SCRIM_HIT_REGION_ID}
+          cornerRadius={CONTEXT_MENU_CONSTANTS.SCRIM_CORNER_RADIUS_PX}
+          glassStyle={CONTEXT_MENU_CONSTANTS.SCRIM_GLASS_STYLE}
+          zIndexClass="z-[54]"
+          onDismiss={props.onClose}
+        />
+      ) : null}
       <div ref={menuRef} {...buildContextMenuContainerProps(isExiting, position)}>
         <ContextMenuBodySections
           props={props}

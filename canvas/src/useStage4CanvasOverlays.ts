@@ -15,8 +15,10 @@ import {
 
 /** 构造用于「AI 一键诊断修复」的预填修复指令文本。 */
 export function buildPluginAiFixPrompt(plugin: RustPluginSummary): string {
-  const errorExcerpt = (plugin.lastError ?? plugin.status).trim().slice(0, 260);
-  return `请诊断并修复 Rust 插件「${plugin.name}」(pluginId: ${plugin.id}, 状态: ${plugin.status}) 的报错并重新编译运行。错误上下文：${errorExcerpt}`;
+  const errorExcerpt = (plugin.lastError ?? plugin.status)
+    .trim()
+    .slice(0, PLUGIN_INSPECTOR_CONSTANTS.AI_FIX_ERROR_MAX_LENGTH);
+  return `${PLUGIN_INSPECTOR_CONSTANTS.AI_FIX_PROMPT_PREFIX}${plugin.name}${PLUGIN_INSPECTOR_CONSTANTS.AI_FIX_PROMPT_ID_SEP}${plugin.id}${PLUGIN_INSPECTOR_CONSTANTS.AI_FIX_PROMPT_STATUS_SEP}${plugin.status}${PLUGIN_INSPECTOR_CONSTANTS.AI_FIX_PROMPT_ERROR_SEP}${errorExcerpt}`;
 }
 
 /** 判断目标小组件与绑定插件是否满足 M6 卡片背面原位翻转调参条件。 */
@@ -184,20 +186,17 @@ function useStage4TransitionCleanup(
   }, [isEditMode, closePluginOverlays]);
 }
 
-/** 构造打开插件参数、打开安全审查与 AI 诊断预填三个交互动作回调。 */
-function useStage4PluginActions(
+/** 构造展开单个小组件背面或侧边插件参数面板的交互回调 Hook。 */
+function useOpenPluginInspectorAction(
   deps: Stage4OverlayControllerDeps,
   expandCollapsedWidget: (widgetId: string) => void,
-  closePluginOverlays: () => void,
   setFlippedWidgetId: Dispatch<SetStateAction<string | null>>,
   setPluginInspectorState: Dispatch<SetStateAction<OpenPluginInspectorState | null>>,
   setPluginReviewState: Dispatch<SetStateAction<OpenPluginReviewState | null>>,
-  setPrefillDraft: Dispatch<SetStateAction<PromptPrefillDraft | null>>,
 ) {
   const { snapshot, isEditMode, closeMenu, closeStyleStudio, closeDrawer, collapseAssistantInHud } =
     deps;
-
-  const openPluginInspector = useCallback(
+  return useCallback(
     (widgetId: string): void => {
       closeMenu();
       closeStyleStudio();
@@ -235,7 +234,26 @@ function useStage4PluginActions(
       setPluginReviewState,
     ],
   );
+}
 
+/** 构造打开插件参数、打开安全审查与 AI 诊断预填三个交互动作回调。 */
+function useStage4PluginActions(
+  deps: Stage4OverlayControllerDeps,
+  expandCollapsedWidget: (widgetId: string) => void,
+  closePluginOverlays: () => void,
+  setFlippedWidgetId: Dispatch<SetStateAction<string | null>>,
+  setPluginInspectorState: Dispatch<SetStateAction<OpenPluginInspectorState | null>>,
+  setPluginReviewState: Dispatch<SetStateAction<OpenPluginReviewState | null>>,
+  setPrefillDraft: Dispatch<SetStateAction<PromptPrefillDraft | null>>,
+) {
+  const { closeMenu, closeStyleStudio, closeDrawer, collapseAssistantInHud } = deps;
+  const openPluginInspector = useOpenPluginInspectorAction(
+    deps,
+    expandCollapsedWidget,
+    setFlippedWidgetId,
+    setPluginInspectorState,
+    setPluginReviewState,
+  );
   const openSecurityReview = useCallback(
     (widgetId: string, pluginId: string): void => {
       closeMenu();
@@ -258,7 +276,6 @@ function useStage4PluginActions(
       setPluginReviewState,
     ],
   );
-
   const diagnosePluginWithAI = useCallback(
     (widgetId: string, plugin: RustPluginSummary): void => {
       closeMenu();
@@ -272,8 +289,38 @@ function useStage4PluginActions(
     },
     [closeMenu, closeStyleStudio, closePluginOverlays, deps.openPromptForWidget, setPrefillDraft],
   );
-
   return { openPluginInspector, openSecurityReview, diagnosePluginWithAI };
+}
+
+/** 管理桌面小组件迷你胶囊折叠集合与展开切换回调的辅助 Hook。 */
+function useCollapsedWidgetState(setFlippedWidgetId: Dispatch<SetStateAction<string | null>>) {
+  const [collapsedWidgetIds, setCollapsedWidgetIds] = useState<ReadonlySet<string>>(new Set());
+  const expandCollapsedWidget = useCallback((widgetId: string): void => {
+    setCollapsedWidgetIds((prev) => {
+      if (!prev.has(widgetId)) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.delete(widgetId);
+      return next;
+    });
+  }, []);
+  const toggleCollapseWidget = useCallback(
+    (widgetId: string): void => {
+      setCollapsedWidgetIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(widgetId)) {
+          next.delete(widgetId);
+        } else {
+          next.add(widgetId);
+        }
+        return next;
+      });
+      setFlippedWidgetId((prev) => (prev === widgetId ? null : prev));
+    },
+    [setFlippedWidgetId],
+  );
+  return { collapsedWidgetIds, setCollapsedWidgetIds, expandCollapsedWidget, toggleCollapseWidget };
 }
 
 /** 管理插件反转与侧边参数面板、340px 安全审查浮层、迷你胶囊折叠态与 AI 修复预填草稿的 Hook。 */
@@ -285,39 +332,14 @@ export function useStage4CanvasOverlays(
     null,
   );
   const [pluginReviewState, setPluginReviewState] = useState<OpenPluginReviewState | null>(null);
-  const [collapsedWidgetIds, setCollapsedWidgetIds] = useState<ReadonlySet<string>>(new Set());
   const [prefillDraft, setPrefillDraft] = useState<PromptPrefillDraft | null>(null);
-
+  const collapse = useCollapsedWidgetState(setFlippedWidgetId);
   const closePluginOverlays = useCallback((): void => {
     setPluginInspectorState(null);
     setPluginReviewState(null);
     setFlippedWidgetId(null);
   }, []);
-
-  const expandCollapsedWidget = useCallback((widgetId: string): void => {
-    setCollapsedWidgetIds((prev) => {
-      if (!prev.has(widgetId)) {
-        return prev;
-      }
-      const next = new Set(prev);
-      next.delete(widgetId);
-      return next;
-    });
-  }, []);
-
-  const toggleCollapseWidget = useCallback((widgetId: string): void => {
-    setCollapsedWidgetIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(widgetId)) {
-        next.delete(widgetId);
-      } else {
-        next.add(widgetId);
-      }
-      return next;
-    });
-    setFlippedWidgetId((prev) => (prev === widgetId ? null : prev));
-  }, []);
-
+  const closeCardBack = useCallback((): void => setFlippedWidgetId(null), []);
   const consumePrefillDraft = useCallback((): void => setPrefillDraft(null), []);
 
   useStage4TransitionCleanup(
@@ -334,31 +356,30 @@ export function useStage4CanvasOverlays(
     setFlippedWidgetId,
     setPluginInspectorState,
     setPluginReviewState,
-    setCollapsedWidgetIds,
+    collapse.setCollapsedWidgetIds,
   );
   const actions = useStage4PluginActions(
     deps,
-    expandCollapsedWidget,
+    collapse.expandCollapsedWidget,
     closePluginOverlays,
     setFlippedWidgetId,
     setPluginInspectorState,
     setPluginReviewState,
     setPrefillDraft,
   );
-
   return {
     flippedWidgetId,
     pluginInspectorState,
     pluginReviewState,
-    collapsedWidgetIds,
+    collapsedWidgetIds: collapse.collapsedWidgetIds,
     prefillDraft,
     hasOpenPluginOverlay:
       pluginReviewState !== null || pluginInspectorState !== null || flippedWidgetId !== null,
     ...actions,
     closePluginOverlays,
-    closeCardBack: () => setFlippedWidgetId(null),
-    toggleCollapseWidget,
-    expandCollapsedWidget,
+    closeCardBack,
+    toggleCollapseWidget: collapse.toggleCollapseWidget,
+    expandCollapsedWidget: collapse.expandCollapsedWidget,
     consumePrefillDraft,
   };
 }
