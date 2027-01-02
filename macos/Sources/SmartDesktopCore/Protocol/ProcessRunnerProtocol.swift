@@ -101,14 +101,19 @@ public extension ProcessRunnerProtocol {
             environment: environment,
             timeoutSeconds: timeoutSeconds
         )
-        let rawLines = output.stdout.split(separator: "\n", omittingEmptySubsequences: false)
+        let rawLines = output.stdout.utf8.split(
+            separator: CoreConstants.processNewlineByte,
+            omittingEmptySubsequences: false
+        )
         let count = rawLines.count
         for (index, segment) in rawLines.enumerated() {
             if index == count - 1, segment.isEmpty {
                 continue
             }
-            let cleaned = segment.hasSuffix("\r") ? String(segment.dropLast()) : String(segment)
-            onStdoutLine(cleaned)
+            let trimmed = segment.last == CoreConstants.processCarriageReturnByte
+                ? segment.dropLast()
+                : segment
+            onStdoutLine(String(decoding: trimmed, as: UTF8.self))
         }
         return output
     }

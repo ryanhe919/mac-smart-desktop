@@ -94,6 +94,8 @@ public enum LLMConstants {
     public static let visualPreviewFilePrefix: String = "visual-preview-" // 临时目录保存多模态截图的文件名前缀
     public static let visualPreviewFileExtension: String = "png" // 临时目录保存多模态截图的文件扩展名
     public static let defaultVisualAttachmentFilename: String = "visual-preview-0.png" // 单张可视化审校附件默认文件名
+    public static let attachmentPathSeparators: Set<Character> = ["/", "\\"] // 清洗附件文件名时识别的跨平台词法路径分隔符集合
+    public static let attachmentForbiddenNames: Set<String> = [".", ".."] // 清洗附件文件名时拒绝的相对路径穿越保留名集合
     public static let openAIContentTypeText: String = "text" // OpenAI 兼容多模态文本内容块类型标识
     public static let openAIContentTypeImageURL: String = "image_url" // OpenAI 兼容多模态图片链接内容块类型标识
 

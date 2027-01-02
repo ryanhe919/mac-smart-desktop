@@ -207,14 +207,19 @@ public extension HTTPTransportProtocol {
               let text = String(data: response.data, encoding: .utf8) else {
             return response
         }
-        let segments = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let segments = text.utf8.split(
+            separator: LLMConstants.httpNewlineByte,
+            omittingEmptySubsequences: false
+        )
         let total = segments.count
         for (index, segment) in segments.enumerated() {
             if index == total - 1, segment.isEmpty {
                 continue
             }
-            let cleaned = segment.hasSuffix("\r") ? String(segment.dropLast()) : String(segment)
-            onLine(cleaned)
+            let trimmed = segment.last == LLMConstants.httpCarriageReturnByte
+                ? segment.dropLast()
+                : segment
+            onLine(String(decoding: trimmed, as: UTF8.self))
         }
         return response
     }
@@ -418,11 +423,16 @@ enum LLMProviderSupport {
 
     /// 清洗附件文件名防止路径穿越，空名或非法名回退至标准预览文件名。
     private static func sanitizedAttachmentFilename(_ raw: String, index: Int) -> String {
-        let base = URL(fileURLWithPath: raw).lastPathComponent
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !base.isEmpty, base != ".", base != ".." else {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lastSegment = trimmed
+            .split(omittingEmptySubsequences: false) { LLMConstants.attachmentPathSeparators.contains($0) }
+            .last
+            .map(String.init)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !lastSegment.isEmpty,
+              !LLMConstants.attachmentForbiddenNames.contains(lastSegment) else {
             return "\(LLMConstants.visualPreviewFilePrefix)\(index).\(LLMConstants.visualPreviewFileExtension)"
         }
-        return base
+        return lastSegment
     }
 }

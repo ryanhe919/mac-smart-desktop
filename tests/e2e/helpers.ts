@@ -32,10 +32,12 @@ export interface MockActionRecord {
 /** 浏览器窗口暴露的 Mock Bridge 观测接口子集。 */
 export interface BrowserMockBridge {
   getLastAction: () => MockActionRecord | null;
+  getExecutedActions: () => readonly MockActionRecord[];
   getLastHitRegions: () => { regions: MockHitRegion[]; isDragging: boolean };
   setTheme: (patch: Record<string, unknown>) => void;
   setWindowMode: (mode: "desktop" | "hud") => "desktop" | "hud";
   emitCanvasCommand: (command: "open_drawer" | "enter_edit_mode") => void;
+  pushEvent: (topic: string, payload: unknown) => void;
 }
 
 /** 边界框平面矩形结构。 */
@@ -162,4 +164,97 @@ export async function submitPromptInBar(page: Page, promptText: string): Promise
   await expect(input).toBeVisible();
   await input.fill(promptText);
   await page.getByRole("button", { name: E2E_CONSTANTS.PROMPT_SUBMIT_ARIA }).click();
+}
+
+/** 向浏览器 Mock Bridge 主动推送指定主题的增量事件载荷。 */
+export async function pushMockEvent(page: Page, topic: string, payload: unknown): Promise<void> {
+  await page.evaluate(
+    ({ nextTopic, nextPayload }) => {
+      const controls = (window as unknown as { __SD_MOCK_BRIDGE__?: BrowserMockBridge })
+        .__SD_MOCK_BRIDGE__;
+      controls?.pushEvent(nextTopic, nextPayload);
+    },
+    { nextTopic: topic, nextPayload: payload },
+  );
+}
+
+/** 通过浏览器 Mock Bridge 实时推送主题补丁并触发画布与沙箱同步。 */
+export async function setMockTheme(page: Page, patch: Record<string, unknown>): Promise<void> {
+  await page.evaluate((nextPatch) => {
+    const controls = (window as unknown as { __SD_MOCK_BRIDGE__?: BrowserMockBridge })
+      .__SD_MOCK_BRIDGE__;
+    controls?.setTheme(nextPatch);
+  }, patch);
+}
+
+/** 从浏览器窗口 Mock Bridge 读取完整已执行安全动作历史记录列表。 */
+export async function readExecutedMockActions(page: Page): Promise<readonly MockActionRecord[]> {
+  return page.evaluate(() => {
+    const controls = (window as unknown as { __SD_MOCK_BRIDGE__?: BrowserMockBridge })
+      .__SD_MOCK_BRIDGE__;
+    return controls === undefined ? [] : controls.getExecutedActions();
+  });
+}
+
+/** 右键点击指定桌面小组件玻璃表面边缘或中心并等待上下文菜单展开可见。 */
+export async function openWidgetContextMenu(
+  page: Page,
+  widgetId: string,
+  useCornerEdge = false,
+): Promise<Locator> {
+  const surface = page.locator(`[data-widget-id="${widgetId}"] section`).first();
+  if (useCornerEdge) {
+    await surface.click({ button: "right", position: { x: 28, y: 6 } });
+  } else {
+    await surface.click({ button: "right" });
+  }
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** 向指定桌面小组件玻璃表面派发携带单个模拟文件的拖放事件序列。 */
+export async function dispatchFileDropOnWidget(
+  page: Page,
+  widgetId: string,
+  fileName: string,
+  mimeType: string,
+  content: string,
+): Promise<void> {
+  const surface = page.locator(`[data-widget-id="${widgetId}"] section`).first();
+  await surface.evaluate(
+    (el, payload) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([payload.content], payload.fileName, { type: payload.mimeType }));
+      const eventInit = { bubbles: true, cancelable: true, dataTransfer: dt };
+      el.dispatchEvent(new DragEvent("dragenter", eventInit));
+      el.dispatchEvent(new DragEvent("dragover", eventInit));
+      el.dispatchEvent(new DragEvent("drop", eventInit));
+    },
+    { fileName, mimeType, content },
+  );
+}
+
+/** 断言当前桌面全部活跃小组件严格位于视口边界内且两两零重叠。 */
+export async function assertWidgetsWithinViewportAndNoOverlap(page: Page): Promise<void> {
+  const shells = page.locator("[data-widget-id]");
+  const count = await shells.count();
+  const boxes: BoxRect[] = [];
+  for (let idx = 0; idx < count; idx += 1) {
+    const box = await requireBoundingBox(shells.nth(idx));
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(E2E_CONSTANTS.VIEWPORT_WIDTH + 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(E2E_CONSTANTS.VIEWPORT_HEIGHT + 1);
+    boxes.push(box);
+  }
+  for (let i = 0; i < boxes.length; i += 1) {
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      const first = boxes[i];
+      const second = boxes[j];
+      if (first !== undefined && second !== undefined) {
+        expect(boxesOverlap(first, second)).toBe(false);
+      }
+    }
+  }
 }

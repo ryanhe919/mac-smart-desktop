@@ -1,0 +1,96 @@
+// 集中定义核心宿主、桥接、更新、方案与离屏视觉覆盖率测试使用的统一常量。
+import CoreGraphics
+import Foundation
+
+/// 为 AppUITestConstants 扩展核心模块覆盖率测试专用的隔离路径、载荷、超时与边界常量。
+extension AppUITestConstants {
+    static let covCoreTempPrefix: String = "smartdesktop-cov-core-" // 核心覆盖率测试临时目录前缀
+    static let covCorePluginsSubdir: String = "plugins" // 隔离测试插件根目录名
+    static let covCoreAssetsSubdir: String = "assets" // 隔离测试背景图资产目录名
+    static let covCorePresetsSubdir: String = "presets" // 隔离测试本地方案库目录名
+    static let covCoreWallpapersSubdir: String = "wallpapers" // 隔离测试壁纸目录名
+    static let covCoreCanvasSubdir: String = "canvas" // 隔离测试静态画布目录名
+    static let covCoreToolchainSubdir: String = "toolchain" // 隔离测试托管工具链目录名
+    static let covCoreFixedClockMs: Int64 = 1_799_000_000_000 // 核心测试确定性时钟基准毫秒时间戳
+    static let covCoreOlderClockMs: Int64 = 1_798_000_000_000 // 核心测试过期时钟基准毫秒时间戳
+    static let covCoreSleepDurationMs: Int64 = 7_200_000 // 模拟系统休眠两小时毫秒时长
+    static let covCoreAsyncWaitAttempts: Int = 40 // 异步状态同步轮询最大尝试次数
+    static let covCoreRunLoopTick: TimeInterval = 0.02 // 主事件循环单步等待秒数
+    static let covCoreDevHTTPURL: String = "http://127.0.0.1:5173/canvas" // 开发态合法 HTTP 画布地址
+    static let covCoreDevHTTPSURL: String = "https://localhost:5174/app" // 开发态合法 HTTPS 画布地址
+    static let covCoreDevForbiddenSchemeURL: String = "file:///etc/passwd" // 应被忽略的非 HTTP 开发地址
+    static let covCoreValidBridgeJSON: String = "{\"type\":\"ping\"}" // 向画布派发测试用合法 JSON 载荷
+    static let covCoreWorkspacePath: String = "/tmp/cov-core-workspace" // 测试授权工作区目录路径
+    static let covCoreSecondaryWorkspacePath: String = "/tmp/cov-core-workspace-2" // 测试更新后工作区路径
+    static let covCoreMemoryKey: String = "preferred_style" // 测试用户记忆键名
+    static let covCoreMemoryValue: String = "minimal dark glass" // 测试用户记忆正文
+    static let covCoreSampleAPIKey: String = "test-cov-core-gemini-key" // 测试密钥存储样本值
+    static let covCorePluginId: String = "cov-core-plugin" // 测试插件唯一标识符
+    static let covCoreMissingPluginId: String = "cov-core-missing-plugin" // 不存在的测试插件标识符
+    static let covCorePresetFileName: String = "demo-preset.sdpreset" // 访达打开测试合法方案文件名
+    static let covCoreNonPresetFileName: String = "readme.txt" // 访达打开测试应忽略的非方案文件名
+    static let covCorePresetDisplayName: String = "Work / Desk: 2027*" // 含非法路径字符的方案展示名
+    static let covCoreMissingPresetId: String = "missing-preset-id" // 不存在的本地方案标识
+    static let covCoreOversizedPresetId: String = "oversized-preset-id" // 超限本地方案测试标识
+    static let covCoreInvalidPresetId: String = "../escape" // 触发路径校验失败的非法方案标识
+    static let covCoreUpdateVersionNew: String = "2.5.0" // 更新服务测试发现的新版本号
+    static let covCoreUpdateVersionCurrent: String = "1.0.0" // 更新服务测试当前版本号
+    static let covCoreUpdateSkipVersion: String = "2.5.0" // 测试跳过的版本号文本
+    static let covCoreUpdateTrustedReleaseURL: String = "https://api.github.com/repos/yufanhe/SmartDesktop/releases/latest" // 离线拦截使用的可信发布接口地址
+    static let covCoreUpdateTrustedDownloadURL: String = "https://github.com/yufanhe/SmartDesktop/releases/download/v2.5.0/SmartDesktop-arm64.zip" // 离线拦截使用的可信下载包地址
+    static let covCoreUpdateUntrustedRedirectURL: String = "https://evil.example.com/payload.zip" // 应被拦截的非信任重定向地址
+    static let covCoreUpdateMaxTestBytes: Int64 = 128 // 流式下载超限测试字节上限
+    static let covCoreUpdateOversizedBodyBytes: Int = 256 // 触发超限报错的测试响应体长度
+    static let covCoreUpdateStreamChunkBytes: Int = 70_000 // 覆盖分块缓冲与进度回调的大流式下载字节数
+    static let covCoreUpdateHTTPStatusOK: Int = 200 // HTTP 200 成功状态码
+    static let covCoreUpdateHTTPStatusNotFound: Int = 404 // HTTP 404 未找到状态码
+    static let covCoreUpdateHTTPStatusRateLimited: Int = 429 // HTTP 429 限流状态码
+    static let covCoreUpdateHTTPStatusServerError: Int = 500 // HTTP 500 服务端错误状态码
+    static let covCoreImageSidePx: Int = 32 // 合成位图测试边长像素
+    static let covCoreLargeImageWidthPx: Int = 120 // 等比铺满测试源图宽度像素
+    static let covCoreLargeImageHeightPx: Int = 60 // 等比铺满测试源图高度像素
+    static let covCoreTargetFillWidthPx: CGFloat = 64.0 // 等比铺满测试目标宽度
+    static let covCoreTargetFillHeightPx: CGFloat = 64.0 // 等比铺满测试目标高度
+    static let covCoreTinyTargetDimPx: CGFloat = 0.0 // 低于最小尺寸阈值的无效目标尺寸
+    static let covCoreAssetBlurRadius: Double = 12.0 // 资产预烘焙模糊测试半径
+    static let covCoreAssetZeroBlurRadius: Double = 0.0 // 零模糊直通路径测试半径
+    static let covCoreAssetOverMaxBlurRadius: Double = 999.0 // 超出上限被钳制的模糊半径
+    static let covCoreAssetNegativeBlurRadius: Double = -5.0 // 负值被钳制的模糊半径
+    static let covCoreAssetInvalidRef: String = "../bad.png" // 非法路径穿越资产引用名
+    static let covCoreAssetMissingRef: String = "0123456789abcdef_b12.png" // 合法格式但不存在的资产文件名
+    static let covCoreShortBytesLength: Int = 4 // 低于最小字节上限的非法图像数据长度
+    static let covCoreUnknownHotKeyId: UInt32 = 9_999 // 触发未知热键告警日志的非法标识
+    static let covCoreInvalidHotKeyCode: UInt32 = 0xFFFF // 供自定义热键注册覆盖测试的键码
+    static let covCoreWallpaperMaxRetained: Int = 2 // 隔离壁纸配额裁剪测试最大保留张数
+    static let covCoreWallpaperSeedCount: Int = 4 // 触发配额清理的连续壁纸落盘次数
+    static let covCoreWindowFrameWidth: CGFloat = 1280.0 // 测试模拟显示器宽度
+    static let covCoreWindowFrameHeight: CGFloat = 800.0 // 测试模拟显示器高度
+    static let covCoreDisplayIdPrimary: UInt32 = 101 // 测试主显示器编号
+    static let covCoreDisplayIdSecondary: UInt32 = 202 // 测试副显示器编号
+    static let covCoreDisplayNamePrimary: String = "Primary Test Display" // 测试主显示器名称
+    static let covCoreDisplayNameSecondary: String = "Secondary Test Display" // 测试副显示器名称
+    static let covCoreBadAssetFilename: String = "bad-name.exe" // 不符合资产正则的非法文件名
+    static let covCoreValidIndexHTML: String = "<!doctype html><html><body>ok</body></html>" // 测试画布静态入口页面内容
+    static let covCoreSchemeFallbackURL: String = "https://example.com/index.html" // 错误协议测试地址
+    static let covCoreSchemeBadHostURL: String = "smartdesktop://unknown/index.html" // 错误主机测试地址
+    static let covCoreSchemeTraversalURL: String = "smartdesktop://app/../secret.txt" // 路径穿越测试地址
+    static let covCoreSchemeEncodedTraversalURL: String = "smartdesktop://app/%2e%2e/secret.txt" // 编码路径穿越测试地址
+    static let covCoreSchemeAssetQueryURL: String = "smartdesktop://assets/0123456789abcdef_b12.png?v=1" // 带查询参数的非法资产地址
+    static let covCoreSchemeMissingCanvasURL: String = "smartdesktop://app/missing.js" // 缺失静态资源测试地址
+    static let covCoreSchemeMissingAssetURL: String = "smartdesktop://assets/0123456789abcdef_b12.png" // 缺失受控资产测试地址
+    static let covCoreSchemeValidRootURL: String = "smartdesktop://app/" // 合法根路径映射入口测试地址
+    static let covCoreSchemeBackslashURL: String = "smartdesktop://app/foo%5Cbar.js" // 含反斜杠的非法路径测试地址
+    static let covCoreUnknownRPCId: String = "cov-rpc-err-1" // 畸形与未知 RPC 路由测试请求标识
+    static let covCoreAppearanceRPCId: String = "cov-app-rpc-1" // 外观 RPC 错误分支测试请求标识
+    static let covCoreAssistantRPCId: String = "cov-asst-rpc-1" // 对话助手 RPC 错误分支测试请求标识
+    static let covCorePromptRPCId: String = "cov-prompt-rpc-1" // 生成指令 RPC 错误分支测试请求标识
+    static let covCoreUnknownErrorDomain: String = "CovCoreTestError" // 模拟非领域异常错误域
+    static let covCoreUnknownErrorCode: Int = 5001 // 模拟非领域异常错误码
+    static let covCoreExpectedMinWallpaperAspectBytes: Int = 100 // 合法缩略图 JPEG 最小预期字节数
+    static let covCoreBadCropViewportWidth: CGFloat = 1280.0 // 组件裁剪边界测试视口宽度
+    static let covCoreBadCropViewportHeight: CGFloat = 720.0 // 组件裁剪边界测试视口高度
+    static let covCoreCropPadding: CGFloat = 16.0 // 组件裁剪边界测试内边距
+    static let covCoreFakeBundleId: String = "com.example.wrong.bundle" // 触发安装包元数据校验失败的错误包标识
+    static let covCoreNonExportableWidgetName: String = "Valid Export Name" // 合法方案导出名称样本
+    static let covCoreTooLongExportName: String = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" // 超出最大长度限制的非法方案名
+}
