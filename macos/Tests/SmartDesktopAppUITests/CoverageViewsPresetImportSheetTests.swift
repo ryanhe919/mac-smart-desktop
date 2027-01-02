@@ -33,10 +33,11 @@ extension CoverageViewsRoot {
                         coordinator: coordinator,
                         inspection: fullInspection,
                         isFromLocalLibrary: isLocal,
-                        theme: CoverageViewsRenderSupport.makeTheme(
+                        themeBox: PresetThemeBox(theme: CoverageViewsRenderSupport.makeTheme(
                             appearance: isDark ? .dark : .light,
                             reducedTransparency: !isDark
-                        ),
+                        )),
+                        session: PresetSheetSessionState(),
                         onDismiss: {}
                     )
                     #expect(sheet.importMode == .mergeKeepExisting)
@@ -61,7 +62,8 @@ extension CoverageViewsRoot {
                 coordinator: coordinator,
                 inspection: minimalInspection,
                 isFromLocalLibrary: true,
-                theme: CoverageViewsRenderSupport.makeTheme(appearance: .light),
+                themeBox: PresetThemeBox(theme: CoverageViewsRenderSupport.makeTheme(appearance: .light)),
+                session: PresetSheetSessionState(),
                 onDismiss: {}
             )
             #expect(minimalSheet.importMode == .replaceArchiveExisting)
@@ -82,7 +84,8 @@ extension CoverageViewsRoot {
                 coordinator: coordinator,
                 inspection: inspection,
                 isFromLocalLibrary: false,
-                theme: CoverageViewsRenderSupport.makeTheme(appearance: .dark)
+                themeBox: PresetThemeBox(theme: CoverageViewsRenderSupport.makeTheme(appearance: .dark)),
+                session: PresetSheetSessionState()
             ) {
                 dismissed = true
             }
@@ -370,7 +373,8 @@ private struct ImportBannerProbeView: View {
             coordinator: coordinator,
             inspection: inspection,
             isFromLocalLibrary: false,
-            theme: theme,
+            themeBox: PresetThemeBox(theme: theme),
+            session: PresetSheetSessionState(),
             onDismiss: {}
         )
         VStack(alignment: .leading, spacing: 12) {

@@ -280,10 +280,12 @@ describe("sandboxPluginBoundary plugin invoke and pointer relay guards", () => {
       isPointerRelayBlocked: true,
       onSandboxPointer: (pointer) => events.push(pointer),
     });
+    handleSandboxPointer({ active: true, rx: 10, ry: 20, ratioX: 0.5, ratioY: 0.5 }, blockedCtx);
     handleSandboxPointer({ active: false }, blockedCtx);
 
     expect(events).toEqual([
       { active: true, rx: 12, ry: 24, ratioX: 0.2, ratioY: 0.8 },
+      { active: false },
       { active: false },
     ]);
   });

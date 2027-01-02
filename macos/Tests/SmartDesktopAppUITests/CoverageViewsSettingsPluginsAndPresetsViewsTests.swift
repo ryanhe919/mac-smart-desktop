@@ -157,6 +157,22 @@ extension CoverageViewsRoot {
                     }
                 }
             }
+            populatedVM.selectedTab = .presets
+            CoverageViewsRenderSupport.renderOffscreen(
+                SettingsRootView(viewModel: populatedVM),
+                isDark: true,
+                size: NSSize(width: AppConstants.settingsWindowWidth, height: AppConstants.settingsWindowHeight)
+            ) { window, hostView in
+                let sidebarRightEdge = SettingsMetrics.sidebar.width + SettingsMetrics.sidebarOuterInset
+                let toolbarButtons = CoverageViewsRenderSupport.collectInteractiveViews(in: hostView)
+                    .filter { view in
+                        !CoverageViewsRenderSupport.isInsideScrollView(view)
+                            && view.convert(view.bounds, to: nil).midX > sidebarRightEdge
+                    }
+                for button in toolbarButtons {
+                    CoverageViewsRenderSupport.clickView(button, in: window)
+                }
+            }
 
             let cardVM = CoverageViewsRenderSupport.makeSettingsViewModel(isDark: true, reducedTransparency: false)
             cardVM.updatePresetsState(presets: [first], canUndo: false, lastImportedName: nil)

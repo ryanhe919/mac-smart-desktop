@@ -74,6 +74,53 @@ enum CoverageViewsRenderSupport {
         ),
         inspect: ((NSWindow, NSView) -> Void)? = nil
     ) {
+        let (window, hostingView) = makeOffscreenHost(
+            view,
+            isDark: isDark,
+            reducedTransparency: reducedTransparency,
+            size: size,
+            shouldOrderFront: inspect != nil
+        )
+        defer {
+            window.orderOut(nil)
+            window.close()
+        }
+        inspect?(window, hostingView)
+    }
+
+    /// 创建并展示离屏 NSWindow 承载目标 SwiftUI 视图，在窗口存活期间执行异步校验闭包并自动释放窗口。
+    static func renderOffscreenAsync(
+        _ view: some View,
+        isDark: Bool = true,
+        reducedTransparency: Bool = false,
+        size: NSSize = NSSize(
+            width: AppUITestConstants.covViewRenderWidth,
+            height: AppUITestConstants.covViewRenderHeight
+        ),
+        inspect: @MainActor (NSWindow, NSView) async -> Void
+    ) async {
+        let (window, hostingView) = makeOffscreenHost(
+            view,
+            isDark: isDark,
+            reducedTransparency: reducedTransparency,
+            size: size,
+            shouldOrderFront: true
+        )
+        defer {
+            window.orderOut(nil)
+            window.close()
+        }
+        await inspect(window, hostingView)
+    }
+
+    /// 构造并完成首次布局绘制的离屏 NSWindow 与 NSHostingView 宿主对。
+    private static func makeOffscreenHost(
+        _ view: some View,
+        isDark: Bool,
+        reducedTransparency: Bool,
+        size: NSSize,
+        shouldOrderFront: Bool
+    ) -> (NSWindow, NSView) {
         _ = NSApplication.shared
         preventAutomaticTermination()
         let wrapped = view
@@ -98,22 +145,18 @@ enum CoverageViewsRenderSupport {
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
         window.contentView = hostingView
-        defer {
-            window.orderOut(nil)
-            window.close()
-        }
-        if inspect != nil {
+        if shouldOrderFront {
             window.orderFront(nil)
         }
         window.layoutIfNeeded()
         hostingView.layoutSubtreeIfNeeded()
         hostingView.displayIfNeeded()
-        if inspect != nil {
+        if shouldOrderFront {
             pumpRunLoop(seconds: AppUITestConstants.covViewRunLoopTickSeconds)
         }
         #expect(hostingView.bounds.width > 0)
         #expect(hostingView.bounds.height > 0)
-        inspect?(window, hostingView)
+        return (window, hostingView)
     }
 
     /// 推进主线程 RunLoop 处理待决事件以便 SwiftUI 状态与生命周期钩子完成调度。

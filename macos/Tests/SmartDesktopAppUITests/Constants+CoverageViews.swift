@@ -6,6 +6,7 @@ import Foundation
 extension AppUITestConstants {
     static let covViewRenderWidth: CGFloat = 780 // 离屏渲染 SwiftUI 视图的标准容器宽度
     static let covViewRenderHeight: CGFloat = 920 // 离屏渲染 SwiftUI 视图的标准容器高度
+    static let covRowBandTolerancePx: CGFloat = 12 // 区分同一水平操作行与跨行按钮的垂直中心坐标容差
     static let covViewOffscreenOrigin: CGFloat = -12_000 // 离屏原生宿主窗口坐标原点
     static let covViewRunLoopTickSeconds: TimeInterval = 0.012 // 单次离屏渲染事件循环推进时长（秒）
     static let covViewAsyncPollIntervalNs: UInt64 = 15_000_000 // 异步状态收敛轮询间隔（纳秒）
@@ -47,6 +48,7 @@ extension AppUITestConstants {
     static let covPluginNoticeText: String = "已扫描并刷新本地插件列表" // 插件列表顶部提示文案
 
     static let covDiagSummaryText: String = "SmartDesktop Diagnostics Report" // 诊断导出摘要测试文案
+    static let covDiagNoticeText: String = "已复制脱敏诊断摘要" // 诊断分页顶部操作确认提示横幅文案
     static let covDiagReviewPassScore: Int = 92 // 诊断审校通过高分样本
     static let covDiagReviewWarnScore: Int = 61 // 诊断审校偏低告警分样本
     static let covDiagTimestampMs: Int64 = 1_798_610_000_000 // 诊断日志毫秒时间戳基线

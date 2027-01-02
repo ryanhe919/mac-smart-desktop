@@ -66,6 +66,18 @@ function makePlugin(status: PluginRuntimeStatus): RustPluginSummary {
   return makeTestPlugin(PLUGIN_ID, { status });
 }
 
+/** 构造最小小组件拖拽缩放手势句柄桩对象。 */
+function makeTestGestures(isInteracting = false) {
+  return {
+    isResizing: false,
+    isInteracting,
+    dragOffset: null,
+    resizeSize: null,
+    handleCardPointerDown: vi.fn(),
+    handleResizePointerDown: vi.fn(),
+  };
+}
+
 /** 构造最小 WidgetHostProps 对象以渲染完整与折叠表面层。 */
 function makeHostProps(
   overrides?: Partial<WidgetHostProps>,
@@ -150,12 +162,19 @@ describe("WidgetHostSurface 迷你胶囊折叠态与完整液态玻璃表面层�
       },
     ];
 
+    const zenGestures = makeTestGestures(false);
+
     const { rerender } = render(
       <ZenPillCollapsedSurface
         props={hostProps}
         template={template}
         boundPlugin={cases[0]?.plugin}
         resolvedAppearance={resolved}
+        resolvedTheme={DARK_THEME}
+        isBlurPreviewing={false}
+        surfaceEnterStyle={{}}
+        gestures={zenGestures}
+        isDesktopHovered={false}
       />,
     );
 
@@ -166,6 +185,11 @@ describe("WidgetHostSurface 迷你胶囊折叠态与完整液态玻璃表面层�
           template={item.useTemplate ? template : undefined}
           boundPlugin={item.plugin}
           resolvedAppearance={resolved}
+          resolvedTheme={DARK_THEME}
+          isBlurPreviewing={false}
+          surfaceEnterStyle={{}}
+          gestures={zenGestures}
+          isDesktopHovered={false}
         />,
       );
       expect(screen.getByText(item.expectedBadge)).toBeTruthy();
@@ -180,6 +204,11 @@ describe("WidgetHostSurface 迷你胶囊折叠态与完整液态玻璃表面层�
         template={undefined}
         boundPlugin={undefined}
         resolvedAppearance={resolved}
+        resolvedTheme={DARK_THEME}
+        isBlurPreviewing={false}
+        surfaceEnterStyle={{}}
+        gestures={zenGestures}
+        isDesktopHovered={false}
       />,
     );
     expect(screen.getByText(WIDGET_CORE_CONSTANTS.ZEN_PILL_ACTIVE_BADGE)).toBeTruthy();

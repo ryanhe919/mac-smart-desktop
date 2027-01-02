@@ -179,18 +179,20 @@ describe("useStyleStudioController 防抖落盘、异步错误恢复与批量/�
       await Promise.resolve();
     });
     expect(deps.onBatchApplied).toHaveBeenCalledTimes(1);
+    expect(deps.onNotifyToast).toHaveBeenCalledWith(C.UPDATE_FAILED_TOAST);
 
     await act(async () => {
       result.current.handleSetDefault();
       await Promise.resolve();
     });
-    expect(deps.onNotifyToast).toHaveBeenCalledWith(C.APPLIED_DEFAULT_TOAST);
+    expect(deps.onNotifyToast).toHaveBeenLastCalledWith(C.APPLIED_DEFAULT_TOAST);
 
     await act(async () => {
       result.current.handleSetDefault();
       await Promise.resolve();
     });
-    expect(deps.onNotifyToast).toHaveBeenCalledTimes(1);
+    expect(deps.onNotifyToast).toHaveBeenCalledTimes(3);
+    expect(deps.onNotifyToast).toHaveBeenLastCalledWith(C.UPDATE_FAILED_TOAST);
 
     act(() => {
       result.current.handleDone();

@@ -43,6 +43,7 @@ extension CoverageViewsRoot {
 
             richVM.diagnosticsCategory = .runtimeLogs
             richVM.diagnosticsErrorsOnly = false
+            richVM.diagnosticsNotice = AppUITestConstants.covDiagNoticeText
             var openedLogsDir = false
             richVM.onOpenLogsDirectory = { openedLogsDir = true }
             CoverageViewsRenderSupport.renderOffscreen(
@@ -55,6 +56,23 @@ extension CoverageViewsRoot {
                     .sorted { $0.convert($0.bounds, to: nil).midY < $1.convert($1.bounds, to: nil).midY }
                 for ctrl in controlsBottomUp {
                     CoverageViewsRenderSupport.clickView(ctrl, in: window)
+                }
+            }
+            richVM.selectedTab = .diagnostics
+            CoverageViewsRenderSupport.renderOffscreen(
+                SettingsRootView(viewModel: richVM),
+                isDark: false,
+                reducedTransparency: false,
+                size: NSSize(width: AppConstants.settingsWindowWidth, height: AppConstants.settingsWindowHeight)
+            ) { window, hostView in
+                let sidebarRightEdge = SettingsMetrics.sidebar.width + SettingsMetrics.sidebarOuterInset
+                let toolbarButtons = CoverageViewsRenderSupport.collectInteractiveViews(in: hostView)
+                    .filter { view in
+                        !CoverageViewsRenderSupport.isInsideScrollView(view)
+                            && view.convert(view.bounds, to: nil).midX > sidebarRightEdge
+                    }
+                for button in toolbarButtons {
+                    CoverageViewsRenderSupport.clickView(button, in: window)
                 }
             }
             #expect(openedLogsDir)

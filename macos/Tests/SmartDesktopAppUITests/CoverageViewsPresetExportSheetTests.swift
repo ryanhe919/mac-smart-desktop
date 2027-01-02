@@ -36,7 +36,8 @@ extension CoverageViewsRoot {
                 )
                 let sheet = PresetExportSheetView(
                     coordinator: coordinator,
-                    theme: theme,
+                    themeBox: PresetThemeBox(theme: theme),
+                    session: PresetSheetSessionState(),
                     preselectedWidgetIds: preselected,
                     defaultName: defaultName,
                     onDismiss: {}
@@ -59,7 +60,8 @@ extension CoverageViewsRoot {
             var dismissed = false
             let sheet = PresetExportSheetView(
                 coordinator: coordinator,
-                theme: CoverageViewsRenderSupport.makeTheme(appearance: .dark),
+                themeBox: PresetThemeBox(theme: CoverageViewsRenderSupport.makeTheme(appearance: .dark)),
+                session: PresetSheetSessionState(),
                 preselectedWidgetIds: nil,
                 defaultName: AppUITestConstants.covPresetCustomName,
                 onDismiss: {}
@@ -97,15 +99,17 @@ extension CoverageViewsRoot {
                 clock: PresetFixedClock(timestampMs: AppUITestConstants.presetFixedClockMs),
                 appVersionProvider: { AppUITestConstants.covPresetVersion }
             )
+            let cleanSession = PresetSheetSessionState()
             let cleanSheet = PresetExportSheetView(
                 coordinator: cleanCoordinator,
-                theme: CoverageViewsRenderSupport.makeTheme(appearance: .light),
+                themeBox: PresetThemeBox(theme: CoverageViewsRenderSupport.makeTheme(appearance: .light)),
+                session: cleanSession,
                 preselectedWidgetIds: nil,
                 defaultName: AppUITestConstants.covPresetCustomName
             ) {
                 dismissed = true
             }
-            CoverageViewsRenderSupport.renderOffscreen(
+            await CoverageViewsRenderSupport.renderOffscreenAsync(
                 cleanSheet,
                 isDark: false,
                 size: NSSize(width: AppUITestConstants.covViewRenderWidth, height: AppConstants.presetSheetWindowHeight)
@@ -115,9 +119,23 @@ extension CoverageViewsRoot {
                     .sorted { $0.convert($0.bounds, to: nil).midX < $1.convert($1.bounds, to: nil).midX }
                 if footerControls.count >= 3 {
                     CoverageViewsRenderSupport.clickView(footerControls[1], in: window)
-                    CoverageViewsRenderSupport.pumpRunLoop(seconds: 0.15)
+                    _ = await CoverageViewsRenderSupport.waitUntil {
+                        !cleanCoordinator.listLocalPresets().isEmpty && !cleanSession.isBusy
+                    }
+                    CoverageViewsRenderSupport.pumpRunLoop(seconds: AppUITestConstants.covViewRunLoopTickSeconds)
+                    window.layoutIfNeeded()
+                    hostView.layoutSubtreeIfNeeded()
                 }
-                if let cancelOrDone = footerControls.first {
+                let updatedFooter = CoverageViewsRenderSupport.collectInteractiveViews(in: hostView)
+                    .filter { !CoverageViewsRenderSupport.isInsideScrollView($0) }
+                    .map { ($0, $0.convert($0.bounds, to: nil)) }
+                    .sorted { lhs, rhs in
+                        if abs(lhs.1.midY - rhs.1.midY) > AppUITestConstants.covRowBandTolerancePx {
+                            return lhs.1.midY < rhs.1.midY
+                        }
+                        return lhs.1.midX < rhs.1.midX
+                    }
+                if let cancelOrDone = updatedFooter.first?.0 {
                     CoverageViewsRenderSupport.clickView(cancelOrDone, in: window)
                 }
             }
@@ -267,7 +285,8 @@ private struct ExportBannerProbeView: View {
     var body: some View {
         let baseSheet = PresetExportSheetView(
             coordinator: coordinator,
-            theme: theme,
+            themeBox: PresetThemeBox(theme: theme),
+            session: PresetSheetSessionState(),
             preselectedWidgetIds: nil,
             defaultName: AppUITestConstants.covPresetCustomName,
             onDismiss: {}

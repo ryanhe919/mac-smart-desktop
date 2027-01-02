@@ -230,7 +230,11 @@ extension CoverageViewsRoot {
                 reducedTransparency: false,
                 size: NSSize(width: AppUITestConstants.covViewRenderWidth, height: 760)
             ) { window, hostView in
-                _ = CoverageViewsRenderSupport.clickInteractiveControls(in: hostView, window: window)
+                let controlsBottomUp = CoverageViewsRenderSupport.collectInteractiveViews(in: hostView)
+                    .sorted { $0.convert($0.bounds, to: nil).midY < $1.convert($1.bounds, to: nil).midY }
+                for ctrl in controlsBottomUp {
+                    CoverageViewsRenderSupport.clickView(ctrl, in: window)
+                }
             }
             #expect(clearedAll || !deletedKeys.isEmpty)
 

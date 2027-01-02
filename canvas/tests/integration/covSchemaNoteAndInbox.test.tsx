@@ -116,7 +116,7 @@ describe("QuickNoteWidget 防抖保存、聚焦防覆盖、复制按钮与编辑
     });
   });
 
-  it("覆盖防抖保存、连续输入重置定时器、失焦立即落盘、聚焦屏蔽外部覆盖、复制与只读态", () => {
+  it("覆盖防抖保存、连续输入重置定时器、失焦立即落盘、聚焦屏蔽外部覆盖、复制与只读态", async () => {
     vi.useFakeTimers();
     const tpl = new QuickNoteWidget();
     const updateState = vi.fn().mockResolvedValue(undefined);
@@ -175,6 +175,9 @@ describe("QuickNoteWidget 防抖保存、聚焦防覆盖、复制按钮与编辑
       type: "copy_text",
       text: "后端同步文本",
     });
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(copyBtn.getAttribute("data-copied")).toBe("true");
 
     fireEvent.change(textarea, { target: { value: "失焦提交" } });
@@ -202,7 +205,7 @@ describe("QuickNoteWidget 防抖保存、聚焦防覆盖、复制按钮与编辑
 });
 
 describe("InboxDockWidget 窄卡/宽卡、空态、三类文件徽标与全动作测试", () => {
-  it("空列表与错误模板兜底正常，宽窄形态覆盖 screenshot/pdf/generic 徽标、体积格式化与操作按钮", () => {
+  it("空列表与错误模板兜底正常，宽窄形态覆盖 screenshot/pdf/generic 徽标、体积格式化与操作按钮", async () => {
     const tpl = new InboxDockWidget();
     expect(tpl.getGlassTintHex()).toBe(WIDGET_TINT_PALETTE.INBOX_DOCK);
     expect(tpl.getAccentHex()).toBe(WIDGET_TINT_PALETTE.INBOX_DOCK);
@@ -316,6 +319,9 @@ describe("InboxDockWidget 窄卡/宽卡、空态、三类文件徽标与全动�
     });
     fireEvent.doubleClick(copyBtn);
     fireEvent.click(copyBtn);
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(copyBtn.getAttribute("data-copied")).toBe("true");
 
     const row = document.querySelector<HTMLElement>('[data-inbox-id="f-shot"]');

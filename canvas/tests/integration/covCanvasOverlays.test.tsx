@@ -24,10 +24,13 @@ function cloneSnapshot(): StateSnapshot {
 /** 构造桌面状态句柄最小测试桩以覆盖审校状态浮标分支。 */
 function makeMinimalDesktopState(overrides?: Partial<DesktopStateHandle>): DesktopStateHandle {
   return {
+    snapshot: null,
     isAssistantBusy: false,
     liveToolProgress: null,
     liveThinkingMessage: null,
     assistantErrorMessage: null,
+    assistantMessages: [],
+    enterHUD: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as unknown as DesktopStateHandle;
 }

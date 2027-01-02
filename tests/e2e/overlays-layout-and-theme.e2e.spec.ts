@@ -63,6 +63,37 @@ async function readRootThemeSnapshot(page: Page, sandboxSelector: string) {
   return { host, sandbox };
 }
 
+/** 在样式工坊打开态下向端口雷达卡片派发上下文菜单事件以验证菜单叠层。 */
+async function dispatchStackedContextMenu(page: Page): Promise<void> {
+  await page
+    .locator(`[data-widget-id="${E2E_CONSTANTS.DEV_PORTS_WIDGET_ID}"] section`)
+    .dispatchEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: O.STACKED_MENU_CLIENT_X,
+      clientY: O.STACKED_MENU_CLIENT_Y,
+    });
+}
+
+/** 验证菜单栏 canvas.command 在样式工坊、历史抽屉与编辑模式之间的互斥切换。 */
+async function verifyCanvasCommandExclusion(
+  page: Page,
+  drawer: Locator,
+  studio: Locator,
+): Promise<void> {
+  const styleMenu = await openWidgetContextMenu(page, E2E_CONSTANTS.PROJECT_WIDGET_ID);
+  await styleMenu.getByRole("menuitem", { name: S.MENU_LABEL }).click();
+  await expect(studio).toBeVisible();
+
+  await emitMockCanvasCommand(page, E2E_CONSTANTS.CANVAS_CMD_OPEN_DRAWER);
+  await expect(studio).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+
+  await emitMockCanvasCommand(page, E2E_CONSTANTS.CANVAS_CMD_ENTER_EDIT_MODE);
+  await expect(drawer).toHaveCount(0);
+  await expect(page.locator('[data-edit-mode="true"]')).toBeVisible();
+}
+
 test.describe("Preset Export, Zen Pill, Esc Stack, Layout Bounds & Theme Sync E2E", () => {
   test("exports widget preset with toast and collapses/expands widget as 42px Zen Pill with r=21 HitRegion", async ({
     page,
@@ -117,56 +148,43 @@ test.describe("Preset Export, Zen Pill, Esc Stack, Layout Bounds & Theme Sync E2
     const drawer = page.getByRole("dialog", { name: E2E_CONSTANTS.HISTORY_DRAWER_ARIA });
     const studio = page.getByRole("dialog", { name: S.DIALOG_ARIA });
     const menu = page.getByRole("menu");
+    const editActive = page.locator('[data-edit-mode="true"]');
 
     await emitMockCanvasCommand(page, E2E_CONSTANTS.CANVAS_CMD_ENTER_EDIT_MODE);
-    await expect(page.locator('[data-edit-mode="true"]')).toBeVisible();
+    await expect(editActive).toBeVisible();
 
     await page.getByRole("button", { name: E2E_CONSTANTS.EDIT_DRAWER_ARIA }).click();
     await expect(drawer).toBeVisible();
 
     await page.getByRole("button", { name: S.EDIT_PALETTE_PROJECT_ARIA }).dispatchEvent("click");
     await expect(studio).toBeVisible();
-    await expect(drawer).toBeVisible();
+    await expect(drawer).toHaveCount(0);
+    await expect(editActive).toBeVisible();
 
-    await page
-      .locator(`[data-widget-id="${E2E_CONSTANTS.DEV_PORTS_WIDGET_ID}"] section`)
-      .dispatchEvent("contextmenu", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 900,
-        clientY: 120,
-      });
+    await dispatchStackedContextMenu(page);
     await expect(menu).toBeVisible();
+    await expect(studio).toBeVisible();
 
     await page.keyboard.press(E2E_CONSTANTS.ESCAPE_KEY);
     await expect(menu).toHaveCount(0);
     await expect(studio).toBeVisible();
-    await expect(drawer).toBeVisible();
-    await expect(page.locator('[data-edit-mode="true"]')).toBeVisible();
+    await expect(editActive).toBeVisible();
 
     await page.keyboard.press(E2E_CONSTANTS.ESCAPE_KEY);
     await expect(studio).toHaveCount(0);
+    await expect(editActive).toBeVisible();
+
+    await page.getByRole("button", { name: E2E_CONSTANTS.EDIT_DRAWER_ARIA }).click();
     await expect(drawer).toBeVisible();
-    await expect(page.locator('[data-edit-mode="true"]')).toBeVisible();
 
     await page.keyboard.press(E2E_CONSTANTS.ESCAPE_KEY);
     await expect(drawer).toHaveCount(0);
-    await expect(page.locator('[data-edit-mode="true"]')).toBeVisible();
+    await expect(editActive).toBeVisible();
 
     await page.keyboard.press(E2E_CONSTANTS.ESCAPE_KEY);
     await expect(page.locator('[data-edit-mode="false"]')).toBeVisible();
 
-    const styleMenu = await openWidgetContextMenu(page, E2E_CONSTANTS.PROJECT_WIDGET_ID);
-    await styleMenu.getByRole("menuitem", { name: S.MENU_LABEL }).click();
-    await expect(studio).toBeVisible();
-
-    await emitMockCanvasCommand(page, E2E_CONSTANTS.CANVAS_CMD_OPEN_DRAWER);
-    await expect(studio).toHaveCount(0);
-    await expect(drawer).toBeVisible();
-
-    await emitMockCanvasCommand(page, E2E_CONSTANTS.CANVAS_CMD_ENTER_EDIT_MODE);
-    await expect(drawer).toHaveCount(0);
-    await expect(page.locator('[data-edit-mode="true"]')).toBeVisible();
+    await verifyCanvasCommandExclusion(page, drawer, studio);
   });
 
   test("enforces XL 6x4 bounds, locked drag protection, edge clamping, and 2x2 min resize", async ({

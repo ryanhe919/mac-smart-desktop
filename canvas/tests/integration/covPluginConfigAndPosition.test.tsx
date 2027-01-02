@@ -143,7 +143,7 @@ describe("PluginConfigForm 全字段类型、边界值、防抖落盘与清理�
     expect(screen.queryByText(C.SAVING_STATUS_TEXT)).toBeNull();
   });
 
-  it("覆盖全部字段控件交互、非法数字忽略、默认草稿回填、plugin 切换重置与卸载取消定时", async () => {
+  it("覆盖全部字段控件交互、非法数字忽略、默认草稿回填、plugin 切换重置与卸载自动冲刷挂起变更", async () => {
     vi.useFakeTimers();
     const onUpdate = vi
       .fn<(p: PluginUpdateConfigParams) => Promise<boolean>>()
@@ -219,10 +219,19 @@ describe("PluginConfigForm 全字段类型、边界值、防抖落盘与清理�
       target: { value: "未落盘即卸载" },
     });
     unmount();
+    expect(onUpdate).toHaveBeenCalledTimes(2);
+    expect(onUpdate).toHaveBeenLastCalledWith({
+      pluginId: PLUGIN_ID,
+      intervalMs: 1000,
+      config: expect.objectContaining({
+        enabled: false,
+        title: "未落盘即卸载",
+      }),
+    });
     act(() => {
       vi.advanceTimersByTime(C.CONFIG_DEBOUNCE_MS * 2);
     });
-    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(onUpdate).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -302,7 +311,14 @@ describe("pluginInspectorPosition 四向防遮挡定位与 resize 热区同步�
     try {
       const { result, unmount } = renderHook(() => {
         const ref = useRef<HTMLElement | null>(null);
-        return useSidePopoverPosition(TARGET_WIDGET_ID, ref, POPOVER_W, POPOVER_MAX_H, onSync);
+        return useSidePopoverPosition(
+          TARGET_WIDGET_ID,
+          ref,
+          POPOVER_W,
+          POPOVER_MAX_H,
+          false,
+          onSync,
+        );
       });
       expect(result.current.transformOrigin).toBe("left top");
       expect(onSync).toHaveBeenCalledTimes(1);
@@ -322,7 +338,7 @@ describe("pluginInspectorPosition 四向防遮挡定位与 resize 热区同步�
         const popEl = document.createElement("div");
         Object.defineProperty(popEl, "offsetHeight", { value: 300 });
         const ref = useRef<HTMLElement | null>(popEl);
-        return useSidePopoverPosition(TARGET_WIDGET_ID, ref, POPOVER_W, POPOVER_MAX_H);
+        return useSidePopoverPosition(TARGET_WIDGET_ID, ref, POPOVER_W, POPOVER_MAX_H, false);
       });
       expect(noSyncResult.current.transformOrigin).toBe("right top");
       unmountNoSync();

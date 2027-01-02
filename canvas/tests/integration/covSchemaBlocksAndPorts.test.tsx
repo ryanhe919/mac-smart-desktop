@@ -6,7 +6,7 @@ import type {
   SignalsMap,
   WidgetInstance,
 } from "@bridge/types";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { WidgetRenderContext } from "@widgets/core/BaseWidgetTemplate";
 import { BlocksWidget } from "@widgets/schema/BlocksWidget";
 import { DevPortsWidget } from "@widgets/schema/DevPortsWidget";
@@ -243,7 +243,8 @@ describe("BlocksWidget 全部积木节点、图标、色调、布局与动作回
     fireEvent.click(screen.getByRole("button", { name: /可点击项/ }));
     expect(ctx.invokeAction).toHaveBeenCalledWith(copyAction);
 
-    fireEvent.click(screen.getByRole("button", { name: "只读项" }));
+    expect(screen.queryByRole("button", { name: "只读项" })).toBeNull();
+    fireEvent.click(screen.getByText("只读项"));
     expect(ctx.invokeAction).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "主动作" }));
@@ -277,7 +278,7 @@ describe("DevPortsWidget 空态、框架色阶、行操作、双击与右键菜�
     expect(tpl.renderBody(makeContext(makeSandboxWidget(), makeSignals([])))).toBeNull();
   });
 
-  it("覆盖 8 档框架微标、打开/复制/双击、编辑态拦截双击及右键目标定位与可选 iTerm 菜单", () => {
+  it("覆盖 8 档框架微标、打开/复制/双击、编辑态拦截双击及右键目标定位与可选 iTerm 菜单", async () => {
     const tpl = new DevPortsWidget();
     const ports: DevPortSignalItem[] = [
       ...FRAMEWORK_BADGE_RULES.map((rule, idx) => ({
@@ -359,6 +360,9 @@ describe("DevPortsWidget 空态、框架色阶、行操作、双击与右键菜�
     });
     fireEvent.doubleClick(copyBtn);
     fireEvent.click(copyBtn);
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(copyBtn.getAttribute("data-copied")).toBe("true");
 
     const row = document.querySelector<HTMLElement>('[data-port="3000"]');

@@ -51,7 +51,9 @@ extension CoverageViewsRoot {
             viewModel.redetectRustToolchain()
             viewModel.redetectRustToolchain()
             let redetectedReady = await CoverageViewsRenderSupport.waitUntil {
-                !viewModel.isRedetectingToolchain && viewModel.pluginNotice == RustPluginSettingsText.toolchainRedetectedReadyNotice
+                !viewModel.isRedetectingToolchain
+                    && viewModel.toolchainNotice == RustPluginSettingsText.toolchainRedetectedReadyNotice
+                    && !viewModel.toolchainNoticeIsError
             }
             #expect(redetectedReady)
 
@@ -59,7 +61,9 @@ extension CoverageViewsRoot {
             viewModel.onRedetectToolchain = { (missingToolchain, 0) }
             viewModel.redetectRustToolchain()
             let redetectedMissing = await CoverageViewsRenderSupport.waitUntil {
-                !viewModel.isRedetectingToolchain && viewModel.pluginNotice == RustPluginSettingsText.toolchainRedetectedMissingNotice
+                !viewModel.isRedetectingToolchain
+                    && viewModel.toolchainNotice == RustPluginSettingsText.toolchainRedetectedMissingNotice
+                    && viewModel.toolchainNoticeIsError
             }
             #expect(redetectedMissing)
         }
@@ -74,7 +78,9 @@ extension CoverageViewsRoot {
             viewModel.cleanManagedToolchainCache()
             viewModel.cleanManagedToolchainCache()
             let cleaned = await CoverageViewsRenderSupport.waitUntil {
-                !viewModel.isCleaningManagedToolchain && viewModel.pluginNotice == RustPluginSettingsText.toolchainCacheCleanedNotice
+                !viewModel.isCleaningManagedToolchain
+                    && viewModel.toolchainNotice == RustPluginSettingsText.toolchainCacheCleanedNotice
+                    && !viewModel.toolchainNoticeIsError
             }
             #expect(cleaned)
 
@@ -83,7 +89,9 @@ extension CoverageViewsRoot {
             }
             viewModel.cleanManagedToolchainCache()
             let domainFailed = await CoverageViewsRenderSupport.waitUntil {
-                !viewModel.isCleaningManagedToolchain && viewModel.pluginNotice == SmartDesktopError.internalError(AppUITestConstants.covPluginErrorMsg).userMessage
+                !viewModel.isCleaningManagedToolchain
+                    && viewModel.toolchainNotice == SmartDesktopError.internalError(AppUITestConstants.covPluginErrorMsg).userMessage
+                    && viewModel.toolchainNoticeIsError
             }
             #expect(domainFailed)
 
@@ -92,7 +100,9 @@ extension CoverageViewsRoot {
             }
             viewModel.cleanManagedToolchainCache()
             let genericFailed = await CoverageViewsRenderSupport.waitUntil {
-                !viewModel.isCleaningManagedToolchain && viewModel.pluginNotice == AppUITestConstants.covPluginErrorMsg
+                !viewModel.isCleaningManagedToolchain
+                    && viewModel.toolchainNotice == AppUITestConstants.covPluginErrorMsg
+                    && viewModel.toolchainNoticeIsError
             }
             #expect(genericFailed)
         }

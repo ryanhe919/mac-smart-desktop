@@ -170,4 +170,6 @@ export const OVERLAYS_LAYOUT_THEME_E2E = {
   MIN_GRID_SPAN: 2, // 手柄缩放允许的最小网格列宽与行高下限
   DARK_ACCENT_HEX: "#FF9F0A", // 主题动态同步测试切换的琥珀金强调色
   LIGHT_ACCENT_HEX: "#0A84FF", // 主题动态同步测试恢复的蓝宝石强调色
+  STACKED_MENU_CLIENT_X: 900, // 叠层菜单右键触发点的视口横坐标像素值
+  STACKED_MENU_CLIENT_Y: 120, // 叠层菜单右键触发点的视口纵坐标像素值
 } as const;
