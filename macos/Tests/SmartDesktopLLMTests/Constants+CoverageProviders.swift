@@ -32,4 +32,5 @@ extension LLMTestConstants {
     static let covExpectedExtractedAttachmentFilename: String = "chart.png" // 从嵌套路径中提取出的合法安全附件文件名
     static let covDefaultHTTPStreamCRLFBody: String = "data: a\r\ndata: b\n" // 用于校验 HTTPTransportProtocol 默认流式扩展 CRLF 拆行的响应体样本
     static let covExpectedDefaultHTTPStreamLines: [String] = ["data: a", "data: b"] // 期望默认流式扩展逐行回调的精确行数组
+    static let covKeychainInteractionNotAllowedCode: String = "-25308" // 后台无交互锁定钥匙串触发 errSecInteractionNotAllowed 的 OSStatus 码
 }

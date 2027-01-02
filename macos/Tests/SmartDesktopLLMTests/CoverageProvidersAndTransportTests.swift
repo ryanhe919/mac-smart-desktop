@@ -310,12 +310,19 @@ struct CoverageProvidersAndTransportTests {
         #expect(try store.loadGeminiAPIKey() == nil)
         #expect(store.hasGeminiAPIKey() == false)
 
-        try store.saveGeminiAPIKey("qa-secret-v1")
-        #expect(try store.loadGeminiAPIKey() == "qa-secret-v1")
-        #expect(store.hasGeminiAPIKey() == true)
+        var keychainUnlocked = true
+        do {
+            try store.saveGeminiAPIKey("qa-secret-v1")
+        } catch let SmartDesktopError.internalError(message) where message.contains(LLMTestConstants.covKeychainInteractionNotAllowedCode) {
+            keychainUnlocked = false
+        }
+        if keychainUnlocked {
+            #expect(try store.loadGeminiAPIKey() == "qa-secret-v1")
+            #expect(store.hasGeminiAPIKey() == true)
 
-        try store.saveGeminiAPIKey("qa-secret-v2")
-        #expect(try store.loadGeminiAPIKey() == "qa-secret-v2")
+            try store.saveGeminiAPIKey("qa-secret-v2")
+            #expect(try store.loadGeminiAPIKey() == "qa-secret-v2")
+        }
 
         try store.saveGeminiAPIKey("   ")
         #expect(try store.loadGeminiAPIKey() == nil)

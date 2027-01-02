@@ -59,6 +59,90 @@ private final class CoverageSignalCollectorBox: @unchecked Sendable {
     }
 }
 
+/// 仅允许访问系统临时目录的隔离文件系统实现，避免测试触发真实用户受保护目录 TCC 阻塞。
+private struct TempOnlyCoordinatorFileSystem: FileSystemProtocol {
+    private let local = LocalFileSystem()
+    private let allowedRoots: [(exact: String, childPrefix: String)]
+
+    /// 初始化仅放行当前进程临时目录及其符号链接解析路径前缀的隔离文件系统。
+    init() {
+        let tempDir = FileManager.default.temporaryDirectory
+        let candidates = [
+            tempDir.standardizedFileURL.path,
+            tempDir.resolvingSymlinksInPath().standardizedFileURL.path,
+        ]
+        var seen: Set<String> = []
+        var roots: [(exact: String, childPrefix: String)] = []
+        for rawPath in candidates {
+            let trimmed = rawPath.hasSuffix(CoverageCollectorTestConstants.pathSeparator)
+                ? String(rawPath.dropLast())
+                : rawPath
+            if seen.insert(trimmed).inserted {
+                roots.append((exact: trimmed, childPrefix: trimmed + CoverageCollectorTestConstants.pathSeparator))
+            }
+        }
+        allowedRoots = roots
+    }
+
+    /// 仅对临时目录前缀内路径委托本地文件系统判断条目是否存在，外部路径固定返回 false。
+    func fileExists(atPath path: String) -> Bool {
+        isAllowed(path: path) ? local.fileExists(atPath: path) : false
+    }
+
+    /// 仅对临时目录前缀内路径委托本地文件系统判断目录是否存在，外部路径固定返回 false。
+    func directoryExists(atPath path: String) -> Bool {
+        isAllowed(path: path) ? local.directoryExists(atPath: path) : false
+    }
+
+    /// 仅对临时目录前缀内路径枚举子条目，外部受保护路径安全返回空数组。
+    func contentsOfDirectory(at url: URL, includingHidden: Bool) throws -> [URL] {
+        guard isAllowed(path: url.path) else {
+            return []
+        }
+        return try local.contentsOfDirectory(at: url, includingHidden: includingHidden)
+    }
+
+    /// 仅对临时目录前缀内路径读取文件属性，外部路径拒绝访问并抛错。
+    func attributes(at url: URL) throws -> FileAttributes {
+        guard isAllowed(path: url.path) else {
+            throw makeDeniedError()
+        }
+        return try local.attributes(at: url)
+    }
+
+    /// 仅对临时目录前缀内路径读取 UTF-8 文本，外部路径拒绝访问并抛错。
+    func readUTF8String(at url: URL) throws -> String {
+        guard isAllowed(path: url.path) else {
+            throw makeDeniedError()
+        }
+        return try local.readUTF8String(at: url)
+    }
+
+    /// 仅对临时目录前缀内路径创建目录，外部路径拒绝写入并抛错。
+    func createDirectory(at url: URL) throws {
+        guard isAllowed(path: url.path) else {
+            throw makeDeniedError()
+        }
+        try local.createDirectory(at: url)
+    }
+
+    /// 判断标准化后的路径是否位于允许的临时目录前缀边界之内。
+    private func isAllowed(path: String) -> Bool {
+        let normalized = URL(fileURLWithPath: path).standardizedFileURL.path
+        return allowedRoots.contains { root in
+            normalized == root.exact || normalized.hasPrefix(root.childPrefix)
+        }
+    }
+
+    /// 构造外部目录拒绝访问时返回的确定性文件系统错误。
+    private func makeDeniedError() -> NSError {
+        NSError(
+            domain: CoverageCollectorTestConstants.sampleTimeoutErrorDomain,
+            code: CoverageCollectorTestConstants.sampleFsErrorCode
+        )
+    }
+}
+
 /// 覆盖 CollectorCoordinator 编排控制与 ActiveAppCollector 事件驱动边界的测试套件。
 @Suite
 struct CoverageCoordinatorAndActiveAppTests {
@@ -246,6 +330,7 @@ struct CoverageCoordinatorAndActiveAppTests {
             signalBus: bus,
             initialPreferences: prefs,
             processRunner: runner,
+            fileSystem: TempOnlyCoordinatorFileSystem(),
             clock: FixedPluginClock(seconds: CoverageCollectorTestConstants.clockBaseSeconds),
             diagnosticsRecorder: diagnostics
         )

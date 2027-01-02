@@ -48,4 +48,5 @@ enum CoverageCollectorTestConstants {
     static let sampleTimeoutErrorDomain: String = "SmartDesktopCoverageTestError" // 模拟子进程抛错测试错误域
     static let sampleTimeoutErrorCode: Int = 9001 // 模拟子进程抛错测试错误码
     static let sampleFsErrorCode: Int = 9002 // 模拟文件系统抛错测试错误码
+    static let pathSeparator: String = "/" // 临时目录前缀边界校验使用的路径分隔符
 }
