@@ -53,7 +53,7 @@ function EmptyDesktopRecoveryPill({
       cornerRadius={CANVAS_CONSTANTS.PILL_CORNER_RADIUS_PX}
       glassStyle="regular"
       ariaLabel={label}
-      className="sd-empty-desktop-pill pointer-events-auto min-h-[34px] px-3.5 text-[12.5px] leading-[17px]"
+      className="sd-empty-desktop-pill pointer-events-auto relative z-30 min-h-[34px] px-3.5 text-[12.5px] leading-[17px]"
       onClick={hasArchived ? onOpenDrawer : onEnterHUD}
     >
       {hasArchived ? (
@@ -96,7 +96,7 @@ function FloatingToastOverlay({
       glassStyle="regular"
       ariaHidden={isExiting}
       {...(isExiting ? { overlayExiting: LAYOUT_CONSTANTS.OVERLAY_EXIT_KIND_TOAST } : {})}
-      className="pointer-events-none inline-flex"
+      className="pointer-events-none relative z-[60] inline-flex"
     >
       <GlassPill
         size="md"
@@ -143,41 +143,43 @@ function PromptBarDockSlot({
   const { snapshot, state } = props;
   const contextualSuggestions = useMemo(() => deriveContextualSuggestions(snapshot), [snapshot]);
   return (
-    <SmartPromptBar
-      isHudMode={isHudMode}
-      isExiting={isExiting}
-      isBlockedByOverlay={props.isOverlayBlockingPrompt === true}
-      reducedMotion={snapshot.theme.reducedMotion}
-      targetWidget={props.tweakTargetWidget}
-      {...(props.prefillDraft === undefined ? {} : { prefillDraft: props.prefillDraft })}
-      plannerStatus={snapshot.plannerStatus}
-      isSubmitting={state.isSubmittingPrompt}
-      errorMessage={state.promptErrorMessage}
-      archivedCount={snapshot.archivedWidgets.length}
-      isDrawerOpen={state.isDrawerOpen}
-      suggestions={contextualSuggestions}
-      assistantMessages={state.assistantMessages}
-      liveToolProgress={state.liveToolProgress}
-      liveSteps={state.liveSteps}
-      liveThinkingMessage={state.liveThinkingMessage}
-      isAssistantBusy={state.isAssistantBusy}
-      isAssistantExpanded={state.isAssistantExpanded}
-      assistantErrorMessage={state.assistantErrorMessage}
-      onSendAssistantMessage={state.sendAssistantMessage}
-      onConfirmLocked={state.confirmPendingLocked}
-      onKeepLocked={state.keepPendingLocked}
-      onUndoTurn={state.undoAssistantTurn}
-      onResetSession={state.resetAssistantSession}
-      onSetAssistantExpanded={state.setAssistantExpanded}
-      onClearTarget={state.closePromptTweak}
-      onDismissError={state.clearPromptError}
-      {...(props.onConsumePrefillDraft === undefined
-        ? {}
-        : { onConsumePrefillDraft: props.onConsumePrefillDraft })}
-      onToggleDrawer={props.onToggleDrawer}
-      onDismissHUD={props.onDismissHUD}
-      onSyncHitRegions={props.onSyncHitRegions}
-    />
+    <div className="pointer-events-none relative z-30 flex w-full justify-center">
+      <SmartPromptBar
+        isHudMode={isHudMode}
+        isExiting={isExiting}
+        isBlockedByOverlay={props.isOverlayBlockingPrompt === true}
+        reducedMotion={snapshot.theme.reducedMotion}
+        targetWidget={props.tweakTargetWidget}
+        {...(props.prefillDraft === undefined ? {} : { prefillDraft: props.prefillDraft })}
+        plannerStatus={snapshot.plannerStatus}
+        isSubmitting={state.isSubmittingPrompt}
+        errorMessage={state.promptErrorMessage}
+        archivedCount={snapshot.archivedWidgets.length}
+        isDrawerOpen={state.isDrawerOpen}
+        suggestions={contextualSuggestions}
+        assistantMessages={state.assistantMessages}
+        liveToolProgress={state.liveToolProgress}
+        liveSteps={state.liveSteps}
+        liveThinkingMessage={state.liveThinkingMessage}
+        isAssistantBusy={state.isAssistantBusy}
+        isAssistantExpanded={state.isAssistantExpanded}
+        assistantErrorMessage={state.assistantErrorMessage}
+        onSendAssistantMessage={state.sendAssistantMessage}
+        onConfirmLocked={state.confirmPendingLocked}
+        onKeepLocked={state.keepPendingLocked}
+        onUndoTurn={state.undoAssistantTurn}
+        onResetSession={state.resetAssistantSession}
+        onSetAssistantExpanded={state.setAssistantExpanded}
+        onClearTarget={state.closePromptTweak}
+        onDismissError={state.clearPromptError}
+        {...(props.onConsumePrefillDraft === undefined
+          ? {}
+          : { onConsumePrefillDraft: props.onConsumePrefillDraft })}
+        onToggleDrawer={props.onToggleDrawer}
+        onDismissHUD={props.onDismissHUD}
+        onSyncHitRegions={props.onSyncHitRegions}
+      />
+    </div>
   );
 }
 
@@ -203,7 +205,7 @@ export function BottomFloatingDock(props: BottomFloatingDockProps) {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center px-6"
+      className="pointer-events-none absolute inset-x-0 flex flex-col items-center px-6"
       style={{
         bottom: `${CANVAS_CONSTANTS.PREVIEW_BOTTOM_OFFSET_PX}px`,
         gap: `${CANVAS_CONSTANTS.PREVIEW_STACK_GAP_PX}px`,
@@ -230,11 +232,13 @@ export function BottomFloatingDock(props: BottomFloatingDockProps) {
         />
       ) : null}
       {!hideMockBar && state.mockControls !== undefined ? (
-        <MockPreviewBar
-          theme={snapshot.theme}
-          windowMode={snapshot.windowMode}
-          controls={state.mockControls}
-        />
+        <div className="pointer-events-none relative z-30 inline-flex">
+          <MockPreviewBar
+            theme={snapshot.theme}
+            windowMode={snapshot.windowMode}
+            controls={state.mockControls}
+          />
+        </div>
       ) : null}
     </div>
   );
