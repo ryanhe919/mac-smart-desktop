@@ -47,6 +47,10 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
+# Rust SDK test build artifacts
+tools/sd-plugin-sdk/target/
+tools/sd-plugin-sdk/Cargo.lock
+
 # System & editor misc
 .DS_Store
 ._*

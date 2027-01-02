@@ -449,6 +449,8 @@ pub struct Context {
     kv: BTreeMap<String, JsonValue>,
     cancelled: Arc<Mutex<HashSet<String>>>,
     should_exit: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    test_sink: Option<testing::TestSink>,
     #[cfg(target_arch = "wasm32")]
     output_buf: Vec<u8>,
 }
@@ -461,6 +463,10 @@ impl Context {
 
     /// Returns the current Unix epoch timestamp in milliseconds.
     pub fn now_ms(&self) -> i64 {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(ts) = self.test_sink.as_ref().and_then(|s| s.fixed_now_ms) {
+            return ts;
+        }
         SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
     }
 
@@ -489,6 +495,48 @@ impl Context {
         self.write_frame(&frame)
     }
 
+    /// Reads a versioned ADR-0014 PluginKVEnvelope and returns its data payload when schemaVersion matches.
+    pub fn kv_get_envelope(&self, key: &str, expected_version: u32) -> Option<&JsonValue> {
+        let raw = self.kv_get(key)?;
+        if raw.get_i64("schemaVersion") == Some(i64::from(expected_version)) {
+            raw.get("data")
+        } else {
+            None
+        }
+    }
+
+    /// Writes a versioned ADR-0014 PluginKVEnvelope into the host-synchronized KV store.
+    pub fn kv_set_envelope(&mut self, key: &str, schema_version: u32, data: JsonValue) -> Result<(), PluginError> {
+        let envelope = json!({
+            "schemaVersion": i64::from(schema_version),
+            "data": data,
+            "updatedAt": self.now_ms()
+        });
+        self.kv_set(key, envelope)
+    }
+
+    /// Builds a standard ADR-0014 PluginCommandSuccessEnvelope wrapping non-object data values automatically.
+    pub fn ok_response(&self, data: Option<JsonValue>) -> JsonValue {
+        let ts = self.now_ms();
+        match data {
+            Some(val) => {
+                let payload = match val {
+                    JsonValue::Object(_) => val,
+                    other => {
+                        let mut m = BTreeMap::new();
+                        m.insert("value".to_string(), other);
+                        JsonValue::Object(m)
+                    }
+                };
+                json!({ "ok": true, "data": payload, "updatedAt": ts })
+            }
+            None => json!({ "ok": true, "updatedAt": ts }),
+        }
+    }
+
+    /// Builds a pure acknowledgement PluginCommandSuccessEnvelope without a data field.
+    pub fn ok_ack(&self) -> JsonValue { self.ok_response(None) }
+
     /// Deletes a key from the in-memory KV store and emits a host kv.delete frame.
     pub fn kv_delete(&mut self, key: &str) -> Result<(), PluginError> {
         self.kv.remove(key);
@@ -510,6 +558,9 @@ impl Context {
     /// Executes a read-only external command without a shell, returning lossy UTF-8 capped at 512KB.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn run_cmd_readonly(&self, bin: &str, args: &[&str]) -> Result<String, PluginError> {
+        if let Some(sink) = self.test_sink.as_ref() {
+            return sink.resolve_mock_cmd(bin, args);
+        }
         let output = Command::new(bin).args(args).output()?;
         if !output.status.success() {
             let err_text = String::from_utf8_lossy(&output.stderr);
@@ -531,6 +582,10 @@ impl Context {
         let serialized = frame.to_json_string();
         if serialized.len() >= MAX_LINE_BYTES {
             return Err(PluginError::runtime("NDJSON frame exceeds 64KB limit"));
+        }
+        if let Some(sink) = self.test_sink.as_mut() {
+            sink.capture_frame(frame);
+            return Ok(());
         }
         let stdout = io::stdout();
         let mut handle = stdout.lock();
@@ -662,7 +717,7 @@ pub fn run_plugin<P: Plugin>() -> ! {
     let (tx, rx) = mpsc::channel();
     spawn_stdin_reader(tx, Arc::clone(&cancelled));
 
-    let mut ctx = Context { plugin_id: default_id, config: JsonValue::Object(BTreeMap::new()), kv: BTreeMap::new(), cancelled: Arc::clone(&cancelled), should_exit: false };
+    let mut ctx = Context { plugin_id: default_id, config: JsonValue::Object(BTreeMap::new()), kv: BTreeMap::new(), cancelled: Arc::clone(&cancelled), should_exit: false, test_sink: None };
     let mut interval_ms = DEFAULT_INTERVAL_MS;
     let mut host_stdin_active = host_v2;
     let mut deferred_msgs: Vec<HostMsg> = Vec::new();
@@ -1034,4 +1089,213 @@ macro_rules! run {
             __SD_WASM_REACTOR.with(|cell| cell.borrow_mut().step_raw(in_ptr, in_len))
         }
     };
+}
+
+/// Deterministic in-memory testing harness for native Rust plugins without stdio or subprocesses.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod testing {
+    use super::{Context, JsonValue, PluginError};
+    use std::collections::{BTreeMap, HashSet};
+    use std::ops::{Deref, DerefMut};
+    use std::sync::{Arc, Mutex};
+
+    /// Recorded signal frame emitted via Context::emit inside a TestContext.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct EmittedSignal {
+        pub topic: String,
+        pub data: JsonValue,
+        pub ts: i64,
+    }
+
+    /// Recorded structured log frame emitted via Context::log inside a TestContext.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct EmittedLog {
+        pub level: String,
+        pub message: String,
+        pub ts: i64,
+    }
+
+    /// Internal test interception sink stored inside Context only under TestContext.
+    pub(crate) struct TestSink {
+        pub(crate) fixed_now_ms: Option<i64>,
+        pub(crate) emitted_signals: Vec<EmittedSignal>,
+        pub(crate) emitted_logs: Vec<EmittedLog>,
+        pub(crate) mock_cmds: BTreeMap<(String, Vec<String>), Result<String, String>>,
+    }
+
+    impl TestSink {
+        /// Creates an empty test interception sink with real wall-clock fallback.
+        fn new() -> Self {
+            Self {
+                fixed_now_ms: None,
+                emitted_signals: Vec::new(),
+                emitted_logs: Vec::new(),
+                mock_cmds: BTreeMap::new(),
+            }
+        }
+
+        /// Captures outgoing signal and log NDJSON frames while suppressing stdout writes.
+        pub(crate) fn capture_frame(&mut self, frame: &JsonValue) {
+            match frame.get_str("type") {
+                Some("signal") => {
+                    self.emitted_signals.push(EmittedSignal {
+                        topic: frame.get_str("topic").unwrap_or_default().to_string(),
+                        data: frame.get("data").cloned().unwrap_or(JsonValue::Null),
+                        ts: frame.get_i64("ts").unwrap_or(0),
+                    });
+                }
+                Some("log") => {
+                    self.emitted_logs.push(EmittedLog {
+                        level: frame.get_str("level").unwrap_or_default().to_string(),
+                        message: frame.get_str("message").unwrap_or_default().to_string(),
+                        ts: frame.get_i64("ts").unwrap_or(0),
+                    });
+                }
+                _ => {}
+            }
+        }
+
+        /// Resolves a deterministic mocked command response without spawning a real subprocess.
+        pub(crate) fn resolve_mock_cmd(&self, bin: &str, args: &[&str]) -> Result<String, PluginError> {
+            let key = (bin.to_string(), args.iter().map(|s| (*s).to_string()).collect());
+            match self.mock_cmds.get(&key) {
+                Some(Ok(out)) => Ok(out.clone()),
+                Some(Err(err)) => Err(PluginError::runtime(err.clone())),
+                None => Err(PluginError::runtime(format!(
+                    "No mock command output registered for '{}' {:?}",
+                    bin, args
+                ))),
+            }
+        }
+    }
+
+    /// Fluent wrapper around Context enabling deterministic unit tests via Deref/DerefMut.
+    pub struct TestContext {
+        ctx: Context,
+    }
+
+    impl TestContext {
+        /// Creates a new deterministic TestContext bound to the given plugin identifier.
+        pub fn new(plugin_id: &str) -> Self {
+            Self {
+                ctx: Context {
+                    plugin_id: plugin_id.to_string(),
+                    config: JsonValue::Object(BTreeMap::new()),
+                    kv: BTreeMap::new(),
+                    cancelled: Arc::new(Mutex::new(HashSet::new())),
+                    should_exit: false,
+                    test_sink: Some(TestSink::new()),
+                },
+            }
+        }
+
+        /// Replaces the initial plugin JSON configuration on this TestContext.
+        pub fn with_config(mut self, config: JsonValue) -> Self {
+            self.ctx.config = config;
+            self
+        }
+
+        /// Pre-populates a raw KV entry on this TestContext.
+        pub fn with_kv(mut self, key: &str, value: JsonValue) -> Self {
+            self.ctx.kv.insert(key.to_string(), value);
+            self
+        }
+
+        /// Pre-populates a versioned ADR-0014 PluginKVEnvelope entry on this TestContext.
+        pub fn with_kv_envelope(mut self, key: &str, schema_version: u32, data: JsonValue) -> Self {
+            let envelope = crate::json!({
+                "schemaVersion": i64::from(schema_version),
+                "data": data,
+                "updatedAt": self.ctx.now_ms()
+            });
+            self.ctx.kv.insert(key.to_string(), envelope);
+            self
+        }
+
+        /// Fixes Context::now_ms() to return a deterministic Unix millisecond timestamp.
+        pub fn with_now_ms(mut self, ts: i64) -> Self {
+            if let Some(sink) = self.ctx.test_sink.as_mut() {
+                sink.fixed_now_ms = Some(ts);
+            }
+            self
+        }
+
+        /// Registers a deterministic mock output for Context::run_cmd_readonly(bin, args).
+        pub fn with_cmd_output(mut self, bin: &str, args: &[&str], output: Result<&str, &str>) -> Self {
+            if let Some(sink) = self.ctx.test_sink.as_mut() {
+                let key = (bin.to_string(), args.iter().map(|s| (*s).to_string()).collect());
+                let mapped = match output {
+                    Ok(out) => Ok(out.to_string()),
+                    Err(err) => Err(err.to_string()),
+                };
+                sink.mock_cmds.insert(key, mapped);
+            }
+            self
+        }
+
+        /// Returns all signal frames captured so far in emission order.
+        pub fn emitted_signals(&self) -> &[EmittedSignal] {
+            self.ctx.test_sink.as_ref().map(|s| s.emitted_signals.as_slice()).unwrap_or(&[])
+        }
+
+        /// Returns all log frames captured so far in emission order.
+        pub fn emitted_logs(&self) -> &[EmittedLog] {
+            self.ctx.test_sink.as_ref().map(|s| s.emitted_logs.as_slice()).unwrap_or(&[])
+        }
+
+        /// Clears previously captured signal and log frames.
+        pub fn clear_emitted(&mut self) {
+            if let Some(sink) = self.ctx.test_sink.as_mut() {
+                sink.emitted_signals.clear();
+                sink.emitted_logs.clear();
+            }
+        }
+    }
+
+    impl Deref for TestContext {
+        type Target = Context;
+
+        /// Exposes the underlying Context reference for direct plugin callback invocation.
+        fn deref(&self) -> &Self::Target { &self.ctx }
+    }
+
+    impl DerefMut for TestContext {
+        /// Exposes the underlying mutable Context reference for direct plugin callback invocation.
+        fn deref_mut(&mut self) -> &mut Self::Target { &mut self.ctx }
+    }
+
+    /// Asserts that data is a JSON object whose top-level keys are all valid camelCase identifiers.
+    pub fn assert_camel_case_keys(data: &JsonValue) {
+        let map = data.as_object().expect("assert_camel_case_keys expected a JSON object");
+        for key in map.keys() {
+            let mut chars = key.chars();
+            let valid_first = chars.next().map(|c| c.is_ascii_lowercase()).unwrap_or(false);
+            let valid_rest = chars.all(|c| c.is_ascii_alphanumeric());
+            assert!(
+                valid_first && valid_rest && key.len() <= 64,
+                "Expected camelCase JSON key, found '{}'",
+                key
+            );
+        }
+    }
+
+    /// Asserts that res satisfies the ADR-0014 PluginCommandSuccessEnvelope contract.
+    pub fn assert_command_ok_envelope(res: &JsonValue) {
+        let map = res.as_object().expect("assert_command_ok_envelope expected a JSON object");
+        assert_eq!(res.get_bool("ok"), Some(true), "Command success envelope must have ok == true");
+        let ts = res
+            .get_i64("updatedAt")
+            .expect("Command success envelope must include integer updatedAt");
+        assert!(ts >= 0, "Command success envelope updatedAt must be non-negative, got {}", ts);
+        if let Some(data) = res.get("data") {
+            assert!(data.as_object().is_some(), "Command success envelope 'data' field must be a JSON object");
+        }
+        for key in map.keys() {
+            assert!(
+                matches!(key.as_str(), "ok" | "updatedAt" | "data"),
+                "Unexpected extra key '{}' in PluginCommandSuccessEnvelope",
+                key
+            );
+        }
+    }
 }

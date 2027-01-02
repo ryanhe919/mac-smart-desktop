@@ -43,7 +43,8 @@ export const SANDBOX_CONSTANTS = {
   HTML_COMMENT_PATTERN: /<!--[\s\S]*?-->/g, // 剥离沙箱 HTML 注释避免注释内标签或标题触发误判
   SHELL_TAG_STRIP_PATTERN: /<\/?(?:html|head|body)\b[^>]*>/gi, // 剥离残留 html、head 与 body 开闭标签的正则
   EMBEDDED_HEADING_PATTERN: /<(?:h[1-3]|header)\b/i, // 检测沙箱片段是否包含标题或语义头部标签的正则
-  EMBEDDED_TITLE_CLASS_PATTERN: /\bclass\s*=\s*["'][^"']*\b(?:sd-sandbox-title|sd-widget-title)\b/i, // 检测沙箱片段是否标注标题语义类名的正则
+  EMBEDDED_TITLE_CLASS_PATTERN:
+    /\bclass\s*=\s*["'][^"']*\b(?:sd-sandbox-title|sd-widget-title|sd-w-header|sd-w-title)\b/i, // 检测沙箱片段是否标注标题语义类名或标准脚手架顶栏类名的正则
   HTML_TAG_STRIP_PATTERN: /<[^>]+>/g, // 剥离 HTML 标签以提取沙箱可见文本的正则
   WHITESPACE_COLLAPSE_PATTERN: /\s+/g, // 折叠连续空白字符以便稳定比对标题文本的正则
   TITLE_PREFIX_SEPARATOR_PATTERN: /[·\-—–(:（：]/, // 提取精简内嵌标题前缀的常见分隔符正则

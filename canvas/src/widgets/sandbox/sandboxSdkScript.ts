@@ -1,6 +1,7 @@
-// 构造注入隔离沙箱 iframe 的受控 window.SmartDesktop SDK、双向插件接口与 M1 指针协同脚本。
+// 构造注入隔离沙箱 iframe 的受控 window.SmartDesktop SDK、统一脚手架运行时与 M1 指针协同脚本。
 import { DESIGN_SYSTEM_CONSTANTS } from "@design-system/constants";
 import { SANDBOX_CONSTANTS, SANDBOX_MESSAGE_TYPES } from "./constants";
+import { buildSandboxWidgetRuntimeSnippet } from "./sandboxWidgetRuntime";
 
 /** 将任意可序列化值安全编码为内联脚本字面量并转义 HTML 敏感字符。 */
 export function serializeForInlineScript(value: unknown): string {
@@ -208,8 +209,8 @@ function buildSandboxFocusAndEscapeSnippet(): string {
   });`;
 }
 
-/** 生成沙箱内冻结的 window.SmartDesktop 及 window.SmartDesktop.plugin 公开接口脚本片段。 */
-function buildSandboxPublicApiSnippet(): string {
+/** 生成沙箱内 subscribe、storage（含版本化信封）与 action 核心接口脚本片段。 */
+function buildSandboxCoreApiSnippet(): string {
   return `function subscribe(topic,cb){
     if(typeof topic!=="string"||typeof cb!=="function"){return function(){};}
     var bucket=listeners[topic];
@@ -237,15 +238,21 @@ function buildSandboxPublicApiSnippet(): string {
         state=Object.assign({},state,patch);
       }
       post({type:TYPES.STORAGE_SET,patch:patch});
-    }
+    },
+    getEnvelope:readStorageEnvelope,
+    setEnvelope:writeStorageEnvelope
   });
   function action(actionOrType,payload){
     var resolved=typeof actionOrType==="string"
       ?Object.assign({type:actionOrType},payload&&typeof payload==="object"&&!Array.isArray(payload)?payload:{})
       :actionOrType;
     post({type:TYPES.ACTION,action:resolved});
-  }
-  var plugin=Object.freeze({
+  }`;
+}
+
+/** 生成沙箱内双向插件接口 plugin 与冻结挂载 window.SmartDesktop 的公开脚本片段。 */
+function buildSandboxPluginAndExposeSnippet(): string {
+  return `var plugin=Object.freeze({
     invoke:function(command,params,opts){
       return new Promise(function(resolve,reject){
         if(typeof command!=="string"||!command){
@@ -282,7 +289,7 @@ function buildSandboxPublicApiSnippet(): string {
     }
   });
   Object.defineProperty(window,"SmartDesktop",{
-    value:Object.freeze({subscribe:subscribe,storage:storage,action:action,plugin:plugin}),
+    value:Object.freeze({subscribe:subscribe,storage:storage,action:action,plugin:plugin,ui:ui,defineWidget:defineWidget}),
     writable:false,
     configurable:false
   });`;
@@ -320,6 +327,8 @@ export function buildSandboxSdkScript(
   ${buildSandboxThemeAndMessagingSnippet()}
   ${buildSandboxPointerBridgeSnippet()}
   ${buildSandboxFocusAndEscapeSnippet()}
-  ${buildSandboxPublicApiSnippet()}
+  ${buildSandboxCoreApiSnippet()}
+  ${buildSandboxWidgetRuntimeSnippet()}
+  ${buildSandboxPluginAndExposeSnippet()}
 })();`;
 }

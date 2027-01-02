@@ -1,0 +1,43 @@
+{
+  "scaffoldVersion": 1,
+  "kind": "rust_plugin",
+  "id": "focus-monitor",
+  "title": "专注状态监视器",
+  "sizeHint": "M",
+  "storageSchemaVersion": 1,
+  "layoutSlots": [
+    "sd-widget-root",
+    "sd-w-header",
+    "sd-w-title-group",
+    "sd-w-title",
+    "sd-w-subtitle",
+    "sd-w-status",
+    "sd-w-body",
+    "sd-w-section",
+    "sd-scroll",
+    "sd-w-footer",
+    "sd-w-actions",
+    "sd-w-loading",
+    "sd-w-error",
+    "sd-empty"
+  ],
+  "capabilities": {
+    "subscriptions": ["system.time"],
+    "pluginSubscriptions": ["plugin.focus-monitor.metrics"],
+    "pluginCommands": ["refresh", "toggle"],
+    "actions": ["copy_text"],
+    "storage": true
+  },
+  "plugin": {
+    "pluginId": "focus-monitor",
+    "intervalMs": 5000,
+    "topics": ["plugin.focus-monitor.metrics"],
+    "permissions": {
+      "readSystemMetrics": true,
+      "readFilesystemPaths": [],
+      "networkLocalhost": false,
+      "spawnSubprocess": false
+    },
+    "commands": ["refresh", "toggle"]
+  }
+}

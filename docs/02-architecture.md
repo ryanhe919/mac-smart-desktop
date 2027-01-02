@@ -1,6 +1,6 @@
 # SmartDesktop 技术架构设计文档
 
-> **文档状态**：已采纳并落地基线版（Implemented：ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004 / ADR-0005 / ADR-0007 / ADR-0008 / ADR-0009 / ADR-0010 Phase 1 & Phase 2 / ADR-0011 全部全量落地，662 文件 0 违规、795/795 终验通过；架构演进对齐：ADR-0012 实时思考流与 7 类 LLM/CLI 协议扩展、ADR-0013 `.sdpreset` 跨设备小组件方案导出/导入与统一本地方案库）  
+> **文档状态**：已采纳并落地基线版（Implemented：ADR-0001 / ADR-0002 / ADR-0003 / ADR-0004 / ADR-0005 / ADR-0007 / ADR-0008 / ADR-0009 / ADR-0010 Phase 1 & Phase 2 / ADR-0011 全部全量落地，662 文件 0 违规、795/795 终验通过；架构演进对齐：ADR-0012 实时思考流与 7 类 LLM/CLI 协议扩展、ADR-0013 `.sdpreset` 跨设备小组件方案导出/导入与统一本地方案库、ADR-0014 统一小组件与 Rust 插件脚手架标准）  
 > **技术栈**：Swift 原生壳（macOS 15.0+ / Swift 6.3+ · AppKit + SwiftUI + WKWebView）+ Web 画布（TypeScript + React + Tailwind + Vite）+ 通用 Rust 插件双模扩展（纯 `std` `sd_plugin_sdk` + Bidirectional NDJSON-RPC v2 + 便携内置/托管双轨 Rust 工具链 + 纯 Swift `WasmKit 0.5.1` `wasm32-wasip1` WASI 安全沙箱）  
 > **AI 引擎（V0.4+）**：四通道统一网关（`AIProviderChoice` 固定 4 通道：Antigravity CLI / Codex CLI 零费订阅 + 本地/兼容模型 4 协议 `ollama`/`openai_compatible`/`openai_responses`/`anthropic_compatible` + Google AI Studio Gemini API，覆盖全部 7 类接口/CLI 流式思考提取与降级、分任务推理力度与差异化温度、多模态 Vision 审校、创造型对话式 ReAct Agent 17 工具调用（含 `save_user_preference`、`style_widget` 与 `edit_rust_plugin_widget`）、实时脱敏思考流与步进执行轨迹 `steps`、一键创意提案 `suggestions` 及 Contract-First AI 联合生成 Rust 插件小组件；其中 Antigravity / Codex / Gemini 三通道支持壁纸与组件氛围底图生图）  
 > **本地存储**：SQLite（Migration v1–v4，含 `user_memories`、`plugins` 与 `widgets.appearance_json`）+ macOS Keychain + `~/Library/Application Support/SmartDesktop/{Plugins,WidgetAssets,Toolchain,Presets}/`

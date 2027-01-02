@@ -16,6 +16,7 @@ SmartDesktop/
 │   ├── 01-product-design.md                # 产品方案文档（PRD）
 │   ├── 02-architecture.md                  # 技术架构设计文档
 │   ├── 03-code-structure-and-standards.md  # 代码结构与开发规范（本文档）
+│   ├── 07-widget-scaffold-standard.md      # 统一小组件与 Rust 插件脚手架标准手册（ADR-0014）
 │   ├── adr/                                # 架构决策记录（ADR-0001-*.md）
 │   └── runbooks/                           # 本地调试、发布打包、压测与排障手册
 │
@@ -24,9 +25,10 @@ SmartDesktop/
 │   │   ├── bridge-envelope.schema.json
 │   │   ├── methods.schema.json
 │   │   └── events.schema.json
-│   ├── widget-schema/                      # Schema 组件、沙箱能力白名单与视觉 Token JSON Schema
+│   ├── widget-schema/                      # Schema 组件、沙箱能力白名单、脚手架与视觉 Token JSON Schema
 │   │   ├── widget-spec.schema.json
 │   │   ├── capabilities.schema.json
+│   │   ├── widget-scaffold.schema.json
 │   │   └── theme-tokens.schema.json
 │   └── fixtures/                           # 跨端共享的确定性测试夹具数据
 │
@@ -125,6 +127,7 @@ SmartDesktop/
 │
 ├── scripts/                                # 统一工程脚本（开发/检查/测试/打包）
 │   ├── dev.sh                              # 启动联调环境（Vite HMR + macOS Debug）
+│   ├── scaffold-widget.sh                  # 统一小组件与 Rust 插件脚手架生成/校验脚本（ADR-0014）
 │   ├── build-release.sh                    # 编译 canvas 并打包嵌入 macOS App
 │   ├── check-standards.sh                  # 规范自动巡检（注释红线/常量归口/文件行数/依赖）
 │   ├── test-fast.sh                        # 日常开发极速验证（Lint + 单测 + 集成测试）
@@ -183,6 +186,7 @@ AI Agent 接到任务时，直接查下表即可在 1 步内定位到目标目�
 | 修改沙箱 CSP 策略、CSS Token 注入或微组件 SDK | `canvas/src/widgets/sandbox/` | `canvas/src/widgets/sandbox/constants.ts` | `canvas/tests/integration/` + `tests/e2e/` |
 | 修改拖拽、锁定按钮、Smart Prompt Bar 或历史抽屉 | `canvas/src/layout/` & `canvas/src/features/` | 对应模块 `constants.ts` | `tests/e2e/` + `tests/visual/` |
 | 调整 Apple Liquid Glass 视觉主题、玻璃材质原语与暗/亮色样式 | `canvas/src/design-system/` | `canvas/src/design-system/constants.ts` | `tests/visual/` |
+| 新增或校验统一小组件与 Rust 插件脚手架（ADR-0014） | `shared/widget-schema/widget-scaffold.schema.json` & `docs/07-widget-scaffold-standard.md` & `scripts/scaffold-widget.sh` | 对应模块 `Constants` / `constants.ts` | `tests/contract/` + `canvas/tests/` |
 | 编写或运行压力测试（仅手动） | `tests/stress/` | 压测文件内模块级 `Constants` | `./scripts/test-stress-manual.sh` |
 
 ---

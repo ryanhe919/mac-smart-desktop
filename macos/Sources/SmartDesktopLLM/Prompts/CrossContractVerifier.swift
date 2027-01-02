@@ -251,13 +251,16 @@ public struct CrossContractVerifier: Sendable {
         return found
     }
 
-    /// 校验项 6：核验 HTML 中调用的全部 SmartDesktop.plugin.invoke 指令均位于 commandContract 白名单内。
+    /// 校验项 6：核验 HTML 中调用的全部插件指令（plugin.invoke、ctx.invoke 与 data-sd-command）均位于白名单内。
     private func verifyHTMLCommandAlignment(
         _ commands: [RustPluginCommandContract],
         html: String
     ) -> [CrossContractViolation] {
         let allowed = Set(commands.map(\.name))
-        let invoked = Set(extractCaptureGroup(pattern: LLMConstants.crossContractPluginInvokePattern, in: html))
+        let directInvoked = extractCaptureGroup(pattern: LLMConstants.crossContractPluginInvokePattern, in: html)
+        let ctxInvoked = extractCaptureGroup(pattern: LLMConstants.crossContractContextInvokePattern, in: html)
+        let attrInvoked = extractCaptureGroup(pattern: LLMConstants.crossContractDataCommandAttrPattern, in: html)
+        let invoked = Set(directInvoked + ctxInvoked + attrInvoked)
         var found: [CrossContractViolation] = []
         for commandName in invoked.sorted() where !allowed.contains(commandName) {
             found.append(
@@ -282,9 +285,9 @@ public struct CrossContractVerifier: Sendable {
         return topics
     }
 
-    /// 从沙箱 HTML 中提取全部已订阅的插件信号主题集合。
+    /// 从沙箱 HTML 中提取全部已订阅的插件信号主题集合（兼容 subscribe 与 defineWidget.topics）。
     private func extractHTMLSubscribedPluginTopics(from html: String) -> Set<String> {
-        let allTopics = extractCaptureGroup(pattern: LLMConstants.sandboxSubscribeCallPattern, in: html)
+        let allTopics = SandboxCodeAuditor.extractSubscribedTopics(from: html)
         return Set(allTopics.filter { PluginSignalTopicValidator.isValidPluginSignalTopic($0) })
     }
 
